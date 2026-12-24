@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework;
 
@@ -18,11 +19,9 @@ internal static class ObjectMethodExecutorFSharpSupport
     private const string FSharpUnitTypeName = "Microsoft.FSharp.Core.Unit";
     private const string FSharpOptionTypeName = "Microsoft.FSharp.Core.FSharpOption`1";
 
-    private static readonly Lock FsharpValuesCacheLock = new();
-    private static Assembly? s_fsharpCoreAssembly;
-    private static MethodInfo? s_fsharpAsyncStartAsTaskGenericMethod;
-    private static PropertyInfo? s_fsharpOptionOfTaskCreationOptionsNoneProperty;
-    private static PropertyInfo? s_fsharpOptionOfCancellationTokenNoneProperty;
+    // A process can load several copies of FSharp.Core, for instance one per AssemblyLoadContext. The table does not keep the
+    // assemblies alive, so it does not prevent a collectible AssemblyLoadContext from being unloaded.
+    private static readonly ConditionalWeakTable<Assembly, FSharpCoreMembers> FSharpCoreMembersCache = [];
 
     /// <summary>
     /// Builds a <see cref="LambdaExpression"/> converting a value of a closed <c>FSharpAsync&lt;T&gt;</c> type to a
@@ -43,7 +42,7 @@ internal static class ObjectMethodExecutorFSharpSupport
             ? possibleFSharpAsyncType.GetGenericTypeDefinition()
             : null;
 
-        if (!IsFSharpAsyncOpenGenericType(methodReturnGenericType))
+        if (!TryGetFSharpCoreMembers(methodReturnGenericType, FSharpAsyncGenericTypeName, out var fsharpCoreMembers))
         {
             coerceToAwaitableExpression = null;
             awaitableType = null;
@@ -60,14 +59,14 @@ internal static class ObjectMethodExecutorFSharpSupport
         //         FSharpOption<TaskCreationOptions>.None,
         //         FSharpOption<CancellationToken>.None);
         // };
-        var startAsTaskClosedMethod = s_fsharpAsyncStartAsTaskGenericMethod!
+        var startAsTaskClosedMethod = fsharpCoreMembers.AsyncStartAsTaskGenericMethod
             .MakeGenericMethod(awaiterResultType);
         var coerceToAwaitableParam = Expression.Parameter(possibleFSharpAsyncType);
         var startAsTaskCall = Expression.Call(
             startAsTaskClosedMethod,
             coerceToAwaitableParam,
-            Expression.MakeMemberAccess(expression: null, s_fsharpOptionOfTaskCreationOptionsNoneProperty!),
-            Expression.MakeMemberAccess(expression: null, s_fsharpOptionOfCancellationTokenNoneProperty!));
+            Expression.MakeMemberAccess(expression: null, fsharpCoreMembers.OptionOfTaskCreationOptionsNoneProperty),
+            Expression.MakeMemberAccess(expression: null, fsharpCoreMembers.OptionOfCancellationTokenNoneProperty));
 
         // An Async<unit> becomes a Task, not a Task<unit>
         Expression body = TryBuildCoercerFromUnitAwaitableToVoidAwaitable(awaitableType, out var coercerExpression, out var nonGenericAwaitableType)
@@ -98,7 +97,7 @@ internal static class ObjectMethodExecutorFSharpSupport
         [NotNullWhen(true)] out Expression? coercerExpression,
         [NotNullWhen(true)] out Type? nonGenericAwaitableType)
     {
-        if (genericAwaitableType.IsGenericType && IsFSharpUnit(genericAwaitableType.GetGenericArguments()[0]))
+        if (genericAwaitableType.IsGenericType && TryGetFSharpCoreMembers(genericAwaitableType.GetGenericArguments()[0], FSharpUnitTypeName, out _))
         {
             var typeDefinition = genericAwaitableType.GetGenericTypeDefinition();
             if (typeDefinition == typeof(Task<>))
@@ -128,56 +127,50 @@ internal static class ObjectMethodExecutorFSharpSupport
         return false;
     }
 
+    /// <summary>Gets the members of the FSharp.Core assembly that defines a type, when the type has the expected name.</summary>
     [RequiresDynamicCode("Coercing FSharpAsync<T> to Task<T> constructs generic types and methods at runtime.")]
-    private static bool IsFSharpAsyncOpenGenericType(Type? possibleFSharpAsyncGenericType) => IsCoerceableFSharpType(possibleFSharpAsyncGenericType, FSharpAsyncGenericTypeName);
-
-    [RequiresDynamicCode("Coercing FSharpAsync<T> to Task<T> constructs generic types and methods at runtime.")]
-    private static bool IsFSharpUnit(Type possibleFSharpUnitType) => IsCoerceableFSharpType(possibleFSharpUnitType, FSharpUnitTypeName);
-
-    [RequiresDynamicCode("Coercing FSharpAsync<T> to Task<T> constructs generic types and methods at runtime.")]
-    private static bool IsCoerceableFSharpType(Type? possibleFSharpType, string coerceableFSharpTypeName)
+    private static bool TryGetFSharpCoreMembers(Type? possibleFSharpType, string fsharpTypeName, [NotNullWhen(true)] out FSharpCoreMembers? members)
     {
-        if (possibleFSharpType is null || !string.Equals(possibleFSharpType.FullName, coerceableFSharpTypeName, StringComparison.Ordinal))
+        members = null;
+        if (possibleFSharpType is null || !string.Equals(possibleFSharpType.FullName, fsharpTypeName, StringComparison.Ordinal))
             return false;
 
-        lock (FsharpValuesCacheLock)
-        {
-            if (s_fsharpCoreAssembly is not null)
-            {
-                // Since we've already found the real FSharp.Core assembly, we just have
-                // to check that the supplied type is the one from that assembly.
-                return possibleFSharpType.Assembly == s_fsharpCoreAssembly;
-            }
-            else
-            {
-                // We'll keep trying to find the F# types/values each time any type
-                // with a name of interest is supplied.
-                return TryPopulateFSharpValueCaches(possibleFSharpType);
-            }
-        }
+        var assembly = possibleFSharpType.Assembly;
+        if (FSharpCoreMembersCache.TryGetValue(assembly, out members))
+            return true;
+
+        members = FindFSharpCoreMembers(assembly);
+        if (members is null)
+            return false;
+
+        // Another thread can have added the same members
+        FSharpCoreMembersCache.AddOrUpdate(assembly, members);
+        return true;
     }
 
     [UnconditionalSuppressMessage("Trimmer", "IL2026", Justification = "Reflecting over the async FSharpAsync<> contract")]
     [UnconditionalSuppressMessage("Trimmer", "IL2055", Justification = "Reflecting over the async FSharpAsync<> contract")]
     [UnconditionalSuppressMessage("Trimmer", "IL2072", Justification = "Reflecting over the async FSharpAsync<> contract")]
     [RequiresDynamicCode("Coercing FSharpAsync<T> to Task<T> constructs generic types and methods at runtime.")]
-    private static bool TryPopulateFSharpValueCaches(Type possibleFSharpType)
+    private static FSharpCoreMembers? FindFSharpCoreMembers(Assembly assembly)
     {
-        var assembly = possibleFSharpType.Assembly;
         var fsharpOptionType = assembly.GetType(FSharpOptionTypeName);
         var fsharpAsyncType = assembly.GetType(FSharpAsyncTypeName);
         var fsharpAsyncGenericType = assembly.GetType(FSharpAsyncGenericTypeName);
 
         if (fsharpOptionType is null || fsharpAsyncType is null || fsharpAsyncGenericType is null)
-            return false;
+            return null;
 
         // Get a reference to FSharpOption<TaskCreationOptions>.None
         var fsharpOptionOfTaskCreationOptionsType = fsharpOptionType.MakeGenericType(typeof(TaskCreationOptions));
-        s_fsharpOptionOfTaskCreationOptionsNoneProperty = fsharpOptionOfTaskCreationOptionsType.GetRuntimeProperty("None");
+        var optionOfTaskCreationOptionsNoneProperty = fsharpOptionOfTaskCreationOptionsType.GetRuntimeProperty("None");
 
         // Get a reference to FSharpOption<CancellationToken>.None
         var fsharpOptionOfCancellationTokenType = fsharpOptionType.MakeGenericType(typeof(CancellationToken));
-        s_fsharpOptionOfCancellationTokenNoneProperty = fsharpOptionOfCancellationTokenType.GetRuntimeProperty("None");
+        var optionOfCancellationTokenNoneProperty = fsharpOptionOfCancellationTokenType.GetRuntimeProperty("None");
+
+        if (optionOfTaskCreationOptionsNoneProperty is null || optionOfCancellationTokenNoneProperty is null)
+            return null;
 
         // Get a reference to FSharpAsync.StartAsTask<>
         var fsharpAsyncMethods = fsharpAsyncType.GetRuntimeMethods().Where(m => m.Name == "StartAsTask");
@@ -190,13 +183,11 @@ internal static class ObjectMethodExecutorFSharpSupport
                 && parameters[2].ParameterType == fsharpOptionOfCancellationTokenType)
             {
                 // This really does look like the correct method (and hence assembly).
-                s_fsharpAsyncStartAsTaskGenericMethod = candidateMethodInfo;
-                s_fsharpCoreAssembly = assembly;
-                break;
+                return new FSharpCoreMembers(candidateMethodInfo, optionOfTaskCreationOptionsNoneProperty, optionOfCancellationTokenNoneProperty);
             }
         }
 
-        return s_fsharpCoreAssembly != null;
+        return null;
     }
 
     private static bool TypesHaveSameIdentity(Type type1, Type type2)
@@ -207,4 +198,6 @@ internal static class ObjectMethodExecutorFSharpSupport
     }
 
     private static async ValueTask ConvertValueTaskOfTToValueTask<T>(ValueTask<T> valueTask) => await valueTask.ConfigureAwait(false);
+
+    private sealed record FSharpCoreMembers(MethodInfo AsyncStartAsTaskGenericMethod, PropertyInfo OptionOfTaskCreationOptionsNoneProperty, PropertyInfo OptionOfCancellationTokenNoneProperty);
 }

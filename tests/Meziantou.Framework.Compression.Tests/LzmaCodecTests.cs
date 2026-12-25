@@ -578,7 +578,7 @@ public sealed class LzmaCodecTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         using (var encoder = new Lzma2ChunkEncoder(Stream.Null, settings))
         {
-            encoder.EncodeBlock(block, useMatchFinderThread: false, () => false);
+            encoder.EncodeBlock(block, matchFinderThreadCount: 0, () => false);
         }
 
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -681,7 +681,70 @@ public sealed class LzmaCodecTests
         var settings = new LzmaEncoderSettings { NiceLength = niceLength, DictionarySize = dictionarySize, Depth = depth };
         byte[] data = [.. CreateText(1_500_000), .. CreateRandom(5000), .. new byte[1_000_000], .. ReadTestData("filter-input.bin")];
         var (expected, _) = EncodeLzma2(data, settings);
-        Assert.Equal(expected, EncodeLzma2Parallel(data, settings, blockSize: 1 << 28, maxDegreeOfParallelism: 2));
+        foreach (var threads in new[] { 2, 3, 4, 8 })
+        {
+            Assert.Equal(expected, EncodeLzma2Parallel(data, settings, blockSize: 1 << 28, threads));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void LzmaMatchFinderThread_FindsTheSameMatches(int threadCount)
+    {
+        // The window moves, the tree is smaller than the input, and the positions are normalized several times
+        const int DictionarySize = 1 << 16;
+        const uint NormalizeLimit = 1_000_000;
+        var settings = new LzmaEncoderSettings { NiceLength = 32, DictionarySize = DictionarySize };
+        byte[] data = [.. CreateText(2_000_000), .. CreateRandom(300_000), .. new byte[500_000], .. ReadTestData("filter-input.bin"), 1, 2, 3];
+        var expected = FindMatches(data, settings, DictionarySize);
+        using var input = new SegmentedBuffer();
+        input.Write(data);
+        using var smallInput = new SegmentedBuffer();
+        smallInput.Write(data.AsSpan(0, 10));
+        using var matchFinder = new LzmaMatchFinderThread(settings, NormalizeLimit);
+
+        // Stopping before the end of an input does not change the matches of the next one
+        matchFinder.Start(input, DictionarySize, LzmaMatchFinderThread.MaxThreadCount);
+        matchFinder.Skip(100_000);
+        matchFinder.Stop();
+        matchFinder.Start(input, DictionarySize, threadCount);
+        matchFinder.Stop();
+        Assert.False(matchFinder.IsRunning);
+
+        matchFinder.Start(input, DictionarySize, threadCount);
+        Assert.Equal(expected, ReadMatches(matchFinder.GetMatches, data.Length));
+        matchFinder.Stop();
+
+        matchFinder.Start(input, DictionarySize, threadCount);
+        matchFinder.Skip((uint)data.Length - 10_000);
+        Assert.Equal(expected.AsSpan(data.Length - 10_000).ToArray(), ReadMatches(matchFinder.GetMatches, 10_000));
+        matchFinder.Stop();
+
+        matchFinder.Start(smallInput, LzmaConstants.MinDictionarySize, threadCount);
+        Assert.Equal(FindMatches(data[..10], settings, LzmaConstants.MinDictionarySize), ReadMatches(matchFinder.GetMatches, 10));
+        matchFinder.Stop();
+
+        static string[] FindMatches(byte[] data, LzmaEncoderSettings settings, int dictionarySize)
+        {
+            using var matchFinder = LzmaMatchFinder.Create(settings, dictionarySize, keepBefore: data.Length, maxInputLength: data.Length);
+            Assert.Equal(data.Length, matchFinder.Append(data));
+            matchFinder.EndInput();
+            return ReadMatches(matchFinder.GetMatches, data.Length);
+        }
+
+        static string[] ReadMatches(Func<uint[], int> getMatches, int count)
+        {
+            var distances = new uint[(LzmaConstants.MatchLenMax * 2) + 2];
+            var result = new string[count];
+            for (var i = 0; i < result.Length; i++)
+            {
+                result[i] = string.Join(',', distances.Take(getMatches(distances)));
+            }
+
+            return result;
+        }
     }
 
     [Fact]
@@ -748,6 +811,37 @@ public sealed class LzmaCodecTests
         // The binary trees of the levels 5 to 9 use 2 threads per block, except for one block when the number of threads is odd
         using var compressor = new Lzma2BlockCompressor(LzmaEncoderSettings.FromSevenZipLevel(level), 1 << 20, threads, checkType: 0, _ => { }, memoryLimit: 1L << 40);
         Assert.Equal(expectedWorkers, compressor.MaxWorkers);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]
+    [InlineData(1 << 20, 1)]
+    [InlineData((1 << 20) + 1, 2)]
+    [InlineData(1L << 40, 8)]
+    public void Lzma2Parallel_WorkersOfKnownInputLength(long maxInputLength, int expectedWorkers)
+    {
+        // The threads that the blocks do not need find the matches of the other ones
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(5);
+        using var compressor = new Lzma2BlockCompressor(settings, 1 << 20, maxDegreeOfParallelism: 16, checkType: 0, _ => { }, memoryLimit: 1L << 40, maxInputLength: maxInputLength);
+        Assert.Equal(expectedWorkers, compressor.MaxWorkers);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(1_000_000)]
+    public void Lzma2Parallel_MaxInputLengthDoesNotChangeTheOutput(long maxInputLength)
+    {
+        // Even when the input is longer
+        var data = CreateText(1_000_000);
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(5);
+        using var output = new MemoryStream();
+        using (var encoder = new Lzma2ParallelEncoderStream(output, settings, blockSize: 300_000, maxDegreeOfParallelism: 8, leaveOpen: true, minMatchFinderThreadLength: 1, maxInputLength))
+        {
+            encoder.Write(data);
+        }
+
+        Assert.Equal(EncodeLzma2Parallel(data, settings, blockSize: 300_000, maxDegreeOfParallelism: 1), output.ToArray());
     }
 
     [Theory]

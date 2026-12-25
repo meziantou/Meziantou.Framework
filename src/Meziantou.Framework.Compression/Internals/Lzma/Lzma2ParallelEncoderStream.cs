@@ -13,11 +13,11 @@ internal sealed class Lzma2ParallelEncoderStream : WriteOnlyStreamBase
     private readonly Lzma2BlockCompressor _compressor;
     private bool _disposed;
 
-    public Lzma2ParallelEncoderStream(Stream output, LzmaEncoderSettings settings, long blockSize, int maxDegreeOfParallelism, bool leaveOpen, int minMatchFinderThreadLength = Lzma2BlockCompressor.DefaultMinMatchFinderThreadLength)
+    public Lzma2ParallelEncoderStream(Stream output, LzmaEncoderSettings settings, long blockSize, int maxDegreeOfParallelism, bool leaveOpen, int minMatchFinderThreadLength = Lzma2BlockCompressor.DefaultMinMatchFinderThreadLength, long? maxInputLength = null)
     {
         _output = output;
         _leaveOpen = leaveOpen;
-        _compressor = new Lzma2BlockCompressor(settings, blockSize, maxDegreeOfParallelism, checkType: 0, block => block.Output.WriteTo(_output), minMatchFinderThreadLength);
+        _compressor = new Lzma2BlockCompressor(settings, blockSize, maxDegreeOfParallelism, checkType: 0, block => block.Output.WriteTo(_output), minMatchFinderThreadLength, maxInputLength: maxInputLength);
         DictionaryProperty = LzmaConstants.GetLzma2DictionaryProperty((uint)settings.DictionarySize);
     }
 

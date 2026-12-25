@@ -154,7 +154,7 @@ public sealed class SevenZipCompressionOptions
     /// <para>
     /// The blocks of LZMA2 have <see cref="ParallelBlockSize"/> bytes. They are compressed independently, so the archive is a bit
     /// larger than with 1 thread. The compressed data is the same for all the values other than 1, on all the machines. From the
-    /// level 5, a second thread finds the matches of each block, so even data of a single block is compressed faster.
+    /// level 5, up to 3 other threads find the matches of each block, so even data of a single block is compressed faster.
     /// </para>
     /// <para>
     /// The blocks of BZip2 are always independent: the compressed data is the same for all the values, 1 included.

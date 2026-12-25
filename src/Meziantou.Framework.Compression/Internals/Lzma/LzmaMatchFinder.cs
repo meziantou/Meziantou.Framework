@@ -1,5 +1,6 @@
 // A port of the match finders of the LZMA SDK (LzFind.c) by Igor Pavlov, which is in the public domain.
 using System.Buffers;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -22,10 +23,8 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// <summary>The number of bytes of the buffer that are never filled with input, so that the matches are compared 8 bytes at a time.</summary>
     private const int Padding = sizeof(ulong);
 
-    /// <summary>The number of positions whose hash tables are read ahead by <see cref="FindMatches"/>.</summary>
-    private const int HeadBatchSize = 128;
-
-    private const uint NormalizeLimit = 0xFFFF_FFF0u;
+    /// <summary>The positions are normalized before they reach this value.</summary>
+    public const uint NormalizeLimit = 0xFFFF_FFF0u;
     private const uint NormalizeMask = ~((1u << 10) - 1);
 
     private static readonly uint[] CrcTable = CreateCrcTable();
@@ -35,6 +34,9 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// and keeps the arrays: the larger ones are allocated with their exact length, and the encoders reuse them.
     /// </summary>
     private const int MaxPooledSize = 1 << 20;
+
+    /// <summary>The number of items of the tables of the hashes of 2 and 3 bytes (see <see cref="FindTreeMatches"/>).</summary>
+    public const int SmallHashesLength = Fix4HashSize;
 
     private readonly uint _cutValue;
     private readonly int _matchMaxLength;
@@ -69,9 +71,8 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// </summary>
     private int _pendingCount;
 
-    /// <summary>The previous positions with the same 2, 3, and 4 or 5 bytes as each position of a batch.</summary>
-    private uint[]? _heads;
-    private uint[]? _singleDistances;
+    /// <summary>The number of positions that the tree keeps in addition to the dictionary: 0, unless several threads insert positions (see <see cref="FindTreeMatches"/>).</summary>
+    private int _treeSlack;
 
     /// <param name="dictionarySize">The size of the history.</param>
     /// <param name="keepBefore">The number of bytes to keep before the current position in addition to the dictionary.</param>
@@ -80,8 +81,10 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// <param name="kind">The match finder.</param>
     /// <param name="producer">The thread that finds the matches of the same input, or <see langword="null"/> to find them here.</param>
     /// <param name="maxInputLength">The maximum length of the input, or -1 when it is not known.</param>
-    public LzmaMatchFinder(int dictionarySize, int keepBefore, int matchMaxLength, int cutValue, LzmaMatchFinderKind kind, LzmaMatchFinderThread? producer = null, long maxInputLength = -1)
+    /// <param name="treeSlack">The number of positions that the tree keeps in addition to the dictionary.</param>
+    public LzmaMatchFinder(int dictionarySize, int keepBefore, int matchMaxLength, int cutValue, LzmaMatchFinderKind kind, LzmaMatchFinderThread? producer = null, long maxInputLength = -1, int treeSlack = 0)
     {
+        _treeSlack = treeSlack;
         _binaryTree = kind is LzmaMatchFinderKind.BinaryTree4;
         _numHashBytes = GetHashByteCount(kind);
         _matchMaxLength = matchMaxLength;
@@ -95,7 +98,7 @@ internal sealed class LzmaMatchFinder : IDisposable
             // The items of the tree and of the chains do not need to be cleared: only the items of the hash tables lead to them
             var hashLength = GetHashLength(dictionarySize, _numHashBytes);
             _hash = CreateArray<uint>(hashLength);
-            _son = CreateArray<uint>(GetSonLength(dictionarySize, _binaryTree));
+            _son = CreateArray<uint>(GetSonLength(dictionarySize + treeSlack, _binaryTree));
         }
 
         _buffer = CreateArray<byte>(GetBufferLength(dictionarySize, keepBefore, maxInputLength));
@@ -103,7 +106,7 @@ internal sealed class LzmaMatchFinder : IDisposable
     }
 
     /// <summary>Creates the match finder of the settings of an encoder.</summary>
-    public static LzmaMatchFinder Create(LzmaEncoderSettings settings, int dictionarySize, int keepBefore, LzmaMatchFinderThread? producer = null, long maxInputLength = -1)
+    public static LzmaMatchFinder Create(LzmaEncoderSettings settings, int dictionarySize, int keepBefore, LzmaMatchFinderThread? producer = null, long maxInputLength = -1, int treeSlack = 0)
     {
         var depth = settings.Depth;
         if (depth == 0)
@@ -111,7 +114,7 @@ internal sealed class LzmaMatchFinder : IDisposable
             depth = settings.MatchFinder is LzmaMatchFinderKind.BinaryTree4 ? 16 + (settings.NiceLength / 2) : 4 + (settings.NiceLength / 4);
         }
 
-        return new LzmaMatchFinder(dictionarySize, keepBefore, settings.NiceLength, depth, settings.MatchFinder, producer, maxInputLength);
+        return new LzmaMatchFinder(dictionarySize, keepBefore, settings.NiceLength, depth, settings.MatchFinder, producer, maxInputLength, treeSlack);
     }
 
     /// <summary>Gets the number of bytes of the tables that a match finder allocates.</summary>
@@ -132,6 +135,9 @@ internal sealed class LzmaMatchFinder : IDisposable
     private static uint GetHashByteCount(LzmaMatchFinderKind kind) => kind is LzmaMatchFinderKind.HashChain5 ? 5u : 4u;
 
     private static int GetHashLength(int dictionarySize, uint numHashBytes) => (int)GetHashMask(dictionarySize, numHashBytes) + 1 + Fix4HashSize;
+
+    /// <summary>Gets a value indicating whether a binary tree can have a number of positions in addition to a dictionary.</summary>
+    public static bool SupportsTreeSlack(int dictionarySize, int treeSlack) => Math.Min(dictionarySize, GetMaxDictionarySize(LzmaMatchFinderKind.BinaryTree4)) <= GetMaxDictionarySize(LzmaMatchFinderKind.BinaryTree4) - treeSlack;
 
     private static int GetSonLength(int dictionarySize, bool binaryTree) => (dictionarySize + 1) * (binaryTree ? 2 : 1);
 
@@ -187,15 +193,16 @@ internal sealed class LzmaMatchFinder : IDisposable
 
     /// <summary>Prepares the match finder for another input: it finds the same matches as a new match finder.</summary>
     /// <returns><see langword="false"/> when the tables or the buffer are too small.</returns>
-    public bool TryReset(int dictionarySize, LzmaMatchFinderThread? producer, long maxInputLength)
+    public bool TryReset(int dictionarySize, LzmaMatchFinderThread? producer, long maxInputLength, int treeSlack = 0)
     {
         dictionarySize = Math.Min(dictionarySize, GetMaxDictionarySize(_binaryTree ? LzmaMatchFinderKind.BinaryTree4 : LzmaMatchFinderKind.HashChain4));
         if (_producer is null != producer is null || _buffer.Length < GetBufferLength(dictionarySize, _keepBefore, maxInputLength))
             return false;
 
-        if (producer is null && (_hash.Length < GetHashLength(dictionarySize, _numHashBytes) || _son.Length < GetSonLength(dictionarySize, _binaryTree)))
+        if (producer is null && (_hash.Length < GetHashLength(dictionarySize, _numHashBytes) || _son.Length < GetSonLength(dictionarySize + treeSlack, _binaryTree)))
             return false;
 
+        _treeSlack = treeSlack;
         _producer = producer;
         Initialize(dictionarySize);
         return true;
@@ -208,7 +215,7 @@ internal sealed class LzmaMatchFinder : IDisposable
         if (_producer is null)
         {
             _hashLength = GetHashLength(dictionarySize, _numHashBytes);
-            _sonLength = GetSonLength(dictionarySize, _binaryTree);
+            _sonLength = GetSonLength(dictionarySize + _treeSlack, _binaryTree);
             Array.Clear(_hash, 0, _hashLength);
         }
 
@@ -278,70 +285,6 @@ internal sealed class LzmaMatchFinder : IDisposable
             _bufferPosition -= count;
             Skip((uint)count);
         }
-    }
-
-    /// <summary>
-    /// Finds the matches of the next positions, as <see cref="GetMatches"/>. The hash tables are read for a batch of positions
-    /// before the tree is searched: the processor then waits for several cache misses at the same time.
-    /// </summary>
-    /// <param name="maxCount">The maximum number of positions: the input after them is known up to the longest match, or ends.</param>
-    /// <param name="distances">Receives, for each position, the number of values, then the pairs (length, distance - 1).</param>
-    /// <param name="length">The number of values of <paramref name="distances"/>.</param>
-    /// <param name="maxValuesPerPosition">The maximum number of values that a position writes.</param>
-    /// <returns>The number of positions, at least 1 when <paramref name="distances"/> has enough space for a position.</returns>
-    public int FindMatches(int maxCount, uint[] distances, ref int length, int maxValuesPerPosition)
-    {
-        var count = Math.Min(Math.Min(maxCount, HeadBatchSize), (distances.Length - length) / maxValuesPerPosition);
-        if (!_binaryTree || _streamEnd - _bufferPosition - count < _matchMaxLength || NormalizeLimit - _position <= (uint)count)
-        {
-            // One by one near the end of the input, or of the range of the positions
-            count = Math.Min(count, 1);
-            if (count != 0)
-            {
-                _singleDistances ??= new uint[maxValuesPerPosition];
-                var valueCount = GetMatches(_singleDistances);
-                distances[length++] = (uint)valueCount;
-                _singleDistances.AsSpan(0, valueCount).CopyTo(distances.AsSpan(length));
-                length += valueCount;
-            }
-
-            return count;
-        }
-
-        unsafe
-        {
-            _heads ??= new uint[HeadBatchSize * 3];
-            ref var heads = ref MemoryMarshal.GetArrayDataReference(_heads);
-            ref var hash = ref MemoryMarshal.GetArrayDataReference(_hash);
-            ref var buffer = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
-            var pos = _position;
-            for (nint i = 0; i < count; i++)
-            {
-                var hashValue = GetHashes(ref Unsafe.Add(ref buffer, i), out var hash2Value, out var hash3Value);
-                ref var hash2 = ref Unsafe.Add(ref hash, (nint)hash2Value);
-                ref var hash3 = ref Unsafe.Add(ref hash, (nint)(Fix3HashSize + hash3Value));
-                ref var hash4 = ref Unsafe.Add(ref hash, (nint)(Fix4HashSize + hashValue));
-                ref var head = ref Unsafe.Add(ref heads, i * 3);
-                head = hash2;
-                Unsafe.Add(ref head, 1) = hash3;
-                Unsafe.Add(ref head, 2) = hash4;
-                hash2 = pos;
-                hash3 = pos;
-                hash4 = pos;
-                pos++;
-            }
-
-            for (nint i = 0; i < count; i++)
-            {
-                ref var head = ref Unsafe.Add(ref heads, i * 3);
-                var start = length + 1;
-                var end = GetMatchesFromHeads((uint)_matchMaxLength, head, Unsafe.Add(ref head, 1), Unsafe.Add(ref head, 2), distances, start);
-                distances[length] = (uint)(end - start);
-                length = end;
-            }
-        }
-
-        return count;
     }
 
     /// <summary>Finds the matches at the current position, then moves to the next position.</summary>
@@ -426,7 +369,7 @@ internal sealed class LzmaMatchFinder : IDisposable
         return count;
     }
 
-    /// <summary>As <see cref="GetMatchesSpecBinaryTree"/>, without inserting the position, which follows the pending positions.</summary>
+    /// <summary>As <see cref="InsertInTree"/>, without inserting the position, which follows the pending positions.</summary>
     private int SearchBinaryTree(uint lenLimit, uint curMatch, uint[] distances, int offset, uint maxLen)
     {
         unsafe
@@ -481,19 +424,48 @@ internal sealed class LzmaMatchFinder : IDisposable
         {
             ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
             var pos = _position;
+            var offset = start;
+            var maxLen = Math.Max(GetShortMatches(ref cur, pos, _cyclicBufferSize, lenLimit, head2, head3, distances, ref offset), _numHashBytes - 1);
+            if (_binaryTree)
+            {
+                offset = InsertInTree(ref MemoryMarshal.GetArrayDataReference(_son), ref cur, pos, _cyclicBufferPosition, _cyclicBufferSize, _cyclicBufferSize, _cutValue, lenLimit, curMatch, distances, offset, maxLen);
+            }
+            else if (maxLen == lenLimit)
+            {
+                // The chain has no longer match
+                _son[_cyclicBufferPosition] = curMatch;
+            }
+            else
+            {
+                offset = GetMatchesSpecHashChain(lenLimit, curMatch, distances, offset, maxLen);
+            }
+
+            MovePosition();
+            return offset;
+        }
+    }
+
+    /// <summary>
+    /// Finds the matches of a position from the previous positions with the same hash of 2 and 3 bytes, and moves
+    /// <paramref name="offset"/> after them.
+    /// </summary>
+    /// <returns>The length of the longest match, or 1 when there is none.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint GetShortMatches(ref byte cur, uint pos, uint cyclicBufferSize, uint lenLimit, uint head2, uint head3, uint[] distances, ref int offset)
+    {
+        unsafe
+        {
             var delta2 = pos - head2;
             var delta3 = pos - head3;
-
             uint maxLen = 1;
-            var offset = start;
-            if (delta2 < _cyclicBufferSize && Unsafe.Subtract(ref cur, (nint)delta2) == cur)
+            if (delta2 < cyclicBufferSize && Unsafe.Subtract(ref cur, (nint)delta2) == cur)
             {
                 distances[offset] = maxLen = 2;
                 distances[offset + 1] = delta2 - 1;
                 offset += 2;
             }
 
-            if (delta2 != delta3 && delta3 < _cyclicBufferSize && Unsafe.Subtract(ref cur, (nint)delta3) == cur)
+            if (delta2 != delta3 && delta3 < cyclicBufferSize && Unsafe.Subtract(ref cur, (nint)delta3) == cur)
             {
                 maxLen = 3;
                 distances[offset + 1] = delta3 - 1;
@@ -501,30 +473,13 @@ internal sealed class LzmaMatchFinder : IDisposable
                 delta2 = delta3;
             }
 
-            if (offset != start)
+            if (maxLen != 1)
             {
                 maxLen = GetCommonLength(ref Unsafe.Subtract(ref cur, (nint)delta2), ref cur, maxLen, lenLimit);
                 distances[offset - 2] = maxLen;
-                if (maxLen == lenLimit)
-                {
-                    if (_binaryTree)
-                    {
-                        SkipMatchesSpec(lenLimit, curMatch);
-                    }
-                    else
-                    {
-                        _son[_cyclicBufferPosition] = curMatch;
-                    }
-
-                    MovePosition();
-                    return offset;
-                }
             }
 
-            maxLen = Math.Max(maxLen, _numHashBytes - 1);
-            offset = _binaryTree ? GetMatchesSpecBinaryTree(lenLimit, curMatch, distances, offset, maxLen) : GetMatchesSpecHashChain(lenLimit, curMatch, distances, offset, maxLen);
-            MovePosition();
-            return offset;
+            return maxLen;
         }
     }
 
@@ -663,20 +618,24 @@ internal sealed class LzmaMatchFinder : IDisposable
         }
     }
 
-    private void Normalize()
+    /// <summary>Subtracts the same value from all the positions. The ones that are too far become 0.</summary>
+    /// <returns>The value.</returns>
+    private uint Normalize()
     {
         var subValue = (_position - _cyclicBufferSize) & NormalizeMask;
         NormalizeItems(_hash.AsSpan(0, _hashLength), subValue);
         NormalizeItems(_son.AsSpan(0, _sonLength), subValue);
         _position -= subValue;
+        return subValue;
+    }
 
-        static void NormalizeItems(Span<uint> items, uint subValue)
+    /// <summary>Subtracts a value from the positions of a table.</summary>
+    public static void NormalizeItems(Span<uint> items, uint subValue)
+    {
+        for (var i = 0; i < items.Length; i++)
         {
-            for (var i = 0; i < items.Length; i++)
-            {
-                var value = items[i];
-                items[i] = value <= subValue ? 0 : value - subValue;
-            }
+            var value = items[i];
+            items[i] = value <= subValue ? 0 : value - subValue;
         }
     }
 
@@ -718,16 +677,150 @@ internal sealed class LzmaMatchFinder : IDisposable
         }
     }
 
-    private int GetMatchesSpecBinaryTree(uint lenLimit, uint curMatch, uint[] distances, int offset, uint maxLen)
+    /// <summary>Moves after positions that <see cref="FindTreeMatches"/> inserted.</summary>
+    public void MovePositions(int count)
+    {
+        _bufferPosition += count;
+        _position += (uint)count;
+        _cyclicBufferPosition = (uint)((_cyclicBufferPosition + (ulong)(uint)count) % TreeSize);
+    }
+
+    /// <summary>
+    /// Normalizes the positions when there are less than <paramref name="count"/> of them before <paramref name="limit"/>. The
+    /// caller normalizes the tables it gives to <see cref="FindTreeMatches"/> with <see cref="NormalizeItems"/>.
+    /// </summary>
+    /// <returns>The value subtracted from the positions, or 0.</returns>
+    public uint NormalizeBefore(int count, uint limit)
+    {
+        if (limit - _position > (uint)count)
+            return 0;
+
+        return Normalize();
+    }
+
+    /// <summary>The number of positions of the tree.</summary>
+    private uint TreeSize => _cyclicBufferSize + (uint)_treeSlack;
+
+    /// <summary>
+    /// Finds the matches of positions, as <see cref="GetMatches"/>, for the ones whose binary tree belongs to a thread, without
+    /// moving the current position. The threads can call it at the same time, for different positions: a hash of 4 bytes has its
+    /// own item in the hash table and its own tree, and all its positions belong to the same thread. The distance between the
+    /// positions of the threads must not exceed the slack of the tree: a thread would write over an item that another one reads.
+    /// </summary>
+    /// <param name="offset">The index of the first position, after the current one. The previous ones are already inserted by this thread.</param>
+    /// <param name="count">The number of positions: the input after them is known up to the longest match, or ends.</param>
+    /// <param name="thread">The index of the thread.</param>
+    /// <param name="threadCount">The number of threads.</param>
+    /// <param name="smallHashes">The tables of the hashes of 2 and 3 bytes of this thread, which have all the positions.</param>
+    /// <param name="heads">A buffer of 4 items per position.</param>
+    /// <param name="threads">Receives the thread of each position, from the first thread only.</param>
+    /// <param name="distances">Receives, for each position of the thread, the number of values, then the pairs (length, distance - 1).</param>
+    /// <param name="length">The number of values of <paramref name="distances"/>, which has enough space for <see cref="MaxValuesPerPosition"/> values per position.</param>
+    /// <returns>The new number of values of <paramref name="distances"/>.</returns>
+    public int FindTreeMatches(int offset, int count, int thread, int threadCount, uint[] smallHashes, uint[] heads, Span<byte> threads, uint[] distances, int length)
+    {
+        Debug.Assert(_binaryTree && _numHashBytes is 4);
+        Debug.Assert(smallHashes.Length >= SmallHashesLength && heads.Length >= count * 4 && distances.Length - length >= count * MaxValuesPerPosition);
+        var available = _streamEnd - _bufferPosition - offset;
+
+        // The last positions do not have enough bytes for a hash
+        var hashCount = Math.Clamp(available - (int)_numHashBytes + 1, 0, count);
+        unsafe
+        {
+            ref var hash2Table = ref MemoryMarshal.GetArrayDataReference(smallHashes);
+            ref var hash3Table = ref Unsafe.Add(ref hash2Table, (nint)Fix3HashSize);
+            ref var hash4Table = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_hash), (nint)Fix4HashSize);
+            ref var buffer = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)(_bufferPosition + offset));
+            ref var firstHead = ref MemoryMarshal.GetArrayDataReference(heads);
+            var firstPosition = _position + (uint)offset;
+            nint ownCount = 0;
+            for (var i = 0; i < hashCount; i++)
+            {
+                var hashValue = GetHashes(ref Unsafe.Add(ref buffer, (nint)i), out var hash2Value, out var hash3Value);
+                ref var hash2 = ref Unsafe.Add(ref hash2Table, (nint)hash2Value);
+                ref var hash3 = ref Unsafe.Add(ref hash3Table, (nint)hash3Value);
+                var pos = firstPosition + (uint)i;
+
+                // The threads use different cache lines of the hash table
+                var owner = (((hashValue >> 6) & 0x3FF) * (uint)threadCount) >> 10;
+                if (thread is 0)
+                {
+                    threads[i] = (byte)owner;
+                }
+
+                if (owner == (uint)thread)
+                {
+                    ref var hash4 = ref Unsafe.Add(ref hash4Table, (nint)hashValue);
+                    ref var head = ref Unsafe.Add(ref firstHead, ownCount * 4);
+                    head = hash2;
+                    Unsafe.Add(ref head, 1) = hash3;
+                    Unsafe.Add(ref head, 2) = hash4;
+                    Unsafe.Add(ref head, 3) = (uint)i;
+                    hash4 = pos;
+                    ownCount++;
+                }
+
+                hash2 = pos;
+                hash3 = pos;
+            }
+
+            ref var son = ref MemoryMarshal.GetArrayDataReference(_son);
+            var treeSize = TreeSize;
+            var firstTreePosition = (uint)((_cyclicBufferPosition + (ulong)(uint)offset) % treeSize);
+            for (nint j = 0; j < ownCount; j++)
+            {
+                ref var head = ref Unsafe.Add(ref firstHead, j * 4);
+                var i = Unsafe.Add(ref head, 3);
+                var pos = firstPosition + i;
+                var treePosition = firstTreePosition + i;
+                if (treePosition >= treeSize)
+                {
+                    treePosition -= treeSize;
+                }
+
+                ref var cur = ref Unsafe.Add(ref buffer, (nint)i);
+                var lenLimit = (uint)Math.Min(available - (int)i, _matchMaxLength);
+                var end = length + 1;
+                var maxLen = Math.Max(GetShortMatches(ref cur, pos, _cyclicBufferSize, lenLimit, head, Unsafe.Add(ref head, 1), distances, ref end), _numHashBytes - 1);
+                end = InsertInTree(ref son, ref cur, pos, treePosition, _cyclicBufferSize, treeSize, _cutValue, lenLimit, Unsafe.Add(ref head, 2), distances, end, maxLen);
+                distances[length] = (uint)(end - length - 1);
+                length = end;
+            }
+        }
+
+        if (thread is 0)
+        {
+            for (var i = hashCount; i < count; i++)
+            {
+                threads[i] = 0;
+                distances[length++] = 0;
+            }
+        }
+
+        return length;
+    }
+
+    /// <summary>Gets the maximum number of values that <see cref="FindTreeMatches"/> writes for a position: the number of values, then the pairs of the hashes of 2 and 3 bytes, and the ones of the tree, whose lengths increase.</summary>
+    public int MaxValuesPerPosition => 1 + (2 * (2 + (int)Math.Min(_cutValue, (uint)_matchMaxLength)));
+
+    /// <summary>Inserts a position at the root of the binary tree of its hash, and finds the matches that are longer than <paramref name="maxLen"/>.</summary>
+    /// <param name="son">The tree: two items per position.</param>
+    /// <param name="cur">The byte of the position.</param>
+    /// <param name="pos">The position.</param>
+    /// <param name="cyclicBufferPos">The index of the position in the tree.</param>
+    /// <param name="cyclicBufferSize">The first distance that is too far.</param>
+    /// <param name="treeSize">The number of positions of the tree, at least <paramref name="cyclicBufferSize"/>.</param>
+    /// <param name="cutValue">The maximum number of candidates to check.</param>
+    /// <param name="lenLimit">The longest match to look for.</param>
+    /// <param name="curMatch">The root of the tree.</param>
+    /// <param name="distances">Receives the pairs (length, distance - 1), by increasing length.</param>
+    /// <param name="offset">The index of the first pair.</param>
+    /// <param name="maxLen">The length of the longest match that is already known.</param>
+    /// <returns>The index, in <paramref name="distances"/>, that follows the last match.</returns>
+    private static int InsertInTree(ref uint son, ref byte cur, uint pos, uint cyclicBufferPos, uint cyclicBufferSize, uint treeSize, uint cutValue, uint lenLimit, uint curMatch, uint[] distances, int offset, uint maxLen)
     {
         unsafe
         {
-            ref var son = ref MemoryMarshal.GetArrayDataReference(_son);
-            ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
-            var pos = _position;
-            var cyclicBufferPos = _cyclicBufferPosition;
-            var cyclicBufferSize = _cyclicBufferSize;
-            var cutValue = _cutValue;
             var ptr0 = ((nint)cyclicBufferPos << 1) + 1;
             var ptr1 = (nint)cyclicBufferPos << 1;
             uint len0 = 0;
@@ -743,7 +836,7 @@ internal sealed class LzmaMatchFinder : IDisposable
                 }
 
                 // A distance smaller than the size of the dictionary is a position of the buffer, and a pair of the tree
-                var pair = (nint)(cyclicBufferPos - delta + (delta > cyclicBufferPos ? cyclicBufferSize : 0)) << 1;
+                var pair = (nint)(cyclicBufferPos - delta + (delta > cyclicBufferPos ? treeSize : 0)) << 1;
                 ref var candidate = ref Unsafe.Subtract(ref cur, (nint)delta);
                 var len = Math.Min(len0, len1);
                 uint candidateByte = Unsafe.Add(ref candidate, (nint)len);
@@ -755,12 +848,13 @@ internal sealed class LzmaMatchFinder : IDisposable
                     {
                         distances[offset++] = maxLen = len;
                         distances[offset++] = delta - 1;
-                        if (len == lenLimit)
-                        {
-                            Unsafe.Add(ref son, ptr1) = Unsafe.Add(ref son, pair);
-                            Unsafe.Add(ref son, ptr0) = Unsafe.Add(ref son, pair + 1);
-                            return offset;
-                        }
+                    }
+
+                    if (len == lenLimit)
+                    {
+                        Unsafe.Add(ref son, ptr1) = Unsafe.Add(ref son, pair);
+                        Unsafe.Add(ref son, ptr0) = Unsafe.Add(ref son, pair + 1);
+                        return offset;
                     }
 
                     candidateByte = Unsafe.Add(ref candidate, (nint)len);

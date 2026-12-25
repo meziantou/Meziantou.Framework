@@ -1,104 +1,171 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
 /// <summary>
-/// Finds the matches of every position of an input on another thread, ahead of the encoder, in batches of matches. As the match
-/// finder updates its tables the same way whether the encoder uses the matches of a position or not, the encoder gets the
-/// matches it would find itself.
+/// Finds the matches of every position of an input on other threads, ahead of the encoder. As the match finder updates its
+/// tables the same way whether the encoder uses the matches of a position or not, the encoder gets the matches that
+/// <see cref="LzmaMatchFinder"/> finds with a binary tree, whatever the number of threads.
 /// </summary>
 /// <remarks>
-/// The thread has its own copy of the window, so that moving the data of one window does not need to wait for the other thread.
-/// Only a binary tree is worth it: the hash chains are much faster to update than to search.
+/// <para>
+/// Each hash of 4 bytes has its own binary tree, and a position is in the tree of its hash only: the threads share the trees
+/// out by their hash, and never use the same items of the tables. The hashes of 2 and 3 bytes are not in a tree: each thread
+/// has its own copy of their small tables.
+/// </para>
+/// <para>
+/// The positions are split into chunks of <see cref="ChunkSize"/> positions. A thread writes the matches of its positions of a
+/// chunk to its own buffer, and the encoder reads each position from the buffer of its thread. The threads are at most
+/// <see cref="ChunkCount"/> chunks ahead of the encoder, so the distance between two threads is limited too.
+/// </para>
+/// <para>
+/// The threads have their own copy of the window, so that moving the data of one window does not need to wait for the encoder.
+/// They wait for each other to fill it. Only a binary tree is worth it: the hash chains are much faster to update than to search.
+/// </para>
 /// </remarks>
 [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "Lzma2BlockCompressor does not use threads on the browser")]
 internal sealed class LzmaMatchFinderThread : IDisposable
 {
-    // The memory of the batches: 64 batches of 64 KiB
-    private const int BatchCount = 64;
-    private const int BatchLength = 1 << 14;
+    /// <summary>The maximum number of threads that are useful: with more threads, the encoder is slower than them.</summary>
+    public const int MaxThreadCount = 3;
 
-    /// <summary>The number of bytes of the batches.</summary>
-    public const long BatchesMemoryUsage = (long)BatchCount * BatchLength * sizeof(uint);
+    private const int ChunkCount = 32;
+    private const int ChunkSize = 1 << 12;
 
-    /// <summary>The largest number of values of a position: the number of values, then the pairs (length, distance - 1).</summary>
-    private const int MaxValuesPerPosition = 1 + (LzmaConstants.MatchLenMax * 2) + 2 + 1;
+    /// <summary>The number of positions whose hash tables are read before their trees are searched: the processor then waits for several cache misses at the same time.</summary>
+    private const int HeadBatchSize = 128;
+
+    private const int InitialChunkLength = 1 << 14;
+
+    /// <summary>The number of positions of the tree in addition to the dictionary: the largest distance between two threads.</summary>
+    private const int TreeSlack = ChunkCount * ChunkSize;
+
+    /// <summary>The approximate number of bytes that all the threads allocate, in addition to the tables and to the window.</summary>
+    public const long ThreadsMemoryUsage = MaxThreadCount * ((ChunkCount * 2L * InitialChunkLength) + LzmaMatchFinder.SmallHashesLength + (TreeSlack * 2)) * sizeof(uint);
 
     private readonly LzmaEncoderSettings _settings;
-    private readonly uint[][] _batches = new uint[BatchCount][];
-    private readonly int[] _batchLengths = new int[BatchCount];
-    private readonly SemaphoreSlim _filled = new(0);
-    private readonly SemaphoreSlim _free = new(0);
+    private readonly uint _normalizeLimit;
+    private readonly List<Worker> _workers = [];
+
+    /// <summary>The thread of each position of the chunks.</summary>
+    private readonly byte[] _threads = new byte[ChunkCount * ChunkSize];
     private LzmaMatchFinder? _matchFinder;
-    private Task? _task;
+    private int _threadCount;
+    private int _startedCount;
+    private Barrier? _barrier;
+    private SegmentedBuffer? _input;
+    private int _segmentIndex;
+    private int _segmentOffset;
+    private int _roundLength;
+    private bool _isLastRound;
     private volatile bool _stopping;
     private ExceptionDispatchInfo? _exception;
 
     // The state of the encoder thread
-    private uint[] _current = [];
-    private int _currentPosition;
-    private int _currentLength;
-    private int _nextBatch;
+    private int _chunk;
+    private int _chunkPosition;
 
-    public LzmaMatchFinderThread(LzmaEncoderSettings settings)
+    /// <param name="settings">The settings of the encoder.</param>
+    /// <param name="normalizeLimit">The position before which the positions are normalized. The tests use a small one.</param>
+    public LzmaMatchFinderThread(LzmaEncoderSettings settings, uint normalizeLimit = LzmaMatchFinder.NormalizeLimit)
     {
         _settings = settings;
-        for (var i = 0; i < _batches.Length; i++)
-        {
-            _batches[i] = new uint[BatchLength];
-        }
+        _normalizeLimit = normalizeLimit;
     }
 
-    /// <summary>Gets a value indicating whether the thread finds the matches of an input: between <see cref="Start"/> and <see cref="Stop"/>.</summary>
-    public bool IsRunning => _task is not null;
+    /// <summary>Gets a value indicating whether the threads find the matches of an input: between <see cref="Start"/> and <see cref="Stop"/>.</summary>
+    public bool IsRunning => _barrier is not null;
 
     /// <summary>Starts to find the matches of an input, which must not change until <see cref="Stop"/>.</summary>
-    public void Start(SegmentedBuffer input, int dictionarySize)
+    /// <param name="input">The input.</param>
+    /// <param name="dictionarySize">The size of the dictionary.</param>
+    /// <param name="threadCount">The number of threads, which does not change the matches.</param>
+    public void Start(SegmentedBuffer input, int dictionarySize, int threadCount)
     {
-        while (_filled.Wait(0))
+        // A thread cannot write over the items of the tree that another one reads when the tree keeps all the positions
+        var treeSlack = threadCount is 1 || dictionarySize >= input.Length ? 0 : TreeSlack;
+        if (!LzmaMatchFinder.SupportsTreeSlack(dictionarySize, treeSlack))
         {
+            treeSlack = 0;
+            threadCount = 1;
         }
 
-        while (_free.Wait(0))
-        {
-        }
-
-        _free.Release(BatchCount);
+        _threadCount = threadCount;
+        _input = input;
+        _segmentIndex = 0;
+        _segmentOffset = 0;
+        _roundLength = 0;
+        _isLastRound = false;
         _stopping = false;
         _exception = null;
-        _current = [];
-        _currentPosition = 0;
-        _currentLength = 0;
-        _nextBatch = 0;
+        _chunk = -1;
+        _chunkPosition = ChunkSize;
+        if (_matchFinder?.TryReset(dictionarySize, producer: null, input.Length, treeSlack) is not true)
+        {
+            _matchFinder?.Dispose();
+            _matchFinder = null;
+            _matchFinder = LzmaMatchFinder.Create(_settings, dictionarySize, keepBefore: 0, maxInputLength: input.Length, treeSlack: treeSlack);
+        }
 
-        // A dedicated thread: the encoder would wait for a thread of the pool that may not be available
-        _task = Task.Factory.StartNew(() => Run(input, dictionarySize), CancellationToken.None, TaskCreationOptions.LongRunning | TaskCreationOptions.DenyChildAttach, TaskScheduler.Default);
+        while (_workers.Count < threadCount)
+        {
+            _workers.Add(new Worker(this, _workers.Count));
+        }
+
+        _startedCount = 0;
+        _barrier = new Barrier(threadCount, _ => MoveToNextRound());
+        while (_startedCount < threadCount)
+        {
+            _workers[_startedCount].Start();
+            _startedCount++;
+        }
     }
 
-    /// <summary>Stops the thread, before or after the end of its input.</summary>
+    /// <summary>Stops the threads, before or after the end of their input.</summary>
     public void Stop()
     {
-        if (_task is null)
+        if (_barrier is null)
             return;
 
         _stopping = true;
-        _free.Release();
-        _task.GetAwaiter().GetResult();
-        _task = null;
+        if (_startedCount < _threadCount)
+        {
+            // A thread failed to start: the other ones do not wait for it
+            _barrier.RemoveParticipants(_threadCount - _startedCount);
+        }
+
+        for (var i = 0; i < _startedCount; i++)
+        {
+            _workers[i].Free.Release();
+        }
+
+        for (var i = 0; i < _startedCount; i++)
+        {
+            _workers[i].Task!.GetAwaiter().GetResult();
+        }
+
+        _barrier.Dispose();
+        _barrier = null;
+        _input = null;
     }
 
     /// <summary>Gets the matches of the next position, as <see cref="LzmaMatchFinder.GetMatches"/>.</summary>
     public int GetMatches(uint[] distances)
     {
-        if (_currentPosition == _currentLength)
+        if (_chunkPosition == ChunkSize)
         {
-            MoveToNextBatch();
+            MoveToNextChunk();
         }
 
-        var count = (int)_current[_currentPosition];
-        _current.AsSpan(_currentPosition + 1, count).CopyTo(distances);
-        _currentPosition += 1 + count;
+        var worker = _workers[_threads[(_chunk * ChunkSize) + _chunkPosition++]];
+        var values = worker.Current;
+        var position = worker.CurrentPosition;
+        var count = (int)values[position];
+        values.AsSpan(position + 1, count).CopyTo(distances);
+        worker.CurrentPosition = position + 1 + count;
         return count;
     }
 
@@ -107,115 +174,70 @@ internal sealed class LzmaMatchFinderThread : IDisposable
     {
         for (; count != 0; count--)
         {
-            if (_currentPosition == _currentLength)
+            if (_chunkPosition == ChunkSize)
             {
-                MoveToNextBatch();
+                MoveToNextChunk();
             }
 
-            _currentPosition += 1 + (int)_current[_currentPosition];
+            var worker = _workers[_threads[(_chunk * ChunkSize) + _chunkPosition++]];
+            worker.CurrentPosition += 1 + (int)worker.Current[worker.CurrentPosition];
         }
     }
 
-    private void MoveToNextBatch()
+    private void MoveToNextChunk()
     {
-        if (_currentLength != 0)
+        for (var i = 0; i < _threadCount; i++)
         {
-            _free.Release();
+            var worker = _workers[i];
+            if (_chunk >= 0)
+            {
+                worker.Free.Release();
+            }
+
+            worker.Filled.Wait();
         }
 
-        _filled.Wait();
         _exception?.Throw();
-        _current = _batches[_nextBatch];
-        _currentLength = _batchLengths[_nextBatch];
-        _currentPosition = 0;
-        _nextBatch = (_nextBatch + 1) % BatchCount;
-    }
-
-    private void Run(SegmentedBuffer input, int dictionarySize)
-    {
-        try
+        _chunk = (_chunk + 1) % ChunkCount;
+        _chunkPosition = 0;
+        for (var i = 0; i < _threadCount; i++)
         {
-            if (_matchFinder?.TryReset(dictionarySize, producer: null, input.Length) is not true)
-            {
-                _matchFinder?.Dispose();
-                _matchFinder = null;
-                _matchFinder = LzmaMatchFinder.Create(_settings, dictionarySize, keepBefore: 0, maxInputLength: input.Length);
-            }
-
-            FindMatches(_matchFinder, input);
-        }
-        catch (Exception ex)
-        {
-            // The encoder throws it when it needs the next batch
-            _exception = ExceptionDispatchInfo.Capture(ex);
-            _filled.Release();
+            _workers[i].Current = _workers[i].Chunks[_chunk];
+            _workers[i].CurrentPosition = 0;
         }
     }
 
-    private void FindMatches(LzmaMatchFinder matchFinder, SegmentedBuffer input)
+    /// <summary>Moves the window after the positions that all the threads have inserted, and fills it. The threads wait for it.</summary>
+    private void MoveToNextRound()
     {
-        var batchIndex = -1;
-        uint[] batch = [];
-        var length = 0;
-        var segmentIndex = 0;
-        ReadOnlySpan<byte> segment = default;
-        while (true)
+        if (_stopping)
+            return;
+
+        var matchFinder = _matchFinder!;
+        matchFinder.MovePositions(_roundLength);
+        while (_segmentIndex < _input!.SegmentCount)
         {
-            // Fill the window
-            while (true)
+            var segment = _input.GetSegment(_segmentIndex)[_segmentOffset..];
+            var appended = matchFinder.Append(segment);
+            if (appended < segment.Length)
             {
-                if (segment.IsEmpty)
-                {
-                    if (segmentIndex == input.SegmentCount)
-                        break;
-
-                    segment = input.GetSegment(segmentIndex++);
-                }
-
-                var appended = matchFinder.Append(segment);
-                segment = segment[appended..];
-                if (!segment.IsEmpty)
-                    break;
+                _segmentOffset += appended;
+                break;
             }
 
-            var isEnd = segment.IsEmpty && segmentIndex == input.SegmentCount;
-            if (isEnd)
+            _segmentIndex++;
+            _segmentOffset = 0;
+        }
+
+        _isLastRound = _segmentIndex == _input.SegmentCount;
+        _roundLength = _isLastRound ? matchFinder.Available : Math.Max(0, matchFinder.Available - LzmaConstants.MatchLenMax);
+
+        var subValue = matchFinder.NormalizeBefore(_roundLength, _normalizeLimit);
+        if (subValue != 0)
+        {
+            for (var i = 0; i < _threadCount; i++)
             {
-                matchFinder.EndInput();
-            }
-
-            var count = isEnd ? matchFinder.Available : matchFinder.Available - LzmaConstants.MatchLenMax;
-            while (count > 0)
-            {
-                if (batch.Length - length < MaxValuesPerPosition)
-                {
-                    if (batchIndex >= 0)
-                    {
-                        _batchLengths[batchIndex] = length;
-                        _filled.Release();
-                    }
-
-                    _free.Wait();
-                    if (_stopping)
-                        return;
-
-                    batchIndex = (batchIndex + 1) % BatchCount;
-                    batch = _batches[batchIndex];
-                    length = 0;
-                }
-
-                count -= matchFinder.FindMatches(count, batch, ref length, MaxValuesPerPosition);
-            }
-
-            if (isEnd)
-            {
-                if (length > 0)
-                {
-                    _batchLengths[batchIndex] = length;
-                    _filled.Release();
-                }
-
-                return;
+                LzmaMatchFinder.NormalizeItems(_workers[i].SmallHashes, subValue);
             }
         }
     }
@@ -225,7 +247,132 @@ internal sealed class LzmaMatchFinderThread : IDisposable
         Stop();
         _matchFinder?.Dispose();
         _matchFinder = null;
-        _filled.Dispose();
-        _free.Dispose();
+        foreach (var worker in _workers)
+        {
+            worker.Dispose();
+        }
+    }
+
+    private sealed class Worker : IDisposable
+    {
+        private readonly LzmaMatchFinderThread _owner;
+        private readonly int _index;
+        private readonly uint[] _heads = new uint[HeadBatchSize * 4];
+
+        public Worker(LzmaMatchFinderThread owner, int index)
+        {
+            _owner = owner;
+            _index = index;
+            for (var i = 0; i < Chunks.Length; i++)
+            {
+                Chunks[i] = new uint[InitialChunkLength];
+            }
+        }
+
+        /// <summary>The hash tables of 2 and 3 bytes.</summary>
+        public uint[] SmallHashes { get; } = new uint[LzmaMatchFinder.SmallHashesLength];
+
+        /// <summary>The matches of the positions of this thread, for each chunk.</summary>
+        public uint[][] Chunks { get; } = new uint[ChunkCount][];
+
+        public SemaphoreSlim Filled { get; private set; } = new(0);
+
+        public SemaphoreSlim Free { get; private set; } = new(0);
+
+        public Task? Task { get; private set; }
+
+        // The state of the encoder thread
+        public uint[] Current { get; set; } = [];
+
+        public int CurrentPosition { get; set; }
+
+        public void Start()
+        {
+            Filled.Dispose();
+            Free.Dispose();
+            Filled = new SemaphoreSlim(0);
+            Free = new SemaphoreSlim(ChunkCount);
+
+            // A dedicated thread: the encoder would wait for a thread of the pool that may not be available
+            Task = Task.Factory.StartNew(Run, CancellationToken.None, TaskCreationOptions.LongRunning | TaskCreationOptions.DenyChildAttach, TaskScheduler.Default);
+        }
+
+        private void Run()
+        {
+            var barrier = _owner._barrier!;
+            try
+            {
+                Array.Clear(SmallHashes);
+                FindMatches(barrier);
+            }
+            catch (Exception ex)
+            {
+                // The encoder throws it when it needs the next chunk
+                _owner._exception ??= ExceptionDispatchInfo.Capture(ex is BarrierPostPhaseException { InnerException: { } innerException } ? innerException : ex);
+                _owner._stopping = true;
+            }
+
+            // The other threads do not wait for this one
+            barrier.RemoveParticipant();
+            Filled.Release();
+        }
+
+        private void FindMatches(Barrier barrier)
+        {
+            var chunkIndex = -1;
+            var chunkPosition = ChunkSize;
+            uint[] chunk = [];
+            var length = 0;
+            while (true)
+            {
+                barrier.SignalAndWait();
+                if (_owner._stopping)
+                    return;
+
+                var matchFinder = _owner._matchFinder!;
+                var maxValuesPerBatch = HeadBatchSize * matchFinder.MaxValuesPerPosition;
+                var roundLength = _owner._roundLength;
+                for (var i = 0; i < roundLength;)
+                {
+                    if (chunkPosition == ChunkSize)
+                    {
+                        if (chunkIndex >= 0)
+                        {
+                            Filled.Release();
+                        }
+
+                        Free.Wait();
+                        if (_owner._stopping)
+                            return;
+
+                        chunkIndex = (chunkIndex + 1) % ChunkCount;
+                        chunk = Chunks[chunkIndex];
+                        chunkPosition = 0;
+                        length = 0;
+                    }
+
+                    if (chunk.Length - length < maxValuesPerBatch)
+                    {
+                        Array.Resize(ref chunk, Math.Max(chunk.Length * 2, length + maxValuesPerBatch));
+                        Chunks[chunkIndex] = chunk;
+                    }
+
+                    var count = Math.Min(Math.Min(HeadBatchSize, roundLength - i), ChunkSize - chunkPosition);
+                    var threads = _index is 0 ? _owner._threads.AsSpan((chunkIndex * ChunkSize) + chunkPosition, count) : default;
+                    length = matchFinder.FindTreeMatches(i, count, _index, _owner._threadCount, SmallHashes, _heads, threads, chunk, length);
+                    i += count;
+                    chunkPosition += count;
+                }
+
+                if (_owner._isLastRound)
+                    return;
+            }
+        }
+
+        public void Dispose()
+        {
+            Filled.Dispose();
+            Free.Dispose();
+        }
     }
 }

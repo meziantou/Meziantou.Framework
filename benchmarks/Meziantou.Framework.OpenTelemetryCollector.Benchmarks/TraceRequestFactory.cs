@@ -38,6 +38,28 @@ internal static class TraceRequestFactory
         return new ExportTraceServiceRequest { ResourceSpans = { new ResourceSpans { Resource = resource, ScopeSpans = { scopeSpans } } } };
     }
 
+    /// <summary>Gives a new id to each trace of a request. Without it, the sampler applies the decision it remembers instead of evaluating the traces.</summary>
+    /// <param name="request">The request to update.</param>
+    /// <param name="spansPerTrace">The number of consecutive spans that belong to the same trace.</param>
+    /// <param name="traceIndex">The index of the last trace that was created.</param>
+    public static void SetNewTraceIds(ExportTraceServiceRequest request, int spansPerTrace, ref long traceIndex)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        bytes.Clear();
+        var traceId = ByteString.Empty;
+        var spans = request.ResourceSpans[0].ScopeSpans[0].Spans;
+        for (var i = 0; i < spans.Count; i++)
+        {
+            if (i % spansPerTrace is 0)
+            {
+                BitConverter.TryWriteBytes(bytes, ++traceIndex);
+                traceId = ByteString.CopyFrom(bytes);
+            }
+
+            spans[i].TraceId = traceId;
+        }
+    }
+
     private static Span CreateSpan(int index, ByteString traceId, ByteString spanId, ByteString parentSpanId)
     {
         var span = new Span

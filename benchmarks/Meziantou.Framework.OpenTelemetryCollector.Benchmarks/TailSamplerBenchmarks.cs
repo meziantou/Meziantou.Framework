@@ -8,8 +8,8 @@ namespace Meziantou.Framework.OpenTelemetryCollector.Benchmarks;
 
 /// <summary>
 /// One export request that holds a complete trace (its root span included), received while other traces are buffered
-/// waiting for their root span and other traces are remembered as dropped. The request is dispatched immediately, so the
-/// state of the buffer is the same before every iteration.
+/// waiting for their root span and the handler remembers as many decisions as it can. The request is dispatched immediately,
+/// so the state of the buffer is the same before every iteration. The results include the creation of the new trace id.
 /// </summary>
 [MemoryDiagnoser]
 public class TailSamplerBenchmarks
@@ -17,9 +17,11 @@ public class TailSamplerBenchmarks
     private OpenTelemetryTraceTailSamplerHandler _handler = null!;
     private OpenTelemetryTailSampler _tailSampler = null!;
     private ExportTraceServiceRequest _request = null!;
+    private Span _rootSpan = null!;
     private OpenTelemetryHandlerContext _context;
+    private int _traceIndex;
 
-    /// <summary>The number of traces waiting for their root span. The number of dropped traces is the same, up to the 10,000 the handler remembers.</summary>
+    /// <summary>The number of traces waiting for their root span.</summary>
     [Params(1_000, 10_000, 30_000)]
     public int BufferedTraces { get; set; }
 
@@ -35,31 +37,36 @@ public class TailSamplerBenchmarks
         };
         _context = OpenTelemetryHandlerContext.CreateHttp("POST", new OpenTelemetryPartialSuccess());
 
-        var traceIndex = 0;
-
         // A trace that sends two spans exceeds MaxBufferedSpansPerTrace and is remembered as dropped.
-        var droppedTraces = Math.Min(BufferedTraces, 10_000);
-        for (var i = 0; i < droppedTraces; i++)
+        for (var i = 0; i < OpenTelemetryTraceTailSamplerHandler.MaxRememberedDecisionCount; i++)
         {
-            var traceId = CreateId(16, ++traceIndex);
+            var traceId = CreateId(16, ++_traceIndex);
             Handle(CreateRequest(CreateSpan(traceId, parentSpanId: CreateId(8, 1)), CreateSpan(traceId, parentSpanId: CreateId(8, 2))));
         }
 
         // A span that has a parent leaves the trace buffered until its root span arrives.
         for (var i = 0; i < BufferedTraces; i++)
         {
-            Handle(CreateRequest(CreateSpan(CreateId(16, ++traceIndex), parentSpanId: CreateId(8, 1))));
+            Handle(CreateRequest(CreateSpan(CreateId(16, ++_traceIndex), parentSpanId: CreateId(8, 1))));
         }
 
-        _request = CreateRequest(CreateSpan(CreateId(16, ++traceIndex), parentSpanId: ByteString.Empty));
+        _rootSpan = CreateSpan(CreateId(16, ++_traceIndex), parentSpanId: ByteString.Empty);
+        _request = CreateRequest(_rootSpan);
     }
 
     [Benchmark]
-    public ValueTask HandleAsync() => _handler.HandleAsync(_context, _request, _tailSampler, static (_, _, _) => ValueTask.CompletedTask, CancellationToken.None);
+    public ValueTask HandleAsync()
+    {
+        // The handler applies the decision it remembers when it receives the same trace again
+        _rootSpan.TraceId = CreateId(16, ++_traceIndex);
+        return _handler.HandleAsync(_context, _request, _tailSampler, static (_, _, _) => ValueTask.CompletedTask, CancellationToken.None);
+    }
 
     private void Handle(ExportTraceServiceRequest request)
     {
-        var task = _handler.HandleAsync(_context, request, _tailSampler, static (_, _, _) => ValueTask.CompletedTask, CancellationToken.None);
+        // The partial success joins the messages of all the rejected spans, so each request needs its own
+        var context = OpenTelemetryHandlerContext.CreateHttp("POST", new OpenTelemetryPartialSuccess());
+        var task = _handler.HandleAsync(context, request, _tailSampler, static (_, _, _) => ValueTask.CompletedTask, CancellationToken.None);
         if (!task.IsCompletedSuccessfully)
         {
             task.AsTask().GetAwaiter().GetResult();

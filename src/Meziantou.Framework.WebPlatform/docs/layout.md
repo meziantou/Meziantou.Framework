@@ -440,6 +440,9 @@ the output that the geometry APIs, the observers and the painting read.
   being rendered as its alternative text, an `object` starts or stops showing its fallback content); the results of the
   previous passes are not used by the next pass. `NeedsLayout` tells whether the next read recomputes the layout,
   `LayoutCount` counts the passes (tests).
+- When only states of elements changed (e.g. the pointer moves to another element) and no box is recorded in the changes of the
+  styles, the last layout is kept (`LayoutEngine.TryKeepLayout`), unless the layout depends on something else than the styles
+  (`content-visibility: auto`, scroll markers, scroll-state queries, last remembered sizes, anchor-positioned boxes).
 - The first `EnsureLayout()` registers the document with its event loop (`DomEventLoop.AddDocumentWithLayout`): the
   rendering steps ([update the rendering](https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering)) then
   update its layout after the styles (after the animation frame callbacks, the CSS animations and the CSS resources, before
@@ -598,6 +601,12 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   new fragments, the direct children of the new fragments and the replaced ones, instead of the whole tree. The verification
   of the incremental layout also indexes the tree again and compares the links and the collected fragments
   (`LayoutEngine.VerifyFragmentIndex`).
+- **Hit testing index.** The hit testing walks the painting order from the topmost item. From `HitTestIndex.MinItemCount` items,
+  the second hit test of a layout creates a `HitTestIndex`: the bounds of each block of 16 items (then of 16 blocks, and so on),
+  so that the blocks that do not contain the point are skipped. The bounds are in the coordinates of a space: the contents of a
+  scroll container, or a box that moves without a new layout (transformed, fixed, sticky...), so the index is still valid after a
+  scroll. The items whose area is not their border box (`border-shape`, the band of a block split out of an inline box) are always
+  tested. The fuzz target `webplatform-viewport-painting` compares the results with the ones found without the index.
 
 ### Formatting contexts
 

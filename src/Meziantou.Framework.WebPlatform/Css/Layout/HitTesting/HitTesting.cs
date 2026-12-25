@@ -384,8 +384,9 @@ internal static class HitTesting
     /// Hit tests the band of a block split out of inline boxes (see <see cref="PaintItem.IsSplitInlineBand"/>): the border box
     /// of the block in the block axis, with its margins next to an adjacent block of the same inline box (the border box of the
     /// anonymous block box that contains the blocks: as in the browsers, the margins that collapse through it belong to the block
-    /// container), across the content box of the block container in the inline axis. The relative positioning of the block does not move the band, the one of the inline boxes does (https://drafts.csswg.org/css2/#anonymous-block-level). The
-    /// inline boxes are hit from the innermost. Returns whether one was hit.
+    /// container), across the content box of the block container in the inline axis. The relative positioning of the block does not
+    /// move the band, the one of the inline boxes does (https://drafts.csswg.org/css2/#anonymous-block-level). The inline boxes are
+    /// hit from the innermost. Returns whether one was hit.
     /// </summary>
     private static bool HitTestSplitInlineBand(HitTestContext context, BoxFragment fragment)
     {

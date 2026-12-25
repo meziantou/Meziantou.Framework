@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <!-- The HTML of the examples of the specifications that the unit tests convert are the seeds -->
-    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.HtmlToMarkdown.Tests\TestData\Specs\*.md" LogicalName="Specs.%(Filename)%(Extension)" Link="Seeds\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\Extensions\AutoLinks.md;..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\Extensions\EmphasisExtraSpecs.md;..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\Extensions\HardlineBreakSpecs.md;..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\Extensions\ListExtraSpecs.md;..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\Extensions\PipeTableSpecs.md;..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\Extensions\TaskListSpecs.md" LogicalName="Specs.%(Filename)%(Extension)" Link="Seeds\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

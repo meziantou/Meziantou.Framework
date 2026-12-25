@@ -64,7 +64,7 @@ The defaults are the most common syntax: ATX headings (`#`), `*` emphasis, fence
 
 ## Convert a complete document
 
-[Convert](cref:Meziantou.Framework.HtmlToMarkdown.Convert) takes a fragment: the content of a `body` element. Given a complete page, it writes the elements of the `head`, such as `title` and `meta`, as raw HTML. To convert a complete page, parse it with [Meziantou.Framework.WebPlatform](../WebPlatform/03-HtmlAndDom/02-ParsingDocuments.md) (a dependency of the package) and convert the content of its body, so that the `head` of the page is ignored:
+[Convert](cref:Meziantou.Framework.HtmlToMarkdown.Convert) takes a fragment: the content of a `body` element. Given a complete page, it writes the elements of the `head`, such as `title` and `meta`, as raw HTML. To convert a complete page, parse it with [Meziantou.Framework.WebPlatform](../WebPlatform/03-HtmlAndDom/02-ParsingDocuments.md) (a dependency of the package) and convert the document. The content of its body is converted, and the `head` of the page is ignored:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_CompleteDocument;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -76,9 +76,9 @@ var html = """
     </html>
     """;
 
-// Convert the content of the body, not the whole document
+// The content of the body is converted, and the head is ignored
 var document = HtmlDocumentParser.ParseDocument(html);
-var markdown = HtmlToMarkdown.Convert(document.Body!.InnerHtml);
+var markdown = HtmlToMarkdown.Convert(document);
 Assert.Equal("""
     # Title
 
@@ -88,6 +88,29 @@ Assert.Equal("""
 <!-- endref -->
 
 [HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) is in the [Meziantou.Framework.WebPlatform](cref:Meziantou.Framework.WebPlatform) namespace. The [command-line tool](07-CommandLineTool.md) does this for you.
+
+## Convert a part of a document
+
+[Convert](cref:Meziantou.Framework.HtmlToMarkdown.Convert) also takes an element: its content is converted, without the element itself. Use it to convert the main content of a page, without its menus:
+
+<!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_Node;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = HtmlDocumentParser.ParseDocument("""
+    <html>
+    <head><title>My page</title></head>
+    <body><nav>Menu</nav><main><h1>Title</h1><p>Text</p></main></body>
+    </html>
+    """);
+
+// The content of the body: the head is ignored
+Assert.Equal("Menu\n\n# Title\n\nText", HtmlToMarkdown.Convert(document));
+
+// The content of an element
+Assert.Equal("# Title\n\nText", HtmlToMarkdown.Convert(document.QuerySelector("main")!));
+```
+<!-- endref -->
+
+The conversion does not change the document. When you already have a document, convert it instead of its `InnerHtml`: the HTML is not written and parsed again. The [limits](05-UnknownElementsAndUntrustedHtml.md#limit-the-size-of-the-input) of the options do not apply to a parsed document.
 
 ## Next steps
 

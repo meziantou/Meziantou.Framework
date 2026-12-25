@@ -184,13 +184,82 @@ public sealed class HtmlToMarkdownToolTests(ITestOutputHelper testOutputHelper)
         Assert.Contains("does not exist", console.Error);
     }
 
-    [Fact]
-    public async Task InvalidCharacterOptionReportsAnError()
+    [Theory]
+    [InlineData("--unordered-list-marker", "ab", "'-', '*', '+'")]
+    [InlineData("--unordered-list-marker", "x", "'-', '*', '+'")]
+    [InlineData("--code-block-fence-character", "x", "'`', '~'")]
+    [InlineData("--code-block-fence-character", "", "'`', '~'")]
+    [InlineData("--heading-style", "7", "Atx, Setext")]
+    [InlineData("--heading-style", "Unknown", "Atx, Setext")]
+    [InlineData("--heading-style", "Atx,Setext", "Atx, Setext")]
+    [InlineData("--table-span-handling", "-1", "Ignore")]
+    public async Task InvalidOptionValueReportsAnError(string option, string value, string expectedValues)
     {
         var console = new ConsoleHelper(testOutputHelper);
-        var result = await Program.MainImpl(["--unordered-list-marker", "ab"], console.ConfigureConsole, new StringReader("<p>Hello</p>"));
+        var result = await Program.MainImpl([option, value], console.ConfigureConsole, new StringReader("<p>Hello</p>"));
 
         Assert.NotEqual(0, result);
-        Assert.Contains("single character", console.Error);
+        var error = Assert.Single(console.Error.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        Assert.Contains(option, error);
+        Assert.Contains(expectedValues, error);
+    }
+
+    [Theory]
+    [InlineData("--heading-style", "setext", "Title\n=====\n")]
+    [InlineData("--heading-style", "Atx", "# Title\n")]
+    [InlineData("--unordered-list-marker", "*", "# Title\n")]
+    public async Task ValidOptionValue(string option, string value, string expected)
+    {
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl([option, value], console.ConfigureConsole, new StringReader("<h1>Title</h1>"));
+
+        Assert.Equal(0, result);
+        Assert.Equal(expected, console.Output);
+    }
+
+    [Fact]
+    public async Task OutputThatCannotBeWrittenReportsAnError()
+    {
+        await using var temp = TemporaryDirectory.Create();
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--output", temp.FullPath.ToString()], console.ConfigureConsole, new StringReader("<p>Hello</p>"));
+
+        Assert.Equal(1, result);
+        var error = Assert.Single(console.Error.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        Assert.Contains("cannot be written", error);
+    }
+
+    [Theory]
+    [InlineData("windows-1252", "<!DOCTYPE html><html><head><meta charset=\"windows-1252\"></head><body><p>café</p></body></html>", "café\n")]
+    [InlineData("shift_jis", "<!DOCTYPE html><html><head><meta charset=\"shift_jis\"></head><body><p>日本</p></body></html>", "日本\n")]
+    [InlineData("utf-16", "<p>café</p>", "café\n")]
+    [InlineData("utf-8", "<p>é</p>", "é\n")]
+    [InlineData("utf-8", "<!DOCTYPE html><html><body><p>日本 café</p></body></html>", "日本 café\n")]
+    public async Task InputEncoding(string encodingName, string html, string expected)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var encoding = Encoding.GetEncoding(encodingName);
+        byte[] preamble = encodingName is "utf-16" ? encoding.GetPreamble() : [];
+
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath = temp.GetFullPath("page.html");
+        await File.WriteAllBytesAsync(inputPath, [.. preamble, .. encoding.GetBytes(html)], XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath.ToString()], console.ConfigureConsole);
+
+        Assert.Equal(0, result);
+        Assert.Equal(expected, console.Output);
+        Assert.Equal(string.Empty, console.Error);
+
+        // The standard input
+        console = new ConsoleHelper(testOutputHelper);
+        using var stream = new MemoryStream([.. preamble, .. encoding.GetBytes(html)]);
+        result = await Program.MainImpl([], console.ConfigureConsole, input: null, stream);
+
+        Assert.Equal(0, result);
+        Assert.Equal(expected, console.Output);
+        Assert.Equal(string.Empty, console.Error);
     }
 }

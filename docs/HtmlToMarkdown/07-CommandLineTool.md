@@ -62,6 +62,8 @@ dotnet add package MyLibrary
 ````
 <!-- endref -->
 
+The encoding of the input is detected as a browser does: from its byte order mark, then from its `<meta charset>` element. Without them, the input is read as UTF-8.
+
 The output file is written in UTF-8, without byte order mark, and ends with a line break. A fragment, without `html` or `body` elements, is converted the same way.
 
 ## Use the standard input and output
@@ -94,8 +96,17 @@ Meziantou.Framework.HtmlToMarkdown.Tool --input page.html --heading-style Setext
 | `--simple-punctuation` | A flag: replaces the typographic punctuation with ASCII characters | [UseSimplePunctuation](cref:Meziantou.Framework.HtmlToMarkdownOptions.UseSimplePunctuation) |
 | `--emoji-shortcode-mode` | `None` (default), `GitHub`, `Unicode` | [EmojiShortcodeMode](cref:Meziantou.Framework.EmojiShortcodeMode) |
 | `--unknown-element-handling` | `PassThrough` (default), `Strip`, `StripKeepContent` | [UnknownElementHandling](cref:Meziantou.Framework.UnknownElementHandling) |
+| `--subscript-style` | `UnknownElement` (default), `Html`, `Tilde`, `Text` | [SubscriptStyle](cref:Meziantou.Framework.SubscriptStyle) |
+| `--superscript-style` | `UnknownElement` (default), `Html`, `Caret`, `Text` | [SuperscriptStyle](cref:Meziantou.Framework.SuperscriptStyle) |
+| `--underline-style` | `UnknownElement` (default), `Html`, `PlusSigns`, `Text` | [UnderlineStyle](cref:Meziantou.Framework.UnderlineStyle) |
+| `--keyboard-style` | `UnknownElement` (default), `Html`, `CodeSpan`, `Text` | [KeyboardStyle](cref:Meziantou.Framework.KeyboardStyle) |
+| `--embedded-content-style` | `UnknownElement` (default), `Html`, `Link`, `Remove` | [EmbeddedContentStyle](cref:Meziantou.Framework.EmbeddedContentStyle) |
+| `--ignore-css-white-space` | A flag: collapses the whitespace even when a style preserves it | [UseCssWhiteSpace](cref:Meziantou.Framework.HtmlToMarkdownOptions.UseCssWhiteSpace) |
+| `--table-span-handling` | `Ignore` (default), `EmptyCells`, `Duplicate` | [TableSpanHandling](cref:Meziantou.Framework.TableSpanHandling) |
+| `--complex-table-handling` | `Flatten` (default), `Html` | [ComplexTableHandling](cref:Meziantou.Framework.ComplexTableHandling) |
+[MaxInputLength](cref:Meziantou.Framework.HtmlToMarkdownOptions.MaxInputLength) and [MaxElementCount](cref:Meziantou.Framework.HtmlToMarkdownOptions.MaxElementCount) have no command-line option: the tool converts a file whatever its size. The names of the values are not case-sensitive.
 
-[Formatting options](04-FormattingOptions.md) and [Unknown elements](05-UnknownElementsAndUntrustedHtml.md) describe what they do. Quote the characters that your shell reads, such as `` ` `` and `*`: `--unordered-list-marker "*"`.
+[Formatting options](04-FormattingOptions.md), [Converted elements](03-ConvertedElements.md) and [Unknown elements](05-UnknownElementsAndUntrustedHtml.md) describe what they do. Quote the characters that your shell reads, such as `` ` `` and `*`: `--unordered-list-marker "*"`.
 
 ## Other options
 
@@ -108,4 +119,4 @@ Meziantou.Framework.HtmlToMarkdown.Tool --input page.html --heading-style Setext
 
 ## Errors
 
-The tool exits with code 0 when it succeeds. A missing input file gives exit code 1 and a message on the standard error. A value that is not valid for an option, such as `--unordered-list-marker ab`, gives a message on the standard error and a non-zero exit code.
+The tool exits with code 0 when it succeeds. An input file that is missing or cannot be read, and an output file that cannot be written, give exit code 1 and a message on the standard error. A value that is not valid for an option, such as `--unordered-list-marker ab` or `--heading-style 5`, gives a message that lists the valid values, and a non-zero exit code.

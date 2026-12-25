@@ -206,7 +206,7 @@ internal static partial class ColumnBreaker
         private readonly List<(double From, double Origin)> _pieces = [];
 
         /// <summary>The parallel flows that were advanced in the current fragmentainer and constrain its break: where they start, the appeal of their break, and whether they continue in the next fragmentainer.</summary>
-        private readonly List<(double Start, int Sequence, BreakAppeal Appeal, bool IsUnfinished)> _penalties = [];
+        private readonly List<(double Start, int Sequence, BreakAppeal Appeal, bool IsUnfinished, bool IsSliced)> _penalties = [];
 
         /// <summary>The possible breaks that fit in the current fragmentainer but are inside unbreakable content (see <see cref="SeparatedFloats"/>).</summary>
         private readonly List<double> _rejected = [];
@@ -696,7 +696,7 @@ internal static partial class ColumnBreaker
 
                 if (isItemUnfinished || itemAppeal != BreakAppeal.Perfect)
                 {
-                    _penalties.Add((item.Start, item.Group?.Sequence ?? int.MaxValue, itemAppeal, isItemUnfinished));
+                    _penalties.Add((item.Start, item.Group?.Sequence ?? int.MaxValue, itemAppeal, isItemUnfinished, item.IsMonolithicSlice && !item.IsFlowDone));
                 }
             }
 
@@ -727,7 +727,7 @@ internal static partial class ColumnBreaker
 
                 if (continuingRows.Contains((item.Group, item.EndTrack)))
                 {
-                    _penalties.Add((item.Start, item.Group.Sequence, BreakAppeal.Avoid, false));
+                    _penalties.Add((item.Start, item.Group.Sequence, BreakAppeal.Avoid, false, false));
                 }
             }
 
@@ -767,6 +767,7 @@ internal static partial class ColumnBreaker
             BreakCandidate? widows = null;
             BreakCandidate? avoid = null;
             BreakCandidate? lastResort = null;
+            var isLastResortSliced = false;
             var scannedAll = true;
 
             // The breaks after a forced break that does not fit are not considered: the fragmentainer must end before it
@@ -1261,6 +1262,7 @@ internal static partial class ColumnBreaker
                     effective = BreakAppeal.Avoid;
                 }
 
+                var isSliced = false;
                 foreach (var penalty in _penalties)
                 {
                     // (an item that starts at the position of the break is broken by it when the break follows it in the content, e.g.
@@ -1268,6 +1270,7 @@ internal static partial class ColumnBreaker
                     if (penalty.Start < candidate.Position - Epsilon || (candidate.Sequence > penalty.Sequence && penalty.Start <= candidate.Position + Epsilon))
                     {
                         effective = Worst(effective, penalty.Appeal);
+                        isSliced |= penalty.IsSliced;
                     }
                 }
 
@@ -1291,6 +1294,13 @@ internal static partial class ColumnBreaker
                 else if (effective == BreakAppeal.LastResort)
                 {
                     best = ref lastResort;
+
+                    // (the pages slice the monolithic content of an item only when no break before the item fits, e.g. a row beside
+                    // a cell that spans it and that has no better break: the slice does not follow the header repeated by the table)
+                    if (best is not null && isSliced && !isLastResortSliced)
+                        return;
+
+                    isLastResortSliced = isSliced;
                 }
 
                 // (the breaks inside boxes with break-inside: avoid prefer the ones inside fewer of them, see BreakCandidate.AvoidDepth)
@@ -1683,6 +1693,7 @@ internal static partial class ColumnBreaker
                             continue;
                         }
 
+                        item.DeferredGeneration = _generation;
                         isAfterFragmentainer = true;
                         continue;
                     }
@@ -1696,6 +1707,14 @@ internal static partial class ColumnBreaker
                     {
                         // (the box of the item is displaced from the flow of its container: its block-end edge follows)
                         item.PushShift = origin - item.Start;
+                        origin = item.Start;
+                    }
+                    else if (item.BalanceResume is null && flowStart < _position - Epsilon && item.DeferredGeneration == _generation)
+                    {
+                        // (an item of a track without block size at the end of the previous fragmentainer, which does not start in it, e.g.
+                        // a cell that spans the next rows: the gap after the track is truncated at the break. The box of the item still
+                        // ends with its last track when it grows with its contents)
+                        item.PushShift = item.CanGrow ? 0 : origin - item.Start;
                         origin = item.Start;
                     }
 

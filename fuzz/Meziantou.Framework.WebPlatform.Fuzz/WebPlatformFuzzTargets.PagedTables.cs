@@ -9,7 +9,8 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// <summary>
 /// The target of the tables broken by the pages: the input is decoded to the height of the pages, the options of the table (the
 /// borders, a repeated header and footer, the contents of the cells in columns), and its rows (a style, then the number of rows each cell spans, its alignment, its padding and its
-/// number of words). A page is taller than any line of the table, with its padding: no line is sliced by a break, so each word is in one page.
+/// number of words). A page is taller than any line of the table, with its padding: no line is sliced by a break, so each word is in one page,
+/// inside the page.
 /// A cell broken by a page is not aligned: its first word, when it is in the page where the cell starts, is at the start of its content.
 /// In each page, the footer and its repeated copy follow the rows of the body, and the words of the body follow the header and its repeated copy.
 /// </summary>
@@ -108,15 +109,15 @@ public static partial class WebPlatformFuzzTargets
                     case BoxFragment { Box: { Element.LocalName: "tr", PseudoElement: null } } when isInBody:
                         rowsEnd = Math.Max(rowsEnd, top + fragment.Size.Height);
                         break;
-                    case BoxFragment { Box: { Element.LocalName: "td", PseudoElement: null }, IsFirstFragment: true, IsLastFragment: false } cell when isInBody && top >= -0.01 && FindFirstWord(cell, 0) is { } firstWord:
-                        // (a cell broken by the page: its contents are not aligned; the box of a cell of a row without height that is moved
-                        // to the next page may start above that page, which is not what this property checks)
+                    case BoxFragment { Box: { Element.LocalName: "td", PseudoElement: null }, IsFirstFragment: true, IsLastFragment: false } cell when isInBody && FindFirstWord(cell, 0) is { } firstWord:
+                        // (a cell broken by the page: its contents are not aligned)
                         FuzzAssert.True(firstWord <= cell.Border.Top + cell.Padding.Top + 0.01, string.Create(CultureInfo.InvariantCulture, $"The contents of a broken cell start at {firstWord} in the page {page.Index}: {html}"));
                         break;
                     case BoxFragment { Box: { Element.LocalName: "thead", PseudoElement: null } }:
                         headerEnd = Math.Max(headerEnd, top + fragment.Size.Height);
                         break;
                     case TextFragment when isInBody:
+                        FuzzAssert.True(top >= -0.01 && top + fragment.Size.Height <= height + 0.01, string.Create(CultureInfo.InvariantCulture, $"A word at {top} is outside of the page {page.Index}: {html}"));
                         wordsStart = Math.Min(wordsStart, top);
                         break;
                     case BoxFragment { Box: { Element.LocalName: "tfoot", PseudoElement: null } }:

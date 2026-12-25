@@ -3868,6 +3868,70 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(expected, GetLineRanges(session.GetPages()));
     }
 
+    [Theory]
+    [InlineData("<div style='columns: 2; column-gap: 0'>f0-5</div>", "f0-2@0:0,10 f3-5@0:50,10")]
+    [InlineData("<div style='columns: 2; column-gap: 0; height: 30px'>f0-2</div>", "f0-1@0:0,10 f2-2@0:50,10")]
+    [InlineData("<div style='contain: size; height: 30px'>f0-0</div>", "f0-0@0:0,10")]
+    [InlineData("<div style='line-height: 30px'>f0-0</div>", "f0-0@0:0,20")]
+    public void Pages_RepeatedFooterFollowsARowWhoseEndEdgesDoNotFit(string content, string expected)
+    {
+        // The content of the cell (30px) fits between the header and the footer, not its block-end padding: the row is broken before the
+        // padding, and is not covered by the footer. The next page has the rest of the row between the header and the footer
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } table { border-spacing: 0 } td { padding: 0 0 20px; width: 100px } thead td, tfoot td { padding: 0; height: 10px }</style>
+            <table><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr id=row><td>{{ExpandLineRanges(content)}}</td></tr></tbody></table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 60, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        var pages = session.GetPages();
+        Assert.Equal(expected, GetLineRanges(pages));
+        var rows = GetPageRects(pages, document.GetElementById("row")!);
+        var headers = GetPageRects(pages, document.QuerySelector("thead")!);
+        var footers = GetPageRects(pages, document.QuerySelector("tfoot")!);
+        Assert.Equal([0, 1], rows.Select(row => row.Page));
+        Assert.Equal([(0, 0d, 10d), (1, 0d, 10d)], headers.Select(header => (header.Page, header.Rect.Top, header.Rect.Height)));
+        Assert.Equal((10d, 50d), (rows[0].Rect.Top, rows[0].Rect.Bottom));
+        Assert.Equal(10d, rows[1].Rect.Top);
+        Assert.True(rows[1].Rect.Height >= 20);
+        Assert.Equal(rows.Select(row => (row.Page, row.Rect.Bottom, 10d)), footers.Select(footer => (footer.Page, footer.Rect.Top, footer.Rect.Height)));
+    }
+
+    [Theory]
+    [InlineData("<table><tr><td rowspan=3>f0-7</td><td rowspan=2></td></tr><tr class=a></tr><tr class=a><td>t0-0</td></tr></table>", "f0-2@0:0,20 f3-7@1:0,0 t0-0@1:50,0")]
+    [InlineData("<table><tbody><tr><td rowspan=3>f0-7</td><td rowspan=3>u0-1</td></tr><tr class=a></tr><tr class=a><td>t0-3</td></tr></tbody></table>", "f0-2@0:0,20 f3-7@1:0,0 t0-3@1:100,0 u0-1@0:50,20")]
+    [InlineData("<div><div><table><tr><td rowspan=2>f0-7</td></tr><tr class=a><td>t0-0</td></tr></table></div></div>", "f0-2@0:0,20 f3-7@1:0,0 t0-0@1:50,0")]
+    [InlineData("<table><tr><td rowspan=2>f0-2</td></tr><tr style='break-before: page'><td>t0-0</td></tr></table>", "f0-2@0:0,20 t0-0@1:50,0")]
+    [InlineData("<table style='border-spacing: 0 4px'><tr><td><div style='height: 22px'></div></td></tr><tr><td rowspan=2>f0-1</td></tr><tr><td>t0-0</td></tr></table>", "f0-1@1:0,0 t0-0@1:50,0")]
+    public void Pages_CellsOfAnEmptyRowAreInsideThePages(string html, string expected)
+    {
+        // The table starts at 20px in a page of 50px. A row whose cells all span the next rows has no height: the page breaks after it, and
+        // its cells, which start in the page when there is room for them, start at the same position in the page as the row and the row group
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } table { border-spacing: 0 } td { padding: 0; width: 50px; vertical-align: top } .a { break-inside: avoid }</style>
+            <div style='height: 20px'></div>{{ExpandLineRanges(html)}}
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData(20, "f0-0@0:50,10 t0-0@1:0,30 u0-1@0:0,10")]
+    [InlineData(25, "f0-0@0:50,10 t0-0@1:0,35 u0-1@0:0,10")]
+    [InlineData(30, "f0-0@0:50,10 t0-0@1:0,40 u0-1@0:0,10")]
+    public void Pages_RowThatDoesNotFitBesideASpanningCellFollowsTheRepeatedHeader(int padding, string expected)
+    {
+        // The second row starts in the first page (60px), and its line after its padding, across the end of the page or after it. The cell beside it
+        // has no better break than before its padding: the page breaks before the row, instead of slicing its line under the repeated header
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } table { border-spacing: 0 } td { padding: 0; width: 50px; vertical-align: top } thead td { height: 10px }</style>
+            <table><thead><tr><td></td></tr></thead><tbody>
+            <tr><td>{{ExpandLineRanges("u0-1")}}</td><td rowspan=2 style='padding-bottom: 40px'><div style='contain: size; height: 30px'>f0</div></td></tr>
+            <tr><td style='padding-top: {{padding.ToString(CultureInfo.InvariantCulture)}}px'>t0</td></tr>
+            </tbody></table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 60, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
     /// <summary>Replaces the ranges of lines of an HTML fragment with the lines: <c>f0-2</c> with the lines <c>f0</c>, <c>f1</c> and <c>f2</c> (see <see cref="GetLineRanges"/>).</summary>
     private static string ExpandLineRanges(string html)
         => Regex.Replace(html, "(?<prefix>[fgtu])[0-9]+-(?<last>[0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups["last"].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups["prefix"].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));

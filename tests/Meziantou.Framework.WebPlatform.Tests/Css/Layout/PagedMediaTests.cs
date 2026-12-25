@@ -3788,6 +3788,29 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(expected, GetLineRanges(session.GetPages()));
     }
 
+    [Theory]
+    [InlineData("<div><div class=l>f0-7</div></div><div><div class=l>g0-7</div></div>", "f0-4@0:0,0 f5-7@1:0,0 g0-4@0:50,0 g5-7@1:50,0")]
+    [InlineData("<div><div class=l>f0-7</div></div><div><div class=l>g0-7</div></div><section><div class=l>u0-12</div></section>", "f0-4@0:0,0 f5-7@1:0,0 g0-4@0:50,0 g5-7@1:50,0 u0-4@0:100,0 u5-9@1:100,0 u10-12@2:0,0")]
+    [InlineData("<div><div class=l>f0-2</div></div><div><div class=l>g0-7</div></div>", "f0-2@0:0,0 g0-4@0:50,0 g5-7@1:0,0")]
+    [InlineData("<div><div class=r>f0-7</div></div><div style='margin: 0 10px'><div class=r>g0-7</div></div>", "f0-4@0:350,0 f5-7@1:350,0 g0-4@0:300,0 g5-7@1:300,0")]
+    [InlineData("<div><div class=l>f0-7</div></div><div style='margin-left: 10px'><div class=l>g0-7</div></div>", "f0-4@0:0,0 f5-7@1:0,0 g0-4@0:50,0 g5-7@1:50,0")]
+    [InlineData("<div style='direction: rtl'><div><div class=l>f0-7</div></div><div style='margin: 0 10px'><div class=l>g0-7</div></div></div>", "f0-4@0:30,0 f5-7@1:30,0 g0-4@0:80,0 g5-7@1:80,0")]
+    [InlineData("<div style='direction: rtl'><div><div class=r>f0-7</div></div><div style='margin: 0 10px; direction: ltr'><div class=r>g0-7</div></div></div>", "f0-4@0:380,0 f5-7@1:380,0 g0-4@0:300,0 g5-7@1:300,0")]
+    [InlineData("<div><div class=l>f0-7</div></div><div style='overflow: hidden'><div class=l>g0-7</div><div><div class=l>u0-7</div></div></div>", "f0-4@0:0,0 f5-7@1:0,0 g0-4@0:50,0 g5-7@1:50,0 u0-4@0:100,0 u5-7@1:100,0")]
+    [InlineData("<div style='columns: 2; column-gap: 0; column-fill: auto; height: 50px'><div class=l>f0-7</div><div><div class=l>g0-7</div></div></div>", "f0-4@0:0,0 f5-7@0:200,0 g0-4@0:50,0 g5-7@0:250,0")]
+    [InlineData("<div style='columns: 2; column-gap: 0; column-fill: auto; height: 50px'><div class=l>f0-2</div><div class=l>g0-7</div></div>", "f0-2@0:0,0 g0-4@0:50,0 g5-7@0:200,0")]
+    public void Pages_FloatContinuesBesideTheFloatsOfTheOtherBoxes(string html, string expected)
+    {
+        // The rest of a float in a page (or in a column) is beside the rest of the floats before it in the block formatting context, which may
+        // be in another box, and takes the place of the ones that ended in the previous page
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 50px } .r { float: right; width: 50px }</style>
+            {{ExpandLineRanges(html)}}
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
     [Fact]
     public void Pages_FloatNotAlignedWithTheTextIsNotRepeatedInAPageOfAnotherWidth()
     {

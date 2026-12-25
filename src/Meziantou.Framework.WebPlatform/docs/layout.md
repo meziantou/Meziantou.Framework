@@ -3201,8 +3201,9 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   - A break in the empty block size of a float at a position where the in-flow content has a possible break is that break
     (between two line boxes: with their `orphans` and `widows`).
   - As in Blink, a float that continues in a fragmentainer after a break is placed again at its start: its fragment there is
-    moved toward its side, beside the floats of the same side that also continue there before it (the floats that ended no
-    longer push it; the content beside it is not laid out again).
+    moved toward its side, beside the floats of the same side that also continue there before it in the block formatting
+    context, in its parent or in another box (`FragmentSlicer.ResumedFloats`; the floats that ended no longer push it; the
+    content beside it is not laid out again).
 - **Repeated table headers and footers** ([CSS Tables 3](https://drafts.csswg.org/css-tables-3/#repeated-headers), as in
   Blink in the columns, the only browser that implements them there; `RepeatedSections`): the `table-header-group` and the
   `table-footer-group` of a table that have `break-inside: avoid` and are not taller than a quarter of the fragmentainer

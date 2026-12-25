@@ -3752,6 +3752,24 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Fact]
+    public void Pages_FloatPushedToTheNextColumnDoesNotStartAboveTheEndOfTheColumns()
+    {
+        // The last float is below the three other ones, and its position depends on the breaks of the third one, which depend on its
+        // position. In one of these layouts, it is 5px above the end of the first column, as is the end of the other content: it was
+        // pushed to the next column, its first line is not cut by the end of the page
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 60px; line-height: 13px }</style>
+            <div style='height: 56px'></div>
+            <div style='columns: 2; column-gap: 0'>
+              <div style='padding-top: 3px'><div class=l style='padding-top: 5px'>{{ExpandLineRanges("f0-34")}}</div><div class=l style='padding-top: 13px'>{{ExpandLineRanges("g0-21")}}</div><div style='height: 40px; margin: 4px 0'></div></div>
+              <div style='padding-top: 3px'><div class=l style='padding-top: 1px'>{{ExpandLineRanges("t0-19")}}</div><div style='float: right; width: 60px'>{{ExpandLineRanges("u0-20")}}</div><p style='margin: 2px 0'></p></div>
+            </div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 195, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.EndsWith(" u0-12@0:340,56 u13-20@1:140,0", GetLineRanges(session.GetPages()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Pages_FloatNotAlignedWithTheTextIsNotRepeatedInAPageOfAnotherWidth()
     {
         // The float and the text beside it continue in the second page, which is narrower: the content of the page keeps the layout

@@ -1681,7 +1681,11 @@ internal static partial class ColumnBreaker
                     // follows its group in the content, as the boxes without block size of the flow, see Commit and IsBeforeBreakAt)
                     var flowStartOffset = GetOffset(flowStart) - spillover;
                     var isEmptyAtEnd = item.End - item.Start <= Epsilon && flowStartOffset <= blockSize + Epsilon;
-                    if (flowStartOffset >= blockSize - Epsilon && !isEmptyAtEnd && (flowStart > _position + Epsilon || isShiftedStart))
+
+                    // (a float that was pushed to the next fragmentainer is at the position where that fragmentainer starts, which may also
+                    // be the end of the content of the flow in this one, above its end: the float does not start in what remains of it)
+                    var isPushedFloat = flowStart >= _end - Epsilon && item.PushedLeadingEnd - item.Start + flowStartOffset > blockSize + Epsilon;
+                    if ((flowStartOffset >= blockSize - Epsilon || isPushedFloat) && !isEmptyAtEnd && (flowStart > _position + Epsilon || isShiftedStart))
                     {
                         _hasShiftedItems |= isShiftedStart;
 

@@ -1864,6 +1864,11 @@ internal sealed class FragmentationFlow
 
         item.IsFloat = true;
         item.CountsForTrack = false;
+        if (_root._pushedFloats is { } pushed && pushed.TryGetValue(box.Box, out var push) && !push.IsDeferred)
+        {
+            item.PushedLeadingEnd = item.IsMonolithic ? bottom : GetLeadingMonolithicEnd(box, top);
+        }
+
         var group = new ParallelGroup(box, [top], [top])
         {
             Avoid = context.Avoid,
@@ -4424,6 +4429,9 @@ internal sealed class ParallelItem(FragmentationFlow flow)
 
     /// <summary>The block-end edge of the first content of the box when it is monolithic and nothing precedes it, else NaN: it is placed with the box when the box fits in the fragmentainer.</summary>
     public double LeadingMonolithicEnd { get; set; } = double.NaN;
+
+    /// <summary>The block-end edge of the first content of a float that was pushed to the next fragmentainer (see <see cref="FloatPush"/>) when it is monolithic, else NaN: the float does not start in a fragmentainer where this content does not fit.</summary>
+    public double PushedLeadingEnd { get; set; } = double.NaN;
 
     /// <summary>Whether a break inside the item violates <c>break-inside: avoid</c>.</summary>
     public bool Avoid { get; set; }

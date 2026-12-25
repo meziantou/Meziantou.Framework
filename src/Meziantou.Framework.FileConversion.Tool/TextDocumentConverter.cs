@@ -121,7 +121,9 @@ internal static class TextDocumentConverter
     public static string HtmlToMarkdown(Document document, ConversionSettings settings)
     {
         // The converter handles HTML fragments: the head of a complete document is not content. A document without body has a frameset
-        var body = document.Body?.InnerHtml ?? "";
+        if (document.Body is not { } body)
+            return "";
+
         var markdown = Framework.HtmlToMarkdown.Convert(body, settings.MarkdownOutput);
         return markdown.Length > 0 ? markdown + "\n" : markdown;
     }

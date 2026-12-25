@@ -12,12 +12,14 @@ public static partial class HtmlToMarkdown
     // The characters EscapeMarkdown may rewrite: text without any of them is returned unchanged
     private static readonly SearchValues<char> MarkdownSpecialCharacters = SearchValues.Create("\\*_`[]|<>&~^-#+");
 
-    // The characters for which char.IsWhiteSpace returns true, except ' '
-    private static readonly SearchValues<char> WhiteSpaceExceptSpace = CreateWhiteSpaceExceptSpace();
+    // The whitespace that HTML collapses, except ' ', and the control characters that a renderer shows as whitespace. The
+    // other whitespace characters, such as the no-break space and the ideographic space, are not collapsed.
+    private static readonly SearchValues<char> CollapsibleWhiteSpaceExceptSpace = SearchValues.Create("\t\n\v\f\r\u0085");
 
     /// <summary>Converts an HTML fragment to Markdown using default options.</summary>
     /// <param name="html">The HTML fragment to convert.</param>
     /// <returns>The converted Markdown text.</returns>
+    /// <exception cref="ArgumentException">The fragment is longer than <see cref="HtmlToMarkdownOptions.MaxInputLength"/>, or creates more elements than <see cref="HtmlToMarkdownOptions.MaxElementCount"/>.</exception>
     public static string Convert(string html)
     {
         return Convert(html, new HtmlToMarkdownOptions());
@@ -27,211 +29,65 @@ public static partial class HtmlToMarkdown
     /// <param name="html">The HTML fragment to convert.</param>
     /// <param name="options">The conversion options.</param>
     /// <returns>The converted Markdown text.</returns>
+    /// <exception cref="ArgumentException">The fragment is longer than <see cref="HtmlToMarkdownOptions.MaxInputLength"/>, or creates more elements than <see cref="HtmlToMarkdownOptions.MaxElementCount"/>.</exception>
     public static string Convert(string html, HtmlToMarkdownOptions options)
     {
+        if (html is not null && html.Length > options.MaxInputLength)
+            throw new ArgumentException($"The fragment is longer than {options.MaxInputLength.ToString(CultureInfo.InvariantCulture)} characters (see {nameof(HtmlToMarkdownOptions)}.{nameof(HtmlToMarkdownOptions.MaxInputLength)})", nameof(html));
+
         if (string.IsNullOrWhiteSpace(html))
             return "";
 
-        var document = HtmlDocumentParser.ParseDocument("<body>" + html + "</body>");
-        var body = document.Body!;
-        var state = new ConversionState(options, body);
-        ConvertDescendants(body, state);
-        var result = ConvertChildNodes(body, state);
-        return result.Trim('\n', '\r');
-    }
-
-    // =========================================================================
-    // Core traversal
-    // =========================================================================
-
-    /// <summary>
-    /// Converts every descendant of <paramref name="root"/> bottom-up using an explicit
-    /// stack, so that deeply nested documents cannot overflow the call stack. Every node
-    /// is converted before any of its ancestors, and the result is recorded in
-    /// <paramref name="state"/> for the ancestor to read back.
-    /// </summary>
-    private static void ConvertDescendants(Node root, ConversionState state)
-    {
-        var stack = new Stack<(Node Node, bool ChildrenConverted)>();
-        PushChildren(stack, root);
-
-        while (stack.Count > 0)
+        // The head and body elements are not part of the fragment (the parser does not count the html element)
+        const int DocumentElementCount = 2;
+        var maxElementCount = options.MaxElementCount > int.MaxValue - DocumentElementCount ? int.MaxValue : options.MaxElementCount + DocumentElementCount;
+        Document document;
+        try
         {
-            var (node, childrenConverted) = stack.Pop();
-            if (childrenConverted)
-            {
-                state.SetConverted(node, ConvertNode(node, state));
-                continue;
-            }
-
-            stack.Push((node, ChildrenConverted: true));
-            if (!IsOpaqueElement(node))
-                PushChildren(stack, node);
+            document = new HtmlDocumentParser(new HtmlParserOptions { MaxElementCount = maxElementCount }).Parse("<body>" + html + "</body>");
+        }
+        catch (HtmlParserLimitExceededException ex)
+        {
+            throw new ArgumentException($"The fragment creates more than {options.MaxElementCount.ToString(CultureInfo.InvariantCulture)} elements (see {nameof(HtmlToMarkdownOptions)}.{nameof(HtmlToMarkdownOptions.MaxElementCount)})", nameof(html), ex);
         }
 
-        static void PushChildren(Stack<(Node Node, bool ChildrenConverted)> stack, Node parent)
-        {
-            for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
-                stack.Push((child, ChildrenConverted: false));
-        }
+        return ConvertNode(document, options);
     }
 
-    /// <summary>
-    /// Gets a value indicating whether an element is converted from its raw text or outer
-    /// HTML. The descendants of such an element are never read back, so the traversal does
-    /// not need to convert them.
-    /// </summary>
-    private static bool IsOpaqueElement(Node node)
+    /// <summary>Converts the content of a node to Markdown using default options.</summary>
+    /// <param name="node">The node whose children are converted. The content of a document is the content of its body.</param>
+    /// <returns>The converted Markdown text.</returns>
+    /// <remarks>The node is not modified. <see cref="HtmlToMarkdownOptions.MaxInputLength"/> and <see cref="HtmlToMarkdownOptions.MaxElementCount"/> do not apply: set the limits of the parser that creates the node.</remarks>
+    public static string Convert(Node node)
     {
-        return node is Element el && el.LocalName is "pre" or "code" or "script" or "style" or "noscript";
+        return Convert(node, new HtmlToMarkdownOptions());
     }
 
-    private static string ConvertNode(Node node, ConversionState state)
+    /// <summary>Converts the content of a node to Markdown using the specified options.</summary>
+    /// <param name="node">The node whose children are converted. The content of a document is the content of its body.</param>
+    /// <param name="options">The conversion options.</param>
+    /// <returns>The converted Markdown text.</returns>
+    /// <remarks>The node is not modified. <see cref="HtmlToMarkdownOptions.MaxInputLength"/> and <see cref="HtmlToMarkdownOptions.MaxElementCount"/> do not apply: set the limits of the parser that creates the node.</remarks>
+    public static string Convert(Node node, HtmlToMarkdownOptions options)
     {
-        return node switch
-        {
-            Text text => ConvertText(text, state),
-            Element element => ConvertElement(element, state),
-            _ => "",
-        };
+        ArgumentNullException.ThrowIfNull(node);
+        return ConvertNode(node, options);
     }
 
-    private static string ConvertText(Text text, ConversionState state)
+    private static string ConvertNode(Node node, HtmlToMarkdownOptions options)
     {
-        var whiteSpace = state.Options.UseCssWhiteSpace ? state.GetWhiteSpace(text.ParentElement) : WhiteSpaceMode.Collapse;
-        if (whiteSpace is WhiteSpaceMode.Collapse)
-            return ConvertTextSegment(CollapseWhitespace(text.Data), state);
+        if (node is Document document)
+            node = document.Body ?? node;
 
-        return ConvertPreservedWhiteSpaceText(text, whiteSpace, state);
-    }
-
-    private static string ConvertTextSegment(string content, ConversionState state)
-    {
-        if (state.Options.UseSimplePunctuation)
-            content = ApplySimplePunctuation(content);
-
-        content = EscapeMarkdown(content, state.Options);
-        if (state.Options.EmojiShortcodeMode is not EmojiShortcodeMode.None)
-        {
-            content = ReplaceEmojiWithShortcodes(content, state.Options.EmojiShortcodeMode);
-        }
-
-        return content;
-    }
-
-    /// <summary>
-    /// Converts a text whose style preserves its line breaks, its spaces, or both. A preserved line break becomes a hard
-    /// line break. A run of preserved spaces keeps one space, and writes the other ones as <c>&amp;nbsp;</c> because a
-    /// renderer collapses consecutive spaces: all of them at the start of a line, where Markdown removes the indentation.
-    /// </summary>
-    private static string ConvertPreservedWhiteSpaceText(Text text, WhiteSpaceMode whiteSpace, ConversionState state)
-    {
-        var data = text.Data.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-        if (whiteSpace is WhiteSpaceMode.PreserveSpaces)
-            data = data.Replace('\n', ' ');
-
-        var lineBreak = text.ParentElement is { } parent && (parent.LocalName is "td" or "th" || IsInTableCell(parent))
-            ? "<br>"
-            : GetHardLineBreak(state);
-
-        var sb = new StringBuilder(data.Length);
-        var lines = data.Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (i > 0)
-                sb.Append(lineBreak);
-
-            var line = lines[i];
-            if (whiteSpace is WhiteSpaceMode.PreserveBreaks)
-            {
-                // Collapsible spaces around a preserved line break are removed, as a browser does
-                line = CollapseWhitespace(line);
-                if (i > 0)
-                    line = line.TrimStart(' ');
-
-                if (i < lines.Length - 1)
-                    line = line.TrimEnd(' ');
-            }
-
-            // A line between two preserved line breaks has to hold something: a line made of nothing but spaces
-            // would be a blank line, which ends the paragraph
-            if (line.Length == 0)
-            {
-                if (i > 0 && i < lines.Length - 1)
-                    sb.Append("&nbsp;");
-            }
-            else if (whiteSpace is WhiteSpaceMode.PreserveBreaks)
-            {
-                sb.Append(ConvertTextSegment(line, state));
-            }
-            else
-            {
-                // A tab advances to a multiple of 8 columns from the start of the line, which can be in a previous text
-                var startColumn = i == 0 && line.Contains('\t', StringComparison.Ordinal) ? state.GetStartColumn(text) : 0;
-                AppendPreservedSpaces(sb, ConvertTextSegment(ExpandTabs(line, startColumn), state));
-            }
-        }
-
-        return sb.ToString();
-
-        static void AppendPreservedSpaces(StringBuilder sb, string line)
-        {
-            var index = 0;
-            while (index < line.Length)
-            {
-                if (line[index] is not ' ')
-                {
-                    sb.Append(line[index]);
-                    index++;
-                    continue;
-                }
-
-                var start = index;
-                while (index < line.Length && line[index] is ' ')
-                    index++;
-
-                for (var i = start; i < index; i++)
-                {
-                    if (i == start && start > 0)
-                    {
-                        sb.Append(' ');
-                    }
-                    else
-                    {
-                        sb.Append("&nbsp;");
-                    }
-                }
-            }
-        }
-
-        // A tab advances to the next multiple of 8 columns, the default tab-size of CSS
-        static string ExpandTabs(string line, int startColumn)
-        {
-            if (!line.Contains('\t', StringComparison.Ordinal))
-                return line;
-
-            var sb = new StringBuilder(line.Length + 8);
-            foreach (var c in line)
-            {
-                if (c is '\t')
-                {
-                    sb.Append(' ', TabSize - ((startColumn + sb.Length) % TabSize));
-                }
-                else
-                {
-                    sb.Append(c);
-                }
-            }
-
-            return sb.ToString();
-        }
+        var blocks = new DocumentBuilder(options, node).Build();
+        return new BlockWriter(options).Write(blocks).Trim('\n', '\r');
     }
 
     private const int TabSize = 8;
 
-    private static string GetHardLineBreak(ConversionState state)
+    private static string GetHardLineBreak(HtmlToMarkdownOptions options)
     {
-        return state.Options.LineBreakStyle == LineBreakStyle.Backslash ? "\\\n" : "  \n";
+        return options.LineBreakStyle is LineBreakStyle.Backslash ? "\\\n" : "  \n";
     }
 
     /// <summary>Reads the <c>white-space</c> and <c>white-space-collapse</c> declarations of the style attribute of an element.</summary>
@@ -366,620 +222,19 @@ public static partial class HtmlToMarkdown
         }
     }
 
-    private static string ConvertElement(Element element, ConversionState state)
-    {
-        return element.LocalName switch
-        {
-            "h1" or "h2" or "h3" or "h4" or "h5" or "h6" => ConvertHeading(element, state),
-            "p" => ConvertParagraph(element, state),
-            "blockquote" => ConvertBlockquote(element, state),
-            "pre" => ConvertPre(element, state),
-            "ul" => ConvertUnorderedList(element, state),
-            "ol" => ConvertOrderedList(element, state),
-            "hr" => state.Options.ThematicBreak,
-            "table" => ConvertTable(element, state),
-            "dl" => ConvertDefinitionList(element, state),
-
-            "strong" or "b" => ConvertStrong(element, state),
-            "em" or "i" => ConvertEmphasis(element, state),
-            "del" or "s" or "strike" => ConvertStrikethrough(element, state),
-            "code" => ConvertInlineCode(element),
-            "a" => ConvertLink(element, state),
-            "img" => ConvertImage(element),
-            "br" => ConvertBreak(element, state),
-            "input" => ConvertInput(element),
-            "sub" => ConvertSubscript(element, state),
-            "sup" => ConvertSuperscript(element, state),
-            "u" => ConvertUnderline(element, state),
-            "kbd" => ConvertKeyboard(element, state),
-            "video" or "audio" or "iframe" => ConvertEmbeddedContent(element, state),
-
-            "script" or "style" or "noscript" => "",
-
-            "div" or "article" or "section" or "nav" or "aside"
-                or "header" or "footer" or "main" or "details" or "summary"
-                or "figure" or "figcaption" => ConvertChildNodes(element, state),
-
-            "span" => ConvertInlineContent(element, state),
-
-            // ConvertTable reads the cells directly: the conversion of the rows and of the sections would be unused
-            "thead" or "tbody" or "tfoot" or "tr" when IsRowOrSectionOfTable(element) => "",
-
-            "thead" or "tbody" or "tfoot" or "tr" or "th" or "td"
-                or "li" or "dt" or "dd" => ConvertChildNodes(element, state),
-
-            _ => ConvertUnknownElement(element, state),
-        };
-    }
-
-    /// <summary>
-    /// Gets a value indicating whether a row or a section (<c>thead</c>, <c>tbody</c> or <c>tfoot</c>) belongs to a
-    /// <c>table</c> element. Foreign content can hold these elements anywhere, such as a <c>tr</c> in an <c>svg</c>: their
-    /// conversion is then read by their parent.
-    /// </summary>
-    private static bool IsRowOrSectionOfTable(Element element)
-    {
-        var parent = element.ParentElement;
-        if (element.LocalName is "tr" && parent?.LocalName is "thead" or "tbody" or "tfoot")
-            parent = parent.ParentElement;
-
-        return parent?.LocalName is "table";
-    }
-
-    /// <summary>
-    /// Processes children of a container node, grouping inline nodes and
-    /// separating block elements with blank lines.
-    /// </summary>
-    private static string ConvertChildNodes(Node parent, ConversionState state)
-    {
-        // The buffers are shared by all the calls: the children are already converted, so nothing called here calls this
-        // method again
-        var blocks = state.Blocks;
-        var inlineBuf = state.InlineBuffer;
-        var inlineNodes = state.InlineNodes;
-        blocks.Clear();
-        inlineBuf.Clear();
-        inlineNodes.Clear();
-
-        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
-        {
-            if (IsStrippedElement(child))
-                continue;
-
-            if (IsBlockElement(child))
-            {
-                FlushInlineBuffer(inlineBuf, inlineNodes, blocks, state);
-                var block = state.GetConverted(child);
-                if (!string.IsNullOrEmpty(block))
-                    blocks.Add(block);
-            }
-            else
-            {
-                AppendInline(inlineBuf, state.GetConverted(child));
-                inlineNodes.Add(child);
-            }
-        }
-
-        FlushInlineBuffer(inlineBuf, inlineNodes, blocks, state);
-        for (var i = 1; i < blocks.Count; i++)
-        {
-            blocks[i] = FenceIndentedCodeBlockAfter(blocks[i - 1], blocks[i], state.Options.CodeBlockFenceCharacter);
-        }
-
-        return string.Join("\n\n", blocks);
-    }
-
-    /// <summary>
-    /// Writes fenced the indented code block that starts a block written after another one, when the last line of the
-    /// other block is in a list or in an indented code block. The lines of the code, indented by four spaces, would continue
-    /// the last item of the list, as a paragraph or a code block, and the code would be read as Markdown or raw HTML; after
-    /// an indented code block, they would extend it. An indented code block has no language: the fenced one is the same code.
-    /// </summary>
-    private static string FenceIndentedCodeBlockAfter(string previous, string block, char fenceChar)
-    {
-        if (!block.StartsWith("    ", StringComparison.Ordinal) || !CanBeContinuedByIndentedLines(previous))
-            return block;
-
-        var lines = block.Split('\n');
-        var count = 0;
-        while (count < lines.Length && (lines[count].Length == 0 || lines[count].StartsWith("    ", StringComparison.Ordinal)))
-            count++;
-
-        while (lines[count - 1].Length == 0)
-            count--;
-
-        var code = string.Join('\n', lines.Take(count).Select(line => line.Length == 0 ? line : line[4..]));
-        var fenced = FencedCodeBlock(code, language: null, fenceChar);
-        return count == lines.Length ? fenced : fenced + "\n" + string.Join('\n', lines.Skip(count));
-
-        // The last line is indented, in a list item or a code block, or starts a list item: a bullet, or a number of one to
-        // nine digits and a . or a ), followed by whitespace or by nothing
-        static bool CanBeContinuedByIndentedLines(string previous)
-        {
-            var line = previous.AsSpan(previous.LastIndexOf('\n', StringComparison.Ordinal) + 1);
-            if (line.StartsWith(' ') || line.StartsWith('\t'))
-                return true;
-
-            var markerEnd = 0;
-            if (line.Length > 0 && line[0] is '-' or '*' or '+')
-            {
-                markerEnd = 1;
-            }
-            else
-            {
-                while (markerEnd < line.Length && markerEnd < 9 && char.IsAsciiDigit(line[markerEnd]))
-                    markerEnd++;
-
-                if (markerEnd == 0 || markerEnd == line.Length || line[markerEnd] is not ('.' or ')'))
-                    return false;
-
-                markerEnd++;
-            }
-
-            return markerEnd == line.Length || line[markerEnd] is ' ' or '\t';
-        }
-    }
-
-    /// <summary>
-    /// Concatenates all children as inline content (no block grouping).
-    /// Used inside inline elements like strong, em, a, etc.
-    /// </summary>
-    private static string ConvertInlineContent(Node parent, ConversionState state)
-    {
-        var firstChild = parent.FirstChild;
-        if (firstChild is null)
-            return "";
-
-        if (firstChild.NextSibling is null)
-            return state.GetConverted(firstChild);
-
-        var sb = new StringBuilder();
-        for (var child = firstChild; child is not null; child = child.NextSibling)
-        {
-            AppendInline(sb, state.GetConverted(child));
-        }
-        return sb.ToString();
-    }
-
-    /// <summary>
-    /// Appends the Markdown of an inline node to the Markdown of the nodes before it. Two code spans cannot touch: their
-    /// backticks would make a single run, which closes neither, and the code would be read as Markdown or raw HTML. A space
-    /// separates them. A <c>!</c> of the text before a link would make it an image: it is escaped.
-    /// </summary>
-    private static void AppendInline(StringBuilder sb, string markdown)
-    {
-        if (sb.Length > 0 && markdown.Length > 0)
-        {
-            // A code span never ends with an escaped backtick (see CreateCodeSpan): this one is the end of a code span
-            if (markdown[0] is '`' && sb[^1] is '`' && !IsEscaped(sb, sb.Length - 1))
-            {
-                sb.Append(' ');
-            }
-            else if (markdown[0] is '[' && sb[^1] is '!' && !IsEscaped(sb, sb.Length - 1))
-            {
-                sb.Insert(sb.Length - 1, '\\');
-            }
-        }
-
-        sb.Append(markdown);
-
-        // Whether the character at index is escaped by the backslashes before it
-        static bool IsEscaped(StringBuilder sb, int index)
-        {
-            var backslashes = 0;
-            while (index - backslashes > 0 && sb[index - backslashes - 1] is '\\')
-                backslashes++;
-
-            return backslashes % 2 == 1;
-        }
-    }
-
-    // =========================================================================
-    // Block converters
-    // =========================================================================
-
-    private static string ConvertHeading(Element element, ConversionState state)
-    {
-        // A heading is a single line: a line break in its content would end the heading and
-        // turn the remainder into a separate paragraph.
-        var content = EscapeExtendedAutolinks(CollapseHardLineBreaks(ConvertInlineContent(element, state)).Trim());
-        if (content.Length == 0)
-            return "";
-
-        var level = element.LocalName[1] - '0'; // h1→1, h6→6
-
-        if (state.Options.HeadingStyle == HeadingStyle.Setext && level <= 2)
-        {
-            var underline = new string(level == 1 ? '=' : '-', content.Length);
-            return PreventHtmlBlockStarts(content) + "\n" + underline;
-        }
-
-        return new string('#', level) + " " + content;
-    }
-
-    /// <summary>
-    /// Replaces hard line breaks with a single space so inline content fits on one line.
-    /// A hard line break is a newline preceded either by trailing spaces or by a backslash,
-    /// depending on <see cref="LineBreakStyle"/>; the backslash has to go with it.
-    /// </summary>
-    private static string CollapseHardLineBreaks(string content)
-    {
-        return CollapseWhitespace(content.Replace("\\\n", "\n", StringComparison.Ordinal));
-    }
-
-    private static string ConvertParagraph(Element element, ConversionState state)
-    {
-        var content = TrimInline(ConvertInlineContent(element, state));
-        return PostProcessLineStart(content, HasSingleRawHtmlElement(element, state));
-    }
-
-    private static string ConvertBlockquote(Element element, ConversionState state)
-    {
-        var content = ConvertChildNodes(element, state);
-        if (string.IsNullOrEmpty(content))
-            return "";
-        return PrefixLines(content, "> ", "> ", ">");
-    }
-
-    private static string ConvertPre(Element element, ConversionState state)
-    {
-        var codeElement = element.QuerySelector("code");
-
-        // Only take the content from <code> when it is the sole significant child of the
-        // <pre>. QuerySelector matches any descendant, so using it unconditionally would
-        // silently drop everything around the match. The language may still come from a
-        // nested <code>, because a wrong language annotation costs less than lost content.
-        var contentElement = GetSingleSignificantChild(element) is Element { LocalName: "code" } soleCodeChild
-            ? soleCodeChild
-            : element;
-        // A CR is a line ending in Markdown: the prefixes of the container blocks must be written on its line too
-        var content = NormalizeLineEndings(contentElement.TextContent ?? "");
-        if (!IsInBlockContainer(element))
-            return ConvertPreToCodeSpans(element, content, state);
-
-        var language = ExtractLanguage(codeElement) ?? ExtractLanguage(element);
-
-        if (state.Options.CodeBlockStyle == CodeBlockStyle.Indented)
-        {
-            return PrefixLines(content.TrimEnd('\n'), "    ", "    ", "");
-        }
-
-        return FencedCodeBlock(content, language, state.Options.CodeBlockFenceCharacter);
-    }
-
-    /// <summary>
-    /// Gets a value indicating whether the Markdown of an element is written as a block, on lines of its own, in the
-    /// Markdown of each of its ancestors. A code block elsewhere, such as in a heading, a table cell, a definition, an
-    /// inline element or an unknown element, would be written in a line of text, where its lines would be read as
-    /// Markdown or raw HTML.
-    /// </summary>
-    private static bool IsInBlockContainer(Element element)
-    {
-        for (var parent = element.ParentElement; parent is not null; parent = parent.ParentElement)
-        {
-            switch (parent.LocalName)
-            {
-                case "body":
-                    return true;
-
-                case "blockquote" or "ul" or "ol" or "li" or "div" or "article" or "section" or "nav" or "aside"
-                    or "header" or "footer" or "main" or "details" or "summary" or "figure" or "figcaption":
-                    continue;
-
-                default:
-                    return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Writes the lines of a code block that is not in a block container as code spans, separated by line breaks: a
-    /// <c>&lt;br&gt;</c> in a table cell, whose row is a single line, else a hard line break. The empty lines are removed,
-    /// because two consecutive line breaks would end the paragraph.
-    /// </summary>
-    private static string ConvertPreToCodeSpans(Element element, string content, ConversionState state)
-    {
-        var isInTableCell = IsInTableCell(element);
-        var lineBreak = isInTableCell ? "<br>" : GetHardLineBreak(state);
-        var sb = new StringBuilder();
-        foreach (var line in content.Split('\n'))
-        {
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
-
-            if (sb.Length > 0)
-                sb.Append(lineBreak);
-
-            sb.Append(CreateCodeSpan(line, isInTableCell));
-        }
-
-        return sb.ToString();
-    }
-
-    private static string ConvertUnorderedList(Element element, ConversionState state)
-    {
-        var marker = state.Options.UnorderedListMarker + " ";
-        var indent = new string(' ', marker.Length);
-        var isLoose = IsLooseList(element);
-        var items = new List<string>();
-
-        for (var li = element.FirstElementChild; li is not null; li = li.NextElementSibling)
-        {
-            if (li.LocalName != "li")
-                continue;
-            var content = ConvertListItemContent(li, state);
-            items.Add(PrefixLines(content, marker, indent, ""));
-        }
-
-        return string.Join(isLoose ? "\n\n" : "\n", items);
-    }
-
-    private static string ConvertOrderedList(Element element, ConversionState state)
-    {
-        var start = ParseListStart(element.GetAttribute("start"));
-        var isLoose = IsLooseList(element);
-        var items = new List<string>();
-        var index = start;
-
-        for (var li = element.FirstElementChild; li is not null; li = li.NextElementSibling)
-        {
-            if (li.LocalName != "li")
-                continue;
-            var marker = index + ". ";
-            var indent = new string(' ', marker.Length);
-            var content = ConvertListItemContent(li, state);
-            items.Add(PrefixLines(content, marker, indent, ""));
-            if (index < MaximumListStart)
-                index++;
-        }
-
-        return string.Join(isLoose ? "\n\n" : "\n", items);
-    }
-
     // CommonMark allows an ordered list marker of at most nine digits.
     private const int MaximumListStart = 999_999_999;
 
     /// <summary>
-    /// Parses the start attribute of an ordered list. Values that cannot produce a valid
-    /// Markdown list marker fall back to 1, because emitting them would turn the list into
-    /// a plain paragraph.
+    /// Parses the number of an ordered list or of one of its items. A value that cannot produce a valid Markdown list
+    /// marker is ignored, because emitting it would turn the list into a plain paragraph.
     /// </summary>
-    private static int ParseListStart(string? value)
+    private static int? ParseListNumber(string? value)
     {
-        if (!int.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var start))
-            return 1;
+        if (!int.TryParse(value, CultureInfo.InvariantCulture, out var number))
+            return null;
 
-        return start is < 0 or > MaximumListStart ? 1 : start;
-    }
-
-    /// <summary>
-    /// Converts the content of a list item, using single newline before
-    /// sublists (tight) and double newline before other block elements.
-    /// </summary>
-    private static string ConvertListItemContent(Element li, ConversionState state)
-    {
-        var parts = new List<(string Content, bool IsList)>();
-        var inlineBuf = new StringBuilder();
-        var inlineNodes = new List<Node>();
-
-        for (var child = li.FirstChild; child is not null; child = child.NextSibling)
-        {
-            if (IsStrippedElement(child))
-                continue;
-
-            if (IsBlockElement(child))
-            {
-                var isList = child is Element el && el.LocalName is "ul" or "ol";
-                var inline = TrimInline(CollapseInlineSpaces(inlineBuf.ToString()));
-                inlineBuf.Clear();
-                if (inline.Length > 0)
-                {
-                    // A sublist is written on the next line, which an HTML block would hold
-                    parts.Add((PostProcessLineStart(inline, isSingleRawHtmlElement: !isList && IsSingleRawHtmlElement(inlineNodes, state)), false));
-                }
-
-                inlineNodes.Clear();
-                var block = state.GetConverted(child);
-                if (!string.IsNullOrEmpty(block))
-                    parts.Add((block, isList));
-            }
-            else
-            {
-                AppendInline(inlineBuf, state.GetConverted(child));
-                inlineNodes.Add(child);
-            }
-        }
-
-        var remaining = TrimInline(CollapseInlineSpaces(inlineBuf.ToString()));
-        if (remaining.Length > 0)
-            parts.Add((PostProcessLineStart(remaining, IsSingleRawHtmlElement(inlineNodes, state)), false));
-
-        var sb = new StringBuilder();
-        for (var i = 0; i < parts.Count; i++)
-        {
-            if (i > 0)
-            {
-                // Sublists after inline text use \n; everything else uses \n\n
-                sb.Append(parts[i].IsList && !parts[i - 1].IsList ? "\n" : "\n\n");
-                sb.Append(FenceIndentedCodeBlockAfter(parts[i - 1].Content, parts[i].Content, state.Options.CodeBlockFenceCharacter));
-            }
-            else
-            {
-                sb.Append(parts[i].Content);
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    private static string ConvertTable(Element table, ConversionState state)
-    {
-        // A group holds the rows of a thead, a tbody or a tfoot: a cell cannot span the rows of another group
-        var headerGroups = new List<List<Element>>();
-        var bodyGroups = new List<List<Element>>();
-        var footerGroups = new List<List<Element>>();
-        List<Element>? directRows = null;
-
-        for (var child = table.FirstElementChild; child is not null; child = child.NextElementSibling)
-        {
-            switch (child.LocalName)
-            {
-                case "thead":
-                    headerGroups.Add(GetRows(child));
-                    directRows = null;
-                    break;
-
-                case "tbody":
-                    bodyGroups.Add(GetRows(child));
-                    directRows = null;
-                    break;
-
-                case "tfoot":
-                    footerGroups.Add(GetRows(child));
-                    directRows = null;
-                    break;
-
-                case "tr":
-                    if (directRows is null)
-                    {
-                        directRows = [];
-                        bodyGroups.Add(directRows);
-                    }
-
-                    directRows.Add(child);
-                    break;
-            }
-        }
-
-        var groups = new List<List<Element>>(headerGroups.Count + bodyGroups.Count + footerGroups.Count);
-        groups.AddRange(headerGroups);
-        groups.AddRange(bodyGroups);
-        groups.AddRange(footerGroups);
-
-        // The table and the tables it contains copy no content when the table is written as raw HTML
-        var remainingDuplicatedTableContentLength = state.RemainingDuplicatedTableContentLength;
-        var rows = BuildTableGrid(groups, state, out var hasSpans, out var hasBlocks);
-        if (rows.Count == 0)
-            return "";
-
-        if (state.Options.ComplexTableHandling is ComplexTableHandling.Html)
-        {
-            var headerRowCount = headerGroups.Sum(group => group.Count);
-            if (hasBlocks || headerRowCount > 1 || (hasSpans && state.Options.TableSpanHandling is TableSpanHandling.Ignore))
-            {
-                state.RemainingDuplicatedTableContentLength = remainingDuplicatedTableContentLength;
-                return GetRawHtml(table);
-            }
-        }
-
-        var duplicateSpans = state.Options.TableSpanHandling is TableSpanHandling.Duplicate;
-        var colCount = rows.Max(r => r.Count);
-        var sb = new StringBuilder();
-
-        // Header row (first row)
-        var headerRow = rows[0];
-        AppendTableRow(sb, headerRow, colCount, duplicateSpans);
-        sb.Append('\n');
-
-        // Separator row with alignment
-        AppendSeparatorRow(sb, headerRow, colCount);
-
-        // Body rows
-        for (var i = 1; i < rows.Count; i++)
-        {
-            sb.Append('\n');
-            AppendTableRow(sb, rows[i], colCount, duplicateSpans);
-        }
-
-        return sb.ToString();
-
-        static List<Element> GetRows(Element group)
-        {
-            var rows = new List<Element>();
-            for (var child = group.FirstElementChild; child is not null; child = child.NextElementSibling)
-            {
-                if (child.LocalName is "tr")
-                    rows.Add(child);
-            }
-
-            return rows;
-        }
-    }
-
-    private static string ConvertDefinitionList(Element element, ConversionState state)
-    {
-        var sb = new StringBuilder();
-        var isFirst = true;
-        var lastWasDt = false;
-
-        for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
-        {
-            if (child.LocalName == "dt")
-            {
-                if (!isFirst)
-                    sb.Append("\n\n");
-
-                sb.Append(PreventHtmlBlockStarts(EscapeExtendedAutolinks(ConvertInlineContent(child, state).Trim())));
-                lastWasDt = true;
-                isFirst = false;
-            }
-            else if (child.LocalName == "dd")
-            {
-                if (!lastWasDt && !isFirst)
-                    sb.Append('\n');
-                else if (lastWasDt)
-                    sb.Append('\n');
-
-                // Convert as blocks so multiple paragraphs keep their separation, and
-                // indent continuation lines so they stay part of the definition.
-                var definition = ConvertChildNodes(child, state).Trim();
-                sb.Append(PrefixLines(definition, ":   ", "    ", ""));
-                lastWasDt = false;
-                isFirst = false;
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    // =========================================================================
-    // Inline converters
-    // =========================================================================
-
-    private static string ConvertStrong(Element element, ConversionState state)
-    {
-        // Collapse redundant nesting: <strong><strong>x</strong></strong>
-        var onlyChild = GetSingleSignificantChild(element);
-        if (onlyChild is Element childEl && childEl.LocalName is "strong" or "b")
-            return state.GetConverted(childEl);
-
-        var content = ConvertInlineContent(element, state);
-        var marker = state.Options.EmphasisMarker == EmphasisMarker.Asterisk ? "**" : "__";
-        return WrapInlineMarker(content, marker);
-    }
-
-    private static string ConvertEmphasis(Element element, ConversionState state)
-    {
-        var onlyChild = GetSingleSignificantChild(element);
-        if (onlyChild is Element childEl && childEl.LocalName is "em" or "i")
-            return state.GetConverted(childEl);
-
-        var content = ConvertInlineContent(element, state);
-        var marker = state.Options.EmphasisMarker == EmphasisMarker.Asterisk ? "*" : "_";
-        return WrapInlineMarker(content, marker);
-    }
-
-    private static string ConvertStrikethrough(Element element, ConversionState state)
-    {
-        var content = ConvertInlineContent(element, state);
-        return WrapInlineMarker(content, "~~");
-    }
-
-    private static string ConvertInlineCode(Element element)
-    {
-        return CreateCodeSpan(element.TextContent, IsInTableCell(element));
+        return number is < 0 or > MaximumListStart ? null : number;
     }
 
     /// <summary>
@@ -988,7 +243,7 @@ public static partial class HtmlToMarkdown
     /// as Markdown or raw HTML. A code span renders its line endings as spaces, so they are written as spaces. In a table
     /// cell, a pipe ends the cell even in a code span: it is escaped, and the table removes the backslash. A content that ends
     /// with a backslash is padded with spaces, so that the backticks that end a code span are never after a backslash, as an
-    /// escaped backtick of the text is (see <see cref="AppendInline"/>).
+    /// escaped backtick of the text is (see <see cref="InlineWriter"/>).
     /// </summary>
     private static string CreateCodeSpan(string? content, bool isInTableCell)
     {
@@ -1019,264 +274,151 @@ public static partial class HtmlToMarkdown
         return sb.ToString();
     }
 
-    private static string ConvertLink(Element element, ConversionState state)
+    /// <summary>Writes a code with its HTML tags, where a code span would be read as something else.</summary>
+    private static string CreateCodeElement(string content)
     {
-        // GetAttribute returns null only when the attribute is absent: <a href> yields "".
-        var href = element.GetAttribute("href");
-        if (href is null)
-            return ConvertInlineContent(element, state);
-
-        var title = element.GetAttribute("title");
-        var content = ConvertInlineContent(element, state);
-
-        // The text of a link cannot span blocks: a blank line, or a line that starts a block such as a list item, ends
-        // the paragraph and the link is written as text. The text of a link that holds blocks is written on one line.
-        if (ContainsBlankLine(content) || element.Descendants().Any(IsBlockElement))
+        var sb = new StringBuilder("<code>");
+        foreach (var c in ReplaceLineEndingsWithSpaces(content))
         {
-            content = CollapseHardLineBreaks(content).Trim();
+            if (char.IsAsciiLetterOrDigit(c) || c is ' ' || !char.IsAscii(c))
+            {
+                sb.Append(c);
+            }
+            else
+            {
+                sb.Append(CultureInfo.InvariantCulture, $"&#{(int)c};");
+            }
         }
 
-        var sb = new StringBuilder();
-        sb.Append('[');
-        sb.Append(content);
-        sb.Append("](");
-        AppendLinkDestination(sb, href, IsInTableCell(element));
-        if (!string.IsNullOrEmpty(title))
-        {
-            AppendLinkTitle(sb, title);
-        }
-        sb.Append(')');
-        return sb.ToString();
+        return sb.Append("</code>").ToString();
     }
 
-    private static string ConvertImage(Element element)
+    /// <summary>
+    /// Gets the text of a <c>code</c> or <c>pre</c> element as a browser displays it: a <c>br</c> is a line break, a block
+    /// starts on a new line, a tab separates the cells of a table, and the elements that are not displayed are skipped.
+    /// </summary>
+    private static string GetCodeText(Element element)
+    {
+        var sb = new StringBuilder();
+        var isBlockPending = false;
+        Node current = element;
+        while (true)
+        {
+            var next = Enter(current) ? current.FirstChild : null;
+            while (next is null)
+            {
+                if (current != element && IsBlockElement(current))
+                    isBlockPending = true;
+
+                if (current == element)
+                    return sb.ToString();
+
+                next = current.NextSibling;
+                if (next is null)
+                {
+                    current = current.ParentNode!;
+                }
+            }
+
+            current = next;
+        }
+
+        bool Enter(Node node)
+        {
+            switch (node)
+            {
+                case Text { ParentElement.LocalName: "table" or "thead" or "tbody" or "tfoot" or "tr" }:
+                    return false;
+
+                case Text text:
+                    if (text.Data.Length > 0)
+                    {
+                        StartLine();
+                        sb.Append(text.Data);
+                    }
+
+                    return false;
+
+                case Element { LocalName: "br" }:
+                    StartLine();
+                    sb.Append('\n');
+                    return false;
+
+                case Element child when child != element:
+                    if (IsStrippedElement(child))
+                        return false;
+
+                    if (IsBlockElement(child))
+                    {
+                        isBlockPending = true;
+                    }
+                    else if (child.LocalName is "td" or "th" && child.PreviousElementSibling is { LocalName: "td" or "th" })
+                    {
+                        StartLine();
+                        sb.Append('\t');
+                    }
+
+                    return true;
+
+                default:
+                    return node is Element;
+            }
+        }
+
+        void StartLine()
+        {
+            if (isBlockPending && sb.Length > 0 && sb[^1] is not '\n')
+                sb.Append('\n');
+
+            isBlockPending = false;
+        }
+    }
+
+    private static string ConvertImage(Element element, bool isInTableCell)
     {
         var src = element.GetAttribute("src");
         if (string.IsNullOrEmpty(src))
             return "";
 
-        var alt = element.GetAttribute("alt") ?? "";
-        var title = element.GetAttribute("title");
-
         var sb = new StringBuilder();
         sb.Append("![");
-        AppendImageDescription(sb, alt);
+        AppendImageDescription(sb, element.GetAttribute("alt") ?? "");
         sb.Append("](");
-        AppendLinkDestination(sb, src, IsInTableCell(element));
-        if (!string.IsNullOrEmpty(title))
-        {
-            AppendLinkTitle(sb, title);
-        }
+        AppendLinkDestinationAndTitle(sb, src, element.GetAttribute("title"), isInTableCell);
         sb.Append(')');
         return sb.ToString();
     }
 
-    private static string ConvertBreak(Element element, ConversionState state)
+    private static string ConvertEmbeddedContentToLink(Element element, HtmlToMarkdownOptions options, bool isInTableCell)
     {
-        if (IsInTableCell(element))
-            return "<br>";
-        return GetHardLineBreak(state);
-    }
-
-    private static string ConvertSubscript(Element element, ConversionState state)
-    {
-        return state.Options.SubscriptStyle switch
+        var src = element.GetAttribute("src");
+        if (string.IsNullOrWhiteSpace(src) && element.LocalName is "video" or "audio")
         {
-            SubscriptStyle.Html => WrapInlineHtml(element, state),
-            SubscriptStyle.Tilde => WrapCompactMarker(element, state, '~'),
-            SubscriptStyle.Text => ConvertInlineContent(element, state),
-            _ => ConvertUnknownElement(element, state),
-        };
-    }
-
-    private static string ConvertSuperscript(Element element, ConversionState state)
-    {
-        return state.Options.SuperscriptStyle switch
-        {
-            SuperscriptStyle.Html => WrapInlineHtml(element, state),
-            SuperscriptStyle.Caret => WrapCompactMarker(element, state, '^'),
-            SuperscriptStyle.Text => ConvertInlineContent(element, state),
-            _ => ConvertUnknownElement(element, state),
-        };
-    }
-
-    private static string ConvertUnderline(Element element, ConversionState state)
-    {
-        return state.Options.UnderlineStyle switch
-        {
-            UnderlineStyle.Html => WrapInlineHtml(element, state),
-            UnderlineStyle.PlusSigns => WrapInlineMarker(ConvertInlineContent(element, state), "++"),
-            UnderlineStyle.Text => ConvertInlineContent(element, state),
-            _ => ConvertUnknownElement(element, state),
-        };
-    }
-
-    private static string ConvertKeyboard(Element element, ConversionState state)
-    {
-        return state.Options.KeyboardStyle switch
-        {
-            KeyboardStyle.Html => WrapInlineHtml(element, state),
-            KeyboardStyle.CodeSpan => ConvertInlineCode(element),
-            KeyboardStyle.Text => ConvertInlineContent(element, state),
-            _ => ConvertUnknownElement(element, state),
-        };
-    }
-
-    private static string ConvertEmbeddedContent(Element element, ConversionState state)
-    {
-        return state.Options.EmbeddedContentStyle switch
-        {
-            EmbeddedContentStyle.Html => GetInlineRawHtml(element, state),
-            EmbeddedContentStyle.Link => ConvertEmbeddedContentToLink(element, state),
-            EmbeddedContentStyle.Remove => "",
-            _ => ConvertUnknownElement(element, state),
-        };
-
-        static string ConvertEmbeddedContentToLink(Element element, ConversionState state)
-        {
-            var src = element.GetAttribute("src");
-            if (string.IsNullOrWhiteSpace(src) && element.LocalName is "video" or "audio")
+            for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
             {
-                for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
+                if (child.LocalName is "source" && child.GetAttribute("src") is { } sourceSrc && !string.IsNullOrWhiteSpace(sourceSrc))
                 {
-                    if (child.LocalName is "source" && child.GetAttribute("src") is { } sourceSrc && !string.IsNullOrWhiteSpace(sourceSrc))
-                    {
-                        src = sourceSrc;
-                        break;
-                    }
+                    src = sourceSrc;
+                    break;
                 }
             }
-
-            if (string.IsNullOrWhiteSpace(src))
-                return "";
-
-            src = src.Trim();
-            var label = CollapseWhitespace(element.GetAttribute("title") ?? "").Trim();
-            if (label.Length == 0)
-                label = src;
-
-            var sb = new StringBuilder();
-            sb.Append('[');
-            sb.Append(EscapeMarkdown(label, state.Options));
-            sb.Append("](");
-            AppendLinkDestination(sb, src, IsInTableCell(element));
-            sb.Append(')');
-            return sb.ToString();
-        }
-    }
-
-    /// <summary>
-    /// Writes the converted content of an element between its start and end tags, without its attributes. Markdown
-    /// renders inline HTML tags, and still reads the Markdown between them. The whitespace and the hard line breaks at
-    /// the start and at the end of the content are written outside the tags: a tag alone at the start of a line would
-    /// start an HTML block, where the Markdown that follows it is read as raw HTML.
-    /// </summary>
-    private static string WrapInlineHtml(Element element, ConversionState state)
-    {
-        var content = ConvertInlineContent(element, state);
-        if (string.IsNullOrWhiteSpace(content))
-            return content;
-
-        var start = 0;
-        while (start < content.Length && IsInlineWhitespace(content, start))
-            start++;
-
-        var end = content.Length;
-        while (end > start && IsInlineWhitespace(content, end - 1))
-            end--;
-
-        return content[..start] + "<" + element.LocalName + ">" + content[start..end] + "</" + element.LocalName + ">" + content[end..];
-
-        // A space, a line ending, or the backslash of a hard line break
-        static bool IsInlineWhitespace(string content, int index)
-        {
-            return content[index] switch
-            {
-                ' ' or '\n' => true,
-                '\\' => index + 1 < content.Length && content[index + 1] is '\n',
-                _ => false,
-            };
-        }
-    }
-
-    /// <summary>
-    /// Writes the content between two markers that do not allow spaces, as the subscript (<c>~</c>) and superscript
-    /// (<c>^</c>) extensions of Pandoc and markdown-it: the spaces of the content are escaped. Content that the markers
-    /// cannot hold, such as a code span or a nested marker, is written as inline HTML.
-    /// </summary>
-    private static string WrapCompactMarker(Element element, ConversionState state, char marker)
-    {
-        var content = CollapseHardLineBreaks(ConvertInlineContent(element, state));
-        if (string.IsNullOrWhiteSpace(content))
-            return content;
-
-        var start = 0;
-        while (start < content.Length && content[start] == ' ')
-            start++;
-
-        var end = content.Length;
-        while (end > start && content[end - 1] == ' ')
-            end--;
-
-        var inner = content[start..end];
-        if (inner.Contains('`', StringComparison.Ordinal) || inner.Contains('<', StringComparison.Ordinal) || inner.Contains("](", StringComparison.Ordinal) || ContainsUnescaped(inner, marker) || inner.EndsWith('\\', StringComparison.Ordinal))
-            return content[..start] + "<" + element.LocalName + ">" + inner + "</" + element.LocalName + ">" + content[end..];
-
-        return content[..start] + marker + inner.Replace(" ", "\\ ", StringComparison.Ordinal) + marker + content[end..];
-
-        static bool ContainsUnescaped(string text, char c)
-        {
-            var escaped = false;
-            foreach (var current in text)
-            {
-                if (escaped)
-                {
-                    escaped = false;
-                    continue;
-                }
-
-                if (current is '\\')
-                {
-                    escaped = true;
-                }
-                else if (current == c)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Determines whether an element is inside a table cell by walking its ancestors.
-    /// </summary>
-    private static bool IsInTableCell(Element element)
-    {
-        for (var parent = element.ParentElement; parent is not null; parent = parent.ParentElement)
-        {
-            if (parent.LocalName is "td" or "th")
-                return true;
         }
 
-        return false;
-    }
-
-    /// <summary>
-    /// Converts a checkbox. The one that starts a list item is the marker of a task list item, which whitespace follows.
-    /// Elsewhere, its brackets are escaped: <c>[ ](x)</c> would be a link, and <c>[x]: x</c> a link reference definition.
-    /// </summary>
-    private static string ConvertInput(Element element)
-    {
-        if (!string.Equals(element.GetAttribute("type"), "checkbox", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(src))
             return "";
 
-        var marker = element.HasAttribute("checked") ? "[x]" : "[ ]";
-        if (!IsTaskListMarker(element))
-            return marker.Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
+        src = src.Trim();
+        var label = CollapseWhitespace(element.GetAttribute("title") ?? "").Trim();
+        if (label.Length == 0)
+            label = src;
 
-        return element.NextSibling is Text { Data: [' ' or '\t' or '\n' or '\r' or '\f', ..] } ? marker : marker + " ";
+        var sb = new StringBuilder();
+        sb.Append('[');
+        sb.Append(EscapeMarkdown(label, options));
+        sb.Append("](");
+        AppendLinkDestinationAndTitle(sb, src, title: null, isInTableCell);
+        sb.Append(')');
+        return sb.ToString();
     }
 
     /// <summary>
@@ -1307,16 +449,6 @@ public static partial class HtmlToMarkdown
                     return false;
             }
         }
-    }
-
-    private static string ConvertUnknownElement(Element element, ConversionState state)
-    {
-        return state.Options.UnknownElementHandling switch
-        {
-            UnknownElementHandling.Strip => "",
-            UnknownElementHandling.StripKeepContent => ConvertChildNodes(element, state),
-            _ => GetInlineRawHtml(element, state),
-        };
     }
 
     /// <summary>
@@ -1371,65 +503,176 @@ public static partial class HtmlToMarkdown
         }
     }
 
+    /// <summary>Where the HTML of an element written as raw HTML is.</summary>
+    private enum RawHtmlContext
+    {
+        /// <summary>In a paragraph, or in an HTML block.</summary>
+        Block,
+
+        /// <summary>In a heading or in a term, where a line break would end the block.</summary>
+        SingleLine,
+
+        /// <summary>In a cell of a pipe table, where a line break ends the row and a pipe ends the cell.</summary>
+        TableCell,
+    }
+
+    private static string GetRawHtml(Element element, RawHtmlContext context) => GetRawHtml(element, context, out _);
+
     /// <summary>
     /// Gets the HTML written for an element passed through as raw HTML. A blank line ends an HTML block, and a raw HTML
     /// tag cannot span one, so the blank lines are removed from the copy that is written. In text, where a line can be
     /// significant (in a <c>pre</c> element), an empty comment is inserted on the blank line instead: it renders nothing.
     /// The blank lines of comments, attribute values and raw text elements (<c>textarea</c>, <c>title</c>...) are
-    /// removed, because markup there would be read as text.
+    /// removed, because markup there would be read as text. In a heading, a term or a table cell, the HTML is written on one
+    /// line.
     /// </summary>
-    private static string GetRawHtml(Element element)
+    /// <param name="hasLineBreaks">Whether the line breaks of the text are written as <c>&lt;br&gt;</c>, in a table cell.</param>
+    private static string GetRawHtml(Element element, RawHtmlContext context, out bool hasLineBreaks)
     {
+        hasLineBreaks = false;
         var html = GetOuterHtmlWithoutStrippedElements(element);
-        if (!ContainsBlankLine(html) && !html.Contains('`', StringComparison.Ordinal))
+        var canWriteHtml = context switch
+        {
+            RawHtmlContext.Block => html.AsSpan().IndexOfAny('`', '\r') < 0 && !ContainsBlankLine(html),
+            RawHtmlContext.SingleLine => html.AsSpan().IndexOfAny("`\r\n") < 0,
+            _ => html.AsSpan().IndexOfAny("`\r\n|") < 0,
+        };
+        if (canWriteHtml)
             return html;
 
         // The text between the tags of inline HTML is Markdown: a backtick there would start or end a code span with a
         // backtick written after the element, and the code would be read as Markdown or raw HTML. It is written as a
         // character reference, which an HTML block keeps and the browser decodes, except in the raw text elements, where
         // it is not decoded. The text gets a character that is not in the HTML in its place, as the serializer would
-        // escape the & of the reference.
-        var backtick = '\uE000';
-        while (html.Contains(backtick, StringComparison.Ordinal))
-            backtick++;
+        // escape the & of the reference. The other characters that Markdown reads are written in the same way.
+        var unusedCharacter = '\uE000';
+        var backtick = GetUnusedCharacter();
+        var pipe = GetUnusedCharacter();
+        var lineBreak = GetUnusedCharacter();
+        var lineBreakReference = GetUnusedCharacter();
 
         var clone = CopyWithoutStrippedElements(element);
         var document = element.OwnerDocument!;
-        foreach (var node in clone.DescendantsAndSelf().ToList())
+        foreach (var node in GetNodes(clone))
         {
-            if (node is Text { ParentElement.LocalName: not ("xmp" or "iframe" or "noembed" or "noframes" or "plaintext") } textWithBacktick && textWithBacktick.Data.Contains('`', StringComparison.Ordinal))
-                textWithBacktick.Data = textWithBacktick.Data.Replace('`', backtick);
-
             switch (node)
             {
                 case Element el:
                     foreach (var attribute in el.Attributes)
                     {
-                        if (ContainsBlankLine(attribute.Value))
-                            attribute.Value = RemoveBlankLines(attribute.Value);
+                        var value = NormalizeLineEndings(attribute.Value);
+                        value = context switch
+                        {
+                            RawHtmlContext.Block => ContainsBlankLine(value) ? RemoveBlankLines(value) : value,
+                            RawHtmlContext.SingleLine => value.Replace('\n', lineBreakReference),
+                            _ => value.Replace('\n', lineBreakReference).Replace('|', pipe),
+                        };
+                        if (value != attribute.Value)
+                            attribute.Value = value;
                     }
 
                     break;
 
-                case Comment comment when ContainsBlankLine(comment.Data):
-                    comment.Data = RemoveBlankLines(comment.Data);
+                case Comment comment:
+                    var commentData = NormalizeLineEndings(comment.Data);
+                    comment.Data = context is RawHtmlContext.Block ? RemoveBlankLines(commentData) : commentData.Replace('\n', ' ');
                     break;
 
-                case Text text when ContainsBlankLine(text.Data):
-                    if (text.ParentElement?.LocalName is "textarea" or "title" or "xmp" or "iframe" or "noembed" or "noframes" or "plaintext")
-                    {
-                        text.Data = RemoveBlankLines(text.Data);
-                    }
-                    else
-                    {
-                        InsertCommentsOnBlankLines(text, document);
-                    }
-
+                case Text text:
+                    RewriteText(text, ref hasLineBreaks);
                     break;
             }
         }
 
-        return clone.OuterHtml.Replace(backtick.ToString(), "&#96;", StringComparison.Ordinal);
+        html = clone.OuterHtml;
+        if (hasLineBreaks)
+        {
+            var lines = html.Split(lineBreak).Select(line => line.Trim(' ')).Where(line => line.Length > 0);
+            html = string.Join("<br>", lines);
+        }
+
+        html = html.Replace(backtick.ToString(), "&#96;", StringComparison.Ordinal);
+        if (context is not RawHtmlContext.Block)
+            html = html.Replace(lineBreakReference.ToString(), "&#10;", StringComparison.Ordinal).Replace('\n', ' ');
+
+        // The table removes the backslash. The pipes that are left are the ones where no reference is decoded.
+        if (context is RawHtmlContext.TableCell)
+            html = html.Replace("|", "\\|", StringComparison.Ordinal).Replace(pipe.ToString(), "&#124;", StringComparison.Ordinal);
+
+        return html;
+
+        char GetUnusedCharacter()
+        {
+            while (html.Contains(unusedCharacter, StringComparison.Ordinal))
+                unusedCharacter++;
+
+            return unusedCharacter++;
+        }
+
+        void RewriteText(Text text, ref bool hasLineBreaks)
+        {
+            var parentName = text.ParentElement?.LocalName;
+            var isRawText = parentName is "xmp" or "iframe" or "noembed" or "noframes" or "plaintext";
+            var isEscapableRawText = parentName is "textarea" or "title";
+            var data = NormalizeLineEndings(text.Data);
+            if (!isRawText)
+                data = data.Replace('`', backtick);
+
+            if (context is RawHtmlContext.Block)
+            {
+                if (!ContainsBlankLine(data))
+                {
+                    text.Data = data;
+                }
+                else if (isRawText || isEscapableRawText)
+                {
+                    text.Data = RemoveBlankLines(data);
+                }
+                else
+                {
+                    text.Data = data;
+                    InsertCommentsOnBlankLines(text, document);
+                }
+
+                return;
+            }
+
+            if (context is RawHtmlContext.TableCell && !isRawText)
+                data = data.Replace('|', pipe);
+
+            if (isRawText)
+            {
+                data = data.Replace('\n', ' ');
+            }
+            else if (isEscapableRawText)
+            {
+                data = data.Replace('\n', lineBreakReference);
+            }
+            else if (context is RawHtmlContext.SingleLine)
+            {
+                data = CollapseWhitespace(data);
+            }
+            else if (data.Contains('\n', StringComparison.Ordinal))
+            {
+                data = data.Replace('\n', lineBreak);
+                hasLineBreaks = true;
+            }
+
+            text.Data = data;
+        }
+
+        // The content of a template is not one of its children
+        static List<Node> GetNodes(Element root)
+        {
+            var nodes = root.DescendantsAndSelf().ToList();
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i] is HtmlTemplateElement template)
+                    nodes.AddRange(template.Content.Descendants());
+            }
+
+            return nodes;
+        }
 
         static void InsertCommentsOnBlankLines(Text text, Document document)
         {
@@ -1507,112 +750,6 @@ public static partial class HtmlToMarkdown
     // Table helpers
     // =========================================================================
 
-    /// <summary>
-    /// Places the cells of the rows in a grid. When <see cref="HtmlToMarkdownOptions.TableSpanHandling"/> honors the spans,
-    /// a cell fills every position it spans, and the following cells of a row skip the positions that a cell of a
-    /// previous row spans, as the table model of HTML does. A position that no cell fills is <see langword="null"/>.
-    /// A span that would make the grid larger than <see cref="MaximumTableGridSize"/> (100,000) positions is ignored: the
-    /// cell takes a single position, so that a small document cannot allocate a huge grid and produce a huge Markdown.
-    /// When <see cref="TableSpanHandling.Duplicate"/> would copy more than <see cref="MaximumDuplicatedTableContentLength"/>
-    /// characters in the document, the other positions of the following spans are empty, so that a small document
-    /// cannot produce a huge Markdown by duplicating large cells.
-    /// </summary>
-    private static List<List<TableCell?>> BuildTableGrid(List<List<Element>> groups, ConversionState state, out bool hasSpans, out bool hasBlocks)
-    {
-        hasSpans = false;
-        hasBlocks = false;
-        var honorSpans = state.Options.TableSpanHandling is not TableSpanHandling.Ignore;
-        var duplicateSpans = state.Options.TableSpanHandling is TableSpanHandling.Duplicate;
-        var rowCount = groups.Sum(group => group.Count);
-        var width = 0;
-        long spannedPositions = 0;
-        var rows = new List<List<TableCell?>>(rowCount);
-        foreach (var group in groups)
-        {
-            var groupStart = rows.Count;
-            var groupEnd = groupStart + group.Count;
-            for (var i = 0; i < group.Count; i++)
-            {
-                rows.Add([]);
-            }
-
-            for (var i = 0; i < group.Count; i++)
-            {
-                var rowIndex = groupStart + i;
-                var row = rows[rowIndex];
-                var column = 0;
-                for (var cell = group[i].FirstElementChild; cell is not null; cell = cell.NextElementSibling)
-                {
-                    if (cell.LocalName is not ("th" or "td"))
-                        continue;
-
-                    var content = ConvertTableCellContent(cell, state, out var cellHasBlocks);
-                    hasBlocks |= cellHasBlocks;
-                    var align = GetCellAlignment(cell);
-
-                    // The limits and the meaning of 0 come from the table model of HTML
-                    var colSpan = ParseSpan(cell.GetAttribute("colspan"), defaultValue: 1, maximum: 1000);
-                    if (colSpan == 0)
-                        colSpan = 1;
-
-                    var rowSpan = ParseSpan(cell.GetAttribute("rowspan"), defaultValue: 1, maximum: 65534);
-                    if (rowSpan == 0 || rowSpan > groupEnd - rowIndex)
-                        rowSpan = groupEnd - rowIndex;
-
-                    hasSpans |= colSpan > 1 || rowSpan > 1;
-                    while (column < row.Count && row[column] is not null)
-                        column++;
-
-                    // The grid is written with as many columns as its widest row, in every row
-                    if (!honorSpans
-                        || (long)rowCount * Math.Max(width, column + colSpan) > MaximumTableGridSize
-                        || spannedPositions + ((long)colSpan * rowSpan) > MaximumTableGridSize)
-                    {
-                        colSpan = 1;
-                        rowSpan = 1;
-                    }
-
-                    width = Math.Max(width, column + colSpan);
-                    var spannedContent = content;
-                    if (colSpan > 1 || rowSpan > 1)
-                    {
-                        spannedPositions += (long)colSpan * rowSpan;
-                        if (duplicateSpans)
-                        {
-                            var duplicatedLength = (((long)colSpan * rowSpan) - 1) * content.Length;
-                            if (duplicatedLength > state.RemainingDuplicatedTableContentLength)
-                            {
-                                spannedContent = "";
-                            }
-                            else
-                            {
-                                state.RemainingDuplicatedTableContentLength -= duplicatedLength;
-                            }
-                        }
-                    }
-
-                    for (var r = 0; r < rowSpan; r++)
-                    {
-                        var target = rows[rowIndex + r];
-                        for (var c = 0; c < colSpan; c++)
-                        {
-                            var targetColumn = column + c;
-                            while (target.Count <= targetColumn)
-                                target.Add(null);
-
-                            var isSpanned = r > 0 || c > 0;
-                            target[targetColumn] = new TableCell(isSpanned ? spannedContent : content, align, isSpanned);
-                        }
-                    }
-
-                    column += colSpan;
-                }
-            }
-        }
-
-        return rows;
-    }
-
     private const int MaximumTableGridSize = 100_000;
     private const int MaximumDuplicatedTableContentLength = 1_000_000;
 
@@ -1645,36 +782,18 @@ public static partial class HtmlToMarkdown
         return result;
     }
 
-    // The blocks that a cell of a pipe table cannot hold
-    private const string TableCellBlockSelector = "h1, h2, h3, h4, h5, h6, blockquote, pre, ul, ol, table, hr, dl";
-
-    /// <summary>
-    /// Gets the content of a table cell, which is already converted. Its block children are converted as blocks rather
-    /// than concatenated; the result is collapsed onto a single line: a row of a pipe
-    /// table cannot contain a line break. The cell is inline content, where the elements written as raw HTML are inline
-    /// HTML: the starts of the extended autolinks of its text are escaped.
-    /// </summary>
-    private static string ConvertTableCellContent(Element cell, ConversionState state, out bool hasBlocks)
+    /// <summary>Gets the number of columns and of rows that a cell spans.</summary>
+    /// <param name="cell">The <c>td</c> or <c>th</c> element.</param>
+    /// <param name="remainingRowCount">The number of rows from the one of the cell to the last one of its group.</param>
+    private static (int ColSpan, int RowSpan) GetSpans(Element cell, int remainingRowCount)
     {
-        var content = state.GetConverted(cell).Trim();
-        hasBlocks = content.Contains('\n', StringComparison.Ordinal) || cell.QuerySelector(TableCellBlockSelector) is not null;
-        if (!content.Contains('\n', StringComparison.Ordinal))
-            return EscapeExtendedAutolinks(content);
+        // The limits and the meaning of 0 come from the table model of HTML
+        var colSpan = Math.Max(1, ParseSpan(cell.GetAttribute("colspan"), defaultValue: 1, maximum: 1000));
+        var rowSpan = ParseSpan(cell.GetAttribute("rowspan"), defaultValue: 1, maximum: 65534);
+        if (rowSpan == 0 || rowSpan > remainingRowCount)
+            rowSpan = remainingRowCount;
 
-        var sb = new StringBuilder();
-        foreach (var line in content.Split('\n'))
-        {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0)
-                continue;
-
-            if (sb.Length > 0)
-                sb.Append("<br>");
-
-            sb.Append(trimmed);
-        }
-
-        return EscapeExtendedAutolinks(sb.ToString());
+        return (colSpan, rowSpan);
     }
 
     /// <summary>
@@ -1684,79 +803,36 @@ public static partial class HtmlToMarkdown
     /// </summary>
     private static string? GetCellAlignment(Element cell)
     {
-        var style = cell.GetAttribute("style");
-        if (style is not null)
-        {
-            var cssAlign = ExtractCssTextAlign(style);
-            if (cssAlign is not null)
-                return cssAlign;
-        }
-
-        return cell.GetAttribute("align")?.ToLowerInvariant() switch
-        {
-            "left" or "center" or "right" => cell.GetAttribute("align")!.ToLowerInvariant(),
-            _ => null,
-        };
+        var align = GetCssTextAlign(cell.GetAttribute("style")) ?? cell.GetAttribute("align")?.ToLowerInvariant();
+        return align is "left" or "center" or "right" ? align : null;
     }
 
     /// <summary>
-    /// Extracts the text-align value from an inline CSS style string.
+    /// Gets the text-align value of an inline CSS style. An important declaration wins over the normal ones; otherwise the
+    /// last valid declaration wins.
     /// </summary>
-    private static string? ExtractCssTextAlign(string style)
+    private static string? GetCssTextAlign(string? style)
     {
-        foreach (var (property, value, _) in GetCssDeclarations(style))
+        if (string.IsNullOrEmpty(style))
+            return null;
+
+        string? result = null;
+        var resultIsImportant = false;
+        foreach (var (property, value, isImportant) in GetCssDeclarations(style))
         {
-            if (property.Equals("text-align", StringComparison.OrdinalIgnoreCase))
+            if (!property.Equals("text-align", StringComparison.OrdinalIgnoreCase) || (resultIsImportant && !isImportant))
+                continue;
+
+            var align = value.ToLowerInvariant();
+            if (align is "left" or "center" or "right" or "start" or "end" or "justify" or "match-parent" or "inherit" or "initial" or "unset" or "revert" or "revert-layer")
             {
-                return value.ToLowerInvariant() switch
-                {
-                    "left" => "left",
-                    "center" => "center",
-                    "right" => "right",
-                    _ => null,
-                };
+                result = align;
+                resultIsImportant = isImportant;
             }
         }
 
-        return null;
+        return result;
     }
-
-    private static void AppendTableRow(StringBuilder sb, List<TableCell?> row, int colCount, bool duplicateSpans)
-    {
-        sb.Append('|');
-        for (var i = 0; i < colCount; i++)
-        {
-            sb.Append(' ');
-            if (i < row.Count && row[i] is { } cell && (!cell.IsSpanned || duplicateSpans))
-                sb.Append(cell.Content);
-
-            sb.Append(" |");
-        }
-    }
-
-    private static void AppendSeparatorRow(StringBuilder sb, List<TableCell?> headerRow, int colCount)
-    {
-        sb.Append('|');
-        for (var i = 0; i < colCount; i++)
-        {
-            var align = i < headerRow.Count ? headerRow[i]?.Align : null;
-            sb.Append(' ');
-            sb.Append(align switch
-            {
-                "left" => ":---",
-                "center" => ":---:",
-                "right" => "---:",
-                _ => "---",
-            });
-            sb.Append(" |");
-        }
-    }
-
-    /// <summary>A position of the grid of a table.</summary>
-    /// <param name="Content">The converted content of the cell.</param>
-    /// <param name="Align">The alignment of the cell.</param>
-    /// <param name="IsSpanned">Whether the position is covered by the span of a cell that starts at another position.</param>
-    private readonly record struct TableCell(string Content, string? Align, bool IsSpanned);
 
     // =========================================================================
     // Code block helpers
@@ -1901,6 +977,17 @@ public static partial class HtmlToMarkdown
         }
     }
 
+    private static void AppendLinkDestinationAndTitle(StringBuilder sb, string url, string? title, bool isInTableCell)
+    {
+        // Without a destination, the title would be read as the destination
+        if (url.Length == 0 && !string.IsNullOrEmpty(title))
+            sb.Append("<>");
+
+        AppendLinkDestination(sb, url, isInTableCell);
+        if (!string.IsNullOrEmpty(title))
+            AppendLinkTitle(sb, title);
+    }
+
     /// <summary>
     /// Appends a link or image destination, escaping the characters that would otherwise
     /// end it. The spaces, <c>&lt;</c>, <c>&gt;</c> and backticks are percent-encoded, as a
@@ -1908,13 +995,15 @@ public static partial class HtmlToMarkdown
     /// when the link is not recognized, for instance because its text holds a blank line, the
     /// destination is read as text, where an autolink can end on the backslash and leave the
     /// <c>&lt;</c> to start raw HTML. In a table cell, a pipe would end the cell, so it is
-    /// escaped.
+    /// escaped. An entity reference is decoded in a destination, so the <c>&amp;</c> that
+    /// could start one is escaped.
     /// </summary>
     private static void AppendLinkDestination(StringBuilder sb, string url, bool isInTableCell)
     {
-        var escapeParentheses = !HasBalancedParentheses(url);
-        foreach (var c in url)
+        var escapeParentheses = !CanWriteParentheses(url);
+        for (var i = 0; i < url.Length; i++)
         {
+            var c = url[i];
             switch (c)
             {
                 case '(' or ')' when escapeParentheses:
@@ -1924,18 +1013,37 @@ public static partial class HtmlToMarkdown
                     sb.Append(c);
                     break;
 
+                case '&' when IsEntityReference(url, i):
+                    sb.Append("&amp;");
+                    break;
+
                 default:
                     AppendUrlCharacter(sb, c);
                     break;
             }
         }
+
+        // The parameters of a query string, such as &b=1, are not entity references: there is no semicolon
+        static bool IsEntityReference(string url, int index)
+        {
+            var end = index + 1;
+            if (end < url.Length && url[end] is '#')
+                end++;
+
+            var start = end;
+            while (end < url.Length && char.IsAsciiLetterOrDigit(url[end]))
+                end++;
+
+            return end > start && end < url.Length && url[end] is ';';
+        }
     }
 
     /// <summary>
     /// Determines whether the parentheses in a link destination are balanced. A bare
-    /// destination may contain balanced parentheses, so only unbalanced ones need escaping.
+    /// destination may contain balanced parentheses, so only unbalanced ones need escaping. The
+    /// parsers may limit the nesting of the parentheses, to 32 levels at least.
     /// </summary>
-    private static bool HasBalancedParentheses(string url)
+    private static bool CanWriteParentheses(string url)
     {
         var depth = 0;
         foreach (var c in url)
@@ -1943,6 +1051,8 @@ public static partial class HtmlToMarkdown
             if (c is '(')
             {
                 depth++;
+                if (depth > 32)
+                    return false;
             }
             else if (c is ')')
             {
@@ -1964,7 +1074,7 @@ public static partial class HtmlToMarkdown
     {
         if (char.IsControl(c) || c is ' ' or '<' or '>' or '`')
         {
-            sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"%{(int)c:X2}");
+            sb.Append(CultureInfo.InvariantCulture, $"%{(int)c:X2}");
         }
         else
         {
@@ -1991,7 +1101,7 @@ public static partial class HtmlToMarkdown
             switch (c)
             {
                 // Always escape
-                case '\\' or '*' or '_' or '`' or '[' or ']' or '|':
+                case '\\' or '*' or '_' or '`' or '[' or ']' or '|' or '~':
                     sb.Append('\\');
                     sb.Append(c);
                     break;
@@ -2021,13 +1131,6 @@ public static partial class HtmlToMarkdown
 
                     break;
 
-                // Escape ~ only in ~~ sequences (strikethrough), or everywhere when it marks subscripts
-                case '~':
-                    if (options.SubscriptStyle is SubscriptStyle.Tilde || (i + 1 < text.Length && text[i + 1] == '~') || (i > 0 && text[i - 1] == '~'))
-                        sb.Append('\\');
-                    sb.Append(c);
-                    break;
-
                 // Escape ^ when it marks superscripts
                 case '^':
                     if (options.SuperscriptStyle is SuperscriptStyle.Caret)
@@ -2042,9 +1145,10 @@ public static partial class HtmlToMarkdown
                     sb.Append(c);
                     break;
 
-                // Escape # (heading) and + (bullet list) only at start of text, and + in sequences of 2+ when it marks underlines
+                // Escape # (heading) and + (bullet list) only at start of text, and + in sequences of 2+, or next to
+                // something else than the text, when it marks underlines
                 case '#' or '+':
-                    if (i == 0 || (c is '+' && options.UnderlineStyle is UnderlineStyle.PlusSigns && ((i + 1 < text.Length && text[i + 1] == '+') || (i > 0 && text[i - 1] == '+'))))
+                    if (i == 0 || (c is '+' && options.UnderlineStyle is UnderlineStyle.PlusSigns && (i + 1 == text.Length || text[i + 1] is '+' || text[i - 1] is '+')))
                         sb.Append('\\');
                     sb.Append(c);
                     break;
@@ -2120,31 +1224,19 @@ public static partial class HtmlToMarkdown
         return text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
     }
 
-    private static SearchValues<char> CreateWhiteSpaceExceptSpace()
-    {
-        var chars = new List<char>();
-        for (var c = 0; c <= char.MaxValue; c++)
-        {
-            if (c is not ' ' && char.IsWhiteSpace((char)c))
-            {
-                chars.Add((char)c);
-            }
-        }
 
-        return SearchValues.Create(chars.ToArray());
-    }
-
+    /// <summary>Replaces each run of collapsible whitespace with a space, as HTML does.</summary>
     private static string CollapseWhitespace(string text)
     {
         // Nothing to collapse when the only white spaces are single ' '
-        if (!text.AsSpan().ContainsAny(WhiteSpaceExceptSpace) && !text.Contains("  ", StringComparison.Ordinal))
+        if (!text.AsSpan().ContainsAny(CollapsibleWhiteSpaceExceptSpace) && !text.Contains("  ", StringComparison.Ordinal))
             return text;
 
         var sb = new StringBuilder(text.Length);
         var lastWasSpace = false;
         foreach (var c in text)
         {
-            if (char.IsWhiteSpace(c))
+            if (c is ' ' || CollapsibleWhiteSpaceExceptSpace.Contains(c))
             {
                 if (!lastWasSpace)
                 {
@@ -2243,23 +1335,29 @@ public static partial class HtmlToMarkdown
     /// <summary>
     /// Escapes the starts of the extended autolinks of the inline content of a block (see
     /// <see cref="EscapeExtendedAutolinks"/>), and the constructs that would start a new block when they appear at the
-    /// beginning of a line: ordered list markers such as "1." and "4)", setext heading underlines, and the
-    /// tags that start an HTML block. This runs per line because a line break inside a paragraph
+    /// beginning of a line: list markers such as "1." and "4)", setext heading underlines, delimiter rows of tables,
+    /// and the tags that start an HTML block. This runs per line because a line break inside a paragraph
     /// puts text at the start of a line without it being the start of the block. The content made of a single element
     /// written as raw HTML is left as an HTML block, which holds nothing else, and where a backslash is not an escape.
     /// </summary>
     private static string PostProcessLineStart(string text, bool isSingleRawHtmlElement)
     {
         if (!isSingleRawHtmlElement)
-            text = EscapeExtendedAutolinks(text);
+        {
+            text = PreventHtmlBlockStarts(EscapeExtendedAutolinks(text));
+        }
+        else if (IsHtmlBlockStart(text.AsSpan(0, text.IndexOf('\n', StringComparison.Ordinal) is >= 0 and var end ? end : text.Length), isFirstLine: true))
+        {
+            return text;
+        }
 
         if (!text.Contains('\n', StringComparison.Ordinal))
-            return EscapeLineStart(isSingleRawHtmlElement ? text : PreventHtmlBlockStart(text, isFirstLine: true));
+            return EscapeLineStart(text);
 
         var lines = text.Split('\n');
         for (var i = 0; i < lines.Length; i++)
         {
-            lines[i] = EscapeLineStart(isSingleRawHtmlElement ? lines[i] : PreventHtmlBlockStart(lines[i], isFirstLine: i == 0));
+            lines[i] = EscapeLineStart(lines[i]);
         }
 
         return string.Join('\n', lines);
@@ -2271,7 +1369,8 @@ public static partial class HtmlToMarkdown
     /// block holds the rest of its line, and often the next lines until a blank line, as raw HTML: the code spans, the
     /// link titles and the other Markdown written there would be read as HTML. Such a line starts with a space written
     /// as a character reference instead: the line is then text, the tag is inline HTML, and the space renders as the
-    /// whitespace that starts the paragraph or that follows the line break.
+    /// whitespace that starts the paragraph or that follows the line break. The line that follows a blank line starts
+    /// another paragraph.
     /// </summary>
     private static string PreventHtmlBlockStarts(string text)
     {
@@ -2284,7 +1383,7 @@ public static partial class HtmlToMarkdown
         var lines = text.Split('\n');
         for (var i = 0; i < lines.Length; i++)
         {
-            lines[i] = PreventHtmlBlockStart(lines[i], isFirstLine: i == 0);
+            lines[i] = PreventHtmlBlockStart(lines[i], isFirstLine: i == 0 || string.IsNullOrWhiteSpace(lines[i - 1]));
         }
 
         return string.Join('\n', lines);
@@ -2293,18 +1392,18 @@ public static partial class HtmlToMarkdown
     /// <summary>
     /// Writes a line so that it does not start an HTML block, by the start conditions of CommonMark. A tag alone on its
     /// line (start condition 7) cannot interrupt a paragraph, so it starts an HTML block only on the first line of a
-    /// block. No other line can start a block after a line that holds an HTML block, because none is left.
+    /// paragraph. No other line can start a block after a line that holds an HTML block, because none is left.
     /// </summary>
     private static string PreventHtmlBlockStart(string line, bool isFirstLine)
+        => IsHtmlBlockStart(line, isFirstLine) ? "&#32;" + line : line;
+
+    private static bool IsHtmlBlockStart(ReadOnlySpan<char> line, bool isFirstLine)
     {
-        var span = line.AsSpan().TrimStart(" \t");
-        if (span.Length < 2 || span[0] is not '<')
-            return line;
+        line = line.TrimStart(" \t");
+        if (line.Length < 2 || line[0] is not '<')
+            return false;
 
-        if (span[1] is '!' or '?' || HtmlBlockStartCondition1Or6Regex().IsMatch(span) || (isFirstLine && HtmlBlockStartCondition7Regex().IsMatch(span)))
-            return "&#32;" + line;
-
-        return line;
+        return line[1] is '!' or '?' || HtmlBlockStartCondition1Or6Regex().IsMatch(line) || (isFirstLine && HtmlBlockStartCondition7Regex().IsMatch(line));
     }
 
     // The tag names of the start conditions 1 and 6 of the HTML blocks of CommonMark. "source" is in the list of the
@@ -2318,92 +1417,45 @@ public static partial class HtmlToMarkdown
     [GeneratedRegex("^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t\n\v\f\r]+[a-zA-Z_:][a-zA-Z0-9:._-]*(?:[ \t\n\v\f\r]*=[ \t\n\v\f\r]*(?:[^\"'=<>`\x00-\x20]+|'[^']*'|\"[^\"]*\"))?)*[ \t\n\v\f\r]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t\n\v\f\r]*>)[ \t\n\v\f\r]*$", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex HtmlBlockStartCondition7Regex();
 
+    /// <summary>
+    /// Escapes the character that would start a block at the start of a line. The text of a line is already escaped, but not
+    /// for the constructs that depend on the whole line, nor in the elements written as raw HTML.
+    /// </summary>
     private static string EscapeLineStart(string line)
     {
         if (line.Length == 0)
             return line;
 
-        // Ordered list marker: a run of digits followed by '.' or ')'
-        var i = 0;
-        while (i < line.Length && char.IsAsciiDigit(line[i]))
-            i++;
-
-        if (i > 0 && i < line.Length && line[i] is '.' or ')')
-            return string.Concat(line.AsSpan(0, i), "\\", line.AsSpan(i, 1), line.AsSpan(i + 1));
-
-        // Setext heading underline: a line containing nothing but '='
-        if (line[0] is '=' && IsSetextUnderline(line))
-            return "\\" + line;
-
-        return line;
-
-        static bool IsSetextUnderline(string line)
+        switch (line[0])
         {
-            foreach (var c in line)
-            {
-                if (c is not ('=' or ' '))
-                    return false;
-            }
+            // Ordered list marker: a run of digits followed by '.' or ')'
+            case >= '0' and <= '9':
+                var i = 1;
+                while (i < line.Length && char.IsAsciiDigit(line[i]))
+                    i++;
 
-            return true;
+                return i < line.Length && line[i] is '.' or ')' ? line.Insert(i, "\\") : line;
+
+            // Setext heading underline
+            case '=' when !line.AsSpan().ContainsAnyExcept("= "):
+
+            // Bullet list marker, definition, delimiter row of a table, setext heading underline and thematic break
+            case '-' or '+' or '*' or ':' when line.Length == 1 || line[1] is ' ' or '\t':
+            case '-' or ':' when !line.AsSpan().ContainsAnyExcept("-:| "):
+
+            // Custom container, and fence of a code block
+            case ':' when line.StartsWith(":::", StringComparison.Ordinal):
+            case '~' when line.StartsWith("~~~", StringComparison.Ordinal):
+                return "\\" + line;
+
+            // Heading
+            case '#':
+                var level = line.AsSpan().IndexOfAnyExcept('#');
+                return level < 0 || line[level] is ' ' or '\t' ? "\\" + line : line;
+
+            default:
+                return line;
         }
-    }
-
-    /// <summary>
-    /// Wraps content with inline markers (e.g., ** for bold), moving
-    /// leading/trailing whitespace outside the markers.
-    /// </summary>
-    private static string WrapInlineMarker(string content, string marker)
-    {
-        if (string.IsNullOrWhiteSpace(content))
-            return "";
-
-        var start = 0;
-        while (start < content.Length && content[start] == ' ')
-            start++;
-        var end = content.Length;
-        while (end > start && content[end - 1] == ' ')
-            end--;
-
-        if (start == end)
-            return content;
-
-        var sb = new StringBuilder();
-        if (start > 0) sb.Append(' ', start);
-        sb.Append(marker);
-        sb.Append(content, start, end - start);
-        sb.Append(marker);
-        if (end < content.Length) sb.Append(' ', content.Length - end);
-        return sb.ToString();
-    }
-
-    /// <summary>
-    /// Adds prefixes to each line of content.
-    /// </summary>
-    private static string PrefixLines(string content, string firstPrefix, string otherPrefix, string emptyPrefix)
-    {
-        var lines = content.Split('\n');
-        var sb = new StringBuilder();
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (i > 0) sb.Append('\n');
-
-            if (i == 0)
-            {
-                sb.Append(firstPrefix);
-                sb.Append(lines[i]);
-            }
-            else if (lines[i].Length == 0)
-            {
-                sb.Append(emptyPrefix);
-            }
-            else
-            {
-                sb.Append(otherPrefix);
-                sb.Append(lines[i]);
-            }
-        }
-        return sb.ToString();
     }
 
     // =========================================================================
@@ -2422,29 +1474,17 @@ public static partial class HtmlToMarkdown
             or "details" or "summary";
     }
 
+    /// <summary>Whether an element that is not converted is displayed as a block, on lines of its own.</summary>
+    private static bool IsUnknownBlockElement(Element element)
+    {
+        return element.LocalName is "address" or "center" or "dialog" or "dir" or "fieldset" or "form" or "hgroup" or "legend" or "menu" or "search";
+    }
+
     private const string StrippedElementsSelector = "script, style, noscript";
 
     private static bool IsStrippedElement(Node node)
     {
         return node is Element el && el.LocalName is "script" or "style" or "noscript";
-    }
-
-    /// <summary>
-    /// A list is "loose" if any list item contains block elements other than sublists.
-    /// </summary>
-    private static bool IsLooseList(Element listElement)
-    {
-        for (var li = listElement.FirstElementChild; li is not null; li = li.NextElementSibling)
-        {
-            if (li.LocalName != "li")
-                continue;
-            for (var child = li.FirstElementChild; child is not null; child = child.NextElementSibling)
-            {
-                if (child.LocalName is not "ul" and not "ol" && IsBlockElement(child))
-                    return true;
-            }
-        }
-        return false;
     }
 
     private static int CountMaxConsecutiveChars(string text, char target)
@@ -2484,182 +1524,17 @@ public static partial class HtmlToMarkdown
         return result;
     }
 
-    private static void FlushInlineBuffer(StringBuilder inlineBuf, List<Node> inlineNodes, List<string> blocks, ConversionState state)
-    {
-        var inline = TrimInline(CollapseInlineSpaces(inlineBuf.ToString()));
-        inlineBuf.Clear();
-        if (inline.Length > 0)
-            blocks.Add(PostProcessLineStart(inline, IsSingleRawHtmlElement(inlineNodes, state)));
-
-        inlineNodes.Clear();
-    }
-
-    /// <summary>
-    /// Gets a value indicating whether the inline content of a block is a single element written as raw HTML. Such a
-    /// block can be an HTML block: it holds nothing else than the HTML of the element.
-    /// </summary>
-    private static bool IsSingleRawHtmlElement(List<Node> nodes, ConversionState state)
-    {
-        var found = false;
-        foreach (var node in nodes)
-        {
-            if (IsStrippedElement(node) || string.IsNullOrWhiteSpace(state.GetConverted(node)))
-                continue;
-
-            if (found || !state.IsRawHtml(node))
-                return false;
-
-            found = true;
-        }
-
-        return found;
-    }
-
-    /// <summary>
-    /// Same as <see cref="IsSingleRawHtmlElement"/>, for a block whose inline content is all the children of a node.
-    /// </summary>
-    private static bool HasSingleRawHtmlElement(Node parent, ConversionState state)
-    {
-        var found = false;
-        for (var node = parent.FirstChild; node is not null; node = node.NextSibling)
-        {
-            if (IsStrippedElement(node) || string.IsNullOrWhiteSpace(state.GetConverted(node)))
-                continue;
-
-            if (found || !state.IsRawHtml(node))
-                return false;
-
-            found = true;
-        }
-
-        return found;
-    }
-
-    /// <summary>
-    /// Gets the HTML written for an element passed through as raw HTML among the inline content, and records it.
-    /// </summary>
-    private static string GetInlineRawHtml(Element element, ConversionState state)
-    {
-        state.SetRawHtml(element);
-        return GetRawHtml(element);
-    }
-
-    /// <summary>
-    /// Trims the inline content of a block: the whitespace, the hard line breaks at its start and at its end, which
-    /// render nothing there, and a content made of nothing else than spaces preserved by CSS.
-    /// </summary>
-    private static string TrimInline(string content)
-    {
-        var start = 0;
-        var end = content.Length;
-        while (true)
-        {
-            while (start < end && char.IsWhiteSpace(content[start]))
-                start++;
-
-            if (start + 1 < end && content[start] is '\\' && content[start + 1] is '\n')
-            {
-                start += 2;
-                continue;
-            }
-
-            break;
-        }
-
-        while (true)
-        {
-            while (end > start && char.IsWhiteSpace(content[end - 1]))
-                end--;
-
-            // A backslash that was followed by a line break is a hard line break
-            if (end > start && end < content.Length && content[end - 1] is '\\' && content[end] is '\n')
-            {
-                end--;
-                continue;
-            }
-
-            break;
-        }
-
-        var result = content[start..end];
-        if (result.Contains("&nbsp;", StringComparison.Ordinal) && IsBlank(result))
-            return "";
-
-        return result;
-
-        static bool IsBlank(string text)
-        {
-            var withoutSpaces = text.Replace("&nbsp;", "", StringComparison.Ordinal).Replace("\\\n", "", StringComparison.Ordinal);
-            return string.IsNullOrWhiteSpace(withoutSpaces);
-        }
-    }
-
-    /// <summary>
-    /// Collapses runs of multiple spaces into a single space, except when
-    /// the spaces precede a newline (trailing spaces for line breaks).
-    /// </summary>
-    private static string CollapseInlineSpaces(string text)
-    {
-        // Every run of spaces is a single space: nothing to collapse
-        if (!text.Contains("  ", StringComparison.Ordinal))
-            return text;
-
-        var sb = new StringBuilder(text.Length);
-        var i = 0;
-        while (i < text.Length)
-        {
-            if (text[i] == ' ')
-            {
-                var start = i;
-                while (i < text.Length && text[i] == ' ')
-                    i++;
-
-                if (i - start > 1 && i < text.Length && text[i] == '\n')
-                    sb.Append("  "); // preserve trailing spaces before line break
-                else
-                    sb.Append(' ');
-            }
-            else
-            {
-                sb.Append(text[i]);
-                i++;
-            }
-        }
-        return sb.ToString();
-    }
-
     // =========================================================================
-    // State
+    // White space
     // =========================================================================
 
-    private sealed class ConversionState
+    /// <summary>Resolves the white-space properties of the texts, which their style attributes declare.</summary>
+    private sealed class WhiteSpaceResolver(HtmlToMarkdownOptions options, Node root)
     {
-        private readonly Dictionary<Node, string> _converted = [];
-        private readonly HashSet<Element> _rawHtml = [];
         private readonly Dictionary<Element, WhiteSpaceMode> _whiteSpace = [];
-
-        private readonly Node _root;
         private Dictionary<Text, int>? _startColumns;
 
-        public HtmlToMarkdownOptions Options { get; }
-
-        /// <summary>Gets the blocks of the node that <see cref="ConvertChildNodes"/> converts.</summary>
-        public List<string> Blocks { get; } = [];
-
-        /// <summary>Gets the pending inline content of the node that <see cref="ConvertChildNodes"/> converts.</summary>
-        public StringBuilder InlineBuffer { get; } = new();
-
-        /// <summary>Gets the nodes whose Markdown is in <see cref="InlineBuffer"/>.</summary>
-        public List<Node> InlineNodes { get; } = [];
-
-        /// <summary>Gets or sets the number of characters that the spans of the tables can still duplicate in the document.</summary>
-        public long RemainingDuplicatedTableContentLength { get; set; } = MaximumDuplicatedTableContentLength;
-
-        public ConversionState(HtmlToMarkdownOptions options, Node root)
-        {
-            Options = options;
-            _root = root;
-        }
+        public WhiteSpaceMode GetMode(Text text) => options.UseCssWhiteSpace ? GetWhiteSpace(text.ParentElement) : WhiteSpaceMode.Collapse;
 
         /// <summary>
         /// Gets the column of the rendered line at which a text starts, so that a tab advances to the same position as
@@ -2681,7 +1556,7 @@ public static partial class HtmlToMarkdown
         {
             var column = 0;
             var stack = new Stack<(Node Node, bool Exiting)>();
-            PushChildren(stack, _root);
+            PushChildren(stack, root);
             while (stack.Count > 0)
             {
                 var (node, exiting) = stack.Pop();
@@ -2717,7 +1592,7 @@ public static partial class HtmlToMarkdown
 
         private int AdvanceColumn(int column, Text text)
         {
-            var whiteSpace = Options.UseCssWhiteSpace ? GetWhiteSpace(text.ParentElement) : WhiteSpaceMode.Collapse;
+            var whiteSpace = GetMode(text);
             var data = whiteSpace switch
             {
                 WhiteSpaceMode.Collapse or WhiteSpaceMode.PreserveBreaks => CollapseWhitespaceExceptLineBreaks(text.Data, whiteSpace),
@@ -2745,20 +1620,11 @@ public static partial class HtmlToMarkdown
             }
         }
 
-        public void SetConverted(Node node, string markdown) => _converted[node] = markdown;
-
-        public string GetConverted(Node node) => _converted.TryGetValue(node, out var markdown) ? markdown : "";
-
-        /// <summary>Records that an element is written as raw HTML, with its content.</summary>
-        public void SetRawHtml(Element element) => _rawHtml.Add(element);
-
-        public bool IsRawHtml(Node node) => node is Element element && _rawHtml.Contains(element);
-
         /// <summary>
         /// Gets the white-space mode that applies to the content of an element: the one its style declares, else the one
         /// of its parent, as the property is inherited. Each element is resolved once.
         /// </summary>
-        public WhiteSpaceMode GetWhiteSpace(Element? element)
+        private WhiteSpaceMode GetWhiteSpace(Element? element)
         {
             var mode = WhiteSpaceMode.Collapse;
             List<Element>? unresolved = null;

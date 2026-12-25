@@ -49,8 +49,8 @@ var unsafeMarkdown = HtmlToMarkdown.Convert(untrustedHtml);
 Assert.Equal("""Hello <u onclick="steal()">world</u>""", unsafeMarkdown);
 
 // Sanitize the HTML first: the event handlers, scripts and javascript: URLs are removed
-var sanitizedHtml = Document.ParseHtml(untrustedHtml).Body!.InnerHtml;
-var markdown = HtmlToMarkdown.Convert(sanitizedHtml);
+var sanitizedDocument = Document.ParseHtml(untrustedHtml);
+var markdown = HtmlToMarkdown.Convert(sanitizedDocument);
 Assert.Equal("Hello <u>world</u>", markdown);
 ```
 <!-- endref -->
@@ -59,6 +59,21 @@ The rendered Markdown then holds only the elements of the sanitized HTML and tho
 
 [Document](cref:Meziantou.Framework.WebPlatform.Dom.Document) is in the [Meziantou.Framework.WebPlatform.Dom](cref:Meziantou.Framework.WebPlatform.Dom) namespace. The other options are:
 
-- Convert with [Strip](cref:Meziantou.Framework.UnknownElementHandling.Strip) or [StripKeepContent](cref:Meziantou.Framework.UnknownElementHandling.StripKeepContent): the Markdown holds no element and no attribute of the input. The text, the code, the titles and the `alt` texts are written so that the renderer cannot read them as raw HTML, with CommonMark and with the extended autolinks of GitHub Flavored Markdown and Markdig, and the only raw HTML is the one that the converter writes without attributes: the `<br>` of the table cells, and the `sub`, `sup`, `u` and `kbd` tags of their [options](03-ConvertedElements.md#subscript-superscript-underline-and-keyboard). These tags are written around the content without its leading and trailing line breaks, so that a tag is never alone on its line. [EmbeddedContentStyle.Html](cref:Meziantou.Framework.EmbeddedContentStyle.Html) and [ComplexTableHandling.Html](cref:Meziantou.Framework.ComplexTableHandling.Html) copy the HTML of the input, with its attributes: do not use them with untrusted HTML. The links and the images are still written with their URLs as they are, `javascript:` included: the renderer must check their scheme.
+- Convert with [Strip](cref:Meziantou.Framework.UnknownElementHandling.Strip) or [StripKeepContent](cref:Meziantou.Framework.UnknownElementHandling.StripKeepContent): the Markdown holds no element and no attribute of the input. The text, the code, the titles and the `alt` texts are written so that the renderer cannot read them as raw HTML, with CommonMark and with the extended autolinks of GitHub Flavored Markdown and Markdig, and the only raw HTML is the one that the converter writes without attributes: the `<br>` of the table cells, the `strong`, `em`, `del` and `code` tags written [where Markdown does not read the markers](03-ConvertedElements.md#inline-elements), and the `sub`, `sup`, `u` and `kbd` tags of their [options](03-ConvertedElements.md#subscript-superscript-underline-and-keyboard). These tags are written around the content without its leading and trailing line breaks, so that a tag is never alone on its line. [EmbeddedContentStyle.Html](cref:Meziantou.Framework.EmbeddedContentStyle.Html) and [ComplexTableHandling.Html](cref:Meziantou.Framework.ComplexTableHandling.Html) copy the HTML of the input, with its attributes: do not use them with untrusted HTML. The links and the images are still written with their URLs as they are, `javascript:` included: the renderer must check their scheme.
 - Sanitize the HTML with [Meziantou.Framework.HtmlSanitizer](../HtmlSanitizer/01-Introduction.md).
 - Disable raw HTML, or sanitize the output, when you render the Markdown: see [Security](../Markdown/07-Security.md) for Meziantou.Framework.Markdown.
+
+## Limit the size of the input
+
+A small HTML document can create many elements: the parser writes the open formatting elements again in each paragraph, so a few kilobytes can become a document of hundreds of megabytes. Two options limit what [Convert](cref:Meziantou.Framework.HtmlToMarkdown.Convert) accepts:
+
+| Option | Default | Description |
+| --- | --- | --- |
+| [MaxInputLength](cref:Meziantou.Framework.HtmlToMarkdownOptions.MaxInputLength) | 1,000,000 | The number of characters of the HTML |
+| [MaxElementCount](cref:Meziantou.Framework.HtmlToMarkdownOptions.MaxElementCount) | 100,000 | The number of elements that the parser creates |
+
+An input over a limit throws an `ArgumentException`. Lower the limits for untrusted HTML when you know the size of your documents, and raise them to convert larger documents that you trust.
+
+The limits apply to the conversion of a string. A document that you parse yourself is converted whatever its size: set [HtmlParserOptions.MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount) when you parse untrusted HTML.
+
+The time and the memory of the conversion grow with the size of the document, not with the depth of its elements. For that, at most 64 block quotes, lists and definitions are nested in the Markdown: the content of the deeper ones is written in the last level.

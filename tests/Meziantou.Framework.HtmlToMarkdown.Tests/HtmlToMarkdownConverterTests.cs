@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using Meziantou.Framework.WebPlatform;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -183,6 +184,7 @@ public sealed class HtmlToMarkdownConverterTests
             """);
         Assert.Equal("""
             - Fruits
+
               3. Apple
               4. Banana
             - [x] Done
@@ -310,8 +312,8 @@ public sealed class HtmlToMarkdownConverterTests
         Assert.Equal("""Hello <u onclick="steal()">world</u>""", unsafeMarkdown);
 
         // Sanitize the HTML first: the event handlers, scripts and javascript: URLs are removed
-        var sanitizedHtml = Document.ParseHtml(untrustedHtml).Body!.InnerHtml;
-        var markdown = HtmlToMarkdown.Convert(sanitizedHtml);
+        var sanitizedDocument = Document.ParseHtml(untrustedHtml);
+        var markdown = HtmlToMarkdown.Convert(sanitizedDocument);
         Assert.Equal("Hello <u>world</u>", markdown);
         #endregion
     }
@@ -328,9 +330,9 @@ public sealed class HtmlToMarkdownConverterTests
             </html>
             """;
 
-        // Convert the content of the body, not the whole document
+        // The content of the body is converted, and the head is ignored
         var document = HtmlDocumentParser.ParseDocument(html);
-        var markdown = HtmlToMarkdown.Convert(document.Body!.InnerHtml);
+        var markdown = HtmlToMarkdown.Convert(document);
         Assert.Equal("""
             # Title
 
@@ -3034,6 +3036,9 @@ public sealed class HtmlToMarkdownConverterTests
             </table>
             """,
             """
+            | Nested row |
+            | --- |
+
             | Outer |
             | --- |
             | Outer row |
@@ -3428,11 +3433,11 @@ public sealed class HtmlToMarkdownConverterTests
     [InlineData("<p>a b c</p>", "a b c")]
     [InlineData("<p>a\tb</p>", "a b")]
     [InlineData("<p>a\nb</p>", "a b")]
-    [InlineData("<p>a&#x2003;b</p>", "a b")]
-    [InlineData("<p>a&#x3000;b</p>", "a b")]
-    [InlineData("<p>a&#x2003; b</p>", "a b")]
-    [InlineData("<p>a&nbsp;b</p>", "a b")]
-    [InlineData("<p>a&nbsp;&nbsp;b</p>", "a b")]
+    [InlineData("<p>a&#x2003;b</p>", "a\u2003b")]
+    [InlineData("<p>a&#x3000;b</p>", "a\u3000b")]
+    [InlineData("<p>a&#x2003; b</p>", "a\u2003 b")]
+    [InlineData("<p>a&nbsp;b</p>", "a\u00A0b")]
+    [InlineData("<p>a&nbsp;&nbsp;b</p>", "a\u00A0\u00A0b")]
     public void Whitespace_SingleWhitespaceCharacters(string html, string expected)
     {
         AssertHtmlToMarkdown(html, expected);
@@ -3448,7 +3453,7 @@ public sealed class HtmlToMarkdownConverterTests
     [InlineData("<p>- a</p>", "\\- a")]
     [InlineData("<p># a #b</p>", "\\# a #b")]
     [InlineData("<p>+ a ++b</p>", "\\+ a ++b")]
-    [InlineData("<p>~a~~b~</p>", "~a\\~\\~b~")]
+    [InlineData("<p>~a~~b~</p>", "\\~a\\~\\~b\\~")]
     [InlineData("<p>a^b</p>", "a^b")]
     [InlineData("<p>&amp;a &amp; &amp;#1</p>", "&amp;a & &amp;#1")]
     [InlineData("<p>text ending with *</p>", "text ending with \\*")]
@@ -3470,7 +3475,7 @@ public sealed class HtmlToMarkdownConverterTests
     {
         AssertHtmlToMarkdown(
             "<em>a</em><em>b</em>",
-            "*a**b*");
+            "*ab*");
     }
 
     // --- Definition list edge cases ---
@@ -3922,7 +3927,7 @@ public sealed class HtmlToMarkdownConverterTests
             """
             - A
 
-            - B
+            * B
             """);
     }
 
@@ -4384,7 +4389,7 @@ public sealed class HtmlToMarkdownConverterTests
         AssertHtmlToMarkdown(
             "<table><tr><td><h2>t</h2><p>b</p></td></tr></table>",
             """
-            | ## t<br>b |
+            | t<br>b |
             | --- |
             """);
     }
@@ -4807,6 +4812,14 @@ public sealed class HtmlToMarkdownConverterTests
         AssertHtmlToMarkdown("<p>a<sub>b<sub>c</sub></sub></p>", "a<sub>b~c~</sub>", new() { SubscriptStyle = SubscriptStyle.Tilde });
     }
 
+    [Theory]
+    [InlineData(LineBreakStyle.TrailingSpaces, "a<sub>b  \nc</sub>d<sup>e  \nf</sup>")]
+    [InlineData(LineBreakStyle.Backslash, "a<sub>b\\\nc</sub>d<sup>e\\\nf</sup>")]
+    public void SubscriptAndSuperscript_LineBreakFallsBackToHtml(LineBreakStyle lineBreakStyle, string expected)
+    {
+        AssertHtmlToMarkdown("<p>a<sub>b<br>c</sub>d<sup>e<br>f</sup></p>", expected, new() { SubscriptStyle = SubscriptStyle.Tilde, SuperscriptStyle = SuperscriptStyle.Caret, LineBreakStyle = lineBreakStyle });
+    }
+
     [Fact]
     public void Subscript_Tilde_CodeSpanFallsBackToHtml()
     {
@@ -4871,7 +4884,7 @@ public sealed class HtmlToMarkdownConverterTests
     [Fact]
     public void Keyboard_Text_KeepsContent()
     {
-        AssertHtmlToMarkdown("<p><kbd>Ctrl</kbd>+<kbd>C</kbd></p>", "Ctrl\\+C", new() { KeyboardStyle = KeyboardStyle.Text });
+        AssertHtmlToMarkdown("<p><kbd>Ctrl</kbd>+<kbd>C</kbd></p>", "Ctrl+C", new() { KeyboardStyle = KeyboardStyle.Text });
     }
 
     [Fact]
@@ -4968,7 +4981,7 @@ public sealed class HtmlToMarkdownConverterTests
     {
         AssertHtmlToMarkdown(
             "<video>\n\n<source src=\"a.mp4\">\n  \n</video>",
-            "<video>\n<!---->\n<source src=\"a.mp4\">\n <!---->\n</video>",
+            "<video>\n<!---->\n<source src=\"a.mp4\">\n  <!---->\n</video>",
             new() { EmbeddedContentStyle = EmbeddedContentStyle.Html });
     }
 
@@ -5224,6 +5237,23 @@ public sealed class HtmlToMarkdownConverterTests
     }
 
     [Fact]
+    public void Table_ShortRowsOfALargeTableAreNotCompleted()
+    {
+        var html = "<table><tr>" + string.Concat(Enumerable.Repeat("<td>a", 1_000)) + string.Concat(Enumerable.Repeat("<tr><td>b", 1_000)) + "<tr></tr></table>";
+        var lines = HtmlToMarkdown.Convert(html).Split('\n');
+        Assert.HasCount(1_003, lines);
+        Assert.Equal(1_001, lines[0].Count(c => c is '|'));
+        Assert.Equal(1_001, lines[1].Count(c => c is '|'));
+        Assert.All(lines[2..^1], line => Assert.Equal("| b |", line));
+        Assert.Equal("|  |", lines[^1]);
+
+        var table = "<table><tr><td>a</td><td>b</td></tr>" + string.Concat(Enumerable.Repeat("<tr><td>c</td></tr>", 50_000)) + "</table>";
+        var markdown = HtmlToMarkdown.Convert(table, new() { MaxInputLength = int.MaxValue, MaxElementCount = int.MaxValue });
+        Assert.StartsWith("| a | b |\n| --- | --- |\n| c |\n", markdown, StringComparison.Ordinal);
+        Assert.StartsWith("<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>c</td>\n<td></td>\n</tr>", Markdown.MarkdownConverter.ToHtml(markdown, Markdown.MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TableSpans_DuplicatedContentIsLimited()
     {
         var content = new string('a', 2000);
@@ -5372,7 +5402,7 @@ public sealed class HtmlToMarkdownConverterTests
     {
         AssertHtmlToMarkdown(
             "<table><tr><th>A</th></tr><tr><td>x<table><thead><tr><th>B</th></tr></thead><tbody><tr><td><b>c</b></td></tr></tbody></table>y</td></tr></table>",
-            "| A |\n| --- |\n| x<br>| B |<br>| --- |<br>| **c** |<br>y |");
+            "| A |\n| --- |\n| x<br>B<br>**c**<br>y |");
     }
 
     [Fact]
@@ -5522,11 +5552,11 @@ public sealed class HtmlToMarkdownConverterTests
     {
         var html = "<ul><li><a href=\"https://example.com/?q=a&lt;img src=x onerror=x&gt;b c\">bar<ul><li><p>baz</p><p>bim</p></li></ul></a></li></ul>";
         var markdown = HtmlToMarkdown.Convert(html);
-        Assert.Equal("- [bar- baz bim](https://example.com/?q=a%3Cimg%20src=x%20onerror=x%3Eb%20c)", markdown);
+        Assert.Equal("- [bar baz bim](https://example.com/?q=a%3Cimg%20src=x%20onerror=x%3Eb%20c)", markdown);
         foreach (var parseOptions in new[] { Markdown.MarkdownParseOptions.Default, Markdown.MarkdownParseOptions.GitHubFlavored })
         {
             Assert.Equal(
-                "<ul>\n<li><a href=\"https://example.com/?q=a%3Cimg%20src=x%20onerror=x%3Eb%20c\">bar- baz bim</a></li>\n</ul>\n",
+                "<ul>\n<li><a href=\"https://example.com/?q=a%3Cimg%20src=x%20onerror=x%3Eb%20c\">bar baz bim</a></li>\n</ul>\n",
                 Markdown.MarkdownConverter.ToHtml(markdown, parseOptions));
         }
     }
@@ -5588,6 +5618,8 @@ public sealed class HtmlToMarkdownConverterTests
     [InlineData("<address>a</address><code>&lt;img src=x onerror=alert(1)//&gt;</code>")]
     [InlineData("<p><sub>\n</sub><code>&lt;img src=x onerror=alert(1)//&gt;</code></p>")]
     [InlineData("<wbr><br><code>&lt;img src=x onerror=alert(1)//&gt;</code>")]
+    [InlineData("a<br><br><wbr><br><code>&lt;img src=x onerror=alert(1)//&gt;</code>")]
+    [InlineData("<ul><li>a<br><br><br><wbr><br><code>&lt;img src=x onerror=alert(1)//&gt;</code></li></ul>")]
     [InlineData("<address>a</address><a href=\"https://example.com\" title=\"&lt;img src=x onerror=alert(1)//&gt;\">b</a>")]
     [InlineData("<ul><li><menu>a</menu>&lt;img src=x onerror=alert(1)//&gt;</li></ul>")]
     [InlineData("<blockquote><search>a</search>&lt;img src=x onerror=alert(1)//&gt;</blockquote>")]
@@ -5652,6 +5684,9 @@ public sealed class HtmlToMarkdownConverterTests
         AssertHtmlToMarkdown(
             "<div>a<br><x-a>\n</x-a>b<br><center>c</center>d</div>",
             "a  \n<x-a>\n</x-a>b  \n&#32;<center>c</center>d");
+        AssertHtmlToMarkdown(
+            "a<br><wbr><br>b<br><br><wbr><br><code>&lt;b&gt;</code>",
+            "a  \n<wbr>  \nb\n\n&#32;<wbr>  \n`<b>`");
     }
 
     [Fact]
@@ -5852,5 +5887,406 @@ public sealed class HtmlToMarkdownConverterTests
         var markdown = HtmlToMarkdown.Convert(html, new() { CodeBlockStyle = CodeBlockStyle.Indented });
         Assert.Equal(expected, markdown);
         AssertNoRawHtml(markdown);
+    }
+
+    // --- Rendering of the converted Markdown ---
+
+    private static void AssertRendering(string html, string expectedMarkdown, string expectedRendering, HtmlToMarkdownOptions? options = null)
+    {
+        var markdown = HtmlToMarkdown.Convert(html, options ?? new());
+        Assert.Equal(expectedMarkdown, markdown);
+
+        var rendering = Markdown.MarkdownConverter.ToHtml(markdown, new Markdown.MarkdownParseOptions { Extensions = Markdown.MarkdownExtensions.Advanced });
+        Assert.Equal(expectedRendering, rendering.Replace("\n", "", StringComparison.Ordinal));
+    }
+
+    // CommonMark opens or closes an emphasis only when the characters around the marker allow it
+    [Theory]
+    [InlineData("<b>Note:</b>text", "<strong>Note:</strong>text", "<strong>Note:</strong>text")]
+    [InlineData("<b>Note:</b> text", "**Note:** text", "<strong>Note:</strong> text")]
+    [InlineData("<i>(a)</i>s", "<em>(a)</em>s", "<em>(a)</em>s")]
+    [InlineData("a<i>(b)</i>", "a<em>(b)</em>", "a<em>(b)</em>")]
+    [InlineData("<b><code>x</code></b>y", "<strong>`x`</strong>y", "<strong><code>x</code></strong>y")]
+    [InlineData("日本<b>「語」</b>です", "日本<strong>「語」</strong>です", "日本<strong>「語」</strong>です")]
+    [InlineData("a<s>-b</s>", "a<del>\\-b</del>", "a<del>-b</del>")]
+    [InlineData("a<b>€</b>b", "a<strong>€</strong>b", "a<strong>€</strong>b")]
+    [InlineData("<b>Hello</b><b>World</b>", "**HelloWorld**", "<strong>HelloWorld</strong>")]
+    [InlineData("<em>a</em><em>b</em>", "*ab*", "<em>ab</em>")]
+    [InlineData("<em>a</em> <em>b</em>", "*a* *b*", "<em>a</em> <em>b</em>")]
+    [InlineData("<s>a</s><s>b</s>", "~~ab~~", "<del>ab</del>")]
+    [InlineData("<em>a<em>b</em></em>", "*ab*", "<em>ab</em>")]
+    [InlineData("<b>a<i>b<strong>c</strong></i></b>", "**a*bc***", "<strong>a<em>bc</em></strong>")]
+    [InlineData("<b><br>x</b>", "**x**", "<strong>x</strong>")]
+    [InlineData("a<b><br>x</b>", "a  \n**x**", "a<br /><strong>x</strong>")]
+    [InlineData("<b>x<br></b>y", "**x**  \ny", "<strong>x</strong><br />y")]
+    [InlineData("<b>x<br>y</b>", "**x  \ny**", "<strong>x<br />y</strong>")]
+    [InlineData("a<b> b </b>c", "a **b** c", "a <strong>b</strong> c")]
+    [InlineData("<b><i>a</i></b>", "***a***", "<em><strong>a</strong></em>")]
+    [InlineData("<b>a<i>b</i></b><i>c</i>", "**a*b***<em>c</em>", "<strong>a<em>b</em></strong><em>c</em>")]
+    [InlineData("<i>a</i><b>b</b>", "*a***b**", "<em>a</em><strong>b</strong>")]
+    [InlineData("<b><i>a</i>:<i>€</i></b>", "***a*:<em>€</em>**", "<strong><em>a</em>:<em>€</em></strong>")]
+    public void Emphasis_IsRendered(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering("<p>" + html + "</p>", expectedMarkdown, "<p>" + expectedRendering + "</p>");
+    }
+
+    [Theory]
+    [InlineData("a<em>b</em>c", "a*b*c", "a<em>b</em>c")]
+    [InlineData("a<strong>b</strong>c", "a**b**c", "a<strong>b</strong>c")]
+    [InlineData("a <strong>b</strong>, <em>c</em>", "a __b__, _c_", "a <strong>b</strong>, <em>c</em>")]
+    [InlineData("<em>a</em><strong>b</strong>", "*a***b**", "<em>a</em><strong>b</strong>")]
+    public void Emphasis_Underscore_IsRendered(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering("<p>" + html + "</p>", expectedMarkdown, "<p>" + expectedRendering + "</p>", new() { EmphasisMarker = EmphasisMarker.Underscore });
+    }
+
+    [Theory]
+    [InlineData("<p>x<b> </b>y</p>", "x y")]
+    [InlineData("<p>x<i> </i>y<s> </s>z</p>", "x y z")]
+    [InlineData("<p><b> </b></p>", "")]
+    [InlineData("<p>a <b> b</b></p>", "a **b**")]
+    [InlineData("<p>a&nbsp;b</p>", "a\u00A0b")]
+    [InlineData("<p>100&nbsp;000 € et 日本\u3000語</p>", "100\u00A0000 € et 日本\u3000語")]
+    [InlineData("<p>&nbsp;a&nbsp;</p><p>&nbsp;</p><p>\u3000b</p>", "&nbsp;a&nbsp;\n\n&#x3000;b")]
+    [InlineData("<p>a<br>&nbsp;b</p>", "a  \n&nbsp;b")]
+    [InlineData("<table><tr><td>&nbsp;</td><td>1&nbsp;000</td></tr></table>", "|  | 1\u00A0000 |\n| --- | --- |")]
+    public void Whitespace_OnlyTheAsciiWhitespaceIsCollapsed(string html, string expected)
+    {
+        AssertHtmlToMarkdown(html, expected);
+    }
+
+    [Theory]
+    [InlineData("<a href=\"x\"><p>a</p><p>b</p></a>", "[a b](x)", "<p><a href=\"x\">a b</a></p>")]
+    [InlineData("<a href=\"x\"><h2>Title</h2><p>desc</p></a>", "[Title desc](x)", "<p><a href=\"x\">Title desc</a></p>")]
+    [InlineData("<a href=\"x\"><div>a</div></a><a href=\"y\"><div>b</div></a>", "[a](x)  \n[b](y)", "<p><a href=\"x\">a</a><br /><a href=\"y\">b</a></p>")]
+    [InlineData("<a href=\"x\"><ul><li>a</li><li>b</li></ul></a>", "[a b](x)", "<p><a href=\"x\">a b</a></p>")]
+    [InlineData("<a href=\"x\"><table><tr><td>a</td><td>b</td></tr></table></a>", "[a b](x)", "<p><a href=\"x\">a b</a></p>")]
+    [InlineData("<a href=\"x\"><blockquote>a</blockquote><hr>b<pre>c\nd</pre></a>", "[a b `c` `d`](x)", "<p><a href=\"x\">a b <code>c</code> <code>d</code></a></p>")]
+    [InlineData("<b>a<p>b</p></b>", "**a**\n\n**b**", "<p><strong>a</strong></p><p><strong>b</strong></p>")]
+    [InlineData("<h1><p>a</p><p>b</p></h1>", "# a b", "<h1 id=\"a-b\">a b</h1>")]
+    [InlineData("<span>a<div>b</div>c</span>", "a\n\nb\n\nc", "<p>a</p><p>b</p><p>c</p>")]
+    public void BlocksInInlineElements_AreKeptApart(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering(html, expectedMarkdown, expectedRendering);
+    }
+
+    // The parser creates a link in a link for this invalid HTML
+    [Fact]
+    public void LinkInALink_IsText()
+    {
+        AssertRendering("<a href=\"x\">a<table><a href=\"y\">b</a></table></a>", "[ab](x)", "<p><a href=\"x\">ab</a></p>");
+    }
+
+    [Theory]
+    [InlineData("<code>]:a</code>", "[<code>&#93;&#58;a</code>](x)", "<code>]:a</code>")]
+    [InlineData("<mark>]:a</mark>", "[<mark>&#93;:a</mark>](x)", "<mark>]:a</mark>")]
+    [InlineData("]:a", "[\\]:a](x)", "]:a")]
+    public void LinkText_IsNotALinkReferenceDefinition(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering("<a href=\"x\">" + html + "</a>", expectedMarkdown, "<p><a href=\"x\">" + expectedRendering + "</a></p>");
+    }
+
+    [Theory]
+    [InlineData("<b><ul><li><input type=\"checkbox\"> a</li></ul></b>", "- [ ] **a**")]
+    [InlineData("<u><ul><li><input type=\"checkbox\" checked> a</li></ul></u>", "- [x] <u>a</u>")]
+    public void TaskList_MarkerIsBeforeTheFormats(string html, string expected)
+    {
+        AssertHtmlToMarkdown(html, expected, new() { UnderlineStyle = UnderlineStyle.Html });
+    }
+
+    [Fact]
+    public void BlocksInWrapper_TagsAreInEachParagraph()
+    {
+        AssertRendering("<u>a<p>b</p></u>c", "<u>a</u>\n\n<u>b</u>\n\nc", "<p><u>a</u></p><p><u>b</u></p><p>c</p>", new() { UnderlineStyle = UnderlineStyle.Html });
+    }
+
+    [Theory]
+    [InlineData("<a href=\"/?a=1&amp;copy;=2\">x</a>", "[x](/?a=1&amp;copy;=2)", "<a href=\"/?a=1&amp;copy;=2\">x</a>")]
+    [InlineData("<a href=\"/?q=&amp;lt;b&amp;#35;\">x</a>", "[x](/?q=&amp;lt;b&amp;#35;)", "<a href=\"/?q=&amp;lt;b&amp;#35;\">x</a>")]
+    [InlineData("<a href=\"/?a=1&amp;b=2\">x</a>", "[x](/?a=1&b=2)", "<a href=\"/?a=1&amp;b=2\">x</a>")]
+    [InlineData("<a href=\"\" title=\"t\">x</a>", "[x](<> \"t\")", "<a href=\"\" title=\"t\">x</a>")]
+    [InlineData("<a href=\"\">x</a>", "[x]()", "<a href=\"\">x</a>")]
+    [InlineData("<img src=\"/?a=1&amp;copy;=2\" alt=\"x\">", "![x](/?a=1&amp;copy;=2)", "<img src=\"/?a=1&amp;copy;=2\" alt=\"x\" />")]
+    public void LinkDestination_IsKept(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering("<p>" + html + "</p>", expectedMarkdown, "<p>" + expectedRendering + "</p>");
+    }
+
+    [Fact]
+    public void LinkDestination_DeeplyNestedParentheses()
+    {
+        var url = new string('(', 40) + new string(')', 40);
+        var markdown = HtmlToMarkdown.Convert("<a href=\"" + url + "\">x</a>");
+        Assert.Equal("<p><a href=\"" + url + "\">x</a></p>\n", Markdown.MarkdownConverter.ToHtml(markdown));
+    }
+
+    // CommonMark starts a new list when the marker changes, and only reads the number of the first item
+    [Theory]
+    [InlineData("<ul><li>a</li></ul><ul><li>b</li></ul><ul><li>c</li></ul>", "- a\n\n* b\n\n- c", "<ul><li>a</li></ul><ul><li>b</li></ul><ul><li>c</li></ul>")]
+    [InlineData("<ol><li>a</li></ol><ol><li>b</li></ol>", "1. a\n\n1) b", "<ol><li>a</li></ol><ol><li>b</li></ol>")]
+    [InlineData("<ul><li>a</li></ul><ol><li>b</li></ol><ul><li>c</li></ul>", "- a\n\n1. b\n\n- c", "<ul><li>a</li></ul><ol><li>b</li></ol><ul><li>c</li></ul>")]
+    [InlineData("<ol><li>a</li><li value=\"5\">b</li><li>c</li></ol>", "1. a\n\n5) b\n6) c", "<ol><li>a</li></ol><ol start=\"5\"><li>b</li><li>c</li></ol>")]
+    [InlineData("<ol><li value=\"2\">a</li><li value=\"3\">b</li><li value=\"x\">c</li></ol>", "2. a\n3. b\n4. c", "<ol start=\"2\"><li>a</li><li>b</li><li>c</li></ol>")]
+    [InlineData("<ul><li><hr></li></ul>", "- ***", "<ul><li><hr /></li></ul>")]
+    [InlineData("<ul><li>a<hr></li></ul>", "- a\n\n  ---", "<ul><li><p>a</p><hr /></li></ul>")]
+    [InlineData("<ol><li><hr></li></ol>", "1. ---", "<ol><li><hr /></li></ol>")]
+    [InlineData("<ul><li><ul><li><ul><li></li></ul></li></ul></li></ul>", "- - * ", "<ul><li><ul><li><ul><li></li></ul></li></ul></li></ul>")]
+    public void Lists_AreKeptApart(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering(html, expectedMarkdown, expectedRendering);
+    }
+
+    [Theory]
+    [InlineData('-', "- a\n\n* b", "- ***")]
+    [InlineData('*', "* a\n\n- b", "* ---")]
+    [InlineData('+', "+ a\n\n- b", "+ ***")]
+    public void Lists_AreKeptApart_UnorderedListMarker(char marker, string expectedLists, string expectedThematicBreak)
+    {
+        var options = new HtmlToMarkdownOptions { UnorderedListMarker = marker };
+        AssertRendering("<ul><li>a</li></ul><ul><li>b</li></ul>", expectedLists, "<ul><li>a</li></ul><ul><li>b</li></ul>", options);
+        AssertRendering("<ul><li><hr></li></ul>", expectedThematicBreak, "<ul><li><hr /></li></ul>", options);
+    }
+
+    [Theory]
+    [InlineData("<ul><li>a</li><ul><li>b</li></ul></ul>", "- a\n  - b", "<ul><li>a<ul><li>b</li></ul></li></ul>")]
+    [InlineData("<ol><li>a</li><ol><li>b</li></ol></ol>", "1. a\n   1. b", "<ol><li>a<ol><li>b</li></ol></li></ol>")]
+    [InlineData("<ul><ul><li>b</li></ul></ul>", "- - b", "<ul><li><ul><li>b</li></ul></li></ul>")]
+    [InlineData("<ul>text<li>a</li><div>x</div></ul>", "- text\n- a\n- x", "<ul><li>text</li><li>a</li><li>x</li></ul>")]
+    [InlineData("<ul><div><li>a</li><li>b</li></div></ul>", "- a\n- b", "<ul><li>a</li><li>b</li></ul>")]
+    [InlineData("<ul><a href=\"x\"><li>a</li></a></ul>", "- [a](x)", "<ul><li><a href=\"x\">a</a></li></ul>")]
+    [InlineData("<dl><div><dt>T</dt><dd>D</dd></div><div><dt>U</dt><dd>E</dd></div></dl>", "T\n:   D\n\nU\n:   E", "<dl><dt>T</dt><dd>D</dd><dt>U</dt><dd>E</dd></dl>")]
+    [InlineData("<dl>text<dt>T</dt><dd>D</dd></dl>", "text\n\nT\n:   D", "<p>text</p><dl><dt>T</dt><dd>D</dd></dl>")]
+    [InlineData("<table><caption>The <b>caption</b></caption><tr><td>a</td></tr></table>", "The **caption**\n\n| a |\n| --- |", "<p>The <strong>caption</strong></p><table><thead><tr><th>a</th></tr></thead></table>")]
+    [InlineData("<table><caption>Cap</caption><colgroup><col></colgroup></table>", "Cap", "<p>Cap</p>")]
+    public void ContentOfListsAndTables_IsKept(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering(html, expectedMarkdown, expectedRendering);
+    }
+
+    // A list interrupts a paragraph only when its first item is not empty and, for an ordered list, when it starts with 1
+    [Theory]
+    [InlineData('-')]
+    [InlineData('*')]
+    [InlineData('+')]
+    public void NestedList_ThatCannotInterruptTheText(char marker)
+    {
+        var options = new HtmlToMarkdownOptions { UnorderedListMarker = marker };
+        AssertRendering("<ul><li>a<ol start=\"2\"><li>b</li></ol></li></ul>", $"{marker} a\n\n  2. b", "<ul><li><p>a</p><ol start=\"2\"><li>b</li></ol></li></ul>", options);
+        AssertRendering("<ul><li>a<ul><li></li></ul></li></ul>", $"{marker} a\n\n  {marker} ", "<ul><li><p>a</p><ul><li></li></ul></li></ul>", options);
+        AssertRendering("<ul><li>a<ol><li></li></ol></li></ul>", $"{marker} a\n\n  1. ", "<ul><li><p>a</p><ol><li></li></ol></li></ul>", options);
+        AssertRendering("<ul><li>a<ol><li>b</li></ol></li></ul>", $"{marker} a\n  1. b", "<ul><li>a<ol><li>b</li></ol></li></ul>", options);
+        AssertRendering("<ul><li>a<ul><li>b</li></ul></li></ul>", $"{marker} a\n  {marker} b", "<ul><li>a<ul><li>b</li></ul></li></ul>", options);
+    }
+
+    [Theory]
+    [InlineData("<table><tr><td>a</td><td><table><tr><td>x</td><td>y</td></tr></table></td></tr></table>", "| a | x y |\n| --- | --- |", "<table><thead><tr><th>a</th><th>x y</th></tr></thead></table>")]
+    [InlineData("<table><tr><td>h</td></tr><tr><td><mark title=\"a|b\">c</mark></td></tr></table>", "| h |\n| --- |\n| <mark title=\"a&#124;b\">c</mark> |", "<table><thead><tr><th>h</th></tr></thead><tbody><tr><td><mark title=\"a&#124;b\">c</mark></td></tr></tbody></table>")]
+    [InlineData("<table><tr><td><mark>a|b</mark><xmp>c|d</xmp></td></tr></table>", "| <mark>a&#124;b</mark><xmp>c\\|d</xmp> |\n| --- |", "<table><thead><tr><th><mark>a|b</mark><xmp>c|d</xmp></th></tr></thead></table>")]
+    [InlineData("<table><tr></tr></table>", "", "")]
+    [InlineData("<table></table>", "", "")]
+    [InlineData("<table><tr><td><h2>b</h2><blockquote>c</blockquote><hr><ul><li>d</li><li>e</li></ul></td></tr></table>", "| b<br>c<br>- d<br>- e |\n| --- |", "<table><thead><tr><th>b<br>c<br>- d<br>- e</th></tr></thead></table>")]
+    public void TableCell_DoesNotBreakTheTable(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering(html, expectedMarkdown, expectedRendering);
+    }
+
+    [Theory]
+    [InlineData("style=\"text-align: left; text-align: right\"", "---:")]
+    [InlineData("style=\"text-align: left !important; text-align: right\"", ":---")]
+    [InlineData("style=\"text-align: left; text-align: unknown\"", ":---")]
+    [InlineData("style=\"text-align: unknown\" align=\"right\"", "---:")]
+    [InlineData("style=\"text-align: left; text-align: justify\" align=\"right\"", "---")]
+    [InlineData("style=\"\" align=\"center\"", ":---:")]
+    public void TableCell_LastTextAlignDeclarationWins(string attributes, string expected)
+    {
+        AssertHtmlToMarkdown($"<table><tr><td {attributes}>a</td></tr></table>", $"| a |\n| {expected} |");
+    }
+
+    [Theory]
+    [InlineData("<pre>line1<br>line2</pre>", "```\nline1\nline2\n```")]
+    [InlineData("<pre><code>line1<br>line2</code></pre>", "```\nline1\nline2\n```")]
+    [InlineData("<pre><div>line1</div><div>line2</div></pre>", "```\nline1\nline2\n```")]
+    [InlineData("<pre><div>a</div><div><br></div><div>b\n</div><div>c</div></pre>", "```\na\n\nb\nc\n```")]
+    [InlineData("<pre><table><tr><td>1</td><td>a</td></tr> <tr><td>2</td><td>b</td></tr></table></pre>", "```\n1\ta\n2\tb\n```")]
+    [InlineData("<pre>a<script>s()</script><style>p{}</style></pre>", "```\na\n```")]
+    [InlineData("<code>a<br>b</code>", "`a b`")]
+    [InlineData("<code>a<script>s()</script></code>", "`a`")]
+    public void Code_IsTheDisplayedText(string html, string expected)
+    {
+        AssertHtmlToMarkdown(html, expected);
+    }
+
+    [Theory]
+    [InlineData("a<br>:-", "a  \n\\:-", "<p>a<br />:-</p>")]
+    [InlineData("a<br>:-:", "a  \n\\:-:", "<p>a<br />:-:</p>")]
+    [InlineData("a<br>: b", "a  \n\\: b", "<p>a<br />: b</p>")]
+    [InlineData("a<br>:::b", "a  \n\\:::b", "<p>a<br />:::b</p>")]
+    [InlineData("a<br>:) b", "a  \n:) b", "<p>a<br />:) b</p>")]
+    [InlineData("<p> # a</p>", "\\# a", "<p># a</p>")]
+    [InlineData("<div>\n  + a</div>", "\\+ a", "<p>+ a</p>")]
+    [InlineData("<span> </span>- a", "\\- a", "<p>- a</p>")]
+    [InlineData("a<br> 1. b<br> - c", "a  \n1\\. b  \n\\- c", "<p>a<br />1. b<br />- c</p>")]
+    [InlineData("~<b></b>~a~<b></b>~", "\\~\\~a\\~\\~", "<p>~~a~~</p>")]
+    [InlineData("a ~b~ c", "a \\~b\\~ c", "<p>a ~b~ c</p>")]
+    [InlineData("&amp;<b></b>lt;x", "&amp;lt;x", "<p>&amp;lt;x</p>")]
+    [InlineData("<h1>Learn C #</h1>", "# Learn C \\#", "<h1 id=\"learn-c\">Learn C #</h1>")]
+    [InlineData("<h1>a ##</h1>", "# a \\##", "<h1 id=\"a\">a ##</h1>")]
+    [InlineData("<h1>C#</h1>", "# C#", "<h1 id=\"c\">C#</h1>")]
+    public void Text_IsNotReadAsMarkdown(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering(html, expectedMarkdown, expectedRendering);
+    }
+
+    [Theory]
+    [InlineData("<h1>1. a</h1>", "1\\. a\n=====", "<h1 id=\"a\">1. a</h1>")]
+    [InlineData("<h2>: a</h2>", "\\: a\n----", "<h2 id=\"a\">: a</h2>")]
+    [InlineData("<h2>a #</h2>", "a #\n---", "<h2 id=\"a\">a #</h2>")]
+    public void SetextHeading_IsNotReadAsAnotherBlock(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering(html, expectedMarkdown, expectedRendering, new() { HeadingStyle = HeadingStyle.Setext });
+    }
+
+    [Fact]
+    public void IndentedCodeBlock_AfterADefinitionListIsFenced()
+    {
+        AssertRendering("<dl><dt>a</dt><dd>b</dd></dl><pre>x</pre>", "a\n:   b\n\n```\nx\n```", "<dl><dt>a</dt><dd>b</dd></dl><pre><code>x</code></pre>", new() { CodeBlockStyle = CodeBlockStyle.Indented });
+    }
+
+    // --- Limits ---
+
+    [Fact]
+    public void Limits_Defaults()
+    {
+        var options = new HtmlToMarkdownOptions();
+        Assert.Equal(1_000_000, options.MaxInputLength);
+        Assert.Equal(100_000, options.MaxElementCount);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxInputLength = -1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxElementCount = -1);
+    }
+
+    [Fact]
+    public void Limits_MaxInputLength()
+    {
+        Assert.Equal("abc", HtmlToMarkdown.Convert("abc", new() { MaxInputLength = 3 }));
+        var exception = Assert.Throws<ArgumentException>(() => HtmlToMarkdown.Convert("abcd", new() { MaxInputLength = 3 }));
+        Assert.Contains(nameof(HtmlToMarkdownOptions.MaxInputLength), exception.Message);
+    }
+
+    [Fact]
+    public void Limits_MaxElementCount()
+    {
+        Assert.Equal("abc", HtmlToMarkdown.Convert("abc", new() { MaxElementCount = 0 }));
+        Assert.Equal("a\n\nb", HtmlToMarkdown.Convert("<p>a</p><p>b</p>", new() { MaxElementCount = 2 }));
+        Assert.Equal("a\n\nb", HtmlToMarkdown.Convert("<p>a</p><p>b</p>", new() { MaxElementCount = int.MaxValue }));
+        var exception = Assert.Throws<ArgumentException>(() => HtmlToMarkdown.Convert("<p>a</p><p>b</p>", new() { MaxElementCount = 1 }));
+        Assert.Contains(nameof(HtmlToMarkdownOptions.MaxElementCount), exception.Message);
+    }
+
+    [Fact]
+    public void Limits_FormattingElementsRecreatedInEachParagraph()
+    {
+        var html = "<p>" + string.Concat(Enumerable.Range(0, 13).Select(i => $"<b id={i}>")) + string.Concat(Enumerable.Repeat("<p>y", 20_000));
+        Assert.Throws<ArgumentException>(() => HtmlToMarkdown.Convert(html));
+    }
+
+    // The size of the output of nested containers grows with the square of the depth: the deepest ones are not written
+    [Theory]
+    [InlineData("<blockquote>x")]
+    [InlineData("<ol><li>x")]
+    [InlineData("<ul><li>x")]
+    [InlineData("<dl><dt>x<dd>x")]
+    public void DeeplyNestedContainers_HaveABoundedCost(string html)
+    {
+        const int Depth = 4_000;
+        var input = string.Concat(Enumerable.Repeat(html, Depth));
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var markdown = HtmlToMarkdown.Convert(input);
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        Assert.Equal(input.Count(c => c is 'x'), markdown.Count(c => c is 'x'));
+        Assert.HasCountLessThan(Depth * 1_000, markdown);
+        Assert.True(allocatedBytes < 200_000_000, $"The conversion allocates {allocatedBytes} bytes");
+    }
+
+    // A document that is 8 times larger takes about 8 times longer to convert, and 64 times when the time is quadratic
+    [Theory]
+    [InlineData("<b><i>", "x<br><br>")]
+    [InlineData("<b><i><s>", "x<br><br><a href=x>y</a>")]
+    [InlineData("<a href=x>", "<i>a<b>b</b></i><b>c<i>d</i></b>")]
+    [InlineData("<b><a href=x>", "<b>a<i>b</i></b><i>c</i> ")]
+    [InlineData("<b>", "<i>a<s>b</s></i><s>c<i>d</i></s>")]
+    public void LongInlineContent_TimeIsLinear(string start, string content)
+    {
+        const int Count = 4_000;
+        var options = new HtmlToMarkdownOptions { MaxElementCount = int.MaxValue };
+        GetElapsedTime(Count);
+        var small = GetElapsedTime(Count);
+        var large = GetElapsedTime(Count * 8);
+        Assert.True(large < (small * 30) + TimeSpan.FromMilliseconds(500), $"{small}, then {large}");
+
+        TimeSpan GetElapsedTime(int count)
+        {
+            var document = HtmlDocumentParser.ParseDocument(start + string.Concat(Enumerable.Repeat(content, count)));
+            var minimum = TimeSpan.MaxValue;
+            for (var i = 0; i < 3; i++)
+            {
+                var timestamp = Stopwatch.GetTimestamp();
+                _ = HtmlToMarkdown.Convert(document, options);
+                var elapsed = Stopwatch.GetElapsedTime(timestamp);
+                minimum = elapsed < minimum ? elapsed : minimum;
+            }
+
+            return minimum;
+        }
+    }
+
+    [Fact]
+    public void DeeplyNestedElements_MemoryIsLinear()
+    {
+        var options = new HtmlToMarkdownOptions { UnknownElementHandling = UnknownElementHandling.StripKeepContent };
+        GetAllocatedBytes(10);
+        var small = GetAllocatedBytes(4_000);
+        var large = GetAllocatedBytes(8_000);
+        Assert.True(large < small * 3, $"{small} bytes, then {large} bytes");
+
+        long GetAllocatedBytes(int depth)
+        {
+            var html = string.Concat(Enumerable.Repeat("<x>a", depth));
+            var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+            Assert.HasCount(depth, HtmlToMarkdown.Convert(html, options));
+            return GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+        }
+    }
+
+    // --- Nodes ---
+
+    [Fact]
+    public void ConvertNode()
+    {
+        #region HtmlToMarkdown_Node
+        var document = HtmlDocumentParser.ParseDocument("""
+            <html>
+            <head><title>My page</title></head>
+            <body><nav>Menu</nav><main><h1>Title</h1><p>Text</p></main></body>
+            </html>
+            """);
+
+        // The content of the body: the head is ignored
+        Assert.Equal("Menu\n\n# Title\n\nText", HtmlToMarkdown.Convert(document));
+
+        // The content of an element
+        Assert.Equal("# Title\n\nText", HtmlToMarkdown.Convert(document.QuerySelector("main")!));
+        #endregion
+    }
+
+    [Fact]
+    public void ConvertNode_DoesNotChangeTheNode()
+    {
+        const string Html = "<p>a<script>b</script><x-a>`\n\nc</x-a></p><table><tbody><tr><td><x-a>|\n</x-a></td></tr></tbody></table>";
+        var document = HtmlDocumentParser.ParseDocument(Html);
+        var markdown = HtmlToMarkdown.Convert(document, new() { MaxInputLength = 0, MaxElementCount = 0 });
+        Assert.Equal(HtmlToMarkdown.Convert(Html), markdown);
+        Assert.Equal(Html, document.Body!.InnerHtml);
     }
 }

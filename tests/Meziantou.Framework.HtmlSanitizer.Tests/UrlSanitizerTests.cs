@@ -46,6 +46,15 @@ public class UrlSanitizerTests
     [InlineData("data:image/gif;base64,R0lGOD==")]
     [InlineData("data:video/mp4;base64,AAAA")]
     [InlineData("data:audio/mp3;base64,AAAA")]
+    [InlineData("data:audio/mpeg;base64,AAAA")]
+    [InlineData("data:image/avif;base64,AAAA")]
+    // A browser ignores the ASCII whitespace around the URL
+    [InlineData(" https://example.com/b.png ")]
+    [InlineData("\t\r\n\f https://example.com/b.png\t\r\n\f ")]
+    [InlineData(" mailto:a@example.com")]
+    [InlineData(" data:image/png;base64,AAAA\n")]
+    [InlineData(" page.html ")]
+    [InlineData("   ")]
     public void IsSafeUrl_Safe(string url)
     {
         Assert.True(UrlSanitizer.IsSafeUrl(url));
@@ -65,6 +74,16 @@ public class UrlSanitizerTests
     [InlineData("\njavascript:alert(1)")]
     [InlineData("java\tscript:alert(1)")]
     [InlineData("java\0script:alert(1)")]
+    [InlineData("java\nscript:alert(1)")]
+    [InlineData(" javascript:alert(1) ")]
+    [InlineData(" \u0001 javascript:alert(1)")]
+    [InlineData("\u0001javascript:alert(1)")]
+    // Only the ASCII whitespace is ignored, and only around the URL
+    [InlineData("\u0001https://example.com")]
+    [InlineData("\u00A0https://example.com")]
+    [InlineData("ht\ntps://example.com")]
+    [InlineData(" data:text/html;base64,AAAA")]
+    [InlineData("data:image/png;base64, AAAA")]
     [InlineData("vbscript:msgbox(1)")]
     // An entity cannot be used to mask the scheme: '&' is not allowed before the first '/', '?' or '#'
     [InlineData("&#106;avascript:alert(1)")]
@@ -140,6 +159,20 @@ public class UrlSanitizerTests
     [InlineData("<img srcset='https://example.com/a.png 1x, javascript:alert(1) 2x'>", "<img srcset=\"\">")]
     [InlineData("<img srcset=''>", "<img srcset=\"\">")]
     public void Sanitize_Srcset(string html, string expectedResult)
+    {
+        var sanitizer = new HtmlSanitizer();
+        Assert.Equal(expectedResult, sanitizer.SanitizeHtmlFragment(html));
+    }
+
+    [Theory]
+    [InlineData("<img src=\" https://example.com/b.png \">", "<img src=\" https://example.com/b.png \">")]
+    [InlineData("<a href=\" mailto:a@example.com\">x</a>", "<a href=\" mailto:a@example.com\" rel=\"noopener\">x</a>")]
+    [InlineData("<img src=\" data:image/png;base64,AAAA\">", "<img src=\" data:image/png;base64,AAAA\">")]
+    [InlineData("<img src=\"data:image/avif;base64,AAAA\">", "<img src=\"data:image/avif;base64,AAAA\">")]
+    [InlineData("<img src=\" javascript:alert(1)\">", "<img src=\"\">")]
+    [InlineData("<img src=\"java&#10;script:alert(1)\">", "<img src=\"\">")]
+    [InlineData("<img src=\"&#1;javascript:alert(1)\">", "<img src=\"\">")]
+    public void Sanitize_UrlWithWhitespace(string html, string expectedResult)
     {
         var sanitizer = new HtmlSanitizer();
         Assert.Equal(expectedResult, sanitizer.SanitizeHtmlFragment(html));

@@ -3,7 +3,7 @@ title: Parsing documents
 description: Parse HTML from strings, bytes and streams with the right encoding, report the parse errors, parse fragments and XML.
 ---
 
-[HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) implements the parsing algorithm of the HTML Standard: it builds the same tree as a browser for any input, valid or not. It never throws on invalid markup, but it can throw when the markup exceeds the [MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount) you set (see [Limit the number of elements](#limit-the-number-of-elements)).
+[HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) implements the parsing algorithm of the HTML Standard: it builds the same tree as a browser for any input, valid or not. It never throws on invalid markup, but it can throw when the markup exceeds a limit you set (see [Limit the size of the document](#limit-the-size-of-the-document)).
 
 ## Parse a string
 
@@ -80,10 +80,16 @@ Assert.Equal("Café", link.TextContent);
 | [AllowDeclarativeShadowRoots](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.AllowDeclarativeShadowRoots) | true | `<template shadowrootmode>` creates a shadow root |
 | [CustomElementRegistry](cref:Meziantou.Framework.WebPlatform.Dom.CustomElementRegistry) | none | The registry that defines the custom elements the parser creates |
 | [MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount) | none | The maximum number of elements the parser creates (see below) |
+| [MaxDepth](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxDepth) | none | The maximum number of elements that are open at the same time (see below) |
+| [MaxTotalAttributeLength](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxTotalAttributeLength) | none | The maximum total length of the attributes of the elements the parser creates (see below) |
 
-## Limit the number of elements
+## Limit the size of the document
 
-The number of elements of a document is not bounded by the length of its markup: as a browser, the parser recreates the open formatting elements (`b`, `i`, `a`, ...) in each new paragraph, so a few kilobytes of markup can create millions of elements. When the markup comes from an untrusted source, set [MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount): the parser throws an [HtmlParserLimitExceededException](cref:Meziantou.Framework.WebPlatform.HtmlParserLimitExceededException) as soon as it would create more elements. The limit applies to `Parse`, `ParseAsync` and `ParseFragment`; the root `html` element of a document is not counted.
+By default, the parser accepts any markup, as a browser. When the markup comes from an untrusted source, limit its length, then set the options below: the time and the memory that the parser takes are not bounded by the length of the markup alone. The parser throws an [HtmlParserLimitExceededException](cref:Meziantou.Framework.WebPlatform.HtmlParserLimitExceededException) as soon as it would exceed a limit. The limits apply to `Parse`, `ParseAsync` and `ParseFragment`.
+
+### Number of elements
+
+The number of elements of a document is not bounded by the length of its markup: as a browser, the parser recreates the open formatting elements (`b`, `i`, `a`, ...) in each new paragraph, so a few kilobytes of markup can create millions of elements. [MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount) limits the number of elements the parser creates; the root `html` element of a document is not counted.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/ParseErrorTests.cs;region=WebPlatform_MaxElementCount;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -95,6 +101,38 @@ Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDo
 
 var body = HtmlDocumentParser.ParseDocument("").Body!;
 Assert.Throws<HtmlParserLimitExceededException>(() => new HtmlDocumentParser(options).ParseFragment(html, body));
+```
+<!-- endref -->
+
+### Depth
+
+Many tags make the parser search the open elements, so deeply nested markup is slow to parse: 224 KB of `<li><nobr><dd>` can take more than 20 seconds. [MaxDepth](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxDepth) limits the number of elements that are open at the same time. The root `html` element is not counted, and the `body` element of a document is:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/ParseErrorTests.cs;region=WebPlatform_MaxDepth;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new HtmlParserOptions { MaxDepth = 100 };
+
+// The elements that are not closed are nested in one another
+var html = string.Concat(Enumerable.Repeat("<div>", 101));
+Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument(html, options));
+
+// The elements that are closed are not
+var siblings = string.Concat(Enumerable.Repeat("<div></div>", 101));
+Assert.Equal(siblings, HtmlDocumentParser.ParseDocument(siblings, options).Body!.InnerHtml);
+```
+<!-- endref -->
+
+### Length of the attributes
+
+The parser recreates the open formatting elements with their attributes, so a long attribute is copied in each new paragraph. The document can then hold a huge number of attributes, and its serialization can be thousands of times longer than the markup. [MaxTotalAttributeLength](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxTotalAttributeLength) limits the total length of the names and values of the attributes of the elements the parser creates:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/ParseErrorTests.cs;region=WebPlatform_MaxTotalAttributeLength;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new HtmlParserOptions { MaxTotalAttributeLength = 10_000 };
+
+// Each paragraph recreates the b element with its title: 100 copies of 1,000 characters
+var html = "<p><b title='" + new string('x', 1_000) + "'>" + string.Concat(Enumerable.Repeat("<p>x", 100));
+Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument(html, options));
 ```
 <!-- endref -->
 

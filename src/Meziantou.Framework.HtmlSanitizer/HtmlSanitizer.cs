@@ -119,6 +119,40 @@ public sealed partial class HtmlSanitizer
         }
     } = 100_000;
 
+    /// <summary>
+    /// Gets or sets the maximum number of elements that the fragment nests in one another, including the elements that are
+    /// removed from the output. <see cref="SanitizeHtmlFragment"/> throws an <see cref="ArgumentException"/> for a fragment
+    /// that nests more elements. The time that the parser takes grows with the number of elements multiplied by the depth, so
+    /// this limit bounds it. The default is 512. Use <see cref="int.MaxValue"/> to remove the limit.
+    /// </summary>
+    public int MaxDepth
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = 512;
+
+    /// <summary>
+    /// Gets or sets the maximum total length of the attributes (the characters of their names and values) of the elements the
+    /// parser creates for the fragment, including the attributes that are removed from the output.
+    /// <see cref="SanitizeHtmlFragment"/> throws an <see cref="ArgumentException"/> for a fragment whose attributes are
+    /// longer. This length is not bounded by the length of the fragment: the parser recreates the open formatting elements
+    /// with their attributes in each new paragraph, so a few hundred kilobytes can create an output of hundreds of megabytes.
+    /// The default is 2,000,000. Use <see cref="int.MaxValue"/> to remove the limit.
+    /// </summary>
+    public int MaxTotalAttributeLength
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = 2_000_000;
+
     private static HashSet<string> ToHashSet(string[] values) => new(values, StringComparer.OrdinalIgnoreCase);
 
     // Only the elements of the HTML namespace are kept: the SVG and MathML elements are parsed with other rules (foreign
@@ -142,7 +176,7 @@ public sealed partial class HtmlSanitizer
     /// <summary>Sanitizes an HTML fragment by removing dangerous elements, attributes, and URLs while preserving safe HTML structure.</summary>
     /// <param name="html">The HTML fragment to sanitize.</param>
     /// <returns>A sanitized HTML fragment safe for rendering.</returns>
-    /// <exception cref="ArgumentException">The fragment is longer than <see cref="MaxInputLength"/>, or creates more elements than <see cref="MaxElementCount"/>.</exception>
+    /// <exception cref="ArgumentException">The fragment is longer than <see cref="MaxInputLength"/>, creates more elements than <see cref="MaxElementCount"/>, nests more elements than <see cref="MaxDepth"/>, or creates elements whose attributes are longer than <see cref="MaxTotalAttributeLength"/>.</exception>
     [return: NotNullIfNotNull(nameof(html))]
     public string? SanitizeHtmlFragment(string? html)
     {
@@ -162,11 +196,25 @@ public sealed partial class HtmlSanitizer
         DocumentFragment fragment;
         try
         {
-            fragment = new HtmlDocumentParser(new HtmlParserOptions { MaxElementCount = MaxElementCount }).ParseFragment(html, body);
+            // int.MaxValue removes a limit: the parser would count the attributes for nothing, and they can be longer
+            var options = new HtmlParserOptions
+            {
+                MaxElementCount = GetParserLimit(MaxElementCount),
+                MaxDepth = GetParserLimit(MaxDepth),
+                MaxTotalAttributeLength = GetParserLimit(MaxTotalAttributeLength),
+            };
+            fragment = new HtmlDocumentParser(options).ParseFragment(html, body);
         }
         catch (HtmlParserLimitExceededException ex)
         {
-            throw new ArgumentException($"The fragment creates more than {MaxElementCount.ToString(CultureInfo.InvariantCulture)} elements (see {nameof(MaxElementCount)})", nameof(html), ex);
+            var message = ex.LimitName switch
+            {
+                nameof(HtmlParserOptions.MaxDepth) => $"The fragment nests more than {MaxDepth.ToString(CultureInfo.InvariantCulture)} elements (see {nameof(MaxDepth)})",
+                nameof(HtmlParserOptions.MaxTotalAttributeLength) => $"The fragment creates elements whose attributes are longer than {MaxTotalAttributeLength.ToString(CultureInfo.InvariantCulture)} characters (see {nameof(MaxTotalAttributeLength)})",
+                _ => $"The fragment creates more than {MaxElementCount.ToString(CultureInfo.InvariantCulture)} elements (see {nameof(MaxElementCount)})",
+            };
+
+            throw new ArgumentException(message, nameof(html), ex);
         }
 
         // The kept nodes are copied into another fragment rather than unwrapping the other elements in place: moving a node
@@ -176,6 +224,8 @@ public sealed partial class HtmlSanitizer
         Sanitize(fragment, output);
         body.Append(output);
         return body.GetHtml();
+
+        static int? GetParserLimit(int value) => value == int.MaxValue ? null : value;
     }
 
     // The traversal is iterative on purpose: a hostile fragment can nest elements thousands of levels deep
@@ -200,6 +250,9 @@ public sealed partial class HtmlSanitizer
         var keepTarget = IsValidAttribute("target");
         var keepHref = IsValidAttribute("href");
         List<Element>? leadingNewLineElements = null;
+
+        // The results of HasMisplacedTableContent. An empty dictionary has no buckets, so it costs little without a table.
+        var misplacedTableContents = new Dictionary<Element, bool>();
 
         // The copy of the last text that ends with a carriage return
         Text? carriageReturnText = null;
@@ -228,7 +281,7 @@ public sealed partial class HtmlSanitizer
                 // Unwrapping an element can move its content where the parser never puts it, which a browser
                 // would read back differently (a link in a link, a button in a button, a div in a p, ...), so such
                 // an element is unwrapped too (see IsMisnested).
-                case Element element when !IsValidElement(element) || IsMisnested(element, parent, state):
+                case Element element when !IsValidElement(element) || IsMisnested(element, parent, state, misplacedTableContents):
                     if (GetContent(element).FirstChild is { } firstChild)
                     {
                         pendingNodes.Push((firstChild, parent, state));
@@ -246,7 +299,7 @@ public sealed partial class HtmlSanitizer
 
                     if (GetContent(element).FirstChild is { } firstElementChild)
                     {
-                        pendingNodes.Push((firstElementChild, GetContent(copy), GetChildrenState(element, state)));
+                        pendingNodes.Push((firstElementChild, GetContent(copy), GetChildrenState(element, state, misplacedTableContents)));
                     }
 
                     break;

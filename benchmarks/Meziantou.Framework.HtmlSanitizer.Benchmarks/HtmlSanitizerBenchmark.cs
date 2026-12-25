@@ -8,7 +8,7 @@ namespace Meziantou.Framework.Sanitizers.Benchmarks;
 [MemoryDiagnoser]
 public class HtmlSanitizerBenchmark
 {
-    private readonly HtmlSanitizer _sanitizer = new() { MaxInputLength = int.MaxValue, MaxElementCount = int.MaxValue };
+    private readonly HtmlSanitizer _sanitizer = new() { MaxInputLength = int.MaxValue, MaxElementCount = int.MaxValue, MaxDepth = int.MaxValue, MaxTotalAttributeLength = int.MaxValue };
     private string _html = "";
 
     [Params("Short", "Comment", "Readme", "Hostile")]

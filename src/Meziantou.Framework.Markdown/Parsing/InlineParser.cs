@@ -1541,8 +1541,7 @@ internal sealed class InlineParser
             return false;
         }
 
-        // Only the characters a prefix can have: the comparison hooks of the fuzzer copy the whole text that is compared
-        var text = _text.AsSpan(position, Math.Min(_end - position, MarkdigAutolinkPrefixMaximumLength));
+        var text = _text.AsSpan(position, _end - position);
         return text.Length >= 4 && text[0] switch
         {
             'h' => text.StartsWith("https://", StringComparison.Ordinal) || text.StartsWith("http://", StringComparison.Ordinal),
@@ -3833,7 +3832,7 @@ internal sealed class InlineParser
             return false;
         }
 
-        if (_end - _pos < 4 || _text.AsSpan(_pos, 4) is not "www." || CheckDomain(_pos, _end - _pos, allowShort: false) == 0)
+        if (_end - _pos < 4 || !_text.AsSpan(_pos).StartsWith("www.", StringComparison.Ordinal) || CheckDomain(_pos, _end - _pos, allowShort: false) == 0)
         {
             return false;
         }

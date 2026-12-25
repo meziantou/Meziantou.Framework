@@ -33,7 +33,7 @@ internal sealed class HttpWaitStrategy : IWaitStrategy
     {
         ArgumentNullException.ThrowIfNull(container);
 
-        return WaitCoreAsync(GetUri(container), cancellationToken);
+        return container.WaitWhileRunningAsync(ct => WaitCoreAsync(GetUri(container), ct), ToString(), cancellationToken);
     }
 
     /// <summary>The one place that decides where the endpoint is reached from: the published host port, on its host address.</summary>
@@ -47,7 +47,15 @@ internal sealed class HttpWaitStrategy : IWaitStrategy
     /// <summary>The wait itself, taking the address of the endpoint so it can be tested without a container.</summary>
     internal async Task WaitCoreAsync(Uri uri, CancellationToken cancellationToken)
     {
-        using var handler = new SocketsHttpHandler();
+        using var handler = new SocketsHttpHandler
+        {
+            // The container is reached directly. A proxy of the environment usually cannot reach it, and answers instead of it.
+            UseProxy = false,
+
+            // Following a redirection would hide the response that is waited for
+            AllowAutoRedirect = !_statusCodes.Any(static statusCode => (int)statusCode is >= 300 and <= 399),
+        };
+
         if (!_validateServerCertificate)
         {
 #pragma warning disable CA5359 // Do not disable certificate validation: the user opted out, for a container that serves a self-signed certificate

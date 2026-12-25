@@ -71,8 +71,36 @@ definition.Network.Add("backend", "api", "api-internal");
 
 The container is created on the first network and connected to the others before it starts, so it never runs without them. [Network](cref:Meziantou.Framework.TemporaryContainers.ContainerNetworkOptions.Network) and [Alias](cref:Meziantou.Framework.TemporaryContainers.ContainerNetworkOptions.Alias) still work: the network they set comes first. Adding the same network twice throws: pass all its aliases in one call.
 
+## Aliases with Apple's container
+
+Apple's `container` only resolves the names below a DNS domain, which is not configured by default. To use aliases:
+
+1. Set the default domain in `~/.config/container/config.toml`. It is added to the aliases without a dot, so the containers can still use `redis`:
+
+   ```toml
+   [dns]
+   domain = "test"
+   ```
+
+1. Register the domain. The command changes the DNS configuration of macOS, so it needs an administrator:
+
+   ```bash
+   sudo container system dns create test
+   ```
+
+1. Restart the service:
+
+   ```bash
+   container system stop
+   container system start
+   ```
+
+Without a default domain, an alias without a dot throws a `NotSupportedException` when the container is created. An alias with a dot, such as `redis.test`, is accepted, but it does not resolve until its domain is registered.
+
+An alias belongs to a single container of the machine, running or stopped, whatever its network: two test runs that use the same alias at the same time conflict, and the second container cannot be created. Without a domain, connect to the [IPAddress](cref:Meziantou.Framework.TemporaryContainers.ContainerInfo.IPAddress) that [InspectAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.InspectAsync) returns.
+
 ## Runtime differences
 
 - The Docker Engine API, Docker and Podman support everything on this page.
-- Apple's `container` creates networks without a driver, and connects the container to all its networks when it creates it.
+- Apple's `container` creates networks without a driver, and connects the container to all its networks when it creates it. Its aliases need a [DNS domain](#aliases-with-apples-container).
 - `wslc` has no network commands: it cannot create a network or connect a container to more than one.

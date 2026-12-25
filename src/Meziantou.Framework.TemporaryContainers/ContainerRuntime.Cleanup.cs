@@ -30,12 +30,13 @@ public partial class ContainerRuntime
         var removedNetworks = new List<string>();
         var errors = new List<Exception>();
         var now = DateTimeOffset.UtcNow;
+        var isRemoteDaemon = await IsRemoteDaemonAsync(runtime, cancellationToken).ConfigureAwait(false);
 
         if (options.IncludeContainers)
         {
             foreach (var container in await ListSafeAsync(runtime.ListManagedContainersAsync, errors, cancellationToken).ConfigureAwait(false))
             {
-                if (!ShouldRemove(container, options, now))
+                if (!ShouldRemove(container, options, now, isRemoteDaemon))
                     continue;
 
                 try
@@ -56,7 +57,7 @@ public partial class ContainerRuntime
         {
             foreach (var image in await ListSafeAsync(runtime.ListManagedImagesAsync, errors, cancellationToken).ConfigureAwait(false))
             {
-                if (!ShouldRemove(image, options, now))
+                if (!ShouldRemove(image, options, now, isRemoteDaemon))
                     continue;
 
                 try
@@ -75,7 +76,7 @@ public partial class ContainerRuntime
         {
             foreach (var volume in await ListSafeAsync(runtime.ListManagedVolumesAsync, errors, cancellationToken).ConfigureAwait(false))
             {
-                if (!ShouldRemove(volume, options, now))
+                if (!ShouldRemove(volume, options, now, isRemoteDaemon))
                     continue;
 
                 try
@@ -100,7 +101,7 @@ public partial class ContainerRuntime
         {
             foreach (var network in await ListSafeAsync(runtime.ListManagedNetworksAsync, errors, cancellationToken).ConfigureAwait(false))
             {
-                if (!ShouldRemove(network, options, now))
+                if (!ShouldRemove(network, options, now, isRemoteDaemon))
                     continue;
 
                 try
@@ -121,6 +122,19 @@ public partial class ContainerRuntime
         }
 
         return new ContainerCleanupResult(removedContainers, removedImages, removedVolumes, removedNetworks, errors);
+    }
+
+    /// <summary>Determines whether several machines can use the daemon. The answer is <see langword="true"/> when it is not known, so that nothing is removed by mistake.</summary>
+    private static async Task<bool> IsRemoteDaemonAsync(ContainerRuntime runtime, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await runtime.GetRemoteDaemonHostAsync(cancellationToken).ConfigureAwait(false) is not null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return true;
+        }
     }
 
     /// <summary>Lists the containers created by this library, whichever process created them.</summary>
@@ -158,7 +172,7 @@ public partial class ContainerRuntime
         }
     }
 
-    internal static bool ShouldRemove(ManagedResource resource, ContainerCleanupOptions options, DateTimeOffset now)
+    internal static bool ShouldRemove(ManagedResource resource, ContainerCleanupOptions options, DateTimeOffset now, bool isRemoteDaemon)
     {
         var labels = resource.Labels;
         if (!labels.ContainsKey(ResourceLabels.Managed))
@@ -188,6 +202,6 @@ public partial class ContainerRuntime
                 return false;
         }
 
-        return options.Scope is ContainerCleanupScope.All || ResourceOwnership.IsOwnerGone(labels);
+        return options.Scope is ContainerCleanupScope.All || ResourceOwnership.IsOwnerGone(labels, isRemoteDaemon);
     }
 }

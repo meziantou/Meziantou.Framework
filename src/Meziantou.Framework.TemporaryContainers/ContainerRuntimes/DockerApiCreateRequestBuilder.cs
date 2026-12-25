@@ -9,7 +9,8 @@ internal static class DockerApiCreateRequestBuilder
     /// <param name="definition">The container definition.</param>
     /// <param name="imageRef">The image to create the container from.</param>
     /// <param name="hostIpSupported">Whether the daemon can publish a port on a specific host address, which a daemon running Windows containers cannot.</param>
-    public static DockerApiModels.CreateContainerRequest Build(ContainerDefinition definition, string imageRef, bool hostIpSupported = true)
+    /// <param name="proxyVariables">The variables of the docker configuration, which the definition can replace.</param>
+    public static DockerApiModels.CreateContainerRequest Build(ContainerDefinition definition, string imageRef, bool hostIpSupported = true, IReadOnlyList<KeyValuePair<string, string>>? proxyVariables = null)
     {
         var labels = ResourceLabels.Build(definition);
 
@@ -23,6 +24,7 @@ internal static class DockerApiCreateRequestBuilder
             CapDrop = definition.CapDrop.Count > 0 ? [.. definition.CapDrop] : null,
             ExtraHosts = definition.ExtraHosts.Count > 0 ? [.. definition.ExtraHosts.Select(static host => host.Format())] : null,
             ShmSize = definition.Resources.SharedMemorySize,
+            AutoRemove = definition.AutoRemove,
             Ulimits = definition.Resources.Ulimits.Count > 0
                 ? [.. definition.Resources.Ulimits.Select(static ulimit => new DockerApiModels.Ulimit { Name = ulimit.Name, Soft = ulimit.Soft, Hard = ulimit.Hard })]
                 : null,
@@ -154,7 +156,7 @@ internal static class DockerApiCreateRequestBuilder
             User = definition.User,
             WorkingDir = definition.WorkingDirectory,
             Labels = labels.Count == 0 ? null : labels,
-            Env = definition.Environment.Select(static pair => pair.Key + "=" + pair.Value).ToArray(),
+            Env = BuildEnvironment(definition, proxyVariables),
             Entrypoint = entrypoint.Length > 0 ? [entrypoint[0]] : null,
             Cmd = command.Count > 0 ? [.. command] : null,
             ExposedPorts = exposedPorts,
@@ -164,6 +166,15 @@ internal static class DockerApiCreateRequestBuilder
             StopTimeout = definition.StopTimeout is { } stopTimeout ? checked((int)stopTimeout.TotalSeconds) : null,
             StopSignal = definition.StopSignal,
         };
+    }
+
+    private static string[] BuildEnvironment(ContainerDefinition definition, IReadOnlyList<KeyValuePair<string, string>>? proxyVariables)
+    {
+        var environment = definition.Environment.Select(static pair => pair.Key + "=" + pair.Value);
+        if (proxyVariables is { Count: > 0 })
+            environment = environment.Concat(proxyVariables.Where(variable => definition.Environment.GetValue(variable.Key) is null).Select(static pair => pair.Key + "=" + pair.Value));
+
+        return [.. environment];
     }
 
     /// <summary>Serializes the request, and lets <see cref="ContainerDefinition.DockerApiCreateRequestCustomizer"/> change it.</summary>

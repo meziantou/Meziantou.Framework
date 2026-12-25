@@ -27,7 +27,7 @@ public sealed class ExecOptions
     public Stream? StandardError { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the command runs in a pseudo-terminal. Some commands only print colors or progress, or only behave interactively, in a terminal.</summary>
-    /// <remarks>A terminal merges the standard error into the standard output, and turns line feeds into <c>\r\n</c>.</remarks>
+    /// <remarks>A terminal merges the standard error into the standard output, and turns line feeds into <c>\r\n</c>. The Docker Engine API runtime can also send it a <see cref="StandardInput"/>, which the terminal echoes to the output. The <c>docker</c> CLI does not support both, and throws a <see cref="NotSupportedException"/>.</remarks>
     public bool Tty { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the command runs with every capability. Apple's container runtime does not support it.</summary>

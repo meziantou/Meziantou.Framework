@@ -30,6 +30,9 @@ public sealed record ContainerInfo
     /// <summary>Gets the status of the health check of the container (the <c>HEALTHCHECK</c> instruction of its image), or <see cref="ContainerHealthStatus.None"/> when it has none or the runtime does not report it.</summary>
     public ContainerHealthStatus Health { get; init; }
 
+    /// <summary>Whether the container was created with a terminal, in which case the daemon does not separate its two outputs.</summary>
+    internal bool HasTerminal { get; init; }
+
     /// <summary>The output of the last health check, which explains why a container is unhealthy.</summary>
     internal string? HealthCheckOutput { get; init; }
 

@@ -4,8 +4,16 @@ namespace Meziantou.Framework.TemporaryContainers.Internals;
 internal static class ImageBuild
 {
     /// <summary>The name the built image is tagged with: the one of the options, or a random one the library owns.</summary>
-    public static string GetTag(DockerfileImage image)
-        => image.Settings.Tag ?? ResourceNaming.BuiltImagePrefix + Guid.NewGuid().ToString("N") + ":latest";
+    public static string GetTag(ContainerDefinition definition, DockerfileImage image)
+    {
+        if (image.Settings.Tag is { } userTag)
+            return userTag;
+
+        // Recorded before the build: the image must be found and removed even when the container is never created
+        var tag = ResourceNaming.BuiltImagePrefix + Guid.NewGuid().ToString("N") + ":latest";
+        definition.Creation?.BuiltImages.Add(tag);
+        return tag;
+    }
 
     /// <summary>The labels of the built image.</summary>
     /// <param name="definition">The definition of the container the image is built for.</param>
@@ -29,10 +37,16 @@ internal static class ImageBuild
     }
 
     /// <summary>Builds the arguments of the <c>build</c> command of the docker, podman, wslc and Apple container CLIs, which share these options.</summary>
-    public static List<string> BuildCliArguments(ContainerDefinition definition, DockerfileImage image, string tag, bool includeLibraryLabels)
+    /// <param name="definition">The definition of the container the image is built for.</param>
+    /// <param name="image">The image source.</param>
+    /// <param name="tag">The name of the built image.</param>
+    /// <param name="includeLibraryLabels">Whether the runtime labels the images it builds, which is how the cleanup and the reaper find them.</param>
+    /// <param name="dockerfilePath">The Dockerfile to build when it is a copy of the one of <paramref name="image"/>.</param>
+    /// <param name="contextDirectory">The context to build when it is a copy of the one of <paramref name="image"/>.</param>
+    public static List<string> BuildCliArguments(ContainerDefinition definition, DockerfileImage image, string tag, bool includeLibraryLabels, string? dockerfilePath = null, string? contextDirectory = null)
     {
         var settings = image.Settings;
-        var args = new List<string> { "build", "-t", tag, "-f", image.DockerfilePath };
+        var args = new List<string> { "build", "-t", tag, "-f", dockerfilePath ?? image.DockerfilePath };
         foreach (var (name, value) in settings.BuildArguments)
         {
             args.Add("--build-arg");
@@ -63,7 +77,7 @@ internal static class ImageBuild
         if (settings.Pull)
             args.Add("--pull");
 
-        args.Add(image.ContextDirectory);
+        args.Add(contextDirectory ?? image.ContextDirectory);
         return args;
     }
 

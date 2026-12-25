@@ -1,4 +1,5 @@
 using System.Formats.Tar;
+using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Headers;
 
@@ -10,9 +11,14 @@ internal static class DockerApiTarArchive
     /// <summary>The mode of a file written from a stream, which has no mode of its own.</summary>
     internal const UnixFileMode RegularFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
 
+    private const UnixFileMode DirectoryMode = RegularFileMode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+
     // Windows has no executable bit to read, so the docker CLI marks everything it sends from a Windows host as
     // executable: a script in a build context must still run once it is copied into a Linux image.
     private const UnixFileMode WindowsFileMode = RegularFileMode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+
+    /// <summary>The permissions a file copied from a container keeps. The special bits (setuid, setgid, sticky) are dropped: the content of a container is not trusted.</summary>
+    internal const UnixFileMode PermissionsMask = (UnixFileMode)0x1FF;
 
     /// <summary>Writes an archive holding <paramref name="content"/> as its only file entry.</summary>
     /// <param name="destination">The stream the archive is written to, typically the body of a request. It does not need to be seekable.</param>
@@ -67,23 +73,71 @@ internal static class DockerApiTarArchive
     /// <param name="entryPrefix">A directory name every entry is placed under, or an empty string to archive the content of <paramref name="directory"/> at the root. When it is not empty, it must end with a slash.</param>
     /// <param name="additionalFile">A file to add to the archive under a name of the caller's choosing, on top of the content of <paramref name="directory"/>.</param>
     /// <param name="ignore">The rules of the <c>.dockerignore</c> file of a build context, or <see langword="null"/> to archive everything.</param>
+    /// <param name="onSocketSkipped">A callback that receives the path of the unix sockets, which an archive cannot hold.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
-    public static async Task WriteDirectoryAsync(Stream destination, string directory, string entryPrefix, (string SourcePath, string EntryName)? additionalFile, DockerIgnore? ignore, CancellationToken cancellationToken)
+    public static async Task WriteDirectoryAsync(Stream destination, string directory, string entryPrefix, (string SourcePath, string EntryName)? additionalFile, DockerIgnore? ignore, Action<string>? onSocketSkipped, CancellationToken cancellationToken)
     {
         await using var writer = new TarWriter(destination, TarEntryFormat.Pax, leaveOpen: true);
         var root = new DirectoryInfo(directory);
         if (entryPrefix.Length > 0)
+        {
             await WriteEntryAsync(writer, root.FullName, entryPrefix, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            // BuildKit looks for the header of a file in the first 1024 bytes to tell an archive from a Dockerfile, and
+            // the extended attributes of a pax entry come before that header. This entry has none.
+            var rootEntry = new UstarTarEntry(TarEntryType.Directory, "./") { Mode = DirectoryMode, ModificationTime = DateTimeOffset.UnixEpoch };
+            await writer.WriteEntryAsync(rootEntry, cancellationToken).ConfigureAwait(false);
+        }
 
         // .dockerignore is a client-side filter the daemon never sees, so it is applied here, like the docker CLI does.
-        await WriteDirectoryContentAsync(writer, root, entryPrefix, relativePrefix: "", ignore, cancellationToken).ConfigureAwait(false);
+        await WriteDirectoryContentAsync(writer, root, entryPrefix, relativePrefix: "", parentMatches: null, ignore, onSocketSkipped, cancellationToken).ConfigureAwait(false);
 
         if (additionalFile is var (sourcePath, additionalEntryName))
             await WriteEntryAsync(writer, sourcePath, additionalEntryName, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Copies the content of a build context, without the files the ignore file excludes, to another directory of the host.</summary>
+    /// <param name="directory">The build context.</param>
+    /// <param name="destinationDirectory">An existing, empty directory.</param>
+    /// <param name="ignore">The rules of the ignore file.</param>
+    /// <param name="onSocketSkipped">A callback that receives the path of the unix sockets, which are not copied.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    public static async Task CopyBuildContextAsync(string directory, string destinationDirectory, DockerIgnore ignore, Action<string>? onSocketSkipped, CancellationToken cancellationToken)
+    {
+        // The archive goes through a pipe, so the copy holds the files that the Docker Engine API would receive
+        var pipe = new Pipe();
+        var write = WriteAsync();
+        try
+        {
+            await ExtractToDirectoryAsync(pipe.Reader.AsStream(leaveOpen: true), destinationDirectory, stripFirstSegment: false, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // The writer does not wait for a reader that is done
+            await pipe.Reader.CompleteAsync().ConfigureAwait(false);
+            await write.ConfigureAwait(false);
+        }
+
+        async Task WriteAsync()
+        {
+            try
+            {
+                await using var stream = pipe.Writer.AsStream(leaveOpen: true);
+                await WriteDirectoryAsync(stream, directory, entryPrefix: "", additionalFile: null, ignore, onSocketSkipped, cancellationToken).ConfigureAwait(false);
+                await pipe.Writer.CompleteAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // The reader throws it
+                await pipe.Writer.CompleteAsync(ex).ConfigureAwait(false);
+            }
+        }
+    }
+
     /// <summary>Writes the content of a directory, recursively. A symbolic link is archived as a link, like the docker CLI does, and a linked directory is not walked into.</summary>
-    private static async Task WriteDirectoryContentAsync(TarWriter writer, DirectoryInfo directory, string entryPrefix, string relativePrefix, DockerIgnore? ignore, CancellationToken cancellationToken)
+    private static async Task WriteDirectoryContentAsync(TarWriter writer, DirectoryInfo directory, string entryPrefix, string relativePrefix, bool[]? parentMatches, DockerIgnore? ignore, Action<string>? onSocketSkipped, CancellationToken cancellationToken)
     {
         var options = new EnumerationOptions
         {
@@ -95,9 +149,11 @@ internal static class DockerApiTarArchive
         {
             var entryName = entryPrefix + item.Name;
             var relativePath = relativePrefix + item.Name;
-            var excluded = ignore?.IsExcluded(relativePath) is true;
             if (item is DirectoryInfo subdirectory && item.LinkTarget is null)
             {
+                bool[]? matches = null;
+                var excluded = ignore?.IsDirectoryExcluded(relativePath, parentMatches, out matches) is true;
+
                 // An excluded directory is still walked when an exception can bring back something below it. Its own
                 // entry is left out: the daemon creates the parent directories of the entries it extracts.
                 if (excluded && ignore?.CanIncludeBelow(relativePath) is not true)
@@ -106,12 +162,43 @@ internal static class DockerApiTarArchive
                 if (!excluded)
                     await WriteEntryAsync(writer, subdirectory.FullName, entryName + "/", cancellationToken).ConfigureAwait(false);
 
-                await WriteDirectoryContentAsync(writer, subdirectory, entryName + "/", relativePath + "/", ignore, cancellationToken).ConfigureAwait(false);
+                await WriteDirectoryContentAsync(writer, subdirectory, entryName + "/", relativePath + "/", matches, ignore, onSocketSkipped, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
-            if (!excluded)
+            if (ignore?.IsExcluded(relativePath, parentMatches) is true)
+                continue;
+
+            try
+            {
                 await WriteEntryAsync(writer, item.FullName, entryName, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException) when (IsUnixSocket(item))
+            {
+                // A socket only means something to the process that listens on it. The docker CLI leaves it out too.
+                onSocketSkipped?.Invoke(item.FullName);
+            }
+        }
+    }
+
+    /// <summary>Determines whether an entry the archive refused is a unix socket. .NET does not report the type of the entry, but a socket is empty and is the only entry that cannot be opened like a file for a reason other than its permissions.</summary>
+    private static bool IsUnixSocket(FileSystemInfo item)
+    {
+        if (OperatingSystem.IsWindows() || item is not FileInfo { Exists: true, Length: 0 })
+            return false;
+
+        try
+        {
+            using var handle = File.OpenHandle(item.FullName);
+            return false;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
         }
     }
 
@@ -147,9 +234,9 @@ internal static class DockerApiTarArchive
     /// <param name="containerPath">The path that was requested, used to report a path that turned out not to be a file.</param>
     /// <param name="owner">An object disposed with the returned stream, such as the response the archive is read from.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
-    /// <returns>A stream, which cannot seek, positioned at the beginning of the content of the file. Its length is known.</returns>
+    /// <returns>A stream, which cannot seek, positioned at the beginning of the content of the file, whose length is known, and the metadata of the file.</returns>
     /// <exception cref="FileNotFoundException">The archive does not hold a file: the path is a directory, or a link that was not resolved.</exception>
-    public static async Task<Stream> OpenSingleFileAsync(Stream archive, string containerPath, IDisposable? owner, CancellationToken cancellationToken)
+    public static async Task<(Stream Content, UnixFileMode Mode, DateTimeOffset ModificationTime)> OpenSingleFileAsync(Stream archive, string containerPath, IDisposable? owner, CancellationToken cancellationToken)
     {
         TarReader? reader = null;
         var transferred = false;
@@ -167,7 +254,7 @@ internal static class DockerApiTarArchive
             var stream = new TarEntryStream(entry.DataStream, entry.Length, reader, archive, owner);
             reader = null;
             transferred = true;
-            return stream;
+            return (stream, entry.Mode, entry.ModificationTime);
         }
         finally
         {
@@ -190,12 +277,22 @@ internal static class DockerApiTarArchive
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationDirectory));
 
+        // The metadata of a directory is set once its content is written: the content changes its modification time, and
+        // the permissions can forbid to write it.
+        var directories = new List<(string Path, UnixFileMode Mode, DateTimeOffset ModificationTime)>();
+
         await using var reader = new TarReader(archive, leaveOpen: true);
         while (await GetNextEntryAsync(reader, cancellationToken).ConfigureAwait(false) is { } entry)
         {
             var entryName = GetEntryName(entry.Name, stripFirstSegment);
             if (entryName.Length == 0)
+            {
+                // The destination takes the place of the copied directory
+                if (stripFirstSegment && entry.EntryType is TarEntryType.Directory)
+                    CreateDirectory(root, entry);
+
                 continue;
+            }
 
             // The names come from the container, so nothing is written outside the destination, neither through a
             // name that climbs out of it nor through a link an earlier entry created.
@@ -205,17 +302,12 @@ internal static class DockerApiTarArchive
             switch (entry.EntryType)
             {
                 case TarEntryType.Directory:
-                    Directory.CreateDirectory(destination);
+                    CreateDirectory(destination, entry);
                     break;
 
                 case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
                     PrepareFileDestination(destination);
-                    await using (var file = File.Create(destination))
-                    {
-                        if (entry.DataStream is { } data)
-                            await data.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
-                    }
-
+                    await WriteHostFileAsync(destination, entry.DataStream, entry.Mode, entry.ModificationTime, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case TarEntryType.SymbolicLink:
@@ -247,6 +339,72 @@ internal static class DockerApiTarArchive
                     break;
             }
         }
+
+        // From the last one, as setting the metadata of a directory can forbid to access the ones below it
+        for (var i = directories.Count - 1; i >= 0; i--)
+        {
+            var (path, mode, modificationTime) = directories[i];
+
+            // A link would change the metadata of a directory outside of the destination
+            if (new DirectoryInfo(path).LinkTarget is not null)
+                continue;
+
+            Directory.SetLastWriteTimeUtc(path, modificationTime.UtcDateTime);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(path, mode & PermissionsMask);
+        }
+
+        void CreateDirectory(string path, TarEntry entry)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Directory.CreateDirectory(path);
+            }
+            else
+            {
+                // The content of a private directory is private while it is written too
+                var mode = (entry.Mode & PermissionsMask) | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+                Directory.CreateDirectory(path, mode);
+                if (new DirectoryInfo(path).LinkTarget is null)
+                    File.SetUnixFileMode(path, mode);
+            }
+
+            directories.Add((path, entry.Mode, entry.ModificationTime));
+        }
+    }
+
+    /// <summary>Writes a file of the host with the permissions and the modification time it has in the container, like <c>docker cp</c> does. The file never has more permissions than that, even while it is written.</summary>
+    public static async Task WriteHostFileAsync(string path, Stream? content, UnixFileMode mode, DateTimeOffset modificationTime, CancellationToken cancellationToken)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.Create,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            Options = FileOptions.Asynchronous,
+        };
+
+        mode &= PermissionsMask;
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = mode;
+
+            // An earlier copy can have created a file that its owner cannot write
+            if (File.Exists(path) && File.GetUnixFileMode(path) is var currentMode && !currentMode.HasFlag(UnixFileMode.UserWrite))
+                File.SetUnixFileMode(path, currentMode | UnixFileMode.UserWrite);
+        }
+
+        await using (var file = new FileStream(path, options))
+        {
+            // The mode of a new file depends on the umask, and an existing file keeps its own
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(file.SafeFileHandle, mode);
+
+            if (content is not null)
+                await content.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
+        }
+
+        File.SetLastWriteTimeUtc(path, modificationTime.UtcDateTime);
     }
 
     private static async Task<TarEntry?> GetNextEntryAsync(TarReader reader, CancellationToken cancellationToken)
@@ -265,7 +423,8 @@ internal static class DockerApiTarArchive
 
     private static string GetEntryName(string name, bool stripFirstSegment)
     {
-        var entryName = name.Replace('\\', '/').TrimStart('/');
+        // A backslash is a separator on Windows only. Elsewhere, it is a character of the name.
+        var entryName = (OperatingSystem.IsWindows() ? name.Replace('\\', '/') : name).TrimStart('/');
         if (stripFirstSegment)
         {
             var separatorIndex = entryName.IndexOf('/', StringComparison.Ordinal);

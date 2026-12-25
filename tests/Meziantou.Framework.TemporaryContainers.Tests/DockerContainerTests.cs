@@ -39,6 +39,9 @@ public sealed class DockerContainerTests() : ContainerRuntimeTestsBase(Container
     public Task ExecAsync_RunsAPrivilegedCommand() => AssertPrivilegedExecAsync();
 
     [Fact]
+    public Task WriteFileAsync_WritesAKernelSetting() => AssertWritesAKernelSettingAsync();
+
+    [Fact]
     public Task Cleanup_RemovesTheNetworkOfARunThatIsOver() => AssertCleanupRemovesOrphanedNetworkAsync();
 
     [Fact]
@@ -49,6 +52,18 @@ public sealed class DockerContainerTests() : ContainerRuntimeTestsBase(Container
 
     [Fact]
     public Task Reaper_WatchesTheSessionAndStopsWithIt() => AssertReaperLifecycleAsync();
+
+    [Fact]
+    public Task Reaper_ReportsWhyItStopped() => AssertReaperReportsWhyItStoppedAsync();
+
+    [Fact]
+    public Task Reuse_ResumesAPausedContainer() => AssertReusedPausedContainerIsResumedAsync();
+
+    [Fact]
+    public Task EnsureCreatedAsync_RemovesTheBuiltImageWhenTheCreationFails() => AssertFailedCreationRemovesTheBuiltImageAsync();
+
+    [Fact]
+    public Task EnsureCreatedAsync_RemovesTheVolumeAndTheNetworkWhoseCreationIsCanceled() => AssertCanceledVolumeAndNetworkAreRemovedAsync();
 
     [Fact]
     public Task Reaper_RemovesTheSessionWhenTheProcessIsGone() => AssertReaperRemovesTheSessionWhenTheProcessIsGoneAsync();

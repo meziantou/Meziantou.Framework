@@ -399,6 +399,7 @@ internal sealed class BoxFragment : Fragment
         public PendingOutOfFlowList? PendingOutOfFlow;
         public PhysicalRect? ReplacedContentRect;
         public PhysicalOffset RelativeOffset;
+        public PhysicalOffset? InlineFlowOffset;
         public double[]? SvgTransform;
 
         public RareData Clone() => (RareData)MemberwiseClone();
@@ -673,6 +674,32 @@ internal sealed class BoxFragment : Fragment
         get => _rareData?.RelativeOffset ?? default;
         internal set => GetRareData(value != PhysicalOffset.Zero)?.RelativeOffset = value;
     }
+
+    /// <summary>
+    /// The position of a fragment of a relatively positioned inline box without its <see cref="RelativeOffset"/>, when it is not zero:
+    /// the fragment is moved from this position (see <see cref="MoveInlineBox"/>), so the rounding errors do not add up.
+    /// </summary>
+    internal PhysicalOffset? InlineFlowOffset
+    {
+        get => _rareData?.InlineFlowOffset;
+        set => GetRareData(value is not null)?.InlineFlowOffset = value;
+    }
+
+    /// <summary>
+    /// Moves a fragment of an inline box to the position given by the new insets of its box (see
+    /// <see cref="LayoutResultCache.SetPlacedInlineBoxStyle"/>).
+    /// </summary>
+    /// <param name="space">The constraint space of the contents of the block container.</param>
+    internal void MoveInlineBox(in ConstraintSpace space)
+    {
+        var flowOffset = InlineFlowOffset is { } offset && offset + RelativeOffset == Offset ? offset : Offset - RelativeOffset;
+        PositionedLayout.SetRelativeOffset(Box, this, space);
+        Offset = flowOffset + RelativeOffset;
+        InlineFlowOffset = RelativeOffset == PhysicalOffset.Zero ? null : flowOffset;
+    }
+
+    /// <summary>Discards the overflow rectangles of the fragment: a descendant moved.</summary>
+    internal void InvalidateOverflow() => _flags &= ~OverflowFlags.OverflowComputed;
 
     /// <summary>
     /// The offset of a sticky positioned box (https://drafts.csswg.org/css-position-3/#stickypos-insets) for the current scroll

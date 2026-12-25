@@ -154,9 +154,14 @@ internal sealed class FragmentBuilder
         {
             var (fragment, offset) = _children[i];
             var position = WritingDirection.ToPhysical(offset, containerSize, fragment.Size);
-            if (fragment is BoxFragment box)
+            if (fragment is BoxFragment box && box.RelativeOffset is var relativeOffset && relativeOffset != PhysicalOffset.Zero)
             {
-                position += box.RelativeOffset;
+                if (box.Box.IsInlineBox)
+                {
+                    box.InlineFlowOffset = position;
+                }
+
+                position += relativeOffset;
             }
 
             fragment.Offset = position;

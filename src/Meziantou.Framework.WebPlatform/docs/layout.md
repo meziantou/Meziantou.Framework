@@ -382,8 +382,10 @@ with their kind, style and display (the fixups of their parent give the same box
   place a box without changing its contents (`CssPropertyDependencies.OnlyPlacesElement`: `left`, `top`, `right`, `bottom`,
   `z-index`, `opacity` and the transform properties), keeps its box: `TryRestyle` gives the new style to the box, to its text
   runs and to its anonymous boxes, and `LayoutResultCache.SetPlacedBoxStyle` marks its layout results. The cost of moving a
-  container (a drag, an animation) does not depend on the number of its descendants. The boxes of the inline elements, of
-  the fieldsets (their style is derived from the one of the element) and of the anchor-positioned elements are built again.
+  container (a drag, an animation) does not depend on the number of its descendants. The principal box of a fieldset gets a new
+  style derived from the one of the element, and its content box keeps its style, which inherits the same values
+  (`MoveFieldsetStyles`), unless the fieldset starts or stops being the containing block of fixed positioned descendants. The boxes of
+  the inline elements split around block-level boxes and of the anchor-positioned elements are built again.
 - The SVG elements generate no box, except the outermost `svg` elements and the `foreignObject` elements: a change of the
   content of an outermost `svg` that contains no `foreignObject` (`Document.ContainsForeignObject`) keeps the boxes, whatever
   the number of SVG elements.
@@ -516,6 +518,13 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   computed from the new style. The size of an absolutely positioned box whose width is not limited by the available width does not
   depend on its insets: its result is used again when `left` changes the available width. A shrink-to-fit box that the available width
   limits is laid out again, as its width changes.
+- **Inline boxes that only move.** The relative offset of an inline box does not change the line boxes. `SetPlacedInlineBoxStyle`
+  keeps the results of the block container of the inline box, and moves the fragments of the inline box in their lines, from their
+  position without relative offset (`BoxFragment.InlineFlowOffset`: the rounding errors of the moves do not add up). The boxes that
+  contain the block container place it again. The results of the block container are dropped, and its lines laid out again, when they
+  depend on the inline box in another way: it contains floats, initial letters or absolutely positioned boxes placed by the block
+  container, an inset is a percentage, the inline box is sticky, the block container may display scrollbars, has a `::first-line` style
+  on its first line or a block ellipsis.
 - **Floats.** `ExclusionSpace` links the floats of a child after the ones of its container (`AddFrom`) and makes the list of the
   exclusions when a layout reads it: a formatting context whose contents are kept does not copy its floats.
 - **Fragments used again.** The parents set the offsets of their child fragments and change some of their properties (the
@@ -1437,7 +1446,7 @@ not implemented yet (the grid lanes): their children are stacked without collaps
   a `legend` element that is in flow and block-level: not a floating nor an absolutely positioned legend), and its
   **anonymous fieldset content box** (`ContainerBox.IsFieldsetContent`), which holds its other contents, `::before` and
   `::after` included.
-  - Styles (`StyleEngine.CreateFieldsetStyles`): the content box inherits from the fieldset the properties of the list of
+  - Styles (`StyleEngine.CreateFieldsetFrameStyle`, `StyleEngine.CreateFieldsetContentStyle`): the content box inherits from the fieldset the properties of the list of
     the specification (the paddings, `overflow`, the columns, the flex and grid container properties, the content and item
     alignment, `border-radius`, `text-overflow`, `unicode-bidi`) and, as in Blink, the properties of the scroll containers
     and of the gap decorations that were added to CSS since; its `display` is `grid`, `flex` or `flow-root` after the one of

@@ -28,14 +28,18 @@ Assert.Equal(once, sanitizer.SanitizeHtmlFragment(once));
 ```
 <!-- endref -->
 
-Text and attribute values are encoded when the output is written, so text can never become markup and a value can never close its quotes. Deeply nested fragments, such as thousands of nested elements, do not overflow the stack.
+Text and attribute values are encoded when the output is written, so text can never become markup and a value can never close its quotes. Deeply nested fragments do not overflow the stack, even without a limit on the depth.
 
 ## Size of the input
 
-The work and the memory that a fragment costs are bounded. [SanitizeHtmlFragment](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.SanitizeHtmlFragment) throws an `ArgumentException` when:
+Four limits bound the time and the memory that a fragment costs. [SanitizeHtmlFragment](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.SanitizeHtmlFragment) throws an `ArgumentException` when:
 
 - the fragment is longer than [MaxInputLength](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.MaxInputLength), 1,000,000 characters by default. The fragment is rejected before it is parsed.
 - the parser creates more elements than [MaxElementCount](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.MaxElementCount), 100,000 by default. The length of a fragment does not bound its number of elements: a browser recreates the open formatting elements (`b`, `i`, `a`, ...) in each new paragraph, so a few kilobytes can create millions of elements. The parser stops as soon as it reaches the limit.
+- the fragment nests more elements than [MaxDepth](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.MaxDepth), 512 by default. Elements that are not closed are nested in one another, and many tags make the parser search the open elements: without this limit, 224 KB of `<li><nobr><dd>` take more than 20 seconds.
+- the names and values of the attributes of the elements are longer than [MaxTotalAttributeLength](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.MaxTotalAttributeLength), 2,000,000 characters by default. The recreated formatting elements have the attributes of the original one, so a long `title` is copied in each paragraph that follows: without this limit, 400 KB can create an output of hundreds of megabytes.
+
+The elements and the attributes that are removed from the output count too. No limit applies to the output itself, but the limits bound its length: it holds the text, the attributes and the tags of the elements, and a character such as `&` or a non-breaking space is written as an entity of up to 6 characters. It can be much longer than the fragment: the tags of 100,000 recreated elements alone take a few megabytes.
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlSanitizer.Tests/HtmlSanitizerTests.cs;region=HtmlSanitizer_Limits;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -43,19 +47,29 @@ var sanitizer = new HtmlSanitizer
 {
     MaxInputLength = 10_000,
     MaxElementCount = 1_000,
+    MaxDepth = 100,
+    MaxTotalAttributeLength = 10_000,
 };
 
 // A fragment longer than MaxInputLength is rejected before it is parsed
 Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(new string('a', 10_001)));
 
 // A short fragment can still create many elements: each paragraph recreates the open formatting elements
-var amplified = "<p>" + string.Concat(Enumerable.Range(0, 100).Select(i => $"<b class={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 100));
+var amplified = "<p>" + string.Concat(Enumerable.Range(0, 50).Select(i => $"<b class={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 50));
 Assert.HasCountLessThan(sanitizer.MaxInputLength, amplified);
 Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(amplified));
+
+// The elements that are not closed are nested in one another
+Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(string.Concat(Enumerable.Repeat("<div>", 101))));
+
+// The recreated elements have the attributes of the original one: 100 copies of a title of 1,000 characters
+var longAttribute = "<p><b title='" + new string('x', 1_000) + "'>" + string.Concat(Enumerable.Repeat("<p>x", 100));
+Assert.HasCountLessThan(sanitizer.MaxInputLength, longAttribute);
+Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(longAttribute));
 ```
 <!-- endref -->
 
-Lower the limits to the size of the content you expect, such as a comment, and return an error to the author when the exception is thrown. Set a limit to `int.MaxValue` to remove it, for instance for content that you trust.
+The limits do not give a maximum duration: with the default values, the slowest fragments take around a second. The time grows with the length of the fragment and with the depth, so lower the limits, [MaxInputLength](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.MaxInputLength) first, to the size of the content you expect, such as a comment. Return an error to the author when the exception is thrown. Set a limit to `int.MaxValue` to remove it, for instance for content that you trust.
 
 ## What the guarantees depend on
 

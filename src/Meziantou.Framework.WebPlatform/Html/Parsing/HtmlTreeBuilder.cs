@@ -108,6 +108,9 @@ internal sealed partial class HtmlTreeBuilder
     // The number of elements created, checked against MaxElementCount
     private int _createdElementCount;
 
+    // The length of the attributes of the elements created, checked against MaxTotalAttributeLength
+    private long _createdAttributeLength;
+
     // Pending table character tokens (in table text insertion mode)
     private System.Text.StringBuilder? _pendingTableCharacters;
     private bool _pendingTableCharactersContainNonWhitespace;
@@ -126,6 +129,12 @@ internal sealed partial class HtmlTreeBuilder
 
     /// <summary>The maximum number of elements the parser creates (see <see cref="HtmlParserOptions.MaxElementCount"/>), or null for no limit.</summary>
     public int? MaxElementCount { get; set; }
+
+    /// <summary>The maximum number of open elements, without the root element (see <see cref="HtmlParserOptions.MaxDepth"/>), or null for no limit.</summary>
+    public int? MaxDepth { get; set; }
+
+    /// <summary>The maximum total length of the attributes of the elements the parser creates (see <see cref="HtmlParserOptions.MaxTotalAttributeLength"/>), or null for no limit.</summary>
+    public int? MaxTotalAttributeLength { get; set; }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#fragment-context-element</summary>
     public Element? ContextElement { get; private set; }
@@ -659,6 +668,10 @@ internal sealed partial class HtmlTreeBuilder
 
     private void PushOpenElement(Element element)
     {
+        // The first element is the root element, which is not counted
+        if (MaxDepth is { } maxDepth && _openElements.Count > maxDepth)
+            throw new HtmlParserLimitExceededException($"The markup nests more than {maxDepth.ToString(CultureInfo.InvariantCulture)} elements") { LimitName = nameof(HtmlParserOptions.MaxDepth) };
+
         _openElements.Push(element);
         OnElementPushed(element);
     }
@@ -962,7 +975,18 @@ internal sealed partial class HtmlTreeBuilder
     private Element CreateElementForToken(HtmlTagToken token, string @namespace, Node intendedParent)
     {
         if (MaxElementCount is { } maxElementCount && ++_createdElementCount > maxElementCount)
-            throw new HtmlParserLimitExceededException($"The markup creates more than {maxElementCount.ToString(CultureInfo.InvariantCulture)} elements");
+            throw new HtmlParserLimitExceededException($"The markup creates more than {maxElementCount.ToString(CultureInfo.InvariantCulture)} elements") { LimitName = nameof(HtmlParserOptions.MaxElementCount) };
+
+        if (MaxTotalAttributeLength is { } maxTotalAttributeLength)
+        {
+            foreach (ref var attribute in token.Attributes)
+            {
+                _createdAttributeLength += attribute.Name.Length + attribute.Value.Length;
+            }
+
+            if (_createdAttributeLength > maxTotalAttributeLength)
+                throw new HtmlParserLimitExceededException($"The markup creates elements whose attributes are longer than {maxTotalAttributeLength.ToString(CultureInfo.InvariantCulture)} characters") { LimitName = nameof(HtmlParserOptions.MaxTotalAttributeLength) };
+        }
 
         // When streaming, an element that will not be inserted (the reference child is no longer a child of the target, or the
         // parser is being aborted) is dropped: it is created in an inert document without custom element registry, so that it

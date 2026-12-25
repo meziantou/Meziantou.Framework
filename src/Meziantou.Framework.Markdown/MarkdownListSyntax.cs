@@ -88,7 +88,7 @@ public sealed class MarkdownListSyntax : MarkdownBlockSyntax
         for (var i = 0; i < items.Length; i++)
         {
             var item = items[i];
-            if (HasBlankLineBetween(item.Blocks, quoteDepth) || HasBlankLineInCustomContainers(item.Blocks, quoteDepth, lastIsExempt: i == items.Length - 1))
+            if (HasBlankLineBetween(item.Blocks, quoteDepth) || HasBlankLineInCustomContainers(item.Blocks, quoteDepth, lastIsExempt: i == items.Length - 1) || HasBlankLineInDefinitionLists(item.Blocks, quoteDepth, lastIsExempt: i == items.Length - 1))
             {
                 return false;
             }
@@ -158,10 +158,70 @@ public sealed class MarkdownListSyntax : MarkdownBlockSyntax
 
             if (children.Length == 0
                 ? closing.RawKind != 0 && IsBlankLineBetween(openingLineEnd, closing, quoteDepth)
-                : IsBlankLineBetween(openingLineEnd, children[0].GetFirstToken(), quoteDepth) || HasBlankLineBetween(children, quoteDepth) || (closing.RawKind != 0 && IsBlankLineBetween(children[^1].GetLastToken(), closing, quoteDepth)) || HasBlankLineInCustomContainers(children, quoteDepth, lastIsExempt: false))
+                : IsBlankLineBetween(openingLineEnd, children[0].GetFirstToken(), quoteDepth) || HasBlankLineBetween(children, quoteDepth) || (closing.RawKind != 0 && IsBlankLineBetween(children[^1].GetLastToken(), closing, quoteDepth)) || HasBlankLineInCustomContainers(children, quoteDepth, lastIsExempt: false) || HasBlankLineInDefinitionLists(children, quoteDepth, lastIsExempt: false))
             {
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    // As in Markdig, a blank line in a definition list of an item makes the list loose, as the ones of a custom container. The
+    // definition closes its blocks at a blank line, so the blank lines are between the children of the definition. A blank line in
+    // the last block of a nested list counts for the list around it.
+    private static bool HasBlankLineInDefinitionLists(ImmutableArray<MarkdownBlockSyntax> blocks, int quoteDepth, bool lastIsExempt)
+    {
+        var count = lastIsExempt ? blocks.Length - 1 : blocks.Length;
+        for (var index = 0; index < count; index++)
+        {
+            var block = blocks[index];
+            while (block is MarkdownListSyntax { Items: [.., { Blocks: [.., var lastBlock] }] })
+            {
+                block = lastBlock;
+            }
+
+            if (block is MarkdownDefinitionListSyntax list && HasBlankLineInDefinitionList(list, quoteDepth))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasBlankLineInDefinitionList(MarkdownDefinitionListSyntax list, int quoteDepth)
+    {
+        var items = list.Items;
+        for (var index = 0; index < items.Length; index++)
+        {
+            // Markdig removes the blank line before the terms that add a definition to the list
+            if (index > 0 && items[index].Terms.Length == 0 && IsBlankLineBetween(items[index - 1].GetLastToken(), items[index].GetFirstToken(), quoteDepth))
+            {
+                return true;
+            }
+
+            if (HasBlankLineBetweenChildren(items[index], quoteDepth))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasBlankLineBetweenChildren(MarkdownSyntaxNode node, int quoteDepth)
+    {
+        SyntaxToken previous = default;
+        foreach (var child in node.ChildNodesAndTokens())
+        {
+            var first = child.IsToken ? child.AsToken() : child.AsNode()!.GetFirstToken();
+            if (previous.RawKind != 0 && IsBlankLineBetween(previous, first, quoteDepth))
+            {
+                return true;
+            }
+
+            previous = child.IsToken ? child.AsToken() : child.AsNode()!.GetLastToken();
         }
 
         return false;

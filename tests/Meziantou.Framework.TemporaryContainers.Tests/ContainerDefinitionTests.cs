@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using System.Xml.Linq;
 using Meziantou.Framework.TemporaryContainers.Internals;
 using Microsoft.Extensions.Logging;
 
@@ -1293,6 +1294,7 @@ public sealed class ContainerDefinitionTests
         using var stream = typeof(ContainerDefinitionTests).Assembly.GetManifestResourceStream("03-Databases.md");
         using var reader = new StreamReader(stream!);
         var documentation = reader.ReadToEnd();
+        var xmlDocumentation = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Meziantou.Framework.TemporaryContainers.xml"));
 
         AssertIsDocumented("CreateRedis", 6379, ContainerDefinition.CreateRedis());
         AssertIsDocumented("CreatePostgreSql", 5432, ContainerDefinition.CreatePostgreSql());
@@ -1304,6 +1306,10 @@ public sealed class ContainerDefinitionTests
             var image = Assert.IsType<RegistryImage>(definition.Image);
             Assert.Contains($"| `ContainerDefinition.{method}()` | `{image.Name}` | {port} |", documentation, StringComparison.Ordinal);
             Assert.Equal(port, Assert.Single(definition.Ports).Port);
+
+            // The compiler generates several members for a method of an extension block, but only one has the text
+            var returns = Assert.Single(xmlDocumentation.Descendants("member").Where(member => member.Attribute("name")!.Value.EndsWith("." + method, StringComparison.Ordinal)).Elements("returns"));
+            Assert.Equal(image.Name, Assert.Single(returns.Elements("c")).Value);
         }
     }
 

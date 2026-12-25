@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Programme of the open day</title>
+<style>
+  /* The programme of an open day. The description of a workshop spans the rows of its group: the first row of the group only has this cell, so it has no height, and the next row, which has the sessions, is not broken by a page (break-inside: avoid). The page ends in the second group, between these two rows, at the position where the group starts: the description starts on this page, under the previous group, and continues beside the sessions on the next page. No line is above the page. The sizes are in px: the position of the page breaks matters
+     (https://github.com/meziantou/Meziantou.Framework/pull/8984) */
+  @page { size: 460px 340px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 20px; orphans: 1; widows: 1 }
+  h1 { font-size: 18px; line-height: 40px; margin: 0 }
+  p { margin: 0 }
+  table { border-spacing: 0; width: 420px }
+  td { padding: 0; width: 210px; vertical-align: top }
+  .sessions { break-inside: avoid }
+</style>
+</head>
+<body>
+<h1>Programme of the open day</h1>
+<p>The workshops are free. Book at the front desk.</p>
+<table>
+<tbody>
+<tr><td rowspan="2">Pottery, ground floor<br>Bring an apron</td></tr>
+<tr class="sessions"><td>9:00 First steps<br>10:00 Bowls<br>11:00 Glazing<br>14:00 First steps<br>15:00 Vases</td></tr>
+</tbody>
+<tbody>
+<tr><td rowspan="2">Printing, first floor<br>Six people at most<br>The ink is provided<br>Wear old clothes<br>Children with an adult<br>Prints dry in one hour<br>Collect them at five<br>Paper is recycled<br>Ask for the large press<br>Stairs only, no lift</td></tr>
+<tr class="sessions"><td>9:30 Linocut<br>10:30 Letterpress<br>11:30 Cards<br>13:30 Posters<br>14:30 Linocut<br>15:30 Bookmarks<br>16:30 Tidying up<br>17:00 Exhibition<br>17:30 Closing words</td></tr>
+</tbody>
+</table>
+<p>See you next year.</p>
+</body>
+</html>

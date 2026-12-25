@@ -152,6 +152,9 @@ internal static class TrustedListReader
                 try
                 {
                     var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(value));
+
+                    // macOS decodes a certificate when its properties are first read: without this, a malformed one throws in the lookups
+                    _ = certificate.SubjectName;
                     if (!result.Exists(item => item.RawData.AsSpan().SequenceEqual(certificate.RawData)))
                     {
                         result.Add(certificate);

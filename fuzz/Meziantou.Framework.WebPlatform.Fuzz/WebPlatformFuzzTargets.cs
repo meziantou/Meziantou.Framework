@@ -71,7 +71,7 @@ public static partial class WebPlatformFuzzTargets
     private static readonly string[] HtmlStreamingTokens =
     [
         "<", ">", "</", "/>", "<!--", "-->", "<!DOCTYPE html>", "&amp;", "&lt", "\r", "\r\n", "=", "\"", "'",
-        "<template for=\"p\">", "<template for=p>", "</template>", "<?start name=\"p\">", "<?start name=p>", "<?end>", "<template shadowrootmode=open>",
+        "<template for=\"p\">", "<template for=p>", "</template>", "<?start name=\"p\">", "<?start name=p>", "<?end>", "<?marker name=\"p\">", "<template shadowrootmode=open>",
         "<style>", "</style>", "<script>", "</script>", "<svg>", "<script/>", "</svg>", "<math>", "<noscript>", "</noscript>", "<textarea>", "<plaintext>",
         "<table>", "<tr>", "<td>", "</table>", "<select>", "<option>", "<p>", "</p>", "<head>", "<body>", "<html>", "<frameset>",
     ];

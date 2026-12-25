@@ -242,6 +242,35 @@ public sealed class WebTransportSessionTests
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }));
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, UnusedConnectionTimeout = TimeSpan.Zero }));
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, UnusedConnectionTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }));
+
+        foreach (var maxIncomingStreams in new[] { -1, 65536 })
+        {
+            var exception = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, MaxIncomingStreams = maxIncomingStreams }));
+            Assert.Contains(nameof(WebTransportListenerOptions.MaxIncomingStreams), exception.Message);
+        }
+
+        var idleTimeoutException = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, IdleTimeout = Timeout.InfiniteTimeSpan }));
+        Assert.Contains(nameof(WebTransportListenerOptions.IdleTimeout), idleTimeoutException.Message);
+    }
+
+    [Fact]
+    public async Task Connect_InvalidOptions()
+    {
+        // The options are checked before connecting: no server is needed
+        var uri = new Uri("https://localhost:1/");
+        (WebTransportClientOptions Options, string Name)[] cases =
+        [
+            (new() { MaxIncomingStreams = -1 }, nameof(WebTransportClientOptions.MaxIncomingStreams)),
+            (new() { MaxIncomingStreams = 65536 }, nameof(WebTransportClientOptions.MaxIncomingStreams)),
+            (new() { IdleTimeout = Timeout.InfiniteTimeSpan }, nameof(WebTransportClientOptions.IdleTimeout)),
+            (new() { ConnectTimeout = TimeSpan.Zero }, nameof(WebTransportClientOptions.ConnectTimeout)),
+            (new() { ConnectTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }, nameof(WebTransportClientOptions.ConnectTimeout)),
+        ];
+        foreach (var (options, name) in cases)
+        {
+            var exception = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportSession.ConnectAsync(uri, options));
+            Assert.Contains(name, exception.Message);
+        }
     }
 
     [Fact]

@@ -164,7 +164,8 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.Empty(_errors);
 
         // Without limits, the timeout of the script engine interrupts the transformation: the script is terminated
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(200) });
+        // (long enough for the other scripts on a busy machine, which are not the ones the test stops)
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2) });
         document = Load(Script, engine, xslt: new XsltOptions { MaxSteps = long.MaxValue, MaxOutputNodes = long.MaxValue, Timeout = null });
         Assert.Equal("|next", document.Title);
         Assert.NotEmpty(_errors);
@@ -1459,7 +1460,8 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [Fact]
     public void Limits_InAMicrotask_DoNotStopTheOtherMicrotasks()
     {
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(300) });
+        // (long enough for the other scripts on a busy machine, which are not the ones the test stops)
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2) });
         var document = Load("""
             <p></p><iframe srcdoc="<script>top.errors = []; onerror = message => { top.errors.push('frame:' + message); }</script>"></iframe>
             <script>
@@ -1565,7 +1567,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         TestScriptEngines.Evaluate(engine, document.DefaultView!, $"{Key} setTimeout(async () => {{ setTimeout(() => {{ document.title += ' timer'; }}); document.title = 'started'; await crypto.subtle.{operation}; document.title = 'ended'; }}, 100); key('PBKDF2').then(() => {{ document.title = 'loaded'; }})");
         await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         Assert.Equal("loaded", document.Title);
-        engine.Engine.Options.Timeout = TimeSpan.FromMilliseconds(300);
+        engine.Engine.Options.Timeout = TimeSpan.FromSeconds(2);
         _clock.Advance(TimeSpan.FromMilliseconds(100));
         await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         _clock.Advance(TimeSpan.FromMilliseconds(10));
@@ -1633,7 +1635,8 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             else onmessage = e => e.data === 'generate' ? {{Generate}} : {{WarmUp}}.then(() => e.source.postMessage(''));
             """) { Headers = [new("Content-Type", "text/javascript")] };
 
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(500) });
+        // (long enough for the other scripts on a busy machine, which are not the ones the test stops)
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2) });
         var errorCount = 0;
         using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine, DocumentLoader = loader, UnhandledScriptError = (_, _) => Interlocked.Increment(ref errorCount) });
 

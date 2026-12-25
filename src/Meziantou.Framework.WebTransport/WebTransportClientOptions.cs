@@ -29,12 +29,21 @@ public sealed class WebTransportClientOptions
     /// <summary>Gets or sets the congestion control algorithm of the connection.</summary>
     public MsQuicCongestionControlAlgorithm CongestionControlAlgorithm { get; set; }
 
+    /// <summary>
+    /// Gets or sets the time <see cref="WebTransportSession.ConnectAsync"/> can take, from the resolution of the host name to
+    /// the response of the server. Past this time, it throws a <see cref="WebTransportException"/> whose
+    /// <see cref="WebTransportException.Error"/> is <see cref="WebTransportError.ConnectionFailed"/>.
+    /// <see cref="Timeout.InfiniteTimeSpan"/> disables the limit. The default is 30 seconds; the maximum is
+    /// <see cref="uint.MaxValue"/> - 1 milliseconds.
+    /// </summary>
+    public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Gets or sets the time without activity after which the connection is closed. <see cref="TimeSpan.Zero"/> keeps the default of MsQuic.</summary>
     public TimeSpan IdleTimeout { get; set; }
 
     /// <summary>Gets or sets the number of received datagrams kept until <see cref="WebTransportSession.ReceiveDatagramAsync"/> reads them; the oldest are dropped. The default is 1024.</summary>
     public int ReceivedDatagramQueueCapacity { get; set; } = 1024;
 
-    /// <summary>Gets or sets the number of streams the server can open at the same time, of each type. The default is 100.</summary>
+    /// <summary>Gets or sets the number of streams the server can open at the same time, of each type, from 0 to 65535. The default is 100.</summary>
     public int MaxIncomingStreams { get; set; } = 100;
 }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework.WebPlatform.Tests;
 
 namespace Meziantou.Framework.Sanitizers.Tests;
 
@@ -596,7 +597,7 @@ public class HtmlSanitizerTests
         const int Depth = 2_000;
         var html = string.Concat(Enumerable.Repeat("<div>", Depth)) + "test" + string.Concat(Enumerable.Repeat("</div>", Depth));
 
-        var sanitizer = new HtmlSanitizer();
+        var sanitizer = new HtmlSanitizer { MaxDepth = Depth };
         var actual = sanitizer.SanitizeHtmlFragment(html);
 
         Assert.Equal(html, actual);
@@ -609,7 +610,7 @@ public class HtmlSanitizerTests
         var html = string.Concat(Enumerable.Repeat("<div>", Depth)) + "<script>alert(1)</script>" + string.Concat(Enumerable.Repeat("</div>", Depth));
         var expected = string.Concat(Enumerable.Repeat("<div>", Depth)) + string.Concat(Enumerable.Repeat("</div>", Depth));
 
-        var sanitizer = new HtmlSanitizer();
+        var sanitizer = new HtmlSanitizer { MaxDepth = Depth + 1 };
         Assert.Equal(expected, sanitizer.SanitizeHtmlFragment(html));
     }
 
@@ -631,7 +632,7 @@ public class HtmlSanitizerTests
         AssertLinearTime(24_750, depth =>
         {
             var html = string.Concat(Enumerable.Repeat("<x>", depth));
-            Assert.Equal("", new HtmlSanitizer().SanitizeHtmlFragment(html));
+            Assert.Equal("", new HtmlSanitizer { MaxDepth = int.MaxValue }.SanitizeHtmlFragment(html));
         });
     }
 
@@ -657,7 +658,7 @@ public class HtmlSanitizerTests
         {
             var html = string.Concat(Enumerable.Repeat("<x><span>", depth));
             var expected = string.Concat(Enumerable.Repeat("<span>", depth)) + string.Concat(Enumerable.Repeat("</span>", depth));
-            Assert.Equal(expected, new HtmlSanitizer().SanitizeHtmlFragment(html));
+            Assert.Equal(expected, new HtmlSanitizer { MaxDepth = int.MaxValue }.SanitizeHtmlFragment(html));
         });
     }
 
@@ -690,15 +691,25 @@ public class HtmlSanitizerTests
         {
             MaxInputLength = 10_000,
             MaxElementCount = 1_000,
+            MaxDepth = 100,
+            MaxTotalAttributeLength = 10_000,
         };
 
         // A fragment longer than MaxInputLength is rejected before it is parsed
         Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(new string('a', 10_001)));
 
         // A short fragment can still create many elements: each paragraph recreates the open formatting elements
-        var amplified = "<p>" + string.Concat(Enumerable.Range(0, 100).Select(i => $"<b class={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 100));
+        var amplified = "<p>" + string.Concat(Enumerable.Range(0, 50).Select(i => $"<b class={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 50));
         Assert.HasCountLessThan(sanitizer.MaxInputLength, amplified);
         Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(amplified));
+
+        // The elements that are not closed are nested in one another
+        Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(string.Concat(Enumerable.Repeat("<div>", 101))));
+
+        // The recreated elements have the attributes of the original one: 100 copies of a title of 1,000 characters
+        var longAttribute = "<p><b title='" + new string('x', 1_000) + "'>" + string.Concat(Enumerable.Repeat("<p>x", 100));
+        Assert.HasCountLessThan(sanitizer.MaxInputLength, longAttribute);
+        Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(longAttribute));
         #endregion
     }
 
@@ -708,11 +719,14 @@ public class HtmlSanitizerTests
         var sanitizer = new HtmlSanitizer();
         Assert.Equal(1_000_000, sanitizer.MaxInputLength);
         Assert.Equal(100_000, sanitizer.MaxElementCount);
+        Assert.Equal(512, sanitizer.MaxDepth);
+        Assert.Equal(2_000_000, sanitizer.MaxTotalAttributeLength);
 
-        // 1,000 x 1,000 reconstructed formatting elements would create a million elements from about 17,000 characters
-        var amplified = "<p>" + string.Concat(Enumerable.Range(0, 1_000).Select(i => $"<b class={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 1_000));
+        // 500 x 1,000 reconstructed formatting elements would create 500,000 elements from about 11,000 characters
+        var amplified = "<p>" + string.Concat(Enumerable.Range(0, 500).Select(i => $"<b class={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 1_000));
         var exception = Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(amplified));
         Assert.Equal("html", exception.ParamName);
+        Assert.Contains(nameof(HtmlSanitizer.MaxElementCount), exception.Message, StringComparison.Ordinal);
         Assert.IsType<Meziantou.Framework.WebPlatform.HtmlParserLimitExceededException>(exception.InnerException);
 
         Assert.Equal("html", Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(new string('a', 1_000_001))).ParamName);
@@ -728,6 +742,17 @@ public class HtmlSanitizerTests
 
         sanitizer.MaxInputLength = int.MaxValue;
         sanitizer.MaxElementCount = int.MaxValue;
+        sanitizer.MaxDepth = 2;
+        Assert.Equal("<p><b>ab</b></p>", sanitizer.SanitizeHtmlFragment("<p><b>ab</b>"));
+        Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment("<p><b><i>"));
+
+        // The attributes that are removed are counted too
+        sanitizer.MaxDepth = int.MaxValue;
+        sanitizer.MaxTotalAttributeLength = 12;
+        Assert.Equal("<p class=\"a\">b</p>", sanitizer.SanitizeHtmlFragment("<p class=a onblur>b"));
+        Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment("<p class=a onclick>b"));
+
+        sanitizer.MaxTotalAttributeLength = int.MaxValue;
         var amplified = "<p>" + string.Concat(Enumerable.Range(0, 100).Select(i => $"<b class={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 100));
         Assert.NotEmpty(sanitizer.SanitizeHtmlFragment(amplified));
     }
@@ -738,6 +763,78 @@ public class HtmlSanitizerTests
         var sanitizer = new HtmlSanitizer();
         Assert.Throws<ArgumentOutOfRangeException>(() => sanitizer.MaxInputLength = -1);
         Assert.Throws<ArgumentOutOfRangeException>(() => sanitizer.MaxElementCount = -1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => sanitizer.MaxDepth = -1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => sanitizer.MaxTotalAttributeLength = -1);
+    }
+
+    // A nobr start tag runs the adoption agency algorithm, which searches the open elements several times, and each
+    // repetition leaves elements open: this fragment took more than 20 seconds
+    [Fact]
+    public void Sanitize_DefaultLimits_DeepFragment()
+    {
+        var sanitizer = new HtmlSanitizer();
+        var html = string.Concat(Enumerable.Repeat("<li><nobr><dd>", 16_000));
+        var stopwatch = ThreadCpuStopwatch.StartNew();
+        var exception = Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(html));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"The fragment is rejected after {stopwatch.Elapsed}");
+        Assert.Equal("html", exception.ParamName);
+        Assert.Contains(nameof(HtmlSanitizer.MaxDepth), exception.Message, StringComparison.Ordinal);
+
+        // The elements that are closed are not nested
+        var siblings = string.Concat(Enumerable.Repeat("<p>x</p>", 1_000));
+        Assert.Equal(siblings, sanitizer.SanitizeHtmlFragment(siblings));
+    }
+
+    // These fragments are within the default limits, but took from 2 to more than 70 seconds: the names of the attributes of
+    // the root element were read again for each html tag, the content of each table part was examined again for each part
+    // that contains it, and the names of the open elements were converted to lowercase for each end tag
+    [Fact(DisableParallelization = true)]
+    public void Sanitize_DefaultLimits_SlowFragments()
+    {
+        AssertSanitizedQuickly(string.Concat(Enumerable.Range(0, 70_000).Select(i => $"<html a{i}>")), "");
+
+        var table = "<table>" + string.Concat(Enumerable.Repeat("<tbody><template><tr><template>", 125)) + "x" + string.Concat(Enumerable.Repeat("</template>", 250)) + "</table>";
+        AssertSanitizedQuickly(string.Concat(Enumerable.Repeat(table, 150)), new string('x', 150));
+
+        AssertSanitizedQuickly("<svg>" + string.Concat(Enumerable.Repeat("<" + new string('g', 1_000) + ">", 500)) + string.Concat(Enumerable.Repeat("</y>", 120_000)), "");
+
+        static void AssertSanitizedQuickly(string html, string expectedResult)
+        {
+            var sanitizer = new HtmlSanitizer();
+            var result = CpuTimeBudget.Run($"Sanitizing the fragment {html[..20]}", TimeSpan.FromSeconds(4), () => sanitizer.SanitizeHtmlFragment(html));
+            Assert.Equal(expectedResult, result);
+        }
+    }
+
+    // The parser recreates the b element, with its attributes, in each paragraph: these fragments created an output of up to
+    // hundreds of millions of characters
+    [Theory]
+    [InlineData(2_000, 16_000)]
+    [InlineData(2_000, 48_000)]
+    [InlineData(400_000, 500)]
+    [InlineData(400_000, 4_000)]
+    public void Sanitize_DefaultLimits_LongAttribute(int length, int paragraphCount)
+    {
+        AssertAttributesAreRejected("<p><b title='" + new string('x', length) + "'>" + string.Concat(Enumerable.Repeat("<p>y", paragraphCount)));
+    }
+
+    [Theory]
+    [InlineData("aria-")]
+    [InlineData("x")]
+    public void Sanitize_DefaultLimits_ManyAttributes(string prefix)
+    {
+        AssertAttributesAreRejected("<p><b " + string.Join(' ', Enumerable.Range(0, 40_000).Select(i => prefix + i.ToString(CultureInfo.InvariantCulture))) + ">" + string.Concat(Enumerable.Repeat("<p>y", 200)));
+    }
+
+    private static void AssertAttributesAreRejected(string html)
+    {
+        var sanitizer = new HtmlSanitizer();
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var exception = Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(html));
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+        Assert.Equal("html", exception.ParamName);
+        Assert.Contains(nameof(HtmlSanitizer.MaxTotalAttributeLength), exception.Message, StringComparison.Ordinal);
+        Assert.True(allocatedBytes < 100_000_000, $"{allocatedBytes} bytes are allocated");
     }
 
     [Fact]
@@ -1146,6 +1243,9 @@ public class HtmlSanitizerTests
         // Relative URLs and the allowed schemes are kept
         Assert.Equal("""<a href="/account/settings" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='/account/settings'>x</a>"));
         Assert.Equal("""<a href="mailto:user@example.com" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='mailto:user@example.com'>x</a>"));
+
+        // The whitespace around a URL is kept, and ignored as a browser does
+        Assert.Equal("""<img src=" https://example.com/b.png ">""", sanitizer.SanitizeHtmlFragment("<img src=' https://example.com/b.png '>"));
 
         // data: URLs are kept only for base64-encoded images, videos and audio
         Assert.Equal("""<img src="data:image/png;base64,iVBORw0KGgo=">""", sanitizer.SanitizeHtmlFragment("<img src='data:image/png;base64,iVBORw0KGgo='>"));

@@ -363,7 +363,22 @@ public sealed class Http3ProtocolTests
         Assert.Equal((42u, "bye"), Capsule.DecodeClose(capsule.Value.Span));
 
         Assert.Throws<ArgumentException>(() => Capsule.EncodeClose(0, new string('a', 1025)));
-        Assert.Throws<Http3ProtocolException>(() => Capsule.DecodeClose([0, 0, 0]));
+
+        // A malformed capsule is a malformed message (RFC 9297, section 3.3)
+        Assert.Equal(Http3ErrorCode.MessageError, Assert.Throws<Http3ProtocolException>(() => Capsule.DecodeClose([0, 0, 0])).ErrorCode);
+        Assert.Equal(Http3ErrorCode.MessageError, Assert.Throws<Http3ProtocolException>(() => Capsule.DecodeClose([0, 0, 0, 0, 0xFF])).ErrorCode);
+    }
+
+    [Fact]
+    public void GoAway_Decode()
+    {
+        Assert.Equal(4L, Http3Connection.DecodeGoAway([0x04], isServer: false));
+        Assert.Equal(4L, Http3Connection.DecodeGoAway([0x40, 0x04], isServer: false));
+        Assert.Equal(3L, Http3Connection.DecodeGoAway([0x03], isServer: true));
+        Assert.Equal(Http3ErrorCode.IdError, Assert.Throws<Http3ProtocolException>(() => Http3Connection.DecodeGoAway([0x03], isServer: false)).ErrorCode);
+        Assert.Equal(Http3ErrorCode.FrameError, Assert.Throws<Http3ProtocolException>(() => Http3Connection.DecodeGoAway([], isServer: false)).ErrorCode);
+        Assert.Equal(Http3ErrorCode.FrameError, Assert.Throws<Http3ProtocolException>(() => Http3Connection.DecodeGoAway([0x40], isServer: false)).ErrorCode);
+        Assert.Equal(Http3ErrorCode.FrameError, Assert.Throws<Http3ProtocolException>(() => Http3Connection.DecodeGoAway([0x04, 0x00], isServer: false)).ErrorCode);
     }
 
     [Fact]

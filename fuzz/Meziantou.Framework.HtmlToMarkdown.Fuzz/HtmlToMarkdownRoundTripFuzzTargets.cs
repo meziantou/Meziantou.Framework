@@ -496,6 +496,8 @@ public static class HtmlToMarkdownRoundTripFuzzTargets
         yield return "a<br>:-<br>: a<br> - a<br>+ b<br> # a<br>1. b<br>2) a<br>=<br>~~~<br>---<br>```";
         yield return "<h1>a #</h1><h2>#</h2><h2>1. a</h2><h1>- b</h1><h2>: a</h2><h3>a<br>b</h3>~<b></b>~a~<b></b>~ &amp;<b></b>lt;a";
         yield return "<ul><li>a</li></ul><pre>b</pre><dl><dt>a</dt><dd>b</dd><dd><p>a</p><p>b</p></dd></dl><pre>a</pre><pre>b</pre><hr><pre>a</pre>";
+        yield return "<ul><li><pre>---</pre></li><li><pre>- -</pre></li><li><ul><li><pre>-</pre></li></ul></li><li><pre>**</pre></li></ul>";
+        yield return "<ul><li>a<ul><li><table><tr><td></td></tr></table></li></ul></li><li>b<ul><li><ul><li><table><tr><td></td></tr></table></li></ul></li></ul></li></ul>";
         yield return "<blockquote><p>a</p><blockquote>b</blockquote><ul><li>a<pre>b</pre></li></ul></blockquote><blockquote>a</blockquote>";
         yield return "<p>https://a.example/<b>a</b> www.example.com<code>a</code> a@example.com !<a href=\"x\">https://a.example/</a></p>";
 

@@ -32,7 +32,7 @@ Assert.Equal("""<p>Nice <b>post</b>! <a href="" rel="noopener">Click</a> <img sr
 - The paragraph, the bold text, the link and the image are kept.
 - The result is written in a normalized form: attribute values are between double quotes, and void elements such as `img` have no end tag.
 
-[SanitizeHtmlFragment](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.SanitizeHtmlFragment) returns `null` when the input is `null`. It throws an `ArgumentException` when the fragment is longer than [MaxInputLength](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.MaxInputLength) or creates more elements than [MaxElementCount](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.MaxElementCount): see [Size of the input](07-SecurityGuaranteesAndLimits.md#size-of-the-input).
+[SanitizeHtmlFragment](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.SanitizeHtmlFragment) returns `null` when the input is `null`. It throws an `ArgumentException` when the fragment is longer than [MaxInputLength](cref:Meziantou.Framework.Sanitizers.HtmlSanitizer.MaxInputLength) or exceeds one of the other limits, such as the number of elements or their depth: see [Size of the input](07-SecurityGuaranteesAndLimits.md#size-of-the-input).
 
 ## Insert the result in a page
 

@@ -553,6 +553,44 @@ public sealed class HardeningTests
     }
 
     [Fact(Timeout = 60_000)]
+    public async Task Html_ManyRepeatedHtmlAndBodyTags_AddTheMissingAttributesInLinearTime()
+    {
+        await Task.Yield();
+
+        // The names of the attributes of the element were read again for each tag: 70,000 tags took more than a minute
+        const int Count = 70_000;
+        var html = "<html><body>" + string.Concat(Enumerable.Range(0, Count).Select(i => $"<html a{i}=1 a0=2><body b{i}=1 b0=2>"));
+
+        var document = HtmlDocumentParser.ParseDocument(html);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Check(document.DocumentElement!, "a");
+        Check(document.Body!, "b");
+
+        // The context of a fragment does not get the attributes
+        var context = HtmlDocumentParser.ParseDocument("").Body!;
+        Assert.Equal("x", new HtmlDocumentParser().ParseFragment(html + "x", context).ToHtml());
+        Assert.Equal(0, context.AttributeCount);
+
+        static void Check(Element element, string prefix)
+        {
+            Assert.Equal(Count, element.AttributeCount);
+            Assert.Equal("1", element.GetAttribute(prefix + "0"));
+            Assert.Equal("1", element.GetAttribute(prefix + "69999"));
+        }
+    }
+
+    [Fact]
+    public void Html_ForeignEndTag_IgnoresTheAsciiCaseOfTheOpenElements()
+    {
+        // The names of the SVG elements are adjusted (linearGradient), and only the ASCII letters are compared without their case
+        var body = HtmlDocumentParser.ParseDocument("<svg><linearGradient><stop></LINEARGRADIENT><g></g></svg>").Body!;
+        Assert.Equal("<svg><linearGradient><stop></stop></linearGradient><g></g></svg>", body.InnerHtml);
+
+        body = HtmlDocumentParser.ParseDocument("<svg><g\u00C9><b2></g\u00E9><c></G\u00C9><d>").Body!;
+        Assert.Equal("<svg><g\u00C9><b2><c></c></b2></g\u00C9><d></d></svg>", body.InnerHtml);
+    }
+
+    [Fact(Timeout = 60_000)]
     public async Task Html_FormattingElementsWithManyAttributes_AreComparedInLinearTime()
     {
         await Task.Yield();

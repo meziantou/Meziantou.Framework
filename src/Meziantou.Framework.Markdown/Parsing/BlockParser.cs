@@ -516,13 +516,24 @@ internal sealed class BlockParser
 
                 if (_blank)
                 {
-                    if (!block.LastIsBlankLine && block.LastChild is not { Kind: SyntaxKind.FencedCodeBlock or SyntaxKind.MathBlock or RawExtensionBlock })
+                    if (block.LastChild is { Kind: SyntaxKind.FencedCodeBlock or SyntaxKind.MathBlock or RawExtensionBlock })
+                    {
+                        return 0;
+                    }
+
+                    if (!block.LastIsBlankLine)
                     {
                         block.BlankLineCount++;
                         block.LastIsBlankLine = true;
                     }
 
-                    return 0;
+                    // The definition takes the blank line, which closes its blocks: a list after it is another list
+                    while (_tip != block)
+                    {
+                        Finalize(_tip);
+                    }
+
+                    return 2;
                 }
 
                 if (!block.LastIsBlankLine && block.LastChild is { Kind: SyntaxKind.Paragraph })

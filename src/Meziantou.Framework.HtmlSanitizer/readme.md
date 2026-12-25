@@ -213,15 +213,25 @@ var sanitizer = new HtmlSanitizer
 {
     MaxInputLength = 10_000,
     MaxElementCount = 1_000,
+    MaxDepth = 100,
+    MaxTotalAttributeLength = 10_000,
 };
 
 // A fragment longer than MaxInputLength is rejected before it is parsed
 Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(new string('a', 10_001)));
 
 // A short fragment can still create many elements: each paragraph recreates the open formatting elements
-var amplified = "<p>" + string.Concat(Enumerable.Range(0, 100).Select(i => $"<b class={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 100));
+var amplified = "<p>" + string.Concat(Enumerable.Range(0, 50).Select(i => $"<b class={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 50));
 Assert.HasCountLessThan(sanitizer.MaxInputLength, amplified);
 Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(amplified));
+
+// The elements that are not closed are nested in one another
+Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(string.Concat(Enumerable.Repeat("<div>", 101))));
+
+// The recreated elements have the attributes of the original one: 100 copies of a title of 1,000 characters
+var longAttribute = "<p><b title='" + new string('x', 1_000) + "'>" + string.Concat(Enumerable.Repeat("<p>x", 100));
+Assert.HasCountLessThan(sanitizer.MaxInputLength, longAttribute);
+Assert.Throws<ArgumentException>(() => sanitizer.SanitizeHtmlFragment(longAttribute));
 ```
 <!-- endref -->
 

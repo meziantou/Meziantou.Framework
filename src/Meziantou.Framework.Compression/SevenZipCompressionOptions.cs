@@ -75,8 +75,9 @@ public sealed class SevenZipCompressionOptions
     }
 
     /// <summary>
-    /// Gets or sets the filter applied before the compression. The default, <see cref="SevenZipFilter.Auto"/>, applies the x86
-    /// filter to the executables (by their extension), and writes them to their own folders.
+    /// Gets or sets the filter applied before the compression. The default, <see cref="SevenZipFilter.Auto"/>, applies an x86
+    /// filter to the executables (by their extension), and writes them to their own folders: <see cref="SevenZipFilter.Bcj2"/>
+    /// at the levels 8 and 9, and <see cref="SevenZipFilter.X86"/> at the other levels.
     /// </summary>
     public SevenZipFilter Filter { get; set; } = SevenZipFilter.Auto;
 
@@ -153,7 +154,7 @@ public sealed class SevenZipCompressionOptions
     /// <para>
     /// The blocks of LZMA2 have <see cref="ParallelBlockSize"/> bytes. They are compressed independently, so the archive is a bit
     /// larger than with 1 thread. The compressed data is the same for all the values other than 1, on all the machines. From the
-    /// level 5, a second thread finds the matches of each block, so even data of a single block is compressed faster.
+    /// level 5, up to 3 other threads find the matches of each block, so even data of a single block is compressed faster.
     /// </para>
     /// <para>
     /// The blocks of BZip2 are always independent: the compressed data is the same for all the values, 1 included.

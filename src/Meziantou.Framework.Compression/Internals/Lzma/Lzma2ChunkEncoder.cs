@@ -53,14 +53,14 @@ internal sealed class Lzma2ChunkEncoder : WriteOnlyStreamBase
     /// block.
     /// </summary>
     /// <param name="block">The data.</param>
-    /// <param name="useMatchFinderThread">Whether to find the matches on another thread, which does not change the output.</param>
+    /// <param name="matchFinderThreadCount">The number of threads that find the matches, or 0 to find them on the calling thread. It does not change the output.</param>
     /// <param name="isCanceled">Returns <see langword="true"/> to stop the encoding with an <see cref="OperationCanceledException"/>.</param>
-    public void EncodeBlock(SegmentedBuffer block, bool useMatchFinderThread, Func<bool> isCanceled)
+    public void EncodeBlock(SegmentedBuffer block, int matchFinderThreadCount, Func<bool> isCanceled)
     {
         ResetChunks();
         try
         {
-            _encoder.BeginInput(block, useMatchFinderThread);
+            _encoder.BeginInput(block, matchFinderThreadCount);
             for (var i = 0; i < block.SegmentCount; i++)
             {
                 if (isCanceled())

@@ -38,6 +38,9 @@ internal sealed class Lzma2BlockCompressor : IDisposable
 
     /// <summary>The number of threads that can find the matches of a block, and that no block uses. Protected by the lock.</summary>
     private int _availableMatchFinderThreads;
+
+    /// <summary>Whether the last block that is submitted ends the input: no other block needs the available threads. Protected by the lock.</summary>
+    private bool _inputEnded;
     private readonly List<Task> _workers = [];
     private int _activeWorkers;
 
@@ -64,7 +67,8 @@ internal sealed class Lzma2BlockCompressor : IDisposable
     /// <param name="minMatchFinderThreadLength">The minimum length of the blocks whose matches are found on another thread.</param>
     /// <param name="memoryLimit">The approximate number of bytes to use with several threads, or <see langword="null"/> for half of the memory available to the process. At least 1 block is compressed, whatever the limit.</param>
     /// <param name="createFilter">Creates the stream that filters the data of a block, writes it to its argument, and leaves it open, or <see langword="null"/>. The check is the one of the data before the filter.</param>
-    public Lzma2BlockCompressor(LzmaEncoderSettings settings, long blockSize, int maxDegreeOfParallelism, int checkType, Action<Lzma2Block> writeBlock, int minMatchFinderThreadLength = DefaultMinMatchFinderThreadLength, long? memoryLimit = null, Func<Stream, Stream>? createFilter = null)
+    /// <param name="maxInputLength">The maximum length of the input when it is known: the threads that its blocks do not need help the other ones. It does not change the output.</param>
+    public Lzma2BlockCompressor(LzmaEncoderSettings settings, long blockSize, int maxDegreeOfParallelism, int checkType, Action<Lzma2Block> writeBlock, int minMatchFinderThreadLength = DefaultMinMatchFinderThreadLength, long? memoryLimit = null, Func<Stream, Stream>? createFilter = null, long? maxInputLength = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(blockSize);
         settings.Validate();
@@ -81,6 +85,11 @@ internal sealed class Lzma2BlockCompressor : IDisposable
             // As 7-Zip, the binary trees use 2 threads per block. When the number of threads is odd, a block has a single thread
             var useMatchFinderThread = blockSize >= minMatchFinderThreadLength && settings is { MatchFinder: LzmaMatchFinderKind.BinaryTree4, Mode: LzmaEncoderMode.Normal };
             (_maxWorkers, _maxCompletedOutputLength) = GetLimits(settings, blockSize, useMatchFinderThread ? (threads / 2) + (threads % 2) : threads, useMatchFinderThread, memoryLimit ?? (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2), hasFilter: createFilter is not null);
+            if (maxInputLength is { } length)
+            {
+                _maxWorkers = (int)Math.Clamp((length / blockSize) + (length % blockSize != 0 ? 1 : 0), 1, _maxWorkers);
+            }
+
             _availableMatchFinderThreads = useMatchFinderThread ? threads - _maxWorkers : 0;
             _completed = new AutoResetEvent(initialState: false);
         }
@@ -178,6 +187,7 @@ internal sealed class Lzma2BlockCompressor : IDisposable
         lock (_lock)
         {
             _uncompressedCount++;
+            _inputEnded = isLast;
         }
 
         if (_completed is null || (isLast && _pending.Count is 1))
@@ -225,18 +235,20 @@ internal sealed class Lzma2BlockCompressor : IDisposable
     private void Compress(Lzma2Block block)
     {
         Lzma2ChunkEncoder? encoder = null;
-        var useMatchFinderThread = false;
+        var matchFinderThreadCount = 0;
         try
         {
             lock (_lock)
             {
                 if (_availableMatchFinderThreads > 0 && block.Input.Length >= _minMatchFinderThreadLength)
                 {
-                    _availableMatchFinderThreads--;
-                    useMatchFinderThread = true;
+                    // The other blocks that can be compressed at the same time need a thread each
+                    var reservedThreads = _inputEnded ? _waiting.Count : _maxWorkers - _activeWorkers;
+                    matchFinderThreadCount = Math.Clamp(_availableMatchFinderThreads - reservedThreads, 1, LzmaMatchFinderThread.MaxThreadCount);
+                    _availableMatchFinderThreads -= matchFinderThreadCount;
                 }
 
-                (useMatchFinderThread ? _matchFinderThreadEncoders : _encoders).TryPop(out encoder);
+                (matchFinderThreadCount > 0 ? _matchFinderThreadEncoders : _encoders).TryPop(out encoder);
             }
 
             if (_checkType != 0)
@@ -258,7 +270,7 @@ internal sealed class Lzma2BlockCompressor : IDisposable
 
             encoder ??= new Lzma2ChunkEncoder(block.Output, _settings);
             encoder.Output = block.Output;
-            encoder.EncodeBlock(block.Input, useMatchFinderThread, () => _canceled);
+            encoder.EncodeBlock(block.Input, matchFinderThreadCount, () => _canceled);
             block.Input.Clear();
         }
         catch (Exception ex)
@@ -270,13 +282,10 @@ internal sealed class Lzma2BlockCompressor : IDisposable
         {
             if (encoder is not null)
             {
-                (useMatchFinderThread ? _matchFinderThreadEncoders : _encoders).Push(encoder);
+                (matchFinderThreadCount > 0 ? _matchFinderThreadEncoders : _encoders).Push(encoder);
             }
 
-            if (useMatchFinderThread)
-            {
-                _availableMatchFinderThreads++;
-            }
+            _availableMatchFinderThreads += matchFinderThreadCount;
 
             block.IsCompleted = true;
             _uncompressedCount--;

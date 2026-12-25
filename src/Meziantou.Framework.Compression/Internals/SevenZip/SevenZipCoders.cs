@@ -188,7 +188,7 @@ internal static class SevenZipCoders
                         if (options.MaxDegreeOfParallelism != 1)
                         {
                             var blockSize = options.ParallelBlockSize ?? Lzma2ParallelEncoderStream.GetDefaultBlockSize(settings.DictionarySize);
-                            var parallelEncoder = new Lzma2ParallelEncoderStream(output, settings, blockSize, options.MaxDegreeOfParallelism, leaveOpen: false);
+                            var parallelEncoder = new Lzma2ParallelEncoderStream(output, settings, blockSize, options.MaxDegreeOfParallelism, leaveOpen: false, maxInputLength: contentLength);
                             return (parallelEncoder, () => [parallelEncoder.DictionaryProperty]);
                         }
 

@@ -195,17 +195,17 @@ internal sealed class LzmaEncoder : IDisposable
     /// encoder, but the tables of the previous input are reused.
     /// </summary>
     /// <param name="input">The whole input.</param>
-    /// <param name="useMatchFinderThread">Whether to find the matches on another thread, until <see cref="EndMatchFinderThread"/>.</param>
-    public void BeginInput(SegmentedBuffer input, bool useMatchFinderThread)
+    /// <param name="matchFinderThreadCount">The number of threads that find the matches until <see cref="EndMatchFinderThread"/>, or 0 to find them on the calling thread.</param>
+    public void BeginInput(SegmentedBuffer input, int matchFinderThreadCount)
     {
         Reset();
 
         // The dictionary size of EndInput, or of Append when the dictionary is full
         var dictionarySize = (int)Math.Clamp(input.Length, LzmaConstants.MinDictionarySize, _settings.DictionarySize);
-        if (useMatchFinderThread)
+        if (matchFinderThreadCount > 0)
         {
             _matchFinderThread ??= new LzmaMatchFinderThread(_settings.Clone());
-            _matchFinderThread.Start(input, dictionarySize);
+            _matchFinderThread.Start(input, dictionarySize, matchFinderThreadCount);
         }
 
         CreateMatchFinder(dictionarySize, input.Length);
@@ -361,7 +361,7 @@ internal sealed class LzmaEncoder : IDisposable
             LzmaMatchFinder.GetBufferMemoryUsage(kind, dictionarySize, GetMatchFinderKeepBefore(keepBefore), inputLength);
         if (useMatchFinderThread)
         {
-            result += LzmaMatchFinderThread.BatchesMemoryUsage + LzmaMatchFinder.GetBufferMemoryUsage(kind, dictionarySize, keepBefore: 0, inputLength);
+            result += LzmaMatchFinderThread.ThreadsMemoryUsage + LzmaMatchFinder.GetBufferMemoryUsage(kind, dictionarySize, keepBefore: 0, inputLength);
         }
 
         return result;

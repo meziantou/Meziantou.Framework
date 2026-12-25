@@ -69,7 +69,7 @@ public sealed class XzCompressionOptions
     /// <remarks>
     /// <para>
     /// The blocks are compressed independently, so the output is a bit larger than with 1 thread. It is the same for all the
-    /// values other than 1, on all the machines. From the preset 4, a second thread finds the matches of each block, so even
+    /// values other than 1, on all the machines. From the preset 4, up to 3 other threads find the matches of each block, so even
     /// data of a single block is compressed faster.
     /// </para>
     /// <para>

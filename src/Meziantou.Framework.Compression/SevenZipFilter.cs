@@ -3,7 +3,10 @@ namespace Meziantou.Framework.Compression;
 /// <summary>A filter that makes data easier to compress, applied before the compression method.</summary>
 public enum SevenZipFilter
 {
-    /// <summary>The x86 filter for the executables (by their extension: .exe, .dll, .sys, ...), and no filter for the other files.</summary>
+    /// <summary>
+    /// A filter for the executables (by their extension: .exe, .dll, .sys, ...), and no filter for the other files. The filter
+    /// is <see cref="Bcj2"/> at the levels 8 and 9, and <see cref="X86"/> at the other levels.
+    /// </summary>
     Auto,
 
     /// <summary>No filter.</summary>

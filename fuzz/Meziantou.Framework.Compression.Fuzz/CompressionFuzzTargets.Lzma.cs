@@ -365,7 +365,8 @@ public static partial class CompressionFuzzTargets
 
         expected.WriteByte(0);
 
-        var threads = (options & 2) != 0 ? 4 : 2;
+        // With 8 threads, several ones find the matches of a block
+        var threads = (options & 2) != 0 ? 8 : 2;
         using var output = new MemoryStream();
         using (var encoder = new Lzma2ParallelEncoderStream(output, settings, blockSize, threads, leaveOpen: true, minMatchFinderThreadLength: 1))
         {

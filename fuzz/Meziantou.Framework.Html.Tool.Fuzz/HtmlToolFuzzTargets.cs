@@ -15,7 +15,7 @@ public static class HtmlToolFuzzTargets
 {
     private static readonly string[] Charsets = ["utf-8", "windows-1252", "iso-8859-16", "shift_jis", "iso-2022-jp", "gbk", "big5", "euc-kr", "x-user-defined"];
 
-    private static readonly string[] MarkupTokens = ["<!DOCTYPE html>", "<!DOCTYPE html PUBLIC \"", "SYSTEM '", "<html>", "<head>", "<body>", "<!--", "-->", "<script>", "</script>", "<style>", "<textarea>", "<title>", "<pre>\n\n", "<tr>", "<td>", "<col>", "<template>", "<svg>", "<![CDATA[", "<plaintext>", "<meta charset=\"iso-8859-16\">", "<?xml version=\"1.0\" encoding=\"iso-8859-2\"?>"];
+    private static readonly string[] MarkupTokens = ["<!DOCTYPE html>", "<!DOCTYPE html PUBLIC \"", "SYSTEM '", "<html>", "<head>", "<body>", "<!--", "-->", "<script>", "</script>", "<style>", "<textarea>", "<title>", "<pre>\n\n", "<tr>", "<td>", "<col>", "<template>", "<svg>", "<![CDATA[", "<plaintext>", "<meta charset=\"iso-8859-16\">", "<?xml version=\"1.0\" encoding=\"iso-8859-2\"?>", "<?xmlfoo encoding=\"iso-8859-2\"?>"];
     private static readonly string[] TextTokens = ["&", "<", ">", "\"", "\n", "&#", ";", "é", "日", "😀", "ș", "\u00A0", "\uFFFD"];
     private static readonly string[] ScriptTokens = ["</script>", "</SCRIPT", "<script>", "<!--", "-->", "\"", "日", "\n"];
     private static readonly string[] StyleTokens = ["</style>", "</STYLE", "\\", "\"", "'", "/*", "*/", "url(", ")", "{", "}", ":", ";", "content", "a", "日", "😀", "é", "\n", " "];
@@ -73,6 +73,9 @@ public static class HtmlToolFuzzTargets
             return;
         }
 
+        // Checked before the encodings are compared, as a new declaration can change the encoding of the file
+        FuzzAssert.Equal(HasXmlDeclaration(bytes), HasXmlDeclaration(output), "The XML declaration changed");
+
         // An element that is not closed, such as a script in an SVG, can hide the encoding declaration of the source. Once the element
         // is closed, the declaration is visible.
         HtmlFile result;
@@ -87,8 +90,6 @@ public static class HtmlToolFuzzTargets
 
         if (result.Encoding.Name != file.Encoding.Name)
             return;
-
-        FuzzAssert.Equal(HasXmlDeclaration(bytes), HasXmlDeclaration(output), "The XML declaration changed");
 
         // In SVG and MathML, a html tag is an element as any other: a style element that is not closed hides it in the source only
         var text = file.Encoding.Decode(bytes);
@@ -251,6 +252,7 @@ public static class HtmlToolFuzzTargets
         "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\"><title>t</title>", "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\" \"\"><title>t</title>", "<!DOCTYPE html SYSTEM 'a\"b'>",
         "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html><head></head><body></body></html>",
         "<?xml version=\"1.0\" encoding=\"iso-8859-2\"?><!DOCTYPE html><html><head></head><body><p>a</p></body></html>", "<meta charset=\"iso-8859-16\"><p>&#26085;</p>", "<meta charset=\"iso-2022-kr\"><p>a</p>",
+        "\0<?xmlfoo encoding=\"iso-8859-2\"?><p>é</p>", " <?xmlfoo encoding=\"iso-8859-2\"?><!DOCTYPE html><p>é</p>", "<?xmlfoo encoding=\"iso-8859-2\"?><p>a</p>",
     ]);
 
     private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds() => GetSeeds(1, ["", "日本 é😀&", "\n\nx", "&#26085;", "<b title=\"a\">\u00A0</b>", "ȘșȚț", "\u000E\u001B", "\uFFFD"]);

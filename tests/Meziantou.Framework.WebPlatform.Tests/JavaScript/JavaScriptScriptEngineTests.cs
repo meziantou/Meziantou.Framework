@@ -173,10 +173,10 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [Fact(DisableParallelization = true)]
     public void XPathEvaluate_ScriptTimeout()
     {
-        // Nested predicates that count all the elements: about 10^10 moves
+        // Nested predicates that depend on their context node (the ones that do not are evaluated once): about 10^10 moves
         var script = "<div>" + string.Concat(Enumerable.Repeat("<p></p>", 100)) + "</div>" + """
             <script>
-              try { document.evaluate('count(//*[count(//*[count(//*[count(//*[count(//*) > 0]) > 0]) > 0]) > 0])', document, null, XPathResult.NUMBER_TYPE, null); document.title = 'done'; } catch (e) { document.title = e.name; }
+              try { document.evaluate('count(//*[count(ancestor::*/descendant::*[count(ancestor::*/descendant::*[count(ancestor::*/descendant::*[count(ancestor::*/descendant::*) > 0]) > 0]) > 0]) > 0])', document, null, XPathResult.NUMBER_TYPE, null); document.title = 'done'; } catch (e) { document.title = e.name; }
             </script>
             <script>document.title += '|next'</script>
             """;

@@ -3063,7 +3063,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     that spans the next tracks and starts in one of them, e.g. aligned at the end of its grid area, does not keep them out of
     the fragmentainer: their items start there); as in
     Blink, it starts that fragmentainer when its position is before its start (the track grew with monolithic content that
-    overflowed the previous one: its offset is truncated). An item that starts before its track (a negative margin) starts with the track, at a negative offset when the track starts a fragmentainer.
+    overflowed the previous one: its offset is truncated). An item that is pushed, or whose offset is truncated, starts after the
+    edges repeated by the boxes around its container (`ParallelGroup.CloneStartEdges`, e.g. a table header). An item that starts before its track (a negative margin) starts with the track, at a negative offset when the track starts a fragmentainer.
     A monolithic item that overflows the fragmentainer ends its track after it (the flow does not break beside it; the items
     whose block size follows the track end with it), unless another item of the track continues in the next fragmentainer
     (its contents, or its definite block size, which is broken at the end of the fragmentainer): the track is then broken

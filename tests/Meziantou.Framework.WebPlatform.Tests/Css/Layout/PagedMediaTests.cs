@@ -3992,6 +3992,48 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(expected, GetLineRanges(session.GetPages()));
     }
 
+    [Theory]
+    [InlineData(2, "<tr><td>u0-2</td></tr><tr><td rowspan=2>t0-1</td></tr><tr></tr>", "t0-1@1:2,12 u0-2@0:2,14")]
+    [InlineData(2, "<tr><td>u0-2</td></tr><tr><td rowspan=2>t0-5</td></tr><tr></tr>", "t0-2@1:2,12 t3-5@2:2,12 u0-2@0:2,14")]
+    [InlineData(0, "<tr><td><div class=i><div>u0-5</div><div class=a>t0-2</div></div></td></tr>", "t0-2@1:50,10 u0-2@0:0,10 u3-5@1:0,10")]
+    [InlineData(0, "<tr><td><div class=i><div>u0-2</div><div class=a>t0-1</div></div></td></tr><tfoot><tr><td></td></tr></tfoot>", "t0-1@1:50,10 u0-1@0:0,10 u2-2@1:0,10")]
+    [InlineData(0, "<tr><td><div class=i><div>u0-4</div><div style='line-height: 20px'>t0</div></div></td></tr>", "t0-0@1:50,15 u0-2@0:0,10 u3-4@1:0,10")]
+    [InlineData(0, "<tr><td><div class=i><div>u0-4</div><div class=a>t0-3</div></div></td></tr><tfoot><tr><td></td></tr></tfoot>", "t0-1@1:50,10 t2-3@2:50,10 u0-1@0:0,10 u2-3@1:0,10 u4-4@2:0,10")]
+    public void Pages_CellsAndItemsPushedToAPageFollowTheRepeatedHeader(int spacing, string rows, string expected)
+    {
+        // The cell of a row without height at the end of the page, and the item of a flex container that does not fit at the end of the page
+        // (nor before the repeated footer), or whose first line does not fit: they start in the second page, below the repeated header.
+        // An item taller than the space between the header and the footer is broken there, instead of being pushed again
+        var document = Parse($$"""
+            <style>
+              body { orphans: 1; widows: 1 } td { padding: 0; width: 100px; vertical-align: top } thead td, tfoot td { height: 10px }
+              .i { display: flex; align-items: flex-end } .i div { width: 50px } .a { break-inside: avoid }
+            </style>
+            <table style='border-spacing: {{spacing.ToString(CultureInfo.InvariantCulture)}}px'><thead><tr><td></td></tr></thead>{{ExpandLineRanges(rows)}}</table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 46, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("<div>t0</div>")]
+    [InlineData("<div class=i><div>t0</div></div>")]
+    [InlineData("<div class=i><div class=i><div>t0</div></div></div>")]
+    public void Pages_LineOfAnItemBesideASpanningCellIsNotSliced(string content)
+    {
+        // The end of the first page is in the line of the second row. The cell that spans the rows has no better break than before its padding:
+        // the page breaks before the second row, also when the line is in nested flex items
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } table { border-spacing: 0 } td { padding: 0; width: 50px; vertical-align: top } .i { display: flex }</style>
+            <table>
+            <tr><td rowspan=2 style='padding-bottom: 20px'><div class=i><div>{{ExpandLineRanges("f0-3")}}</div></div></td><td style='height: 20px'>u0</td></tr>
+            <tr><td style='padding-top: 25px'>{{content}}</td></tr>
+            </table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal("f0-3@0:0,0 t0-0@1:50,25 u0-0@0:50,0", GetLineRanges(session.GetPages()));
+    }
+
     /// <summary>Replaces the ranges of lines of an HTML fragment with the lines: <c>f0-2</c> with the lines <c>f0</c>, <c>f1</c> and <c>f2</c> (see <see cref="GetLineRanges"/>).</summary>
     private static string ExpandLineRanges(string html)
         => Regex.Replace(html, "(?<prefix>[fgtu])[0-9]+-(?<last>[0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups["last"].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups["prefix"].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));

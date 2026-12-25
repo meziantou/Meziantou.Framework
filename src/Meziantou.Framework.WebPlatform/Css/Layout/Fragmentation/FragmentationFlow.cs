@@ -4517,6 +4517,9 @@ internal sealed class ParallelItem(FragmentationFlow flow)
     /// <summary>Whether the flow of the item was broken in the current fragmentainer by a slice of its monolithic content (the state of the breaker).</summary>
     public bool IsMonolithicSlice { get; set; }
 
+    /// <summary>Whether the last break of the flow slices monolithic content, of the flow or of the parallel flows in it (e.g. a line of a flex item in a cell).</summary>
+    public bool SlicesContent { get; set; }
+
     /// <summary>The offset in the current fragmentainer of the end of the monolithic contents of a box that overflow it (see <see cref="IsDefiniteBox"/>), or of the end of an item that overflows it (the item ends there; the other items of its track do not), else 0.</summary>
     public double OverflowExtent { get; set; }
 }

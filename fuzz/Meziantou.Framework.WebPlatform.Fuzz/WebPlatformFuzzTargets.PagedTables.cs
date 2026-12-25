@@ -8,7 +8,7 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 /// <summary>
 /// The target of the tables broken by the pages: the input is decoded to the height of the pages, the options of the table (the
-/// borders, a repeated header and footer, the contents of the cells in columns), and its rows (a style, then the number of rows each cell spans, its alignment, its padding and its
+/// borders, a repeated header and footer, the contents of the cells in columns, or in flex items that avoid the breaks), and its rows (a style, then the number of rows each cell spans, its alignment, its padding and its
 /// number of words). A page is taller than any line of the table, with its padding: no line is sliced by a break, so each word is in one page,
 /// inside the page.
 /// A cell broken by a page is not aligned: its first word, when it is in the page where the cell starts, is at the start of its content.
@@ -49,6 +49,7 @@ public static partial class WebPlatformFuzzTargets
         }
 
         var hasColumns = (options & 0x10) != 0;
+        var hasItems = !hasColumns && (options & 0x08) != 0;
 
         // (the rows that the cells of each column still span)
         Span<int> covered = stackalloc int[PagedTablesColumnCount];
@@ -66,13 +67,26 @@ public static partial class WebPlatformFuzzTargets
                 var cell = Next(data);
                 var rowSpan = PagedTablesRowSpans[cell & 7];
                 covered[column] = rowSpan - 1;
-                html.Append(CultureInfo.InvariantCulture, $"<td rowspan={rowSpan} style='{PagedTablesCellAlignments[(cell >> 3) & 3]}; {PagedTablesCellPaddings[(cell >> 5) & 3]}'>{(hasColumns ? "<div style='columns: 2; column-gap: 0'>" : "")}");
-                for (var i = PagedTablesWordCounts[Next(data) & 3] * (hasColumns ? 5 : 1); i > 0; i--)
+                html.Append(CultureInfo.InvariantCulture, $"<td rowspan={rowSpan} style='{PagedTablesCellAlignments[(cell >> 3) & 3]}; {PagedTablesCellPaddings[(cell >> 5) & 3]}'>{(hasColumns ? "<div style='columns: 2; column-gap: 0'>" : hasItems ? "<div style='display: flex; align-items: flex-end'><div>" : "")}");
+                var words = Next(data);
+                for (var i = PagedTablesWordCounts[words & 3] * (hasColumns ? 5 : 1); i > 0; i--)
                 {
                     html.Append(CultureInfo.InvariantCulture, $"w{wordCount++} ");
                 }
 
-                html.Append(hasColumns ? "</div></td>" : "</td>");
+                if (hasItems)
+                {
+                    // (one word per line: a second item shorter than the first one, or taller, which a page break may push to the next page)
+                    html.Append("</div><div style='break-inside: avoid; width: 20px'>");
+                    for (var i = (words >> 2) & 3; i >= 0; i--)
+                    {
+                        html.Append(CultureInfo.InvariantCulture, $"w{wordCount++} ");
+                    }
+
+                    html.Append("</div>");
+                }
+
+                html.Append(hasColumns || hasItems ? "</div></td>" : "</td>");
             }
 
             html.Append("</tr>");
@@ -109,7 +123,7 @@ public static partial class WebPlatformFuzzTargets
                     case BoxFragment { Box: { Element.LocalName: "tr", PseudoElement: null } } when isInBody:
                         rowsEnd = Math.Max(rowsEnd, top + fragment.Size.Height);
                         break;
-                    case BoxFragment { Box: { Element.LocalName: "td", PseudoElement: null }, IsFirstFragment: true, IsLastFragment: false } cell when isInBody && FindFirstWord(cell, 0) is { } firstWord:
+                    case BoxFragment { Box: { Element.LocalName: "td", PseudoElement: null }, IsFirstFragment: true, IsLastFragment: false } cell when isInBody && !hasItems && FindFirstWord(cell, 0) is { } firstWord:
                         // (a cell broken by the page: its contents are not aligned)
                         FuzzAssert.True(firstWord <= cell.Border.Top + cell.Padding.Top + 0.01, string.Create(CultureInfo.InvariantCulture, $"The contents of a broken cell start at {firstWord} in the page {page.Index}: {html}"));
                         break;
@@ -193,6 +207,10 @@ public static partial class WebPlatformFuzzTargets
 
         // Cells of one word, aligned in the middle and at the bottom, beside cells of 12 words that the pages break
         yield return ("paged-tables-broken-aligned-cells", [30, 1, .. Enumerable.Repeat<byte[]>([0, 0x08, 3, 0, 0, 0x10, 0], 10).SelectMany(row => row)]);
+
+        // Cells of flex items aligned at their end, with a repeated header and footer: the items that do not fit at the end of a page
+        // are at the start of the next one, between the header and the footer
+        yield return ("paged-tables-flex-items", [30, 0xC9, .. Enumerable.Repeat<byte[]>([0, 0x08, 0x0F, 0, 0x04, 0, 0x08], 8).SelectMany(row => row)]);
 
         // Rows without a cell of their own: all the cells span the next rows
         yield return ("paged-tables-empty-rows", [70, 1, .. Enumerable.Repeat<byte[]>([1, 0, 3, 0, 0, 0, 0, 0, 0x15, 0, 0x0D, 2, 5, 0, 0, 0], 6).SelectMany(row => row)]);

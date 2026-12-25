@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Schedule of the evening courses</title>
+<style>
+  /* The schedule of evening courses, in a table with a header repeated on each page. The name of a teacher spans the rows of the
+     courses: the first row of a group only has this cell, so it has no height, and the first page ends exactly there, before the space between the rows. The cell starts on the second
+     page, below the repeated header, not over it. The sizes are in px: the position of the page breaks matters
+     (found while fixing https://github.com/meziantou/Meziantou.Framework/issues/9003) */
+  @page { size: 460px 252px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 20px; orphans: 1; widows: 1 }
+  table { border-spacing: 2px; width: 420px }
+  td, th { padding: 0; width: 210px; text-align: left; vertical-align: top }
+</style>
+</head>
+<body>
+<table>
+<thead><tr><th>Teacher</th><th>Courses</th></tr></thead>
+<tbody>
+<tr><td rowspan="2">Mrs. Alvarez<br>Room 12</td></tr>
+<tr><td>Monday, Spanish<br>Tuesday, Spanish<br>Wednesday, cooking<br>Thursday, Spanish<br>Friday, reading</td></tr>
+<tr><td rowspan="2">Mr. Baker<br>Room 4<br>Bring a notebook</td></tr>
+<tr><td>Monday, drawing<br>Tuesday, painting<br>Thursday, drawing<br>Friday, painting</td></tr>
+<tr><td rowspan="2">Ms. Chen<br>Room 7<br>Bring your laptop</td></tr>
+<tr><td>Monday, spreadsheets<br>Wednesday, photography<br>Friday, spreadsheets<br>Saturday, open workshop</td></tr>
+</tbody>
+</table>
+</body>
+</html>

@@ -136,4 +136,23 @@ public sealed class XPathExpressionRewriterTests
 
     [Fact]
     public void FunctionNameFollowedByWhitespace() => Assert.Equal("count (//" + H + "a)", XPathExpressionRewriter.Rewrite("count (//a)"));
+
+    [Theory]
+    [InlineData("//a[//b]", "//a[boolean(" + F + "constant(0))]", "boolean(//b)")]
+    [InlineData("//a[@x and//b or c]", "//a[@x and boolean(" + F + "constant(0))or c]", "boolean(//b)")]
+    [InlineData("//a[count( //b )=1]", "//a[" + F + "constant(0)=1]", "count( //b )")]
+    [InlineData("//a[not(//b)]", "//a[boolean(" + F + "constant(0))]", "not(//b)")]
+    [InlineData("//a[starts-with(., //b)]", "//a[starts-with(., " + F + "constant(0))]", "string(//b)")]
+    [InlineData("//a[. = //b[last()]]", "//a[. = " + F + "constant(0)]", "//b[last()]")]
+    [InlineData("//a[//b[//c]]", "//a[boolean(" + F + "constant(1))]", "boolean(//c)", "boolean(//b[boolean(" + F + "constant(0))])")]
+    [InlineData("//a[. = //b]", "//a[. = //b]")]
+    [InlineData("//a[count(b | //b) = 1]", "//a[count(b | //b) = 1]")]
+    [InlineData("count(//a)", "count(//a)")]
+    [InlineData("//a/b[c/d]", "//a/b[c/d]")]
+    public void Constants(string expression, string expected, params string[] constants)
+    {
+        var rewritten = XPathExpressionRewriter.RewriteWithNamespaces(expression, isHtml: false, replaceConstants: true);
+        Assert.Equal(expected, rewritten.Expression);
+        Assert.Equal(constants, rewritten.Constants);
+    }
 }

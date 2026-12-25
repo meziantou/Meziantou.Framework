@@ -1094,6 +1094,53 @@ public sealed class XPathTests
     [InlineData("translate('The quick brown fox', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', 'abcdefghijklmnopqrstuvwxyz')")]
     [InlineData("string-length(translate(//c, ' ', ''))")]
     [InlineData("//b\0/following-sibling::a[1]")]
+    [InlineData("//a[//b]")]
+    [InlineData("//a[//zz]")]
+    [InlineData("//a[//b and @id]")]
+    [InlineData("//a[@id or //b]")]
+    [InlineData("//a[@id='a2' or //b = 'b2']")]
+    [InlineData("//a[//b[. = 'b2']]")]
+    [InlineData("//a[//b[. = 'zz']]")]
+    [InlineData("//*[/root/b[last()]]")]
+    [InlineData("//*[. = /root/b[last()]]")]
+    [InlineData("//*[/root/b[last()] = .]")]
+    [InlineData("//*[/root/b[last()]/preceding-sibling::a[1] = .]")]
+    [InlineData("//a[count(//b) = 6]")]
+    [InlineData("//a[count(//b)]")]
+    [InlineData("//a[count(//b) - 4]")]
+    [InlineData("//a[count(b | //b) > 5]")]
+    [InlineData("//a[count( //b[position() < 3] ) = 2]")]
+    [InlineData("//a[position() = count(//b[position() < 3])]")]
+    [InlineData("//a[not(//b)]")]
+    [InlineData("//a[not(//zz) and not(//yy)]")]
+    [InlineData("//a[contains(//b, 'b0')]")]
+    [InlineData("//a[contains(concat(//b, ., //c), 'a1')]")]
+    [InlineData("//a[starts-with(.,//a)]")]
+    [InlineData("//a[contains(b | //a, 'a1')]")]
+    [InlineData("//a[substring(//b, 1, count(//c)) = 'b']")]
+    [InlineData("//a[string-length(//b) = 2]")]
+    [InlineData("//a[string(//b)]")]
+    [InlineData("//a[/]")]
+    [InlineData("//a[/ = 'x']")]
+    [InlineData("//a[/*]")]
+    [InlineData("//a[/*/b|//c]")]
+    [InlineData("//a[(//b)[2] = 'b2']")]
+    [InlineData("//a[(//b[last()])[1]]")]
+    [InlineData("//a[//b[//c[//a[last()]]]]")]
+    [InlineData("//a[//b[count(//c) = 1][2]]")]
+    [InlineData("//a[count(//*[not(//a[@id = 'zz'])]) > 3]")]
+    [InlineData("//a[-//b]")]
+    [InlineData("//a[//b * 2 = 3 or //c]")]
+    [InlineData("//a[//* * 2 = 3 or 1]")]
+    [InlineData("//a[number(//b) != number(//b)]")]
+    [InlineData("//a[sum(//b/@id) = 1 or sum(/zz) = 0]")]
+    [InlineData("//a[name(//*) = 'root'][local-name(//c)='c']")]
+    [InlineData("//a[id('b0')]")]
+    [InlineData("//a[id(//b)]")]
+    [InlineData("//b[//a/ancestor::*[last()]]")]
+    [InlineData("count(//a[/root])")]
+    [InlineData("(//a | //b)[//c][2]")]
+    [InlineData("//a[ancestor::*[//b]][@id = //a[last()]/@id]")]
     public void RewrittenExpressions_ReturnTheResultsOfTheOriginalOnes(string expression)
     {
         var document = XmlDocumentParser.ParseDocument("""
@@ -1198,6 +1245,22 @@ public sealed class XPathTests
         var compiled = System.Xml.XPath.XPathExpression.Compile(rewritten.Expression);
         compiled.SetContext(new DomXsltContext(resolver: null, rewritten.HtmlPrefix, rewritten.FunctionPrefix));
         return new DomXPathNavigator(document, stripper, counter).Evaluate(compiled);
+    }
+
+    [Theory]
+    [InlineData("//li[//li[. = 'zz']]", 0)]
+    [InlineData("//li[/html/body//li[last()]]", 1000)]
+    [InlineData("//li[count(//li[position() < 3]) = 2]", 1000)]
+    [InlineData("//li[. = /html/body/ul/li[last()]]", 1)]
+    [InlineData("//li[@id and not(/html/body/ul/li[last()])]", 0)]
+    public void AbsolutePathsInPredicates_AreEvaluatedOnce(string expression, int expectedCount)
+    {
+        const int Count = 1000;
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><ul>" + string.Concat(Enumerable.Range(0, Count).Select(i => $"<li id=i{i.ToString(CultureInfo.InvariantCulture)}>x{i.ToString(CultureInfo.InvariantCulture)}</li>")) + "</ul>");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var result = document.Evaluate(expression, document, type: XPathResult.OrderedNodeSnapshotType);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 5_000_000);
+        Assert.Equal((uint)expectedCount, result.SnapshotLength);
     }
 
     [Fact(DisableParallelization = true)]

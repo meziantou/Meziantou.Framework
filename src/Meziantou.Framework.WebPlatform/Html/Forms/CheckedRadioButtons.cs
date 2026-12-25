@@ -11,71 +11,51 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 internal sealed class CheckedRadioButtons(Node root)
 {
     /// <summary>The first registration of each group: the registrations of a group are a linked list.</summary>
-    private readonly Dictionary<(string Name, HtmlFormElement? FormOwner), Registration> _groups = [];
+    private readonly Dictionary<Key, Registration> _groups = [];
 
-    // The form owner of a radio button whose ancestors do not change can only change in the documents that have external form
-    // controls: the groups of such a document are merged by name, and the lookups check the current form owners
-    private bool _groupByNameOnly;
+    // The number of registrations with a form attribute
+    private int _formAttributeCount;
+
+    /// <summary>
+    /// The key of a registration. The form owner of a radio button with a form attribute depends on the ids of the tree, and on
+    /// whether the tree is connected: it is registered by the value of the attribute. The form owner of the other ones only changes
+    /// with their ancestors, or when the form that the parser associated with them is removed: they are registered by form owner.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    public readonly record struct Key(string Name, HtmlFormElement? FormOwner, string? FormAttribute);
 
     /// <summary>A checked radio button.</summary>
-    public sealed class Registration(CheckedRadioButtons owner, HtmlInputElement radio)
+    public sealed class Registration(CheckedRadioButtons owner, HtmlInputElement radio, Key key)
     {
         public CheckedRadioButtons Owner { get; } = owner;
 
         public HtmlInputElement Radio { get; } = radio;
 
-        public (string Name, HtmlFormElement? FormOwner) Key { get; set; }
+        public Key Key { get; } = key;
 
         public Registration? Previous { get; set; }
 
         public Registration? Next { get; set; }
     }
 
-    private void UpdateGrouping()
-    {
-        if (_groupByNameOnly || !root.NodeDocument.HasExternalFormControls)
-            return;
-
-        _groupByNameOnly = true;
-        var groups = _groups.Values.ToArray();
-        _groups.Clear();
-        foreach (var group in groups)
-        {
-            var registration = group;
-            while (registration is not null)
-            {
-                var next = registration.Next;
-                Link(registration, (registration.Key.Name, null));
-                registration = next;
-            }
-        }
-    }
-
     /// <summary>Whether the current registration of a radio button is the one it would get.</summary>
-    public bool IsCurrent(Registration registration, string name)
-    {
-        UpdateGrouping();
-        return ReferenceEquals(registration.Owner, this) && registration.Key == GetKey(registration.Radio, name);
-    }
+    public bool IsCurrent(Registration registration, string name) => ReferenceEquals(registration.Owner, this) && registration.Key == GetKey(registration.Radio, name);
+
+    private static Key GetKey(HtmlInputElement radio, string name) => radio.GetAttributeValue("form") is { } formId ? new(name, FormOwner: null, formId) : new(name, radio.FormOwner, FormAttribute: null);
 
     public Registration Register(HtmlInputElement radio, string name)
     {
-        UpdateGrouping();
-        var registration = new Registration(this, radio);
-        Link(registration, GetKey(radio, name));
-        return registration;
-    }
-
-    private (string Name, HtmlFormElement? FormOwner) GetKey(HtmlInputElement radio, string name) => (name, _groupByNameOnly ? null : radio.FormOwner);
-
-    private void Link(Registration registration, (string Name, HtmlFormElement? FormOwner) key)
-    {
-        registration.Key = key;
-        registration.Previous = null;
-        ref var first = ref CollectionsMarshal.GetValueRefOrAddDefault(_groups, key, out _);
+        var registration = new Registration(this, radio, GetKey(radio, name));
+        ref var first = ref CollectionsMarshal.GetValueRefOrAddDefault(_groups, registration.Key, out _);
         registration.Next = first;
         first?.Previous = registration;
         first = registration;
+        if (registration.Key.FormAttribute is not null)
+        {
+            _formAttributeCount++;
+        }
+
+        return registration;
     }
 
     public void Unregister(Registration registration)
@@ -94,16 +74,44 @@ internal sealed class CheckedRadioButtons(Node root)
         }
 
         registration.Next?.Previous = registration.Previous;
+        if (registration.Key.FormAttribute is not null)
+        {
+            _formAttributeCount--;
+        }
     }
 
     /// <summary>
-    /// Returns the first registration of the radio buttons that can have a name and a form owner (the caller checks each of them
-    /// with <see cref="HtmlInputElement.IsInRadioButtonGroupOf"/>), or null.
+    /// Returns the first registration of the radio buttons without form attribute that can have a name and a form owner, or null. The
+    /// caller checks each of them with <see cref="HtmlInputElement.IsInRadioButtonGroupOf"/>.
     /// </summary>
-    public Registration? GetCandidates(string name, HtmlFormElement? formOwner)
+    public Registration? GetCandidates(string name, HtmlFormElement? formOwner) => _groups.GetValueOrDefault(new Key(name, formOwner, FormAttribute: null));
+
+    /// <summary>
+    /// Returns the first registrations of the groups of the radio buttons with a form attribute that can have a name and a form
+    /// owner (see <see cref="GetCandidates"/>), or null when there is none.
+    /// </summary>
+    /// <param name="name">The name of the radio buttons.</param>
+    /// <param name="formOwner">The form owner of the radio buttons, or null when they have none.</param>
+    /// <param name="isPreviousTree">Whether the radio buttons may have left the tree: their form attributes may refer to the ids of another tree.</param>
+    public List<Registration>? GetFormAttributeCandidates(string name, HtmlFormElement? formOwner, bool isPreviousTree)
     {
-        UpdateGrouping();
-        return _groups.GetValueOrDefault((name, _groupByNameOnly ? null : formOwner));
+        if (_formAttributeCount == 0)
+            return null;
+
+        // The form attribute only applies in a connected tree, where it is the id of the form owner
+        if (formOwner is not null && !isPreviousTree && root.IsConnected)
+            return formOwner.IdValue is { } formId && _groups.TryGetValue(new Key(name, FormOwner: null, formId), out var registration) ? [registration] : null;
+
+        List<Registration>? result = null;
+        foreach (var (key, first) in _groups)
+        {
+            if (key.FormAttribute is not null && key.Name == name)
+            {
+                (result ??= []).Add(first);
+            }
+        }
+
+        return result;
     }
 }
 

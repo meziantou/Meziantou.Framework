@@ -974,11 +974,28 @@ public partial class HtmlFormElement : ISupportedPropertyNames
         base.RemovingSteps(isSubtreeRoot, oldAncestor);
         _pastNames?.Clear();
 
-        // The elements that are no longer in the tree of the form get a new form owner
+        ResetExternalParserAssociatedElements();
+    }
+
+    internal override void MovingSteps(bool isSubtreeRoot, Node oldAncestor)
+    {
+        base.MovingSteps(isSubtreeRoot, oldAncestor);
+
+        // (a form can be moved from the document tree to a shadow tree)
+        ResetExternalParserAssociatedElements();
+    }
+
+    /// <summary>The elements that are no longer in the tree of the form get a new form owner.</summary>
+    private void ResetExternalParserAssociatedElements()
+    {
         _externalParserAssociatedElements?.RemoveAll(element =>
         {
             element.OnFormAssociatedElementRemoved();
-            return !ReferenceEquals((element.RareDataOrNull as ElementRareData)?.ParserFormOwner, this);
+            if (ReferenceEquals((element.RareDataOrNull as ElementRareData)?.ParserFormOwner, this))
+                return false;
+
+            (element as HtmlInputElement)?.UpdateCheckedRadioRegistration();
+            return true;
         });
     }
 

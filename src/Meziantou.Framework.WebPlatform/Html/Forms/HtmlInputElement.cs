@@ -357,6 +357,13 @@ public partial class HtmlInputElement : IEditableTextControl
     internal override void MovingSteps(bool isSubtreeRoot, Node oldAncestor)
     {
         base.MovingSteps(isSubtreeRoot, oldAncestor);
+
+        // The element stays associated with the form of the parser, which may not contain it anymore
+        if ((RareDataOrNull as ElementRareData)?.ParserFormOwner is { } parserForm && !parserForm.Contains(this))
+        {
+            parserForm.AddExternalParserAssociatedElement(this);
+        }
+
         UpdateCheckedRadioRegistration();
     }
 
@@ -672,7 +679,7 @@ public partial class HtmlInputElement : IEditableTextControl
     /// Registers the element in the checked radio buttons of its tree, or removes its registration: called when its checkedness,
     /// its type, its name, its tree or its form owner changes.
     /// </summary>
-    private void UpdateCheckedRadioRegistration()
+    internal void UpdateCheckedRadioRegistration()
     {
         var current = _checkedRadioRegistration;
         if (_type == InputType.Radio && _checkedness && ParentNode is not null && GetAttributeValue("name") is { Length: > 0 } name)
@@ -713,22 +720,31 @@ public partial class HtmlInputElement : IEditableTextControl
         if (root is HtmlInputElement { _checkedness: true } rootInput && rootInput.IsInRadioButtonGroupOf(this, name, root, formOwner))
             return rootInput;
 
+        if (root.RareDataOrNull?.CheckedRadioButtons is not { } checkedRadios)
+            return null;
+
         HtmlInputElement? result = null;
-        for (var registration = root.RareDataOrNull?.CheckedRadioButtons?.GetCandidates(name, formOwner); registration is not null; registration = registration.Next)
+        Find(checkedRadios.GetCandidates(name, formOwner));
+        if ((result is null || firstInTreeOrder) && checkedRadios.GetFormAttributeCandidates(name, formOwner, isPreviousTree: false) is { } candidates)
         {
-            if (!registration.Radio.IsInRadioButtonGroupOf(this, name, root, formOwner))
-                continue;
-
-            if (!firstInTreeOrder)
-                return registration.Radio;
-
-            if (result is null || registration.Radio.IsPreceding(result))
+            foreach (var candidate in candidates)
             {
-                result = registration.Radio;
+                Find(candidate);
             }
         }
 
         return result;
+
+        void Find(CheckedRadioButtons.Registration? registration)
+        {
+            for (; registration is not null && (result is null || firstInTreeOrder); registration = registration.Next)
+            {
+                if (registration.Radio.IsInRadioButtonGroupOf(this, name, root, formOwner) && (result is null || registration.Radio.IsPreceding(result)))
+                {
+                    result = registration.Radio;
+                }
+            }
+        }
     }
 
     /// <summary>Unchecks the other radio buttons of the group of the element, when it is a checked radio button.</summary>
@@ -767,10 +783,19 @@ public partial class HtmlInputElement : IEditableTextControl
                 return;
 
             // A radio button without form owner in its previous tree has the form that contains this tree now
+            var isPreviousTree = !ReferenceEquals(radios, checkedRadios);
             Uncheck(radios.GetCandidates(name, formOwner));
-            if (formOwner is not null && !ReferenceEquals(radios, checkedRadios))
+            if (formOwner is not null && isPreviousTree)
             {
                 Uncheck(radios.GetCandidates(name, formOwner: null));
+            }
+
+            if (radios.GetFormAttributeCandidates(name, formOwner, isPreviousTree) is { } candidates)
+            {
+                foreach (var candidate in candidates)
+                {
+                    Uncheck(candidate);
+                }
             }
         }
 

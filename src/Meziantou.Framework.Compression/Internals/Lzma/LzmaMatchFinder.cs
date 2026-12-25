@@ -1,5 +1,6 @@
 // A port of the match finders of the LZMA SDK (LzFind.c) by Igor Pavlov, which is in the public domain.
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -331,7 +332,7 @@ internal sealed class LzmaMatchFinder : IDisposable
         if (lenLimit >= _numHashBytes && !_inputEnded && NormalizeLimit - _position > pendingCount)
         {
             var buffer = _buffer;
-        var cur = _bufferPosition;
+            var cur = _bufferPosition;
             var hashValue = GetHashes(buffer, cur, out var hash2Value, out var hash3Value);
             var pos = _position + pendingCount;
             var delta2 = pos - _hash[hash2Value];
@@ -556,23 +557,17 @@ internal sealed class LzmaMatchFinder : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint GetHashes(byte[] buffer, int position, out uint hash2Value, out uint hash3Value)
     {
-        Debug.Assert(position >= 0 && position + _numHashBytes <= buffer.Length);
-        uint temp;
-
-        // Each position is hashed: the bounds checks cost a few percent of the time to compress. The CRC table has an item per byte value
-        unsafe
+        // A single bounds check for the 4 bytes: the ones of the table are removed, as it has an item per byte value
+        var bytes = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(position, sizeof(uint)));
+        var crc = CrcTable;
+        var temp = crc[(byte)bytes] ^ ((bytes >> 8) & 0xFF);
+        hash2Value = temp & (Hash2Size - 1);
+        temp ^= (bytes >> 8) & 0xFF00;
+        hash3Value = temp & (Hash3Size - 1);
+        temp ^= crc[(byte)(bytes >> 24)] << Hash4Shift;
+        if (_numHashBytes == 5)
         {
-            ref var crc = ref MemoryMarshal.GetArrayDataReference(CrcTable);
-            ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(buffer), (nint)(uint)position);
-            temp = Unsafe.Add(ref crc, (nint)cur) ^ Unsafe.Add(ref cur, 1);
-            hash2Value = temp & (Hash2Size - 1);
-            temp ^= (uint)Unsafe.Add(ref cur, 2) << 8;
-            hash3Value = temp & (Hash3Size - 1);
-            temp ^= Unsafe.Add(ref crc, (nint)Unsafe.Add(ref cur, 3)) << Hash4Shift;
-            if (_numHashBytes == 5)
-            {
-                temp ^= Unsafe.Add(ref crc, (nint)Unsafe.Add(ref cur, 4)) << Hash5Shift;
-            }
+            temp ^= crc[buffer[position + 4]] << Hash5Shift;
         }
 
         return temp & _hashMask;
@@ -630,19 +625,19 @@ internal sealed class LzmaMatchFinder : IDisposable
 
     private int GetMatchesSpecHashChain(uint lenLimit, uint curMatch, uint[] distances, int offset, uint maxLen)
     {
-        Debug.Assert(_cyclicBufferPosition < _cyclicBufferSize && _cyclicBufferSize <= _son.Length);
         Debug.Assert(_bufferPosition + (long)lenLimit + Padding - 1 <= _buffer.Length);
 
-        // The fastest levels spend most of their time here: the bounds checks cost a few percent of the time to compress
+        // The fastest levels spend most of their time here: checking the bounds of the bytes to compare makes them slower. The
+        // chain only has previous positions, so a distance smaller than cyclicBufferSize is a position of the buffer
         unsafe
         {
-            ref var son = ref MemoryMarshal.GetArrayDataReference(_son);
+            var son = _son;
             ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
             var pos = _position;
             var cyclicBufferPos = _cyclicBufferPosition;
             var cyclicBufferSize = _cyclicBufferSize;
             var cutValue = _cutValue;
-            Unsafe.Add(ref son, (nint)cyclicBufferPos) = curMatch;
+            son[cyclicBufferPos] = curMatch;
             var nextByte = Unsafe.Add(ref cur, (nint)maxLen);
             while (true)
             {
@@ -650,9 +645,9 @@ internal sealed class LzmaMatchFinder : IDisposable
                 if (cutValue-- == 0 || delta >= cyclicBufferSize)
                     return offset;
 
-                // A distance smaller than the size of the dictionary is a position of the buffer, and an item of the chain
+                Debug.Assert(delta <= (uint)_bufferPosition);
                 ref var candidate = ref Unsafe.Subtract(ref cur, (nint)delta);
-                curMatch = Unsafe.Add(ref son, (nint)(cyclicBufferPos - delta + (delta > cyclicBufferPos ? cyclicBufferSize : 0)));
+                curMatch = son[cyclicBufferPos - delta + (delta > cyclicBufferPos ? cyclicBufferSize : 0)];
                 if (Unsafe.Add(ref candidate, (nint)maxLen) == nextByte)
                 {
                     var len = GetCommonLength(ref candidate, ref cur, 0, lenLimit);
@@ -801,17 +796,17 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// <returns>The index, in <paramref name="distances"/>, that follows the last match.</returns>
     private static int InsertInTree(uint[] tree, byte[] buffer, int bufferPosition, uint pos, uint cyclicBufferPos, uint cyclicBufferSize, uint treeSize, uint cutValue, uint lenLimit, uint curMatch, uint[] distances, int offset, uint maxLen)
     {
-        Debug.Assert(cyclicBufferPos < treeSize && cyclicBufferSize <= treeSize && treeSize * 2L <= tree.Length);
+        Debug.Assert(cyclicBufferSize <= treeSize);
         Debug.Assert(bufferPosition + (long)lenLimit + Padding - 1 <= buffer.Length);
 
-        // The compression spends most of its time here: the bounds checks make it 5% slower. The tree only has previous
-        // positions, so a distance smaller than cyclicBufferSize is a position of the buffer, and a pair of the tree
+        // The compression spends most of its time here: checking the bounds of the bytes to compare makes it 4% slower. The tree
+        // only has previous positions, so a distance smaller than cyclicBufferSize is a position of the buffer
         unsafe
         {
-            ref var son = ref MemoryMarshal.GetArrayDataReference(tree);
             ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(buffer), (nint)(uint)bufferPosition);
-            var ptr0 = ((nint)cyclicBufferPos << 1) + 1;
-            var ptr1 = (nint)cyclicBufferPos << 1;
+            var node = tree.AsSpan((int)(cyclicBufferPos << 1), 2);
+            ref var smaller = ref node[0];
+            ref var greater = ref node[1];
             uint len0 = 0;
             uint len1 = 0;
             while (true)
@@ -819,12 +814,13 @@ internal sealed class LzmaMatchFinder : IDisposable
                 var delta = pos - curMatch;
                 if (cutValue-- == 0 || delta >= cyclicBufferSize)
                 {
-                    Unsafe.Add(ref son, ptr0) = 0;
-                    Unsafe.Add(ref son, ptr1) = 0;
+                    smaller = 0;
+                    greater = 0;
                     return offset;
                 }
 
-                var pair = (nint)(cyclicBufferPos - delta + (delta > cyclicBufferPos ? treeSize : 0)) << 1;
+                Debug.Assert(delta <= (uint)bufferPosition);
+                node = tree.AsSpan((int)((cyclicBufferPos - delta + (delta > cyclicBufferPos ? treeSize : 0)) << 1), 2);
                 ref var candidate = ref Unsafe.Subtract(ref cur, (nint)delta);
                 var len = Math.Min(len0, len1);
                 uint candidateByte = Unsafe.Add(ref candidate, (nint)len);
@@ -840,8 +836,8 @@ internal sealed class LzmaMatchFinder : IDisposable
 
                     if (len == lenLimit)
                     {
-                        Unsafe.Add(ref son, ptr1) = Unsafe.Add(ref son, pair);
-                        Unsafe.Add(ref son, ptr0) = Unsafe.Add(ref son, pair + 1);
+                        smaller = node[0];
+                        greater = node[1];
                         return offset;
                     }
 
@@ -851,16 +847,16 @@ internal sealed class LzmaMatchFinder : IDisposable
 
                 if (candidateByte < curByte)
                 {
-                    Unsafe.Add(ref son, ptr1) = curMatch;
-                    ptr1 = pair + 1;
-                    curMatch = Unsafe.Add(ref son, ptr1);
+                    smaller = curMatch;
+                    smaller = ref node[1];
+                    curMatch = smaller;
                     len1 = len;
                 }
                 else
                 {
-                    Unsafe.Add(ref son, ptr0) = curMatch;
-                    ptr0 = pair;
-                    curMatch = Unsafe.Add(ref son, ptr0);
+                    greater = curMatch;
+                    greater = ref node[0];
+                    curMatch = greater;
                     len0 = len;
                 }
             }

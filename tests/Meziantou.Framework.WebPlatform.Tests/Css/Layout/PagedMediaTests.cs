@@ -3767,6 +3767,86 @@ public sealed class PagedMediaTests : IDisposable
         static string Lines(string prefix, int count) => string.Join("<br>", Enumerable.Range(0, count).Select(i => prefix + i.ToString(CultureInfo.InvariantCulture)));
     }
 
+    [Fact]
+    public void Pages_BottomAlignedCellsThatSpanTwoRowsAreInTheirPage()
+    {
+        // The first row of each pair has no block size, as its only cell spans the next row: it is at the position of the next row,
+        // which must stay after it (more than 16 rows: a sort that is not stable moves them, and the rows after it are placed late)
+        var rows = string.Concat(Enumerable.Range(0, 15).Select(row => string.Create(CultureInfo.InvariantCulture, $"<tr><td rowspan=2>t{row * 2}<br>t{(row * 2) + 1}</td></tr>")));
+        var document = Parse($$"""
+            <style>table { border-spacing: 0 } td { padding: 5px 0; vertical-align: bottom; width: 60px } thead td, tfoot td { padding: 0; height: 10px }</style>
+            <table><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody>{{rows}}<tr><td>u0</td></tr></tbody></table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 300, PageHeight = 130, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal("t0-1@0:0,15 t2-3@0:60,15 t4-5@0:0,45 t6-7@0:60,45 t8-9@0:0,75 t10-11@0:60,75 t12-12@0:0,105 t13-13@1:0,10 t14-14@0:60,105 t15-15@1:60,10 t16-17@1:0,30 t18-19@1:60,30 t20-21@1:0,60 t22-23@1:60,60 t24-25@1:0,90 t26-27@1:60,90 t28-29@2:0,15 u0-0@2:60,25", GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData(305)]
+    [InlineData(365)]
+    public void Pages_EmptyItemAfterARowThatGrowsIsPrinted(int firstWidth)
+    {
+        // The block size is ignored in the axis of the subgrid: the last item has none. The row before it grows in the pages where its
+        // text continues, and the item is at the end of the page where the row ends, whatever the width of the first page
+        var document = Parse($$"""
+            <style>@page { size: 305px 25px; margin: 0 } @page :first { size: {{firstWidth}}px 25px } #grid > :nth-child(3n) { grid-row: span 2; display: grid; grid-template-rows: subgrid }</style>
+            <div id=grid style='display: grid; grid-template-columns: 1fr 1fr; align-items: start'>
+                <div style='break-inside: avoid'>XXXX</div><div style='height: 3px'></div><div>{{string.Concat(Enumerable.Repeat("XXXX ", 31))}}</div>
+                <div></div><div style='height: 5px'></div><div id=item style='height: 2px'></div>
+            </div>
+            <div>XXXX</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 305, PageHeight = 25, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        var (_, rect) = Assert.Single(GetPageRects(session.GetPages(), document.GetElementById("item")!));
+        Assert.Equal(0, rect.Height);
+    }
+
+    [Theory]
+    [InlineData("<div class=l>f0-4</div><div class=r>g0-4</div><div style='height: 10px'><p>t0-0</p></div>", "f0-2@0:0,0 f3-4@0:100,0 g0-2@0:50,0 g3-4@0:150,0 t0-0@0:100,20")]
+    [InlineData("<div class=l>f0-4</div><div class=r>g0-4</div><div style='height: 10px'><p>t0-2</p></div>", "f0-3@0:0,0 f4-4@0:100,0 g0-3@0:50,0 g4-4@0:150,0 t0-2@0:100,10")]
+    [InlineData("<div class=l>f0-4</div><div class=r>g0-4</div><div style='height: 10px; padding-top: 5px'><div><p>t0-0</p></div></div>", "f0-2@0:0,0 f3-4@0:100,0 g0-2@0:50,0 g3-4@0:150,0 t0-0@0:100,20")]
+    [InlineData("<div class=l>f0-14</div><div class=r>g0-14</div><div style='height: 10px'><p>t0-0</p></div><p>u0-0</p>", "f0-4@0:0,0 f5-9@0:100,0 f10-12@1:0,0 f13-14@1:100,0 g0-4@0:50,0 g5-9@0:150,0 g10-12@1:50,0 g13-14@1:150,0 t0-0@1:100,20 u0-0@1:100,20")]
+    public void Pages_BoxAfterTwoFloatsInColumnsContinuesInTheNextColumn(string html, string expected)
+    {
+        // The floats fill the inline size of the column: the first line of the box is below them, after the end of the box. The gap
+        // before the line is a possible break, the line does not have to be in the column of the box
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } p { margin: 0 } .l { float: left; width: 50px } .r { float: right; width: 50px }</style>
+            <div style='columns: 2; column-gap: 0'>{{ExpandLineRanges(html)}}</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("<div><div class=h0>t0-7</div></div>", "f0-1@0:0,0 t0-2@0:0,20 t3-7@1:0,0", "f0-4@0:0,0 t0-4@1:0,0 t5-7@2:0,0")]
+    [InlineData("<div style='display: flex'><div><div class=h0>t0-7</div></div></div>", "f0-1@0:0,0 t0-2@0:0,20 t3-7@1:0,0", "f0-4@0:0,0 t0-4@1:0,0 t5-7@2:0,0")]
+    [InlineData("<div style='display: flex'><div><div class=h0><p>u0-0</p><p>t0-27</p></div></div></div>", "f0-1@0:0,0 t0-1@0:0,30 t2-6@1:0,0 t7-11@2:0,0 t12-16@3:0,0 t17-21@4:0,0 t22-26@5:0,0 t27-27@6:0,0 u0-0@0:0,20", "f0-4@0:0,0 t0-3@1:0,10 t4-8@2:0,0 t9-13@3:0,0 t14-18@4:0,0 t19-23@5:0,0 t24-27@6:0,0 u0-0@1:0,0")]
+    [InlineData("<div style='display: flex'><div class=item>u0-0</div><div class=item><div class=h0>t0-7</div></div></div>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0 u0-0@0:0,20", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0 u0-0@1:0,0")]
+    [InlineData("<div style='display: flex'><div class=item></div><div class=item><div class=h0>t0-7</div></div></div>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0")]
+    [InlineData("<div style='display: grid; grid-template-columns: 50px 50px'><div><div class=h0>u0-0</div></div><div><div class=h0>t0-7</div></div></div>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0 u0-0@0:0,20", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0 u0-0@1:0,0")]
+    [InlineData("<table><tr><td>u0-0</td><td><div class=h0>t0-7</div></td></tr></table>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0 u0-0@0:0,20", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0 u0-0@1:0,0")]
+    [InlineData("<table><tr><td></td><td><div class=h0>t0-7</div></td></tr></table>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0")]
+    [InlineData("<table><tr><td></td><td><div class=h0><p>t0-7</p><p>u0-7</p></div></td></tr></table>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0 u0-4@2:50,0 u5-7@3:50,0", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0 u0-1@2:50,30 u2-6@3:50,0 u7-7@4:50,0")]
+    public void Pages_LinesThatOverflowABoxWithoutHeightArePrintedOnce(string html, string afterTwoLines, string afterFiveLines)
+    {
+        // The box, and its row, have no block size: the lines that overflow it start with it, and continue in the next pages, whatever
+        // the width of the pages. After five lines, the box is at the end of the first page, which has no room for its lines
+        foreach (var (lineCount, firstWidth) in new[] { (2, 200), (2, 300), (5, 200), (5, 300) })
+        {
+            var document = Parse($$"""
+                <style>
+                    @page { size: 200px 50px; margin: 0 } @page :first { size: {{firstWidth}}px 50px } body { orphans: 1; widows: 1 } p { margin: 0 }
+                    .h0 { height: 0 } .item { width: 50px } table { border-spacing: 0 } td { padding: 0; width: 50px; vertical-align: top }
+                </style>
+                <p>{{ExpandLineRanges(string.Create(CultureInfo.InvariantCulture, $"f0-{lineCount - 1}"))}}</p>
+                {{ExpandLineRanges(html)}}
+                """);
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+            Assert.Equal(lineCount == 2 ? afterTwoLines : afterFiveLines, GetLineRanges(session.GetPages()));
+        }
+    }
+
     /// <summary>Replaces the ranges of lines of an HTML fragment with the lines: <c>f0-2</c> with the lines <c>f0</c>, <c>f1</c> and <c>f2</c> (see <see cref="GetLineRanges"/>).</summary>
     private static string ExpandLineRanges(string html)
         => Regex.Replace(html, "(?<prefix>[fgtu])[0-9]+-(?<last>[0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups["last"].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups["prefix"].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));

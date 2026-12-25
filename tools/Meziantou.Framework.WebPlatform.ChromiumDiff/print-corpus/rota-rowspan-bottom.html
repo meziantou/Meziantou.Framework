@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rota of the volunteers</title>
+<style>
+  /* The rota of a library: the cells of the two columns span two rows and are aligned at the bottom, so that a volunteer starts in the middle of the shift of the other one. The first row of each pair has a single cell, which spans the next row: it has no height, and is at the position of the next row. The lines of the cells are all printed under the header that is repeated on each page, none is above the page. The sizes are in px: the position of the page breaks matters */
+  @page { size: 440px 296px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 16px; orphans: 1; widows: 1 }
+  table { border-spacing: 0; width: 400px }
+  th, td { padding: 8px 0; text-align: left; vertical-align: bottom; width: 200px }
+  thead th, tfoot td { padding: 0; height: 16px }
+</style>
+</head>
+<body>
+<table>
+  <thead><tr><th>Desk</th><th>Children's room</th></tr></thead>
+  <tfoot><tr><td colspan="2">Call the office to change a shift</td></tr></tfoot>
+  <tbody id="rota"></tbody>
+</table>
+<script>
+  const names = ['Alice', 'Bruno', 'Chloe', 'Daniel', 'Emma', 'Farid', 'Grace', 'Hugo', 'Irene', 'Jonas', 'Karim', 'Laura', 'Marco', 'Nadia', 'Oscar', 'Paula', 'Quentin'];
+  document.getElementById('rota').innerHTML = names.map((name, i) => `<tr><td rowspan="2">${name}<br>${9 + (i % 8)}:00, week ${1 + (i >> 1)}</td></tr>`).join('') + '<tr><td>End</td></tr>';
+</script>
+</body>
+</html>

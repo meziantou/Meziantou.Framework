@@ -13,6 +13,12 @@ internal sealed class FlowMap
 {
     private const double Epsilon = 0.01;
 
+    /// <summary>
+    /// The order of the break after the content of a flow whose parallel flows continue (see <see cref="BreakCandidate.Sequence"/>):
+    /// the boxes at its position are before it, with the start of the contents that overflow them.
+    /// </summary>
+    public const int AfterContentSequence = int.MaxValue;
+
     private readonly List<Piece> _pieces = [];
 
     /// <summary>A range of positions of the strip that are in one fragmentainer, at the same distance of their offsets in it.</summary>
@@ -135,10 +141,20 @@ internal sealed class FlowMap
         return (piece.Index, position - piece.Origin);
     }
 
-    /// <summary>Returns the fragmentainer and the offset of a position where content starts.</summary>
+    /// <summary>
+    /// Returns the fragmentainer and the offset of a position where content starts: it is after the breaks at this position, but
+    /// not after the break that follows all the content of the flow, when only its parallel flows continue
+    /// (<see cref="AfterContentSequence"/>).
+    /// </summary>
     public (int Index, double Offset) Map(double position)
     {
-        var piece = _pieces[Find(position)];
+        var index = Find(position);
+        while (index > 0 && _pieces[index] is { IsBreak: true, Sequence: AfterContentSequence } && _pieces[index].From >= position - Epsilon)
+        {
+            index--;
+        }
+
+        var piece = _pieces[index];
         return (piece.Index, position - piece.Origin);
     }
 

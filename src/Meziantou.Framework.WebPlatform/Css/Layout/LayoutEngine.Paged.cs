@@ -1590,13 +1590,24 @@ internal sealed partial class LayoutEngine
 
         foreach (var group in groups)
         {
-            if (group.Start >= position - BreakAnchorEpsilon)
+            // (a row without block size at the position, whose items have contents that overflow them, may start before the break:
+            // its contents are in the previous pages too)
+            var startsAtPosition = group.Start >= position - BreakAnchorEpsilon;
+            if (startsAtPosition && (group.Start > position + BreakAnchorEpsilon || group.TrackEnds[^1] > position + BreakAnchorEpsilon))
                 continue;
 
             foreach (var item in group.Items)
             {
                 if (item.End > position + BreakAnchorEpsilon)
                     continue;
+
+                if (startsAtPosition)
+                {
+                    if (item.HasOverflowBefore(index))
+                        return true;
+
+                    continue;
+                }
 
                 // (not a box whose block size does not follow its contents, alone in its track, whose contents continue after the
                 // position: they break there, see GetInnerBreakPosition, e.g. a body as tall as the page area of the first page

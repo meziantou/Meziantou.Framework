@@ -1228,6 +1228,7 @@ public static class MarkdownFuzzTargets
     [
         FuzzSeed.FromText("gfm-email-schemes", "mailto:a@b.c/mailto:d@e.f. mmmailto:g@h.i xmpp:j@k.l/m/n. at:o@p.q\n"),
         FuzzSeed.FromText("gfm-url-scheme-letters", "whttps://a.b/x`<img src=x>`\n\n*a*whttps://a.b wwhttp://a.b a:wftp://a.b w HTTPS://a.b\n\nsee https://a.b *a*https://a.b 1ftp://a.b\n"),
+        FuzzSeed.FromText("gfm-header-only-tables-in-lists", "- |a|\n  |-|\n- b\n\n1. - |a|\n     |-|\n2. b\n   - c\n\n+ > |a|\n  > |-|\n+ |a|\n  |-|\n  # h\n"),
         FuzzSeed.FromText("gfm-url-hosts", "http://\u00E9.com http://\u65E5\u672C\u8A9E.jp/a www.\u00E9.com http://a\u00E9.com http://-a.com http://\U00010400.b\n"),
         FuzzSeed.FromText("gfm-filtered-tag-at-end-of-html-block", "<div>\n<script\n\n1;document.title='x'/*\n\n<div>\n*/\n</script\n\n> <div>\n> <title\n"),
     ]);

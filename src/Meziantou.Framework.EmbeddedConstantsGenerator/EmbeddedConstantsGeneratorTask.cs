@@ -5,17 +5,6 @@ internal static class EmbeddedConstantsGeneratorTask
 {
     internal const int MaxTextFileBytes = 1024 * 1024;
 
-    /// <summary>
-    /// The compiler needs several seconds to read an array of 1 MB, but the data of a small one stays out of the managed heap.
-    /// </summary>
-    internal const int MaxByteArrayLength = 4 * 1024;
-
-    /// <summary>
-    /// C# limits the string literals of an assembly to 16 MB (CS8103). The text constants count when the project uses them. The rest is for
-    /// the other literals of the project.
-    /// </summary>
-    internal const int MaxLiteralBytes = 12 * 1024 * 1024;
-
     private static readonly Version CSharp8 = new(8, 0);
     private static readonly Version CSharp11 = new(11, 0);
 
@@ -156,11 +145,6 @@ internal static class EmbeddedConstantsGeneratorTask
         sb.Append("    ").Append(options.ClassVisibility).Append(" static partial class ").Append(options.ClassName).AppendLine();
         sb.AppendLine("    {");
 
-        // The other members end with 'Text' or 'Bytes'
-        var unpackMethodName = options.ClassName is "__Unpack" ? "__Unpack_" : "__Unpack";
-        var hasPackedLiteral = false;
-        var remainingLiteralBytes = MaxLiteralBytes - entries.Sum(entry => (entry.File.Text?.Length ?? 0) * (long)sizeof(char));
-
         var orderedEntries = entries.OrderBy(entry => entry.BaseName, StringComparer.Ordinal).ThenBy(entry => entry.File.FullPath, StringComparer.Ordinal);
         var first = true;
         foreach (var entry in orderedEntries)
@@ -187,14 +171,6 @@ internal static class EmbeddedConstantsGeneratorTask
                     AppendStringLiteral(sb, text);
                     sb.Append("u8");
                 }
-                else if (bytes.Length > MaxByteArrayLength && bytes.Length <= remainingLiteralBytes)
-                {
-                    hasPackedLiteral = true;
-                    remainingLiteralBytes -= bytes.Length;
-                    sb.Append(unpackMethodName).Append('(');
-                    AppendPackedLiteral(sb, bytes);
-                    sb.Append(", ").Append(bytes.Length.ToString(CultureInfo.InvariantCulture)).Append(')');
-                }
                 else
                 {
                     AppendByteArray(sb, bytes);
@@ -202,12 +178,6 @@ internal static class EmbeddedConstantsGeneratorTask
 
                 sb.AppendLine(";");
             }
-        }
-
-        if (hasPackedLiteral)
-        {
-            AppendMemberSeparator();
-            AppendUnpackMethod(sb, unpackMethodName);
         }
 
         sb.AppendLine("    }");
@@ -537,46 +507,6 @@ internal static class EmbeddedConstantsGeneratorTask
     {
         const string HexDigits = "0123456789ABCDEF";
         sb.Append(@"\u").Append(HexDigits[ch >> 12]).Append(HexDigits[(ch >> 8) & 0xF]).Append(HexDigits[(ch >> 4) & 0xF]).Append(HexDigits[ch & 0xF]);
-    }
-
-    /// <summary>
-    /// Writes a string literal that has two bytes per character, in little-endian order: the compiler reads it as one token,
-    /// instead of several syntax nodes per byte.
-    /// </summary>
-    private static void AppendPackedLiteral(StringBuilder sb, byte[] bytes)
-    {
-        sb.Append('"');
-        for (var i = 0; i < bytes.Length; i += 2)
-        {
-            var ch = (char)(bytes[i] | (i + 1 < bytes.Length ? bytes[i + 1] << 8 : 0));
-            if (ch is >= ' ' and <= '~' and not '"' and not '\\')
-            {
-                sb.Append(ch);
-            }
-            else
-            {
-                AppendUnicodeEscapeSequence(sb, ch);
-            }
-        }
-
-        sb.Append('"');
-    }
-
-    private static void AppendUnpackMethod(StringBuilder sb, string methodName)
-    {
-        sb.Append("        private static global::System.ReadOnlySpan<byte> ").Append(methodName).AppendLine("(string value, int length)");
-        sb.AppendLine("        {");
-        sb.AppendLine("            if (global::System.BitConverter.IsLittleEndian)");
-        sb.AppendLine("                return global::System.Runtime.InteropServices.MemoryMarshal.AsBytes(global::System.MemoryExtensions.AsSpan(value)).Slice(0, length);");
-        sb.AppendLine();
-        sb.AppendLine("            var bytes = new byte[length];");
-        sb.AppendLine("            for (var i = 0; i < bytes.Length; i++)");
-        sb.AppendLine("            {");
-        sb.AppendLine("                bytes[i] = unchecked((byte)(value[i / 2] >> (i % 2 * 8)));");
-        sb.AppendLine("            }");
-        sb.AppendLine();
-        sb.AppendLine("            return bytes;");
-        sb.AppendLine("        }");
     }
 
     private static void AppendByteArray(StringBuilder sb, byte[] bytes)

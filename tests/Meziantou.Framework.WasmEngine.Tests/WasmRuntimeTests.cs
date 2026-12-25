@@ -665,6 +665,63 @@ public sealed class WasmRuntimeTests
         }
     }
 
+    /// <summary>
+    /// The runtime of .NET suspends the threads to collect the garbage: a compiled loop that it cannot suspend blocks the
+    /// whole process, and the thread of the interruptions with it. The loop ends by itself after a few seconds: when the
+    /// collection waits for its end, the loop is not interrupted.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("(if (i32.eqz (global.get $zero)) (then (call $started)))")]
+    [InlineData("(call $function)")]
+    [InlineData("(call_indirect (type $empty) (global.get $zero))")]
+    [InlineData("(call_indirect (type $empty) (i32.const 1))")]
+    [InlineData("(call_ref $empty (ref.func $function))")]
+    [InlineData("(if (global.get $zero) (then (call_indirect (type $empty) (global.get $zero))))")]
+    public void Interruption_LoopAfterACall_DoesNotBlockTheGarbageCollector(string code)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0, InterruptionCheckInterval = TimeSpan.FromHours(1) });
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => throw new TimeoutException("Interrupted") });
+        using var started = new ManualResetEventSlim();
+        var module = runtime.Compile(WasmRuntime.WatToWasm($"""
+            (module
+              (type $empty (func))
+              (import "" "started" (func $started))
+              (global $zero (mut i32) (i32.const 0))
+              (table funcref (elem $function $started))
+              (func $function (type $empty) (global.set $zero (i32.const 0)))
+              (func (export "run") (local $i i64)
+                (call $started)
+                {code}
+                (loop $l (br_if $l (i64.ne (local.tee $i (i64.add (local.get $i) (i64.const 1))) (i64.const 20000000000))))))
+            """));
+        var instance = store.Instantiate(module, [store.CreateFunction(new WasmFunctionType([], []), (_, _) => started.Set())]);
+        var run = instance.GetFunction("run")!;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                run.Call();
+            }
+            catch (TimeoutException ex)
+            {
+                exception = ex;
+            }
+        })
+        {
+            IsBackground = true,
+        };
+        thread.Start();
+        started.Wait(TestContext.Current.CancellationToken);
+        Thread.Sleep(50);
+
+        GC.Collect();
+        ((ManagedStore)store).Machine.RequestInterruptCheck();
+        thread.Join();
+        Assert.IsType<TimeoutException>(exception);
+    }
+
     /// <summary>On the platforms that have no threads, the running code reads the clock.</summary>
     [Theory]
     [InlineData(-1, null)]

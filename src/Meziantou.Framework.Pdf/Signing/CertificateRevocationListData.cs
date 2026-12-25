@@ -1,4 +1,5 @@
 using System.Formats.Asn1;
+using System.Security.Cryptography.X509Certificates;
 
 namespace Meziantou.Framework.Pdf.Signing;
 
@@ -27,6 +28,25 @@ internal sealed class CertificateRevocationListData
     public ReadOnlyMemory<byte>? SignatureParameters { get; private set; }
 
     public byte[] Signature { get; private set; } = [];
+
+    /// <summary>
+    /// The status of a certificate of the issuer at a time: revoked at or before it; good when the list revokes the
+    /// certificate later, or covers the time (it was issued after it, or its next update is after it) without the
+    /// certificate; unknown otherwise.
+    /// </summary>
+    public PdfRevocationStatus GetStatus(ReadOnlySpan<byte> serialNumber, DateTimeOffset time)
+    {
+        foreach (var (revoked, revocationDate) in RevokedCertificates)
+        {
+            if (serialNumber.SequenceEqual(revoked))
+                return revocationDate <= time ? PdfRevocationStatus.Revoked : PdfRevocationStatus.Good;
+        }
+
+        return (NextUpdate ?? ThisUpdate) >= time ? PdfRevocationStatus.Good : PdfRevocationStatus.Unknown;
+    }
+
+    /// <summary>Whether the key of a certificate signed the list.</summary>
+    public bool IsSignedBy(X509Certificate2 issuer) => X509Signature.Verify(SignatureAlgorithm, SignatureParameters, issuer, SignedData.Span, Signature);
 
     /// <summary>Reads a revocation list; <see langword="null"/> when the data is not one.</summary>
     public static CertificateRevocationListData? TryRead(ReadOnlyMemory<byte> data)

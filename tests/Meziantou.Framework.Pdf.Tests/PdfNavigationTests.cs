@@ -138,6 +138,206 @@ public sealed class PdfNavigationTests
         Assert.Null(PdfDocument.Open(Link(document, link)).Pages[0].Annotations.OfType<PdfLinkAnnotation>().Single().Destination);
     }
 
+    [Theory]
+    [InlineData("<< /Names [(b) [3 0 R /Fit] (c) [4 0 R /Fit] (a) [5 0 R /Fit]] >>")]
+    [InlineData("<< /Names [(b) [3 0 R /Fit] 12 [6 0 R /Fit] (a) [5 0 R /Fit] (c) [4 0 R /Fit]] >>")]
+    [InlineData("<< /Kids [<< /Names [(c) [4 0 R /Fit]] >> << /Names [(b) [3 0 R /Fit] (a) [5 0 R /Fit]] >>] >>")]
+    public void NameTreesThatAreNotSortedAreSearched(string tree)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(6, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(10, tree);
+        var document = PdfDocument.Open(file.ToArray());
+
+        // Twice: what a search learns about the tree does not change the next ones
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(0, FindPage("b"));
+            Assert.Equal(2, FindPage("a"));
+            Assert.Null(FindPage("missing"));
+            Assert.Equal(1, FindPage("c"));
+        }
+
+        // The change of a node is seen
+        var root = (PdfDictionary)document.Objects.Resolve(document.Catalog.Get<PdfDictionary>(PdfNames.Names)![PdfNames.Dests] as PdfReference ?? throw new InvalidOperationException());
+        var names = root.Get<PdfArray>(PdfNames.Names) ?? root.Get<PdfArray>(PdfNames.Kids)!.OfType<PdfDictionary>().Last().Get<PdfArray>(PdfNames.Names)!;
+        names.Add(PdfString.FromText("added"));
+        names.Add(new PdfArray(document.Pages[3].Reference, PdfNames.Fit));
+        Assert.Equal(3, FindPage("added"));
+
+        int? FindPage(string name) => PdfDestination.Read(document, PdfString.FromText(name)) is { } destination ? document.Pages.IndexOf(destination.Page) : null;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingNamesDoNotReadTheNameTreeAgain(bool isSorted)
+    {
+        // A search that reads the tree compares 10 billion keys, which takes much longer than the limit; these ones take milliseconds
+        const int Count = 100_000;
+        var document = new PdfDocument();
+        var names = new PdfArray();
+        for (var i = 0; i < Count; i++)
+        {
+            names.Add(PdfString.FromText(string.Create(CultureInfo.InvariantCulture, $"k{(isSorted ? i : Count - i):D6}")));
+            names.Add(PdfInteger.Get(i));
+        }
+
+        var root = new PdfDictionary { [PdfNames.Names] = names };
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var searches = 0;
+        while (searches < Count && stopwatch.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            Assert.Null(PdfNameTree.Find(document, root, "missing"u8));
+            searches++;
+        }
+
+        Assert.Equal(Count, searches);
+        Assert.Equal(isSorted ? 5 : Count - 5, ((PdfInteger)PdfNameTree.Find(document, root, "k000005")!).Value);
+    }
+
+    [Fact]
+    public void ANameTreeThatTwoDocumentsShareIsReadAgainAfterAChangeOfEither()
+    {
+        // The keys are not sorted: they are indexed
+        var names = new PdfArray(PdfString.FromText("b"), PdfInteger.Get(1), PdfString.FromText("a"), PdfInteger.Get(2));
+        var root = new PdfDictionary { [PdfNames.Names] = names };
+        PdfDocument[] documents = [new(), new()];
+        for (var i = 0; i < 10; i++)
+        {
+            foreach (var document in documents)
+            {
+                Assert.Null(PdfNameTree.Find(document, root, "missing"));
+            }
+
+            var key = string.Create(CultureInfo.InvariantCulture, $"0{i}");
+            names.Add(PdfString.FromText(key));
+            names.Add(PdfInteger.Get(i));
+            foreach (var document in documents)
+            {
+                Assert.Equal(i, ((PdfInteger)PdfNameTree.Find(document, root, key)!).Value);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("[1 /FitH 5]", 1)]
+    [InlineData("[0 /Fit]", 0)]
+    [InlineData("[2 /Fit]", null)]
+    [InlineData("[-1 /Fit]", null)]
+    [InlineData("[1.5 /Fit]", null)]
+    public void ADestinationWhosePageIsAnIndexIsRead(string destination, int? page)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [5 0 R 6 0 R] >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, "<< /Subtype /Link /Rect [0 0 1 1] /Dest " + destination + " >>")
+            .Add(6, "<< /Subtype /Link /Rect [0 0 1 1] /A << /S /GoToR /F (other.pdf) /D " + destination + " >> >>");
+        var document = PdfDocument.Open(file.ToArray());
+        var links = document.Pages[0].Annotations.Cast<PdfLinkAnnotation>().ToList();
+
+        Assert.Equal(page, links[0].Destination is { } read ? document.Pages.IndexOf(read.Page) : null);
+
+        // The page of a remote destination is a page of the other file
+        Assert.Null(links[1].Destination);
+    }
+
+    [Theory]
+    [InlineData("/envoy\u00E9", "/envoy%C3%A9")]
+    [InlineData("submit?q=\u65E5#\U0001F600", "submit?q=%E6%97%A5#%F0%9F%98%80")]
+    [InlineData("submit?a=b%20c", "submit?a=b%20c")]
+    public void ARelativeSubmitUrlIsPercentEncoded(string url, string expected)
+    {
+        var action = PdfAction.SubmitForm(new Uri(url, UriKind.Relative));
+
+        Assert.Equal(expected, Encoding.Latin1.GetString(action.Dictionary.Get<PdfDictionary>(PdfNames.F)!.Get<PdfString>(PdfNames.F)!.Bytes.Span));
+    }
+
+    [Fact]
+    public void EmbeddedFilesAreListedInTheOrderOfTheirKeys()
+    {
+        // A tree of two nodes that is not sorted, with an entry that is not a file
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids [<< /Names [(m) 5 0 R (x) 12] >> << /Names [(c) 6 0 R] >>] >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, "<< /Type /Filespec /F (m) /EF << /F 7 0 R >> >>")
+            .Add(6, "<< /Type /Filespec /F (c) /EF << /F 7 0 R >> >>")
+            .Add(7, HandWrittenPdf.Stream("data"));
+        var document = PdfDocument.Open(file.ToArray());
+        var files = document.EmbeddedFiles;
+        Assert.Equal(["m", "c"], files.Select(item => item.FileName));
+        Assert.Equal(["m", "c"], Enumerable.Range(0, files.Count).Select(i => files[i].FileName));
+
+        foreach (var name in (string[])["z", "a", "\u65E5", "d", "b"])
+        {
+            files.Add(name, Encoding.UTF8.GetBytes(name));
+        }
+
+        Assert.Throws<ArgumentException>(() => files.Add("d", "again"u8));
+        string[] expected = ["a", "b", "c", "d", "m", "z", "\u65E5"];
+        Assert.Equal(expected, files.Select(item => item.FileName));
+        var read = PdfDocument.Open(document.ToByteArray()).EmbeddedFiles;
+        Assert.Equal(expected, read.Select(item => item.FileName));
+        Assert.Equal("\u65E5"u8.ToArray(), read[6].GetData());
+
+        // The files can change during an enumeration, and through the object model
+        foreach (var item in files)
+        {
+            if (item.FileName is "a")
+            {
+                files.Add("e", "e"u8);
+            }
+            else
+            {
+                Assert.True(files.Remove(item));
+            }
+        }
+
+        Assert.Equal(["a", "e"], files.Select(item => item.FileName));
+        document.Catalog.Get<PdfDictionary>(PdfNames.Names)!.Get<PdfDictionary>(PdfName.Create("EmbeddedFiles"))!.Get<PdfArray>(PdfNames.Names)!.Clear();
+        Assert.Empty(files);
+        files.Add("a", "a"u8);
+        Assert.Single(files);
+    }
+
+    [Fact]
+    public void ManyEmbeddedFilesAreAddedAndListedInLinearMemory()
+    {
+        Measure(50);
+        var small = Measure(500);
+        var large = Measure(2000);
+        Assert.True(large.Add < small.Add * 6, string.Create(CultureInfo.InvariantCulture, $"Add: {small.Add} bytes for 500 files, {large.Add} for 2000"));
+        Assert.True(large.List < small.List * 6, string.Create(CultureInfo.InvariantCulture, $"List: {small.List} bytes for 500 files, {large.List} for 2000"));
+
+        static (long Add, long List) Measure(int count)
+        {
+            var document = new PdfDocument();
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < count; i++)
+            {
+                document.EmbeddedFiles.Add(i.ToString(CultureInfo.InvariantCulture), "x"u8);
+            }
+
+            var added = GC.GetAllocatedBytesForCurrentThread();
+            var length = 0;
+            for (var i = 0; i < document.EmbeddedFiles.Count; i++)
+            {
+                length += document.EmbeddedFiles[i].FileName.Length;
+            }
+
+            Assert.True(length > count);
+            return (added - start, GC.GetAllocatedBytesForCurrentThread() - added);
+        }
+    }
+
     [Fact]
     public void LargeNameTreesAreSearchedWithoutDecodingEveryKey()
     {
@@ -689,6 +889,135 @@ public sealed class PdfNavigationTests
         Assert.False(square.UpdateAppearance());
     }
 
+    /// <summary>Creates a tagged document: each page has a note with its pop-up and a reply, a link, and elements, one of which refers to the note.</summary>
+    private static byte[] CreateTaggedAnnotations(int pageCount, int elementsPerPage)
+    {
+        var document = new PdfDocument();
+        var parent = document.StructureTree.AddElement("Document");
+        for (var i = 0; i < pageCount; i++)
+        {
+            var page = document.Pages.Add(new PdfSize(200, 200));
+            var note = page.Annotations.AddNote(new PdfPoint(10, 10), "note");
+            page.Annotations.AddPopup(note, new PdfRectangle(50, 50, 150, 100));
+            page.Annotations.AddReply(note, "reply");
+            var link = page.Annotations.AddLink(new PdfRectangle(100, 100, 110, 110), new Uri("https://example.com"));
+            for (var j = 0; j < elementsPerPage; j++)
+            {
+                parent.AddElement("P");
+            }
+
+            var element = parent.AddElement("Annot");
+            element.AddAnnotation(note);
+            element.AddAnnotation(link);
+        }
+
+        return document.ToByteArray();
+    }
+
+    private static List<string> GetRemainingAnnotations(PdfDocument document)
+    {
+        var read = PdfDocument.Open(document.ToByteArray());
+        var result = read.Pages.Select(page => string.Join(' ', page.Annotations.Select(annotation => annotation.Subtype + (annotation.Dictionary.ContainsKey(PdfName.Create("IRT")) ? " (reply)" : "")))).ToList();
+        result.AddRange(read.StructureTree.Elements[0].Children.Where(element => element.Type == "Annot").Select(element => "OBJR " + element.Dictionary.Get<PdfArray>(PdfNames.K)!.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        return result;
+    }
+
+    [Fact]
+    public void TheAnnotationsRemovedTogetherLeaveNoReference()
+    {
+        var file = CreateTaggedAnnotations(pageCount: 3, elementsPerPage: 1);
+
+        // The pop-up leaves with its note, whose action comes first: its own action has nothing left to remove
+        var document = PdfDocument.Open(file);
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveComments = true });
+        Assert.HasCount(9, plan.Actions);
+        plan.Actions[^1].IsEnabled = false;
+        var applied = PdfOptimizer.Apply(plan);
+        Assert.Equal(["Text", "Text", "Text", "Text", "Text"], applied.Select(action => action.Description.Split('(', ')')[1]));
+        Assert.Equal(["Link", "Link", "Text Link", "OBJR 1", "OBJR 1", "OBJR 1"], GetRemainingAnnotations(document));
+
+        // The same as one by one
+        document = PdfDocument.Open(file);
+        foreach (var page in document.Pages)
+        {
+            var annotations = page.Annotations.ToList();
+            Assert.True(page.Annotations.Remove(annotations[0]));
+            Assert.False(page.Annotations.Remove(annotations[1]));
+            if (page != document.Pages[2])
+            {
+                Assert.True(page.Annotations.Remove(annotations[2]));
+            }
+        }
+
+        Assert.Equal(["Link", "Link", "Text Link", "OBJR 1", "OBJR 1", "OBJR 1"], GetRemainingAnnotations(document));
+
+        document = PdfDocument.Open(file);
+        Assert.Equal(6, document.FlattenAnnotations());
+        Assert.Equal(["Link", "Link", "Link", "OBJR 1", "OBJR 1", "OBJR 1"], GetRemainingAnnotations(document));
+
+        document = PdfDocument.Open(file);
+        document.Pages[0].Annotations.AddRedaction([new PdfRectangle(100, 100, 120, 120)]);
+        document.Pages[2].Annotations.AddRedaction([new PdfRectangle(100, 100, 120, 120)]);
+        Assert.Equal(2, document.ApplyRedactions());
+        Assert.Equal(["Text Popup Text (reply)", "Text Popup Text (reply) Link", "Text Popup Text (reply)", "OBJR 1", "OBJR 2", "OBJR 1"], GetRemainingAnnotations(document));
+    }
+
+    [Theory]
+    [InlineData("comments")]
+    [InlineData("flatten")]
+    [InlineData("redact")]
+    [InlineData("page")]
+    public void RemovingAnnotationsAllocatesInProportionToTheDocument(string operation)
+    {
+        Assert.InRange(Measure(400) / Measure(100), 0, 7);
+
+        double Measure(int count)
+        {
+            PdfDocument document;
+            if (operation == "page")
+            {
+                // The annotations of one page
+                var source = new PdfDocument();
+                var page = source.Pages.Add(new PdfSize(200, 200));
+                for (var i = 0; i < count * 5; i++)
+                {
+                    page.Annotations.AddNote(new PdfPoint(10, 10), "note");
+                }
+
+                document = PdfDocument.Open(source.ToByteArray());
+            }
+            else
+            {
+                document = PdfDocument.Open(CreateTaggedAnnotations(count, elementsPerPage: 40));
+            }
+
+            if (operation == "redact")
+            {
+                foreach (var page in document.Pages)
+                {
+                    page.Annotations.AddRedaction([new PdfRectangle(0, 0, 200, 200)]);
+                }
+            }
+
+            document.ValidateStructure();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            switch (operation)
+            {
+                case "flatten":
+                    document.FlattenAnnotations();
+                    break;
+                case "redact":
+                    document.ApplyRedactions();
+                    break;
+                default:
+                    PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveComments = true }));
+                    break;
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     [Fact]
     public void RemovingAnAnnotationRemovesItsPopupAndTheReferencesToIt()
     {
@@ -981,6 +1310,98 @@ public sealed class PdfNavigationTests
         using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false });
         AssertPixel(image, 16, 50, 128, 128, 255, tolerance: 6);
         AssertPixel(image, 50, 50, 255, 128, 128, tolerance: 6);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOpacityOfAnAnnotationDoesNotApplyToTheAppearanceItHas(bool flatten)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 6 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Square /Rect [0 0 50 100] /CA 0.5 /AP << /N 5 0 R >> >>")
+            .Add(5, HandWrittenPdf.Stream("/GS0 gs 1 0 0 rg 0 0 10 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /ExtGState << /GS0 << /ca 0.5 >> >> >>"))
+            .Add(6, "<< /Type /Annot /Subtype /Square /Rect [50 0 100 100] /CA 0.5 /IC [1 0 0] >>");
+        var document = PdfDocument.Open(file.ToArray());
+        if (flatten)
+        {
+            Assert.Equal(2, document.FlattenAnnotations());
+            document = PdfDocument.Open(document.ToByteArray());
+        }
+
+        using var image = document.Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false });
+
+        // The opacity is applied once, by the appearance, and to the annotation that has none
+        AssertPixel(image, 25, 50, 255, 127, 127, tolerance: 1);
+        AssertPixel(image, 75, 50, 255, 127, 127, tolerance: 1);
+    }
+
+    [Theory]
+    [InlineData("shape", false)]
+    [InlineData("highlight", false)]
+    [InlineData("shape", true)]
+    [InlineData("highlight", true)]
+    public void TheAppearancesOfTheLibraryHaveTheOpacityOfTheAnnotation(string kind, bool update)
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(100, 100));
+        page.CreateContentBuilder().Rectangle(0, 0, 100, 20).Fill().Complete();
+        var annotation = kind == "shape"
+            ? page.Annotations.AddSquare(new PdfRectangle(0, 0, 100, 100), PdfColor.FromRgb(1, 1, 0), PdfColor.FromRgb(1, 1, 0), width: 20)
+            : page.Annotations.AddTextMarkup(PdfTextMarkupKind.Highlight, [new PdfRectangle(0, 0, 100, 100)]);
+
+        var count = document.Objects.Count;
+        annotation.Opacity = 0.25;
+        annotation.Opacity = 0.5;
+        Assert.Equal(count + 1, document.Objects.Count);
+        if (update)
+        {
+            Assert.True(annotation.UpdateAppearance());
+        }
+
+        // The viewers draw the appearance without reading /CA
+        annotation.Dictionary.Remove(PdfName.Create("CA"));
+        AssertColors(kind == "shape" ? 128 : 0, 128);
+
+        // The annotation is opaque again, as it was created
+        annotation.Opacity = 1;
+        AssertColors(kind == "shape" ? 255 : 0, 0);
+
+        void AssertColors(int overBlack, int blueOverWhite)
+        {
+            using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false });
+            AssertPixel(image, 50, 5, overBlack, overBlack, 0, tolerance: 1);
+            AssertPixel(image, 50, 50, 255, 255, blueOverWhite, tolerance: 1);
+            AssertPixel(image, 15, 50, 255, 255, blueOverWhite, tolerance: 1);
+        }
+    }
+
+    [Fact]
+    public void TheOpacityOfAnAnnotationLeavesAnAppearanceTheLibraryDidNotDraw()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(100, 100));
+        var annotation = page.Annotations.AddSquare(new PdfRectangle(0, 0, 100, 100), interiorColor: PdfColor.FromRgb(1, 0, 0), width: 0);
+        var form = document.CreateForm(new PdfRectangle(0, 0, 100, 100));
+        form.CreateContentBuilder().SetFillColor(PdfColor.FromRgb(0, 0, 1)).Rectangle(0, 0, 100, 100).Fill().Complete();
+        annotation.Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))![PdfNames.N] = form.Reference;
+
+        annotation.Opacity = 0.5;
+
+        using (var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false }))
+        {
+            AssertPixel(image, 50, 50, 0, 0, 255);
+        }
+
+        // The annotation of a file gets its opacity when its appearance is drawn again
+        document = PdfDocument.Open(document.ToByteArray());
+        Assert.True(document.Pages[0].Annotations[0].UpdateAppearance());
+        using (var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false }))
+        {
+            AssertPixel(image, 50, 50, 255, 128, 128, tolerance: 1);
+        }
     }
 
     [Fact]
@@ -1536,6 +1957,66 @@ public sealed class PdfNavigationTests
             var revision = Assert.Single(document.Revisions);
             Assert.Equal(original.Length, revision.Length);
             Assert.Single(revision.Open().Pages);
+        }
+    }
+
+    [Fact]
+    public void TheFileIsScannedOnceToFindTheRevisionsOfManySections()
+    {
+        // 200 sections, then 1 MB without an end of file
+        const int Count = 200;
+        var text = new StringBuilder("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        var previous = "";
+        var offset = 0;
+        for (var i = 0; i < Count; i++)
+        {
+            offset = text.Length;
+            text.Append(CultureInfo.InvariantCulture, $"xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R{previous} >>\n");
+            previous = string.Create(CultureInfo.InvariantCulture, $" /Prev {offset}");
+        }
+
+        text.Append(string.Concat(Enumerable.Repeat("12345 ", 170_000))).Append(CultureInfo.InvariantCulture, $"\nstartxref\n{offset}\n");
+        using var stream = new CountingStream(Encoding.Latin1.GetBytes(text.ToString()));
+        var document = PdfDocument.OpenSeekable(stream);
+        Assert.HasCount(Count, document.Reader!.CrossReferenceOffsets);
+        var before = stream.BytesRead;
+
+        var revision = Assert.Single(document.Revisions);
+
+        Assert.Equal(stream.Length, revision.Length);
+        Assert.InRange(stream.BytesRead - before, 0, 3 * stream.Length);
+        before = stream.BytesRead;
+        Assert.Same(document.Revisions[0], revision);
+        Assert.Equal(before, stream.BytesRead);
+    }
+
+    [Fact]
+    public void AScanForTheEndOfAFileStopsAtItsLimit()
+    {
+        var input = new Parsing.MemoryPdfInput("12 startxref 1 %%EOF\nstartxref 2 %%EOF"u8.ToArray());
+
+        Assert.Equal(20, new Parsing.PdfEndOfFileScanner(input, 0, limit: 20).Find());
+        Assert.Equal(-1, new Parsing.PdfEndOfFileScanner(input, 0, limit: 19).Find());
+        Assert.Equal(-1, new Parsing.PdfEndOfFileScanner(input, 4, limit: 30).Find());
+        Assert.Equal(38, new Parsing.PdfEndOfFileScanner(input, 4, limit: 100).Find());
+    }
+
+    private sealed class CountingStream(byte[] data) : MemoryStream(data)
+    {
+        public long BytesRead { get; private set; }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var count = base.Read(buffer);
+            BytesRead += count;
+            return count;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = base.Read(buffer, offset, count);
+            BytesRead += read;
+            return read;
         }
     }
 

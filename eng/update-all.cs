@@ -414,8 +414,11 @@ void RunUpdateBomStep(FullPath rootPath)
 void RunUpdateEmbeddedDataStep(FullPath rootPath)
 {
     var pdfFontsPath = rootPath / "src" / "Meziantou.Framework.Pdf" / "Rendering" / "Fonts";
+    var pdfTextPath = rootPath / "src" / "Meziantou.Framework.Pdf" / "Text";
     (FullPath Output, string Namespace, string ClassName, FullPath[] Sources)[] outputs =
     [
+        (pdfTextPath / "CidCollectionData.g.cs", "Meziantou.Framework.Pdf.Text", "CidCollectionData",
+            [.. Directory.GetFiles(pdfTextPath / "CharacterCollections", "*.bin").Order(StringComparer.Ordinal).Select(FullPath.FromPath)]),
         (pdfFontsPath / "SubstitutionFontData.g.cs", "Meziantou.Framework.Pdf.Rendering.Fonts", "SubstitutionFontData",
             [.. Directory.GetFiles(pdfFontsPath / "Substitution", "*.woff2").Order(StringComparer.Ordinal).Select(FullPath.FromPath)]),
     ];

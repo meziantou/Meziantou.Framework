@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Fonts;
@@ -382,6 +383,28 @@ public sealed class PdfContentBuilderTests
         Assert.StartsWith("The quick brown fox", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Example_TextBoxPages()
+    {
+        var text = string.Concat(Enumerable.Range(0, 3000).Select(i => string.Create(CultureInfo.InvariantCulture, $"word{i} ")));
+
+        #region Pdf_TextBoxPages
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+
+        // Each page starts at the first line that did not fit the previous one
+        var index = 0;
+        while (index < text.Length)
+        {
+            var builder = document.Pages.Add(PdfSize.A4).CreateContentBuilder();
+            builder.DrawTextBox(text, index, font, 11, new PdfRectangle(50, 50, 545, 792), options: null, out index);
+        }
+        #endregion
+
+        Assert.Equal(6, document.Pages.Count);
+        Assert.Equal(text.TrimEnd(' ').Split(' '), document.Pages.SelectMany(page => page.ExtractText().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+    }
+
     [Theory]
     [InlineData(PdfTextAlignment.Left, "10")]
     [InlineData(PdfTextAlignment.Center, "22")]
@@ -421,6 +444,35 @@ public sealed class PdfContentBuilderTests
     }
 
     [Fact]
+    public void TextBoxStartsAtAPositionOfTheText()
+    {
+        const string Text = "\u4E2Done two three";
+        var (page, builder) = Create();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Courier);
+        var line = new PdfRectangle(0, 0, 30, 12);
+
+        // The text before the position is not read: the font does not have its first character
+        Assert.Same(builder, builder.DrawTextBox(Text, 1, font, 10, line, options: null, out var next));
+        Assert.Equal(Text.IndexOf("two", StringComparison.Ordinal), next);
+        Assert.Equal("BT\n/F1 10 Tf\n1 0 0 1 0 5.71 Tm\n(one) Tj\nET\n", Encoding.ASCII.GetString(page.GetContentData()));
+
+        // No line fits, or there is no text left
+        builder.DrawTextBox(Text, 5, font, 10, new PdfRectangle(0, 0, 30, 2), options: null, out next);
+        Assert.Equal(5, next);
+        builder.DrawTextBox(Text, Text.Length, font, 10, line, options: null, out next);
+        Assert.Equal(Text.Length, next);
+        builder.DrawTextBox("", 0, font, 10, line, options: null, out next);
+        Assert.Equal(0, next);
+
+        var content = page.GetContentData();
+        Assert.Throws<ArgumentException>(() => builder.DrawTextBox(Text, 0, font, 10, line, options: null, out _));
+        Assert.Throws<ArgumentException>(() => builder.DrawTextBox("one two \u4E2D", 4, font, 10, line, options: null, out _));
+        Assert.Equal("startIndex", Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawTextBox(Text, -1, font, 10, line, options: null, out _)).ParamName);
+        Assert.Equal("startIndex", Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawTextBox(Text, Text.Length + 1, font, 10, line, options: null, out _)).ParamName);
+        Assert.Equal(content, page.GetContentData());
+    }
+
+    [Fact]
     public void JustifiedTextBoxesStretchTheSpaces()
     {
         var font = PdfFont.Load(File.ReadAllBytes(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf"));
@@ -446,6 +498,170 @@ public sealed class PdfContentBuilderTests
 
         var lines = Encoding.ASCII.GetString(page.GetContentData()).Split('\n').Where(line => line.EndsWith(" Tj", StringComparison.Ordinal)).ToArray();
         Assert.Equal(expected, lines);
+    }
+
+    [Theory]
+    [InlineData("path/\u200Bto/\u200Bfile", 300, "path/to/file")]
+    [InlineData("path/\u200Btoto/\u200Bfile", 30, "path/|toto/|file")]
+    [InlineData("aaaa\u200Bbbbb", 30, "aaaa|bbbb")]
+    [InlineData("a\tb", 300, "a b")]
+    [InlineData("aaaa\tbbbb", 30, "aaaa|bbbb")]
+    [InlineData("\u200B", 300, "")]
+    public void ZeroWidthSpacesAreNotShownAndTabsAreSpaces(string text, double width, string expected)
+    {
+        foreach (var font in (PdfFont[])[PdfFont.GetStandardFont(PdfStandardFont.Courier), PdfFont.GetStandardFont(PdfStandardFont.Helvetica)])
+        {
+            var (page, builder) = Create();
+            builder.DrawTextBox(text, font, 10, new PdfRectangle(50, 50, 50 + width, 300), options: null, out var remaining);
+            Assert.Equal("", remaining);
+            Assert.Equal(expected, page.ExtractText().ReplaceLineEndings("|"));
+
+            // The columns are as wide as the text drawn
+            var (tablePage, tableBuilder) = Create();
+            var table = new PdfTable(new PdfTableColumn(width == 300 ? PdfTableColumnWidth.Auto : PdfTableColumnWidth.Fixed(width))) { Font = font, FontSize = 10, CellPadding = 0 };
+            table.AddRow(text);
+            tableBuilder.DrawTable(table, new PdfRectangle(50, 50, 350, 300));
+            Assert.Equal(expected, tablePage.ExtractText().ReplaceLineEndings("|"));
+            if (width == 300)
+            {
+                Assert.Equal(font.GetTextWidth(expected, 10), table.GetColumnWidths(300)[0], tolerance: 1e-9);
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ALongTextContinuesInOtherTextBoxesAndCells()
+    {
+        var random = new Random(42);
+        PdfFont[] fonts = [PdfFont.GetStandardFont(PdfStandardFont.Helvetica), PdfFont.FromFace(LoadNotoSans())];
+        var area = new PdfRectangle(50, 50, 200, 150);
+        foreach (var font in fonts)
+        {
+            var words = Enumerable.Range(0, 300).Select(_ => new string('x', random.Next(1, 9)) + random.Next(12) switch { 0 => "\n", 1 => "\u00AD", 2 => "\n\n", 3 => "  ", 4 => "-", _ => " " });
+            var text = string.Concat(words);
+            var lines = PdfTextWrapper.Wrap(text, font, 10, area.Width);
+
+            // The text left is the text from the line after those drawn, as when the whole text is laid out
+            var drawn = 0;
+            var remaining = text;
+            var index = 0;
+            while (remaining.Length > 0)
+            {
+                var (page, builder) = Create();
+                builder.DrawTextBox(remaining, font, 10, area, new PdfTextBoxOptions { LineHeight = 1 }, out remaining);
+
+                // The position gives the same pages as the text left
+                var (indexPage, indexBuilder) = Create();
+                indexBuilder.DrawTextBox(text, index, font, 10, area, new PdfTextBoxOptions { LineHeight = 1 }, out index);
+                Assert.Equal(text.Length - remaining.Length, index);
+                Assert.Equal(page.GetContentData(), indexPage.GetContentData());
+                var count = page.ExtractTextLayout().Lines.Count;
+                Assert.True(count > 0);
+                while (count > 0)
+                {
+                    count -= lines[drawn].Text.Length > 0 ? 1 : 0;
+                    drawn++;
+                }
+
+                while (drawn < lines.Count && lines[drawn].Text.Length == 0 && lines[drawn].Start < text.Length - remaining.Length)
+                {
+                    drawn++;
+                }
+
+                Assert.Equal(drawn < lines.Count ? text[lines[drawn].Start..] : "", remaining);
+            }
+
+            Assert.Equal(lines.Count, drawn);
+
+            // A character the font does not have is an error of the first part, wherever it is
+            var error = text + "\u65E5";
+            Assert.Contains("U+65E5", Assert.Throws<ArgumentException>(() => Create().Builder.DrawTextBox(error, font, 10, area)).Message, StringComparison.Ordinal);
+            var table = new PdfTable(new PdfTableColumn()) { Font = font };
+            table.AddRow(error);
+            Assert.Contains("U+65E5", Assert.Throws<ArgumentException>(() => Create().Builder.DrawTable(table, area)).Message, StringComparison.Ordinal);
+
+            // The cells split between rectangles have the lines of the whole text
+            table = new PdfTable(new PdfTableColumn()) { Font = font, FontSize = 10, CellPadding = 0 };
+            table.AddRow(text);
+            var cellLines = new List<string>();
+            PdfTableDrawResult? result = null;
+            do
+            {
+                var (page, builder) = Create();
+                result = builder.DrawTable(table, area, result);
+                cellLines.AddRange(page.ExtractTextLayout().Lines.Select(line => line.Text));
+            }
+            while (!result.IsComplete);
+
+            Assert.Equal(lines.Select(line => line.Text.Replace("  ", " ", StringComparison.Ordinal)).Where(line => line.Length > 0), cellLines.Select(line => line.Replace("  ", " ", StringComparison.Ordinal)));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheAllocationsOfALongTextAreLinear(bool embedded)
+    {
+        var font = embedded ? PdfFont.FromFace(LoadNotoSans()) : PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var area = new PdfRectangle(50, 50, 550, 800);
+        Measure(DrawCell, 1000);
+        Measure(DrawTextBoxes, 1000);
+        Measure(DrawTextBoxesFromPositions, 1000);
+
+        // The cells, and the text boxes that continue from a position: linear. The text boxes that return the text left:
+        // linear without these strings, which are the result of the method
+        Assert.True(Measure(DrawCell, 32_000) < 2.5 * Measure(DrawCell, 16_000));
+        Assert.True(Measure(DrawTextBoxesFromPositions, 32_000) < 2.5 * Measure(DrawTextBoxesFromPositions, 16_000));
+        Assert.True(Measure(DrawTextBoxes, 32_000) < 2.5 * Measure(DrawTextBoxes, 16_000));
+
+        long Measure(Func<string, long> draw, int words)
+        {
+            var text = string.Concat(Enumerable.Repeat("xxxx xx xxxxx ", words / 3));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var remainingTexts = draw(text);
+            return GC.GetAllocatedBytesForCurrentThread() - before - remainingTexts;
+        }
+
+        long DrawTextBoxes(string text)
+        {
+            var document = new PdfDocument();
+            var remainingTexts = 0L;
+            while (text.Length > 0)
+            {
+                document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawTextBox(text, font, 10, area, options: null, out text);
+                remainingTexts += text.Length * sizeof(char);
+            }
+
+            return remainingTexts;
+        }
+
+        long DrawTextBoxesFromPositions(string text)
+        {
+            var document = new PdfDocument();
+            var index = 0;
+            while (index < text.Length)
+            {
+                document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawTextBox(text, index, font, 10, area, options: null, out index);
+            }
+
+            return 0;
+        }
+
+        long DrawCell(string text)
+        {
+            var document = new PdfDocument();
+            var table = new PdfTable(new PdfTableColumn()) { Font = font };
+            table.AddRow(text);
+            PdfTableDrawResult? result = null;
+            do
+            {
+                result = document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawTable(table, area, result);
+            }
+            while (!result.IsComplete);
+
+            return 0;
+        }
     }
 
     [Fact]
@@ -832,6 +1048,45 @@ public sealed class PdfContentBuilderTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void TheTextOfAutomaticColumnsIsNotWrapped()
+    {
+        PdfFont[] fonts = [PdfFont.GetStandardFont(PdfStandardFont.Helvetica), PdfFont.FromFace(LoadNotoSans())];
+        foreach (var font in fonts)
+        {
+            var characters = Enumerable.Range('0', 'z' - '0' + 1).Select(c => (char)c).Where(c => char.IsLetterOrDigit(c) && font.CanEncode(c.ToString())).ToArray();
+            Assert.HasCountGreaterThanOrEqual(5, characters);
+            var random = new Random(7551);
+            for (var i = 0; i < 1500; i++)
+            {
+                var columnCount = random.Next(1, 7);
+                var table = new PdfTable { Font = font, FontSize = 6 + (random.NextDouble() * 8), CellPadding = random.NextDouble() * 6 };
+                for (var column = 0; column < columnCount; column++)
+                {
+                    table.Columns.Add(new PdfTableColumn(PdfTableColumnWidth.Auto));
+                }
+
+                var texts = Enumerable.Range(0, columnCount).Select(_ => new string([.. Enumerable.Range(0, random.Next(2, 9)).Select(position => position is 3 or 5 ? " \u00AD-\u200B"[random.Next(4)] : characters[random.Next(characters.Length)])])).ToArray();
+                if (random.Next(4) == 0)
+                {
+                    // The hyphen of a soft hyphen is wider than the letter after it
+                    texts[0] += "\u00AD" + characters[random.Next(characters.Length)];
+                }
+
+                table.AddRow(texts);
+                var spanning = new PdfTableRow();
+                spanning.Cells.Add(new PdfTableCell(texts[0]) { ColumnSpan = columnCount });
+                table.Rows.Add(spanning);
+
+                var builder = new PdfDocument().Pages.Add(PdfSize.A4).CreateContentBuilder();
+                var result = builder.DrawTable(table, new PdfRectangle(50 + random.NextDouble(), 50, 580, 800));
+                var height = 2 * (((font.Ascent - font.Descent) * table.FontSize / 1000) + (2 * table.CellPadding));
+                Assert.Equal(800 - height, result.Bottom, tolerance: 1e-6);
+            }
+        }
+    }
+
+    [Fact]
     public void TableAutomaticColumnsShrinkDownToTheirWidestWord()
     {
         var table = new PdfTable(new PdfTableColumn(), new PdfTableColumn()) { Font = PdfFont.GetStandardFont(PdfStandardFont.Courier) };
@@ -1119,6 +1374,185 @@ public sealed class PdfContentBuilderTests
         builder.ShowText(PdfTextSegment.FromText("A"), PdfTextSegment.FromAdjustment(-100), PdfTextSegment.FromText("B")).EndText();
 
         Assert.Equal("BT\n/F1 10 Tf\n[(A) -100 (B)] TJ\nET\n", Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    [Fact]
+    public void AnOperatorRefusedForANumberLeavesTheContentAndTheStateUnchanged()
+    {
+        var helvetica = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var embedded = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        using var pixels = new Image<Rgba32>(1, 1);
+        var image = PdfImage.FromImage(pixels);
+        var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Relative()));
+        table.AddRow("a b").Background = PdfColor.Black;
+
+        // Each public method that takes numbers, with their count
+        (string Name, int Count, Action<PdfContentBuilder, double[]> Call)[] operators =
+        [
+            ("Transform", 6, (b, n) => b.Transform(new PdfMatrix(n[0], n[1], n[2], n[3], n[4], n[5]))),
+            ("Translate", 2, (b, n) => b.Translate(n[0], n[1])),
+            ("Scale", 2, (b, n) => b.Scale(n[0], n[1])),
+            ("Rotate", 1, (b, n) => b.Rotate(n[0])),
+            ("SetLineWidth", 1, (b, n) => b.SetLineWidth(n[0])),
+            ("SetMiterLimit", 1, (b, n) => b.SetMiterLimit(n[0])),
+            ("SetDashPattern", 3, (b, n) => b.SetDashPattern([n[0], n[1]], n[2])),
+            ("SetFlatness", 1, (b, n) => b.SetFlatness(n[0])),
+            ("MoveTo", 2, (b, n) => b.MoveTo(n[0], n[1])),
+            ("LineTo", 2, (b, n) => b.LineTo(n[0], n[1])),
+            ("CurveTo", 6, (b, n) => b.CurveTo(n[0], n[1], n[2], n[3], n[4], n[5])),
+            ("CurveToFromCurrentPoint", 4, (b, n) => b.CurveToFromCurrentPoint(n[0], n[1], n[2], n[3])),
+            ("CurveToEndPoint", 4, (b, n) => b.CurveToEndPoint(n[0], n[1], n[2], n[3])),
+            ("Rectangle", 4, (b, n) => b.Rectangle(n[0], n[1], n[2], n[3])),
+            ("Rectangle(PdfRectangle)", 4, (b, n) => b.Rectangle(new PdfRectangle(n[0], n[1], n[2], n[3]))),
+            ("Ellipse", 4, (b, n) => b.Ellipse(n[0], n[1], n[2], n[3])),
+            ("Circle", 3, (b, n) => b.Circle(n[0], n[1], n[2])),
+            ("SetStrokeGray", 1, (b, n) => b.SetStrokeGray(n[0])),
+            ("SetFillGray", 1, (b, n) => b.SetFillGray(n[0])),
+            ("SetStrokeRgb", 3, (b, n) => b.SetStrokeRgb(n[0], n[1], n[2])),
+            ("SetFillRgb", 3, (b, n) => b.SetFillRgb(n[0], n[1], n[2])),
+            ("SetStrokeCmyk", 4, (b, n) => b.SetStrokeCmyk(n[0], n[1], n[2], n[3])),
+            ("SetFillCmyk", 4, (b, n) => b.SetFillCmyk(n[0], n[1], n[2], n[3])),
+            ("SetStrokeColorComponents", 2, (b, n) => b.SetStrokeColorComponents(n[0], n[1])),
+            ("SetFillColorComponents", 2, (b, n) => b.SetFillColorComponents(n[0], n[1])),
+            ("SetFont", 1, (b, n) => b.SetFont(embedded, n[0])),
+            ("SetCharacterSpacing", 1, (b, n) => b.SetCharacterSpacing(n[0])),
+            ("SetWordSpacing", 1, (b, n) => b.SetWordSpacing(n[0])),
+            ("SetHorizontalScaling", 1, (b, n) => b.SetHorizontalScaling(n[0])),
+            ("SetTextLeading", 1, (b, n) => b.SetTextLeading(n[0])),
+            ("SetTextRise", 1, (b, n) => b.SetTextRise(n[0])),
+            ("DrawInvisibleText", 10, (b, n) => b.DrawInvisibleText([new PdfTextCluster("a", n[0], n[1], n[2])], n[3], new PdfMatrix(n[4], n[5], n[6], n[7], n[8], n[9]))),
+            ("DrawText", 3, (b, n) => b.DrawText("x", helvetica, n[0], n[1], n[2])),
+            ("DrawText(embedded)", 3, (b, n) => b.DrawText("x", embedded, n[0], n[1], n[2])),
+            ("DrawTextBox", 2, (b, n) => b.DrawTextBox("a b", helvetica, n[0], new PdfRectangle(0, 0, 50, 5000), new PdfTextBoxOptions { LineHeight = n[1] })),
+            ("DrawTextBox(rectangle)", 2, (b, n) => b.DrawTextBox("a b", helvetica, 1, new PdfRectangle(n[0], 0, n[1], 50), new PdfTextBoxOptions { Alignment = PdfTextAlignment.Right })),
+            ("DrawImage", 4, (b, n) => b.DrawImage(image, n[0], n[1], n[2], n[3])),
+            ("DrawTable", 2, (b, n) => b.DrawTable(table, new PdfRectangle(n[0], 0, 50 + n[1], 50))),
+        ];
+        (string Name, int Count, Action<PdfContentBuilder, double[]> Call)[] textOperators =
+        [
+            ("MoveTextPosition", 2, (b, n) => b.MoveTextPosition(n[0], n[1])),
+            ("MoveTextPositionAndSetLeading", 2, (b, n) => b.MoveTextPositionAndSetLeading(n[0], n[1])),
+            ("SetTextMatrix", 6, (b, n) => b.SetTextMatrix(new PdfMatrix(n[0], n[1], n[2], n[3], n[4], n[5]))),
+            ("SetFont", 1, (b, n) => b.SetFont(embedded, n[0])),
+            ("SetTextRise", 1, (b, n) => b.SetTextRise(n[0])),
+            ("ShowText(fallback)", 1, (b, n) => b.ShowText("a", embedded, n[0], [helvetica])),
+            ("ShowText(segments)", 1, (b, n) => b.ShowText(PdfTextSegment.FromText("a"), PdfTextSegment.FromAdjustment(n[0]))),
+        ];
+        (string Name, int Count, Action<PdfContentBuilder, double[]> Call)[] glyphOperators =
+        [
+            ("ShowGlyphs", 2, (b, n) => b.ShowGlyphs([new PdfGlyph(1, n[0], n[1])], "a")),
+        ];
+
+        foreach (var (isInText, font, group) in new[] { (false, helvetica, operators), (true, helvetica, textOperators), (true, embedded, glyphOperators) })
+        {
+            foreach (var (name, count, call) in group)
+            {
+                foreach (var value in (double[])[double.NaN, double.PositiveInfinity, double.NegativeInfinity])
+                {
+                    for (var i = 0; i < count; i++)
+                    {
+                        var (page, builder) = Create();
+                        builder.SaveGraphicsState().SetFont(font, 10);
+                        if (isInText)
+                        {
+                            builder.BeginText();
+                        }
+
+                        // The other numbers are valid for all the methods
+                        var numbers = Enumerable.Repeat(1d, count).ToArray();
+                        numbers[i] = value;
+                        var content = page.GetContentData();
+
+                        Assert.ThrowsAny<ArgumentException>(() => call(builder, numbers));
+
+                        Assert.True(content.AsSpan().SequenceEqual(page.GetContentData()), $"{name} {i} {value}");
+                        Assert.Equal((isInText, 1, 0), (builder.IsInTextObject, builder.GraphicsStateDepth, builder.MarkedContentDepth));
+
+                        // The next operator is written alone, and the font is still the same
+                        if (!isInText)
+                        {
+                            builder.BeginText();
+                        }
+
+                        builder.ShowTextOnNextLine("a").EndText().RestoreGraphicsState().Complete();
+                        var next = Encoding.ASCII.GetString(page.GetContentData().AsSpan(content.Length));
+                        var text = ReferenceEquals(font, helvetica) ? "(a) '\n" : next[next.IndexOf("T*", StringComparison.Ordinal)..next.IndexOf("ET", StringComparison.Ordinal)];
+                        Assert.Equal((isInText ? "" : "BT\n") + text + "ET\nQ\n", next);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ACoordinateTooLargeLeavesTheContentUnchanged()
+    {
+        var embedded = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var (page, builder) = Create();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.Circle(double.MaxValue, 0, double.MaxValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawInvisibleText([new PdfTextCluster("a", double.MaxValue, 0, 1)], 1, PdfMatrix.CreateScale(10, 1)));
+        Assert.Empty(page.GetContentData());
+
+        builder.BeginText().SetFont(embedded, 1e-300);
+        var content = page.GetContentData();
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.ShowGlyphs([new PdfGlyph(1, 1e10, 0)]));
+        Assert.Equal(content, page.GetContentData());
+
+        // The text of the cell is too wide: the background of the cell is not drawn either
+        (page, builder) = Create();
+        var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Relative(), PdfTextAlignment.Right)) { FontSize = double.MaxValue };
+        table.AddRow("WW").Background = PdfColor.Black;
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawTable(table, new PdfRectangle(0, double.MinValue, 100, double.MaxValue)));
+        Assert.Empty(page.GetContentData());
+        Assert.False(builder.IsInTextObject);
+    }
+
+    [Fact]
+    public void AnAutomaticColumnHoldsTheLettersJoinedAroundASoftHyphen()
+    {
+        // The letter before the soft hyphen has a wider form at the end of a line: the whole text still fits
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf");
+        var (page, builder) = Create();
+        var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Auto)) { Font = font, CellPadding = 0 };
+        table.AddRow(". \u0641\u00AD\u0640");
+
+        var result = builder.DrawTable(table, new PdfRectangle(0, 0, 500, 500));
+
+        Assert.Equal((font.Ascent - font.Descent) * 10 / 1000, 500 - result.Bottom, tolerance: 1e-6);
+        Assert.Single(page.ExtractTextLayout().Lines);
+    }
+
+    [Fact]
+    public void AnInfiniteRectangleHasRoomForAllTheText()
+    {
+        var (page, builder) = Create();
+        builder.DrawTextBox("a b", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 10, new PdfRectangle(0, double.NegativeInfinity, double.PositiveInfinity, 100));
+
+        Assert.Equal("a b", page.ExtractText());
+
+        // A table starts at the top of its rectangle, which must be finite
+        (page, builder) = Create();
+        var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Relative()));
+        table.AddRow("a b");
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawTable(table, new PdfRectangle(0, 0, 100, double.PositiveInfinity)));
+        Assert.Empty(page.GetContentData());
+        Assert.True(builder.DrawTable(table, new PdfRectangle(0, double.NegativeInfinity, 100, 100)).IsComplete);
+        Assert.Equal("a b", page.ExtractText());
+    }
+
+    [Fact]
+    public void ACompletedBuilderKeepsItsState()
+    {
+        var (page, builder) = Create();
+        builder.Rectangle(0, 0, 1, 1).Fill().Complete();
+
+        Assert.Throws<InvalidOperationException>(() => builder.SaveGraphicsState());
+        Assert.Throws<InvalidOperationException>(() => builder.BeginText());
+        Assert.Throws<InvalidOperationException>(() => builder.BeginMarkedContent("Span"));
+        Assert.Throws<InvalidOperationException>(() => builder.BeginMarkedContent("Span", new PdfDictionary()));
+        Assert.Equal((false, 0, 0), (builder.IsInTextObject, builder.GraphicsStateDepth, builder.MarkedContentDepth));
+        Assert.Equal("0 0 1 1 re\nf\n", Encoding.ASCII.GetString(page.GetContentData()));
     }
 
     [Theory]

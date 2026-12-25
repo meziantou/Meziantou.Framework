@@ -35,6 +35,12 @@ public sealed class PdfIndirectObjectCollection
 
     internal IPdfObjectLoader? Loader { get; set; }
 
+    /// <summary>Gets the scope of the changes of the document: see <see cref="PdfObjectChangeTracker"/>.</summary>
+    internal byte ChangeScope { get; } = PdfObjectChangeTracker.CreateScope();
+
+    /// <summary>Gets a number that changes when the tracked objects of the document change: see <see cref="PdfObjectChangeTracker"/>.</summary>
+    internal long TrackedVersion => PdfObjectChangeTracker.GetVersion(ChangeScope);
+
     internal IEnumerable<IndirectObjectEntry> Entries => _entries.Values;
 
     /// <summary>Adds an object as a new indirect object.</summary>
@@ -83,7 +89,7 @@ public sealed class PdfIndirectObjectCollection
 
         entry.Value = value;
         entry.State = IndirectObjectState.Loaded;
-        PdfObjectChangeTracker.ReportChange();
+        PdfObjectChangeTracker.ReportChange(ChangeScope);
     }
 
     /// <summary>Removes an indirect object: the references to it then point to the null object (7.3.10).</summary>
@@ -104,7 +110,7 @@ public sealed class PdfIndirectObjectCollection
         if (entry is null)
             return false;
 
-        PdfObjectChangeTracker.ReportChange();
+        PdfObjectChangeTracker.ReportChange(ChangeScope);
         if (entry.IsNew)
         {
             // An object added since the document was read is not in the file: it is forgotten
@@ -217,14 +223,14 @@ public sealed class PdfIndirectObjectCollection
     }
 
     /// <summary>Forgets the value of an object loaded from the file, which is loaded again when it is next resolved.</summary>
-    internal static void Unload(IndirectObjectEntry entry)
+    internal void Unload(IndirectObjectEntry entry)
     {
         if (entry.State == IndirectObjectState.Loaded && !entry.IsNew)
         {
             entry.Value = null;
             entry.OriginalFingerprint = null;
             entry.State = IndirectObjectState.Unloaded;
-            PdfObjectChangeTracker.ReportChange();
+            PdfObjectChangeTracker.ReportChange(ChangeScope);
         }
     }
 

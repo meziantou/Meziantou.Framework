@@ -18,6 +18,7 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
 
     private readonly CMap _encoding;
     private readonly bool _keepsValues;
+    private readonly CidCollection? _collection;
     private readonly Dictionary<int, double> _widths = [];
     private readonly double _defaultWidth = 1;
     private readonly Dictionary<int, (double Advance, double OriginX, double OriginY)> _verticalMetrics = [];
@@ -32,12 +33,16 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
     private CompositeFontDecoder(PdfDictionary font, PdfDictionary? cidFont, CMap? toUnicode)
         : base(font, cidFont?.Get<PdfDictionary>(PdfNames.FontDescriptor), toUnicode)
     {
-        _encoding = font.GetResolved(PdfNames.Encoding) switch
+        var encoding = font.GetResolved(PdfNames.Encoding) switch
         {
-            PdfName name => CMap.TryGetPredefined(name.Value) ?? CMap.Identity(vertical: name.Value.EndsWith("-V", StringComparison.Ordinal)),
+            PdfName name => CMap.TryGetPredefined(name.Value),
             PdfStream stream => TryParse(stream),
-            _ => CMap.Identity(vertical: false),
+            _ => null,
         };
+        _encoding = encoding ?? CMap.Identity(vertical: font.GetName(PdfNames.Encoding)?.Value.EndsWith("-V", StringComparison.Ordinal) is true);
+
+        // The CIDs of an encoding that is not known are not those of the collection of the font
+        _collection = encoding is not null && cidFont is not null ? CidCollection.TryGet(cidFont) : null;
         _keepsValues = _encoding.HasOnlyCodesOfLength(4);
 
         if (cidFont is not null)
@@ -95,11 +100,11 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
         return (_defaultVerticalAdvance, width / 2, _defaultVerticalOrigin);
     }
 
-    /// <summary>Gets the text of a code: its ToUnicode mapping, else the character encoding of a predefined CMap (9.10.2).</summary>
+    /// <summary>Gets the text of a code: its ToUnicode mapping, else the character encoding of a predefined CMap, else the character of its CID in the character collection of the font (9.10.2).</summary>
     public override string? GetText(uint code)
     {
         var (value, length) = Split(code);
-        return ToUnicode?.GetUnicode(value, length) ?? _encoding.GetCharsetText(value, length);
+        return ToUnicode?.GetUnicode(value, length) ?? _encoding.GetCharsetText(value, length) ?? (_encoding.GetCid(value, length) is { } cid ? _collection?.GetText(cid) : null);
     }
 
     protected override IEnumerable<(uint Code, byte[] Bytes)> EnumerateEncodableCodes()
@@ -143,7 +148,7 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
         return font.Get<PdfArray>(PdfNames.DescendantFonts) is { Count: > 0 } descendants && descendants.GetResolved(0) is PdfDictionary cidFont ? cidFont : null;
     }
 
-    private static CMap TryParse(PdfStream stream)
+    private static CMap? TryParse(PdfStream stream)
     {
         try
         {
@@ -151,7 +156,7 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
         }
         catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
         {
-            return CMap.Identity(vertical: false);
+            return null;
         }
     }
 

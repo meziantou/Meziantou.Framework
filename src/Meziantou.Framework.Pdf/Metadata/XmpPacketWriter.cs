@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Meziantou.Framework.Pdf.Objects;
 
 namespace Meziantou.Framework.Pdf.Metadata;
 
@@ -13,10 +14,10 @@ namespace Meziantou.Framework.Pdf.Metadata;
 internal static class XmpPacketWriter
 {
     private const string MetaNamespace = "adobe:ns:meta/";
-    private const string RdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
-    private const string DublinCoreNamespace = "http://purl.org/dc/elements/1.1/";
-    private const string PdfNamespace = "http://ns.adobe.com/pdf/1.3/";
-    private const string XmpNamespace = "http://ns.adobe.com/xap/1.0/";
+    internal const string RdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    internal const string DublinCoreNamespace = "http://purl.org/dc/elements/1.1/";
+    internal const string PdfNamespace = "http://ns.adobe.com/pdf/1.3/";
+    internal const string XmpNamespace = "http://ns.adobe.com/xap/1.0/";
     private const string PdfUAIdNamespace = "http://www.aiim.org/pdfua/ns/id/";
     private const string PdfAExtensionNamespace = "http://www.aiim.org/pdfa/ns/extension/";
     private const string PdfASchemaNamespace = "http://www.aiim.org/pdfa/ns/schema#";
@@ -26,8 +27,6 @@ internal static class XmpPacketWriter
 
     private static readonly XNamespace Rdf = RdfNamespace;
     private static readonly XNamespace DublinCore = DublinCoreNamespace;
-    private static readonly XNamespace Pdf = PdfNamespace;
-    private static readonly XNamespace Xmp = XmpNamespace;
     private static readonly XNamespace PdfAExtension = PdfAExtensionNamespace;
     private static readonly XNamespace PdfASchema = PdfASchemaNamespace;
     private static readonly XNamespace PdfAProperty = PdfAPropertyNamespace;
@@ -55,11 +54,18 @@ internal static class XmpPacketWriter
     /// The PDF/A extension schemas that describe the extra properties (ISO 19005-2, 6.6.2.3): they replace the schemas
     /// of the same namespace of the existing packet.
     /// </param>
+    /// <param name="keepMissingInformation">
+    /// Whether the title, the author and the other values that only the existing packet has are kept, unless they were
+    /// removed from the information; otherwise, they are removed.
+    /// </param>
     /// <returns>The packet.</returns>
-    public static byte[] Write(PdfDocumentInformation information, IReadOnlyList<XmpProperty> extraProperties, bool describePdfUA = false, byte[]? existingPacket = null, IReadOnlyCollection<string>? replacedNamespaces = null, int padding = 0, IReadOnlyList<XmpExtensionSchema>? extensionSchemas = null)
+    public static byte[] Write(PdfDocumentInformation information, IReadOnlyList<XmpProperty> extraProperties, bool describePdfUA = false, XDocument? existingPacket = null, IReadOnlyCollection<string>? replacedNamespaces = null, int padding = 0, IReadOnlyList<XmpExtensionSchema>? extensionSchemas = null, bool keepMissingInformation = false)
     {
+        var existingInformation = existingPacket is null ? null : XmpInformation.Read(existingPacket);
         var description = new XElement(Rdf + "Description", new XAttribute(Rdf + "about", ""));
-        var prefixes = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // The prefix of the description itself: the existing packet can give it to another namespace
+        var prefixes = new Dictionary<string, string>(StringComparer.Ordinal) { ["rdf"] = RdfNamespace };
         void Declare(string prefix, string ns)
         {
             if (prefix.Length > 0 && prefixes.TryAdd(prefix, ns))
@@ -76,25 +82,21 @@ internal static class XmpPacketWriter
             Declare(property.Prefix, property.Namespace);
         }
 
-        // The properties the information sets: the existing values are replaced, even when the information has none,
-        // so that the packet and the information dictionary agree (ISO 19005-2, 6.6.2.1)
+        // The properties of the information are written below, so that the packet and the information dictionary agree
+        // (ISO 19005-2, 6.6.2.1)
         var managed = new HashSet<XName>
         {
             DublinCore + "format",
-            DublinCore + "title",
-            DublinCore + "creator",
-            DublinCore + "description",
-            Pdf + "Keywords",
-            Pdf + "Producer",
-            Xmp + "CreatorTool",
-            Xmp + "CreateDate",
-            Xmp + "ModifyDate",
+            XmpInformation.TitleName,
+            XmpInformation.AuthorName,
+            XmpInformation.SubjectName,
+            XmpInformation.KeywordsName,
+            XmpInformation.ProducerName,
+            XmpInformation.TrappedName,
+            XmpInformation.CreatorName,
+            XmpInformation.CreationDateName,
+            XmpInformation.ModificationDateName,
         };
-        if (information.Trapped is not null)
-        {
-            managed.Add(Pdf + "Trapped");
-        }
-
         var replaced = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in extraProperties)
         {
@@ -124,13 +126,14 @@ internal static class XmpPacketWriter
 
         var keptProperties = new List<XElement>();
         var schemaElements = new List<XElement>();
-        if (existingPacket is not null && Parse(existingPacket) is { } existing)
+        if (existingPacket is not null)
         {
-            foreach (var existingDescription in existing.Descendants(Rdf + "Description").Where(element => element.Parent?.Name == Rdf + "RDF"))
+            foreach (var existingDescription in GetDescriptions(existingPacket))
             {
                 foreach (var attribute in existingDescription.AncestorsAndSelf().SelectMany(element => element.Attributes()).Where(attribute => attribute.IsNamespaceDeclaration))
                 {
-                    if (attribute.Value is not (RdfNamespace or MetaNamespace))
+                    // A default namespace has no prefix: the elements kept that are in it declare it
+                    if (attribute.Name.Namespace == XNamespace.Xmlns && attribute.Value is not (RdfNamespace or MetaNamespace))
                     {
                         Declare(attribute.Name.LocalName, attribute.Value);
                     }
@@ -189,51 +192,40 @@ internal static class XmpPacketWriter
             Declare("pdfaField", PdfAFieldNamespace);
         }
 
+        // Adds a property: the value of the information, else the one of the existing packet when it is kept. The existing
+        // property is also used when it has the same value, as it can have it in other languages
+        void AddInformation(PdfName key, string? value, XElement? existing, Func<string, XElement> create)
+        {
+            if (value is not null)
+            {
+                value = Sanitize(value);
+                description.Add(existing is not null && XmpInformation.GetText(existing) == value ? existing : create(value));
+            }
+            else if (existing is not null && keepMissingInformation && !information.IsRemoved(key))
+            {
+                description.Add(existing);
+            }
+        }
+
         description.Add(new XElement(DublinCore + "format", "application/pdf"));
-        if (information.Title is { } title)
-        {
-            description.Add(CreateLanguageAlternative("title", title));
-        }
-
-        if (information.Author is { } author)
-        {
-            description.Add(new XElement(DublinCore + "creator", new XElement(Rdf + "Seq", new XElement(Rdf + "li", Sanitize(author)))));
-        }
-
-        if (information.Subject is { } subject)
-        {
-            description.Add(CreateLanguageAlternative("description", subject));
-        }
-
-        if (information.Keywords is { } keywords)
-        {
-            description.Add(new XElement(Pdf + "Keywords", Sanitize(keywords)));
-        }
-
-        if (information.Producer is { } producer)
-        {
-            description.Add(new XElement(Pdf + "Producer", Sanitize(producer)));
-        }
+        AddInformation(PdfNames.Title, information.Title, existingInformation?.Title, value => CreateLanguageAlternative(XmpInformation.TitleName, value));
+        AddInformation(PdfNames.Author, information.Author, existingInformation?.Author, value => CreateList(XmpInformation.AuthorName, [value]));
+        AddInformation(PdfNames.Subject, information.Subject, existingInformation?.Subject, value => CreateLanguageAlternative(XmpInformation.SubjectName, value));
+        AddInformation(PdfNames.Keywords, information.Keywords, existingInformation?.Keywords, value => new XElement(XmpInformation.KeywordsName, value));
+        AddInformation(PdfNames.Producer, information.Producer, existingInformation?.Producer, value => new XElement(XmpInformation.ProducerName, value));
 
         if (information.Trapped is { } trapped)
         {
-            description.Add(new XElement(Pdf + "Trapped", PdfDocumentInformation.GetTrappedName(trapped)));
+            description.Add(new XElement(XmpInformation.TrappedName, PdfDocumentInformation.GetTrappedName(trapped)));
+        }
+        else if (existingInformation?.Trapped is { } existingTrapped)
+        {
+            description.Add(existingTrapped);
         }
 
-        if (information.Creator is { } creator)
-        {
-            description.Add(new XElement(Xmp + "CreatorTool", Sanitize(creator)));
-        }
-
-        if (information.CreationDate is { } creationDate)
-        {
-            description.Add(new XElement(Xmp + "CreateDate", FormatDate(creationDate)));
-        }
-
-        if (information.ModificationDate is { } modificationDate)
-        {
-            description.Add(new XElement(Xmp + "ModifyDate", FormatDate(modificationDate)));
-        }
+        AddInformation(PdfNames.Creator, information.Creator, existingInformation?.Creator, value => new XElement(XmpInformation.CreatorName, value));
+        AddInformation(PdfNames.CreationDate, information.CreationDate is { } creationDate ? FormatDate(creationDate) : null, existingInformation?.CreationDate, value => new XElement(XmpInformation.CreationDateName, value));
+        AddInformation(PdfNames.ModDate, information.ModificationDate is { } modificationDate ? FormatDate(modificationDate) : null, existingInformation?.ModificationDate, value => new XElement(XmpInformation.ModificationDateName, value));
 
         foreach (var property in extraProperties)
         {
@@ -257,6 +249,10 @@ internal static class XmpPacketWriter
             Indent = true,
             IndentChars = " ",
             NewLineChars = "\n",
+
+            // A reader replaces the carriage returns with line feeds (XML, 2.11), unless they are character references:
+            // PDF/A-1 to PDF/A-3 need the values of the document information
+            NewLineHandling = NewLineHandling.Entitize,
             OmitXmlDeclaration = true,
         };
 
@@ -332,8 +328,17 @@ internal static class XmpPacketWriter
         }
     }
 
-    private static XDocument? Parse(byte[] packet)
+    /// <summary>Gets the descriptions of a packet, except those of a packet nested in a property, which belong to the property.</summary>
+    internal static IEnumerable<XElement> GetDescriptions(XDocument packet)
+        => packet.Descendants(Rdf + "RDF").Elements(Rdf + "Description").Where(description => !description.Parent!.Ancestors(Rdf + "Description").Any());
+
+    /// <summary>Reads a packet.</summary>
+    /// <returns>The packet, or <see langword="null"/> when there is none or it is not well-formed.</returns>
+    internal static XDocument? Parse(byte[]? packet)
     {
+        if (packet is null)
+            return null;
+
         var settings = new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Prohibit,
@@ -344,7 +349,7 @@ internal static class XmpPacketWriter
         {
             using var stream = new MemoryStream(packet, writable: false);
             using var reader = XmlReader.Create(stream, settings);
-            return XDocument.Load(reader);
+            return DepthLimitedXmlReader.Load(reader, XmpIdentification.MaxDepth);
         }
         catch (XmlException)
         {
@@ -373,10 +378,9 @@ internal static class XmpPacketWriter
                         new XElement(PdfAProperty + "description", property.Description))))));
     }
 
-    private static XElement CreateLanguageAlternative(string name, string value)
-    {
-        return new XElement(
-            DublinCore + name,
-            new XElement(Rdf + "Alt", new XElement(Rdf + "li", new XAttribute(XNamespace.Xml + "lang", "x-default"), Sanitize(value))));
-    }
+    internal static XElement CreateLanguageAlternative(XName name, string value) => new(name, new XElement(Rdf + "Alt", CreateLanguageItem("x-default", value)));
+
+    internal static XElement CreateLanguageItem(string language, string value) => new(Rdf + "li", new XAttribute(XNamespace.Xml + "lang", language), value);
+
+    internal static XElement CreateList(XName name, IEnumerable<string> values) => new(name, new XElement(Rdf + "Seq", values.Select(value => new XElement(Rdf + "li", value))));
 }

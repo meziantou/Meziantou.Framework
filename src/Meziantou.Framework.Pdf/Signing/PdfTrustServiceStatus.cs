@@ -16,7 +16,9 @@ public sealed class PdfTrustServiceStatus
 
     /// <summary>
     /// Gets a value indicating whether the certificate is a qualified certificate for electronic signatures, as the
-    /// service and its qualifications say: a qualified certificate authority (<c>CA/QC</c>) whose status is granted at the time.
+    /// service and its qualifications say: a qualified certificate authority (<c>CA/QC</c>) whose status is granted at the
+    /// time, and was when the certificate was issued. For the certificate of a time stamp authority, a qualified time stamp
+    /// authority (<c>TSA/QTST</c>) whose status is granted at the time.
     /// </summary>
     public bool IsQualified { get; init; }
 

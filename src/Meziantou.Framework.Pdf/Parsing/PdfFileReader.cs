@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Objects;
@@ -26,6 +28,19 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     private const int StartXrefSearchChunk = 64 * 1024;
     private const int MaxCandidateLength = 64 * 1024;
 
+    // The times an object stream is decoded before all its objects are parsed at once
+    private const int MaxObjectStreamDecodes = 4;
+
+    // The decoded bytes of the cross-reference streams of a file: identical entries compress a thousand to one, and the
+    // free entries of a sparse numbering need a few bytes each
+    private const long MinMaxCrossReferenceBytes = 16L * 1024 * 1024;
+    private const int CrossReferenceBytesFactor = 64;
+
+    // The bytes parsed to load the objects of a file. The objects of a valid file do not overlap: they are parsed once, a
+    // few times when their cross-reference entries are wrong
+    private const long MinMaxParsedBytes = 256 * 1024;
+    private const int ParsedBytesFactor = 8;
+
     private static readonly PdfName[] TrailerKeys = [PdfNames.Size, PdfNames.Root, PdfNames.Info, PdfNames.ID, PdfNames.Encrypt];
 
     private readonly PdfInput _input;
@@ -33,6 +48,16 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     private readonly ObjectStreamCache _objectStreams = new(MaxCachedObjectStreams, MaxCachedObjectStreamBytes);
     private readonly PdfNameCache _names = new();
     private readonly HashSet<int> _objectsAffectedByAppendedBytes = [];
+
+    // The times each object stream was decoded, and the objects of those decoded too many times
+    private readonly Dictionary<int, int> _objectStreamDecodes = [];
+    private readonly Dictionary<int, ParsedObjectStream> _parsedObjectStreams = [];
+    private long _objectStreamBytes;
+    private long _parsedBytes;
+
+    // The cross-reference streams whose entries were read
+    private readonly HashSet<long> _readCrossReferenceStreams = [];
+    private long _crossReferenceBytes;
     private bool _crossReferenceAffectedByAppendedBytes;
     private PdfRecoveryScanner? _scanner;
     private int _encryptObjectNumber = -1;
@@ -70,6 +95,12 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     /// <summary>Gets the offset of the header: the offsets of some files count from it, not from the start of the file.</summary>
     public long HeaderOffset { get; private set; }
 
+    /// <summary>
+    /// Gets the position the offsets of the last cross-reference section count from: the start of the file, or its header
+    /// when bytes come before it and the offsets do not count them.
+    /// </summary>
+    public long OffsetOrigin { get; private set; }
+
     public PdfDictionary Trailer { get; private set; } = new();
 
     /// <summary>Gets a value indicating whether the cross-reference information was rebuilt by scanning the file.</summary>
@@ -95,6 +126,9 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     /// <summary>Gets a value indicating whether the last cross-reference section is a stream.</summary>
     public bool LastXrefIsStream { get; private set; }
 
+    /// <summary>Gets a value indicating whether a cross-reference section is a stream, or has one (a hybrid file).</summary>
+    public bool HasXrefStream { get; private set; }
+
     /// <summary>Gets the bytes of the file.</summary>
     public PdfInput Input => _input;
 
@@ -104,15 +138,35 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     /// <summary>Gets the offsets of the cross-reference sections of the file, from the newest to the oldest (the <c>/Prev</c> chain, 7.5.6).</summary>
     public List<long> CrossReferenceOffsets { get; } = [];
 
+    /// <summary>Gets the number of times an object stream was decoded, the ones evicted from the cache and decoded again included.</summary>
+    internal int ObjectStreamDecodeCount { get; private set; }
+
     /// <summary>
-    /// Gets the end of the revision whose cross-reference section is at an offset: the offset after the first end of a file
-    /// trailer (<c>startxref</c>, an offset, then <c>%%EOF</c>, 7.5.5) after the section, and its end of line; the length of
-    /// the file when there is none. The bytes <c>%%EOF</c> elsewhere, such as in a string of the trailer, are not an end.
+    /// Gets the ends of the revisions of the cross-reference sections (<see cref="CrossReferenceOffsets"/>): the offset
+    /// after the first end of a file trailer (<c>startxref</c>, an offset, then <c>%%EOF</c>, 7.5.5) after the section, and
+    /// its end of line; the length of the file when there is none. The bytes <c>%%EOF</c> elsewhere, such as in a string of
+    /// the trailer, are not an end.
     /// </summary>
-    public long FindEndOfFile(long offset)
+    /// <remarks>
+    /// A section without an end before the next section of the file has the end of that section: the file is scanned once,
+    /// whatever the number of sections.
+    /// </remarks>
+    public long[] FindEndsOfFile()
     {
-        var end = new PdfEndOfFileScanner(_input, Math.Max(offset, 0)).Find();
-        return end >= 0 ? SkipEndOfLine(end) : _input.Length;
+        var offsets = CrossReferenceOffsets;
+        var ends = new long[offsets.Count];
+        var next = _input.Length;
+        var nextEnd = _input.Length;
+        foreach (var index in Enumerable.Range(0, offsets.Count).OrderByDescending(index => offsets[index]))
+        {
+            var offset = Math.Max(offsets[index], 0);
+            var end = new PdfEndOfFileScanner(_input, offset, next).Find();
+            ends[index] = end >= 0 ? SkipEndOfLine(end) : nextEnd;
+            next = offset;
+            nextEnd = ends[index];
+        }
+
+        return ends;
     }
 
     /// <summary>Gets the offset after the end of line at an offset of the file, read from the file: the end of line can be after the bytes searched.</summary>
@@ -224,7 +278,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
             }
             else if (TryLoadAt(found.Offset, number, generation: null, bounded: true, out _) is { } value)
             {
-                Diagnostics.Report(PdfDiagnosticKind.WrongObjectOffset, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The object is not at the offset of its cross-reference entry ({entry.Offset}): it was found by scanning the file"), found.Offset, number);
+                Diagnostics.Report(PdfDiagnosticKind.WrongObjectOffset, string.Create(CultureInfo.InvariantCulture, $"The object is not at the offset of its cross-reference entry ({entry.Offset}): it was found by scanning the file"), found.Offset, number);
                 return value;
             }
         }
@@ -257,11 +311,19 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         return _scanner;
     }
 
-    /// <summary>Refuses to read the whole file of a document opened over HTTP when the options do not allow it.</summary>
+    /// <summary>
+    /// Refuses to read the whole file of a document opened over HTTP when the options do not allow it, or downloads it:
+    /// the scan would otherwise start again for each part of the file it misses.
+    /// </summary>
     private void CheckFullDownload()
     {
-        if (_input is HttpRangePdfInput { AllowFullDownload: false })
+        if (_input is not HttpRangePdfInput input)
+            return;
+
+        if (!input.AllowFullDownload)
             throw new UnsupportedPdfFeatureException($"The file must be scanned to be read, which downloads it whole ({nameof(PdfReadOptions)}.{nameof(PdfReadOptions.AllowFullDownload)} is false)");
+
+        input.EnsureDownloaded();
     }
 
     /// <summary>Authenticates the password of an encrypted file (7.6): the encryption dictionary is not encrypted itself.</summary>
@@ -329,7 +391,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
             return false;
         }
 
-        var entries = new Dictionary<int, XrefEntry>();
+        var entries = new XrefEntryCollection(MaxObjectCount);
         PdfDictionary? trailer = null;
         var visited = new HashSet<long>();
         long offset = offsetToken.IntegerValue;
@@ -340,24 +402,26 @@ internal sealed class PdfFileReader : IPdfObjectLoader
                 if (!visited.Add(offset) || visited.Count > MaxXrefSections)
                     break;
 
-                var section = ReadSection(offset);
+                var section = ReadSection(offset, out var countsFromHeader);
                 if (section is null || (section.IsTrailerDamaged && trailer is null))
                 {
                     if (trailer is null)
                     {
-                        Diagnostics.Report(PdfDiagnosticKind.DamagedCrossReferenceSection, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The cross-reference section at offset {offset} cannot be read"), InFile(offset));
+                        Diagnostics.Report(PdfDiagnosticKind.DamagedCrossReferenceSection, string.Create(CultureInfo.InvariantCulture, $"The cross-reference section at offset {offset} cannot be read"), InFile(offset));
                         return false;
                     }
 
                     // A broken /Prev: keep what the newer sections give, the scan fills the rest when needed
-                    Diagnostics.Report(PdfDiagnosticKind.BrokenCrossReferenceChain, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The /Prev offset {offset} does not lead to a cross-reference section: the older sections are not read"), InFile(offset));
+                    Diagnostics.Report(PdfDiagnosticKind.BrokenCrossReferenceChain, string.Create(CultureInfo.InvariantCulture, $"The /Prev offset {offset} does not lead to a cross-reference section: the older sections are not read"), InFile(offset));
                     break;
                 }
 
                 CrossReferenceOffsets.Add(offset);
+                HasXrefStream |= section.IsStream;
                 if (trailer is null)
                 {
                     trailer = section.Trailer;
+                    OffsetOrigin = countsFromHeader ? HeaderOffset : 0;
                     LastXrefOffset = offset;
                     LastXrefIsStream = section.IsStream;
                 }
@@ -374,11 +438,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
                     }
                 }
 
-                foreach (var entry in section.Entries)
-                {
-                    entries.TryAdd(entry.Key, entry.Value);
-                }
-
+                entries.Add(section);
                 offset = section.Trailer.GetResolved(PdfNames.Prev) is PdfNumber prev ? (long)prev.DoubleValue : -1;
             }
         }
@@ -394,7 +454,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
             return false;
 
         Trailer = StripXrefKeys(trailer);
-        RegisterEntries(entries);
+        RegisterEntries(entries.InUse);
         // The numbers below /Size are not given to new objects, even when the file does not use them. A bogus /Size
         // (2147483647) would leave no number to give: the numbers the file uses are registered, so the numbers that
         // are not are kept below the length of the file
@@ -402,12 +462,14 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         return true;
     }
 
-    private XrefSection? ReadSection(long offset)
+    private XrefSection? ReadSection(long offset, out bool countsFromHeader)
     {
+        countsFromHeader = false;
         var section = TryReadSection(offset);
         if (section is null && HeaderOffset > 0 && offset + HeaderOffset < _input.Length)
         {
             section = TryReadSection(offset + HeaderOffset);
+            countsFromHeader = section is not null;
         }
 
         return section;
@@ -436,7 +498,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     {
         var lexer = parser.Lexer;
         lexer.Next();
-        var entries = new Dictionary<int, XrefEntry>();
+        var entries = new XrefSectionEntries(MaxObjectCount);
         var maxEntries = Math.Min(_input.Length / 10, int.MaxValue);
         while (true)
         {
@@ -477,7 +539,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
                     return null;
 
                 var entry = isUsed && offsetToken.IntegerValue > 0 ? XrefEntry.InFile(offsetToken.IntegerValue, (int)Math.Clamp(generationToken.IntegerValue, 0, ushort.MaxValue)) : XrefEntry.Free;
-                entries.TryAdd(number, entry);
+                entries.Add(number, entry);
             }
         }
 
@@ -499,27 +561,21 @@ internal sealed class PdfFileReader : IPdfObjectLoader
             return new XrefSection(entries, new PdfDictionary(), isStream: false) { IsTrailerDamaged = true };
         }
 
-        // A hybrid file (7.5.8.4): the objects of the cross-reference stream are free or absent in the table
-        if (trailer.GetResolved(PdfNames.XRefStm) is PdfInteger xrefStm && xrefStm.Value >= 0 && xrefStm.Value < _input.Length)
+        // A hybrid file (7.5.8.4): the objects of the cross-reference stream are free or absent in the table. The entries of
+        // a stream that a newer section names too are known already
+        XrefSectionEntries? hybridEntries = null;
+        if (trailer.GetResolved(PdfNames.XRefStm) is PdfInteger xrefStm && xrefStm.Value >= 0 && xrefStm.Value < _input.Length && !_readCrossReferenceStreams.Contains(xrefStm.Value))
         {
-            var streamSection = ReadStreamSection(xrefStm.Value);
-            if (streamSection is not null)
-            {
-                foreach (var entry in streamSection.Entries)
-                {
-                    if (!entries.TryGetValue(entry.Key, out var existing) || existing.Type == XrefEntryType.Free)
-                    {
-                        entries[entry.Key] = entry.Value;
-                    }
-                }
-            }
+            hybridEntries = ReadStreamSection(xrefStm.Value)?.Entries;
+            HasXrefStream |= hybridEntries is not null;
         }
 
-        return new XrefSection(entries, trailer, isStream: false);
+        return new XrefSection(entries, trailer, isStream: false) { HybridEntries = hybridEntries };
     }
 
     private XrefSection? ReadStreamSection(long offset)
     {
+        var isRead = !_readCrossReferenceStreams.Add(offset);
         var (value, reachesEnd) = Parse(offset, _input.Length, parser =>
         {
             var value = parser.ParseIndirectObject(out _, out _);
@@ -550,7 +606,11 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         if (entryLength == 0)
             throw new InvalidPdfContentException("The /W entry of a cross-reference stream has no width");
 
-        var data = stream.GetDecodedData();
+        var entries = new XrefSectionEntries(MaxObjectCount);
+        if (isRead)
+            return new XrefSection(entries, dictionary, isStream: true);
+
+        var data = DecodeCrossReferenceStream(stream);
         var size = dictionary.GetInteger(PdfNames.Size, 0);
         var ranges = new List<(long Start, long Count)>();
         if (dictionary.GetResolved(PdfNames.Index) is PdfArray index && index.Count >= 2)
@@ -565,7 +625,6 @@ internal sealed class PdfFileReader : IPdfObjectLoader
             ranges.Add((0, size));
         }
 
-        var entries = new Dictionary<int, XrefEntry>();
         var position = 0;
         foreach (var (start, count) in ranges)
         {
@@ -589,11 +648,36 @@ internal sealed class PdfFileReader : IPdfObjectLoader
                     2 when field2 is > 0 and <= int.MaxValue && field3 <= int.MaxValue => XrefEntry.InObjectStream((int)field2, (int)field3),
                     _ => XrefEntry.Free,
                 };
-                entries.TryAdd((int)number, entry);
+                entries.Add((int)number, entry);
             }
         }
 
         return new XrefSection(entries, dictionary, isStream: true);
+    }
+
+    /// <summary>
+    /// Gets the number of objects a file can have: an object has a byte of the file at least. An object of an object stream
+    /// that is compressed has more, as the numbers and the offsets of the objects are in the stream and all differ.
+    /// </summary>
+    private long MaxObjectCount => Math.Max(_input.Length, 1024);
+
+    /// <summary>Decodes a cross-reference stream: the streams of a file decode to a length in proportion to the length of the file.</summary>
+    private byte[] DecodeCrossReferenceStream(PdfStream stream)
+    {
+        var limit = MinMaxCrossReferenceBytes + (CrossReferenceBytesFactor * _input.Length);
+        var remaining = limit - _crossReferenceBytes;
+        byte[] data;
+        try
+        {
+            data = PdfFilterPipeline.Decode(stream, remaining);
+        }
+        catch (PdfResourceLimitException ex) when (remaining < _options.MaxDecodedStreamLength)
+        {
+            throw new PdfResourceLimitException(string.Create(CultureInfo.InvariantCulture, $"The cross-reference streams of the file decode to more than {limit} bytes, for a file of {_input.Length} bytes"), ex);
+        }
+
+        _crossReferenceBytes += data.Length;
+        return data;
     }
 
     private static long ReadField(byte[] data, int position, int width)
@@ -633,7 +717,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         IsRepaired = true;
         LastXrefOffset = -1;
         var scanner = GetScanner();
-        Diagnostics.Report(PdfDiagnosticKind.CrossReferenceRebuilt, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The cross-reference information was rebuilt by scanning the file: {scanner.Offsets.Count} objects found"));
+        Diagnostics.Report(PdfDiagnosticKind.CrossReferenceRebuilt, string.Create(CultureInfo.InvariantCulture, $"The cross-reference information was rebuilt by scanning the file: {scanner.Offsets.Count} objects found"));
         foreach (var (number, location) in scanner.Offsets)
         {
             if (number == 0)
@@ -669,15 +753,18 @@ internal sealed class PdfFileReader : IPdfObjectLoader
                 {
                     if (entry.Reference.ObjectNumber != _encryptObjectNumber)
                     {
-                        PdfIndirectObjectCollection.Unload(entry);
+                        Objects.Unload(entry);
                     }
                 }
 
                 _objectStreams.Clear();
+                _parsedObjectStreams.Clear();
             }
         }
 
-        // The objects of the object streams that are not also stored uncompressed
+        // The objects of the object streams: the last definition of an object in the file wins, an object of an object
+        // stream being where its stream is. The streams are read from the first of the file to the last
+        var containers = new HashSet<int>();
         for (var i = 0; i < objects.Length; i++)
         {
             var number = objects[i].Number;
@@ -688,15 +775,20 @@ internal sealed class PdfFileReader : IPdfObjectLoader
             if (objectStream is null)
                 continue;
 
+            containers.Add(number);
             for (var j = 0; j < objectStream.Objects.Length; j++)
             {
+                // An object stream is not an object of an object stream (7.5.7)
                 var contained = objectStream.Objects[j].Number;
-                if (contained > 0 && !scanner.Offsets.ContainsKey(contained) && Objects.GetEntry(contained) is null)
-                {
-                    var registered = Objects.Register(contained, 0);
-                    registered.ContainerNumber = number;
-                    registered.IndexInContainer = j;
-                }
+                if (contained <= 0 || containers.Contains(contained) || (scanner.Offsets.TryGetValue(contained, out var uncompressed) && uncompressed.Offset > objects[i].Offset))
+                    continue;
+
+                if (Objects.GetEntry(contained) is { State: IndirectObjectState.Loaded } loaded && loaded.ContainerNumber == number && loaded.IndexInContainer == j)
+                    continue;
+
+                var registered = Objects.Register(contained, 0);
+                registered.ContainerNumber = number;
+                registered.IndexInContainer = j;
             }
         }
 
@@ -914,41 +1006,139 @@ internal sealed class PdfFileReader : IPdfObjectLoader
 
     private PdfObject? TryLoadCompressed(int containerNumber, int index, int number)
     {
-        var objectStream = TryGetObjectStream(containerNumber);
-        if (objectStream is null)
-            return null;
-
-        var objects = objectStream.Objects;
-        if ((uint)index >= (uint)objects.Length || objects[index].Number != number)
+        if (!_parsedObjectStreams.TryGetValue(containerNumber, out var parsedStream))
         {
-            index = objectStream.IndexOf(number);
-            if (index < 0)
+            var objectStream = TryGetObjectStream(containerNumber);
+            if (objectStream is null)
                 return null;
 
-            Diagnostics.Report(PdfDiagnosticKind.WrongObjectStreamIndex, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The object is not at the index of its cross-reference entry in object stream {containerNumber}"), objectNumber: number);
-        }
-
-        var start = (long)objectStream.First + objects[index].Offset;
-        if (start < 0 || start >= objectStream.Data.Length)
-            return null;
-
-        var lexer = new PdfLexer(objectStream.Data, (int)start);
-        var parser = new PdfObjectParser(lexer, Objects, _options.MaxNestingDepth) { DecodeLimits = DecodeLimits, NameCache = _names, Notes = [] };
-        try
-        {
-            var value = parser.ParseObject();
-            foreach (var note in parser.Notes)
+            if (_objectStreamDecodes[containerNumber] < MaxObjectStreamDecodes)
             {
-                // The offsets of an object stream are in its decoded data, not in the file
-                Diagnostics.Report(note.Kind, note.Message, offset: null, objectNumber: number);
+                var objectIndex = GetIndexInObjectStream(objectStream, containerNumber, index, number);
+                return objectIndex < 0 ? null : ReportNotes(ParseCompressed(objectStream, objectIndex), number);
             }
 
-            return value;
+            // The streams that are read in turn do not fit in the cache together: the objects of this one are parsed
+            // together, so that it is not decoded again for each of them
+            parsedStream = ParseObjectStream(objectStream, containerNumber);
+            _parsedObjectStreams.Add(containerNumber, parsedStream);
+        }
+
+        var parsedIndex = GetIndexInObjectStream(parsedStream.Header, containerNumber, index, number);
+        if (parsedIndex < 0)
+            return null;
+
+        if (parsedStream.Take(parsedIndex) is { } parsed)
+            return parsed.Error is null ? ReportNotes(parsed, number) : throw new PdfResourceLimitException(parsed.Error.Message, parsed.Error);
+
+        // The object was not parsed with the others: the file exceeds the limit, or the object was already loaded
+        AddParsedBytes(0);
+        return TryGetObjectStream(containerNumber) is { } decoded && parsedIndex < decoded.Objects.Length ? ReportNotes(ParseCompressed(decoded, parsedIndex), number) : null;
+    }
+
+    /// <summary>Gets the index of an object in an object stream: the one of its cross-reference entry, unless it is wrong. The index is -1 when the stream does not have the object.</summary>
+    private int GetIndexInObjectStream(ObjectStreamData objectStream, int containerNumber, int index, int number)
+    {
+        var objects = objectStream.Objects;
+        if ((uint)index < (uint)objects.Length && objects[index].Number == number)
+            return index;
+
+        index = objectStream.IndexOf(number);
+        if (index >= 0)
+        {
+            Diagnostics.Report(PdfDiagnosticKind.WrongObjectStreamIndex, string.Create(CultureInfo.InvariantCulture, $"The object is not at the index of its cross-reference entry in object stream {containerNumber}"), objectNumber: number);
+        }
+
+        return index;
+    }
+
+    private PdfObject? ReportNotes(ParsedObject parsed, int number)
+    {
+        foreach (var note in parsed.Notes)
+        {
+            // The offsets of an object stream are in its decoded data, not in the file
+            Diagnostics.Report(note.Kind, note.Message, offset: null, objectNumber: number);
+        }
+
+        return parsed.Value;
+    }
+
+    /// <summary>Parses the objects of an object stream that are not loaded yet.</summary>
+    private ParsedObjectStream ParseObjectStream(ObjectStreamData objectStream, int containerNumber)
+    {
+        var result = new ParsedObjectStream(objectStream.WithoutData());
+        for (var i = 0; i < objectStream.Objects.Length && _parsedBytes <= MaxParsedBytes; i++)
+        {
+            if (Objects.GetEntry(objectStream.Objects[i].Number) is not { State: IndirectObjectState.Unloaded or IndirectObjectState.Loading } entry || entry.ContainerNumber != containerNumber)
+                continue;
+
+            try
+            {
+                result.Set(i, ParseCompressed(objectStream, i));
+            }
+            catch (PdfResourceLimitException ex)
+            {
+                result.Set(i, new ParsedObject(null, [], ex));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Parses an object of an object stream. The objects of a stream do not overlap: an object ends before the next one,
+    /// unless it is not complete there, as the offset of the next one is wrong.
+    /// </summary>
+    private ParsedObject ParseCompressed(ObjectStreamData objectStream, int index)
+    {
+        var start = (long)objectStream.First + objectStream.Objects[index].Offset;
+        if (start < 0 || start >= objectStream.Data.Length)
+            return new ParsedObject(null, []);
+
+        var end = objectStream.GetEnd(index);
+        if (end < objectStream.Data.Length)
+        {
+            var parsed = ParseCompressed(objectStream.Data.AsMemory(0, end), (int)start, out var position);
+
+            // An array or a dictionary ends with its delimiter; another token that touches the next object may be cut
+            if (parsed.Value is PdfArray or PdfDictionary || (parsed.Value is not null && position < end))
+                return parsed;
+        }
+
+        return ParseCompressed(objectStream.Data, (int)start, out _);
+    }
+
+    private ParsedObject ParseCompressed(ReadOnlyMemory<byte> data, int start, out int position)
+    {
+        var lexer = new PdfLexer(data, start);
+        var parser = new PdfObjectParser(lexer, Objects, _options.MaxNestingDepth) { DecodeLimits = DecodeLimits, NameCache = _names, Notes = [] };
+        PdfObject? value;
+        try
+        {
+            value = parser.ParseObject();
         }
         catch (InvalidPdfContentException)
         {
-            return null;
+            value = null;
         }
+
+        position = lexer.Position;
+        AddParsedBytes(position - start);
+        return new ParsedObject(value, value is null ? [] : parser.Notes);
+    }
+
+    private long MaxParsedBytes => MinMaxParsedBytes + (ParsedBytesFactor * (_input.Length + _objectStreamBytes));
+
+    /// <summary>
+    /// Counts the bytes parsed. The objects of a file that overlap (the objects of an object stream at the same offset, a
+    /// string that contains the next objects) would otherwise take the time and the memory of their number times their size.
+    /// </summary>
+    /// <exception cref="PdfResourceLimitException">The bytes parsed are not in proportion to the length of the file and of its object streams.</exception>
+    private void AddParsedBytes(long count)
+    {
+        _parsedBytes += count;
+        if (_parsedBytes > MaxParsedBytes)
+            throw new PdfResourceLimitException(string.Create(CultureInfo.InvariantCulture, $"The objects of the file overlap: more than {MaxParsedBytes} bytes were parsed to read them, for a file of {_input.Length} bytes"));
     }
 
     private ObjectStreamData? TryGetObjectStream(int number)
@@ -969,6 +1159,14 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         {
             Diagnostics.Report(PdfDiagnosticKind.UndecodableObjectStream, "The object stream cannot be decoded: " + ex.Message, objectNumber: number);
             return null;
+        }
+
+        ObjectStreamDecodeCount++;
+        ref var decodes = ref CollectionsMarshal.GetValueRefOrAddDefault(_objectStreamDecodes, number, out _);
+        decodes++;
+        if (decodes == 1)
+        {
+            _objectStreamBytes += data.Length;
         }
 
         var count = stream.Dictionary.GetInteger(PdfNames.N, 0);
@@ -1003,7 +1201,19 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         if (_input is MemoryPdfInput memory)
         {
             var lexer = new PdfLexer(memory.Data[..(int)limit], (int)offset);
-            return parse(CreateParser(lexer, new PdfInputWindow(_input, 0, limit)));
+            T result;
+            try
+            {
+                result = parse(CreateParser(lexer, new PdfInputWindow(_input, 0, limit)));
+            }
+            catch (InvalidPdfContentException)
+            {
+                AddParsedBytes(lexer.Position - offset);
+                throw;
+            }
+
+            AddParsedBytes(lexer.Position - offset);
+            return result;
         }
 
         var size = (int)Math.Min(limit - offset, InitialWindowSize);
@@ -1020,10 +1230,18 @@ internal sealed class PdfFileReader : IPdfObjectLoader
                 {
                     var result = parse(parser);
                     if (!canGrow || !lexer.ReachedEnd)
+                    {
+                        AddParsedBytes(lexer.Position);
                         return result;
+                    }
                 }
-                catch (InvalidPdfContentException) when (canGrow && lexer.ReachedEnd)
+                catch (InvalidPdfContentException)
                 {
+                    if (!canGrow || !lexer.ReachedEnd)
+                    {
+                        AddParsedBytes(lexer.Position);
+                        throw;
+                    }
                 }
             }
             finally
@@ -1072,9 +1290,17 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         try
         {
             // Each chunk [start, end) is read with the byte before it and the bytes of a keyword that starts at its end
+            var isDownloaded = false;
             for (var end = input.Length; end > 0; end -= StartXrefSearchChunk)
             {
                 var start = Math.Max(0, end - StartXrefSearchChunk);
+                if (!isDownloaded && input is HttpRangePdfInput { AllowFullDownload: true } remote && start < input.Length - HttpRangePdfInput.EndLength)
+                {
+                    // The keyword is not at the end of the file: the file is damaged, and all of it is needed
+                    remote.EnsureDownloaded();
+                    isDownloaded = true;
+                }
+
                 var readStart = Math.Max(0, start - 1);
                 var readEnd = Math.Min(input.Length, end + keyword.Length + 1);
                 var read = input.Read(readStart, buffer.AsSpan(0, (int)(readEnd - readStart)));

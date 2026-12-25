@@ -10,7 +10,8 @@ namespace Meziantou.Framework.Pdf;
 /// <remarks>
 /// The comparison is structural: two documents written differently (object numbers, compression, object streams) that
 /// show the same elements are equivalent, and a change of the content is reported by kind rather than as different
-/// pixels. The colors are compared by the operators that set them, and the elements by their bounding boxes.
+/// pixels. The colors are compared by the operators that set them, with the color spaces and the patterns they name, and
+/// the elements by their bounding boxes.
 /// </remarks>
 public static class PdfDocumentComparer
 {
@@ -88,8 +89,17 @@ public static class PdfDocumentComparer
 
         changes |= CompareText(expected.Text, actual.Text, tolerance, options.MaxDetails, details);
         changes |= CompareElements(expected.Images, actual.Images, image => (image.Width, image.Height, image.Digest), image => GetPlace(image.Bounds), (e, a) => HaveCloseCorners(e.Matrix, a.Matrix, tolerance), (e, a) => AreClose(e.Bounds, a.Bounds, tolerance) ? $"{a.Bounds}, matrix {e.Matrix} -> {a.Matrix}" : a.Bounds.ToString(), tolerance, options.MaxDetails, details, PdfPageChangeKinds.Images, PdfPageChangeKinds.ImagePlacements);
-        changes |= CompareElements(expected.Paths, actual.Paths, path => (path.Paint, path.FillColor, path.StrokeColor), path => GetPlace(path.Bounds), (e, a) => AreClose(e.Bounds, a.Bounds, tolerance), (_, a) => a.Bounds.ToString(), tolerance, options.MaxDetails, details, PdfPageChangeKinds.Paths, PdfPageChangeKinds.Paths);
+        changes |= CompareElements(expected.Paths, actual.Paths, path => (path.Paint, path.FillSource?.Operator ?? path.FillColor, path.FillDigest, path.StrokeSource?.Operator ?? path.StrokeColor, path.StrokeDigest), path => GetPlace(path.Bounds), (e, a) => AreClose(e.Bounds, a.Bounds, tolerance), (_, a) => a.Bounds.ToString(), tolerance, options.MaxDetails, details, PdfPageChangeKinds.Paths, PdfPageChangeKinds.Paths);
         changes |= CompareElements(expected.Shadings, actual.Shadings, shading => (shading.ShadingType, shading.Digest), shading => (shading.Matrix.A, shading.Matrix.D, shading.Matrix.E, shading.Matrix.F), (e, a) => AreClose(e.Matrix, a.Matrix, tolerance), (_, a) => a.Matrix.ToString(), tolerance, options.MaxDetails, details, PdfPageChangeKinds.Shadings, PdfPageChangeKinds.Shadings);
+
+        // As for the shadings, a pattern can move without the paths it paints
+        changes |= CompareElements(expected.Patterns, actual.Patterns, pattern => pattern.Digest, pattern => (pattern.Matrix.A, pattern.Matrix.D, pattern.Matrix.E, pattern.Matrix.F), (e, a) => AreClose(e.Matrix, a.Matrix, tolerance), (_, a) => a.Matrix.ToString(), tolerance, options.MaxDetails, details, PdfPageChangeKinds.Paths, PdfPageChangeKinds.Paths);
+        if (expected.IsTruncated || actual.IsTruncated)
+        {
+            changes |= PdfPageChangeKinds.Truncated;
+            details.Add("! the page has too many elements: it is compared in part");
+        }
+
         return new PdfPageComparison(expectedIndex, actualIndex, changes, details);
     }
 

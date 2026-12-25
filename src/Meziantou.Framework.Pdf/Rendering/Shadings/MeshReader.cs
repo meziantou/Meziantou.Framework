@@ -18,9 +18,13 @@ internal static class MeshReader
         var type = (int)dictionary.GetInteger(PdfName.Create("ShadingType"), 0);
         var bitsPerCoordinate = (int)dictionary.GetInteger(PdfName.Create("BitsPerCoordinate"), 0);
         var bitsPerComponent = (int)dictionary.GetInteger(PdfName.Create("BitsPerComponent"), 0);
-        var bitsPerFlag = (int)dictionary.GetInteger(PdfName.Create("BitsPerFlag"), 8);
+        var bitsPerFlag = dictionary.GetInteger(PdfName.Create("BitsPerFlag"), 8);
         if (bitsPerCoordinate is not (1 or 2 or 4 or 8 or 12 or 16 or 24 or 32) || bitsPerComponent is not (1 or 2 or 4 or 8 or 12 or 16))
             throw new InvalidPdfContentException("A mesh shading has invalid bit depths");
+
+        // The vertices of a lattice-form mesh (type 5) have no flag
+        if (type != 5 && bitsPerFlag is not (2 or 4 or 8))
+            throw new InvalidPdfContentException("A mesh shading has an invalid number of bits per flag");
 
         var colorCount = hasFunction ? 1 : componentCount;
         var decode = RenderFunction.ReadNumbers(dictionary.Get<PdfArray>(PdfNames.Decode));
@@ -30,6 +34,9 @@ internal static class MeshReader
         var domain = hasFunction ? RenderFunction.ReadNumbers(dictionary.Get<PdfArray>(PdfName.Create("Domain"))) is { Length: 2 } d ? d : [decode[4], decode[5]] : [0, 1];
         var reader = new BitReader(stream.GetDecodedData());
         var mesh = new Mesh(domain);
+
+        // Only the two low bits of a flag count (table 82)
+        uint ReadFlag() => reader.Read((int)bitsPerFlag) & 3;
 
         MeshVertex ReadVertex()
         {
@@ -67,7 +74,7 @@ internal static class MeshReader
                     MeshTriangle? last = null;
                     while (reader.HasData && items++ < maxItems && mesh.Triangles.Count < maxItems)
                     {
-                        var flag = reader.Read(bitsPerFlag);
+                        var flag = ReadFlag();
                         var vertex = ReadVertex();
                         reader.AlignToByte();
                         if (reader.IsPastEnd)
@@ -136,7 +143,7 @@ internal static class MeshReader
                     double[][]? previousColors = null;
                     while (reader.HasData && items++ < maxItems && mesh.Triangles.Count < maxItems)
                     {
-                        var flag = reader.Read(bitsPerFlag);
+                        var flag = ReadFlag();
                         var points = new (double X, double Y)[16];
                         var colors = new double[4][];
                         var start = 0;
@@ -317,6 +324,12 @@ internal static class MeshReader
 
         public uint Read(int bits)
         {
+            if (!HasData)
+            {
+                _position += bits;
+                return 0;
+            }
+
             uint value = 0;
             for (var i = 0; i < bits; i++, _position++)
             {

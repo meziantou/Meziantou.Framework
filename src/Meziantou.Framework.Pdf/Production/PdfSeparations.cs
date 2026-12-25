@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Parsing;
 using Meziantou.Framework.Pdf.Rendering;
 using Meziantou.Framework.Pdf.Rendering.Colors;
 
@@ -15,6 +16,9 @@ public static class PdfSeparations
 {
     private const int MaxDepth = 16;
     private const int MaxOperations = 1_000_000;
+
+    // The components of the device color spaces: those of the other ones do not choose the colorants
+    private const int MaxComponents = 4;
 
     private static readonly PdfName CsName = PdfName.Create("CS");
     private static readonly PdfName ImageMaskName = PdfName.Create("ImageMask");
@@ -49,7 +53,10 @@ public static class PdfSeparations
     }
 
     /// <summary>A current color: its color space, its components when they are numbers, and its pattern.</summary>
-    private sealed record PaintColor(PdfObject Space, double[] Components, PdfObject? Pattern);
+    private sealed record PaintColor(PdfObject Space, double[] Components, PdfObject? Pattern)
+    {
+        public bool Is(PdfObject space, ReadOnlySpan<double> components, PdfObject? pattern) => ReferenceEquals(Space, space) && ReferenceEquals(Pattern, pattern) && components.SequenceEqual(Components);
+    }
 
     /// <summary>The parameters of the graphics state that choose the colorants a painting operator paints.</summary>
     private sealed record GraphicsState(PaintColor Fill, PaintColor Stroke, int TextRenderingMode)
@@ -160,10 +167,9 @@ public static class PdfSeparations
         private void ScanContent(ReadOnlyMemory<byte> content, PdfDictionary? resources, GraphicsState state, RenderCache cache, int depth)
         {
             var reader = new ContentStreamReader(content);
-            var operands = new List<PdfObject>();
             var savedStates = new Stack<GraphicsState>();
             var hasPath = false;
-            while (reader.TryRead(operands, out var name))
+            while (reader.TryRead(out var name))
             {
                 if (_operations >= MaxOperations)
                 {
@@ -172,6 +178,7 @@ public static class PdfSeparations
                 }
 
                 _operations++;
+                var operands = reader.Operands;
                 try
                 {
                     switch (name)
@@ -189,37 +196,37 @@ public static class PdfSeparations
 
                         // The operators of the device colors select their color space too (8.6.8)
                         case "g":
-                            state = state with { Fill = new PaintColor(PdfNames.DeviceGray, ReadNumbers(operands), Pattern: null) };
+                            SetFill(PdfNames.DeviceGray, operands, pattern: null);
                             break;
                         case "G":
-                            state = state with { Stroke = new PaintColor(PdfNames.DeviceGray, ReadNumbers(operands), Pattern: null) };
+                            SetStroke(PdfNames.DeviceGray, operands, pattern: null);
                             break;
                         case "rg":
-                            state = state with { Fill = new PaintColor(PdfNames.DeviceRGB, ReadNumbers(operands), Pattern: null) };
+                            SetFill(PdfNames.DeviceRGB, operands, pattern: null);
                             break;
                         case "RG":
-                            state = state with { Stroke = new PaintColor(PdfNames.DeviceRGB, ReadNumbers(operands), Pattern: null) };
+                            SetStroke(PdfNames.DeviceRGB, operands, pattern: null);
                             break;
                         case "k":
-                            state = state with { Fill = new PaintColor(PdfNames.DeviceCMYK, ReadNumbers(operands), Pattern: null) };
+                            SetFill(PdfNames.DeviceCMYK, operands, pattern: null);
                             break;
                         case "K":
-                            state = state with { Stroke = new PaintColor(PdfNames.DeviceCMYK, ReadNumbers(operands), Pattern: null) };
+                            SetStroke(PdfNames.DeviceCMYK, operands, pattern: null);
                             break;
-                        case "cs" when operands is [PdfName fillSpace, ..]:
+                        case "cs" when operands.Length > 0 && reader.TryGetName(operands[0], out var fillSpace):
                             state = state with { Fill = CreateInitialColor(ResolveColorSpace(fillSpace, resources)) };
                             break;
-                        case "CS" when operands is [PdfName strokeSpace, ..]:
+                        case "CS" when operands.Length > 0 && reader.TryGetName(operands[0], out var strokeSpace):
                             state = state with { Stroke = CreateInitialColor(ResolveColorSpace(strokeSpace, resources)) };
                             break;
                         case "sc" or "scn":
-                            state = state with { Fill = SetColor(state.Fill, operands, resources) };
+                            SetFill(state.Fill.Space, operands, GetPattern(operands));
                             break;
                         case "SC" or "SCN":
-                            state = state with { Stroke = SetColor(state.Stroke, operands, resources) };
+                            SetStroke(state.Stroke.Space, operands, GetPattern(operands));
                             break;
-                        case "Tr" when operands is [PdfNumber mode, ..]:
-                            state = state with { TextRenderingMode = mode.DoubleValue is >= 0 and <= 7 ? (int)mode.DoubleValue : 0 };
+                        case "Tr" when operands.Length > 0 && operands[0].TryGetNumber(out var mode):
+                            state = state with { TextRenderingMode = mode is >= 0 and <= 7 ? (int)mode : 0 };
                             break;
 
                         case "l" or "c" or "v" or "y" or "h" or "re":
@@ -240,20 +247,20 @@ public static class PdfSeparations
                             Paint(hasPath, hasPath);
                             hasPath = false;
                             break;
-                        case "Tj" or "TJ" or "'" or "\"" when operands is [.., var text] && HasText(text):
+                        case "Tj" or "TJ" or "'" or "\"" when operands.Length > 0 && HasText(reader, operands[^1]):
                             Paint(state.TextRenderingMode is 0 or 2 or 4 or 6, state.TextRenderingMode is 1 or 2 or 5 or 6);
                             break;
 
-                        case "sh" when operands is [PdfName shadingName, ..] && ResolveResource(resources, PdfNames.Shading, shadingName) is { } shading:
+                        case "sh" when operands.Length > 0 && reader.TryGetName(operands[0], out var shadingName) && ResolveResource(resources, PdfNames.Shading, shadingName) is { } shading:
                             ScanShading(shading, resources, cache);
                             break;
-                        case "gs" when operands is [PdfName stateName, ..] && ResolveResource(resources, PdfNames.ExtGState, stateName) is PdfDictionary parameters:
+                        case "gs" when operands.Length > 0 && reader.TryGetName(operands[0], out var stateName) && ResolveResource(resources, PdfNames.ExtGState, stateName) is PdfDictionary parameters:
                             UsesOverprint |= parameters.GetBoolean(PdfName.Create("OP")) || parameters.GetBoolean(PdfName.Create("op"));
                             break;
-                        case "Do" when operands is [.., PdfName xobjectName] && ResolveResource(resources, PdfNames.XObject, xobjectName) is PdfStream xobject:
+                        case "Do" when operands.Length > 0 && reader.TryGetName(operands[^1], out var xobjectName) && ResolveResource(resources, PdfNames.XObject, xobjectName) is PdfStream xobject:
                             ScanXObject(xobject, resources, state, cache, depth);
                             break;
-                        case "BI" when operands is [PdfDictionary image, ..]:
+                        case "BI" when operands.Length > 0 && operands[0].Object is PdfDictionary image:
                             if (image.GetBoolean(IMName) || image.GetBoolean(ImageMaskName))
                             {
                                 Paint(fill: true, stroke: false);
@@ -272,6 +279,32 @@ public static class PdfSeparations
                 }
             }
 
+            // A color set again to the current one, as many producers do for each path, makes no other state
+            void SetFill(PdfObject space, ReadOnlySpan<ContentOperand> operands, PdfObject? pattern)
+            {
+                Span<double> components = stackalloc double[MaxComponents];
+                components = ReadNumbers(operands, components);
+                if (!state.Fill.Is(space, components, pattern))
+                {
+                    state = state with { Fill = new PaintColor(space, components.ToArray(), pattern) };
+                }
+            }
+
+            void SetStroke(PdfObject space, ReadOnlySpan<ContentOperand> operands, PdfObject? pattern)
+            {
+                Span<double> components = stackalloc double[MaxComponents];
+                components = ReadNumbers(operands, components);
+                if (!state.Stroke.Is(space, components, pattern))
+                {
+                    state = state with { Stroke = new PaintColor(space, components.ToArray(), pattern) };
+                }
+            }
+
+            PdfObject? GetPattern(ReadOnlySpan<ContentOperand> operands)
+            {
+                return operands.Length > 0 && reader.TryGetName(operands[^1], out var patternName) ? ResolveResource(resources, PdfNames.Pattern, patternName) : null;
+            }
+
             void Paint(bool fill, bool stroke)
             {
                 if (fill)
@@ -286,25 +319,36 @@ public static class PdfSeparations
             }
         }
 
-        private static bool HasText(PdfObject operand) => operand switch
+        private static bool HasText(ContentStreamReader reader, in ContentOperand operand)
         {
-            PdfString text => text.Span.Length > 0,
-            PdfArray array => array.Any(item => item is PdfString { Span.Length: > 0 }),
-            _ => false,
-        };
+            if (reader.TryGetString(operand, out var text))
+                return text.Length > 0;
 
-        private static double[] ReadNumbers(List<PdfObject> operands)
-        {
-            var result = new List<double>(Math.Min(operands.Count, 4));
-            foreach (var operand in operands)
+            if (reader.TryGetArray(operand, out var array))
             {
-                if (operand is not PdfName && result.Count < 4)
+                for (var i = 0; i < array.Count; i++)
                 {
-                    result.Add(operand is PdfNumber number && double.IsFinite(number.DoubleValue) ? number.DoubleValue : 0);
+                    if (reader.TryGetString(array[i], out var itemText) && itemText.Length > 0)
+                        return true;
                 }
             }
 
-            return [.. result];
+            return false;
+        }
+
+        /// <summary>Reads the components of a color: the operands before its pattern, 0 for those that are not finite numbers.</summary>
+        private static Span<double> ReadNumbers(ReadOnlySpan<ContentOperand> operands, Span<double> values)
+        {
+            var count = 0;
+            foreach (var operand in operands)
+            {
+                if (operand.Token.Kind is not PdfTokenKind.Name && operand.Object is not PdfName && count < values.Length)
+                {
+                    values[count++] = operand.TryGetNumber(out var number) && double.IsFinite(number) ? number : 0;
+                }
+            }
+
+            return values[..count];
         }
 
         private static PdfObject ResolveColorSpace(PdfObject colorSpace, PdfDictionary? resources)
@@ -321,12 +365,6 @@ public static class PdfSeparations
             "DeviceCMYK" => [0, 0, 0, 1],
             _ => [],
         }, Pattern: null);
-
-        private static PaintColor SetColor(PaintColor current, List<PdfObject> operands, PdfDictionary? resources)
-        {
-            var pattern = operands is [.., PdfName patternName] ? ResolveResource(resources, PdfNames.Pattern, patternName) : null;
-            return current with { Components = ReadNumbers(operands), Pattern = pattern };
-        }
 
         /// <summary>Gets the name of a device color space, or <see langword="null"/> for another color space.</summary>
         private static string? GetDeviceFamily(PdfObject? space)

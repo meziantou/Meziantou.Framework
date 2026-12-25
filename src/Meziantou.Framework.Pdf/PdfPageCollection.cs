@@ -1,5 +1,6 @@
 using System.Collections;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Writing;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -29,6 +30,10 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     // Whether the pages know their index (PdfPage.CachedIndex), which IndexOf sets again after the pages moved
     private bool _areIndexesStale;
 
+    // The pages removed from the tree, whose references a full save writes as null, and the walk their removals share
+    private HashSet<IndirectObjectEntry>? _removedPages;
+    private StructureWalk? _removalWalk;
+
     // The pages whose /Parent is not the node of the page tree that holds them, with that node (null when the page is
     // the root of the tree), or the node itself when it is a direct object: the tree is repaired before it changes,
     // since the pages are inserted next to their parent
@@ -37,6 +42,10 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     // The nodes held by a direct object in the kids of their parent, in the order of the tree: a node must be an
     // indirect object to be the /Parent of its kids, so the repair makes them indirect (fuzz regression)
     private List<(PdfArray? Kids, int Index, PdfDictionary Node, PdfReference? Parent, PdfDictionary? DirectParent)>? _directNodes;
+
+    // The kids that are a page the tree already has: the collection skips them, and the repair removes them. Otherwise, a
+    // page that is removed from the document would still be in the tree.
+    private List<(PdfArray Kids, int Index, PdfObject Kid, PdfDictionary Node)>? _repeatedPages;
 
     internal PdfPageCollection(PdfDocument document)
     {
@@ -98,14 +107,21 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     /// <para>
     /// The copy has the attributes of the page, the ones it inherited included, its content and its annotations, except
     /// the form fields (widgets) and the pop-up windows. It is not tagged: its <c>/StructParents</c> and the structure
-    /// of its annotations are left out, since the structure tree belongs to the document of the page.
+    /// of its annotations are left out, since the structure tree belongs to the document of the page. The replies to a
+    /// comment of the page are replies to its copy.
     /// </para>
     /// <para>
-    /// A page of this document shares its content streams and its resources with the copy. A page of another document
-    /// is copied with the objects it uses, renumbered: the objects shared by several imported pages of a document, such
-    /// as the fonts, are copied once. The document must stay open until the copy is saved. The destinations of the links
+    /// A copy of a page of this document shares the indirect objects of the page, such as its content streams, its fonts
+    /// and its images. The other entries of the page and of its annotations are copied: a change of the copy does not
+    /// change the original.
+    /// </para>
+    /// <para>
+    /// A page of another document is copied with the objects it uses, renumbered: the objects shared by several imported
+    /// pages of a document, such as the fonts, are copied once.
+    /// The document must stay open until the copy is saved. The destinations of the links
     /// go to the copies of their pages: a destination to a page that is not imported yet goes to it when it is, and has
-    /// no page (null) otherwise; a named destination is replaced by the destination it names. When the page has optional
+    /// no page (null) otherwise; a named destination is replaced by the destination it names, and a structure destination
+    /// (<see cref="PdfDestination.StructureElement"/>) by the destination to its page. When the page has optional
     /// content, the groups of its document and their configurations are added to those of this document
     /// (<see cref="PdfDocument.OptionalContent"/>).
     /// </para>
@@ -151,19 +167,115 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     /// Removes a page from the page tree. Its objects are not written by a full save anymore: the references of the
     /// document to the page are removed too. The outline items and the links that go to the page lose their destination
     /// (the items and the links stay), the named destinations of the page and the <c>/OpenAction</c> that goes to it are
-    /// removed, and so are its marked content and its annotations in the structure tree.
+    /// removed, and so are its article beads, and its marked content and its annotations in the structure tree. A full
+    /// save writes the other references to the page, such as those of the additional actions, as <c>null</c>.
     /// </summary>
     /// <param name="index">The index of the page.</param>
-    public void RemoveAt(int index)
+    /// <remarks>Each call reads the outline, the annotations of the pages and the structure tree: to remove several pages, <see cref="RemoveRange"/> and <see cref="RemoveAll"/> read them once.</remarks>
+    public void RemoveAt(int index) => RemovePages([_pages[index]]);
+
+    /// <summary>Removes consecutive pages from the page tree, as <see cref="RemoveAt"/> does, in one operation.</summary>
+    /// <param name="index">The index of the first page to remove.</param>
+    /// <param name="count">The number of pages to remove.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> or <paramref name="count"/> is negative, or the document does not have <paramref name="count"/> pages from <paramref name="index"/>.</exception>
+    public void RemoveRange(int index, int count)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, _pages.Count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, _pages.Count - index);
+        RemovePages(_pages.GetRange(index, count));
+    }
+
+    /// <summary>Removes the pages that match a condition from the page tree, as <see cref="RemoveAt"/> does, in one operation.</summary>
+    /// <param name="match">The condition. It is evaluated for every page before the first one is removed.</param>
+    /// <returns>The number of pages removed.</returns>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs" ref:region="PdfPageCollection_RemoveAll" ref:dedent="true">
+    /// // Read the structures of the document once, whatever the number of pages
+    /// var removedCount = all.Pages.RemoveAll(page =&gt; heights.Contains(page.MediaBox.Height));
+    /// </code>
+    /// </example>
+    public int RemoveAll(Predicate<PdfPage> match)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        var pages = _pages.FindAll(match);
+        RemovePages(pages);
+        return pages.Count;
+    }
+
+    private void RemovePages(List<PdfPage> pages)
+    {
+        if (pages.Count == 0)
+            return;
+
         RepairTree();
-        var page = _pages[index];
-        Detach(page);
-        _pages.RemoveAt(index);
-        page.CachedIndex = -1;
-        _areIndexesStale |= index < _pages.Count;
-        _pagesByReference.Remove(GetKey(page.Reference));
-        PdfPageReferenceRemover.Remove(_document, page);
+        Detach(pages);
+        if (pages.Count == 1)
+        {
+            _pages.Remove(pages[0]);
+        }
+        else
+        {
+            var removed = pages.ToHashSet();
+            _pages.RemoveAll(removed.Contains);
+        }
+
+        _areIndexesStale = true;
+        _removedPages ??= [];
+        foreach (var page in pages)
+        {
+            page.CachedIndex = -1;
+            _pagesByReference.Remove(GetKey(page.Reference));
+            // The page can be behind a reference to a reference (7.3.10)
+            if (PdfFileWriter.GetTargetEntry(_document.Objects, page.Reference) is { } entry)
+            {
+                _removedPages.Add(entry);
+            }
+        }
+
+        PdfPageReferenceRemover.Remove(_document, pages, _removalWalk ??= new StructureWalk());
+    }
+
+    /// <summary>
+    /// Gets the objects of the pages that were removed, or <see langword="null"/> when there is none: a full save does not
+    /// write them, wherever the document still refers to them. A page that the application put back in the page tree
+    /// through the object model is not one of them.
+    /// </summary>
+    internal HashSet<IndirectObjectEntry>? GetRemovedPages()
+    {
+        if (_removedPages is null)
+            return null;
+
+        // The object can have been replaced since, and a malformed page tree can hold the catalog
+        var result = _removedPages.Where(entry => entry.Value is PdfDictionary dictionary && !ReferenceEquals(dictionary, _document.Catalog)).ToHashSet();
+        var walk = new StructureWalk();
+        if (_document.Catalog.Get<PdfDictionary>(PdfNames.Pages) is { } root)
+        {
+            walk.Start(root);
+        }
+
+        while (result.Count > 0 && walk.TryPop(out var node))
+        {
+            // A page is a leaf, whatever its /Kids: they are not in the page tree
+            if (node.IsType(PdfNames.Page) || node.Get<PdfArray>(PdfNames.Kids) is not { } kids)
+                continue;
+
+            for (var i = 0; i < kids.Count; i++)
+            {
+                if (kids.GetResolved(i) is not PdfDictionary kid)
+                    continue;
+
+                if (kids[i] is PdfReference reference && PdfFileWriter.GetTargetEntry(_document.Objects, reference) is { } entry)
+                {
+                    result.Remove(entry);
+                }
+
+                walk.Push(kid);
+            }
+        }
+
+        return result.Count > 0 ? result : null;
     }
 
     /// <summary>Gets the index of a page.</summary>
@@ -289,6 +401,56 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         }
     }
 
+    /// <summary>Removes pages from the kids of their nodes: the kids of each node are read once.</summary>
+    private static void Detach(List<PdfPage> pages)
+    {
+        if (pages.Count == 1)
+        {
+            Detach(pages[0]);
+            return;
+        }
+
+        var references = new Dictionary<PdfDictionary, HashSet<PdfReference>>(ReferenceEqualityComparer.Instance);
+        foreach (var page in pages)
+        {
+            if (page.Dictionary.Get<PdfDictionary>(PdfNames.Parent) is { } parent)
+            {
+                if (!references.TryGetValue(parent, out var nodePages))
+                {
+                    nodePages = [];
+                    references.Add(parent, nodePages);
+                }
+
+                nodePages.Add(page.Reference);
+            }
+        }
+
+        foreach (var (parent, nodePages) in references)
+        {
+            var kids = Kids(parent);
+            var kept = new List<PdfObject>(kids.Count);
+            foreach (var kid in kids)
+            {
+                if (kid is not PdfReference reference || !nodePages.Contains(reference))
+                {
+                    kept.Add(kid);
+                }
+            }
+
+            var count = kids.Count - kept.Count;
+            if (count == 0)
+                continue;
+
+            kids.Clear();
+            foreach (var kid in kept)
+            {
+                kids.Add(kid);
+            }
+
+            UpdateCounts(parent, -count);
+        }
+    }
+
     /// <summary>Copies the attributes a page inherits to the page itself, so that it keeps them in another node (7.7.3.4).</summary>
     private static void MaterializeInherited(PdfPage page)
     {
@@ -312,15 +474,25 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         }
     }
 
-    /// <summary>Copies a page of the document: the copy shares its content streams and its resources.</summary>
+    /// <summary>Copies a page of the document: the copy shares the indirect objects of the page, such as its content streams. The direct objects are copied: a change of a page (a content builder) does not change the other one.</summary>
     private PdfPage Duplicate(int index, PdfPage source)
     {
+        var annotations = CreateAnnotationCopies(source);
+        var references = new Dictionary<PdfReference, PdfReference>();
+        foreach (var annotation in annotations)
+        {
+            if (annotation.SourceReference is { } reference)
+            {
+                references[reference] = annotation.CopyReference;
+            }
+        }
+
         var dictionary = new PdfDictionary();
         foreach (var (key, value) in source.Dictionary)
         {
             if (!IsExcludedFromCopy(key))
             {
-                dictionary[key] = value;
+                dictionary[key] = CopyDirect(value, references, depth: 0);
             }
         }
 
@@ -328,39 +500,68 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         {
             if (!dictionary.ContainsKey(key) && source.GetInheritedValue(key) is { } value)
             {
-                dictionary[key] = value;
-            }
-        }
-
-        // The direct objects are copied: a change of a page (a content builder) does not change the other one
-        if (dictionary[PdfNames.Resources] is PdfDictionary resources)
-        {
-            var copy = new PdfDictionary(resources.Count);
-            foreach (var (key, value) in resources)
-            {
-                copy[key] = value is PdfDictionary category ? category.CloneShallow() : value;
-            }
-
-            dictionary[PdfNames.Resources] = copy;
-        }
-
-        foreach (var key in dictionary.Keys.ToArray())
-        {
-            if (dictionary[key] is PdfArray array)
-            {
-                dictionary[key] = new PdfArray(array);
+                dictionary[key] = CopyDirect(value, references, depth: 0);
             }
         }
 
         var page = InsertDictionary(index, dictionary);
-        CopyAnnotations(source, page, annotation => annotation.CloneShallow());
+        CopyAnnotations(annotations, page, (annotation, copy) =>
+        {
+            foreach (var (key, value) in annotation)
+            {
+                copy[key] = CopyDirect(value, references, depth: 0);
+            }
+        });
         return page;
+    }
+
+    /// <summary>Copies the direct dictionaries and arrays of a value. The indirect objects are shared, except the ones that have a copy.</summary>
+    private static PdfObject CopyDirect(PdfObject value, Dictionary<PdfReference, PdfReference> copies, int depth)
+    {
+        switch (value)
+        {
+            case PdfReference reference:
+                return copies.GetValueOrDefault(reference, reference);
+
+            case PdfDictionary dictionary when depth < MaxTreeDepth:
+                var copy = new PdfDictionary(dictionary.Count);
+                foreach (var (key, item) in dictionary)
+                {
+                    copy[key] = CopyDirect(item, copies, depth + 1);
+                }
+
+                return copy;
+
+            case PdfArray array when depth < MaxTreeDepth:
+                var items = new PdfArray();
+                foreach (var item in array)
+                {
+                    items.Add(CopyDirect(item, copies, depth + 1));
+                }
+
+                return items;
+
+            default:
+                return value;
+        }
     }
 
     /// <summary>Copies a page of another document, with the objects it uses.</summary>
     private PdfPage Import(int index, PdfPage source)
     {
         var importer = PdfObjectImporter.Get(source.Document, _document);
+
+        // The copies of the annotations are known before the objects of the page are copied: each reference to an
+        // annotation of the page leads to its copy on this page, also when the page is imported again
+        var annotations = CreateAnnotationCopies(source);
+        foreach (var annotation in annotations)
+        {
+            if (annotation.SourceReference is { } reference)
+            {
+                importer.Map(reference, annotation.CopyReference);
+            }
+        }
+
         var dictionary = new PdfDictionary();
         foreach (var (key, value) in source.Dictionary)
         {
@@ -384,8 +585,8 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         }
 
         var page = InsertDictionary(index, dictionary);
-        importer.MapPage(source.Reference, page.Reference);
-        CopyAnnotations(source, page, annotation =>
+        importer.Map(source.Reference, page.Reference);
+        CopyAnnotations(annotations, page, (annotation, copy) =>
         {
             // A named destination is replaced by the destination it names: the names belong to the source document
             var resolved = annotation.CloneShallow();
@@ -402,7 +603,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
                 resolved[PdfNames.A] = actionCopy;
             }
 
-            return (PdfDictionary)importer.Copy(resolved);
+            importer.CopyEntries(resolved, copy);
         });
         importer.ImportOptionalContent();
         return page;
@@ -411,13 +612,13 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     /// <summary>The entries of a page that a copy does not have: its node, its structure, its annotations (copied apart) and its article beads.</summary>
     private static bool IsExcludedFromCopy(PdfName key) => key == PdfNames.Parent || key == StructParentsName || key == PdfNames.Annots || key == BName;
 
-    /// <summary>Copies the annotations of a page to its copy, except the widgets of the form fields and the pop-up windows.</summary>
-    private void CopyAnnotations(PdfPage source, PdfPage target, Func<PdfDictionary, PdfDictionary> copy)
+    /// <summary>Creates the empty copies of the annotations of a page, except the widgets of the form fields and the pop-up windows, so that the annotations can refer to each other.</summary>
+    private List<AnnotationCopy> CreateAnnotationCopies(PdfPage source)
     {
+        var result = new List<AnnotationCopy>();
         if (source.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } annotations)
-            return;
+            return result;
 
-        var result = new PdfArray();
         for (var i = 0; i < annotations.Count; i++)
         {
             if (annotations.GetResolved(i) is not PdfDictionary annotation)
@@ -427,23 +628,67 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
             if (subtype == WidgetName || subtype == PopupName)
                 continue;
 
+            var copy = new PdfDictionary(annotation.Count);
+            result.Add(new AnnotationCopy(annotation, annotations[i] as PdfReference, copy, _document.Objects.Add(copy)));
+        }
+
+        return result;
+    }
+
+    /// <summary>Copies the entries of the annotations of a page to their copies, and adds the copies to a page.</summary>
+    private static void CopyAnnotations(List<AnnotationCopy> annotations, PdfPage target, Action<PdfDictionary, PdfDictionary> copyEntries)
+    {
+        if (annotations.Count == 0)
+            return;
+
+        var copies = new Dictionary<PdfDictionary, PdfReference>(ReferenceEqualityComparer.Instance);
+        foreach (var annotation in annotations)
+        {
+            copies.TryAdd(annotation.Source, annotation.CopyReference);
+        }
+
+        var result = new PdfArray();
+        foreach (var annotation in annotations)
+        {
             // The annotation is copied without its page, its structure, its pop-up and its unique name
-            var shell = annotation.CloneShallow();
+            var shell = annotation.Source.CloneShallow();
             shell.Remove(PdfNames.P);
             shell.Remove(StructParentName);
             shell.Remove(PopupName);
             shell.Remove(PdfNames.Parent);
             shell.Remove(NMName);
-            var annotationCopy = copy(shell);
-            annotationCopy[PdfNames.P] = target.Reference;
-            result.Add(_document.Objects.Add(annotationCopy));
+
+            // A reply is a reply to the copy of its comment; the comment of another page, or that is not copied, is left out
+            PdfReference? repliedTo = null;
+            if (shell.ContainsKey(AnnotationNames.IRT))
+            {
+                if (shell.GetResolved(AnnotationNames.IRT) is not PdfDictionary comment || !copies.TryGetValue(comment, out repliedTo))
+                {
+                    shell.Remove(AnnotationNames.RT);
+                }
+
+                shell.Remove(AnnotationNames.IRT);
+            }
+
+            copyEntries(shell, annotation.Copy);
+            if (repliedTo is not null)
+            {
+                annotation.Copy[AnnotationNames.IRT] = repliedTo;
+            }
+
+            annotation.Copy[PdfNames.P] = target.Reference;
+            result.Add(annotation.CopyReference);
         }
 
-        if (result.Count > 0)
-        {
-            target.Dictionary[PdfNames.Annots] = result;
-        }
+        target.Dictionary[PdfNames.Annots] = result;
     }
+
+    /// <summary>An annotation of a page and its copy.</summary>
+    /// <param name="Source">The annotation.</param>
+    /// <param name="SourceReference">The reference of the annotation, or <see langword="null"/> when it is a direct object of the page.</param>
+    /// <param name="Copy">The copy.</param>
+    /// <param name="CopyReference">The reference of the copy.</param>
+    private sealed record AnnotationCopy(PdfDictionary Source, PdfReference? SourceReference, PdfDictionary Copy, PdfReference CopyReference);
 
     private void Collect(PdfDictionary node, PdfReference? reference, PdfReference? parent, PdfDictionary? directParent, HashSet<PdfObject> visited, int depth)
     {
@@ -465,6 +710,11 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
                     if (kid is not PdfReference && child.Get<PdfArray>(PdfNames.Kids) is not null && !child.IsType(PdfNames.Page))
                     {
                         (_directNodes ??= []).Add((kids, i, child, reference, nodeIsDirect ? node : null));
+                    }
+
+                    if (visited.Contains(child) && (child.IsType(PdfNames.Page) || child.Get<PdfArray>(PdfNames.Kids) is null))
+                    {
+                        (_repeatedPages ??= []).Add((kids, i, kid, node));
                     }
 
                     Collect(child, kid as PdfReference, reference, nodeIsDirect ? node : null, visited, depth + 1);
@@ -501,12 +751,12 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
 
     /// <summary>
     /// Makes the nodes held by direct objects indirect, sets the <c>/Parent</c> of the pages to the node of the page tree
-    /// that holds them, and adds a root to a tree that is a page. The pages keep the attributes they inherited from their
-    /// former parent.
+    /// that holds them, removes the pages that are again in the tree, and adds a root to a tree that is a page. The pages
+    /// keep the attributes they inherited from their former parent.
     /// </summary>
     private void RepairTree()
     {
-        if (_misplacedPages is null && _directNodes is null)
+        if (_misplacedPages is null && _directNodes is null && _repeatedPages is null)
             return;
 
         var directReferences = new Dictionary<PdfDictionary, PdfReference>(ReferenceEqualityComparer.Instance);
@@ -560,8 +810,20 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
             page.Dictionary[PdfNames.Parent] = reference;
         }
 
+        // From the last one, so that the positions of the others do not change
+        for (var i = (_repeatedPages?.Count ?? 0) - 1; i >= 0; i--)
+        {
+            var (kids, index, kid, node) = _repeatedPages![i];
+            if (index < kids.Count && ReferenceEquals(kids[index], kid))
+            {
+                kids.RemoveAt(index);
+                UpdateCounts(node, delta: -1);
+            }
+        }
+
         _misplacedPages = null;
         _directNodes = null;
+        _repeatedPages = null;
 
         PdfReference? GetDirectReference(PdfDictionary? node) => node is not null && directReferences.TryGetValue(node, out var reference) ? reference : null;
     }

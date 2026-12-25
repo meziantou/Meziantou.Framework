@@ -154,6 +154,9 @@ internal static class PdfObjectSerializer
             case PdfInteger integer:
                 writer.WriteInteger(integer.Value);
                 break;
+            case PdfReal { IsExact: true } real:
+                writer.WriteExactNumber(real.Value);
+                break;
             case PdfReal real:
                 writer.WriteNumber(real.Value);
                 break;

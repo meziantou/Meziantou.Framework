@@ -67,6 +67,24 @@ public sealed class ScenePdfRendererTests
     }
 
     [Fact]
+    public void AGradientStrokeIsPaintedWithItsGradient()
+    {
+        var scene = new Scene(100, 100, "sans-serif") { Background = SceneColor.White };
+        scene.Root.Add(new SceneLine(10, 25, 90, 25) { StrokeWidth = 10, Stroke = new LinearGradientPaint(0, 0, 100, 0, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#0000ff")]) });
+        using var image = Render(scene);
+
+        foreach (var x in (int[])[20, 50, 80])
+        {
+            var pixel = image.Frames[0][x, 25];
+            Assert.InRange(pixel.B, (255 * x / 100) - 5, (255 * x / 100) + 5);
+            Assert.InRange(pixel.R, 250 - (255 * x / 100), 260 - (255 * x / 100));
+            Assert.InRange(pixel.G, 0, 2);
+        }
+
+        Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][50, 75]);
+    }
+
+    [Fact]
     public void GradientsOpacityClipAndTransform()
     {
         var scene = new Scene(100, 100, "sans-serif") { Background = SceneColor.White };

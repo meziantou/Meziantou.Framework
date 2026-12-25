@@ -16,6 +16,10 @@ internal sealed class SrgbToCmyk
     private const int RefineIterations = 12;
     private const float Step = 1e-3f;
 
+    // A color whose inks move by less than this, a fiftieth of a level of an 8-bit sample, has converged: each iteration
+    // removes nearly all of the error, so the next ones would not move it by a level
+    private const float ConvergedStep = 0.02f / 255;
+
     // The colors refined in one batch: their inks and the inks moved by a step are converted together
     private const int BatchSize = 4096;
 
@@ -54,7 +58,7 @@ internal sealed class SrgbToCmyk
 
         _grid = inks;
         _srgbToWide.Convert(targets, targets);
-        Refine(targets, inks, GridIterations);
+        Refine(targets, inks, GridIterations, convergedStep: 0);
     }
 
     public static SrgbToCmyk Instance => LazyInstance.Value;
@@ -89,7 +93,7 @@ internal sealed class SrgbToCmyk
             }
 
             _srgbToWide.Convert(batchTargets, batchTargets);
-            Refine(batchTargets, batchInks, RefineIterations);
+            Refine(batchTargets, batchInks, RefineIterations, ConvergedStep);
             batchInks.CopyTo(cmyk.Slice(start * 4, length * 4));
         }
     }
@@ -134,24 +138,34 @@ internal sealed class SrgbToCmyk
 
     /// <summary>
     /// Refines the cyan, magenta and yellow inks of colors, given in Display P3, by Levenberg-Marquardt, all the colors at once: each iteration
-    /// converts the inks and the inks moved by a small step for each of the three inks, to estimate the derivatives.
+    /// converts the inks and the inks moved by a small step for each of the three inks, to estimate the derivatives. A color
+    /// whose inks move by <paramref name="convergedStep"/> or less is not refined anymore.
     /// </summary>
-    private void Refine(ReadOnlySpan<float> targets, Span<float> inks, int iterations)
+    private void Refine(ReadOnlySpan<float> targets, Span<float> inks, int iterations, float convergedStep)
     {
         var count = targets.Length / 3;
+
+        // The colors that have not converged
+        var active = new int[count];
+        for (var i = 0; i < count; i++)
+        {
+            active[i] = i;
+        }
+
         var input = new float[count * 4 * 4];
         var output = new float[count * 4 * 3];
         Span<float> steps = stackalloc float[3];
         Span<double> residual = stackalloc double[3];
         Span<double> jacobian = stackalloc double[9];
-        for (var iteration = 0; iteration < iterations; iteration++)
+        for (var iteration = 0; iteration < iterations && count > 0; iteration++)
         {
             for (var i = 0; i < count; i++)
             {
+                var source = inks.Slice(4 * active[i], 4);
                 for (var variant = 0; variant < 4; variant++)
                 {
                     var offset = ((4 * i) + variant) * 4;
-                    inks.Slice(4 * i, 4).CopyTo(input.AsSpan(offset, 4));
+                    source.CopyTo(input.AsSpan(offset, 4));
                     if (variant > 0)
                     {
                         var ink = input[offset + variant - 1];
@@ -160,19 +174,21 @@ internal sealed class SrgbToCmyk
                 }
             }
 
-            _toWide.Convert(input, output);
+            _toWide.Convert(input.AsSpan(0, count * 4 * 4), output.AsSpan(0, count * 4 * 3));
+            var remaining = 0;
             for (var i = 0; i < count; i++)
             {
+                var index = active[i];
                 var color = output.AsSpan(4 * i * 3, 3);
                 for (var c = 0; c < 3; c++)
                 {
-                    residual[c] = color[c] - targets[(3 * i) + c];
+                    residual[c] = color[c] - targets[(3 * index) + c];
                 }
 
                 for (var ink = 0; ink < 3; ink++)
                 {
                     var moved = output.AsSpan(((4 * i) + ink + 1) * 3, 3);
-                    var step = inks[(4 * i) + ink] > 0.5f ? -Step : Step;
+                    var step = inks[(4 * index) + ink] > 0.5f ? -Step : Step;
                     for (var c = 0; c < 3; c++)
                     {
                         jacobian[(c * 3) + ink] = (moved[c] - color[c]) / step;
@@ -180,11 +196,23 @@ internal sealed class SrgbToCmyk
                 }
 
                 Solve(jacobian, residual, steps);
+                var movement = 0f;
                 for (var ink = 0; ink < 3; ink++)
                 {
-                    inks[(4 * i) + ink] = Math.Clamp(inks[(4 * i) + ink] + steps[ink], 0, 1);
+                    var before = inks[(4 * index) + ink];
+                    var after = Math.Clamp(before + steps[ink], 0, 1);
+                    inks[(4 * index) + ink] = after;
+                    movement = Math.Max(movement, Math.Abs(after - before));
+                }
+
+                if (movement > convergedStep)
+                {
+                    active[remaining] = index;
+                    remaining++;
                 }
             }
+
+            count = remaining;
         }
     }
 

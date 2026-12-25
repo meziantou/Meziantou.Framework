@@ -284,6 +284,242 @@ public sealed class PdfRendererTests
     }
 
     [Theory]
+    [InlineData("[/Separation /Spot /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0 0] /N 1 >>]", 1, 0, "255 255 255")]
+    [InlineData("[/Separation /Spot /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0 0] /N 1 >>]", 1, 255, "255 0 0")]
+    [InlineData("[/Indexed /DeviceRGB 1 <00FF000000FF>]", 1, 0, "0 255 0")]
+    [InlineData("[/CalGray << /WhitePoint [0.9505 1 1.089] >>]", 1, 128, "188 188 188")]
+    [InlineData("[/Lab << /WhitePoint [0.9505 1 1.089] >>]", 3, 128, "120 119 119")]
+    [InlineData("[/CalRGB << /WhitePoint [0.9505 1 1.089] /Matrix [0.4124 0.2126 0.0193 0.3576 0.7151 0.1192 0.1805 0.0722 0.9505] >>]", 3, 128, "188 188 188")]
+    [InlineData("/DeviceGray", 1, 128, "128 128 128")]
+    [InlineData("/DeviceRGB", 3, 128, "128 128 128")]
+    [InlineData("[/Lab << /WhitePoint [0.9505 1 1.089] >>]", 1, 128, "128 128 128", false)] // Not a color space of one component
+    public void CompressedImagesUseTheirColorSpace(string colorSpace, int components, int sample, string expected, bool comparesRaw = true)
+    {
+        using Image pixels = components == 1
+            ? Image.ImportPixelData<Gray8>([.. Enumerable.Repeat(new Gray8((byte)sample), 64)], 8, 8)
+            : Image.ImportPixelData<Rgb24>([.. Enumerable.Repeat(new Rgb24((byte)sample, (byte)sample, (byte)sample), 64)], 8, 8);
+        var rgb = expected.Split(' ').Select(value => int.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+        if (comparesRaw)
+        {
+            Check(new string((char)sample, 64 * components), "");
+        }
+
+        Check(Encode(pixels, new Imaging.Formats.JpegEncoder { Quality = 100 }), " /Filter /DCTDecode");
+        Check(Encode(pixels, new Imaging.Formats.Jpeg2000Encoder()), " /Filter /JPXDecode");
+
+        void Check(string data, string entries)
+        {
+            var page = OpenHandWritten(
+                "100 0 0 100 0 0 cm /Im1 Do",
+                resources: "<< /XObject << /Im1 5 0 R >> >>",
+                objects: HandWrittenPdf.Stream(data, " /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace " + colorSpace + entries)).Pages[0];
+            using var rendered = PdfRenderer.RenderPage(page, new PdfRenderOptions { UseSystemFonts = false });
+            using var decoded = page.GetImages()[0].Decode();
+            AssertColor(Pixel(rendered, 50, 50), rgb[0], rgb[1], rgb[2]);
+            AssertColor(Pixel(decoded!, 4, 4), rgb[0], rgb[1], rgb[2]);
+        }
+    }
+
+    private static string Encode(Image image, Imaging.Formats.ImageEncoder encoder)
+    {
+        using var stream = new MemoryStream();
+        image.Save(stream, encoder);
+        return Encoding.Latin1.GetString(stream.ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheColorsOfASeparationJpegImageAreKeptWhenThePageIsEdited(bool redact)
+    {
+        // The image is white (no ink of the spot color): a part of it is redacted
+        using var pixels = Image.ImportPixelData<Gray8>(new Gray8[64], 8, 8);
+        var document = OpenHandWritten(
+            "100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encode(pixels, new Imaging.Formats.JpegEncoder()), " /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /Filter /DCTDecode /ColorSpace [/Separation /Spot /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0 0] /N 1 >>]"));
+
+        if (redact)
+        {
+            document.Pages[0].Redact([new PdfRectangle(0, 0, 40, 40)]);
+        }
+        else
+        {
+            document.ConvertColors(PdfDeviceColorSpace.Rgb, new PdfColorConversionOptions { PreserveSpotColors = false });
+        }
+
+        using var image = Render(PdfDocument.Open(document.ToByteArray()));
+        AssertColor(Pixel(image, 20, 20), redact ? 0 : 255, redact ? 0 : 255, redact ? 0 : 255);
+        AssertColor(Pixel(image, 80, 80), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("/DeviceRGB", 3, "[250 255 250 255 250 255]", true)]
+    [InlineData("/DeviceRGB", 3, "[250 255 250 255 0 249]", false)]
+    [InlineData("/DeviceGray", 1, "[250 255]", true)]
+    [InlineData("/DeviceGray", 1, "[0 249]", false)]
+    public void TheColorKeyMaskOfCompressedImagesIsApplied(string colorSpace, int components, string mask, bool isMasked)
+    {
+        // A white image over a red page
+        using Image pixels = components == 1
+            ? Image.ImportPixelData<Gray8>([.. Enumerable.Repeat(new Gray8(255), 64)], 8, 8)
+            : Image.ImportPixelData<Rgb24>([.. Enumerable.Repeat(new Rgb24(255, 255, 255), 64)], 8, 8);
+        Check(new string('\u00FF', 64 * components), "");
+        Check(Encode(pixels, new Imaging.Formats.JpegEncoder()), " /Filter /DCTDecode");
+        Check(Encode(pixels, new Imaging.Formats.Jpeg2000Encoder()), " /Filter /JPXDecode");
+
+        void Check(string data, string entries)
+        {
+            using var image = RenderHandWritten(
+                "1 0 0 rg 0 0 100 100 re f 100 0 0 100 0 0 cm /Im1 Do",
+                resources: "<< /XObject << /Im1 5 0 R >> >>",
+                objects: HandWrittenPdf.Stream(data, " /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace " + colorSpace + " /Mask " + mask + entries));
+            AssertColor(Pixel(image, 50, 50), 255, isMasked ? 0 : 255, isMasked ? 0 : 255);
+        }
+    }
+
+    [Fact]
+    public void TheColorKeyMaskOfADeepJpeg2000ImageIsInItsSamples()
+    {
+        // The ranges of a color key mask are the samples of the file: 16 bits here (8.9.6.4)
+        using var pixels = Image.ImportPixelData<Gray16>([new Gray16(1000), new Gray16(60000)], 2, 1);
+
+        using var image = RenderHandWritten(
+            "1 0 0 rg 0 0 100 100 re f 100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encode(pixels, new Imaging.Formats.Jpeg2000Encoder()), " /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /Mask [59000 65535] /Filter /JPXDecode"));
+
+        AssertColor(Pixel(image, 25, 50), 4, 4, 4);
+        AssertColor(Pixel(image, 75, 50), 255, 0, 0);
+    }
+
+    [Fact]
+    public void TheOpacityOfAJpeg2000ImageIsKeptWithItsColorSpace()
+    {
+        // The samples of a CalRGB space whose gamma is 1, at an alpha of 0.5 (SMaskInData 1)
+        using var source = Image.ImportPixelData<Rgba32>([new Rgba32(128, 128, 128, 128), new Rgba32(255, 255, 255, 0)], 2, 1);
+        var document = OpenHandWritten(
+            "100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encode(source, new Imaging.Formats.Jpeg2000Encoder()), " /Type /XObject /Subtype /Image /Width 2 /Height 1 /Filter /JPXDecode /SMaskInData 1 /ColorSpace [/CalRGB << /WhitePoint [0.9505 1 1.089] /Matrix [0.4124 0.2126 0.0193 0.3576 0.7151 0.1192 0.1805 0.0722 0.9505] >>]"));
+
+        using var image = document.Pages[0].GetImages()[0].Decode();
+
+        AssertColor(Pixel(image!, 0, 0), 188, 188, 188);
+        Assert.Equal(128, Pixel(image!, 0, 0).A);
+        Assert.Equal(0, Pixel(image!, 1, 0).A);
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    [InlineData("/Decode [0 1 0 1 0 1 0 1]", false)]
+    [InlineData("/Decode [0 1 0 1 0 1 0 1]", true)]
+    [InlineData("/Decode [1 0 1 0 1 0 1 0]", false)]
+    [InlineData("/Decode [1 0 1 0 1 0 1 0]", true)]
+    [InlineData("/Decode [0 0.5 0 1 1 1 0 0.25]", true)]
+    public void TheSamplesOfCmykJpegImagesAreNotInverted(string decode, bool hasAdobeSegment)
+    {
+        // The encoder stores the inks inverted, with an Adobe segment: the samples are 0, 200, 255, 230. The same samples
+        // without compression give the colors
+        byte[] samples = [0, 200, 255, 230];
+        using var pixels = Image.ImportPixelData<Cmyk32>([.. Enumerable.Repeat(new Cmyk32(255, 55, 0, 25), 64)], 8, 8);
+        var jpeg = Encode(pixels, new Imaging.Formats.JpegEncoder { Quality = 100 });
+        if (!hasAdobeSegment)
+        {
+            jpeg = RemoveAdobeSegment(jpeg);
+        }
+
+        foreach (var space in new[] { "/DeviceCMYK", "[/DeviceN [/Cyan /Magenta /Yellow /Black] /DeviceRGB 6 0 R]" })
+        {
+            using var raw = RenderImage(string.Concat(Enumerable.Repeat(Encoding.Latin1.GetString(samples), 64)), space, "");
+            using var compressed = RenderImage(jpeg, space, " /Filter /DCTDecode");
+            var expected = Pixel(raw, 50, 50);
+            AssertColor(Pixel(compressed, 50, 50), expected.R, expected.G, expected.B, tolerance: 3);
+        }
+
+        Image<Rgba32> RenderImage(string data, string colorSpace, string entries) => RenderHandWritten(
+            "100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream(data, " /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace " + colorSpace + " " + decode + entries),
+                HandWrittenPdf.Stream("{ pop }", " /FunctionType 4 /Domain [0 1 0 1 0 1 0 1] /Range [0 1 0 1 0 1]"),
+            ]);
+    }
+
+    private static string RemoveAdobeSegment(string jpeg)
+    {
+        var start = jpeg.IndexOf("\u00FF\u00EE", StringComparison.Ordinal);
+        Assert.True(start > 0, "The file has no APP14 segment");
+        return jpeg.Remove(start, 2 + (jpeg[start + 2] << 8) + jpeg[start + 3]);
+    }
+
+    [Theory]
+    [InlineData(true, false, 0, 174, 239)]
+    [InlineData(true, true, 0, 174, 239)]
+    [InlineData(false, false, 22, 0, 1)]
+    public void FromJpegGivesTheColorsOfCmykFiles(bool hasAdobeSegment, bool hasFillBytes, int r, int g, int b)
+    {
+        // The samples are 0, 255, 255, 255: only cyan ink with an Adobe segment, which says that the inks are inverted, and
+        // the three other inks without it. A marker can have fill bytes before it (ITU-T T.81, B.1.1.2)
+        using var pixels = Image.ImportPixelData<Cmyk32>([.. Enumerable.Repeat(new Cmyk32(255, 0, 0, 0), 64)], 8, 8);
+        var jpeg = Encode(pixels, new Imaging.Formats.JpegEncoder { Quality = 100 });
+        if (!hasAdobeSegment)
+        {
+            jpeg = RemoveAdobeSegment(jpeg);
+        }
+
+        if (hasFillBytes)
+        {
+            jpeg = jpeg.Insert(2, "\u00FF\u00FF");
+        }
+
+        var document = new PdfDocument();
+        document.Pages.Add(Size).CreateContentBuilder().DrawImage(PdfImage.FromJpeg(Encoding.Latin1.GetBytes(jpeg)), 0, 0, 100, 100);
+
+        using var image = Render(document);
+
+        AssertColor(Pixel(image, 50, 50), r, g, b, tolerance: 3);
+    }
+
+    [Theory]
+    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /DCTDecode", typeof(InvalidPdfContentException))]
+    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /JPXDecode", typeof(InvalidPdfContentException))]
+    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Mask 6 0 R", "/Width 1 /Height 1 /BitsPerComponent 1 /ImageMask true /Filter /DCTDecode", typeof(InvalidPdfContentException))]
+    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 40000 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", typeof(PdfResourceLimitException))]
+    [InlineData("/Width 40000 /Height 1 /BitsPerComponent 1 /ImageMask true", "", typeof(PdfResourceLimitException))]
+    [InlineData("/Width 40000 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB", "", typeof(PdfResourceLimitException))]
+    public void ImagesWhoseMaskCannotBeDecodedAreNotDrawn(string image, string mask, Type exceptionType)
+    {
+        PdfDocument Open() => OpenHandWritten(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q 1 0 0 rg 0 0 50 100 re f",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: [HandWrittenPdf.Stream("\u0001\u0002\u0003", " /Type /XObject /Subtype /Image " + image), HandWrittenPdf.Stream("\u0001\u0002\u0003", " /Type /XObject /Subtype /Image " + mask)]);
+
+        using var rendered = Render(Open());
+
+        AssertColor(Pixel(rendered, 25, 50), 255, 0, 0);
+        AssertColor(Pixel(rendered, 75, 50), 255, 255, 255);
+        Assert.Throws(exceptionType, () => Open().Pages[0].GetImages()[0].Decode());
+        Assert.Throws(exceptionType, () => Open().Pages[0].Redact([new PdfRectangle(0, 0, 10, 10)]));
+    }
+
+    [Fact]
+    public void AnImageOfAnotherFormatThanItsFilterIsDrawnAsItIs()
+    {
+        // A PNG file with an alpha channel, in an image that says that it is a JPEG file in a Lab color space
+        using var source = Image.ImportPixelData<Rgba32>([.. Enumerable.Repeat(new Rgba32(10, 200, 30, 128), 64)], 8, 8);
+
+        using var image = RenderHandWritten(
+            "100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encode(source, new Imaging.Formats.PngEncoder()), " /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /Filter /DCTDecode /Decode [1 0 1 0 1 0] /ColorSpace [/Lab << /WhitePoint [0.9505 1 1.089] >>]"));
+
+        AssertColor(Pixel(image, 50, 50), 10, 200, 30);
+    }
+
+    [Theory]
     [InlineData(1, 255, 0, 0)]
     [InlineData(0, 76, 85, 255)] // The YCbCr samples of red drawn as RGB
     public void DctColorTransformIsHonored(int colorTransform, int r, int g, int b)
@@ -505,6 +741,110 @@ public sealed class PdfRendererTests
 
         AssertColor(Pixel(image, 22, 50), 255, 255, 255);
         AssertColor(Pixel(image, 90, 90), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("20 Tf 10 10 Td ( A) Tj")]
+    [InlineData("0 Tf 10 10 Td (A) Tj")] // An outline without area
+    [InlineData("1000000000 Tf 10 10 Td (A) Tj")] // An outline beyond the coordinates of the canvas
+    public void TextWithAGlyphOutlineClips(string operators)
+    {
+        using var image = RenderHandWritten("BT 7 Tr /F1 " + operators + " ET 1 0 0 rg 0 0 100 100 re f", "<< /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>");
+
+        AssertColor(Pixel(image, 90, 90), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("1000 0 0 0 1000 1000 d1", 255, 0, 0)] // A stencil: the color of the pattern
+    [InlineData("1000 0 d0 0 0 1 rg", 255, 0, 0)] // The colors of the content of an uncolored pattern are ignored
+    public void Type3GlyphsOfAnUncoloredPatternHaveTheColorOfThePattern(string glyph, int r, int g, int b)
+    {
+        using var image = RenderHandWritten(
+            "/CS0 cs 1 0 0 /P0 scn 0 0 100 100 re f",
+            "<< /Pattern << /P0 5 0 R >> /ColorSpace << /CS0 [/Pattern /DeviceRGB] >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream("BT /T3 10 Tf (A) Tj ET", " /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 20 20] /XStep 20 /YStep 20 /Resources << /Font << /T3 6 0 R >> >>"),
+                "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /square 7 0 R >> /Encoding << /Differences [65 /square] >> /FirstChar 65 /LastChar 65 /Widths [1000] >>",
+                HandWrittenPdf.Stream(glyph + " 0 0 1000 1000 re f"),
+            ]);
+
+        AssertColor(Pixel(image, 5, 5), r, g, b);
+        AssertColor(Pixel(image, 45, 65), r, g, b);
+        AssertColor(Pixel(image, 15, 15), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("/Pattern CS /P0 SCN")]
+    [InlineData("1 0 0 RG")]
+    public void TheThinnestLineOfAStretchedPageIsOnePixelWide(string color)
+    {
+        // The units are 50 pixels wide and 0.02 pixels high
+        using var image = RenderStretched(color + " 0 w 1.01 0 m 1.01 5000 l 0 1525 m 2 1525 l S");
+
+        AssertColor(Pixel(image, 50, 70), 255, 0, 0);
+        AssertColor(Pixel(image, 49, 70), 255, 255, 255);
+        AssertColor(Pixel(image, 51, 70), 255, 255, 255);
+        AssertColor(Pixel(image, 20, 30), 255, 0, 0);
+        AssertColor(Pixel(image, 20, 29), 255, 255, 255);
+        AssertColor(Pixel(image, 20, 31), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("/Pattern CS /P0 SCN")]
+    [InlineData("1 0 0 RG")]
+    public void ALineOfAStretchedPageHasItsWidth(string color)
+    {
+        // 5 pixels, then 50 pixels
+        using var image = RenderStretched(color + " 0.1 w 1 M 1.01 0 m 1.01 2000 l S 1 w 1 3000 m 1 5000 l S");
+
+        AssertColor(Pixel(image, 48, 20), 255, 0, 0);
+        AssertColor(Pixel(image, 52, 20), 255, 0, 0);
+        AssertColor(Pixel(image, 47, 20), 255, 255, 255);
+        AssertColor(Pixel(image, 53, 20), 255, 255, 255);
+        AssertColor(Pixel(image, 28, 80), 255, 0, 0);
+        AssertColor(Pixel(image, 72, 80), 255, 0, 0);
+        AssertColor(Pixel(image, 20, 80), 255, 255, 255);
+        AssertColor(Pixel(image, 80, 80), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("/Pattern CS /P0 SCN")]
+    [InlineData("1 0 0 RG")]
+    public void AThinDashedLineOfAStretchedPageKeepsItsDashes(string color)
+    {
+        // Dashes of 20 pixels, on a line of 2 pixels at most
+        using var image = RenderStretched(color + " 0 w [1000] 0 d 1 0 m 1 5000 l S");
+
+        AssertColor(Pixel(image, 49, 10), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 30), 255, 255, 255);
+        AssertColor(Pixel(image, 47, 10), 255, 255, 255);
+        AssertColor(Pixel(image, 52, 10), 255, 255, 255);
+    }
+
+    private static Image<Rgba32> RenderStretched(string content) => RenderHandWritten(
+        "50 0 0 0.02 0 0 cm " + content,
+        "<< /Pattern << /P0 5 0 R >> >>",
+        objects: ["<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >> >> >>"]);
+
+    [Theory]
+    [InlineData("/OFF [7 0 R]", false)]
+    [InlineData("", true)]
+    public void TheAppearanceOfAnAnnotationIsHiddenWithItsOptionalContentGroup(string configuration, bool isVisible)
+    {
+        using var image = RenderHandWritten(
+            "",
+            pageEntries: "/Annots [5 0 R]",
+            catalogEntries: "/OCProperties << /OCGs [7 0 R] /D << " + configuration + " >> >>",
+            objects:
+            [
+                "<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /AP << /N 6 0 R >> >>",
+                HandWrittenPdf.Stream("1 0 0 rg 0 0 10 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10] /OC 7 0 R"),
+                "<< /Type /OCG /Name (Layer) >>",
+            ]);
+
+        AssertColor(Pixel(image, 50, 50), 255, isVisible ? 0 : 255, isVisible ? 0 : 255);
     }
 
     [Fact]
@@ -858,14 +1198,52 @@ public sealed class PdfRendererTests
         }
     }
 
-    [Fact]
-    public void TheStrokeOfAPathDoesNotKnockOutItsFill()
+    [Theory]
+    [InlineData("/ca 0.5 /CA 0.5", false, 255, 128, 128, 128, 128, 255)]
+    [InlineData("/ca 0.5 /CA 0.5", true, 255, 128, 128, 128, 128, 255)]
+    [InlineData("/ca 1 /CA 0.5", false, 255, 0, 0, 128, 128, 255)]
+    [InlineData("/ca 0.5 /CA 1", false, 255, 128, 128, 0, 0, 255)]
+    [InlineData("/ca 1 /CA 1 /BM /Multiply", false, 255, 0, 0, 0, 0, 255)]
+    [InlineData("/ca 1 /CA 1 /SMask 6 0 R", false, 255, 128, 128, 128, 128, 255)]
+    [InlineData("/ca 1 /CA 1 /SMask 6 0 R", true, 255, 128, 128, 128, 128, 255)]
+    [InlineData("/ca 0.5 /CA 0.5 /SMask 6 0 R", false, 255, 191, 191, 191, 191, 255)]
+    public void TheStrokeOfAnObjectReplacesTheFillUnderIt(string state, bool isKnockoutForm, int fillR, int fillG, int fillB, int strokeR, int strokeG, int strokeB)
     {
-        // In a knockout group, a path filled in red and stroked in blue, each at 0.5, is one element: on the inner half
-        // of the stroke, blue over red over white (11.7.4.4)
+        // A square filled in red and stroked in blue, as a path, as an outlined glyph and as the content of a Type 3 glyph:
+        // the fill is not seen through the inner half of the stroke (11.7.4.4)
+        foreach (var content in (string[])["20 20 60 60 re B", "20 20 m 80 20 l 80 80 l 20 80 l b*", "BT /F1 60 Tf 2 Tr 20 20 Td (A) Tj ET", "BT /T3 60 Tf 20 20 Td (A) Tj ET"])
+        {
+            var painting = "/G gs 1 0 0 rg 0 0 1 RG 20 w " + content;
+            using var image = RenderHandWritten(
+                isKnockoutForm ? "/X Do" : painting,
+                "<< /ExtGState << /G << " + state + " >> >> /Font << /F1 8 0 R /T3 11 0 R >> /XObject << /X 5 0 R >> >>",
+                objects:
+                [
+                    HandWrittenPdf.Stream(painting, " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /K true >>"),
+                    "<< /S /Luminosity /G 7 0 R >>",
+                    HandWrittenPdf.Stream("0.5 g 0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >>"),
+                    "<< /Type /Font /Subtype /TrueType /BaseFont /Squares /FirstChar 65 /LastChar 65 /Widths [1000] /Encoding /WinAnsiEncoding /FontDescriptor 9 0 R >>",
+                    "<< /Type /FontDescriptor /FontName /Squares /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 1000 /Descent 0 /CapHeight 700 /StemV 80 /FontFile2 10 0 R >>",
+                    HandWrittenPdf.Stream(Encoding.Latin1.GetString(CreateTrueTypeProgram(hasCmap: true))),
+                    Type3SquareFont(12),
+                    HandWrittenPdf.Stream("1000 0 d0 1 0 0 rg 0 0 1 RG 333 w 0 0 1000 1000 re B"),
+                ]);
+
+            AssertColor(Pixel(image, 50, 50), fillR, fillG, fillB);
+            AssertColor(Pixel(image, 25, 50), strokeR, strokeG, strokeB);
+            AssertColor(Pixel(image, 15, 50), strokeR, strokeG, strokeB);
+            AssertColor(Pixel(image, 5, 50), 255, 255, 255);
+        }
+    }
+
+    [Fact]
+    public void AnObjectFilledAndStrokedReplacesTheObjectsBeforeItInAKnockoutGroup()
+    {
+        // In a knockout group, a path filled in red and stroked in blue, each at 0.5, over a green square
         var document = new PdfDocument();
         var form = document.CreateForm(new PdfRectangle(0, 0, 100, 100), group: new PdfTransparencyGroup { Isolated = true, Knockout = true });
         form.CreateContentBuilder()
+            .SetFillRgb(0, 1, 0).Rectangle(0, 0, 100, 100).Fill()
             .SetGraphicsState(new PdfExtGState { FillAlpha = 0.5, StrokeAlpha = 0.5 })
             .SetFillRgb(1, 0, 0).SetStrokeRgb(0, 0, 1).SetLineWidth(10)
             .Rectangle(20, 20, 60, 60).FillAndStroke();
@@ -873,9 +1251,24 @@ public sealed class PdfRendererTests
 
         using var image = Render(document);
 
-        AssertColor(Pixel(image, 22, 50), 128, 64, 191);
+        AssertColor(Pixel(image, 22, 50), 128, 128, 255);
         AssertColor(Pixel(image, 50, 50), 255, 128, 128);
         AssertColor(Pixel(image, 17, 50), 128, 128, 255);
+        AssertColor(Pixel(image, 5, 50), 0, 255, 0);
+    }
+
+    [Fact]
+    public void ABlendModeOfAFilledAndStrokedPathMixesWithTheBackdrop()
+    {
+        // On yellow, the cyan stroke multiplied by the backdrop is green, over the magenta fill too, which is red
+        using var image = RenderHandWritten(
+            "1 1 0 rg 0 0 100 100 re f /G gs 1 0 1 rg 0 1 1 RG 20 w 20 20 60 60 re B",
+            "<< /ExtGState << /G << /BM /Multiply >> >> >>");
+
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0);
+        AssertColor(Pixel(image, 25, 50), 0, 255, 0);
+        AssertColor(Pixel(image, 15, 50), 0, 255, 0);
+        AssertColor(Pixel(image, 5, 50), 255, 255, 0);
     }
 
     [Fact]
@@ -918,6 +1311,69 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 75, 50), 255, 255, 0);
     }
 
+    [Theory]
+    [InlineData("/X Do", "", 0, 255, 0)]
+    [InlineData("/X Do", " /Group << /S /Transparency /I true >>", 0, 255, 0)]
+    [InlineData("/Nested Do", "", 0, 255, 0)]
+    [InlineData("/Own Do", "", 0, 0, 255)]
+    [InlineData("/OwnWithoutTheColor Do", "", 255, 255, 255)]
+    public void AFormWithoutResourcesUsesTheOnesOfTheContentThatPaintsIt(string content, string entries, int r, int g, int b)
+    {
+        // The form 5 paints with the graphics state and the form X of the page, green; the form 7 has its own form X, blue
+        using var image = RenderHandWritten(
+            content,
+            "<< /XObject << /X 5 0 R /Nested 6 0 R /Own 7 0 R /OwnWithoutTheColor 9 0 R /Square 8 0 R >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream("0 1 0 rg /Square Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]" + entries),
+                HandWrittenPdf.Stream("/X Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+                HandWrittenPdf.Stream("0 0 1 rg /X Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /XObject << /X 8 0 R >> >>"),
+                HandWrittenPdf.Stream("0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+                HandWrittenPdf.Stream("0 0 1 rg /Square Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << >>"),
+            ]);
+
+        AssertColor(Pixel(image, 50, 50), r, g, b);
+    }
+
+    [Fact]
+    public void TheGroupOfASoftMaskWithoutResourcesUsesTheOnesOfTheContentThatSetsIt()
+    {
+        // Two forms set the same mask, whose group paints the form /M of the content: the left half, then the right half
+        const string Mask = "/ExtGState << /G << /SMask 5 0 R >> >>";
+        using var image = RenderHandWritten(
+            "/A Do /B Do",
+            "<< /XObject << /A 7 0 R /B 8 0 R >> >>",
+            objects:
+            [
+                "<< /S /Luminosity /G 6 0 R >>",
+                HandWrittenPdf.Stream("/M Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >>"),
+                HandWrittenPdf.Stream("/G gs 1 0 0 rg 0 0 100 100 re f 0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /XObject << /M 9 0 R >> " + Mask + " >>"),
+                HandWrittenPdf.Stream("/G gs 0 0 1 rg 0 0 100 100 re f 0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /XObject << /M 10 0 R >> " + Mask + " >>"),
+                HandWrittenPdf.Stream("1 g 0 0 50 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+                HandWrittenPdf.Stream("1 g 50 0 50 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+            ]);
+
+        AssertColor(Pixel(image, 25, 50), 255, 0, 0);
+        AssertColor(Pixel(image, 75, 50), 0, 0, 255);
+    }
+
+    [Fact]
+    public void AnAppearanceWithoutResourcesUsesTheOnesOfThePage()
+    {
+        using var image = RenderHandWritten(
+            "",
+            "<< /XObject << /X 7 0 R >> >>",
+            pageEntries: "/Annots [5 0 R]",
+            objects:
+            [
+                "<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /AP << /N 6 0 R >> >>",
+                HandWrittenPdf.Stream("/X Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+                HandWrittenPdf.Stream("0 1 0 rg 0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+            ]);
+
+        AssertColor(Pixel(image, 50, 50), 0, 255, 0);
+    }
+
     [Fact]
     public void OptionalContentThatIsOffIsHidden()
     {
@@ -936,6 +1392,116 @@ public sealed class PdfRendererTests
 
         AssertColor(Pixel(image, 25, 50), 255, 255, 255);
         AssertColor(Pixel(image, 75, 50), 0, 0, 255);
+    }
+
+    [Fact]
+    public void AVisibilityExpressionSharedByTheOperandsOfOthersIsEvaluatedOnce()
+    {
+        // Fifteen levels, each with four times the next one: 4^15 paths to the group, but 60 operands
+        var objects = new List<string> { "<< /Type /OCG /Name (Off) >>" };
+        for (var i = 0; i < 15; i++)
+        {
+            var operand = i == 14 ? "5 0 R" : string.Create(CultureInfo.InvariantCulture, $"{7 + i} 0 R");
+            objects.Add($"[{(i % 2 == 0 ? "/Or" : "/And")} [/Not {operand}] [/Not {operand}] {operand} {operand}]");
+        }
+
+        var document = OpenHandWritten(
+            "/OC /M BDC 1 0 0 rg 0 0 100 100 re f EMC",
+            "<< /Properties << /M << /Type /OCMD /VE 6 0 R >> >> >>",
+            catalogEntries: "/OCProperties << /OCGs [5 0 R] /D << /OFF [5 0 R] >> >>",
+            objects: [.. objects]);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 1000 });
+
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0);
+    }
+
+    [Theory]
+    [InlineData("[/And 5 0 R 6 0 R]", false)]
+    [InlineData("[/And 5 0 R 5 0 R]", true)]
+    [InlineData("[/And]", true)]
+    [InlineData("[/Or 6 0 R 5 0 R]", true)]
+    [InlineData("[/Or 6 0 R 6 0 R]", false)]
+    [InlineData("[/Or]", false)]
+    [InlineData("[/Not 6 0 R]", true)]
+    [InlineData("[/Not 5 0 R 6 0 R]", false)]
+    [InlineData("[/Not]", false)]
+    [InlineData("[/Or [/Not 5 0 R] [/And 5 0 R [/Not 6 0 R]]]", true)]
+    [InlineData("[/And [/Or 5 0 R 6 0 R] [/Not [/Not 6 0 R]]]", false)]
+    [InlineData("[/Other 6 0 R]", true)]
+    public void VisibilityExpressions(string expression, bool isVisible)
+    {
+        // The object 5 is on, and the object 6 is off
+        using var image = RenderHandWritten(
+            "/OC /M BDC 1 0 0 rg 0 0 100 100 re f EMC",
+            "<< /Properties << /M << /Type /OCMD /VE " + expression + " >> >> >>",
+            catalogEntries: "/OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [6 0 R] >> >>",
+            objects: ["<< /Type /OCG /Name (On) >>", "<< /Type /OCG /Name (Off) >>"]);
+
+        AssertColor(Pixel(image, 50, 50), 255, isVisible ? 0 : 255, isVisible ? 0 : 255);
+    }
+
+    [Fact]
+    public void TheWorkOfAVisibilityExpressionIsChargedToThePage()
+    {
+        var document = OpenHandWritten(
+            "/OC /M BDC 1 0 0 rg 0 0 100 100 re f EMC",
+            "<< /Properties << /M << /Type /OCMD /VE [/And " + string.Concat(Enumerable.Repeat("5 0 R ", 2000)) + "] >> >> >>",
+            catalogEntries: "/OCProperties << /OCGs [5 0 R] /D << >> >>",
+            objects: ["<< /Type /OCG /Name (On) >>"]);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 5000 });
+        Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 1000 }));
+    }
+
+    [Fact]
+    public void TheUsagesOfTheGroupsAreAppliedOnceForEachArrayOfGroups()
+    {
+        // 5000 usage application dictionaries that share an array of 5000 groups: 25 million states to read one by one
+        var document = OpenHandWritten(
+            "/OC /G BDC 1 0 0 rg 0 0 100 100 re f EMC",
+            "<< /Properties << /G 5 0 R >> >>",
+            catalogEntries: "/OCProperties << /OCGs 6 0 R /D << /AS 8 0 R >> >>",
+            objects:
+            [
+                "<< /Type /OCG /Name (Off) /Usage << /View << /ViewState /OFF >> >> >>",
+                "[" + string.Concat(Enumerable.Repeat("5 0 R ", 5000)) + "]",
+                "<< /Event /View /Category [/View] /OCGs 6 0 R >>",
+                "[" + string.Concat(Enumerable.Repeat("7 0 R ", 5000)) + "]",
+            ]);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 20_000 });
+        AssertColor(Pixel(image, 50, 50), 255, 255, 255);
+        Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 7000 }));
+    }
+
+    [Theory]
+    [InlineData("7 0 R 8 0 R", true)]
+    [InlineData("8 0 R 7 0 R", false)]
+    [InlineData("7 0 R 8 0 R 7 0 R", false)]
+    [InlineData("8 0 R 7 0 R 8 0 R", true)]
+    [InlineData("7 0 R 9 0 R", false)]
+    [InlineData("8 0 R 10 0 R", true)]
+    [InlineData("8 0 R 11 0 R", false)]
+    public void TheLastUsageApplicationThatGivesAStateToAGroupSetsIt(string applications, bool isVisible)
+    {
+        // The usage of the group is off for View and on for Zoom at 100%
+        using var image = RenderHandWritten(
+            "/OC /G BDC 1 0 0 rg 0 0 100 100 re f EMC",
+            "<< /Properties << /G 5 0 R >> >>",
+            catalogEntries: "/OCProperties << /OCGs [5 0 R] /D << /AS [" + applications + "] >> >>",
+            objects:
+            [
+                "<< /Type /OCG /Name (Group) /Usage << /View << /ViewState /OFF >> /Zoom << /min 50 /max 200 >> >> >>",
+                "[5 0 R]",
+                "<< /Event /View /Category [/View] /OCGs 6 0 R >>",
+                "<< /Event /View /Category [/Zoom] /OCGs 6 0 R >>",
+                "<< /Event /View /Category [/Print] /OCGs 6 0 R >>",
+                "<< /Event /Print /Category [/View] /OCGs 6 0 R >>",
+                "<< /Event /View /Category [/Zoom /View] /OCGs 6 0 R >>",
+            ]);
+
+        AssertColor(Pixel(image, 50, 50), 255, isVisible ? 0 : 255, isVisible ? 0 : 255);
     }
 
     [Fact]
@@ -978,6 +1544,311 @@ public sealed class PdfRendererTests
 
         AssertColor(Pixel(image, 10, 50), r, g, b, tolerance: 4);
         AssertColor(Pixel(image, 99, 50), 0, 0, 255, tolerance: 12);
+    }
+
+    [Theory]
+    [InlineData("<< /ShadingType 2 /Coords [0 0 100 0] /Domain [0 10]", "[0 10]", 1)]
+    [InlineData("<< /ShadingType 3 /Coords [50 50 0 50 50 80] /Domain [-4 -1]", "[-4 -1]", 1)]
+    [InlineData("<< /ShadingType 1 /Domain [0 10 0 10] /Matrix [10 0 0 10 0 0]", "[0 10 0 10]", 2)]
+    public void AShadingWithAnArrayOfFunctionsIsTheOneOfTheFunctionOfTheirOutputs(string shading, string domain, int inputs)
+    {
+        // The colors are x/10, 1 - x/10 and the last input: one function of three outputs, then three functions of one
+        using var expected = RenderShading("7 0 R");
+        using var actual = RenderShading("[8 0 R 9 0 R 10 0 R]");
+
+        Assert.NotEqual(Pixel(expected, 5, 50), Pixel(expected, 60, 50));
+        AssertSamePixels(expected, actual);
+
+        Image<Rgba32> RenderShading(string function) => RenderHandWritten("/Sh1 sh", resources: "<< /Shading << /Sh1 6 0 R >> >>", objects: [
+            "null",
+            $"{shading} /ColorSpace /DeviceRGB /Function {function} >>",
+            Calculator($"{{ {(inputs == 1 ? "dup" : "exch dup 3 -1 roll")} 10 div exch abs 10 div dup 1 exch sub 3 -1 roll }}", 3),
+            Calculator(inputs == 1 ? "{ abs 10 div }" : "{ pop abs 10 div }", 1),
+            Calculator(inputs == 1 ? "{ abs 10 div 1 exch sub }" : "{ pop abs 10 div 1 exch sub }", 1),
+            Calculator("{ 10 div }", 1),
+        ]);
+
+        string Calculator(string code, int outputs) => HandWrittenPdf.Stream(code, $" /FunctionType 4 /Domain {domain} /Range [{string.Join(' ', Enumerable.Repeat("0 1", outputs))}]");
+    }
+
+    [Fact]
+    public void AnArrayOfFunctionsClipsTheInputsToTheDomainOfEachFunction()
+    {
+        // The second function stops at 0.5, the third one starts at 1: the array goes from 0 to 2
+        using var cache = new RenderCache(new PdfRenderOptions());
+        var function = Rendering.Functions.RenderFunction.Read(new PdfArray(Linear(0, 1), Linear(0, 0.5), Linear(1, 2)), cache);
+        var outputs = new double[3];
+
+        function.Evaluate([1.5], outputs);
+
+        Assert.Equal((0d, 2d), function.GetDomain(0));
+        Assert.Equal([1, 0.5, 1.5], outputs);
+
+        static PdfDictionary Linear(double start, double end) => new()
+        {
+            [PdfName.Create("FunctionType")] = PdfInteger.Get(2),
+            [PdfName.Create("Domain")] = PdfArray.FromNumbers(start, end),
+            [PdfNames.N] = PdfInteger.Get(1),
+        };
+    }
+
+    [Fact]
+    public void AnArrayOfFunctionsOfDifferentNumbersOfInputsIsInvalid()
+    {
+        using var cache = new RenderCache(new PdfRenderOptions());
+        PdfDictionary Function(params double[] domain) => new() { [PdfName.Create("FunctionType")] = PdfInteger.Get(2), [PdfName.Create("Domain")] = PdfArray.FromNumbers(domain) };
+
+        Assert.Throws<InvalidPdfContentException>(() => Rendering.Functions.RenderFunction.Read(new PdfArray(Function(0, 1), Function(0, 1, 0, 1)), cache));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(12)]
+    public void SampledFunctionsInterpolateAllTheirInputs(int inputs)
+    {
+        // Two samples per input: the output is the first input, then the mean of the inputs
+        var samples = new byte[2 << inputs];
+        for (var i = 0; i < 1 << inputs; i++)
+        {
+            samples[2 * i] = (byte)((i & 1) * 255);
+            samples[(2 * i) + 1] = (byte)(System.Numerics.BitOperations.PopCount((uint)i) * 20);
+        }
+
+        var domain = PdfArray.FromNumbers([.. Enumerable.Repeat(new double[] { 0, 1 }, inputs).SelectMany(pair => pair)]);
+        var stream = new PdfStream(new PdfDictionary
+        {
+            [PdfName.Create("FunctionType")] = PdfInteger.Get(0),
+            [PdfName.Create("Domain")] = domain,
+            [PdfName.Create("Range")] = PdfArray.FromNumbers(0, 1, 0, 255),
+            [PdfName.Create("Size")] = PdfArray.FromNumbers([.. Enumerable.Repeat(2d, inputs)]),
+            [PdfName.Create("BitsPerSample")] = PdfInteger.Get(8),
+        });
+        stream.SetData(samples);
+        using var cache = new RenderCache(new PdfRenderOptions());
+        var function = Rendering.Functions.RenderFunction.Read(stream, cache);
+
+        foreach (var first in new[] { 0, 0.25, 0.5, 1 })
+        {
+            foreach (var others in new[] { 0, 0.5, 0.75, 1 })
+            {
+                double[] values = [first, .. Enumerable.Repeat(others, inputs - 1)];
+                var outputs = new double[2];
+                function.Evaluate(values, outputs);
+                Assert.Equal(first, outputs[0], 1e-9);
+                Assert.Equal(values.Sum() * 20, outputs[1], 1e-6);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("{ % inverts the tint\n1 exch sub }")]
+    [InlineData("% a comment { before\r{ 1%one\rexch sub% } not the end\r\n}")]
+    public void CommentsOfCalculatorFunctionsAreIgnored(string code)
+    {
+        using var expected = RenderShading("{ 1 exch sub }");
+        using var actual = RenderShading(code);
+
+        Assert.NotEqual(Pixel(expected, 5, 50), Pixel(expected, 95, 50));
+        AssertSamePixels(expected, actual);
+
+        static Image<Rgba32> RenderShading(string code) => RenderHandWritten(
+            "/Sh1 sh",
+            resources: "<< /Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 100 0] /Function 5 0 R >> >> >>",
+            objects: HandWrittenPdf.Stream(code, " /FunctionType 4 /Domain [0 1] /Range [0 1]"));
+    }
+
+    [Theory]
+    [InlineData("2 copy add 2 div", "0.75 0.25", 0.5)]
+    [InlineData("7 2 idiv 3 sub", "", 0)]
+    [InlineData("5 3 mod 4 div", "", 0.5)]
+    [InlineData("0.5 neg abs", "", 0.5)]
+    [InlineData("1 0 atan 180 div", "", 0.5)]
+    [InlineData("0.2 ceiling 0.8 floor sub 0.4 round add 1.5 truncate add 2 div", "", 1)]
+    [InlineData("0.7 cvi 0.25 cvr add", "", 0.25)]
+    [InlineData("60 cos", "", 0.5)]
+    [InlineData("30 sin", "", 0.5)]
+    [InlineData("0.25 sqrt", "", 0.5)]
+    [InlineData("0.5 2 exp", "", 0.25)]
+    [InlineData("1 ln 10 log add 4 div", "", 0.25)]
+    [InlineData("1 1 eq 1 2 ne and", "", 1)]
+    [InlineData("2 1 gt 2 2 ge and 1 2 lt and 2 2 le and", "", 1)]
+    [InlineData("true false or", "", 1)]
+    [InlineData("true true xor", "", 0)]
+    [InlineData("false not", "", 1)]
+    [InlineData("1 3 bitshift 16 div", "", 0.5)]
+    [InlineData("0.25 0.5 pop", "", 0.25)]
+    [InlineData("0.5 dup mul", "", 0.25)]
+    [InlineData("0.25 0.5 exch", "", 0.25)]
+    [InlineData("0.25 0.5 0.75 2 index", "", 0.25)]
+    [InlineData("0.25 0.5 0.75 3 1 roll", "", 0.5)]
+    [InlineData("2 1 gt { 0.25 } { 0.75 } ifelse", "", 0.25)]
+    [InlineData("0.5 1 2 gt { unknown } if", "", 0.5)]
+    public void CalculatorOperators(string code, string inputs, double expected)
+    {
+        var program = Rendering.Functions.PostScriptProgram.Parse(Encoding.Latin1.GetBytes($"{{ {inputs} {code} }}"));
+        var outputs = new double[1];
+
+        program.Execute([], outputs);
+
+        Assert.Equal(expected, outputs[0], 1e-9);
+    }
+
+    [Fact]
+    public void CalculatorFunctionsCountTheInstructionsTheyRun()
+    {
+        var program = Rendering.Functions.PostScriptProgram.Parse("{ 0 gt { 1 2 add } { 1 } ifelse }"u8);
+
+        // 0, gt and ifelse, then one of the two procedures
+        Assert.Equal(6, program.Execute([1], new double[1]));
+        Assert.Equal(4, program.Execute([-1], new double[1]));
+        Assert.Throws<InvalidPdfContentException>(() => Rendering.Functions.PostScriptProgram.Parse("{ unknown }"u8).Execute([1], new double[1]));
+    }
+
+    [Theory]
+    [InlineData("/Sh1 sh")]
+    [InlineData("q 612 0 0 792 0 0 cm /Im1 Do Q")]
+    public void TheWorkOfTheFunctionsIsBoundedAndCanceled(string content)
+    {
+        // A calculator function of 64,000 instructions, for each pixel of a shading or each color of an image. A page
+        // that needs all of them would take minutes
+        var code = "{ " + string.Concat(Enumerable.Repeat("dup pop ", 32_000)) + "0 }";
+        var samples = string.Concat(Enumerable.Range(0, 300 * 300).SelectMany(i => new[] { (char)(i & 255), (char)(i >> 8) }));
+        var document = OpenHandWritten(
+            content,
+            "<< /Shading << /Sh1 << /ShadingType 1 /ColorSpace /DeviceRGB /Matrix [612 0 0 792 0 0] /Function 5 0 R >> >> /XObject << /Im1 6 0 R >> >>",
+            pageEntries: "/CropBox [0 0 612 792]",
+            objects: [
+                HandWrittenPdf.Stream(code, " /FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1]"),
+                HandWrittenPdf.Stream(samples, " /Type /XObject /Subtype /Image /Width 300 /Height 300 /BitsPerComponent 8 /ColorSpace [/DeviceN [/A /B] /DeviceRGB 5 0 R]"),
+            ]);
+
+        Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { MaxOperations = 200_000 }));
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        Assert.Throws<OperationCanceledException>(() => PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { MaxOperations = long.MaxValue }, cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData("/DeviceCMYK", 4)]
+    [InlineData("[/Separation /Spot /DeviceCMYK 6 0 R]", 1)]
+    [InlineData("[/Lab << /WhitePoint [0.9505 1 1.089] >>]", 3)]
+    public void AFunctionBasedShadingConvertsTheColorsOfItsFunction(string colorSpace, int components)
+    {
+        // The colors of a row are converted together: they are those of the same colors painted one by one
+        var code = components == 1 ? "{ add 2 div }" : "{ 2 copy" + string.Concat(Enumerable.Repeat(" 2 copy mul", components - 2)) + " }";
+        string[] objects =
+        [
+            HandWrittenPdf.Stream(code, $" /FunctionType 4 /Domain [0 1 0 1] /Range [{string.Join(' ', Enumerable.Repeat("0 1", components))}]"),
+            "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0.5 0] /N 1 >>",
+        ];
+        using var shading = RenderHandWritten("/Sh1 sh", resources: $"<< /Shading << /Sh1 << /ShadingType 1 /ColorSpace {colorSpace} /Matrix [100 0 0 100 0 0] /Function 5 0 R >> >> >>", objects: objects);
+
+        foreach (var (x, y) in new[] { (0, 0), (30, 70), (99, 99), (99, 0) })
+        {
+            var (u, v) = ((x + 0.5) / 100, (y + 0.5) / 100);
+            double[] color = components == 1 ? [(u + v) / 2] : [u, v, .. Enumerable.Repeat(u * v, components - 2)];
+            if (components == 4)
+            {
+                // The program multiplies the two values on top of the stack each time
+                color = [u, v, u * v, u * v * v];
+            }
+
+            using var solid = RenderHandWritten(string.Create(CultureInfo.InvariantCulture, $"/CS1 cs {string.Join(' ', color.Select(value => value.ToString("F9", CultureInfo.InvariantCulture)))} scn 0 0 100 100 re f"), resources: $"<< /ColorSpace << /CS1 {(colorSpace == "/DeviceCMYK" ? "[/DeviceCMYK]" : colorSpace)} >> >>", objects: objects);
+            AssertColor(Pixel(shading, x, y), Pixel(solid, 50, 50).R, Pixel(solid, 50, 50).G, Pixel(solid, 50, 50).B, tolerance: 0);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void TheCacheOfTheIccColorsGivesTheColorsOfTheTransform()
+    {
+        // More colors than the cache has places, twice: colors that are found, and colors that were replaced
+        var transform = IccColorTransform.Create(IccProfile.Cgats001CompatibleCmyk, IccProfile.Srgb);
+        var cache = new Rendering.Colors.IccColorCache(transform);
+        var source = new byte[4 * 100_000];
+        new Random(42).NextBytes(source);
+        source.AsSpan(0, 4 * 1000).Clear();
+        var expected = new byte[3 * 100_000];
+        transform.Convert(source, expected);
+        var differences = 0;
+        for (var pass = 0; pass < 2; pass++)
+        {
+            for (var i = 0; i < 100_000; i++)
+            {
+                var color = cache.ToRgb([source[4 * i] / 255.0, source[(4 * i) + 1] / 255.0, source[(4 * i) + 2] / 255.0, source[(4 * i) + 3] / 255.0]);
+                if (color != new Rendering.Colors.RgbColor(expected[3 * i] / 255.0, expected[(3 * i) + 1] / 255.0, expected[(3 * i) + 2] / 255.0))
+                {
+                    differences++;
+                }
+            }
+        }
+
+        Assert.Equal(0, differences);
+    }
+
+    [Theory]
+    [InlineData("[100 -100 -100 100]")]
+    [InlineData("[-100 100 100 -100]")]
+    [InlineData("[-100 100 -100 100]")]
+    public void ALabColorSpaceWithAReversedRangeHasTheDefaultOne(string range)
+    {
+        using var image = RenderHandWritten("/CS1 cs 50 60 0 scn 0 0 100 100 re f", resources: $"<< /ColorSpace << /CS1 [/Lab << /WhitePoint [0.95 1 1.09] /Range {range} >>] >> >>");
+
+        AssertColor(Pixel(image, 50, 50), 207, 60, 119, tolerance: 6);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void OnlyTheLowBitsOfTheFlagsOfAMeshCount(int type)
+    {
+        using var expected = RenderMesh(type, bitsPerFlag: 8, flagBits: 0);
+        using var actual = RenderMesh(type, bitsPerFlag: 8, flagBits: 0xFC);
+
+        Assert.NotEqual(0, CountPixels(expected, 55, 0, 100, 100, pixel => pixel != new Rgba32(255, 255, 255, 255)));
+        AssertSamePixels(expected, actual);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(16)]
+    [InlineData(int.MaxValue)]
+    public void AMeshWithInvalidBitsPerFlagIsNotPainted(int bitsPerFlag)
+    {
+        using var image = RenderMesh(type: 4, bitsPerFlag, flagBits: 0);
+
+        Assert.Equal(0, CountPixels(image, pixel => pixel != new Rgba32(255, 255, 255, 255)));
+    }
+
+    /// <summary>Renders a mesh of two triangles or patches, the second one continuing the first one at the right of x = 50.</summary>
+    private static Image<Rgba32> RenderMesh(int type, int bitsPerFlag, int flagBits)
+    {
+        var data = new List<byte>();
+        if (type == 4)
+        {
+            data.AddRange([(byte)flagBits, 0, 0, 0, (byte)flagBits, 128, 0, 128, (byte)flagBits, 128, 255, 255, (byte)(flagBits | 1), 255, 128, 0]);
+        }
+        else
+        {
+            // The second patch continues the third edge of the first one (flag 2)
+            data.Add((byte)flagBits);
+            data.AddRange([0, 0, 0, 80, 0, 160, 0, 255, 40, 255, 80, 255, 128, 255, 128, 160, 128, 80, 128, 0, 80, 0, 40, 0]);
+            data.AddRange(type == 7 ? [40, 80, 40, 160, 80, 160, 80, 80] : []);
+            data.AddRange([0, 80, 160, 255]);
+            data.Add((byte)(flagBits | 2));
+            data.AddRange([170, 0, 210, 0, 255, 0, 255, 80, 255, 160, 255, 255, 210, 255, 170, 255]);
+            data.AddRange(type == 7 ? [170, 160, 170, 80, 210, 80, 210, 160] : []);
+            data.AddRange([0, 128]);
+        }
+
+        return RenderHandWritten(
+            "/Sh1 sh",
+            resources: "<< /Shading << /Sh1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encoding.Latin1.GetString([.. data]), $" /ShadingType {type} /ColorSpace /DeviceGray /BitsPerCoordinate 8 /BitsPerComponent 8 /BitsPerFlag {bitsPerFlag} /Decode [0 100 0 100 0 0.9]"));
     }
 
     [Fact]
@@ -1045,12 +1916,53 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 75, 50), 255, 255, 255);
     }
 
+    [Theory]
+    [InlineData("10 20 60 60 re W n 30 10 50 50 re W n", 30, 20, 70, 60)]
+    [InlineData("10 20 60 60 re W n 0 0 100 100 re W n", 10, 20, 70, 80)]
+    [InlineData("10 20 60 60 re W* n 20 30 10 10 re W n", 20, 30, 30, 40)]
+    [InlineData("10 20 60 60 re W n 80 10 10 50 re W n 10 20 60 60 re W n", 0, 0, 0, 0)]
+    [InlineData("q 10 20 60 60 re W n 80 10 10 50 re W n Q 5 5 30 30 re W n", 5, 5, 35, 35)]
+    [InlineData("0 1 -1 0 100 0 cm 10 20 60 60 re W n 30 10 50 50 re W n", 40, 30, 80, 70)]
+    [InlineData("10 20 m 70 20 l 70 80 l 10 80 l W n 30 10 m 30 60 l 80 60 l 80 10 l 30 10 l h W n", 30, 20, 70, 60)]
+    [InlineData("10 20 60 60 re 30 40 20 20 re W* n 30 40 70 70 re W n 0 0 60 100 re W n", 50, 40, 60, 80)]
+    public void NestedRectangularClipsClipToTheirIntersection(string clips, int left, int bottom, int right, int top)
+    {
+        using var image = RenderHandWritten(clips + " 1 0 0 rg -500 -500 1000 1000 re f");
+
+        for (var y = 0; y < 100; y++)
+        {
+            for (var x = 0; x < 100; x++)
+            {
+                // The last case also shows what is above the hole of its first path
+                var isPainted = (x >= left && x < right && y >= bottom && y < top) || (clips.Contains("W* n 30", StringComparison.Ordinal) && x is >= 30 and < 60 && y is >= 60 and < 80);
+                AssertColor(Pixel(image, x, y), 255, isPainted ? 0 : 255, isPainted ? 0 : 255, tolerance: 0);
+            }
+        }
+    }
+
+    [Fact]
+    public void NestedRectangularClipsAreOneClippingPath()
+    {
+        // The allocations of a text do not grow with the rectangles that clip it
+        long Measure(int count)
+        {
+            var clips = string.Concat(Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i + 1.3} {i + 1.3} {90 - (2 * i)} {90 - (2 * i)} re W n ")));
+            var document = OpenHandWritten(clips + string.Concat(Enumerable.Repeat("30 30 2 2 re f ", 2000)));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false }).Dispose();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        Measure(1);
+        Assert.True(Measure(8) - Measure(1) < 100_000);
+    }
+
     [Fact]
     public void ClipsBeyondTheDepthLimitAfterAnEmptyIntersectionAreNotCombined()
     {
         // Sixteen nested clips, then one out of them: the clip is empty. The glyphs of the text that clips next are stacked
         // on each other, which would take a long time to combine: the intersection with the empty clip is empty without it
-        var content = string.Concat(Enumerable.Repeat("0 0 100 100 re W n ", 16)) +
+        var content = string.Concat(Enumerable.Repeat("-10 -10 m 120 -10 l 110 120 l -20 110 l h W n ", 16)) +
             "200 200 10 10 re W n " +
             "BT /F1 0.3 Tf 7 Tr -0.2 Tc 10 40 Td (" + string.Concat(Enumerable.Repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 160)) + ") Tj ET " +
             "1 0 0 rg 0 0 100 100 re f";
@@ -1068,7 +1980,7 @@ public sealed class PdfRendererTests
     {
         // Sixteen nested clips, then text objects that clip with glyphs stacked on each other: each one is intersected with
         // the innermost clip, which collects their segments. The work of the intersections counts in the operations of the page
-        var content = string.Concat(Enumerable.Repeat("0 0 100 100 re W n ", 16)) +
+        var content = string.Concat(Enumerable.Repeat("-10 -10 m 120 -10 l 110 120 l -20 110 l h W n ", 16)) +
             string.Concat(Enumerable.Repeat("BT /F1 40 Tf 7 Tr -20 Tc 10 40 Td (ABCDEFGHIJKLMNOPQRSTUVWXYZ) Tj ET ", 8)) +
             "1 0 0 rg 0 0 100 100 re f";
         var document = OpenHandWritten(content, "<< /Font << /F1 5 0 R >> >>", objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]);
@@ -1088,21 +2000,86 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 10, 50), 255, 255, 255);
     }
 
-    [Fact]
-    public void AnnotationOpacityAppliesToTheAppearanceAsAGroup()
+    [Theory]
+    [InlineData("1 0 0 RG", 308, 0)]
+    [InlineData("1 0 0 RG", 200, 200)]
+    [InlineData("/Pattern CS /P0 SCN", 308, 0)]
+    [InlineData("/Pattern CS /P0 SCN", 200, 200)]
+    [InlineData("/GS0 gs 1 0 0 RG", 200, 200)]
+    public void LinesWhoseWidthAndMiterLimitOverflowAreDrawn(string color, int widthZeros, int miterZeros)
     {
-        // /CA 0.5: the red of the appearance is half transparent, where its two rectangles overlap too
+        // The half width of the line times its miter limit is not a finite number
+        var width = "1" + new string('0', widthZeros);
+        var miterLimit = "1" + new string('0', miterZeros);
+        using var image = RenderHandWritten(
+            $"{color} {width} w {miterLimit} M 40 50 m 60 50 l S",
+            "<< /Pattern << /P0 5 0 R >> /ExtGState << /GS0 << /BM /Multiply >> >> >>",
+            objects: ["<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >> >> >>"]);
+
+        AssertColor(Pixel(image, 50, 5), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 95), 255, 0, 0);
+        AssertColor(Pixel(image, 10, 50), 255, 255, 255);
+    }
+
+    [Fact]
+    public void AnnotationOpacityDoesNotApplyToTheAppearanceOfAnAnnotation()
+    {
+        // /CA 0.5 (12.5.2, table 166): the appearance has its own opacity, on its left half
         using var image = RenderHandWritten(
             "",
             pageEntries: "/Annots [5 0 R]",
             objects:
             [
                 "<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /CA 0.5 /AP << /N 6 0 R >> >>",
-                HandWrittenPdf.Stream("1 0 0 rg 0 0 10 10 re f 0 0 5 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10]"),
+                HandWrittenPdf.Stream("1 0 0 rg 5 0 5 10 re f /GS0 gs 0 0 5 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /ExtGState << /GS0 << /ca 0.5 >> >> >>"),
             ]);
 
         AssertColor(Pixel(image, 25, 50), 255, 128, 128);
-        AssertColor(Pixel(image, 75, 50), 255, 128, 128);
+        AssertColor(Pixel(image, 75, 50), 255, 0, 0);
+    }
+
+    [Fact]
+    public void AnnotationOpacityAppliesToTheGeneratedAppearanceAsAGroup()
+    {
+        // The two strokes of the drawing cross at the center, which is not darker
+        using var image = RenderHandWritten(
+            "",
+            pageEntries: "/Annots [5 0 R]",
+            objects: ["<< /Type /Annot /Subtype /Ink /Rect [0 0 100 100] /CA 0.5 /C [1 0 0] /BS << /W 20 >> /InkList [[0 50 100 50] [50 0 50 100]] >>"]);
+
+        AssertColor(Pixel(image, 20, 50), 255, 128, 128);
+        AssertColor(Pixel(image, 50, 50), 255, 128, 128);
+        AssertColor(Pixel(image, 20, 20), 255, 255, 255);
+    }
+
+    [Fact]
+    public void AnnotationNonStrokingOpacityAppliesToTheFillOfTheGeneratedAppearance()
+    {
+        // /ca, of PDF 2.0
+        using var image = RenderHandWritten(
+            "",
+            pageEntries: "/Annots [5 0 R]",
+            objects: ["<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /CA 1 /ca 0.5 /C [0 0 1] /IC [1 0 0] /BS << /W 20 >> >>"]);
+
+        AssertColor(Pixel(image, 50, 50), 255, 128, 128);
+        AssertColor(Pixel(image, 15, 50), 0, 0, 255);
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("/CA 0.5", 128)]
+    [InlineData("/CA 0.25", 191)]
+    [InlineData("/CA 1 /ca 0.5", 128)]
+    public void AHighlightWithoutAnAppearanceKeepsTheTextDark(string entries, int blue)
+    {
+        // Yellow multiplied with the black left half of the page stays black, whatever its opacity
+        using var image = RenderHandWritten(
+            "0 0 50 100 re f",
+            pageEntries: "/Annots [5 0 R]",
+            objects: ["<< /Type /Annot /Subtype /Highlight /Rect [0 0 100 100] /QuadPoints [0 100 100 100 0 0 100 0] /C [1 1 0] " + entries + " >>"]);
+
+        AssertColor(Pixel(image, 25, 50), 0, 0, 0);
+        AssertColor(Pixel(image, 75, 50), 255, 255, blue);
     }
 
     [Fact]
@@ -1369,6 +2346,31 @@ public sealed class PdfRendererTests
     /// Full cyan on the page, then magenta over its right half with the overprint parameters of the graphics state /GS0;
     /// then a spot color, Gold (CMYK 0 0.2 1 0 at full tint), over the bottom left quarter, which overprints.
     /// </summary>
+    [Theory]
+    [InlineData("", "1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f")]
+    [InlineData("/OP true /op true /OPM 1", "1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f")]
+    [InlineData("/OP true /op true /OPM 1", "1000 0 0 0 1000 1000 d1 q /X Do Q")]
+    [InlineData("/OP true /op true /OPM 1", "1000 0 0 0 1000 1000 d1 1000 0 0 1000 0 0 cm BI /W 1 /H 1 /IM true ID \0 EI")]
+    [InlineData("/OP true /op true /OPM 1", "1000 0 d0 0 0 1000 1000 re f")]
+    public void AType3GlyphPaintsThePlatesAsAPathDoes(string overprint, string procedure)
+    {
+        // A square of a spot color, as a path and as a glyph, on cyan
+        Image<Rgba32> RenderPlate(string square, string plate) => RenderHandWritten(
+            "1 0 0 0 k 0 0 100 100 re f /GS0 gs /Spot cs 1 scn " + square,
+            "<< /ExtGState << /GS0 << " + overprint + " >> >> /ColorSpace << /Spot [/Separation /Gold /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.2 1 0] /N 1 >>] >> /Font << /T3 5 0 R >> /XObject << /X 7 0 R >> >>",
+            options: new PdfRenderOptions { UseSystemFonts = false, Plate = plate },
+            objects: [Type3SquareFont(6), HandWrittenPdf.Stream(procedure), HandWrittenPdf.Stream("0 0 1000 1000 re f", " /Type /XObject /Subtype /Form /BBox [0 0 1000 1000]")]);
+
+        foreach (var plate in (string[])["Cyan", "Gold"])
+        {
+            using var path = RenderPlate("20 20 60 60 re f", plate);
+            using var glyph = RenderPlate("BT /T3 60 Tf 20 20 Td (A) Tj ET", plate);
+            AssertSamePixels(path, glyph);
+            var expected = plate == "Cyan" && overprint.Length == 0 ? 255 : 0;
+            AssertColor(Pixel(glyph, 50, 50), expected, expected, expected);
+        }
+    }
+
     private static PdfDocument CreateOverprintDocument(string overprint)
     {
         return OpenHandWritten(
@@ -1508,6 +2510,73 @@ public sealed class PdfRendererTests
     }
 
     [Theory]
+    [InlineData("Axial", "line")]
+    [InlineData("Axial", "rectangle")]
+    [InlineData("Axial", "text")]
+    [InlineData("Radial", "line")]
+    [InlineData("Radial", "text")]
+    [InlineData("Tiling", "line")]
+    [InlineData("Tiling", "rectangle")]
+    [InlineData("Tiling", "text")]
+    [InlineData("Stencil", "line")]
+    [InlineData("Stencil", "text")]
+    public void AStrokeWithAPatternPaintsWhatTheFillOfItsOutlinePaints(string pattern, string shape)
+    {
+        var (stroke, outline) = shape switch
+        {
+            "line" => ("16 w 10 60 m 90 60 l S", "10 52 80 16 re f"),
+            "rectangle" => ("10 w 25 25 50 50 re S", "20 20 60 60 re 30 30 40 40 re f*"),
+
+            // The glyph is a square of 50 x 50
+            _ => ("10 w BT /F1 50 Tf 1 Tr 25 25 Td (A) Tj ET", "20 20 60 60 re 30 30 40 40 re f*"),
+        };
+        string[] objects =
+        [
+            "<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 10 100 90] /Function 9 0 R /Extend [true true] >> >>",
+            "<< /PatternType 2 /Shading << /ShadingType 3 /ColorSpace /DeviceRGB /Coords [30 60 0 50 50 70] /Function 9 0 R /Extend [true true] >> >>",
+            HandWrittenPdf.Stream("0 0 1 rg 0 0 12 12 re f 1 0 0 rg 0 0 12 5 re 0 0 4 12 re f", " /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 12 12] /XStep 12 /YStep 12 /Matrix [1 0.2 0 1 3 1] /Resources << >>"),
+            HandWrittenPdf.Stream("0 0 6 12 re f", " /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 12 12] /XStep 12 /YStep 12 /Resources << >>"),
+            "<< /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 1] /N 1 >>",
+            "<< /Type /Font /Subtype /TrueType /BaseFont /Squares /FirstChar 65 /LastChar 65 /Widths [1000] /Encoding /WinAnsiEncoding /FontDescriptor 11 0 R >>",
+            "<< /Type /FontDescriptor /FontName /Squares /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 1000 /Descent 0 /CapHeight 700 /StemV 80 /FontFile2 12 0 R >>",
+            HandWrittenPdf.Stream(Encoding.Latin1.GetString(CreateTrueTypeProgram(hasCmap: true))),
+        ];
+        const string Resources = "<< /Pattern << /Axial 5 0 R /Radial 6 0 R /Tiling 7 0 R /Stencil 8 0 R >> /ColorSpace << /Uncolored [/Pattern /DeviceRGB] >> /Font << /F1 10 0 R >> >>";
+        var (space, color) = pattern == "Stencil" ? ("/Uncolored", "0 0.5 0 /Stencil") : ("/Pattern", "/" + pattern);
+
+        // The identity, a scale, a rotation, a non-uniform scale and a skew
+        foreach (var matrix in (string[])["1 0 0 1 0 0", "2 0 0 2 -40 -70", "0.8 0.6 -0.6 0.8 40 -20", "1.5 0 0 0.5 -20 30", "1 0 0.5 1 -20 0"])
+        {
+            using var stroked = RenderHandWritten($"{space} CS {color} SCN {matrix} cm {stroke}", Resources, objects: objects);
+            using var filled = RenderHandWritten($"{space} cs {color} scn {matrix} cm {outline}", Resources, objects: objects);
+
+            Assert.True(CountPixels(filled, pixel => pixel != new Rgba32(255, 255, 255)) > 300);
+            for (var y = 0; y < 100; y++)
+            {
+                for (var x = 0; x < 100; x++)
+                {
+                    var expected = Pixel(filled, x, y);
+                    AssertColor(Pixel(stroked, x, y), expected.R, expected.G, expected.B, tolerance: 1);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void TheStrokeOfAnUncoloredPatternOverprintsAsAStroke()
+    {
+        // The cyan of the pattern does not paint the magenta plate, which the overprint of the strokes leaves as it is
+        var document = OpenHandWritten(
+            "0 1 0 0 k 0 0 100 100 re f /G gs /P cs 1 0 0 0 /P1 scn /P CS 1 0 0 0 /P1 SCN 40 w 0 50 m 100 50 l S",
+            "<< /ColorSpace << /P [/Pattern /DeviceCMYK] >> /Pattern << /P1 5 0 R >> /ExtGState << /G << /OP true /op false /OPM 1 >> >> >>",
+            objects: HandWrittenPdf.Stream("0 0 10 10 re f", " /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>"));
+
+        using var magenta = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, Plate = "Magenta" });
+
+        AssertColor(Pixel(magenta, 50, 50), 0, 0, 0);
+    }
+
+    [Theory]
     [InlineData("50 20 m 50 80 l S")]
     [InlineData("30 30 40 40 re S")]
     public void AStrokedPatternCoversTheWidthOfTheLine(string path)
@@ -1540,6 +2609,147 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 2, 50), 255, 255, 255);
         AssertColor(Pixel(image, 17, 50), 255, 0, 0);
         AssertColor(Pixel(image, 12, 50), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData(72, 32767, 32767)]
+    [InlineData(300, 32767, 32767)]
+    [InlineData(300, -32767, -32767)]
+    [InlineData(300, 32767, 60)]
+    [InlineData(300, 60, 32767)]
+    public void ATilingPatternWithALargeStepIsSharpAndPaintedOnce(int dpi, int xStep, int yStep)
+    {
+        // Black stripes of 5 every 10, in a cell of 60 x 60 at (20, 20)
+        var stripes = string.Concat(Enumerable.Range(0, 6).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i * 10} 0 5 60 re f ")));
+        using var image = RenderHandWritten(
+            "/Pattern cs /P1 scn 0 0 100 100 re f",
+            "<< /Pattern << /P1 5 0 R >> >>",
+            options: new PdfRenderOptions { UseSystemFonts = false, Dpi = dpi },
+            objects: HandWrittenPdf.Stream(stripes, string.Create(CultureInfo.InvariantCulture, $" /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 60 60] /XStep {xStep} /YStep {yStep} /Matrix [1 0 0 1 20 20] /Resources << >>")));
+
+        for (var y = 2; y < 100; y += 5)
+        {
+            for (var x = 2; x < 100; x += 5)
+            {
+                // The small steps repeat the cell
+                var isPainted = (Math.Abs(xStep) == 60 || x is > 20 and < 80) && (Math.Abs(yStep) == 60 || y is > 20 and < 80);
+                var expected = isPainted && x % 10 < 5 ? 0 : 255;
+                AssertColor(Pixel(image, (int)((x + 0.5) * dpi / 72), (int)((y + 0.5) * dpi / 72)), expected, expected, expected, tolerance: 0);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("1 0 0 1 0 0")]
+    [InlineData("0.8 0.6 -0.6 0.8 40 -20")]
+    [InlineData("-1 0 0 1 100 5")]
+    public void ATilingPatternWithCellsLargerThanAnImageHasTheDetailsOfItsContent(string matrix)
+    {
+        // Steps of 80, 2667 pixels: the squares of the cells are those of the page painted with the same matrix
+        const string Squares = "1 0 0 rg 0 0 40 40 re f 0 0 1 rg 41 41 0.5 0.5 re f 60 10 2 60 re f";
+        var options = new PdfRenderOptions { UseSystemFonts = false, Dpi = 2400, Region = new PdfRectangle(30, 30, 50, 50) };
+        var copies = string.Concat(from i in Enumerable.Range(-2, 5) from j in Enumerable.Range(-2, 5) select string.Create(CultureInfo.InvariantCulture, $"q 1 0 0 1 {i * 80} {j * 80} cm {Squares} Q "));
+        using var expected = RenderHandWritten($"{matrix} cm {copies}", options: options);
+        using var actual = RenderHandWritten(
+            "/Pattern cs /P1 scn 0 0 100 100 re f",
+            "<< /Pattern << /P1 5 0 R >> >>",
+            options: options,
+            objects: HandWrittenPdf.Stream(Squares, " /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 80 80] /XStep 80 /YStep 80 /Matrix [" + matrix + "] /Resources << >>"));
+
+        var differences = GetPixels(expected).Zip(GetPixels(actual)).Count(pair => Math.Abs(pair.First.R - pair.Second.R) > 8 || Math.Abs(pair.First.B - pair.Second.B) > 8);
+        Assert.InRange(differences, 0, matrix.StartsWith("0.8", StringComparison.Ordinal) ? expected.Width * 8 : 0);
+        Assert.True(CountPixels(expected, pixel => pixel != new Rgba32(255, 255, 255)) > 1000);
+    }
+
+    [Theory]
+    [InlineData("/Pattern cs /P1 scn", "1", "/Pattern cs /P1 scn")]
+    [InlineData("/Uncolored cs 1 0 0 /P1 scn", "2", "/Uncolored cs 0 0 1 /P1 scn")]
+    public void TheCellOfATilingPatternIsRenderedOnceForTheObjectsOfAPage(string color, string paintType, string otherColor)
+    {
+        // 100 objects, half of each color, and a cell of 1000 operations: they would be 100,000 operations and more
+        var content = string.Concat(Enumerable.Range(0, 100).Select(i => string.Create(CultureInfo.InvariantCulture, $"{(i % 2 == 0 ? color : otherColor)} {i % 10 * 10} {i / 10 * 10} 9 9 re f ")));
+        var document = OpenHandWritten(
+            content,
+            "<< /ColorSpace << /Uncolored [/Pattern /DeviceRGB] >> /Pattern << /P1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(string.Concat(Enumerable.Repeat("0 0 5 10 re f ", 500)), " /PatternType 1 /PaintType " + paintType + " /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>"));
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 20_000 });
+
+        AssertColor(Pixel(image, 2, 2), paintType == "1" ? 0 : 255, 0, 0);
+        AssertColor(Pixel(image, 12, 2), 0, 0, paintType == "1" ? 0 : 255);
+        AssertColor(Pixel(image, 7, 2), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" /Group << /S /Transparency /K true >>")]
+    public void AFormPaintedManyTimesIsDecodedOnce(string entries)
+    {
+        // The content of the form is a rectangle and a comment
+        long Measure(int length)
+        {
+            var document = OpenHandWritten(
+                string.Concat(Enumerable.Range(0, 100).Select(i => string.Create(CultureInfo.InvariantCulture, $"q 1 0 0 1 {i % 10 * 10} {i / 10 * 10} cm /X Do Q "))),
+                "<< /XObject << /X 5 0 R >> >>",
+                objects: HandWrittenPdf.Stream("1 0 0 rg 0 0 5 5 re f %" + new string('x', length), " /Type /XObject /Subtype /Form /BBox [0 0 10 10]" + entries));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false });
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            AssertColor(Pixel(image, 2, 2), 255, 0, 0);
+            AssertColor(Pixel(image, 92, 92), 255, 0, 0);
+            AssertColor(Pixel(image, 97, 97), 255, 255, 255);
+            return allocated;
+        }
+
+        Measure(10);
+        Assert.True(Measure(200_000) - Measure(10) < 200_000 * 10);
+    }
+
+    [Fact]
+    public void TheCacheDropsTheImagesUsedTheLongestAgo()
+    {
+        // Room for four images of 100 x 100 and the cost of the entries
+        using var cache = new RenderCache(new PdfRenderOptions(), maxCachedBytes: (4 * 40_000) + 10_000);
+        var streams = Enumerable.Range(0, 16).Select(_ => new PdfStream(new PdfDictionary())).ToArray();
+        var decoded = new List<Rendering.Images.DecodedImage>();
+        RenderCache.Lease<Rendering.Images.DecodedImage> Rent(int index) => cache.RentImage(streams[index], resources: null, () =>
+        {
+            var image = new Rendering.Images.DecodedImage(cache.Track(new Image<Rgba32>(100, 100)), isStencil: false, interpolate: false);
+            decoded.Add(image);
+            return image;
+        });
+
+        cache.BeginPage();
+        var used = Rent(0);
+        for (var i = 1; i < streams.Length; i++)
+        {
+            for (var j = 0; j < 3; j++)
+            {
+                using var lease = Rent(i);
+                Assert.Same(decoded[^1], lease.Value);
+            }
+
+            Assert.HasCount(i + 1, decoded);
+            Assert.InRange(cache.CachedBytes, 40_000, 170_000);
+        }
+
+        // The image a drawing uses is kept, and dropped once it is not used
+        Assert.NotNull(used.Value!.Image.Frames[0]);
+        using (var same = Rent(0))
+        {
+            Assert.Same(used.Value, same.Value);
+        }
+
+        used.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => decoded[1].Image.Clone());
+        for (var i = 1; i < 5; i++)
+        {
+            Rent(i).Dispose();
+        }
+
+        Assert.Throws<ObjectDisposedException>(() => decoded[0].Image.Clone());
+        Assert.HasCount(20, decoded);
+        cache.EndPage();
     }
 
     [Theory]
@@ -1675,6 +2885,96 @@ public sealed class PdfRendererTests
     }
 
     [Theory]
+    [InlineData(4)]
+    [InlineData(32)]
+    public void ACharacterThatATrueTypeFontDoesNotHaveIsNotTheGlyphOfItsCode(int flags)
+    {
+        // The (3,1) subtable has A only, and the glyphs 32 and 66 are boxes: the codes of the space and of B are not theirs
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var font = CreateTrueTypeFont(CreateTrueTypeProgram(hasCmap: true), flags, cache);
+
+        Assert.Equal(1, font.GetGlyphPath('A')!.Bounds.Height, tolerance: 1e-9);
+        Assert.True(font.GetGlyphPath(' ') is null or { IsEmpty: true });
+        Assert.Equal(0.3, font.GetGlyphPath('B')!.Bounds.Height, tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void TheCodesOfATrueTypeFontWithoutACmapAreItsGlyphs()
+    {
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var font = CreateTrueTypeFont(CreateTrueTypeProgram(hasCmap: false), flags: 4, cache);
+
+        Assert.Equal(0.5, font.GetGlyphPath(' ')!.Bounds.Height, tolerance: 1e-9);
+        Assert.Equal(0.5, font.GetGlyphPath('B')!.Bounds.Height, tolerance: 1e-9);
+    }
+
+    private static RenderFont CreateTrueTypeFont(byte[] program, int flags, RenderCache cache)
+    {
+        var stream = new PdfStream(new PdfDictionary());
+        stream.SetData(program);
+        return RenderFontFactory.Create(
+            new PdfDictionary
+            {
+                [PdfNames.Type] = PdfNames.Font,
+                [PdfNames.Subtype] = PdfName.Create("TrueType"),
+                [PdfNames.Encoding] = PdfName.Create("WinAnsiEncoding"),
+                [PdfNames.FontDescriptor] = new PdfDictionary { [PdfNames.Flags] = PdfInteger.Get(flags), [PdfNames.FontFile2] = stream },
+            },
+            cache)!;
+    }
+
+    /// <summary>Creates a font of 70 glyphs, squares of 1000 units: the glyph 0 has a side of 300, the glyph 1 (A in the cmap) of 1000, and the others of 500.</summary>
+    private static byte[] CreateTrueTypeProgram(bool hasCmap)
+    {
+        const int GlyphCount = 70;
+        static byte[] Shorts(params int[] values) => [.. values.SelectMany(value => new[] { (byte)(value >> 8), (byte)value })];
+
+        // One contour of four points, whose coordinates are written on two bytes (the flags have the bit of the points on the curve only)
+        static byte[] Square(int side) => [.. Shorts(1, 0, 0, side, side, 3, 0), 1, 1, 1, 1, .. Shorts(0, side, 0, -side, 0, 0, side, 0), 0, 0];
+
+        var glyphs = Enumerable.Range(0, GlyphCount).Select(glyph => Square(glyph switch { 0 => 300, 1 => 1000, _ => 500 })).ToArray();
+        var tables = new List<(string Tag, byte[] Data)>
+        {
+            ("glyf", [.. glyphs.SelectMany(glyph => glyph)]),
+            ("head", [.. new byte[18], .. Shorts(1000), .. new byte[34]]),
+            ("loca", Shorts([.. Enumerable.Range(0, GlyphCount + 1).Select(glyph => glyph * glyphs[0].Length / 2)])),
+            ("maxp", Shorts(0, 1, GlyphCount)),
+        };
+        if (hasCmap)
+        {
+            // A subtable of format 6 for the platform 3 and the encoding 1: one character, A, whose glyph is 1
+            tables.Add(("cmap", Shorts(0, 1, 3, 1, 0, 12, 6, 12, 0, 'A', 1, 1)));
+        }
+
+        var directory = new List<byte>(Shorts(0, 1, tables.Count, 0, 0, 0));
+        var data = new List<byte>();
+        foreach (var (tag, table) in tables)
+        {
+            directory.AddRange(Encoding.Latin1.GetBytes(tag));
+            directory.AddRange(Shorts(0, 0, 0, 12 + (tables.Count * 16) + data.Count, 0, table.Length));
+            data.AddRange(table);
+        }
+
+        return [.. directory, .. data];
+    }
+
+    [Theory]
+    [InlineData("dup 65 /box put\ndup 66 /line put")]
+    [InlineData("dup 65/box put dup 66/line put")]
+    [InlineData("dup 65/box putdup 66/line put")]
+    [InlineData("dup\n65\t/box\rput\ndup 8#102 /line put")]
+    [InlineData("dup x /box put dup 65/box put dup 66 /line put dup 67 /box")]
+    public void TheEncodingOfAType1FontIsReadAsTokens(string entries)
+    {
+        var program = Rendering.Fonts.Type1FontProgram.Read(Encoding.Latin1.GetBytes("%!PS-AdobeFont-1.0: Test\n/Encoding 256 array\n0 1 255 {1 index exch /.notdef put} for\n" + entries + "\nreadonly def\ncurrentfile eexec\n00000000"), length2: 0);
+
+        var encoding = program.BuiltinEncoding!;
+        Assert.Equal("box", encoding[65]);
+        Assert.Equal("line", encoding[66]);
+        Assert.Equal(2, encoding.Count(name => name is not null));
+    }
+
+    [Theory]
     [InlineData(1444, true)]
     [InlineData(361, false)]
     public void ReplacedGlyphsAreFittedToTheWidthsOfTheDocument(int width, bool reachesRight)
@@ -1773,6 +3073,92 @@ public sealed class PdfRendererTests
 
             return data;
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(RgbSampleCases))]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void TheColorsOfTheSamplesAreThoseOfTheConversionPerPixel(int bitsPerComponent, int decode, bool colorKey, bool truncated)
+    {
+        // The colors that repeat are converted once: the pixels are those of a conversion for each of them. A part of the
+        // rows has many colors, more than the table of the colors keeps, and the other rows have a few ones.
+        const int Width = 211;
+        const int Height = 100;
+        var maxValue = (1 << bitsPerComponent) - 1;
+        double[] whitePoint = [0.9642, 1, 0.8249];
+        Rendering.Colors.RenderColorSpace[] spaces =
+        [
+            Rendering.Colors.RenderColorSpace.Cmyk,
+            new Rendering.Colors.CalRgbSpace(new PdfDictionary { [PdfName.Create("WhitePoint")] = PdfArray.FromNumbers(whitePoint), [PdfName.Create("Gamma")] = PdfArray.FromNumbers(1, 1.8, 2.2) }),
+            new Rendering.Colors.LabSpace(new PdfDictionary { [PdfName.Create("WhitePoint")] = PdfArray.FromNumbers(whitePoint) }),
+        ];
+        foreach (var colorSpace in spaces)
+        {
+            var components = colorSpace.ComponentCount;
+            var rowBytes = ((Width * components * bitsPerComponent) + 7) / 8;
+            var samples = new byte[rowBytes * Height];
+            var random = new Random(bitsPerComponent);
+            random.NextBytes(samples);
+            samples.AsSpan(rowBytes * Height / 4, rowBytes * Height / 2).Fill(samples[0]);
+            if (truncated)
+            {
+                samples = samples[..((rowBytes * Height * 4 / 5) + 1)];
+            }
+
+            var decodeArray = colorSpace.GetDefaultDecode(bitsPerComponent);
+            if (decode is not 0)
+            {
+                for (var i = 0; i < components; i++)
+                {
+                    var (low, high) = (decodeArray[2 * i], decodeArray[(2 * i) + 1]);
+                    (decodeArray[2 * i], decodeArray[(2 * i) + 1]) = decode is 1 ? (high, low) : (low + ((high - low) * 0.2), high * 1.5);
+                }
+            }
+
+            var dictionary = new PdfDictionary();
+            double[] ranges = [0, maxValue / 2, 0.5, maxValue, 0, maxValue - 0.5, 0, maxValue];
+            if (colorKey)
+            {
+                dictionary[PdfNames.Mask] = PdfArray.FromNumbers(ranges.AsSpan(0, components * 2));
+            }
+
+            using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+            var actual = GetPixels(Rendering.Images.PdfImageDecoder.DecodeSamples(samples, dictionary, colorSpace, decodeArray, Width, Height, bitsPerComponent, cache).Image);
+
+            var values = new double[components];
+            for (var i = 0; i < actual.Length; i++)
+            {
+                var isKeyed = colorKey;
+                for (var component = 0; component < components; component++)
+                {
+                    var bit = ((long)(i / Width) * rowBytes * 8) + (((i % Width * components) + component) * bitsPerComponent);
+                    var sample = bit / 8 < samples.Length ? (samples[bit / 8] >> (8 - bitsPerComponent - (int)(bit % 8))) & maxValue : 0;
+                    values[component] = decodeArray[2 * component] + (sample * (decodeArray[(2 * component) + 1] - decodeArray[2 * component]) / maxValue);
+                    isKeyed = isKeyed && sample >= ranges[2 * component] && sample <= ranges[(2 * component) + 1];
+                }
+
+                var color = colorSpace.ToRgb(values);
+                var expected = new Rgba32(Rendering.Colors.RenderColorSpace.ToByte(color.R), Rendering.Colors.RenderColorSpace.ToByte(color.G), Rendering.Colors.RenderColorSpace.ToByte(color.B), isKeyed ? (byte)0 : (byte)255);
+                Assert.True(expected == actual[i], $"{colorSpace.GetType().Name}, pixel {i}: {actual[i]} instead of {expected}");
+            }
+        }
+    }
+
+    [Fact]
+    public void TheColorsThatRepeatInAnImageAreConvertedOnce()
+    {
+        // 256 x 256 pixels of 8 colors
+        var samples = new byte[256 * 256 * 3];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (byte)((((i / 3) * 5 % 8) * 31) + (i % 3));
+        }
+
+        var colorSpace = new ConvertedAsDeviceRgbSpace();
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        Rendering.Images.PdfImageDecoder.DecodeSamples(samples, new PdfDictionary(), colorSpace, [0, 1, 0, 1, 0, 1], 256, 256, 8, cache);
+
+        Assert.InRange(colorSpace.ConversionCount, 8, 64);
     }
 
     [Theory]
@@ -3125,6 +4511,12 @@ public sealed class PdfRendererTests
     {
         public override int ComponentCount => 3;
 
-        public override Rendering.Colors.RgbColor ToRgb(ReadOnlySpan<double> components) => Rgb.ToRgb(components);
+        public int ConversionCount { get; private set; }
+
+        public override Rendering.Colors.RgbColor ToRgb(ReadOnlySpan<double> components)
+        {
+            ConversionCount++;
+            return Rgb.ToRgb(components);
+        }
     }
 }

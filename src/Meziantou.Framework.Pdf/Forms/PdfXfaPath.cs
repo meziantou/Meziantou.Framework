@@ -11,7 +11,9 @@ namespace Meziantou.Framework.Pdf;
 /// </summary>
 internal sealed class PdfXfaPath
 {
-    private const int MaxSegments = 256;
+    /// <summary>The maximum number of parts of a path.</summary>
+    internal const int MaxSegments = 256;
+
     private const int MaxIndex = 1_000_000;
 
     private PdfXfaPath(bool fromRecord, IReadOnlyList<(string Name, int Index)> segments)

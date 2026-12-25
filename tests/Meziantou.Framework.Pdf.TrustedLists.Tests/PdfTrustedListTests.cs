@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -10,6 +11,7 @@ namespace Meziantou.Framework.Pdf.TrustedLists.Tests;
 
 public sealed class PdfTrustedListTests
 {
+    private const string XmlDsig = "http://www.w3.org/2000/09/xmldsig#";
     private static readonly DateTimeOffset LongAgo = DateTimeOffset.UtcNow.AddYears(-1);
 
     [Fact]
@@ -95,7 +97,8 @@ public sealed class PdfTrustedListTests
         var failure = Assert.Single(trustedLists.Failures);
         Assert.Equal("DE", failure.Territory);
         Assert.IsType<CryptographicException>(failure.Exception);
-        Assert.Equal([lotlUri, frUri, deUri], server.Requests);
+        Assert.Equal(lotlUri, server.Requests.First());
+        Assert.Equal([deUri, frUri], server.Requests.Skip(1).OrderBy(uri => uri.AbsoluteUri, StringComparer.Ordinal));
 
         Assert.Equal(["FR"], cached.Lists.Select(list => list.Territory));
         Assert.Equal(4, cached.ListOfTrustedLists.Pointers.Count);
@@ -143,6 +146,55 @@ public sealed class PdfTrustedListTests
         await Assert.ThrowsAsync<HttpRequestException>(() => PdfTrustedLists.OpenEuAsync(httpClient, pin, XunitCancellationToken));
     }
 
+    [Fact]
+    public async Task AServerThatFailsDoesNotStopTheOtherLists()
+    {
+        using var lotlSigner = CreateCertificate("EU list signer", authority: false);
+        using var listSigner = CreateCertificate("List signer", authority: false);
+        using var server = new TestServer();
+        var lotlUri = new Uri("https://lists.example.com/eu-lotl.xml");
+        var ftpUri = new Uri("ftp://lists.example.com/ftp.xml");
+        string[] territories = ["AT", "BE", "CY", "DE", "FR", "IT"];
+        server.Files[lotlUri] = Sign(CreateList("EU", [], [new Pointer("ES", ftpUri, listSigner), .. territories.Select(territory => new Pointer(territory, GetUri(territory), listSigner))]), lotlSigner);
+        foreach (var territory in territories)
+        {
+            server.Files[GetUri(territory)] = Sign(CreateList(territory, []), listSigner);
+        }
+
+        // The connection is cut in the content, the content never ends, the list is too large
+        server.Contents[GetUri("AT")] = () => new StreamContent(new BrokenStream(waits: false));
+        server.Contents[GetUri("CY")] = () => new StreamContent(new BrokenStream(waits: true));
+        server.Files[GetUri("DE")] = new byte[1024 * 1024];
+        using var httpClient = new HttpClient(server) { Timeout = TimeSpan.FromSeconds(5) };
+        var options = new PdfTrustedListOptions { ListOfTrustedListsUri = lotlUri, MaxListSize = 512 * 1024 };
+        options.ListOfTrustedListsSigningCertificates.Add(lotlSigner);
+
+        // The lists and the failures are in the order of the pointers
+        var lists = await PdfTrustedLists.OpenEuAsync(httpClient, options, XunitCancellationToken);
+        Assert.Equal(["BE", "FR", "IT"], lists.Lists.Select(list => list.Territory));
+        Assert.Equal(["ES", "AT", "CY", "DE"], lists.Failures.Select(failure => failure.Territory));
+        Assert.IsType<HttpRequestException>(lists.Failures[0].Exception);
+        Assert.IsType<HttpRequestException>(lists.Failures[1].Exception);
+        Assert.IsType<TimeoutException>(Assert.IsType<HttpRequestException>(lists.Failures[2].Exception).InnerException);
+        Assert.IsType<InvalidDataException>(lists.Failures[3].Exception);
+        Assert.DoesNotContain(ftpUri, server.Requests);
+
+        // The caller cancels while a server does not answer
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        server.Contents[GetUri("CY")] = () =>
+        {
+            cancellation.Cancel();
+            return new StreamContent(new BrokenStream(waits: true));
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PdfTrustedLists.OpenEuAsync(httpClient, options, cancellation.Token));
+
+        // The list of trusted lists itself
+        server.Contents[lotlUri] = () => new StreamContent(new BrokenStream(waits: false));
+        await Assert.ThrowsAsync<HttpRequestException>(() => PdfTrustedLists.OpenEuAsync(httpClient, options, XunitCancellationToken));
+
+        static Uri GetUri(string territory) => new("https://lists.example.com/" + territory + ".xml");
+    }
+
     [Theory]
     [InlineData("tampered")]
     [InlineData("two-signatures")]
@@ -183,6 +235,66 @@ public sealed class PdfTrustedListTests
         };
 
         Assert.Throws<CryptographicException>(() => PdfTrustedLists.OpenSigned(new MemoryStream(data), [listSigner]));
+    }
+
+    [Theory]
+    [InlineData("http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256", "P-256")]
+    [InlineData("http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384", "P-384")]
+    [InlineData("http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha512", "P-521")]
+    [InlineData("http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1", null)]
+    [InlineData("http://www.w3.org/2007/05/xmldsig-more#sha384-rsa-MGF1", null)]
+    [InlineData("http://www.w3.org/2007/05/xmldsig-more#sha512-rsa-MGF1", null)]
+    public void EcdsaAndPssSignaturesAreChecked(string algorithm, string? curve)
+    {
+        using var listSigner = CreateListSigner();
+        using var other = CreateListSigner();
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        var xml = CreateList("FR", [new Service(authority, Granted, LongAgo)]);
+        var data = Sign(xml, listSigner, signatureAlgorithm: algorithm);
+        Assert.Equal("FR", PdfTrustedLists.OpenSigned(new MemoryStream(data), [listSigner]).Territory);
+
+        // Another certificate, or the signature of another key with the certificate of the signer
+        AssertRefused(data, other);
+        var signatureOfOther = GetValue(Sign(xml, other, signatureAlgorithm: algorithm), "SignatureValue");
+        AssertRefused(SetValue(data, "SignatureValue", signatureOfOther));
+
+        // The list, its digest, the signed properties, the value of the signature
+        AssertRefused(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(data).Replace("Test provider FR", "Evil provider", StringComparison.Ordinal)));
+        AssertRefused(SetValue(data, "DigestValue", Convert.ToBase64String(new byte[32])));
+        AssertRefused(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(data).Replace("2026-01-01T00:00:00Z</xades:SigningTime>", "2027-01-01T00:00:00Z</xades:SigningTime>", StringComparison.Ordinal)));
+        AssertRefused(SetValue(data, "SignatureValue", ""));
+        AssertRefused(SetValue(data, "SignatureValue", "AAAA"));
+        var value = Convert.FromBase64String(GetValue(data, "SignatureValue"));
+        value[^1] ^= 1;
+        AssertRefused(SetValue(data, "SignatureValue", Convert.ToBase64String(value)));
+
+        // The truncated values of HMAC
+        foreach (var length in new[] { 0, 8 })
+        {
+            AssertRefused(Transform(data, document =>
+            {
+                var method = document.GetElementsByTagName("SignatureMethod", XmlDsig)[0]!;
+                method.AppendChild(document.CreateElement("HMACOutputLength", XmlDsig))!.InnerText = length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                document.GetElementsByTagName("SignatureValue", XmlDsig)[0]!.InnerText = Convert.ToBase64String(new byte[length / 8]);
+            }));
+        }
+
+        X509Certificate2 CreateListSigner() => curve is null ? CreateCertificate("FR list signer", authority: false) : CreateEcdsaCertificate("FR list signer", ECCurve.CreateFromFriendlyName(curve switch { "P-256" => "nistP256", "P-384" => "nistP384", _ => "nistP521" }));
+
+        void AssertRefused(byte[] list, X509Certificate2? certificate = null) => Assert.Throws<CryptographicException>(() => PdfTrustedLists.OpenSigned(new MemoryStream(list), [certificate ?? listSigner]));
+    }
+
+    [Theory]
+    [InlineData("http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha1")]
+    [InlineData("http://www.w3.org/2007/05/xmldsig-more#rsa-pss")]
+    [InlineData("http://www.w3.org/2000/09/xmldsig#hmac-sha1")]
+    public void AnAlgorithmThatIsNotSupportedIsReported(string algorithm)
+    {
+        using var listSigner = CreateCertificate("FR list signer", authority: false);
+        var data = Transform(Sign(CreateList("FR", []), listSigner), document => ((XmlElement)document.GetElementsByTagName("SignatureMethod", XmlDsig)[0]!).SetAttribute("Algorithm", algorithm));
+
+        var exception = Assert.Throws<CryptographicException>(() => PdfTrustedLists.OpenSigned(new MemoryStream(data), [listSigner]));
+        Assert.Contains($"'{algorithm}' of the signature of the trusted list is not supported", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -345,7 +457,7 @@ public sealed class PdfTrustedListTests
         using var newAuthority = CreateCertificate("Qualified CA 2026", authority: true);
         using var listSigner = CreateCertificate("FR list signer", authority: false);
         var changedAt = DateTimeOffset.UtcNow.AddDays(-10);
-        var service = new Service(newAuthority, Granted, changedAt) { History = [(Granted, LongAgo)], HistoryCertificate = oldAuthority };
+        var service = new Service(newAuthority, Granted, changedAt) { History = [(Granted, LongAgo)], HistoryCertificate = oldAuthority, HistoryHasCertificates = true };
         var list = PdfTrustedLists.OpenSigned(new MemoryStream(Sign(CreateList("FR", [service]), listSigner)), [listSigner]);
         using var oldSigner = CreateSigner(oldAuthority, "Jane Doe");
         using var newSigner = CreateSigner(newAuthority, "John Doe");
@@ -358,6 +470,212 @@ public sealed class PdfTrustedListTests
         Assert.Null(list.GetTrustService(oldSigner, [], changedAt.AddDays(1)));
         Assert.Null(list.GetTrustService(newSigner, [], changedAt.AddDays(-1)));
         Assert.NotNull(list.GetTrustService(newSigner, [], changedAt.AddDays(1)));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void TheHistoryIdentifiesTheServiceWithItsKeyIdentifier(bool hasCertificates, bool hasKeyIdentifierExtension)
+    {
+        using var authority = CreateCertificate("Qualified CA", authority: true, keyIdentifier: hasKeyIdentifierExtension ? [1, 2, 3, 4] : null);
+        using var signer = CreateSigner(authority, "Jane Doe");
+        var changedAt = DateTimeOffset.UtcNow.AddHours(-1);
+        var list = Load(new Service(authority, Withdrawn, changedAt) { History = [(Granted, LongAgo)], HistoryHasCertificates = hasCertificates });
+
+        var status = list.GetTrustService(signer, [], changedAt.AddHours(-1));
+        Assert.NotNull(status);
+        Assert.True(status.IsGranted);
+        Assert.True(status.IsQualified);
+        Assert.Equal(authority.Thumbprint, Assert.Single(status.TrustAnchors).Thumbprint);
+        Assert.Equal(hasCertificates ? 1 : 0, Assert.Single(list.Services[0].History).Certificates.Count);
+
+        // The status that follows
+        Assert.False(list.GetTrustService(signer, [], changedAt.AddMinutes(1))!.IsGranted);
+
+        // Another key identifier does not match
+        using var other = CreateCertificate("Qualified CA", authority: true);
+        var otherList = Load(new Service(authority, Withdrawn, changedAt) { History = [(Granted, LongAgo)], HistoryCertificate = other, HistoryHasCertificates = hasCertificates });
+        Assert.Null(otherList.GetTrustService(signer, [], changedAt.AddHours(-1)));
+    }
+
+    [Fact]
+    public void TheTypeOfTheServiceMustFitTheCertificate()
+    {
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        using var signer = CreateSigner(authority, "Jane Doe");
+        using var timestampAuthority = CreateSigner(authority, "Time stamp authority", new SignerOptions { IsTimestampAuthority = true });
+        var now = DateTimeOffset.UtcNow;
+        var qualifiedCa = new Service(authority, Granted, LongAgo);
+        var nonQualifiedCa = new Service(authority, Granted, LongAgo, NonQualifiedCa);
+        var withdrawnNonQualifiedCa = new Service(authority, Withdrawn, LongAgo, NonQualifiedCa);
+        var timestamps = new Service(authority, Granted, LongAgo, QualifiedTsa);
+        var ocsp = new Service(authority, Granted, LongAgo, OcspQc);
+
+        // A signer: the services that issue certificates only
+        AssertService(signer, null, false, false, timestamps);
+        AssertService(signer, null, false, false, ocsp);
+        AssertService(signer, NonQualifiedCa, true, false, nonQualifiedCa, timestamps, ocsp);
+        AssertService(signer, QualifiedCa, true, true, qualifiedCa, nonQualifiedCa, timestamps, ocsp);
+        AssertService(signer, QualifiedCa, true, true, qualifiedCa, withdrawnNonQualifiedCa);
+        AssertService(signer, NonQualifiedCa, true, false, qualifiedCa with { Status = Withdrawn }, nonQualifiedCa);
+
+        // The same type with two statuses: the list does not confirm the qualification, nor the trust
+        AssertService(signer, QualifiedCa, false, false, qualifiedCa, qualifiedCa with { Status = Withdrawn });
+
+        // A time stamp authority: the qualified time stamp authorities qualify it, a certificate authority does not
+        AssertService(timestampAuthority, QualifiedTsa, true, true, timestamps);
+        AssertService(timestampAuthority, QualifiedTsa, true, true, qualifiedCa, timestamps, ocsp);
+        AssertService(timestampAuthority, QualifiedTsa, false, false, qualifiedCa, timestamps with { Status = Withdrawn });
+        AssertService(timestampAuthority, QualifiedCa, true, false, qualifiedCa);
+        AssertService(timestampAuthority, null, false, false, ocsp);
+
+        void AssertService(X509Certificate2 certificate, string? type, bool isGranted, bool isQualified, params Service[] services)
+        {
+            // Each rotation, and each one reversed
+            for (var i = 0; i < services.Length; i++)
+            {
+                Service[] rotated = [.. services[i..], .. services[..i]];
+                foreach (var order in new[] { rotated, rotated.Reverse().ToArray() })
+                {
+                    var status = Load(order).GetTrustService(certificate, [], now);
+                    Assert.Equal(type, status?.ServiceType);
+                    Assert.Equal(isGranted, status?.IsGranted ?? false);
+                    Assert.Equal(isQualified, status?.IsQualified ?? false);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ATimestampAuthorityIsNotTheTrustServiceOfASigner()
+    {
+        using var authority = CreateCertificate("Qualified TSA", authority: true);
+        var list = Load(new Service(authority, Granted, LongAgo, QualifiedTsa));
+
+        // Even when the signer signs the document with the certificate of a time stamp authority
+        foreach (var isTimestampAuthority in new[] { false, true })
+        {
+            using var signer = CreateSigner(authority, "Jane Doe", new SignerOptions { IsTimestampAuthority = isTimestampAuthority });
+            Assert.Equal(isTimestampAuthority, list.GetTrustService(signer, [], DateTimeOffset.UtcNow)?.IsQualified ?? false);
+
+            var options = new PdfSignatureVerificationOptions();
+            options.TrustServiceProviders.Add(list);
+            var signature = PdfSignatureVerifier.Verify(SignDocument(signer, authority), options: null, options).Single();
+            Assert.True(signature.IsValid);
+            Assert.False(signature.IsTrusted);
+            Assert.Null(signature.TrustService);
+        }
+    }
+
+    [Fact]
+    public void TheServiceMustBeQualifiedWhenTheCertificateIsIssued()
+    {
+        using var authority = CreateCertificate("Qualified CA", authority: true, notBefore: LongAgo);
+        var grantedAt = DateTimeOffset.UtcNow.AddDays(-10);
+        using var early = CreateSigner(authority, "Jane Doe", new SignerOptions { NotBefore = grantedAt.AddDays(-1) });
+        using var late = CreateSigner(authority, "John Doe", new SignerOptions { NotBefore = grantedAt.AddDays(1) });
+        using var earlyTimestampAuthority = CreateSigner(authority, "Time stamp authority", new SignerOptions { NotBefore = grantedAt.AddDays(-1), IsTimestampAuthority = true });
+        var now = DateTimeOffset.UtcNow;
+
+        // Withdrawn when the certificate was issued, or not listed yet
+        foreach (var service in new[] { new Service(authority, Granted, grantedAt) { History = [(Withdrawn, LongAgo)] }, new Service(authority, Granted, grantedAt) })
+        {
+            var list = Load(service);
+            var status = list.GetTrustService(early, [], now)!;
+            Assert.True(status.IsGranted);
+            Assert.False(status.IsQualified);
+            Assert.True(list.GetTrustService(late, [], now)!.IsQualified);
+            Assert.Equal(status.IsQualified, list.Services[0].GetStatus(early, now, list.Services[0].Certificates[0])!.IsQualified);
+
+            // The status of a time stamp authority is the one at the time of the time stamp (ETSI TS 119 615, 4.6.4)
+            Assert.True(Load(service with { Type = QualifiedTsa }).GetTrustService(earlyTimestampAuthority, [], now)!.IsQualified);
+        }
+
+        // Granted when the certificate was issued, with another status since
+        var renewed = Load(new Service(authority, Granted, grantedAt) { History = [(Granted, LongAgo)] });
+        Assert.True(renewed.GetTrustService(early, [], now)!.IsQualified);
+    }
+
+    [Fact]
+    public void TheUsageOfAServiceIsNotCheckedBeforeTheRegulation()
+    {
+        var issuedAt = new DateTimeOffset(2015, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        using var authority = CreateCertificate("Qualified CA", authority: true, notBefore: issuedAt.AddYears(-1));
+        using var signer = CreateSigner(authority, "Jane Doe", new SignerOptions { NotBefore = issuedAt });
+        const string RootCa = "http://uri.etsi.org/TrstSvc/TrustedList/SvcInfoExt/RootCA-QC";
+        var list = Load(new Service(authority, Granted, new DateTimeOffset(2016, 6, 30, 22, 0, 0, TimeSpan.Zero))
+        {
+            AdditionalInformation = [RootCa],
+            History = [("http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/undersupervision", issuedAt.AddYears(-1))],
+        });
+
+        Assert.True(list.GetTrustService(signer, [], issuedAt.AddMonths(6))!.IsQualified);
+        Assert.False(list.GetTrustService(signer, [], issuedAt.AddYears(2))!.IsQualified);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature, true)]
+    [InlineData(X509KeyUsageFlags.NonRepudiation, false)]
+    public void AKeyUsageCriterionNeedsTheExtension(X509KeyUsageFlags? usages, bool isMatch)
+    {
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        using var signer = CreateSigner(authority, "Jane Doe", new SignerOptions { KeyUsages = usages });
+        var list = Load(new Service(authority, Granted, LongAgo) { Qualifiers = [(QcForESig, null)], NonRepudiation = false });
+
+        Assert.Equal(isMatch ? [QcForESig] : [], list.GetTrustService(signer, [], DateTimeOffset.UtcNow)!.Qualifiers);
+    }
+
+    [Theory]
+    [InlineData("2.5.29.15")]
+    [InlineData("2.5.29.32")]
+    public void AnExtensionThatCannotBeReadWithholdsTheQualification(string extension)
+    {
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=Jane Doe", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509Extension(extension, [0x30, 0x05, 0x01], critical: false));
+        using var signer = request.Create(authority, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), [1]);
+        const string NotQualified = "http://uri.etsi.org/TrstSvc/TrustedList/SvcInfoExt/NotQualified";
+        var list = Load(new Service(authority, Granted, LongAgo) { Qualifiers = [(NotQualified, extension == "2.5.29.32" ? "1.2.3" : null)] });
+
+        var status = list.GetTrustService(signer, [], DateTimeOffset.UtcNow)!;
+        Assert.True(status.IsGranted);
+        Assert.False(status.IsQualified);
+    }
+
+    [Fact]
+    public void ALookupDoesNotDependOnTheNumberOfServices()
+    {
+        using var unknown = CreateCertificate("Unknown CA", authority: true);
+        using var stranger = CreateSigner(unknown, "John Doe");
+        using var signer = CreateCertificate("Signer", authority: false);
+        var small = Allocate(10);
+        var large = Allocate(1000);
+        Assert.True(large <= small + 1024, $"{small} bytes with 10 services, {large} bytes with 1000 services");
+
+        long Allocate(int count)
+        {
+            var certificates = Enumerable.Range(0, count).Select(index => CreateEcdsaCertificate("CA " + index.ToString(System.Globalization.CultureInfo.InvariantCulture), ECCurve.NamedCurves.nistP256)).ToList();
+            var list = Load([.. certificates.Select(certificate => new Service(certificate, Granted, LongAgo))]);
+            var set = new PdfTrustedListSet(list, [list], []);
+            X509Certificate2[] others = [unknown];
+
+            // The first lookups build the index and read the certificates
+            for (var i = 0; i < 2; i++)
+            {
+                Assert.Null(list.GetTrustService(stranger, others, DateTimeOffset.UtcNow));
+                Assert.Null(set.GetTrustService(stranger, others, DateTimeOffset.UtcNow));
+            }
+
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            list.GetTrustService(stranger, others, DateTimeOffset.UtcNow);
+            set.GetTrustService(stranger, others, DateTimeOffset.UtcNow);
+            var result = GC.GetAllocatedBytesForCurrentThread() - start;
+            certificates.ForEach(certificate => certificate.Dispose());
+            return result;
+        }
     }
 
     [Fact]
@@ -434,6 +752,17 @@ public sealed class PdfTrustedListTests
         Assert.Throws<InvalidDataException>(() => PdfTrustedListSet.Load(new MemoryStream(data)));
     }
 
+    private static PdfTrustedList Load(params Service[] services) => PdfTrustedList.Load(new MemoryStream(Encoding.UTF8.GetBytes(CreateList("FR", services))));
+
+    private static string GetValue(byte[] data, string element)
+    {
+        var document = new XmlDocument { PreserveWhitespace = true };
+        document.Load(new MemoryStream(data));
+        return document.GetElementsByTagName(element, XmlDsig)[0]!.InnerText;
+    }
+
+    private static byte[] SetValue(byte[] data, string element, string value) => Transform(data, document => document.GetElementsByTagName(element, XmlDsig)[0]!.InnerText = value);
+
     private static byte[] SignDocument(X509Certificate2 signer, X509Certificate2 authority)
     {
         var document = new PdfDocument();
@@ -458,14 +787,66 @@ public sealed class PdfTrustedListTests
     {
         public Dictionary<Uri, byte[]> Files { get; } = [];
 
-        public List<Uri> Requests { get; } = [];
+        /// <summary>Gets the contents that are not a file.</summary>
+        public Dictionary<Uri, Func<HttpContent>> Contents { get; } = [];
+
+        // The lists are downloaded concurrently
+        public ConcurrentQueue<Uri> Requests { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Requests.Add(request.RequestUri!);
+            Requests.Enqueue(request.RequestUri!);
+            if (Contents.TryGetValue(request.RequestUri!, out var create))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = create() });
+
             return Task.FromResult(Files.TryGetValue(request.RequestUri!, out var data)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) }
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
         }
+    }
+
+    /// <summary>The content of a server that stops after some bytes: the connection is cut, or the end never comes.</summary>
+    private sealed class BrokenStream(bool waits) : Stream
+    {
+        private bool _isStarted;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_isStarted)
+            {
+                _isStarted = true;
+                buffer.Span[0] = (byte)'<';
+                return 1;
+            }
+
+            if (waits)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            throw new HttpIOException(HttpRequestError.ResponseEnded, "The response ended prematurely.");
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

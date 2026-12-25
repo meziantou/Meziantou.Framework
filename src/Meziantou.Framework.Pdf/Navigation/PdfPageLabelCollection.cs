@@ -98,7 +98,7 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
     private Snapshot GetSnapshot()
     {
         var root = _document.Catalog[PageLabelsName];
-        var version = PdfObjectChangeTracker.Version;
+        var version = _document.Objects.TrackedVersion;
         if (_snapshot is { } snapshot && ReferenceEquals(snapshot.Root, root) && snapshot.Version == version)
             return snapshot;
 
@@ -117,15 +117,15 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
         return result;
     }
 
-    private static void ReadNode(PdfDictionary node, SortedDictionary<int, PdfPageLabel> result, HashSet<PdfDictionary> visited, int depth)
+    private void ReadNode(PdfDictionary node, SortedDictionary<int, PdfPageLabel> result, HashSet<PdfDictionary> visited, int depth)
     {
         if (depth > MaxDepth || !visited.Add(node))
             return;
 
-        node.IsTracked = true;
+        node.Track(_document.Objects.ChangeScope);
         if (node.Get<PdfArray>(NumsName) is { } nums)
         {
-            nums.IsTracked = true;
+            nums.Track(_document.Objects.ChangeScope);
             for (var i = 0; i + 1 < nums.Count; i += 2)
             {
                 if (nums.TryGetResolved<PdfInteger>(i, out var key) && key.Value is >= 0 and <= int.MaxValue && nums.GetResolved(i + 1) is PdfDictionary label)
@@ -137,7 +137,7 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
 
         if (node.Get<PdfArray>(PdfNames.Kids) is { } kids)
         {
-            kids.IsTracked = true;
+            kids.Track(_document.Objects.ChangeScope);
             foreach (var kid in kids)
             {
                 if (PdfReference.ResolveIfReference(kid) is PdfDictionary child)
@@ -148,9 +148,9 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
         }
     }
 
-    private static PdfPageLabel ReadLabel(PdfDictionary dictionary)
+    private PdfPageLabel ReadLabel(PdfDictionary dictionary)
     {
-        dictionary.IsTracked = true;
+        dictionary.Track(_document.Objects.ChangeScope);
         var style = dictionary.GetName(StyleName)?.Value switch
         {
             "D" => PdfPageLabelStyle.Decimal,

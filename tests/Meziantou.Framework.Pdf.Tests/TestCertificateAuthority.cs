@@ -23,7 +23,7 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
     private readonly X509Certificate2 _rootWithKey;
     private readonly X509Certificate2 _intermediateWithKey;
 
-    public TestCertificateAuthority()
+    public TestCertificateAuthority(bool hasMalformedResponderUsage = false)
     {
         var now = DateTimeOffset.UtcNow;
         var notBefore = now.AddDays(-1);
@@ -42,17 +42,10 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
         _intermediateWithKey = Intermediate.CopyWithPrivateKey(_intermediateKey);
 
         var responderRequest = new CertificateRequest("CN=Test OCSP responder, O=Meziantou", _responderKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        responderRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.9")], critical: true));
+        responderRequest.CertificateExtensions.Add(hasMalformedResponderUsage ? new X509Extension("2.5.29.37", [0x04, 0x01, 0x00], critical: false) : new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.9")], critical: true));
         Responder = responderRequest.Create(_intermediateWithKey, notBefore, notAfter, [3]);
 
-        using var signerKey = RSA.Create(2048);
-        var signerRequest = new CertificateRequest("CN=Test signer, O=Meziantou", signerKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        signerRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, critical: true));
-        signerRequest.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Intermediate, includeKeyIdentifier: true, includeIssuerAndSerial: false));
-        signerRequest.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension([OcspUri.AbsoluteUri], [IntermediateUri.AbsoluteUri]));
-        signerRequest.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([IntermediateCrlUri.AbsoluteUri]));
-        using var signer = signerRequest.Create(_intermediateWithKey, notBefore, notAfter, [4]);
-        Signer = signer.CopyWithPrivateKey(signerKey);
+        Signer = CreateSigner("CN=Test signer, O=Meziantou", 4, [OcspUri.AbsoluteUri], [IntermediateCrlUri.AbsoluteUri]);
 
         RootCrl = new CertificateRevocationListBuilder().Build(_rootWithKey, BigInteger.One, now.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now);
         IntermediateCrl = new CertificateRevocationListBuilder().Build(_intermediateWithKey, BigInteger.One, now.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now);
@@ -75,7 +68,8 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
 
     public byte[] RootCrl { get; }
 
-    public byte[] IntermediateCrl { get; }
+    /// <summary>Gets or sets the revocation list of the intermediate authority.</summary>
+    public byte[] IntermediateCrl { get; set; }
 
     /// <summary>Gets the revocation list of the intermediate authority that revokes the signer at <see cref="RevocationTime"/>.</summary>
     public byte[] IntermediateCrlWithRevokedSigner { get; }
@@ -92,11 +86,41 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
     /// <summary>Gets or sets a value indicating whether the revocation lists are answered with an HTTP error.</summary>
     public bool FailCrls { get; set; }
 
+    /// <summary>Gets or sets the time the OCSP responses are produced at, valid for <see cref="OcspValidity"/>; <see langword="null"/> for the current time.</summary>
+    public DateTimeOffset? OcspTime { get; set; }
+
+    public TimeSpan OcspValidity { get; set; } = TimeSpan.FromDays(7);
+
     /// <summary>Gets the requests, as the method and the address.</summary>
     public List<string> Requests { get; } = [];
 
     /// <summary>Gets the <c>CertID</c> of the last OCSP request.</summary>
     public (string HashAlgorithm, byte[] IssuerNameHash, byte[] IssuerKeyHash, byte[] SerialNumber)? LastOcspCertificateId { get; private set; }
+
+    /// <summary>Creates a signer of the intermediate authority, with its private key.</summary>
+    public X509Certificate2 CreateSigner(string name, byte serialNumber, string[] ocspAddresses, string[] crlAddresses)
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest(name, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, critical: true));
+        request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Intermediate, includeKeyIdentifier: true, includeIssuerAndSerial: false));
+        request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension(ocspAddresses, [IntermediateUri.AbsoluteUri]));
+        request.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension(crlAddresses));
+        using var certificate = request.Create(_intermediateWithKey, new DateTimeOffset(Intermediate.NotBefore), new DateTimeOffset(Intermediate.NotAfter), [serialNumber]);
+        return certificate.CopyWithPrivateKey(key);
+    }
+
+    /// <summary>Creates a revocation list of the intermediate authority.</summary>
+    public byte[] CreateIntermediateCrl(DateTimeOffset thisUpdate, DateTimeOffset nextUpdate, params X509Certificate2[] revoked)
+    {
+        var builder = new CertificateRevocationListBuilder();
+        foreach (var certificate in revoked)
+        {
+            builder.AddEntry(certificate.SerialNumberBytes.Span, RevocationTime, X509RevocationReason.KeyCompromise);
+        }
+
+        return builder.Build(_intermediateWithKey, new BigInteger(3), nextUpdate, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, thisUpdate);
+    }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -137,7 +161,7 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
         var algorithm = reader.ReadSequence().ReadObjectIdentifier();
         LastOcspCertificateId = (algorithm, reader.ReadOctetString(), reader.ReadOctetString(), reader.ReadIntegerBytes().ToArray());
 
-        var now = DateTimeOffset.UtcNow;
+        var now = OcspTime ?? DateTimeOffset.UtcNow;
         var responseData = new AsnWriter(AsnEncodingRules.DER);
         using (responseData.PushSequence())
         {
@@ -171,7 +195,7 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
                 responseData.WriteGeneralizedTime(now, omitFractionalSeconds: true);
                 using (responseData.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
                 {
-                    responseData.WriteGeneralizedTime(now.AddDays(7), omitFractionalSeconds: true);
+                    responseData.WriteGeneralizedTime(now + OcspValidity, omitFractionalSeconds: true);
                 }
             }
         }

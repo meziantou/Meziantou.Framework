@@ -1,22 +1,29 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf;
 
 /// <summary>
 /// The text of a page as it is searched, with the glyph of each character: the lines of the text layout joined by a space,
 /// the white space collapsed, and the options of the search applied (the hyphens of the words cut at the end of a line,
-/// the diacritics).
+/// the diacritics). The objects of the glyphs are made at the first match: until then, the index must be disposed.
 /// </summary>
-internal sealed class TextSearchIndex
+internal sealed class TextSearchIndex : IDisposable
 {
     // The margin the areas of a redaction keep from the glyphs that are not redacted: the redaction computes the boxes of
     // the glyphs again, and the rounding can make two boxes that touch overlap
     private const double Margin = 0.01;
 
-    private readonly List<int> _lines = [];
+    // The index of the first glyph of each line
+    private readonly List<int> _lineStarts = [];
     private readonly PdfTextSearchOptions _options;
+
+    // The glyphs read from the page and those of the text, until the first match
+    private TextExtractor? _extractor;
+    private PooledList<(int Index, string Text)>? _items;
+    private List<PdfTextGlyph> _glyphs = [];
 
     private TextSearchIndex(PdfPage page, int pageIndex, PdfTextSearchOptions options)
     {
@@ -32,7 +39,24 @@ internal sealed class TextSearchIndex
     public string Text { get; private set; } = "";
 
     /// <summary>Gets the glyphs of the page, in the order of the text.</summary>
-    public List<PdfTextGlyph> Glyphs { get; } = [];
+    public List<PdfTextGlyph> Glyphs
+    {
+        get
+        {
+            if (_extractor is not null)
+            {
+                _glyphs = new List<PdfTextGlyph>(_items!.Count);
+                foreach (var (index, text) in _items.AsSpan())
+                {
+                    _glyphs.Add(_extractor.CreateGlyph(index, text));
+                }
+
+                Dispose();
+            }
+
+            return _glyphs;
+        }
+    }
 
     /// <summary>Gets the index of the glyph of each character of <see cref="Text"/>, or -1 for a space between two glyphs or two lines.</summary>
     private List<int> CharacterGlyphs { get; } = [];
@@ -40,14 +64,33 @@ internal sealed class TextSearchIndex
     public static TextSearchIndex Create(PdfPage page, int pageIndex, PdfTextSearchOptions options)
     {
         var index = new TextSearchIndex(page, pageIndex, options);
-        index.Build(page.ExtractTextLayout(new PdfTextExtractionOptions { ExpandLigatures = options.ExpandLigatures, ReadingOrder = options.ReadingOrder }));
+        var extractionOptions = new PdfTextExtractionOptions { ExpandLigatures = options.ExpandLigatures, ReadingOrder = options.ReadingOrder };
+        if (options.ReadingOrder is PdfTextReadingOrder.Layout)
+        {
+            index.Build(page.ExtractTextLayout(extractionOptions));
+        }
+        else
+        {
+            index._extractor = TextExtractor.Load(page, extractionOptions);
+            index.Build(index._extractor);
+        }
+
         return index;
+    }
+
+    /// <summary>Releases what the page was read into. The glyphs already created, and the matches, stay valid.</summary>
+    public void Dispose()
+    {
+        _extractor?.Dispose();
+        _extractor = null;
+        _items?.Dispose();
+        _items = null;
     }
 
     /// <summary>Normalizes a string as the text of the page is: the white space collapsed, the soft hyphens removed, the diacritics when they are ignored.</summary>
     public static string Normalize(string value, PdfTextSearchOptions options)
     {
-        var index = new TextSearchIndex(page: null!, pageIndex: -1, options);
+        using var index = new TextSearchIndex(page: null!, pageIndex: -1, options);
         var builder = new StringBuilder(value.Length);
         index.Append(builder, value, glyph: -1, collapseLeadingSpace: false);
         return builder.ToString();
@@ -113,13 +156,12 @@ internal sealed class TextSearchIndex
 
         // The parts of each line, without the spaces at their ends
         var segments = new List<PdfTextGlyph[]>();
-        var segmentStart = first;
-        for (var i = first; i <= last + 1; i++)
+        var line = _lineStarts.BinarySearch(first);
+        line = line >= 0 ? line : ~line - 1;
+        for (var i = first; i <= last; line++)
         {
-            if (i <= last && _lines[i] == _lines[segmentStart])
-                continue;
-
-            var from = segmentStart;
+            var from = i;
+            i = line + 1 < _lineStarts.Count ? Math.Min(_lineStarts[line + 1], last + 1) : last + 1;
             var to = i - 1;
             while (from <= to && IsBlank(Glyphs[from]))
             {
@@ -135,8 +177,6 @@ internal sealed class TextSearchIndex
             {
                 segments.Add([.. Glyphs.GetRange(from, to - from + 1)]);
             }
-
-            segmentStart = i;
         }
 
         if (segments.Count == 0)
@@ -158,7 +198,8 @@ internal sealed class TextSearchIndex
     /// vertical text, the box of each glyph for rotated text, made smaller so that they do not touch the boxes of the other
     /// glyphs of the page when the glyphs of the match still touch them.
     /// </summary>
-    public List<PdfRectangle> GetRedactionAreas(IEnumerable<PdfTextMatch> matches)
+    /// <returns>The areas, and the same boxes before they are made smaller: what the page paints under the glyphs of the matches (the image of a scanned page) is in them.</returns>
+    public (List<PdfRectangle> Areas, List<PdfRectangle> Boxes) GetRedactionAreas(IEnumerable<PdfTextMatch> matches)
     {
         var redacted = new HashSet<(double, double, double, double)>();
         var parts = new List<PdfTextGlyph[]>();
@@ -185,24 +226,28 @@ internal sealed class TextSearchIndex
         }
 
         var areas = new List<PdfRectangle>();
+        var boxes = new List<PdfRectangle>();
         foreach (var segment in parts)
         {
             var required = segment.Where(glyph => !IsBlank(glyph)).Select(glyph => glyph.Bounds).ToArray();
             var angle = segment[0].Angle * Math.PI / 180;
             if (Math.Abs(Math.Sin(angle)) < 1e-6 || Math.Abs(Math.Cos(angle)) < 1e-6)
             {
-                areas.Add(Inflate(Shrink(PdfTextLine.Union(segment), required, obstacles)));
+                var union = PdfTextLine.Union(segment);
+                areas.Add(Inflate(Shrink(union, required, obstacles)));
+                boxes.Add(Inflate(union));
             }
             else
             {
                 foreach (var box in required)
                 {
                     areas.Add(Inflate(Shrink(box, [box], obstacles)));
+                    boxes.Add(Inflate(box));
                 }
             }
         }
 
-        return areas;
+        return (areas, boxes);
 
         static (double, double, double, double) GetKey(PdfTextGlyph glyph) => (glyph.Origin.X, glyph.Origin.Y, glyph.End.X, glyph.End.Y);
     }
@@ -370,48 +415,115 @@ internal sealed class TextSearchIndex
 
     private void Build(PdfTextLayout layout)
     {
-        var builder = new StringBuilder(layout.Text.Length);
-        var joinAt = -1;
-        var lineNumber = 0;
+        var builder = new LineBuilder(this, layout.Text.Length);
+        var texts = new List<string>();
         foreach (var line in layout.Lines)
         {
             // The glyphs whose position is not a number cannot be found on the page
-            var glyphs = line.Glyphs.Where(IsFinite).ToList();
-            if (glyphs.Count == 0)
-                continue;
+            texts.Clear();
+            var start = _glyphs.Count;
+            foreach (var glyph in line.Glyphs)
+            {
+                if (IsFinite(glyph))
+                {
+                    _glyphs.Add(glyph);
+                    texts.Add(glyph.Text);
+                }
+            }
 
-            var lineText = line.Text;
-            if (joinAt >= 0 && lineText.TrimStart() is [var firstCharacter, ..] && char.IsLetter(firstCharacter))
+            builder.AddLine(line.Text, texts, start, hasAllGlyphs: texts.Count == line.Glyphs.Count);
+        }
+
+        Text = builder.ToString();
+    }
+
+    private void Build(TextExtractor extractor)
+    {
+        var builder = new LineBuilder(this, extractor.GlyphCount);
+        var texts = new List<string>();
+        var glyphs = _items = new PooledList<(int Index, string Text)>();
+        glyphs.EnsureCapacity(extractor.GlyphCount);
+        extractor.ReadLines((line, items) =>
+        {
+            texts.Clear();
+            var start = glyphs.Count;
+            var hasAllGlyphs = true;
+            foreach (var item in items)
+            {
+                if (item.Index < 0)
+                    continue;
+
+                if (extractor.IsFinite(item.Index))
+                {
+                    glyphs.Add(item);
+                    texts.Add(item.Text);
+                }
+                else
+                {
+                    hasAllGlyphs = false;
+                }
+            }
+
+            builder.AddLine(line, texts, start, hasAllGlyphs);
+        });
+        Text = builder.ToString();
+    }
+
+    /// <summary>Builds the text of the page from its lines.</summary>
+    private sealed class LineBuilder
+    {
+        private readonly TextSearchIndex _index;
+        private readonly StringBuilder _builder;
+        private int _joinAt = -1;
+
+        public LineBuilder(TextSearchIndex index, int capacity)
+        {
+            _index = index;
+            _builder = new StringBuilder(capacity);
+            index.CharacterGlyphs.EnsureCapacity(capacity);
+        }
+
+        /// <summary>Adds a line.</summary>
+        /// <param name="lineText">The text of the line.</param>
+        /// <param name="texts">The texts of its glyphs, without those whose position is not a number.</param>
+        /// <param name="firstGlyph">The index of the first glyph.</param>
+        /// <param name="hasAllGlyphs">Whether the texts are those of all the glyphs of the line.</param>
+        public void AddLine(string lineText, List<string> texts, int firstGlyph, bool hasAllGlyphs)
+        {
+            if (texts.Count == 0)
+                return;
+
+            if (_joinAt >= 0 && lineText.TrimStart() is [var firstCharacter, ..] && char.IsLetter(firstCharacter))
             {
                 // The hyphen and the spaces after it are left out
-                builder.Length = joinAt;
-                CharacterGlyphs.RemoveRange(joinAt, CharacterGlyphs.Count - joinAt);
+                _builder.Length = _joinAt;
+                _index.CharacterGlyphs.RemoveRange(_joinAt, _index.CharacterGlyphs.Count - _joinAt);
             }
-            else if (builder.Length > 0)
+            else if (_builder.Length > 0)
             {
-                AppendSeparator(builder);
+                _index.AppendSeparator(_builder);
             }
 
-            joinAt = -1;
-            lineNumber++;
-            var lineStart = builder.Length;
+            _index._lineStarts.Add(firstGlyph);
+            var lineStart = _builder.Length;
 
             // The text of the line is the texts of its glyphs, with the spaces the extraction adds where they are apart
             var position = 0;
-            var isAligned = glyphs.Count == line.Glyphs.Count;
-            foreach (var glyph in glyphs)
+            var isAligned = hasAllGlyphs;
+            for (var i = 0; i < texts.Count; i++)
             {
+                var text = texts[i];
                 if (isAligned)
                 {
-                    while (position < lineText.Length && lineText[position] == ' ' && !lineText.AsSpan(position).StartsWith(glyph.Text, StringComparison.Ordinal))
+                    while (position < lineText.Length && lineText[position] == ' ' && !lineText.AsSpan(position).StartsWith(text, StringComparison.Ordinal))
                     {
-                        AppendSeparator(builder);
+                        _index.AppendSeparator(_builder);
                         position++;
                     }
 
-                    if (lineText.AsSpan(position).StartsWith(glyph.Text, StringComparison.Ordinal))
+                    if (lineText.AsSpan(position).StartsWith(text, StringComparison.Ordinal))
                     {
-                        position += glyph.Text.Length;
+                        position += text.Length;
                     }
                     else
                     {
@@ -419,18 +531,13 @@ internal sealed class TextSearchIndex
                     }
                 }
 
-                _lines.Add(lineNumber);
-                Glyphs.Add(glyph);
-                Append(builder, glyph.Text, Glyphs.Count - 1, collapseLeadingSpace: true);
+                _index.Append(_builder, text, firstGlyph + i, collapseLeadingSpace: true);
             }
 
-            if (_options.JoinHyphenatedWords)
-            {
-                joinAt = FindHyphen(builder, lineStart, lineText);
-            }
+            _joinAt = _index._options.JoinHyphenatedWords ? FindHyphen(_builder, lineStart, lineText) : -1;
         }
 
-        Text = builder.ToString();
+        public override string ToString() => _builder.ToString();
     }
 
     /// <summary>
@@ -466,6 +573,13 @@ internal sealed class TextSearchIndex
     /// <summary>Appends the text of a glyph: the white space collapsed to one space, without the soft hyphens, and without the diacritics when they are ignored.</summary>
     private void Append(StringBuilder builder, string text, int glyph, bool collapseLeadingSpace)
     {
+        if (text is [> ' ' and < '\u007F'])
+        {
+            builder.Append(text[0]);
+            CharacterGlyphs.Add(glyph);
+            return;
+        }
+
         Span<int> decomposition = stackalloc int[UnicodeNormalization.MaxCanonicalDecompositionLength];
         Span<char> chars = stackalloc char[2];
         var position = 0;

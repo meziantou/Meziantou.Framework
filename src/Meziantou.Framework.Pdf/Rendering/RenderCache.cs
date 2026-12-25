@@ -14,28 +14,25 @@ namespace Meziantou.Framework.Pdf.Rendering;
 
 /// <summary>
 /// What the rendering of the pages of a document reads once and uses many times: the color spaces, functions, fonts,
-/// images, glyph procedures and meshes of the document, kept from one page to the next, and the budget of the work of
-/// the page being rendered.
+/// images, contents and meshes of the document, kept from one page to the next, and the budget of the work of the page
+/// being rendered.
 /// </summary>
 /// <remarks>
 /// The objects are found by the objects of the document they are made from, and by the color spaces of the resources
-/// for those that depend on them (<c>/DefaultRGB</c>, a named color space). The caches are emptied between two pages
-/// when they hold more than <see cref="MaxCachedBytes"/>; what a page creates for itself (inline images, the images of
-/// its soft masks) is released when the page is rendered.
+/// for those that depend on them (<c>/DefaultRGB</c>, a named color space). When the caches hold more than
+/// <c>maxCachedBytes</c>, they drop the images and the contents used the longest ago, and they are emptied between two
+/// pages when this is not enough; what a page creates for itself (the images of its soft masks and of its patterns) is
+/// released when the page is rendered.
 /// </remarks>
-internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
+/// <param name="options">The options of the rendering.</param>
+/// <param name="maxCachedBytes">The largest size of the objects the caches keep, measured roughly.</param>
+internal sealed partial class RenderCache(PdfRenderOptions options, long maxCachedBytes = 256L * 1024 * 1024) : IDisposable
 {
-    /// <summary>The largest size of the objects the caches keep from one page to the next, measured roughly.</summary>
-    public const long MaxCachedBytes = 256L * 1024 * 1024;
-
     // The samples of the functions a page reads
     private const long MaxFunctionBytes = 256L * 1024 * 1024;
 
     // The temporary buffers of the font code
     private const long MaxFontAllocationBytes = 64L * 1024 * 1024;
-
-    // A glyph procedure is kept parsed up to this length
-    private const int MaxParsedContentLength = 64 * 1024;
 
     // The images of the soft masks a page renders once for the drawings they mask, at the size of the device
     private const int MaxSoftMaskImages = 2;
@@ -47,12 +44,16 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     // The masks of the glyphs of PdfGlyphRendering.Cached, kept from one page to the next
     private const long MaxGlyphMaskBytes = 16L * 1024 * 1024;
 
+    // The steps of the functions (an instruction of a calculator function, a sample of a table) that are one operation of
+    // the page, and the ones done before they are charged: a step is much cheaper than the check of the budget
+    private const int FunctionStepsPerOperation = 32;
+    private const int MaxPendingFunctionSteps = 64 * 1024;
+
     private readonly Dictionary<(PdfObject Value, PdfDictionary? ColorSpaces), RenderColorSpace> _colorSpaces = new(ReferenceKeyComparer.Instance);
     private readonly Dictionary<PdfObject, RenderFunction> _functions = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(PdfObject Value, PdfDictionary? ColorSpaces), object?> _objects = new(ReferenceKeyComparer.Instance);
+    private readonly Dictionary<PdfObject, object?> _objects = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfObject, Rgba32[]> _shadingColors = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfDictionary, bool> _blendModes = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<PdfStream, ParsedContent?> _contents = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfStream, Mesh> _meshes = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<SoftMaskKey, SoftMaskEntry> _softMasks = [];
     private readonly Dictionary<PdfObject, RenderHalftone?> _halftones = new(ReferenceEqualityComparer.Instance);
@@ -62,6 +63,7 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     private int _softMaskImages;
     private long _operations;
     private long _functionBytes;
+    private long _functionSteps;
     private CancellationToken _cancellationToken;
 
     public PdfRenderOptions Options { get; } = options;
@@ -86,8 +88,9 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     {
         _operations = 0;
         _functionBytes = 0;
+        _functionSteps = 0;
         _cancellationToken = cancellationToken;
-        if (CachedBytes > MaxCachedBytes)
+        if (CachedBytes > maxCachedBytes)
         {
             ClearObjects();
         }
@@ -109,6 +112,7 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
         }
 
         _halftones.Clear();
+        DropTiles();
         _cancellationToken = default;
         DisposeAll(_pageDisposables);
     }
@@ -203,27 +207,16 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
 
     /// <summary>Gets an object made from a PDF object (a font), creating it once; a failure is cached as <see langword="null"/>.</summary>
     public T? GetOrCreate<T>(PdfObject key, Func<T?> create)
-        where T : class => GetOrCreate(key, resources: null, create);
+        where T : class => GetOrCreate(key, create, static create => create());
 
     /// <summary>
     /// Gets an object made from a PDF object (a font), creating it once; a failure is cached as <see langword="null"/>.
     /// The state is given to the function, which then needs no closure: for the callers that get an object many times.
     /// </summary>
     public T? GetOrCreate<TState, T>(PdfObject key, TState state, Func<TState, T?> create)
-        where T : class => GetOrCreate(key, resources: null, state, create);
-
-    /// <summary>
-    /// Gets an object made from a PDF object and resources (an image, whose color space the color spaces of the
-    /// resources may change), creating it once per dictionary of color spaces; a failure is cached as <see langword="null"/>.
-    /// </summary>
-    public T? GetOrCreate<T>(PdfObject key, PdfDictionary? resources, Func<T?> create)
-        where T : class => GetOrCreate(key, resources, create, static create => create());
-
-    private T? GetOrCreate<TState, T>(PdfObject key, PdfDictionary? resources, TState state, Func<TState, T?> create)
         where T : class
     {
-        var cacheKey = (key, GetColorSpaces(resources));
-        if (_objects.TryGetValue(cacheKey, out var value))
+        if (_objects.TryGetValue(key, out var value))
             return value as T;
 
         T? result;
@@ -241,25 +234,9 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
             _creating--;
         }
 
-        _objects[cacheKey] = result;
+        _objects[key] = result;
         CachedBytes += ObjectCost;
         return result;
-    }
-
-    /// <summary>
-    /// Gets the operations of a content stream that runs many times (a glyph procedure of a Type 3 font), parsed once;
-    /// <see langword="null"/> for a stream too long to keep, which is decoded and parsed each time it runs.
-    /// </summary>
-    public ParsedContent? GetParsedContent(PdfStream stream)
-    {
-        if (_contents.TryGetValue(stream, out var content))
-            return content;
-
-        var data = stream.GetDecodedData();
-        content = data.Length > MaxParsedContentLength ? null : ParsedContent.Parse(data);
-        _contents[stream] = content;
-        CachedBytes += ObjectCost + (content is null ? 0 : data.Length * 8L);
-        return content;
     }
 
     /// <summary>
@@ -361,22 +338,23 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     /// the limits of Imaging as a <see cref="PdfResourceLimitException"/> that wraps them: the limits of the page (its
     /// operations, the memory of its functions) are not errors of the content.
     /// </summary>
-    public static bool IsContentError(Exception exception) => exception is InvalidPdfContentException or UnsupportedPdfFeatureException or InvalidFontException or UnsupportedFontFeatureException or FontResourceLimitException or Imaging.InvalidImageContentException or Imaging.UnsupportedImageFeatureException or Imaging.ImageResourceLimitException or PdfResourceLimitException { InnerException: Imaging.ImageResourceLimitException };
+    public static bool IsContentError(Exception exception) => exception is InvalidPdfContentException or UnsupportedPdfFeatureException or InvalidFontException or UnsupportedFontFeatureException or FontResourceLimitException or Imaging.InvalidImageContentException or Imaging.UnknownImageFormatException or Imaging.UnsupportedImageFeatureException or Imaging.ImageResourceLimitException or PdfResourceLimitException { InnerException: Imaging.ImageResourceLimitException };
 
     /// <summary>
-    /// Keeps an object (an image) until it is not used anymore, then disposes of it: with the caches when it is created
-    /// for one of them (<see cref="GetOrCreate{T}(PdfObject, PdfDictionary?, Func{T})"/>), else when the page is rendered.
+    /// Keeps an object (an image) until it is not used anymore, then disposes of it: with the item of the cache it is
+    /// created for (<see cref="RentImage"/>), with the caches when it is created for one of them
+    /// (<see cref="GetOrCreate{T}(PdfObject, Func{T})"/>), else when the page is rendered.
     /// </summary>
     public T Track<T>(T value)
         where T : IDisposable
     {
-        if (_creating > 0)
+        if (_itemDisposables is { } disposables)
+        {
+            disposables.Add(value);
+        }
+        else if (_creating > 0)
         {
             _cachedDisposables.Add(value);
-            if (value is Image image)
-            {
-                CachedBytes += (long)image.Width * image.Height * 4;
-            }
         }
         else
         {
@@ -406,6 +384,27 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
             throw new PdfResourceLimitException($"The page does more than {Options.MaxOperations} operations");
     }
 
+    /// <summary>
+    /// Counts the steps of the evaluation of a function, which a shading or an image can evaluate for each of its pixels:
+    /// they are charged together to the work of the page, once they are enough.
+    /// </summary>
+    /// <exception cref="PdfResourceLimitException">The page does more work than <see cref="PdfRenderOptions.MaxOperations"/>.</exception>
+    /// <exception cref="OperationCanceledException">The rendering of the page was canceled.</exception>
+    public void ChargeFunctionSteps(long count)
+    {
+        _functionSteps += count;
+        if (_functionSteps >= MaxPendingFunctionSteps)
+        {
+            var operations = _functionSteps / FunctionStepsPerOperation;
+            _functionSteps = 0;
+            Charge(operations);
+        }
+    }
+
+    /// <summary>Checks that the rendering of the page is not canceled, in a loop whose work is charged before it.</summary>
+    /// <exception cref="OperationCanceledException">The rendering of the page was canceled.</exception>
+    public void ThrowIfCancellationRequested() => _cancellationToken.ThrowIfCancellationRequested();
+
     /// <summary>Gets what a color space read with resources depends on: their dictionary of color spaces, with its named and default color spaces.</summary>
     private static PdfDictionary? GetColorSpaces(PdfDictionary? resources) => resources?.Get<PdfDictionary>(PdfNames.ColorSpace);
 
@@ -426,19 +425,21 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
         _objects.Clear();
         _shadingColors.Clear();
         _blendModes.Clear();
-        _contents.Clear();
         _meshes.Clear();
+        DropItems();
         GlyphMasks?.Clear();
         DisposeAll(_cachedDisposables);
         CachedBytes = 0;
     }
 
-    /// <summary>The key of the image of a soft mask: the mask, the matrix it was set with, the device and the nesting it is rendered at.</summary>
-    internal readonly struct SoftMaskKey(PdfDictionary mask, PdfMatrix matrix, int width, int height, int depth) : IEquatable<SoftMaskKey>
+    /// <summary>The key of the image of a soft mask: the mask, the matrix it was set with, the resources of its group, the device and the nesting it is rendered at.</summary>
+    internal readonly struct SoftMaskKey(PdfDictionary mask, PdfMatrix matrix, PdfDictionary? resources, int width, int height, int depth) : IEquatable<SoftMaskKey>
     {
         public PdfDictionary Mask { get; } = mask;
 
         public PdfMatrix Matrix { get; } = matrix;
+
+        public PdfDictionary? Resources { get; } = resources;
 
         public int Width { get; } = width;
 
@@ -446,7 +447,7 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
 
         public int Depth { get; } = depth;
 
-        public bool Equals(SoftMaskKey other) => ReferenceEquals(Mask, other.Mask) && Matrix.Equals(other.Matrix) && Width == other.Width && Height == other.Height && Depth == other.Depth;
+        public bool Equals(SoftMaskKey other) => ReferenceEquals(Mask, other.Mask) && Matrix.Equals(other.Matrix) && ReferenceEquals(Resources, other.Resources) && Width == other.Width && Height == other.Height && Depth == other.Depth;
 
         public override bool Equals([NotNullWhen(true)] object? obj) => obj is SoftMaskKey other && Equals(other);
 

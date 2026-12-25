@@ -18,8 +18,8 @@ internal sealed partial class ContentRenderer
     // Whether a text-showing operator is being drawn, with the antialiasing of the text
     private bool _isDrawingText;
 
-    /// <summary>Gets or initializes a value indicating whether the content is the content of a knockout group, directly or through forms that are not groups and Type 3 glyphs.</summary>
-    public bool IsKnockoutContext { get; init; }
+    /// <summary>Gets or sets a value indicating whether the content is the content of a knockout group, directly or through forms that are not groups and Type 3 glyphs.</summary>
+    public bool IsKnockoutContext { get; set; }
 
     /// <summary>Gets or initializes the opacity of the element of a knockout group the content is drawn in (a Type 3 glyph of a text-showing operator, for instance), or <see langword="null"/>.</summary>
     public double? Element
@@ -52,8 +52,7 @@ internal sealed partial class ContentRenderer
         {
             if (_state.SoftMask is { } softMask && _depth < MaxDepth && !_state.AlphaIsShape)
             {
-                var isLuminosity = softMask.Mask.GetName(PdfNames.S)?.Value != "Alpha";
-                canvas.KnockoutElement(opacity, element => draw(element), mask => RenderSoftMask(mask, softMask.Mask, softMask.Matrix, isLuminosity), isLuminosity ? MaskMode.Luminance : MaskMode.Alpha);
+                canvas.KnockoutElement(opacity, element => draw(element), mask => RenderSoftMask(mask, softMask), softMask.Mode);
             }
             else
             {
@@ -67,11 +66,58 @@ internal sealed partial class ContentRenderer
     }
 
     /// <summary>
+    /// Paints the fill and the stroke of a path or of a glyph as one object, whose stroke replaces the fill under it
+    /// instead of being composited with it (11.7.4.4): they are the two elements of a non-isolated knockout group. In a
+    /// knockout group, they are elements of that group, which gives the same result. A stroke that is opaque hides the fill
+    /// without a group.
+    /// </summary>
+    /// <param name="canvas">The canvas.</param>
+    /// <param name="path">The path, in user space.</param>
+    /// <param name="draw">The callback that fills, then strokes the path.</param>
+    private void PaintFillAndStroke(DrawingCanvas canvas, VectorPath path, Action<DrawingCanvas> draw)
+    {
+        var isOpaque = _state.StrokeAlpha >= 1 && _state.BlendMode == BlendMode.Normal && !HasSoftMaskLayer() && GetShadingPatternGraphicsState(stroke: true) is null;
+        if (isOpaque || (IsKnockoutContext && _element is null))
+        {
+            draw(canvas);
+            return;
+        }
+
+        if (!TryGetDeviceTransform(_state.Ctm, out var transform) || TransformPath(path, transform) is not { } devicePath || ToPixelBounds(devicePath.Bounds, GetStrokeMargin(transform) + 1) is not { } bounds)
+            return;
+
+        // The planes of the group and its backdrop
+        _cache.Charge(((long)bounds.Width * bounds.Height * 2 / 1024) + 1);
+        var (state, isKnockoutContext, outer) = (_state, IsKnockoutContext, _element);
+        _state = _state.Clone();
+        _state.FillAlpha = ElementAlpha(_state.FillAlpha);
+        _state.StrokeAlpha = ElementAlpha(_state.StrokeAlpha);
+        if (outer is not null && !_state.AlphaIsShape)
+        {
+            // The element this one is drawn in applies the soft mask
+            _state.SoftMask = null;
+        }
+
+        IsKnockoutContext = true;
+        _element = null;
+        try
+        {
+            canvas.Clip(bounds, clipped => clipped.Group(new GroupOptions { IsIsolated = false, IsKnockout = true }, group => draw(group)));
+        }
+        finally
+        {
+            _state = state;
+            IsKnockoutContext = isKnockoutContext;
+            _element = outer;
+        }
+    }
+
+    /// <summary>
     /// Shows a text, with the text knockout of the graphics state (9.3.8): when it is on, the glyphs of a text-showing
     /// operator are one object, whose glyphs knock out one another where they overlap (at the granularity of the
     /// operator); when it is off, each glyph is an object of its own. In a knockout group, the object is an element of the
-    /// group, with the alpha of the fill or of the stroke as its opacity; the modes that fill and stroke composite the
-    /// stroke over the fill, as a path does.
+    /// group, with the alpha of the fill or of the stroke as its opacity; in the modes that fill and stroke, the fill and
+    /// the stroke of each glyph are elements of the group (<see cref="PaintFillAndStroke"/>).
     /// </summary>
     private void PaintTextElement(DrawingCanvas canvas, Action<DrawingCanvas> show, PdfObject text)
     {
@@ -101,7 +147,9 @@ internal sealed partial class ContentRenderer
         {
             0 or 4 => _state.FillAlpha,
             1 or 5 => _state.StrokeAlpha,
-            2 or 6 => 1,
+
+            // The procedures of a Type 3 font do not depend on the mode
+            2 or 6 when _state.Font?.Type3 is not null => 1,
             _ => (double?)null,
         };
         if (opacity is not { } value)

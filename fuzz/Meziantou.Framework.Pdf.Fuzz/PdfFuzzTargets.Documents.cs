@@ -119,6 +119,10 @@ public static partial class PdfFuzzTargets
                     if (signed.Reader.IsRepaired || current.Reader!.IsRepaired || current.Objects.GetEntry(contents.ObjectNumber) is not { } entry || entry.Offset != offset)
                         break;
 
+                    // The page already has this content: the update changes nothing
+                    if (contents.Resolve() is PdfStream { Dictionary.Count: 2 } content && content.Dictionary.GetName(PdfNames.Type)?.Value is "XRef" && content.EncodedData.Span.SequenceEqual("n"u8) && current.Objects.Resolve(entry.Reference) is PdfStream)
+                        continue;
+
                     var modification = PdfModificationAnalyzer.Compare(signed, current).Find(item => item.ObjectNumber == contents.ObjectNumber);
                     FuzzAssert.True(modification is not null, "The content of a page is replaced, and the modification is not reported");
                     FuzzAssert.False(PdfModificationAnalyzer.IsPermitted(modification!, PdfCertificationLevel.FormFillingAndAnnotations, fieldLock: null), "The content of a page is replaced, and the modification is permitted");
@@ -434,7 +438,7 @@ public static partial class PdfFuzzTargets
         foreach (var line in lines)
         {
             var lineText = string.Concat(line.Fragments.Select(fragment => fragment.Text));
-            FuzzAssert.False(lineText.Contains(PdfTextWrapper.SoftHyphen, StringComparison.Ordinal) || lineText.Any(PdfTextWrapper.IsMandatoryBreak), "A character of a break is shown");
+            FuzzAssert.False(lineText.AsSpan().ContainsAny(PdfTextWrapper.SoftHyphen, PdfTextWrapper.ZeroWidthSpace, '\t') || lineText.Any(PdfTextWrapper.IsMandatoryBreak), "A character of a break is shown");
             shown.Append(lineText);
         }
 
@@ -479,7 +483,7 @@ public static partial class PdfFuzzTargets
     private static string GetEncodableText(ReadOnlySpan<byte> data)
     {
         var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
-        return new string([.. FuzzText.Decode(data).Take(1000).Where(c => c is PdfTextWrapper.SoftHyphen || PdfTextWrapper.IsMandatoryBreak(c) || (c >= ' ' && font.CanEncode(c.ToString())))]);
+        return new string([.. FuzzText.Decode(data).Take(1000).Where(c => c is PdfTextWrapper.SoftHyphen or PdfTextWrapper.ZeroWidthSpace or '\t' || PdfTextWrapper.IsMandatoryBreak(c) || (c >= ' ' && font.CanEncode(c.ToString())))]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFlowTextSeeds()
@@ -488,6 +492,7 @@ public static partial class PdfFuzzTargets
         yield return ("separators", [100, 3, .. "a\u2028b\fc\vd\u0085e\u2029"u8]);
         yield return ("blank-lines", [80, 0, .. "\n\nHello\n\nworld\n"u8]);
         yield return ("lines", [200, 5, .. "a\r\nb\rc\nd e f"u8]);
+        yield return ("zero-width-spaces", [30, 7, .. "path/\u200Bto/\u200Bfile\ta\tb"u8]);
         yield return ("narrow", [0, 0, .. "narrow\u00ADwords- and\u00AD "u8]);
     }
 
@@ -767,6 +772,14 @@ public static partial class PdfFuzzTargets
                 "<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:zf='" + ns + "' zf:DocumentType='INVOICE' zf:DocumentFileName='" + fileName + "' zf:Version='1.0'><zf:ConformanceLevel>" + level + "</zf:ConformanceLevel></rdf:Description></rdf:RDF></x:xmpmeta>"));
             yield return ("electronic-invoice-" + name, document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
         }
+
+        // The packet compresses well: a small file holds enough levels to overflow the stack
+        var deep = CreateDocument();
+        deep.EmbeddedFiles.Add("factur-x.xml", CreateXml("urn:cen.eu:en16931:2017"), new PdfEmbeddedFileOptions { MimeType = "text/xml" });
+        var packet = new PdfStream(new PdfDictionary { [PdfNames.Type] = PdfNames.Metadata, [PdfNames.Subtype] = PdfName.Create("XML") });
+        packet.SetData(Encoding.UTF8.GetBytes("<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#'>" + CreateNestedElements("fx:Version", 100_000) + "</rdf:Description></rdf:RDF></x:xmpmeta>"));
+        deep.Catalog[PdfNames.Metadata] = deep.Objects.Add(packet);
+        yield return ("electronic-invoice-deep-metadata", deep.ToByteArray());
 
         foreach (var seed in GetSeeds(".pdf"))
         {

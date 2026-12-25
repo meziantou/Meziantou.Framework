@@ -143,15 +143,16 @@ internal static class SubstituteFont
     private static string?[] GetEncoding(PdfDictionary font)
     {
         var result = new string?[256];
+        var isTrueType = font.GetName(PdfNames.Subtype) == TrueTypeName;
         string?[]? baseEncoding = null;
         PdfArray? differences = null;
         switch (font.GetResolved(EncodingName))
         {
             case PdfName name:
-                baseEncoding = FontEncodings.GetByName(name.Value);
+                baseEncoding = FontEncodings.GetByName(name.Value, isTrueType);
                 break;
             case PdfDictionary encoding:
-                baseEncoding = encoding.GetName(BaseEncodingName) is { } baseName ? FontEncodings.GetByName(baseName.Value) : null;
+                baseEncoding = encoding.GetName(BaseEncodingName) is { } baseName ? FontEncodings.GetByName(baseName.Value, isTrueType) : null;
                 differences = encoding.Get<PdfArray>(DifferencesName);
                 break;
         }

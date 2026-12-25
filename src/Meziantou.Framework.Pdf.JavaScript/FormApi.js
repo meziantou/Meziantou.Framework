@@ -35,9 +35,20 @@
   });
   Field.prototype.setFocus = function () { };
   Field.prototype.setAction = blocked("Field.setAction");
-  Field.prototype.getArray = function () { return [this]; };
-  Field.prototype.isBoxChecked = function () { return host.getValue(this.name) !== "Off"; };
-  Field.prototype.checkThisBox = function (index, checked) { this.value = checked === false ? "Off" : "Yes"; };
+  // The fields under this field that have a value, or this field when it has one
+  Field.prototype.getArray = function () { return host.terminals(this.name).map(function (name) { return new Field(name); }); };
+  // The index is the one of a widget of the field: each has its own on state
+  Field.prototype.isBoxChecked = function (index) {
+    var state = host.onState(this.name, String(Number(index) || 0));
+    return state !== undefined && host.getValue(this.name) === state;
+  };
+  Field.prototype.checkThisBox = function (index, checked) {
+    var state = host.onState(this.name, String(Number(index) || 0));
+    if (state === undefined) return;
+    if (checked === undefined || checked) this.value = state;
+    // A radio button is unchecked by another one, not by itself
+    else if (this.type === "checkbox" && this.isBoxChecked(index)) this.value = "Off";
+  };
 
   function getField(name) {
     var text = String(name);

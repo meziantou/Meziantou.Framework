@@ -52,7 +52,13 @@ public class PdfMarkupAnnotation : PdfAnnotation
         set => Dictionary[CreationDateName] = value is { } date ? PdfString.FromText(PdfDate.Format(date)) : null;
     }
 
-    /// <summary>Gets or sets the opacity of the annotation (<c>/CA</c>), from 0 to 1. The default is 1. The appearances the library creates are drawn with it.</summary>
+    /// <summary>Gets or sets the opacity of the annotation (<c>/CA</c>), from 0 to 1. The default is 1.</summary>
+    /// <remarks>
+    /// The viewers draw the appearance of the annotation without applying this value to it. Setting it changes the
+    /// appearance of an annotation that the library created, or whose appearance the library drew
+    /// (<see cref="PdfAnnotation.UpdateAppearance"/>). The appearance read from a file does not change: call
+    /// <see cref="PdfAnnotation.UpdateAppearance"/> to replace it.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not between 0 and 1.</exception>
     public double Opacity
     {
@@ -63,6 +69,7 @@ public class PdfMarkupAnnotation : PdfAnnotation
                 throw new ArgumentOutOfRangeException(nameof(value), value, "The opacity must be between 0 and 1");
 
             Dictionary[AnnotationNames.CA] = value == 1 ? null : PdfObjectFactory.Number(value);
+            AnnotationOpacity.UpdateAppearance(Page.Document, Dictionary);
         }
     }
 

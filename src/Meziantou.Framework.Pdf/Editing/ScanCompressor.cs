@@ -331,15 +331,22 @@ internal static class ScanCompressor
     /// <summary>Gives the cells without a color the mean color of their filled neighbors, pass after pass.</summary>
     private static void FillEmptyCells(byte[] samples, bool[] filled, int width, int height)
     {
+        // A pass fills the empty cells next to the ones the pass before filled: the others have no filled neighbor yet
         var next = new List<int>();
-        while (true)
+        var following = new List<int>();
+        var isQueued = new bool[filled.Length];
+        for (var cell = 0; cell < filled.Length; cell++)
         {
-            next.Clear();
-            for (var cell = 0; cell < filled.Length; cell++)
+            if (filled[cell])
             {
-                if (filled[cell])
-                    continue;
+                AddEmptyNeighbors(cell, next);
+            }
+        }
 
+        while (next.Count > 0)
+        {
+            foreach (var cell in next)
+            {
                 var (x, y) = (cell % width, cell / width);
                 var red = 0;
                 var green = 0;
@@ -358,21 +365,40 @@ internal static class ScanCompressor
                     count++;
                 }
 
-                if (count == 0)
-                    continue;
-
                 samples[3 * cell] = (byte)((red + (count / 2)) / count);
                 samples[(3 * cell) + 1] = (byte)((green + (count / 2)) / count);
                 samples[(3 * cell) + 2] = (byte)((blue + (count / 2)) / count);
-                next.Add(cell);
             }
-
-            if (next.Count == 0)
-                return;
 
             foreach (var cell in next)
             {
                 filled[cell] = true;
+            }
+
+            following.Clear();
+            foreach (var cell in next)
+            {
+                AddEmptyNeighbors(cell, following);
+            }
+
+            (next, following) = (following, next);
+        }
+
+        void AddEmptyNeighbors(int cell, List<int> cells)
+        {
+            var (x, y) = (cell % width, cell / width);
+            foreach (var (dx, dy) in Neighbors)
+            {
+                var (nx, ny) = (x + dx, y + dy);
+                if (nx < 0 || ny < 0 || nx >= width || ny >= height)
+                    continue;
+
+                var neighbor = (ny * width) + nx;
+                if (!filled[neighbor] && !isQueued[neighbor])
+                {
+                    isQueued[neighbor] = true;
+                    cells.Add(neighbor);
+                }
             }
         }
     }

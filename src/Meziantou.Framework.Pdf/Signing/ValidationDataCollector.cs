@@ -15,6 +15,12 @@ namespace Meziantou.Framework.Pdf.Signing;
 internal sealed class ValidationDataCollector : IDisposable
 {
     private const int MaxChainLength = 16;
+
+    // The addresses are in the certificates of the document, which its author chooses: their number and the size of
+    // their responses are bounded
+    private const int MaxAddresses = 10;
+    private const int MaxResponseSize = 1024 * 1024;
+
     private const string AuthorityInformationAccessOid = "1.3.6.1.5.5.7.1.1";
     private const string CrlDistributionPointsOid = "2.5.29.31";
     private const string AuthorityKeyIdentifierOid = "2.5.29.35";
@@ -26,17 +32,28 @@ internal sealed class ValidationDataCollector : IDisposable
     private static readonly Asn1Tag UriTag = new(TagClass.ContextSpecific, 6);
 
     private readonly List<X509Certificate2> _certificates = [];
+    private readonly Dictionary<string, X509Certificate2> _certificatesByDigest = new(StringComparer.Ordinal);
     private readonly List<X509Certificate2> _ownedCertificates = [];
     private readonly List<CrlEntry> _crls = [];
     private readonly List<OcspEntry> _ocsps = [];
     private readonly bool _download;
     private readonly HttpClient? _client;
+    private readonly int _maxCrlSize;
+    private readonly HashSet<Uri> _issuerAddresses = [];
+    private readonly HashSet<string> _downloadedCertificates = new(StringComparer.Ordinal);
+    private readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
     private HttpClient? _ownedClient;
 
-    public ValidationDataCollector(bool download, HttpClient? client)
+    /// <summary>Initializes a collector that downloads nothing.</summary>
+    public ValidationDataCollector()
     {
-        _download = download;
-        _client = client;
+    }
+
+    public ValidationDataCollector(PdfValidationDataOptions options)
+    {
+        _download = options.DownloadMissingData;
+        _client = options.HttpClient;
+        _maxCrlSize = options.MaxCertificateRevocationListSize;
     }
 
     /// <summary>Gets the certificates to store: those given, those of the store, those the signatures embed and those downloaded.</summary>
@@ -58,7 +75,7 @@ internal sealed class ValidationDataCollector : IDisposable
 
     public void AddCertificate(X509Certificate2 certificate)
     {
-        if (!_certificates.Exists(item => item.RawData.AsSpan().SequenceEqual(certificate.RawData)))
+        if (_certificatesByDigest.TryAdd(GetDigest(certificate), certificate))
         {
             _certificates.Add(certificate);
         }
@@ -66,15 +83,22 @@ internal sealed class ValidationDataCollector : IDisposable
 
     public X509Certificate2? AddCertificate(ReadOnlySpan<byte> data)
     {
-        foreach (var item in _certificates)
-        {
-            if (item.RawData.AsSpan().SequenceEqual(data))
-                return item;
-        }
+        if (_certificatesByDigest.TryGetValue(GetDigest(data), out var existing))
+            return existing;
 
         try
         {
             var certificate = X509CertificateLoader.LoadCertificate(data);
+
+            // The data can be another encoding of the certificate (PEM)
+            if (!_certificatesByDigest.TryAdd(GetDigest(certificate), certificate))
+            {
+                using (certificate)
+                {
+                    return _certificatesByDigest[GetDigest(certificate)];
+                }
+            }
+
             _ownedCertificates.Add(certificate);
             _certificates.Add(certificate);
             return certificate;
@@ -86,44 +110,45 @@ internal sealed class ValidationDataCollector : IDisposable
         }
     }
 
-    /// <summary>Adds a revocation list; one that cannot be read is stored, and covers no certificate.</summary>
-    public CrlEntry AddCertificateRevocationList(byte[] data)
-    {
-        var existing = _crls.Find(item => item.Data.AsSpan().SequenceEqual(data));
-        if (existing is not null)
-            return existing;
+    private static string GetDigest(X509Certificate2 certificate) => GetDigest(certificate.RawDataMemory.Span);
 
-        var entry = new CrlEntry(data, TryReadCrlIssuer(data));
-        _crls.Add(entry);
-        return entry;
+    private static string GetDigest(ReadOnlySpan<byte> certificate) => Convert.ToHexString(SHA256.HashData(certificate));
+
+    /// <summary>Adds a revocation list; one that cannot be read is stored, and covers no certificate.</summary>
+    public void AddCertificateRevocationList(byte[] data) => Add(new CrlEntry(data, TryReadCrlIssuer(data)));
+
+    private void Add(CrlEntry entry)
+    {
+        if (!_crls.Exists(item => item.Data.AsSpan().SequenceEqual(entry.Data)))
+        {
+            _crls.Add(entry);
+        }
     }
 
     /// <summary>Adds an OCSP response and the certificates of its responder; one that cannot be read is stored, and covers no certificate.</summary>
-    public OcspEntry AddOcspResponse(byte[] data)
-    {
-        var existing = _ocsps.Find(item => item.Data.AsSpan().SequenceEqual(data));
-        if (existing is not null)
-            return existing;
+    public void AddOcspResponse(byte[] data) => Add(ReadOcspResponse(data));
 
-        var entry = TryReadOcspResponse(data) ?? new OcspEntry(data, Successful: false, [], []);
+    private void Add(OcspEntry entry)
+    {
+        if (_ocsps.Exists(item => item.Data.AsSpan().SequenceEqual(entry.Data)))
+            return;
+
         _ocsps.Add(entry);
         foreach (var certificate in entry.Certificates)
         {
             AddCertificate(certificate);
         }
-
-        return entry;
     }
 
     /// <summary>The signers of a CMS signed data (a signature, or a time stamp token) and of its time stamps; their certificates go to the pool.</summary>
-    public List<X509Certificate2> AddSignature(ReadOnlySpan<byte> contents)
+    public List<SignerCertificate> AddSignature(ReadOnlySpan<byte> contents)
     {
-        var signers = new List<X509Certificate2>();
+        var signers = new List<SignerCertificate>();
         AddSignature(contents, signers, depth: 0);
         return signers;
     }
 
-    private void AddSignature(ReadOnlySpan<byte> contents, List<X509Certificate2> signers, int depth)
+    private void AddSignature(ReadOnlySpan<byte> contents, List<SignerCertificate> signers, int depth)
     {
         if (depth > 2)
             return;
@@ -132,18 +157,25 @@ internal sealed class ValidationDataCollector : IDisposable
         {
             // The /Contents of a signature is padded with zeros after the DER value
             AsnDecoder.ReadEncodedValue(contents, AsnEncodingRules.BER, out _, out _, out var length);
+            var encoded = contents[..length].ToArray();
             var cms = new SignedCms();
-            cms.Decode(contents[..length]);
+            cms.Decode(encoded);
             foreach (var certificate in cms.Certificates)
             {
                 AddCertificate(certificate.RawData);
             }
 
+            // The chain of a time stamp authority is checked at the time of its token
+            DateTimeOffset? tokenTime = cms.ContentInfo.ContentType.Value == CmsSignature.TimestampTokenInfoOid && Rfc3161TimestampToken.TryDecode(encoded, out var token, out _) ? token.TokenInfo.Timestamp : null;
             foreach (var signer in cms.SignerInfos)
             {
-                if (signer.Certificate is { } certificate && AddCertificate(certificate.RawData) is { } pooled && !signers.Contains(pooled))
+                if (signer.Certificate is { } certificate && AddCertificate(certificate.RawData) is { } pooled)
                 {
-                    signers.Add(pooled);
+                    var entry = new SignerCertificate(pooled, tokenTime ?? (_download ? GetTimestampTime(signer) : null));
+                    if (!signers.Contains(entry))
+                    {
+                        signers.Add(entry);
+                    }
                 }
 
                 foreach (var attribute in signer.UnsignedAttributes)
@@ -164,19 +196,60 @@ internal sealed class ValidationDataCollector : IDisposable
         }
     }
 
+    /// <summary>The time of the earliest valid time stamp of a signature, as the verification uses it.</summary>
+    private static DateTimeOffset? GetTimestampTime(SignerInfo signer)
+    {
+        DateTimeOffset? result = null;
+        foreach (var attribute in signer.UnsignedAttributes)
+        {
+            if (attribute.Oid.Value != CmsSignature.SignatureTimeStampTokenOid)
+                continue;
+
+            foreach (var value in attribute.Values)
+            {
+                if (Rfc3161TimestampToken.TryDecode(value.RawData, out var token, out _) && IsValid(token) && (result is null || token.TokenInfo.Timestamp < result))
+                {
+                    result = token.TokenInfo.Timestamp;
+                }
+            }
+        }
+
+        return result;
+
+        bool IsValid(Rfc3161TimestampToken token)
+        {
+            try
+            {
+                if (!token.VerifySignatureForSignerInfo(signer, out var certificate))
+                    return false;
+
+                certificate.Dispose();
+                return true;
+            }
+            catch (CryptographicException)
+            {
+                return false;
+            }
+        }
+    }
+
     /// <summary>The chains of the signers, and the revocation evidence of each certificate of the chains that is not self-issued.</summary>
-    public async Task<ValidationDataSet> CollectAsync(List<X509Certificate2> signers, CancellationToken cancellationToken)
+    /// <param name="signers">The signers.</param>
+    /// <param name="defaultTime">The time of the signers that have no time of their own; <see langword="null"/> for the current time.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    public async Task<ValidationDataSet> CollectAsync(List<SignerCertificate> signers, DateTimeOffset? defaultTime, CancellationToken cancellationToken)
     {
         var result = new ValidationDataSet();
         foreach (var signer in signers)
         {
-            var chain = await BuildChainAsync(signer, cancellationToken).ConfigureAwait(false);
+            var time = signer.Time ?? defaultTime ?? _now;
+            var chain = await BuildChainAsync(signer.Certificate, cancellationToken).ConfigureAwait(false);
             for (var i = 0; i < chain.Count; i++)
             {
                 result.AddCertificate(chain[i].RawData);
                 if (!IsSelfIssued(chain[i]))
                 {
-                    await AddRevocationEvidenceAsync(chain[i], i + 1 < chain.Count ? chain[i + 1] : null, result, cancellationToken).ConfigureAwait(false);
+                    await AddRevocationEvidenceAsync(chain[i], i + 1 < chain.Count ? chain[i + 1] : null, time, result, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -185,22 +258,48 @@ internal sealed class ValidationDataCollector : IDisposable
     }
 
     /// <summary>
-    /// Whether the pool has the chain of each signer up to a self-issued certificate, and a revocation list of the issuer
-    /// or an OCSP response for each certificate of the chains that is not self-issued (PAdES B-LT, ETSI EN 319 142-1, 5.4).
+    /// Whether the pool and the certificates a signature embeds have the chain of each signer of the signature up to a
+    /// self-issued certificate, and a revocation list of the issuer or an OCSP response for each certificate of the chains
+    /// that is not self-issued (PAdES B-LT, ETSI EN 319 142-1, 5.4). The pool does not change.
     /// </summary>
-    public bool HasValidationData(List<X509Certificate2> signers)
+    public bool HasValidationData(ReadOnlySpan<byte> contents)
+    {
+        var count = _certificates.Count;
+        var ownedCount = _ownedCertificates.Count;
+        try
+        {
+            return HasValidationData(AddSignature(contents));
+        }
+        finally
+        {
+            for (var i = count; i < _certificates.Count; i++)
+            {
+                _certificatesByDigest.Remove(GetDigest(_certificates[i]));
+            }
+
+            _certificates.RemoveRange(count, _certificates.Count - count);
+            for (var i = ownedCount; i < _ownedCertificates.Count; i++)
+            {
+                _ownedCertificates[i].Dispose();
+            }
+
+            _ownedCertificates.RemoveRange(ownedCount, _ownedCertificates.Count - ownedCount);
+        }
+    }
+
+    private bool HasValidationData(List<SignerCertificate> signers)
     {
         if (signers.Count == 0)
             return false;
 
-        foreach (var signer in signers)
+        foreach (var (signer, _) in signers)
         {
             var chain = new List<X509Certificate2> { signer };
             var current = signer;
             while (!IsSelfIssued(current))
             {
                 var certificate = current;
-                if (!_ocsps.Exists(ocsp => Covers(ocsp, certificate)) && !_crls.Exists(crl => crl.Issuer is not null && crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData)))
+                if (!_ocsps.Exists(ocsp => Covers(ocsp, certificate)) && !_crls.Exists(crl => Covers(crl, certificate)))
                     return false;
 
                 var issuer = FindIssuer(current);
@@ -270,10 +369,14 @@ internal sealed class ValidationDataCollector : IDisposable
     {
         foreach (var uri in GetAuthorityInformationAccess(certificate, ocsp: false))
         {
+            // The certificates of an address that was already read are in the pool
+            if (!_issuerAddresses.Add(uri))
+                continue;
+
             byte[] data;
             try
             {
-                data = await GetAsync(uri, cancellationToken).ConfigureAwait(false);
+                data = await GetAsync(uri, MaxResponseSize, cancellationToken).ConfigureAwait(false);
             }
             catch (HttpRequestException)
             {
@@ -304,35 +407,42 @@ internal sealed class ValidationDataCollector : IDisposable
     }
 
     /// <summary>
-    /// The revocation evidence of a certificate: the OCSP responses and the revocation lists of the pool that cover it,
-    /// or else an OCSP response of its responder, or else the revocation list of one of its distribution points.
+    /// The revocation evidence of a certificate: the OCSP responses and the revocation lists of the pool that cover it. When
+    /// none of them gives its status at the time, an OCSP response of its responder is downloaded, or else the revocation
+    /// list of one of its distribution points.
     /// </summary>
-    private async Task AddRevocationEvidenceAsync(X509Certificate2 certificate, X509Certificate2? issuer, ValidationDataSet result, CancellationToken cancellationToken)
+    private async Task AddRevocationEvidenceAsync(X509Certificate2 certificate, X509Certificate2? issuer, DateTimeOffset time, ValidationDataSet result, CancellationToken cancellationToken)
     {
-        var found = false;
+        // An authority does not have to give the status of a certificate that expired: the evidence there is counts
+        var isExpired = certificate.NotAfter.ToUniversalTime() < time.UtcDateTime;
+        var isComplete = !_download;
         foreach (var ocsp in _ocsps)
         {
             if (Covers(ocsp, certificate))
             {
                 AddOcspToSet(ocsp, result);
-                found = true;
+                isComplete = isComplete || isExpired || GivesStatus(ocsp, certificate, issuer, time);
             }
         }
 
         foreach (var crl in _crls)
         {
-            if (crl.Issuer is not null && crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData))
+            if (Covers(crl, certificate))
             {
                 result.AddCertificateRevocationList(crl.Data);
-                found = true;
+                isComplete = isComplete || isExpired || GivesStatus(crl, certificate, issuer, time);
             }
         }
 
-        if (found || !_download)
+        // The servers have nothing newer for another signature of the same certificate
+        if (isComplete || !_downloadedCertificates.Add(GetDigest(certificate)))
             return;
 
+        // The data of a server that covers the certificate without giving its status at the time is kept, and the other
+        // addresses are tried
         Exception? error = null;
         var attempted = false;
+        var found = false;
         if (issuer is not null)
         {
             foreach (var uri in GetAuthorityInformationAccess(certificate, ocsp: true))
@@ -340,15 +450,19 @@ internal sealed class ValidationDataCollector : IDisposable
                 attempted = true;
                 try
                 {
-                    var data = await PostOcspRequestAsync(uri, CreateOcspRequest(certificate, issuer), cancellationToken).ConfigureAwait(false);
-                    var entry = AddOcspResponse(data);
+                    var entry = ReadOcspResponse(await PostOcspRequestAsync(uri, CreateOcspRequest(certificate, issuer), cancellationToken).ConfigureAwait(false));
                     if (Covers(entry, certificate))
                     {
+                        found = true;
+                        Add(entry);
                         AddOcspToSet(entry, result);
-                        return;
+                        if (GivesStatus(entry, certificate, issuer, time))
+                            return;
                     }
-
-                    error = new CryptographicException($"The OCSP response of '{uri}' is not a successful response for the certificate");
+                    else
+                    {
+                        error = new CryptographicException($"The OCSP response of '{uri}' is not a successful response for the certificate");
+                    }
                 }
                 catch (HttpRequestException ex)
                 {
@@ -362,14 +476,20 @@ internal sealed class ValidationDataCollector : IDisposable
             attempted = true;
             try
             {
-                var entry = AddCertificateRevocationList(await GetAsync(uri, cancellationToken).ConfigureAwait(false));
-                if (entry.Issuer is not null && entry.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData))
+                var data = await GetAsync(uri, _maxCrlSize, cancellationToken).ConfigureAwait(false);
+                var entry = new CrlEntry(data, TryReadCrlIssuer(data));
+                if (Covers(entry, certificate))
                 {
+                    found = true;
+                    Add(entry);
                     result.AddCertificateRevocationList(entry.Data);
-                    return;
+                    if (GivesStatus(entry, certificate, issuer, time))
+                        return;
                 }
-
-                error = new CryptographicException($"The data of '{uri}' is not a revocation list of the issuer of the certificate");
+                else
+                {
+                    error = new CryptographicException($"The data of '{uri}' is not a revocation list of the issuer of the certificate");
+                }
             }
             catch (HttpRequestException ex)
             {
@@ -377,7 +497,7 @@ internal sealed class ValidationDataCollector : IDisposable
             }
         }
 
-        if (attempted)
+        if (attempted && !found)
             throw new HttpRequestException($"The revocation evidence of the certificate '{certificate.Subject}' could not be downloaded", error);
     }
 
@@ -389,6 +509,21 @@ internal sealed class ValidationDataCollector : IDisposable
             result.AddCertificate(certificate);
         }
     }
+
+    /// <summary>Whether the verification can find the status of a certificate at a time in an OCSP response that covers it (<see cref="SignatureTrustEvaluator"/>).</summary>
+    private static bool GivesStatus(OcspEntry ocsp, X509Certificate2 certificate, X509Certificate2? issuer, DateTimeOffset time)
+    {
+        var serialNumber = certificate.SerialNumberBytes;
+        return ocsp.Content is { } data
+            && data.Responses.Exists(response => response.SerialNumber.AsSpan().SequenceEqual(serialNumber.Span) && response.GetStatus(time) != PdfRevocationStatus.Unknown && (issuer is null || response.IdentifiesIssuer(issuer)));
+    }
+
+    /// <summary>Whether the verification can find the status of a certificate at a time in a revocation list of its issuer (<see cref="SignatureTrustEvaluator"/>).</summary>
+    private static bool GivesStatus(CrlEntry crl, X509Certificate2 certificate, X509Certificate2? issuer, DateTimeOffset time)
+        => crl.Content is { } data && data.GetStatus(certificate.SerialNumberBytes.Span, time) != PdfRevocationStatus.Unknown && (issuer is null || data.IsSignedBy(issuer));
+
+    /// <summary>Whether a revocation list is one of the issuer of the certificate.</summary>
+    private static bool Covers(CrlEntry crl, X509Certificate2 certificate) => crl.Issuer is not null && crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData);
 
     /// <summary>Whether a successful OCSP response has a single response for the certificate: its serial number, and the digest of the name of its issuer (RFC 6960, 4.1.1).</summary>
     private static bool Covers(OcspEntry ocsp, X509Certificate2 certificate)
@@ -464,6 +599,9 @@ internal sealed class ValidationDataCollector : IDisposable
             return null;
         }
     }
+
+    /// <summary>Reads an OCSP response; one that cannot be read covers no certificate.</summary>
+    private static OcspEntry ReadOcspResponse(byte[] data) => TryReadOcspResponse(data) ?? new OcspEntry(data, Successful: false, [], []);
 
     /// <summary>The status of an OCSP response, the identifiers of the certificates of its single responses and the certificates of its responder (RFC 6960, 4.2.1); <see langword="null"/> when the data is not one.</summary>
     private static OcspEntry? TryReadOcspResponse(byte[] data)
@@ -621,7 +759,10 @@ internal sealed class ValidationDataCollector : IDisposable
     {
         foreach (var value in values)
         {
-            if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            if (result.Count >= MaxAddresses)
+                return;
+
+            if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) && !result.Contains(uri))
             {
                 result.Add(uri);
             }
@@ -630,25 +771,36 @@ internal sealed class ValidationDataCollector : IDisposable
 
     private HttpClient Client => _client ?? (_ownedClient ??= new HttpClient());
 
-    private async Task<byte[]> GetAsync(Uri uri, CancellationToken cancellationToken)
+    private async Task<byte[]> GetAsync(Uri uri, int maxSize, CancellationToken cancellationToken)
     {
-        using var response = await Client.GetAsync(uri, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        using var request = BoundedHttpClient.CreateRequest(Client, HttpMethod.Get, uri);
+        var (_, response) = await BoundedHttpClient.SendAsync(Client, request, maxSize, requireSuccess: true, cancellationToken).ConfigureAwait(false);
+        return response;
     }
 
-    private async Task<byte[]> PostOcspRequestAsync(Uri uri, byte[] request, CancellationToken cancellationToken)
+    private async Task<byte[]> PostOcspRequestAsync(Uri uri, byte[] ocspRequest, CancellationToken cancellationToken)
     {
-        using var content = new ByteArrayContent(request);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/ocsp-request");
-        using var response = await Client.PostAsync(uri, content, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        using var request = BoundedHttpClient.CreateRequest(Client, HttpMethod.Post, uri, new ByteArrayContent(ocspRequest));
+        request.Content!.Headers.ContentType = new MediaTypeHeaderValue("application/ocsp-request");
+        var (_, response) = await BoundedHttpClient.SendAsync(Client, request, MaxResponseSize, requireSuccess: true, cancellationToken).ConfigureAwait(false);
+        return response;
     }
 
-    internal sealed record CrlEntry(byte[] Data, byte[]? Issuer);
+    internal sealed record CrlEntry(byte[] Data, byte[]? Issuer)
+    {
+        private readonly Lazy<CertificateRevocationListData?> _content = new(() => CertificateRevocationListData.TryRead(Data));
 
-    internal sealed record OcspEntry(byte[] Data, bool Successful, List<OcspCertificateId> CertificateIds, List<byte[]> Certificates);
+        /// <summary>Gets the revoked certificates and the validity of the list, read when they are needed; <see langword="null"/> when they cannot be read.</summary>
+        public CertificateRevocationListData? Content => _content.Value;
+    }
+
+    internal sealed record OcspEntry(byte[] Data, bool Successful, List<OcspCertificateId> CertificateIds, List<byte[]> Certificates)
+    {
+        private readonly Lazy<OcspResponseData?> _content = new(() => OcspResponseData.TryRead(Data));
+
+        /// <summary>Gets the single responses, read when they are needed; <see langword="null"/> when they cannot be read.</summary>
+        public OcspResponseData? Content => _content.Value;
+    }
 
     internal sealed record OcspCertificateId(string HashAlgorithm, byte[] IssuerNameHash, byte[] SerialNumber);
 }

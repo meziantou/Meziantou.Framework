@@ -51,6 +51,10 @@ public sealed class PdfSaveOptions
         }
     }
 
-    /// <summary>Gets the version written in the header, or <see langword="null"/> (the default) for the version of the document, raised to what the options need.</summary>
+    /// <summary>Gets the version of the file, or <see langword="null"/> (the default) for the version of the document, raised to what the options need.</summary>
+    /// <remarks>
+    /// The version is written in the header, and a later version in the catalog of the document is left out. An
+    /// incremental save keeps the header of the original file: it can only raise the version.
+    /// </remarks>
     public PdfVersion? Version { get; init; }
 }

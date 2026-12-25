@@ -380,6 +380,13 @@ public sealed partial class PdfImage
         while (position + 4 <= data.Length && data[position] == 0xFF)
         {
             var marker = data[position + 1];
+            if (marker == 0xFF)
+            {
+                // A fill byte before the marker (ITU-T T.81, B.1.1.2)
+                position++;
+                continue;
+            }
+
             var length = (data[position + 2] << 8) | data[position + 3];
             if (marker == 0xEE && length >= 7 && data.Slice(position + 4).StartsWith("Adobe"u8))
                 return true;

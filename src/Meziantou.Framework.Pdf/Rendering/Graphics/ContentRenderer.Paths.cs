@@ -10,7 +10,7 @@ internal sealed partial class ContentRenderer
     private const int MaxPathSegments = 1 << 20;
 
     // The largest magnitude of a coordinate the canvas draws
-    private const double MaxCoordinate = 1 << 24;
+    internal const double MaxCoordinate = 1 << 24;
 
     private VectorPathBuilder? _path;
     private int _pathSegments;
@@ -135,28 +135,17 @@ internal sealed partial class ContentRenderer
 
         if (_optionalContent.IsVisible)
         {
-            if (fill is { } rule && stroke && IsKnockoutContext && _element is null)
+            if (fill is { } rule && stroke)
             {
-                // In a knockout group, the fill and the stroke of a path are one element: the stroke composites over
-                // the fill instead of knocking it out (11.7.4.4). Their alphas are their own: the element has an
-                // opacity of 1, and the alpha of what it draws is its shape
-                PaintElement(canvas, 1, element =>
-                {
-                    FillUserPath(element, path, rule);
-                    StrokeUserPath(element, path);
-                });
+                FillAndStrokeUserPath(canvas, path, rule);
             }
-            else
+            else if (fill is { } fillRule)
             {
-                if (fill is { } fillRule)
-                {
-                    FillUserPath(canvas, path, fillRule);
-                }
-
-                if (stroke)
-                {
-                    StrokeUserPath(canvas, path);
-                }
+                FillUserPath(canvas, path, fillRule);
+            }
+            else if (stroke)
+            {
+                StrokeUserPath(canvas, path);
             }
         }
 
@@ -189,8 +178,10 @@ internal sealed partial class ContentRenderer
         if (!(right > left && bottom > top))
             return EmptyPath;
 
-        return new VectorPathBuilder().MoveTo(left, top).LineTo(right, top).LineTo(right, bottom).LineTo(left, bottom).Close().Build();
+        return CreateDeviceRectangle(left, top, right, bottom);
     }
+
+    private static VectorPath CreateDeviceRectangle(double left, double top, double right, double bottom) => new VectorPathBuilder().MoveTo(left, top).LineTo(right, top).LineTo(right, bottom).LineTo(left, bottom).Close().Build();
 
     private static VectorPath EmptyPath => new VectorPathBuilder().Build();
 
@@ -198,6 +189,10 @@ internal sealed partial class ContentRenderer
     private void AddClip(VectorPath devicePath, FillRule fillRule)
     {
         var previous = _state.Clip;
+        var clip = new ClipPath(devicePath, fillRule, previous);
+        if (clip.Rectangle is { } rectangle && TryAddClipRectangle(devicePath, rectangle, previous))
+            return;
+
         if (previous is not null && previous.Depth >= MaxClipDepth)
         {
             // Too many nested clips: the new path is intersected with the innermost one. Paths whose boxes do not overlap
@@ -223,8 +218,39 @@ internal sealed partial class ContentRenderer
             }
         }
 
-        _state.Clip = new ClipPath(devicePath, fillRule, previous);
+        _state.Clip = clip;
     }
+
+    /// <summary>
+    /// Intersects the clipping region with a rectangle whose sides are those of the device without a clipping path more:
+    /// each path is applied to each drawing, and the rectangles of a page, of a frame and of a cell are often nested. The
+    /// rectangle is intersected with the innermost clipping path when it is one too, and does nothing when the device is
+    /// inside it. Returns <see langword="false"/> when it is a clipping path of its own.
+    /// </summary>
+    private bool TryAddClipRectangle(VectorPath devicePath, RectangleD rectangle, ClipPath? previous)
+    {
+        if (previous is null)
+            return Contains(rectangle, new RectangleD(0, 0, DeviceSize.Width, DeviceSize.Height));
+
+        if (previous.Rectangle is not { } innermost)
+            return false;
+
+        if (Contains(rectangle, innermost))
+            return true;
+
+        var path = devicePath;
+        if (!Contains(innermost, rectangle))
+        {
+            var (left, top) = (Math.Max(innermost.Left, rectangle.Left), Math.Max(innermost.Top, rectangle.Top));
+            var (right, bottom) = (Math.Min(innermost.Right, rectangle.Right), Math.Min(innermost.Bottom, rectangle.Bottom));
+            path = right > left && bottom > top ? CreateDeviceRectangle(left, top, right, bottom) : EmptyPath;
+        }
+
+        _state.Clip = new ClipPath(path, FillRule.NonZero, previous.Previous);
+        return true;
+    }
+
+    private static bool Contains(RectangleD outer, RectangleD inner) => outer.Left <= inner.Left && outer.Top <= inner.Top && outer.Right >= inner.Right && outer.Bottom >= inner.Bottom;
 
     private void FillUserPath(DrawingCanvas canvas, VectorPath path, FillRule fillRule)
     {
@@ -238,17 +264,79 @@ internal sealed partial class ContentRenderer
         Paint(canvas, stroke: false, (Path: devicePath, FillRule: fillRule), static (target, brush, fill) => target.Fill(brush, fill.Path, fill.FillRule), devicePath.Bounds);
     }
 
+    // Apart from PaintPath, whose other operators then allocate no closure
+    private void FillAndStrokeUserPath(DrawingCanvas canvas, VectorPath path, FillRule fillRule) => PaintFillAndStroke(canvas, path, target =>
+    {
+        FillUserPath(target, path, fillRule);
+        StrokeUserPath(target, path);
+    });
+
     private void StrokeUserPath(DrawingCanvas canvas, VectorPath path)
     {
         if (!TryGetDeviceTransform(_state.Ctm, out var transform) || TransformPath(path, transform) is not { } devicePath)
             return;
 
+        // The path and the pen are in user space, or in the space of the pen of a thin line
         var pen = CreatePen(_state.LineWidth, transform, scalesWithTransform: true);
+        if (TryGetThinPenSpace(transform, out var space, out _) && space.TryInvert(out var inverse) && TransformPath(devicePath, inverse) is { } penPath)
+        {
+            pen = CreatePen(1, space, scalesWithTransform: true);
+            path = penPath;
+        }
+        else
+        {
+            space = transform;
+        }
 
-        // The half width of the line in device space, as far as the miters of its joins and the squares of its caps go
-        var width = Math.Max(_state.LineWidth * (Math.Abs(transform.M11) + Math.Abs(transform.M12) + Math.Abs(transform.M21) + Math.Abs(transform.M22)), 1);
+        Paint(
+            canvas,
+            stroke: true,
+            (target, brush) =>
+            {
+                if (ToUserSpace(brush, space) is { } userBrush)
+                {
+                    target.Transform(space, c => c.Stroke(pen(userBrush), path));
+                }
+            },
+            devicePath.Bounds,
+            GetStrokeMargin(transform));
+    }
+
+    /// <summary>Gets the pixels a line paints around its path: its half width in device space, as far as the miters of its joins and the squares of its caps go.</summary>
+    private double GetStrokeMargin(AffineTransform transform)
+    {
+        if (!TryGetThinPenSpace(transform, out _, out var width))
+        {
+            width = Math.Max(GetPenWidth(_state.LineWidth, transform) * (Math.Abs(transform.M11) + Math.Abs(transform.M12) + Math.Abs(transform.M21) + Math.Abs(transform.M22)), 1);
+        }
+
         var margin = width / 2 * Math.Max(_state.LineJoin == LineJoin.Miter ? _state.MiterLimit : 1, 1.5);
-        Paint(canvas, stroke: true, (target, brush) => target.Transform(transform, c => c.Stroke(pen(brush), path)), devicePath.Bounds, margin);
+
+        // The numbers of a content can give an infinite margin. The path and the device are within MaxCoordinate: beyond
+        // twice this distance, the margin has the whole device
+        return margin <= 2 * MaxCoordinate ? margin : 2 * MaxCoordinate;
+    }
+
+    /// <summary>
+    /// Converts a brush in device space to one that a canvas transformed to user space paints at the same place: the canvas
+    /// applies its transform to the brushes too. Returns <see langword="null"/> when the transform cannot be inverted.
+    /// </summary>
+    private static Brush? ToUserSpace(Brush brush, AffineTransform transform)
+    {
+        if (brush is not ImageBrush image)
+            return brush;
+
+        try
+        {
+            return transform.TryInvert(out var inverse)
+                ? new ImageBrush(image.Source) { Transform = image.Transform.Then(inverse), WrapModeX = image.WrapModeX, WrapModeY = image.WrapModeY, Sampling = image.Sampling, Opacity = image.Opacity, BlendMode = image.BlendMode }
+                : null;
+        }
+        catch (ArgumentException)
+        {
+            // The composition is beyond the values of a transform
+            return null;
+        }
     }
 
     /// <summary>Transforms a path to device space; <see langword="null"/> for a path that the transform takes beyond the coordinates the canvas draws (2^24), which is not drawn.</summary>
@@ -264,12 +352,53 @@ internal sealed partial class ContentRenderer
         }
     }
 
-    /// <summary>Creates the pen of the current line parameters: a width of 0 is the thinnest line the device can draw, one pixel (8.4.3.2); a width beyond the coordinates the canvas draws (2^24) is drawn as wide as they go.</summary>
+    /// <summary>
+    /// Gets the space of the pen of a line thinner than a pixel, when the matrix does not scale the axes equally and makes an
+    /// ellipse of the pen: a pen of user space as wide as a pixel in the mean would be many pixels wide in one direction. The
+    /// ellipse is one pixel wide in this direction, or the width of the line, and thinner than a pixel in the other one,
+    /// which antialiasing shows. A line of width 0 is one pixel wide in all the directions (8.4.3.2). A pen of width 1 in the
+    /// space is the ellipse in device space.
+    /// </summary>
+    /// <param name="transform">The transform from user space to device space.</param>
+    /// <param name="space">The transform from the space of the pen to device space.</param>
+    /// <param name="width">The largest width of the line, in pixels.</param>
+    /// <returns><see langword="false"/> when the pen of user space is right: the line is wide enough, the axes have the same scale, or the line is dashed, as the dashes are measured in user space.</returns>
+    private bool TryGetThinPenSpace(AffineTransform transform, out AffineTransform space, out double width)
+    {
+        space = default;
+        width = 0;
+        if (_state.DashArray.Length > 0)
+            return false;
+
+        // The axes of the ellipse that the unit circle becomes, and their half lengths
+        var xx = (transform.M11 * transform.M11) + (transform.M21 * transform.M21);
+        var yy = (transform.M12 * transform.M12) + (transform.M22 * transform.M22);
+        var xy = (transform.M11 * transform.M12) + (transform.M21 * transform.M22);
+        var large = Math.Sqrt(((xx + yy) / 2) + double.Hypot((xx - yy) / 2, xy));
+        var small = Math.Abs(transform.Determinant) / large;
+        if (!double.IsFinite(large) || !(large > small * 1.001) || _state.LineWidth * Math.Sqrt(large * small) >= 1)
+            return false;
+
+        width = Math.Clamp(_state.LineWidth * large, 1, MaxCoordinate);
+        var smallWidth = _state.LineWidth > 0 ? Math.Max(_state.LineWidth * small, Math.Sqrt(small / large)) : 1;
+        var (sin, cos) = Math.SinCos(Math.Atan2(2 * xy, xx - yy) / 2);
+        space = new AffineTransform(width * cos, width * sin, -smallWidth * sin, smallWidth * cos, 0, 0);
+        return true;
+    }
+
+    /// <summary>Gets the width of the pen of a line, in user space: a width of 0 is the thinnest line the device can draw, one pixel (8.4.3.2) for the mean scale of the axes; a width beyond the coordinates the canvas draws (2^24) is drawn as wide as they go.</summary>
+    private static double GetPenWidth(double width, AffineTransform transform)
+    {
+        var scale = (double.Hypot(transform.M11, transform.M12) + double.Hypot(transform.M21, transform.M22)) / 2;
+        var minimum = scale > 0 ? 1 / scale : 1;
+        return Math.Min(Math.Max(width, minimum), MaxCoordinate);
+    }
+
+    /// <summary>Creates the pen of the current line parameters.</summary>
     private Func<Brush, Pen> CreatePen(double width, AffineTransform transform, bool scalesWithTransform)
     {
         var scale = Math.Sqrt(Math.Abs(transform.Determinant));
-        var minimum = scale > 0 ? 1 / scale : 1;
-        var penWidth = Math.Min(Math.Max(width, minimum), MaxCoordinate);
+        var penWidth = GetPenWidth(width, transform);
         var dashes = _state.DashArray;
 
         // The pen measures the dashes in the units of the path, and uses a pattern of an odd number of lengths twice. A pattern
@@ -278,7 +407,9 @@ internal sealed partial class ContentRenderer
         var hasDashes = dashes.Length > 0 && dashLength >= 1.0 / 1024 && dashLength * scale > 1.0 / 1024 && dashes.All(value => value <= 16_777_216 && double.IsFinite(value));
         var cap = _state.LineCap;
         var join = _state.LineJoin;
-        var miterLimit = _state.MiterLimit;
+
+        // The largest limit of a pen: a content can set any number
+        var miterLimit = Math.Min(_state.MiterLimit, 1048576);
         var phase = double.IsFinite(_state.DashPhase) ? _state.DashPhase : 0;
         return brush => hasDashes
             ? new Pen(brush, penWidth) { LineCap = cap, LineJoin = join, MiterLimit = miterLimit, ScalesWithTransform = scalesWithTransform, DashPattern = dashes, DashOffset = phase }

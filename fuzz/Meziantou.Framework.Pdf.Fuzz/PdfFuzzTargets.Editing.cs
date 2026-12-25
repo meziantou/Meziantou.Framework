@@ -40,7 +40,8 @@ public static partial class PdfFuzzTargets
 
             for (var i = 0; i < document.Pages.Count && needle is null; i++)
             {
-                needle = GetNeedles(TextSearchIndex.Create(document.Pages[i], i, PdfTextSearchOptions.Default).Text).Where(item => item.IsWord).Select(item => item.Value).FirstOrDefault();
+                using var index = TextSearchIndex.Create(document.Pages[i], i, PdfTextSearchOptions.Default);
+                needle = GetNeedles(index.Text).Where(item => item.IsWord).Select(item => item.Value).FirstOrDefault();
             }
         }
         catch (PdfException)
@@ -93,7 +94,9 @@ public static partial class PdfFuzzTargets
 
     /// <summary>
     /// The input is the content of a page with an image, forms and fonts. The first image the page paints is replaced by an
-    /// image of one pixel, which the page then paints; the last one is removed, and the page paints fewer images.
+    /// image of one pixel, which the page then paints; the last one is removed, and the page paints fewer images. The text of
+    /// the forms can be deleted first. The images and the forms are the content of structure elements, which do not keep in the
+    /// file those that the page does not paint.
     /// </summary>
     [FuzzTarget("pdf-image-edit")]
     [FuzzSeedSource(nameof(GetRedactionSeeds))]
@@ -104,9 +107,16 @@ public static partial class PdfFuzzTargets
             return;
 
         var document = CreateRedactionDocument(data.ToArray());
+        AddStructure(document);
         try
         {
             var page = document.Pages[0];
+            if (data.Length % 2 == 0)
+            {
+                document.DeleteText("form");
+                CheckStructure();
+            }
+
             var images = page.GetImages();
             if (images.Count == 0)
                 return;
@@ -126,6 +136,8 @@ public static partial class PdfFuzzTargets
                 var read = PdfDocument.Open(document.ToByteArray(), ReadOptions).Pages[0];
                 FuzzAssert.True(read.GetImages().Count < count, "The page paints as many images after one is removed");
             }
+
+            CheckStructure();
         }
         catch (PdfException)
         {
@@ -136,12 +148,14 @@ public static partial class PdfFuzzTargets
         catch (ArgumentException ex) when (ex.ParamName == "value" && ex.Message.Contains("finite", StringComparison.Ordinal))
         {
         }
+
+        void CheckStructure() => FuzzAssert.Equal(CountXObjects(document, withStructure: false), CountXObjects(document, withStructure: true), "The structure keeps a form or an image that the page does not paint");
     }
 
     /// <summary>
     /// The input is the content of a page with color spaces, a pattern, a shading, an image and a form. Its colors are
     /// converted to a device color space, then converted again: the second conversion changes nothing, and the document
-    /// is read back.
+    /// is read back. The converted page paints the same pixels, with other colors.
     /// </summary>
     [FuzzTarget("pdf-color-conversion")]
     [FuzzSeedSource(nameof(GetColorConversionSeeds))]
@@ -156,8 +170,10 @@ public static partial class PdfFuzzTargets
         var document = CreateColorDocument(data.ToArray());
         try
         {
+            var before = RenderAlpha(document.Pages[0]);
             document.ConvertColors(target, options);
             var read = PdfDocument.Open(document.ToByteArray(), ReadOptions);
+            FuzzAssert.True(RenderAlpha(read.Pages[0]).AsSpan().SequenceEqual(before), "The converted page does not paint the same shapes");
             var again = read.ConvertColors(target, options);
             FuzzAssert.Equal(0, again.ContentStreamCount, "The second conversion changes a content stream");
             FuzzAssert.Equal(0, again.ImageCount, "The second conversion changes an image");

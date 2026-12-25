@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -72,7 +73,7 @@ public sealed class PdfCscSigner : PdfExternalSigner
     /// <param name="authorization">The access token and the authorization of the credential.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>The signer.</returns>
-    /// <exception cref="HttpRequestException">The service could not be reached, or answered with an error.</exception>
+    /// <exception cref="HttpRequestException">The service could not be reached, did not answer before the timeout of the client, cut a response, or answered with an error.</exception>
     /// <exception cref="InvalidDataException">The response of the service is not valid.</exception>
     /// <exception cref="InvalidOperationException">The key of the credential is disabled.</exception>
     public static async Task<PdfCscSigner> CreateAsync(HttpClient httpClient, Uri serviceUri, string credentialId, PdfCscAuthorization authorization, CancellationToken cancellationToken = default)
@@ -145,7 +146,7 @@ public sealed class PdfCscSigner : PdfExternalSigner
     }
 
     /// <inheritdoc/>
-    /// <exception cref="HttpRequestException">The service could not be reached, or answered with an error.</exception>
+    /// <exception cref="HttpRequestException">The service could not be reached, did not answer before the timeout of the client, cut a response, or answered with an error.</exception>
     /// <exception cref="InvalidDataException">The response of the service is not valid.</exception>
     /// <exception cref="InvalidOperationException">The credential needs the authorization factors of the user, and <see cref="PdfCscAuthorization.AuthorizationDataProvider"/> is not set.</exception>
     public override async ValueTask<byte[]> SignAsync(PdfSignatureRequest request, CancellationToken cancellationToken)
@@ -246,37 +247,23 @@ public sealed class PdfCscSigner : PdfExternalSigner
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
 
-        using var response = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        var content = await ReadContentAsync(response, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        HttpStatusCode statusCode;
+        byte[] content;
+        try
+        {
+            (statusCode, content) = await BoundedHttpClient.SendAsync(httpClient, message, MaxResponseSize, requireSuccess: false, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
+        {
+            throw new InvalidDataException("The response of the signing service is too large", ex);
+        }
+
+        if ((int)statusCode is < 200 or > 299)
         {
             var error = CscProtocol.ReadError(content);
-            throw new HttpRequestException($"The signing service answered {operation} with the status {(int)response.StatusCode}" + (error is null ? "" : ": " + error), inner: null, response.StatusCode);
+            throw new HttpRequestException($"The signing service answered {operation} with the status {(int)statusCode}" + (error is null ? "" : ": " + error), inner: null, statusCode);
         }
 
         return content;
-    }
-
-    private static async Task<byte[]> ReadContentAsync(HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        if (response.Content.Headers.ContentLength > MaxResponseSize)
-            throw new InvalidDataException("The response of the signing service is too large");
-
-        var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        await using (stream.ConfigureAwait(false))
-        {
-            using var buffer = new MemoryStream();
-            var chunk = new byte[16 * 1024];
-            int read;
-            while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                if (buffer.Length + read > MaxResponseSize)
-                    throw new InvalidDataException("The response of the signing service is too large");
-
-                buffer.Write(chunk, 0, read);
-            }
-
-            return buffer.ToArray();
-        }
     }
 }

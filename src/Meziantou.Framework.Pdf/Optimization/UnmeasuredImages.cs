@@ -72,6 +72,10 @@ internal sealed class UnmeasuredImages
                 if (!isMeasured)
                 {
                     _images.Add(image);
+                    if (image.GetResolved(PdfNames.SMask) is PdfStream softMask)
+                    {
+                        _images.Add(softMask.Dictionary);
+                    }
                 }
 
                 break;

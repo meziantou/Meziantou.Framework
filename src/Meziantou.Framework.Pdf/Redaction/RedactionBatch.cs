@@ -1,5 +1,6 @@
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
+using Meziantou.Framework.Pdf.Structure;
 
 namespace Meziantou.Framework.Pdf.Redaction;
 
@@ -16,7 +17,18 @@ internal sealed class RedactionBatch(PdfDocument document, bool hasSeveralPages)
 
     public RenderCache RenderCache { get; } = new(new PdfRenderOptions { UseSystemFonts = false });
 
-    public void Dispose() => RenderCache.Dispose();
+    /// <summary>Gets the annotations removed with the content they are over, and the values of their fields: the structure tree is read once for all the pages.</summary>
+    public AnnotationRemovalBatch Annotations { get; } = new(document, redactFields: true);
+
+    /// <summary>Gets the forms and the images that lost content on the pages, which the structure tree must not keep in the file.</summary>
+    public StructureContentBatch StructureContent { get; } = new(document);
+
+    public void Dispose()
+    {
+        RenderCache.Dispose();
+        Annotations.Dispose();
+        StructureContent.Complete();
+    }
 
     /// <summary>
     /// Finds the nodes of the page tree whose resources no page inherits once a page has resources of its own: the

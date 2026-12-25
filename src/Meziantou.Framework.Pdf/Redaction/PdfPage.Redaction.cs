@@ -5,6 +5,12 @@ namespace Meziantou.Framework.Pdf;
 
 public sealed partial class PdfPage
 {
+    private static readonly PdfName PieceInfo = PdfName.Create("PieceInfo");
+
+    // What can show the page before its redaction: its thumbnail, the private data of the producer (for some drawing
+    // applications, an editable copy of the artwork) and its metadata
+    private static readonly PdfName[] DescriptionKeys = [PdfName.Create("Thumb"), PieceInfo, PdfNames.Metadata];
+
     /// <summary>
     /// Removes what the page shows in areas: the content is rewritten without the glyphs whose box or outline touches an area
     /// (the invisible text included), the subpaths inside an area (the paths that cross one are clipped), and the pixels of
@@ -17,12 +23,19 @@ public sealed partial class PdfPage
     /// <returns>What was removed.</returns>
     /// <remarks>
     /// <para>
+    /// The thumbnail of the page, its metadata and the private data of the application that made it (<c>/Thumb</c>,
+    /// <c>/Metadata</c>, <c>/PieceInfo</c>) can show what is removed: the page loses them, as do the redacted copies of the
+    /// forms, and the catalog loses its <c>/PieceInfo</c>. The elements of the structure tree whose content is an image or a
+    /// form that no page paints anymore get the redacted copy.
+    /// </para>
+    /// <para>
     /// The removed content is no longer referenced by the page, so a full save (<see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>)
     /// does not write it. The document cannot be saved incrementally anymore: the original bytes an incremental update
     /// keeps contain what was removed.
     /// </para>
     /// <para>
-    /// The glyphs kept stay in place: the displacement of a removed glyph is replaced by a number of a <c>TJ</c> array.
+    /// The glyphs kept stay in place: the displacement of a removed glyph is replaced by a number of a <c>TJ</c> array when
+    /// a glyph kept follows it, so the position of the text kept after an area shows the width of what was removed.
     /// A form XObject that loses content or an image the areas touch is replaced on this page by a redacted copy, so that the
     /// other pages that paint it are unchanged. The text and the pixels a form clips out of its bounding box are removed
     /// too, as they can be extracted; the paths of a form whose bounding box touches no area are not changed. A redacted image is stored again in sRGB (as JPEG when it was JPEG), with the erased pixels
@@ -35,6 +48,11 @@ public sealed partial class PdfPage
     /// annotation) keeps all its content, and a full save writes it: what was removed from this page can then still be
     /// extracted from the file. <see cref="PdfRedactionResult.FindRetainedResources"/> lists these resources once all the
     /// pages are redacted. To remove the content from the whole document, redact every place that shows it.
+    /// </para>
+    /// <para>
+    /// A form field whose widgets are all removed is removed with its values. When a widget is removed, the XFA form
+    /// (<see cref="PdfInteractiveForm.Xfa"/>) is removed as a whole, as its data holds the values of the fields too. A
+    /// field that has another widget is kept with its value.
     /// </para>
     /// <para>The page is not changed when the method throws.</para>
     /// </remarks>
@@ -50,12 +68,19 @@ public sealed partial class PdfPage
         return RedactCore(areas, options ?? PdfRedactionOptions.Default, batch);
     }
 
-    internal PdfRedactionResult RedactCore(IEnumerable<PdfRectangle> areas, PdfRedactionOptions options, RedactionBatch batch)
+    /// <summary>Redacts areas.</summary>
+    /// <param name="areas">The areas whose glyphs and annotations are removed, and that are painted.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="batch">What the redactions of the pages share.</param>
+    /// <param name="graphicsAreas">The areas whose paths, shadings and pixels are removed, or <see langword="null"/> for <paramref name="areas"/>.</param>
+    internal PdfRedactionResult RedactCore(IEnumerable<PdfRectangle> areas, PdfRedactionOptions options, RedactionBatch batch, IEnumerable<PdfRectangle>? graphicsAreas = null)
     {
-        var list = areas.Where(area => area.Width > 0 && area.Height > 0 && double.IsFinite(area.Width) && double.IsFinite(area.Height)).ToArray();
+        var list = GetValidAreas(areas);
         var result = new PdfRedactionResult(Document);
         if (list.Length == 0)
             return result;
+
+        var graphicsList = graphicsAreas is null ? list : GetValidAreas(graphicsAreas);
 
         // The fonts a document that is being built embeds are written when it is saved: their widths and outlines are
         // needed now
@@ -63,7 +88,7 @@ public sealed partial class PdfPage
 
         // The rectangle the clipping paths cut the areas out of: everything the page can show
         var world = MediaBox;
-        foreach (var area in list)
+        foreach (var area in list.Concat(graphicsList))
         {
             world = new PdfRectangle(Math.Min(world.Left, area.Left), Math.Min(world.Bottom, area.Bottom), Math.Max(world.Right, area.Right), Math.Max(world.Top, area.Top));
         }
@@ -73,11 +98,13 @@ public sealed partial class PdfPage
         RedactedContent? content;
         byte[]? balancedData;
         int unclosedSaveCount;
-        using (var redactor = new ContentRedactor(Document, list, world, result, batch.RenderCache))
+        IReadOnlyDictionary<PdfStream, PdfReference?> replacements;
+        using (var redactor = new ContentRedactor(Document, list, graphicsList, world, result, batch.RenderCache))
         {
             content = redactor.Redact(GetContentData(), Resources, PdfMatrix.Identity, depth: 0);
             balancedData = redactor.BalancedData;
             unclosedSaveCount = redactor.UnclosedSaveCount;
+            replacements = redactor.Replacements;
         }
 
         var annotations = options.RemoveAnnotations ? FindAnnotations(list) : [];
@@ -137,11 +164,24 @@ public sealed partial class PdfPage
             _saveStream = null;
         }
 
-        RemoveAnnotations(annotations);
+        foreach (var key in DescriptionKeys)
+        {
+            Dictionary.Remove(key);
+        }
+
+        Document.Catalog.Remove(PieceInfo);
+        batch.Annotations.Remove(this, annotations);
+        foreach (var (source, copy) in replacements)
+        {
+            batch.StructureContent.AddReplacement(source, copy);
+        }
+
         result.RemovedAnnotationCount = annotations.Count;
         Document.HasRedactions = true;
         return result;
     }
+
+    private static PdfRectangle[] GetValidAreas(IEnumerable<PdfRectangle> areas) => [.. areas.Where(area => area.Width > 0 && area.Height > 0 && double.IsFinite(area.Width) && double.IsFinite(area.Height))];
 
     /// <summary>Gets a content that restores its graphics states, followed by another one.</summary>
     private static byte[] Concatenate(ReadOnlySpan<byte> content, int unclosedSaveCount, ReadOnlySpan<byte> overlay)
@@ -198,10 +238,4 @@ public sealed partial class PdfPage
 
         return result;
     }
-
-    /// <summary>
-    /// Removes annotations from the page, the widgets from their fields, and the references that would keep them in a
-    /// saved file: the structure elements that point to them, the replies and pop-ups of the other annotations.
-    /// </summary>
-    private void RemoveAnnotations(List<(PdfObject Item, PdfDictionary Dictionary)> annotations) => AnnotationRemover.Remove(this, annotations);
 }

@@ -68,12 +68,32 @@ if (remaining.Length > 0)
 - A line feed, a paragraph separator (U+2029) or a line separator (U+2028) starts a new paragraph.
 - [PdfTextBoxOptions](cref:Meziantou.Framework.Pdf.PdfTextBoxOptions) sets the alignment (left, centered, right or justified: the spaces of a justified line are stretched, except on the last line of a paragraph) and the line height, a multiple of the font size (1.2 by default).
 - The first baseline is below the top of the rectangle by the ascent of the font. The lines that do not fit in the height of the rectangle are not drawn: the overload with `out remainingText` returns their text, to continue in another rectangle or on the next page.
+- For a text of many pages, use the overload with `startIndex` and `out nextIndex`: it continues from a position of the text, where the other one copies all the text left for each page.
 - An embedded font shapes the text, so a text can be narrower than its start (a ligature, kerning): when the start of a text is already wider than two lines, the text is broken, even if what follows would make it fit one line.
 - The text is laid out before anything is written: a character the font cannot show throws `ArgumentException` and leaves the content unchanged.
 
+To draw a long text over as many pages as it needs:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs;region=Pdf_TextBoxPages;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = new PdfDocument();
+var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+
+// Each page starts at the first line that did not fit the previous one
+var index = 0;
+while (index < text.Length)
+{
+    var builder = document.Pages.Add(PdfSize.A4).CreateContentBuilder();
+    builder.DrawTextBox(text, index, font, 11, new PdfRectangle(50, 50, 545, 792), options: null, out index);
+}
+```
+<!-- endref -->
+
+`nextIndex` is the length of the text once it is drawn to its end. When the rectangle has no room for a line, it is equal to `startIndex`: a loop on such a rectangle does not end.
+
 ## Hyphenate words
 
-A soft hyphen (U+00AD) in a text marks where a word can be broken: it is not drawn, unless the line ends there, where a hyphen is drawn. To hyphenate the words automatically, set a hyphenator:
+A soft hyphen (U+00AD) in a text marks where a word can be broken: it is not drawn, unless the line ends there, where a hyphen is drawn. A zero width space (U+200B) is also a break opportunity, without a hyphen, and a tab is drawn as a space: the font does not need glyphs for them. To hyphenate the words automatically, set a hyphenator:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs;region=Pdf_TextBoxHyphenation;format=md-fenced-code-block;dedent=true -->
 ```csharp

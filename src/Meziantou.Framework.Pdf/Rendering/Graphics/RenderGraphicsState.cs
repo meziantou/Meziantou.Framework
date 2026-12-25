@@ -58,8 +58,8 @@ internal sealed class RenderGraphicsState
     /// <summary>Gets or sets whether the glyphs of a text knock out one another instead of compositing with one another (9.3.8).</summary>
     public bool TextKnockout { get; set; } = true;
 
-    /// <summary>Gets or sets the soft mask: its dictionary and the matrix that was current when it was set (11.6.5.2).</summary>
-    public (PdfDictionary Mask, PdfMatrix Matrix)? SoftMask { get; set; }
+    /// <summary>Gets or sets the soft mask (11.6.5.2); <see langword="null"/> for none.</summary>
+    public SoftMask? SoftMask { get; set; }
 
     /// <summary>Gets or sets the transfer functions of the color components, applied to the colors painted (10.5); <see langword="null"/> for none.</summary>
     public ComponentTransferPrimitive? Transfer { get; set; }

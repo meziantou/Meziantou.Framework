@@ -101,7 +101,8 @@ public sealed partial class PdfDocument
     /// <summary>
     /// Gets or sets the encryption the document is saved with, or <see langword="null"/> to save it without encryption.
     /// A document read from an encrypted file has the encryption of the file, which a full save keeps unless it is
-    /// replaced or removed; an incremental save cannot change it.
+    /// replaced or removed; an incremental save cannot change it. The encryption of a document read from a file can be set
+    /// on another document, which then opens with the same passwords.
     /// </summary>
     public PdfEncryption? Encryption { get; set; }
 
@@ -254,6 +255,9 @@ public sealed partial class PdfDocument
 
     /// <summary>Gets the pages of the document.</summary>
     public PdfPageCollection Pages => _pages ??= new PdfPageCollection(this);
+
+    /// <summary>Gets the pages when they were read, or <see langword="null"/>.</summary>
+    internal PdfPageCollection? LoadedPages => _pages;
 
     /// <summary>Gets the page labels of the document (ISO 32000-2, 12.4.2): the labels viewers show instead of the page numbers, such as <c>i</c>, <c>ii</c> for the front matter.</summary>
     public PdfPageLabelCollection PageLabels => _pageLabels ??= new PdfPageLabelCollection(this);
@@ -622,7 +626,7 @@ public sealed partial class PdfDocument
         await output.WriteToAsync(stream, cancellationToken).ConfigureAwait(false);
     }
 
-    private SegmentedOutputSink SaveToSegments(PdfSaveOptions? options, bool incremental, CancellationToken cancellationToken)
+    internal SegmentedOutputSink SaveToSegments(PdfSaveOptions? options, bool incremental, CancellationToken cancellationToken)
     {
         options = PrepareSave(options, incremental, cancellationToken);
         var sink = new SegmentedOutputSink();
@@ -644,7 +648,7 @@ public sealed partial class PdfDocument
         PrepareForSave();
         cancellationToken.ThrowIfCancellationRequested();
         _structureTree?.Write();
-        Conformance.ConformanceWriter.Apply(this, options);
+        Conformance.ConformanceWriter.Apply(this, options, incremental);
         return options;
     }
 

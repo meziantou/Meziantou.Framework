@@ -1942,10 +1942,10 @@ internal sealed partial class IlCompiler
 
     /// <summary>
     /// Replaces the object on the stack with null when its type is not <paramref name="type"/>, a sealed class: the same as
-    /// <c>isinst</c>, which must not be used. The JIT of .NET expands <c>isinst</c> and <c>castclass</c> after its other
-    /// optimizations, and can then consider that a loop without calls, after the instruction, has a safe point. The runtime
-    /// cannot suspend the thread that runs such a loop: the next garbage collection blocks the process, with the thread of
-    /// the interruptions.
+    /// <c>isinst</c>, which must not be used. After a call, the JIT of .NET can consider that a loop without calls that
+    /// follows an <c>isinst</c> has a safe point (https://github.com/dotnet/runtime/issues/139885). The runtime cannot
+    /// suspend the thread that runs such a loop: the next garbage collection blocks the process, with the thread of the
+    /// interruptions.
     /// </summary>
     private void EmitIsInstance(Type type)
     {

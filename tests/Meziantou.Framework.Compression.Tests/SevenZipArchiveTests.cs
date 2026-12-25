@@ -772,6 +772,9 @@ public sealed class SevenZipArchiveTests
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.7z");
         try
         {
+            // The encoder of Deflate64 rents tables that take about 19 MB, whatever the length of the entry. They are allocated
+            // when the array pool does not have them, which depends on the tests that ran before.
+            var maxAllocatedBytes = method is SevenZipCompressionMethod.Deflate64 ? 3 * ZipTestData.LargeEntryMaxAllocatedBytes : ZipTestData.LargeEntryMaxAllocatedBytes;
             var options = new SevenZipCompressionOptions { Method = method, Level = 1 };
             var before = GC.GetAllocatedBytesForCurrentThread();
             using (var archive = new SevenZipArchive(File.Create(path), SevenZipArchiveMode.Create, leaveOpen: false, readerOptions: null, options))
@@ -780,10 +783,10 @@ public sealed class SevenZipArchiveTests
                 ZipTestData.WriteLargeEntry(stream, chunk);
             }
 
-            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, ZipTestData.LargeEntryMaxAllocatedBytes);
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, maxAllocatedBytes);
 
             // The compressed entry does not fit in the allowance either
-            Assert.True(new FileInfo(path).Length > ZipTestData.LargeEntryMaxAllocatedBytes);
+            Assert.True(new FileInfo(path).Length > maxAllocatedBytes);
 
             var buffer = new byte[81920];
             before = GC.GetAllocatedBytesForCurrentThread();

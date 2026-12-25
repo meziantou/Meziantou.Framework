@@ -47,12 +47,7 @@ internal static class ServerSideRequestForgeryConnectPipeline
         ArgumentNullException.ThrowIfNull(dnsIpAddressResolver);
         var logger = options.Logger;
 
-        if (!IsAllowedScheme(requestUri, options))
-        {
-            Log.RejectedUnsafeScheme(logger, FormatRequestOrigin(requestUri), requestUri.Scheme);
-            ServerSideRequestForgeryMetrics.IncrementRejectedRequest("unsafe_scheme");
-            throw new ServerSideRequestForgeryException($"The URI scheme '{requestUri.Scheme}' is not allowed.");
-        }
+        EnsureSchemeIsAllowed(requestUri, options);
 
         if (!HostsMatch(dnsEndPoint.Host, requestUri.IdnHost))
         {
@@ -225,7 +220,7 @@ internal static class ServerSideRequestForgeryConnectPipeline
         return safeAddresses;
     }
 
-    private static bool IsSafeAddress(IPAddress address, ServerSideRequestForgeryOptions options)
+    internal static bool IsSafeAddress(IPAddress address, ServerSideRequestForgeryOptions options)
     {
         if (address.AddressFamily is not AddressFamily.InterNetwork and not AddressFamily.InterNetworkV6)
         {
@@ -238,19 +233,61 @@ internal static class ServerSideRequestForgeryConnectPipeline
             return true;
         }
 
-        return !AnyNetworkContains(options.UnsafeIpNetworks, normalizedAddress);
+        // A NAT64 gateway sends the packet to the embedded IPv4 address, so that address is the destination to check. The prefix itself is usually
+        // in the deny list, because it embeds an IPv4 address: only the networks that are more specific than the prefix still apply to the address.
+        var minimumPrefixLength = 0;
+        if (normalizedAddress.AddressFamily is AddressFamily.InterNetworkV6)
+        {
+            foreach (var nat64Network in options.Nat64Networks)
+            {
+                if (!nat64Network.Contains(normalizedAddress))
+                    continue;
+
+                var embeddedAddress = GetNat64EmbeddedAddress(normalizedAddress, nat64Network.PrefixLength);
+                if (!AnyNetworkContains(options.SafeIpNetworks, embeddedAddress) && AnyNetworkContains(options.UnsafeIpNetworks, embeddedAddress))
+                    return false;
+
+                minimumPrefixLength = Math.Max(minimumPrefixLength, nat64Network.PrefixLength + 1);
+            }
+        }
+
+        return !AnyNetworkContains(options.UnsafeIpNetworks, normalizedAddress, minimumPrefixLength);
+    }
+
+    /// <summary>Extracts the IPv4 address that an address of a NAT64 network embeds (RFC 6052, section 2.2).</summary>
+    private static IPAddress GetNat64EmbeddedAddress(IPAddress address, int prefixLength)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        address.TryWriteBytes(bytes, out _);
+
+        // The IPv4 address follows the prefix, and skips the bits 64 to 71, which are reserved
+        const int ReservedByteIndex = 8;
+        Span<byte> embeddedBytes = stackalloc byte[4];
+        var index = prefixLength / 8;
+        for (var i = 0; i < embeddedBytes.Length; i++)
+        {
+            if (index == ReservedByteIndex)
+            {
+                index++;
+            }
+
+            embeddedBytes[i] = bytes[index];
+            index++;
+        }
+
+        return new IPAddress(embeddedBytes);
     }
 
     // Runs for every resolved address against every configured network. A plain loop avoids the closure and the two
     // delegates Enumerable.Any allocated per address, and the delegate call per network.
-    private static bool AnyNetworkContains(ICollection<IPNetwork> networks, IPAddress address)
+    private static bool AnyNetworkContains(ICollection<IPNetwork> networks, IPAddress address, int minimumPrefixLength = 0)
     {
         // The options always create these collections as List<T>; enumerating it directly avoids boxing its enumerator.
         if (networks is List<IPNetwork> list)
         {
             foreach (var network in list)
             {
-                if (network.Contains(address))
+                if (network.PrefixLength >= minimumPrefixLength && NetworkContains(network, address))
                     return true;
             }
 
@@ -259,11 +296,25 @@ internal static class ServerSideRequestForgeryConnectPipeline
 
         foreach (var network in networks)
         {
-            if (network.Contains(address))
+            if (network.PrefixLength >= minimumPrefixLength && NetworkContains(network, address))
                 return true;
         }
 
         return false;
+    }
+
+    private static bool NetworkContains(IPNetwork network, IPAddress address)
+    {
+        if (network.Contains(address))
+            return true;
+
+        // The addresses are converted to IPv4 before the comparison, so a network written in the IPv4-mapped form (::ffff:8.8.8.0/120) must be
+        // converted too. A shorter prefix, such as ::/8, is an IPv6 network that also contains the mapped range. Comparing the mapped form of the
+        // address with the network does not work on .NET 10, where ::ffff:0:0/96 contains no address.
+        return address.AddressFamily is AddressFamily.InterNetwork
+            && network.PrefixLength >= 96
+            && network.BaseAddress.IsIPv4MappedToIPv6
+            && new IPNetwork(network.BaseAddress.MapToIPv4(), network.PrefixLength - 96).Contains(address);
     }
 
     internal static void EnsureConnectionIsNotToAProxy(SocketsHttpHandler handler, HttpRequestMessage request, DnsEndPoint dnsEndPoint, ServerSideRequestForgeryOptions options)
@@ -399,6 +450,16 @@ internal static class ServerSideRequestForgeryConnectPipeline
             Volatile.Write(ref _expiresAt, Environment.TickCount64 + ProxyProbeCacheDurationMs);
             Volatile.Write(ref _addresses, addresses);
         }
+    }
+
+    internal static void EnsureSchemeIsAllowed(Uri requestUri, ServerSideRequestForgeryOptions options)
+    {
+        if (IsAllowedScheme(requestUri, options))
+            return;
+
+        Log.RejectedUnsafeScheme(options.Logger, FormatRequestOrigin(requestUri), requestUri.Scheme);
+        ServerSideRequestForgeryMetrics.IncrementRejectedRequest("unsafe_scheme");
+        throw new ServerSideRequestForgeryException($"The URI scheme '{requestUri.Scheme}' is not allowed.");
     }
 
     private static bool IsAllowedScheme(Uri requestUri, ServerSideRequestForgeryOptions options)

@@ -16,8 +16,12 @@ var options = new ServerSideRequestForgeryOptions
 
 options.SafeSchemes.Add("https");
 options.SafeSchemes.Add("wss");
-options.UnsafeIpNetworks.Add(IPNetwork.Parse("203.0.113.0/24"));
-options.SafeIpNetworks.Add(IPNetwork.Parse("198.51.100.10/32"));
+
+// Public addresses of the application's own infrastructure
+options.UnsafeIpNetworks.Add(IPNetwork.Parse("20.30.40.0/24"));
+
+// An internal service that the requests can reach
+options.SafeIpNetworks.Add(IPNetwork.Parse("10.20.30.40/32"));
 
 var handler = new ServerSideRequestForgeryClientHandler(new SocketsHttpHandler { UseProxy = false }, options);
 
@@ -27,13 +31,17 @@ using var httpClient = new HttpClient(handler, disposeHandler: true);
 
 `ServerSideRequestForgeryClientHandler` configures the inner `SocketsHttpHandler` and rejects the requests that
 would bypass it over HTTP/3. `SocketsHttpHandler.ConfigureSsrf(options)` applies the connection validation on its
-own, but leaves the HTTP/3 gap below open, so prefer the handler.
+own, but leaves the HTTP/3 gap below open and does not check the scheme of a request that reuses a connection, so
+prefer the handler.
 
 ## Behavior
 
-- Validates request scheme against `SafeSchemes`.
+- Validates the scheme of every request against `SafeSchemes`, and the one of every connection, including those opened to
+  follow a redirect. A redirect between `http` and `ws`, or between `https` and `wss`, can reuse an open connection: its
+  scheme is not validated then, but the address of the connection was.
 - Resolves DNS on every connection attempt to avoid TOCTOU vulnerabilities.
 - Validates each resolved address against `UnsafeIpNetworks`, unless `SafeIpNetworks` already matches it.
+- Validates a NAT64 address, that DNS64 returns on an IPv6-only network, as the IPv4 address it embeds.
 - Optionally rejects mixed safe/unsafe DNS responses.
 - Uses `IpAddressResolutionStrategy` to select the final address (`Ipv4Only`, `Ipv6Only`, `PreferIpv4`, `Random`, `RoundRobin`).
 - Rejects connections that target an HTTP proxy.
@@ -44,9 +52,11 @@ own, but leaves the HTTP/3 gap below open, so prefer the handler.
 The collections start populated, and the example above adds to those defaults rather than replacing them:
 
 - `SafeSchemes` already contains `https` and `wss`.
-- `UnsafeIpNetworks` already contains the loopback, private, link-local, carrier-grade NAT, multicast and reserved
-  ranges, plus the IPv6 transition ranges that embed an IPv4 address.
+- `UnsafeIpNetworks` already contains the loopback, private, link-local, carrier-grade NAT, multicast, documentation
+  and reserved ranges, the virtual address of the Azure platform (`168.63.129.16`), the IPv6 transition ranges that
+  embed an IPv4 address, and every IPv6 range outside `2000::/3`.
 - `SafeIpNetworks` starts empty.
+- `Nat64Networks` already contains the well-known prefix, `64:ff9b::/96`.
 
 Call `Clear()` first to define a set from scratch:
 
@@ -60,7 +70,20 @@ options.SafeSchemes.Add("https");
 
 `SafeIpNetworks` takes precedence: an address it matches is allowed even when `UnsafeIpNetworks` also matches it.
 That is how you reach a specific internal host without dropping the range it sits in — and why a broad entry there
-silently re-opens whatever part of the deny list it covers.
+silently re-opens whatever part of the deny list it covers. The default networks overlap, so removing one of them from
+`UnsafeIpNetworks` may not be enough to allow an address: add the address to `SafeIpNetworks` instead.
+
+On an IPv6-only network that has its own NAT64 prefix, add it to `Nat64Networks`, not to `SafeIpNetworks`, which would
+allow every IPv4 address, private ones included:
+
+<!-- ref:../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryOptionsTests.cs;region=ServerSideRequestForgery_Nat64Networks;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new ServerSideRequestForgeryOptions();
+
+// The NAT64 prefix of the operator. 64:ff9b::/96 is already in the collection.
+options.Nat64Networks.Add(IPNetwork.Parse("2001:db8:64::/96"));
+```
+<!-- endref -->
 
 ## Errors
 

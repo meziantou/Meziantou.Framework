@@ -15,17 +15,17 @@ using var response = await client.GetAsync("http://example.com/go");
 ```
 <!-- endref -->
 
-The `Strict-Transport-Security` header of every hop is read too.
+The `Strict-Transport-Security` header of every hop is read too. The synchronous `HttpClient.Send` follows the redirects in the same way as `SendAsync`.
 
 The redirects are followed with the rules of `SocketsHttpHandler`:
 
 - A `Location` header that is relative is resolved against the URI of the request that received it.
-- A redirect from HTTPS to HTTP is never followed, nor a redirect to a scheme other than `http` and `https`: the redirect response is returned.
+- Only a redirect to `http` or `https` is followed, and never one from `https` or `wss` to `http`. For the others, `ws` and `wss` included, the redirect response is returned.
 - `300`, `301` and `302` turn a `POST` into a `GET`, and `303` turns any method other than `GET` and `HEAD` into a `GET`; the body is dropped with the method. `307` and `308` keep the method and the body.
 - The `Authorization` and `Proxy-Authorization` headers are removed: the credentials were meant for the host that answered, not for the one it points to.
 - The fragment of the original URL carries over to a `Location` that has none.
 
-A `Location` comes from the server, so one that does not give a valid request URI is not followed: the redirect response is returned, as for a `Location` header that does not parse. That is the case of a value that does not resolve against the URI of the request, of a URI with an empty host, and of a host that IDNA cannot convert to ASCII (such as one that contains U+2028), which cannot be checked against the policies. `SocketsHttpHandler` throws a `UriFormatException` for most of them instead. A redirect to a host that has a policy is not followed either when `System.Uri` cannot write its URI with the `https` scheme.
+A `Location` comes from the server, so one that does not give a valid request URI is not followed: the redirect response is returned, as for a `Location` header that does not parse. That is the case of a value that does not resolve against the URI of the request, of a URI with an empty host, and of a host that IDNA cannot convert to ASCII (such as one that contains U+2028), which cannot be checked against the policies. `SocketsHttpHandler` throws a `UriFormatException` for most of them instead. A redirect to a host that has a policy is not followed either when `System.Uri` cannot write its URI with the secure scheme.
 
 ## Redirects and credentials
 

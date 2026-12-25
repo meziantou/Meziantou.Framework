@@ -30,6 +30,8 @@ namespace Meziantou.Framework.Http.Recording
 
     public sealed class HttpRecordingEntry
     {
+        [System.Text.Json.Serialization.JsonPropertyName("finalRequestUri")]
+        public string? FinalRequestUri { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("httpVersion")]
         public string? HttpVersion { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("method")]
@@ -42,12 +44,15 @@ namespace Meziantou.Framework.Http.Recording
         public byte[]? RequestBody { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("requestHeaders")]
         public System.Collections.Generic.Dictionary<string, string[]>? RequestHeaders { get => throw null; set { } }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never /* 0 */)]
         [System.Text.Json.Serialization.JsonPropertyName("requestUri")]
         public required string RequestUri { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("responseBody")]
         public byte[]? ResponseBody { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("responseHeaders")]
         public System.Collections.Generic.Dictionary<string, string[]>? ResponseHeaders { get => throw null; set { } }
+        [System.Text.Json.Serialization.JsonPropertyName("responseTrailingHeaders")]
+        public System.Collections.Generic.Dictionary<string, string[]>? ResponseTrailingHeaders { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("statusCode")]
         public required int StatusCode { get => throw null; set { } }
     }
@@ -60,6 +65,7 @@ namespace Meziantou.Framework.Http.Recording
         public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
         public System.Threading.Tasks.Task InitializeAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task SaveAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
+        protected override System.Net.Http.HttpResponseMessage Send(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken) => throw null;
         protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken) => throw null;
     }
 

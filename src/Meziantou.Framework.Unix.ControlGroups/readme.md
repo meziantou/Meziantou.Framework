@@ -313,20 +313,20 @@ myGroup.Delete();
 
 5. **Culture Invariant**: All number parsing and formatting use `CultureInfo.InvariantCulture` for consistency.
 
-6. **cgroup v2 Only**: This library only supports cgroup v2. For systems still using cgroup v1, consider upgrading or use v1-specific tools.
+6. **cgroup v2 Only**: This library only supports cgroup v2. `CreateOrGetChild` throws `PlatformNotSupportedException` when the parent is not a cgroup v2 folder, for instance on a machine that uses cgroup v1. For systems still using cgroup v1, consider upgrading or use v1-specific tools.
 
-7. **Error Handling**: File operations may throw `IOException`, `UnauthorizedAccessException`, or `DirectoryNotFoundException`. Handle these appropriately. Reading a cgroup that no longer exists throws `DirectoryNotFoundException` rather than reporting an absent value, so a stale `CGroup2` instance does not look like a healthy cgroup without controllers.
+7. **Error Handling**: File operations may throw `IOException`, `UnauthorizedAccessException`, `FileNotFoundException`, or `DirectoryNotFoundException`. Handle these appropriately. Setting a limit whose controller is not enabled on the parent cgroup throws `FileNotFoundException`: the library never creates an interface file. Reading a cgroup, or creating a child of a cgroup, that no longer exists throws `DirectoryNotFoundException` rather than reporting an absent value, so a stale `CGroup2` instance does not look like a healthy cgroup without controllers.
 
 8. **Reading values**: getters that read a single interface file return `CGroupValue<T>` instead of a nullable value, because "the controller is not enabled" and "there is no limit" are different answers and a caller deciding whether to apply its own limit must not confuse them:
 
    | `State` | meaning |
    |---|---|
    | `Configured` | the file holds a value, available through `Value` |
-   | `NotConfigured` | the file holds no limit (`max`) |
+   | `NotConfigured` | the file holds no limit (usually `max`) |
    | `Unavailable` | the file does not exist: the controller is not enabled on the parent cgroup, or the kernel does not support the feature |
    | `Invalid` | the file holds content this library does not understand; `RawValue` keeps it for diagnostics |
 
-   Use `switch` over `State` when the cases differ, `TryGetValue` when only a value matters, and `GetValueOrDefault(fallback)` when a fallback is good enough. `Value` throws `InvalidOperationException` when there is no value.
+   Use `switch` over `State` when the cases differ, `TryGetValue` when only a value matters, and `GetValueOrDefault(fallback)` when a fallback is good enough. `Value` throws `InvalidOperationException` when there is no value. Two values are equal when they have the same `State` and `RawValue`, so `==` tells whether a file changed between two readings.
 
 ## Example: Complete Application Resource Limiting
 

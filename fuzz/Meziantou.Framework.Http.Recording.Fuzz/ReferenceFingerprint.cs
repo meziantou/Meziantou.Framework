@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.Http.Recording.Fuzz;
 
@@ -9,7 +10,11 @@ namespace Meziantou.Framework.Http.Recording.Fuzz;
 /// </summary>
 internal static class ReferenceFingerprint
 {
-    public static string Compute(HttpRecordingEntry entry, bool matchRequestBody)
+    /// <summary>Replaces the delimiters of a multipart body, which start a line.</summary>
+    public static string ReplaceBoundary(string body, string boundary, string replacement)
+        => Regex.Replace(body, "(?<![^\n])--" + Regex.Escape(boundary), _ => replacement, RegexOptions.None, Regex.InfiniteMatchTimeout);
+
+    public static string Compute(HttpRecordingEntry entry, bool matchRequestBody, string? multipartBoundary = null)
     {
         var fingerprint = entry.Method.ToUpperInvariant() + " ";
         if (Uri.TryCreate(entry.RequestUri, UriKind.Absolute, out var uri))
@@ -33,6 +38,12 @@ internal static class ReferenceFingerprint
 
         if (matchRequestBody && entry.RequestBody is { Length: > 0 } body)
         {
+            if (multipartBoundary is not null)
+            {
+                // Latin-1 converts each byte to the character that has the same value
+                body = Encoding.Latin1.GetBytes(ReplaceBoundary(Encoding.Latin1.GetString(body), multipartBoundary, "--\0"));
+            }
+
             fingerprint += " body:" + Convert.ToHexString(SHA256.HashData(body));
         }
 

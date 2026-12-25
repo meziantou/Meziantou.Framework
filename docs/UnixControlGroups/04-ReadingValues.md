@@ -39,7 +39,7 @@ parent.Delete();
 | [State](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValue{T}.State) | Meaning |
 | --- | --- |
 | [Configured](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValueState.Configured) | The file holds a value: `Value` returns it |
-| [NotConfigured](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValueState.NotConfigured) | The file holds no limit (`max`) |
+| [NotConfigured](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValueState.NotConfigured) | The file holds no limit (usually `max`) |
 | [Unavailable](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValueState.Unavailable) | The file does not exist: the controller is not enabled on the parent, or the kernel does not support the feature |
 | [Invalid](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValueState.Invalid) | The file holds content the library does not understand; [RawValue](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValue{T}.RawValue) keeps it |
 
@@ -52,16 +52,19 @@ Read the value the way that fits your code:
 
 [RawValue](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValue{T}.RawValue) gives the content of the file without its surrounding whitespace, or `null` when the file does not exist.
 
+Two values are equal when they have the same [State](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValue{T}.State) and the same [RawValue](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValue{T}.RawValue): compare two readings with `==` to know whether a file changed, including for a list of CPUs or for statistics.
+
 ## Limits and usage
 
 | Getter | Returns |
 | --- | --- |
 | [GetCpuWeight()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpuWeight) | The CPU weight |
 | [GetCpuMax()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpuMax) | A [CpuMax](cref:Meziantou.Framework.Unix.ControlGroups.CpuMax): [MaxMicroseconds](cref:Meziantou.Framework.Unix.ControlGroups.CpuMax.MaxMicroseconds), `null` when unlimited, and [PeriodMicroseconds](cref:Meziantou.Framework.Unix.ControlGroups.CpuMax.PeriodMicroseconds). The state is never [NotConfigured](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValueState.NotConfigured), because the period is meaningful without a limit |
-| [GetMemoryMax()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetMemoryMax), [GetMemoryHigh()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetMemoryHigh), [GetMemoryLow()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetMemoryLow), [GetMemoryMin()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetMemoryMin), [GetSwapMax()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetSwapMax) | The memory limits, in bytes |
+| [GetMemoryMax()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetMemoryMax), [GetMemoryHigh()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetMemoryHigh), [GetSwapMax()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetSwapMax) | The memory limits, in bytes |
+| [GetMemoryLow()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetMemoryLow), [GetMemoryMin()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetMemoryMin) | The memory protections, in bytes: `0` without protection, `long.MaxValue` when all the memory is protected (`max`). The state is never [NotConfigured](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValueState.NotConfigured) |
 | [GetMemoryCurrent()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetMemoryCurrent) | The memory the group uses, in bytes |
 | [GetPidsMax()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetPidsMax), [GetPidsCurrent()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetPidsCurrent) | The process limit and the current number of processes |
-| [GetCpusetCpus()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetCpus), [GetCpusetCpusEffective()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetCpusEffective), [GetCpusetMems()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetMems), [GetCpusetMemsEffective()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetMemsEffective) | The CPUs and memory nodes |
+| [GetCpusetCpus()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetCpus), [GetCpusetCpusEffective()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetCpusEffective), [GetCpusetMems()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetMems), [GetCpusetMemsEffective()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetMemsEffective) | The CPUs and memory nodes. An empty list of [GetCpusetCpus()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetCpus) or [GetCpusetMems()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetMems) means the group uses those of its parent; an empty effective list means it has none to use. A list the library does not understand is [Invalid](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValueState.Invalid), not empty |
 | [GetCpusetPartition()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetPartition) | The partition type |
 | `GetHugeTlbMax(pageSize)`, `GetHugeTlbCurrent(pageSize)`, `GetHugeTlbEventsMax(pageSize)` | The huge page limit, usage and refused allocations |
 

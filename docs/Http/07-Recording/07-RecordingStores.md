@@ -28,6 +28,17 @@ await recordingHandler.SaveAsync();
 
 Choose HAR to open the recordings in the tools that read HTTP Archive files, or to replay a HAR file saved by another tool. To read or write HAR files from code, see [HttpArchive](../../HttpArchive/01-Introduction.md).
 
+## HTTP Archive files
+
+[HarHttpRecordingStore](cref:Meziantou.Framework.Http.Recording.HarHttpRecordingStore) reads the files of the browsers and of the other tools, and writes files they can read:
+
+- A HAR file holds the decoded body of a response. A body recorded with a `Content-Encoding` (`gzip`, `deflate`, `br`, and `zstd` on .NET 11) is decoded when it is saved, and its replayed response has neither the `Content-Encoding` header nor the `Content-Length` of the encoded body. A body that cannot be decoded, or that is larger than 100 MB once decoded, is saved as it is, with its headers.
+- A text body is saved as text, and encoded with the charset of its `Content-Type` when it is loaded. The other bodies are saved as base64.
+- HAR has no field for the final URI and the trailing headers. They are saved in the custom fields `_finalRequestUri` and `_trailingHeaders` of the response, which the other tools ignore.
+- Saving a file that another tool created keeps its pages, its comments, its timings and its custom fields, except those of the entries that changed. The new recordings are added after the entries of the file.
+
+## Reading and writing the files
+
 Both stores behave the same way:
 
 - A file that does not exist is an empty store, so the first run starts from nothing.

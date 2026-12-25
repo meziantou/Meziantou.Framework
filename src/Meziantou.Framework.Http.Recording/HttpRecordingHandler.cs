@@ -104,6 +104,7 @@ public sealed class HttpRecordingHandler : DelegatingHandler, IAsyncDisposable
     }
 
     /// <summary>Saves all recorded entries to the store, waiting for any in-flight recording to complete first.</summary>
+    /// <remarks>The store is left unchanged when no response was recorded during the session: there is nothing to add to it, and an empty session must not delete the existing recordings.</remarks>
     public Task SaveAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -119,13 +120,24 @@ public sealed class HttpRecordingHandler : DelegatingHandler, IAsyncDisposable
         await _ioLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var entries = _session.GetEntriesToPersist();
-            await _store.SaveAsync(entries, cancellationToken).ConfigureAwait(false);
+            if (_session.TryGetEntriesToPersist(out var entries))
+            {
+                await _store.SaveAsync(entries, cancellationToken).ConfigureAwait(false);
+            }
         }
         finally
         {
             _ioLock.Release();
         }
+    }
+
+    /// <summary>Not supported. The stores are asynchronous, use <see cref="SendAsync(HttpRequestMessage, CancellationToken)"/>.</summary>
+    /// <exception cref="NotSupportedException">Always thrown, whatever the mode. The inner handler is not called.</exception>
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        // Without this override, DelegatingHandler sends the request to the inner handler: nothing is recorded, and the
+        // Replay mode reaches the network
+        throw new NotSupportedException("Synchronous requests are not supported. Use SendAsync.");
     }
 
     /// <inheritdoc />
@@ -162,10 +174,14 @@ public sealed class HttpRecordingHandler : DelegatingHandler, IAsyncDisposable
         BeginRecording();
         try
         {
+            // Captured before sending: a handler that follows redirects changes the message, and the recording must
+            // describe the request that is looked up on replay
+            var entry = await HttpMessageConverter.CreateFromRequestAsync(request, cancellationToken).ConfigureAwait(false);
+
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
             try
             {
-                await RecordEntryAsync(request, response, cancellationToken).ConfigureAwait(false);
+                await RecordEntryAsync(entry, request, response, cancellationToken).ConfigureAwait(false);
             }
             catch
             {
@@ -228,14 +244,46 @@ public sealed class HttpRecordingHandler : DelegatingHandler, IAsyncDisposable
         return entry;
     }
 
-    private async Task RecordEntryAsync(HttpRequestMessage request, HttpResponseMessage response, CancellationToken cancellationToken)
+    private async Task RecordEntryAsync(HttpRecordingEntry entry, HttpRequestMessage request, HttpResponseMessage response, CancellationToken cancellationToken)
     {
         // Buffering here is what keeps the response the caller receives readable after we have consumed it.
         await response.Content.LoadIntoBufferAsync(cancellationToken).ConfigureAwait(false);
 
-        var entry = await HttpMessageConverter.CreateFromRequestResponseAsync(request, response, cancellationToken).ConfigureAwait(false);
+        await HttpMessageConverter.SetResponseAsync(entry, request, response, cancellationToken).ConfigureAwait(false);
+        _session.AddRecordedEntry(SanitizeRecordedEntry(entry));
+    }
+
+    /// <summary>
+    /// Sanitizes a recorded entry. The sanitizers receive the decoded response body: they find nothing in a compressed one,
+    /// or corrupt it when they rewrite it as a text, and the HAR files hold the decoded body.
+    /// </summary>
+    /// <returns>The entry to store. Its body is still encoded, with its headers, when the sanitizers do not change the decoded body.</returns>
+    private HttpRecordingEntry SanitizeRecordedEntry(HttpRecordingEntry entry)
+    {
+        if (_sanitizers.Length > 0 &&
+            entry.ResponseBody is { } responseBody &&
+            HttpContentEncoding.GetEncodings(entry.ResponseHeaders) is { Count: > 0 } encodings &&
+            HttpContentEncoding.TryDecode(responseBody, encodings, out var decodedBody))
+        {
+            entry.ResponseBody = null;
+            var decodedEntry = entry.Clone();
+            decodedEntry.ResponseBody = [.. decodedBody];
+            HttpContentEncoding.RemoveHeaders(decodedEntry);
+            Sanitize(decodedEntry);
+            if (decodedEntry.ResponseBody.AsSpan().SequenceEqual(decodedBody))
+            {
+                decodedEntry.ResponseBody = responseBody;
+
+                // A sanitizer can remove the headers that the decoded entry does not have
+                Sanitize(entry);
+                HttpContentEncoding.CopyHeaders(entry, decodedEntry);
+            }
+
+            return decodedEntry;
+        }
+
         Sanitize(entry);
-        _session.AddRecordedEntry(entry);
+        return entry;
     }
 
     private void Sanitize(HttpRecordingEntry entry)
@@ -305,18 +353,24 @@ public sealed class HttpRecordingHandler : DelegatingHandler, IAsyncDisposable
     /// <remarks>
     /// The save is not skipped when the handler has already been disposed synchronously: an <see cref="HttpClient"/>
     /// owns its handler by default and disposes it first, so by the time this runs the handler is usually disposed
-    /// already. The recorded entries are still in memory and are what needs persisting.
+    /// already. The recorded entries are still in memory and are what needs persisting. When the save fails, calling this
+    /// method again tries again.
     /// </remarks>
     public async ValueTask DisposeAsync()
     {
-        if (_autoSave && !_autoSaved)
+        try
         {
-            _autoSaved = true;
-            await SaveCoreAsync(CancellationToken.None).ConfigureAwait(false);
+            if (_autoSave && !_autoSaved)
+            {
+                await SaveCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                _autoSaved = true;
+            }
         }
-
-        Dispose();
-        GC.SuppressFinalize(this);
+        finally
+        {
+            Dispose();
+            GC.SuppressFinalize(this);
+        }
     }
 
     /// <inheritdoc />

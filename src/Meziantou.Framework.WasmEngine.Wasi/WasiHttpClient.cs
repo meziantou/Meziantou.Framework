@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
@@ -227,9 +228,12 @@ public sealed class WasiHostHttpClient : WasiHttpClient, IDisposable
 
         public ConnectionTimeout(TimeSpan timeout)
         {
+            Duration = timeout;
             _cancellation = new CancellationTokenSource(timeout);
             _cancellation.Token.Register(() => _socket?.Dispose());
         }
+
+        public TimeSpan Duration { get; }
 
         public CancellationToken Token => _cancellation.Token;
 
@@ -273,11 +277,23 @@ public sealed class WasiHostHttpClient : WasiHttpClient, IDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The timeout continues during the TLS handshake, after this method")]
     private async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
+        var startTimestamp = Stopwatch.GetTimestamp();
         var timeout = StartConnectionTimeout(context.InitialRequestMessage);
+        var duration = timeout?.Duration ?? _options.ConnectTimeout;
         using var connection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout?.Token ?? CancellationToken.None);
         try
         {
-            return await ConnectAsync(context, timeout, connection.Token).ConfigureAwait(false);
+            var stream = await ConnectAsync(context, timeout, connection.Token).ConfigureAwait(false);
+
+            // The timers run on the thread pool: when its threads are busy, the connection can be established after the end of
+            // the timeout and before the cancellation
+            if (duration != Timeout.InfiniteTimeSpan && Stopwatch.GetElapsedTime(startTimestamp) >= duration)
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+                throw new SocketException((int)SocketError.TimedOut);
+            }
+
+            return stream;
         }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
         {

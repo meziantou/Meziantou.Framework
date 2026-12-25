@@ -656,6 +656,141 @@ public sealed class HtpasswdFileTests
         Assert.Equal(hash5, htpasswd.UnknownUserPasswordHash);
     }
 
+    [Theory]
+    [InlineData("alice:{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=:Alice Doe", true)]
+    [InlineData("alice:{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=:", true)]
+    [InlineData("alice:$apr1$salt1234$k3J5yKYW6TlGmTytnkXbQ0:comment:other: $", true)]
+    [InlineData("alice:password:comment", true)]
+    [InlineData("alice:wrong:password", false)]
+    public void VerifyCredentials_ShouldIgnoreTheCommentField(string entry, bool expected)
+    {
+        var htpasswd = HtpasswdFile.Parse(entry, allowPlaintextPasswords: true);
+
+        Assert.Equal(expected, htpasswd.VerifyCredentials("alice", "password"));
+        Assert.False(htpasswd.VerifyCredentials("alice", "password:comment"));
+    }
+
+    [Fact]
+    public void Parse_ShouldSkipAnEntryThatOnlyHasAComment()
+    {
+        var htpasswd = HtpasswdFile.Parse("alice::comment\nalice:password", allowPlaintextPasswords: true);
+
+        Assert.Equal(1, htpasswd.Count);
+        Assert.True(htpasswd.VerifyCredentials("alice", "password"));
+    }
+
+    // Computed with "openssl passwd -salt"
+    [Theory]
+    [InlineData("$5$ab-c+d$W/zMsdJ/IPc9HAiaUEHORV6nxH30pzS.rWNKgE1XCE9")]
+    [InlineData("$6$ab-c+d$qyCn73VKCVx5mLrhbHxvf5t4udLDnIj6XGIvKTVDokDQ7TwfJB6tONhVsNu5hamd4HDppuW1cHHe9PhjNfq1q0")]
+    [InlineData("$1$ab-c+d$KUnII/EdxQjI9IwvqSofQ.")]
+    [InlineData("$apr1$ab-c+d$sUlh95J0UU1m9NJMMGU0V0")]
+    [InlineData("$6$a b!#%&@~$WnhdIudSsC5nmBha8ql6wl3/1mbZhFabmixNDD3DWri9/NAzR7OSElLAziBWTj0qw.5QhbI0b3xVdq3wuXbT30")]
+    [InlineData("$5$sél$VCLJh5wO1fTji5o7DKKxNia4vP0vd2ILQZ1XK85aKQ9")]
+    [InlineData("$6$sél$cr8y8zzhSSZAD3m19bp1EPN86JPJf9RHr2js7rB/5sDUC/qzcTjtmf6f2HemcoG8Z0yAEmV5PU1WnBPYionjV1")]
+    [InlineData("$1$sél$u5XJLg3XxbvTexIw9aUNe0")]
+    [InlineData("$apr1$sél$GUC.KEReIBtee5wjcQyGm0")]
+    [InlineData("$6$aéééééééb$0qLWoM6Y0VaUmN8qRoQeepusVFvK9VgMLW5rca4CQlisO34iFaLF5lJENeSLHjSdY5d7vzTCzFk8T7lnqtd8Z1")]
+    [InlineData("$5$0123456789abcdé$Qgn6pAacNGE0Ql6qWxDbVzthBBKS1FL7ZCsvfR4cGDB")]
+    public void VerifyCredentials_ShouldAcceptAnyCharacterInTheSaltOfACryptHash(string hash)
+    {
+        var htpasswd = HtpasswdFile.Parse("alice:" + hash);
+
+        Assert.True(htpasswd.VerifyCredentials("alice", "password"));
+        Assert.False(htpasswd.VerifyCredentials("alice", "Password"));
+    }
+
+    // The crypt functions only use the first bytes of a longer salt, and write a hash that has the shortened salt
+    [Theory]
+    [InlineData("$1$salt12345$HJCsv4hSeVLHo3hVyl4nh0")]
+    [InlineData("$1$saltsalé$HJCsv4hSeVLHo3hVyl4nh0")]
+    [InlineData("$5$0123456789abcdeé$Qgn6pAacNGE0Ql6qWxDbVzthBBKS1FL7ZCsvfR4cGDB")]
+    [InlineData("$6$0123456789abcdefg$qyCn73VKCVx5mLrhbHxvf5t4udLDnIj6XGIvKTVDokDQ7TwfJB6tONhVsNu5hamd4HDppuW1cHHe9PhjNfq1q0")]
+    public void VerifyCredentials_ShouldRejectACryptHashWhoseSaltIsTooLong(string hash)
+    {
+        var htpasswd = HtpasswdFile.Parse("alice:" + hash);
+
+        Assert.False(htpasswd.VerifyCredentials("alice", "password"));
+        Assert.Null(htpasswd.UnknownUserPasswordHash);
+    }
+
+    [Fact]
+    public void VerifyCredentials_ShouldRejectABcryptHashAboveTheMaximumWorkFactorWithoutComputingIt()
+    {
+        // Computing this hash takes hours
+        var htpasswd = HtpasswdFile.Parse("""
+            alice:$2y$31$bXuOalpYagnenorrJU65m.z5VzYstr4rBZl2WUHNwhGjItODNoDrG
+            bob:$2y$18$bXuOalpYagnenorrJU65m.z5VzYstr4rBZl2WUHNwhGjItODNoDrG
+            """);
+
+        Assert.Equal(17, htpasswd.MaxBcryptWorkFactor);
+        Assert.False(htpasswd.VerifyCredentials("alice", "password"));
+        Assert.False(htpasswd.VerifyCredentials("bob", "password"));
+
+        // An unknown user must not be verified against these hashes either
+        Assert.Null(htpasswd.UnknownUserPasswordHash);
+        Assert.False(htpasswd.VerifyCredentials("carol", "password"));
+    }
+
+    [Fact]
+    public async Task Options_ShouldBeUsedByEveryOverload()
+    {
+        var hash4 = Bcrypt.HashPassword("password", workFactor: 4, version: BcryptVersion.Revision2Y);
+        var hash5 = Bcrypt.HashPassword("password", workFactor: 5, version: BcryptVersion.Revision2Y);
+        var content = $"alice:{hash4}\nbob:{hash5}\ncarol:{hash5}\ndave:plaintext";
+        var options = new HtpasswdFileOptions { MaxBcryptWorkFactor = 4, AllowPlaintextPasswords = true };
+        using var temporaryFile = new StringReader(content);
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, content);
+            foreach (var htpasswd in (HtpasswdFile[])[
+                HtpasswdFile.Parse(content, options),
+                HtpasswdFile.Parse(content.AsSpan(), options),
+                await HtpasswdFile.LoadAsync(temporaryFile, options),
+                await HtpasswdFile.LoadAsync(path, options)])
+            {
+                Assert.Equal(4, htpasswd.MaxBcryptWorkFactor);
+                Assert.True(htpasswd.AllowPlaintextPasswords);
+                Assert.True(htpasswd.VerifyCredentials("alice", "password"));
+                Assert.False(htpasswd.VerifyCredentials("bob", "password"));
+                Assert.True(htpasswd.VerifyCredentials("dave", "plaintext"));
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Documentation_MaxBcryptWorkFactor()
+    {
+        #region HtpasswdFile_MaxBcryptWorkFactor
+        var options = new HtpasswdFileOptions { MaxBcryptWorkFactor = 12 };
+        var htpasswd = HtpasswdFile.Parse("""
+            alice:$2y$10$bXuOalpYagnenorrJU65m.z5VzYstr4rBZl2WUHNwhGjItODNoDrG
+            bob:$2y$13$bXuOalpYagnenorrJU65m.z5VzYstr4rBZl2WUHNwhGjItODNoDrG
+            """, options);
+
+        Assert.True(htpasswd.VerifyCredentials("alice", "password"));
+
+        // The work factor of this hash, 13, is above the limit: no password matches it
+        Assert.False(htpasswd.VerifyCredentials("bob", "password"));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(32)]
+    public void Options_ShouldRejectAWorkFactorThatBcryptDoesNotSupport(int workFactor)
+    {
+        var options = new HtpasswdFileOptions();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxBcryptWorkFactor = workFactor);
+        Assert.Equal(17, options.MaxBcryptWorkFactor);
+    }
+
     private static string ComputeSha1(string password)
     {
 #pragma warning disable CA5350 // SHA1 is required to build the htpasswd {SHA} format

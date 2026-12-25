@@ -219,8 +219,11 @@ internal static partial class DecoderChecks
     {
         var option = variant / 12;
 
-        // The superblocks of the highest effort have 128 samples: its image has more than one, when the input is wide enough
-        using var still = CloneCorner(image, option % 10 is 9 ? 136 : 40, 40);
+        // The superblocks of the highest effort have 128 samples: its image has more than one, when the input is wide enough. Its
+        // search costs about 8 times the one of the effort 8: 136x40 samples of noise take more than 1 s on arm64, which the
+        // instrumentation of the fuzzer multiplies (more than 30 s on x64), and 136x8 samples take 0.1 s
+        var isHighestEffort = option % 10 is 9;
+        using var still = isHighestEffort ? CloneCorner(image, 136, 8) : CloneCorner(image, 40, 40);
         using var converted = still.CloneAs<Rgba32>(DecodeOptions.Conversion);
         var encoder = new AvifEncoder
         {

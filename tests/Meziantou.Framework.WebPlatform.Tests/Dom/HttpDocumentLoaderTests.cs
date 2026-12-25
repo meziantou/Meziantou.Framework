@@ -284,8 +284,10 @@ public sealed class HttpDocumentLoaderTests
         }, TestContext.Current.CancellationToken);
 
         var engine = Scripting.TestScriptEngines.Create();
-        using var handler = new SocketsHttpHandler { MaxConnectionsPerServer = 2 };
-        using var client = new HttpClient(handler);
+        using var handler = new SocketsHttpHandler { MaxConnectionsPerServer = 2, AllowAutoRedirect = false };
+
+        // (a synchronous request blocks the event loop: when it waits for the body, the requests last longer than the timeout of the test)
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
         using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = DocumentLoader.Create(client), ScriptEngine = engine });
         var document = context.Navigate("http://localhost/", _ => $$"""
             <script>
@@ -307,6 +309,7 @@ public sealed class HttpDocumentLoaderTests
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(1));
         await context.EventLoop.RunUntilAsync(() => document.Title == "done", timeout.Token);
+        Assert.False(timeout.IsCancellationRequested);
 
         // (the redirect is followed until the limit of the fetch standard, 20 redirects)
         Assert.Equal(redirect ? 21 : 6, Volatile.Read(ref acceptedConnections));

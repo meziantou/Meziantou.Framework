@@ -192,6 +192,46 @@ public sealed class ServerSideRequestForgeryClientHandlerTests
         Assert.IsType<ServerSideRequestForgeryException>(exception.InnerException);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Send_RejectsASchemeThatIsNotAllowedOnAnOpenConnection(bool synchronous)
+    {
+        using var server = new LoopbackHttpServer(keepAlive: true);
+        var options = new ServerSideRequestForgeryOptions();
+        options.SafeSchemes.Clear();
+        options.SafeSchemes.Add(Uri.UriSchemeHttp);
+        options.SafeIpNetworks.Add(IPNetwork.Parse("127.0.0.0/8"));
+
+        using var innerHandler = new SocketsHttpHandler { UseProxy = false };
+        using var handler = new ServerSideRequestForgeryClientHandler(innerHandler, options, new FakeDnsIpAddressResolver([IPAddress.Loopback]));
+        using var invoker = new HttpMessageInvoker(handler);
+
+        Assert.Equal(HttpStatusCode.OK, await SendAsync("http"));
+
+        // SocketsHttpHandler uses the connections of http for ws
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => SendAsync("ws"));
+        Assert.IsType<ServerSideRequestForgeryException>(exception.InnerException);
+
+        Assert.Equal(HttpStatusCode.OK, await SendAsync("http"));
+        Assert.Equal(1, server.AcceptedConnectionCount);
+
+        options.SafeSchemes.Add(Uri.UriSchemeWs);
+        Assert.Equal(HttpStatusCode.OK, await SendAsync("ws"));
+        Assert.Equal(1, server.AcceptedConnectionCount);
+
+        async Task<HttpStatusCode> SendAsync(string scheme)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{scheme}://example.invalid:{server.Port}/"));
+            using var response = synchronous
+                ? invoker.Send(request, TestContext.Current.CancellationToken)
+                : await invoker.SendAsync(request, TestContext.Current.CancellationToken);
+
+            await response.Content.LoadIntoBufferAsync(TestContext.Current.CancellationToken);
+            return response.StatusCode;
+        }
+    }
+
     [Fact]
     public void Constructor_ThrowsWhenTheInnerHandlerIsNull()
     {

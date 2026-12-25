@@ -24,7 +24,7 @@ public static class HttpFuzzTargets
 
     private static readonly string[] PreloadTokens = [".", "..", "com", "org", "net", "dev", "app", "co.uk", "www.", "github", "google", "accounts.", "xn--", "-", "_", "0", "COM", "\u00E9", "!", "amazonaws.com"];
 
-    private static readonly string[] RedirectTokens = ["http://", "https://", "example.com", "other.example", "hsts.example", "EXAMPLE.COM", ":80", ":443", ":8080", "/", "//", "\n", "#", "?", "@", "[::1]", "127.0.0.1", "xn--bcher-kva.example", "b\u00FCcher.example", "%2F", "..", "ftp://"];
+    private static readonly string[] RedirectTokens = ["http://", "https://", "ws://", "wss://", "example.com", "other.example", "hsts.example", "EXAMPLE.COM", ":80", ":443", ":8080", "/", "//", "\n", "#", "?", "@", "[::1]", "127.0.0.1", "xn--bcher-kva.example", "b\u00FCcher.example", "%2F", "..", "ftp://"];
 
     private static readonly HttpStatusCode[] RedirectStatusCodes = [HttpStatusCode.MovedPermanently, HttpStatusCode.Found, HttpStatusCode.SeeOther, HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect, HttpStatusCode.MultipleChoices];
 
@@ -115,7 +115,7 @@ public static class HttpFuzzTargets
         var credentials = (RedirectCredentials)(credentialsByte % 4);
         var statusCode = FuzzReader.Pick(RedirectStatusCodes, statusCodeIndex);
         var lines = text.Split('\n');
-        if (!TryCreateStartUri(lines[0], out var start) || (start.Scheme != Uri.UriSchemeHttp && start.Scheme != Uri.UriSchemeHttps))
+        if (!TryCreateStartUri(lines[0], out var start) || (start.Scheme != Uri.UriSchemeHttp && start.Scheme != Uri.UriSchemeHttps && start.Scheme != Uri.UriSchemeWs && start.Scheme != Uri.UriSchemeWss))
         {
             start = new Uri("http://example.com/start");
         }
@@ -123,6 +123,10 @@ public static class HttpFuzzTargets
         var locations = lines[1..Math.Min(lines.Length, MaxRedirectHops + 1)];
         var reference = FollowRedirectsAsync(start, statusCode, locations, credentials: null).GetAwaiter().GetResult();
         var actual = FollowRedirectsAsync(start, statusCode, locations, credentials).GetAwaiter().GetResult();
+        var synchronous = FollowRedirectsAsync(start, statusCode, locations, credentials, synchronous: true).GetAwaiter().GetResult();
+        FuzzAssert.Equal(actual.IsRefused, synchronous.IsRefused, $"The request to '{start}' is refused by Send and not by SendAsync, or the reverse");
+        FuzzAssert.Equal(actual.StatusCode, synchronous.StatusCode, $"The redirects from '{start}' do not end with the same status code with Send and SendAsync");
+        FuzzAssert.True(actual.Requests.SequenceEqual(synchronous.Requests), $"The redirects from '{start}' do not send the same requests with Send and SendAsync");
 
         // A request that must be upgraded, but whose URI cannot be written with the https scheme, is not sent at all
         FuzzAssert.Equal(reference.IsRefused, actual.IsRefused, $"The request to '{start}' is refused with the {credentials} credentials and not without, or the reverse");
@@ -177,7 +181,7 @@ public static class HttpFuzzTargets
     }
 
     /// <summary>Sends a request to <paramref name="start"/> whose responses redirect to the locations, and records the requests the inner handler receives.</summary>
-    private static async Task<RedirectRun> FollowRedirectsAsync(Uri start, HttpStatusCode statusCode, string[] locations, RedirectCredentials? credentials)
+    private static async Task<RedirectRun> FollowRedirectsAsync(Uri start, HttpStatusCode statusCode, string[] locations, RedirectCredentials? credentials, bool synchronous = false)
     {
         var policies = new HstsDomainPolicyCollection(includePreloadDomains: false);
         policies.Add("hsts.example", TimeSpan.FromDays(1), includeSubdomains: true);
@@ -205,7 +209,7 @@ public static class HttpFuzzTargets
         HttpResponseMessage response;
         try
         {
-            response = await invoker.SendAsync(request, CancellationToken.None).ConfigureAwait(false);
+            response = synchronous ? invoker.Send(request, CancellationToken.None) : await invoker.SendAsync(request, CancellationToken.None).ConfigureAwait(false);
         }
         catch (HttpRequestException)
         {
@@ -218,7 +222,7 @@ public static class HttpFuzzTargets
         {
             foreach (var (uri, _) in recorder.Requests)
             {
-                FuzzAssert.False(uri.Scheme == Uri.UriSchemeHttp && GetIdnHost(uri) is { } host && policies.MustUpgradeRequest(host), $"The request to '{uri}' is sent over HTTP, but its host has an HSTS policy");
+                FuzzAssert.False((uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeWs) && GetIdnHost(uri) is { } host && policies.MustUpgradeRequest(host), $"The request to '{uri}' is sent in cleartext, but its host has an HSTS policy");
             }
 
             return new RedirectRun(recorder.Requests, response.StatusCode, IsRefused: false);
@@ -434,6 +438,12 @@ public static class HttpFuzzTargets
             FuzzAssert.False(link.Url.AsSpan().ContainsAny('<', '>'), $"The URL '{link.Url}' has a '<' or a '>'");
             FuzzAssert.Equal(link.Url.Trim(), link.Url, "The URL is not trimmed");
             FuzzAssert.Equal(link.GetParameterValue("rel") ?? "", link.Rel, "Rel is not the rel parameter");
+            foreach (var relation in link.Rel.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                var expected = links.Find(candidate => candidate.GetParameterValue("anchor") is null && candidate.Rel.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).Contains(relation, StringComparer.OrdinalIgnoreCase));
+                FuzzAssert.True(ReferenceEquals(expected, links.GetLink(relation)), $"GetLink does not return the first link of the response that has the relation '{relation}'");
+            }
+
             foreach (var (name, _) in link.Parameters)
             {
                 FuzzAssert.True(name.Length > 0, "A parameter has no name");
@@ -762,6 +772,10 @@ public static class HttpFuzzTargets
             "http://example.com/start\n//other.example/x",
             "http://example.com/start\n",
             "not a uri\nhttp://other.example/",
+            "ws://hsts.example/start\nhttp://hsts.example/final",
+            "ws://example.com:80/start\nhttps://example.com/final",
+            "wss://example.com/start\nhttp://example.com/final",
+            "wss://hsts.example:8080/start\n/final\nws://hsts.example/x",
         ];
 
         for (var i = 0; i < chains.Length; i++)
@@ -787,6 +801,7 @@ public static class HttpFuzzTargets
             "<a,b>; rel=\"x\\\\\", junk, <c",
             "<>; =v; ;; rel=",
             "</TheBook/chapter2>; rel=\"previous\"; title*=UTF-8'de'letztes%20Kapitel",
+            "</other/2>; rel=\"next\"; anchor=\"/other\", </page2>; rel=\"next\"",
         ];
         return headers.Select((header, index) => FuzzSeed.FromText($"link-{index}", header));
     }
@@ -814,6 +829,9 @@ public static class HttpFuzzTargets
         public List<(Uri Uri, bool HasAuthorization)> Requests { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(Send(request, cancellationToken));
+
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add((request.RequestUri!, request.Headers.Authorization is not null || request.Headers.ProxyAuthorization is not null));
 
@@ -825,7 +843,7 @@ public static class HttpFuzzTargets
                 response.Headers.TryAddWithoutValidation("Location", locations[index]);
             }
 
-            return Task.FromResult(response);
+            return response;
         }
     }
 

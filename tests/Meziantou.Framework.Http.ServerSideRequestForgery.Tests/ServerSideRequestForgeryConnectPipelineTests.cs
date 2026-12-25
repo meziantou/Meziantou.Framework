@@ -15,7 +15,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
     public void ConfigureSsrf_SetsConnectCallback()
     {
         using var handler = new SocketsHttpHandler();
-        handler.ConfigureSsrf(new ServerSideRequestForgeryOptions(), new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]));
+        handler.ConfigureSsrf(new ServerSideRequestForgeryOptions(), new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]));
         Assert.NotNull(handler.ConnectCallback);
     }
 
@@ -27,14 +27,14 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             ConnectCallback = (context, cancellationToken) => throw new InvalidOperationException("should never run"),
         };
 
-        Assert.Throws<InvalidOperationException>(() => handler.ConfigureSsrf(new ServerSideRequestForgeryOptions(), new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")])));
+        Assert.Throws<InvalidOperationException>(() => handler.ConfigureSsrf(new ServerSideRequestForgeryOptions(), new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")])));
     }
 
     [Fact]
     public void ConfigureSsrf_ThrowsWhenCalledTwiceOnTheSameHandler()
     {
         using var handler = new SocketsHttpHandler();
-        var resolver = new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]);
+        var resolver = new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]);
         handler.ConfigureSsrf(new ServerSideRequestForgeryOptions(), resolver);
 
         Assert.Throws<InvalidOperationException>(() => handler.ConfigureSsrf(new ServerSideRequestForgeryOptions(), resolver));
@@ -637,7 +637,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("http://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 80),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None).AsTask());
     }
 
@@ -651,10 +651,10 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("http://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 80),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None);
 
-        Assert.Equal(IPAddress.Parse("203.0.113.10"), address);
+        Assert.Equal(IPAddress.Parse("8.8.8.10"), address);
     }
 
     [Fact]
@@ -662,13 +662,13 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
     {
         var options = new ServerSideRequestForgeryOptions();
         options.UnsafeIpNetworks.Clear();
-        options.UnsafeIpNetworks.Add(IPNetwork.Parse("203.0.113.0/24"));
+        options.UnsafeIpNetworks.Add(IPNetwork.Parse("8.8.8.0/24"));
 
         await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => ServerSideRequestForgeryConnectPipeline.ResolveAndSelectIpAddressAsync(
             requestUri: new Uri("https://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 443),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None).AsTask());
     }
 
@@ -718,11 +718,25 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
     [Theory]
     // Global unicast addresses that sit close to the newly blocked ranges and must stay reachable.
     [InlineData("2001:4860:4860::8888")]
+    [InlineData("2001:200::1")]
+    [InlineData("2001:db7:ffff::1")]
+    [InlineData("2001:db9::1")]
     [InlineData("2003::1")]
+    [InlineData("2000::1")]
+    [InlineData("3ffe:ffff::1")]
+    [InlineData("3fff:1000::1")]
+    [InlineData("168.63.129.15")]
+    [InlineData("168.63.129.17")]
+    [InlineData("192.0.1.255")]
+    [InlineData("192.0.3.1")]
     [InlineData("192.1.0.1")]
     [InlineData("192.89.0.1")]
-    [InlineData("64:ff9b:2::1")]
-    [InlineData("2001:db8::1")]
+    [InlineData("198.51.99.255")]
+    [InlineData("198.51.101.1")]
+    [InlineData("203.0.112.255")]
+    [InlineData("203.0.114.1")]
+    // The well-known NAT64 prefix embeds 8.8.8.8
+    [InlineData("64:ff9b::808:808")]
     public async Task ResolveAndSelectIpAddressAsync_AllowsGlobalUnicastAddressNearBlockedRange(string address)
     {
         var options = new ServerSideRequestForgeryOptions
@@ -740,6 +754,137 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
         Assert.Equal(IPAddress.Parse(address), selectedAddress);
     }
 
+    [Theory]
+    // Azure platform
+    [InlineData("168.63.129.16")]
+    [InlineData("::ffff:168.63.129.16")]
+    // Documentation
+    [InlineData("192.0.2.1")]
+    [InlineData("198.51.100.1")]
+    [InlineData("203.0.113.1")]
+    [InlineData("2001:db8::1")]
+    [InlineData("3fff::1")]
+    // Benchmarking
+    [InlineData("2001:2::1")]
+    // Discard-only, dummy prefix, and SRv6 identifiers
+    [InlineData("100::1")]
+    [InlineData("100:0:0:1::1")]
+    [InlineData("5f00::1")]
+    // Outside 2000::/3
+    [InlineData("64:ff9b:2::1")]
+    [InlineData("200::1")]
+    [InlineData("1fff::1")]
+    [InlineData("4000::1")]
+    [InlineData("fe00::1")]
+    public async Task ResolveAndSelectIpAddressAsync_RejectsAddressThatIsNotAPublicDestinationUnlessItIsSafe(string address)
+    {
+        var options = new ServerSideRequestForgeryOptions();
+        await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => ResolveAsync(address, options));
+
+        var ipAddress = IPAddress.Parse(address);
+        options.SafeIpNetworks.Add(ipAddress.IsIPv4MappedToIPv6 ? new IPNetwork(ipAddress.MapToIPv4(), 32) : new IPNetwork(ipAddress, ipAddress.GetAddressBytes().Length * 8));
+        Assert.Equal(ipAddress, await ResolveAsync(address, options));
+    }
+
+    [Theory]
+    [InlineData("64:ff9b::a00:1")] // 10.0.0.1
+    [InlineData("64:ff9b::a9fe:a9fe")] // 169.254.169.254
+    [InlineData("64:ff9b::a83f:8110")] // 168.63.129.16
+    public async Task ResolveAndSelectIpAddressAsync_Nat64_RejectsUnsafeEmbeddedAddress(string address)
+    {
+        await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => ResolveAsync(address, new ServerSideRequestForgeryOptions()));
+    }
+
+    // The examples of RFC 6052, section 2.4: each one embeds 192.0.2.33
+    [Theory]
+    [InlineData("2001:db8::/32", "2001:db8:c000:221::")]
+    [InlineData("2001:db8:100::/40", "2001:db8:1c0:2:21::")]
+    [InlineData("2001:db8:122::/48", "2001:db8:122:c000:2:2100::")]
+    [InlineData("2001:db8:122:300::/56", "2001:db8:122:3c0:0:221::")]
+    [InlineData("2001:db8:122:344::/64", "2001:db8:122:344:c0:2:2100::")]
+    [InlineData("2001:db8:122:344::/96", "2001:db8:122:344::192.0.2.33")]
+    public async Task ResolveAndSelectIpAddressAsync_Nat64_ChecksTheEmbeddedAddressOfEachPrefixLength(string prefix, string address)
+    {
+        var options = new ServerSideRequestForgeryOptions();
+        options.UnsafeIpNetworks.Clear();
+        options.Nat64Networks.Add(IPNetwork.Parse(prefix));
+        Assert.Equal(IPAddress.Parse(address), await ResolveAsync(address, options));
+
+        options.UnsafeIpNetworks.Add(IPNetwork.Parse("192.0.2.33/32"));
+        await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => ResolveAsync(address, options));
+
+        options.SafeIpNetworks.Add(IPNetwork.Parse("192.0.2.32/31"));
+        Assert.Equal(IPAddress.Parse(address), await ResolveAsync(address, options));
+    }
+
+    [Fact]
+    public async Task ResolveAndSelectIpAddressAsync_Nat64_NetworkInsideThePrefixStillApplies()
+    {
+        var options = new ServerSideRequestForgeryOptions();
+        options.UnsafeIpNetworks.Add(IPNetwork.Parse("64:ff9b::808:808/128"));
+
+        await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => ResolveAsync("64:ff9b::808:808", options));
+        Assert.Equal(IPAddress.Parse("64:ff9b::808:809"), await ResolveAsync("64:ff9b::808:809", options));
+    }
+
+    [Fact]
+    public async Task ResolveAndSelectIpAddressAsync_Nat64_AddressIsRejectedWhenThePrefixIsRemoved()
+    {
+        var options = new ServerSideRequestForgeryOptions();
+        options.Nat64Networks.Clear();
+
+        await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => ResolveAsync("64:ff9b::808:808", options));
+    }
+
+    [Fact]
+    public async Task ResolveAndSelectIpAddressAsync_Nat64_EveryPrefixThatContainsTheAddressApplies()
+    {
+        var options = new ServerSideRequestForgeryOptions();
+        options.Nat64Networks.Add(IPNetwork.Parse("64:ff9b:1::/48"));
+        options.Nat64Networks.Add(IPNetwork.Parse("64:ff9b:1:808:8:800::/96"));
+
+        // 8.8.8.8 with the first prefix, and 10.0.0.1 with the second one
+        await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => ResolveAsync("64:ff9b:1:808:8:800:a00:1", options));
+        Assert.Equal(IPAddress.Parse("64:ff9b:1:808:8:800:808:808"), await ResolveAsync("64:ff9b:1:808:8:800:808:808", options));
+    }
+
+    [Theory]
+    [InlineData("8.8.8.8")]
+    [InlineData("::ffff:8.8.8.8")]
+    public async Task ResolveAndSelectIpAddressAsync_NetworkWrittenInTheIpv4MappedForm(string address)
+    {
+        var options = new ServerSideRequestForgeryOptions();
+        options.UnsafeIpNetworks.Add(IPNetwork.Parse("::ffff:8.8.8.0/120"));
+        await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => ResolveAsync(address, options));
+
+        options.SafeIpNetworks.Add(IPNetwork.Parse("::ffff:8.8.8.8/128"));
+        Assert.Equal(IPAddress.Parse(address), await ResolveAsync(address, options));
+        await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => ResolveAsync("8.8.8.9", options));
+        Assert.Equal(IPAddress.Parse("8.8.9.8"), await ResolveAsync("8.8.9.8", options));
+    }
+
+    // IPNetwork.Contains of .NET 10 returns false for every IPv4-mapped address of this network
+    [Theory]
+    [InlineData("8.8.8.8")]
+    [InlineData("::ffff:8.8.8.8")]
+    public async Task ResolveAndSelectIpAddressAsync_WholeIpv4MappedRange(string address)
+    {
+        var options = new ServerSideRequestForgeryOptions();
+        options.UnsafeIpNetworks.Add(IPNetwork.Parse("::ffff:0:0/96"));
+        await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => ResolveAsync(address, options));
+        Assert.Equal(IPAddress.Parse("2606:4700::1111"), await ResolveAsync("2606:4700::1111", options));
+    }
+
+    private static async Task<IPAddress> ResolveAsync(string address, ServerSideRequestForgeryOptions options)
+    {
+        return await ServerSideRequestForgeryConnectPipeline.ResolveAndSelectIpAddressAsync(
+            requestUri: new Uri("https://example.com"),
+            dnsEndPoint: new DnsEndPoint("example.com", 443),
+            options: options,
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse(address)]),
+            cancellationToken: CancellationToken.None);
+    }
+
     [Fact]
     public async Task ResolveAndSelectIpAddressAsync_UsesResolutionStrategyFromOptions()
     {
@@ -753,10 +898,10 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("https://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 443),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10"), IPAddress.Parse("2001:db8::10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10"), IPAddress.Parse("2001:4860:4860::8844")]),
             cancellationToken: CancellationToken.None);
 
-        Assert.Equal(IPAddress.Parse("2001:db8::10"), address);
+        Assert.Equal(IPAddress.Parse("2001:4860:4860::8844"), address);
     }
 
     [Fact]
@@ -768,7 +913,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("https://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 443),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Loopback, IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Loopback, IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None).AsTask());
     }
 
@@ -785,10 +930,10 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("https://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 443),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Loopback, IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Loopback, IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None);
 
-        Assert.Equal(IPAddress.Parse("203.0.113.10"), address);
+        Assert.Equal(IPAddress.Parse("8.8.8.10"), address);
     }
 
     [Fact]
@@ -817,7 +962,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("https://example.com"),
             dnsEndPoint: new DnsEndPoint("other.example", 443),
             options: new ServerSideRequestForgeryOptions(),
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None).AsTask());
     }
 
@@ -870,10 +1015,10 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("http://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 80),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None);
 
-        Assert.Equal(IPAddress.Parse("203.0.113.10"), address);
+        Assert.Equal(IPAddress.Parse("8.8.8.10"), address);
     }
 
     [Fact]
@@ -889,7 +1034,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("https://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 443),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Loopback, IPAddress.Parse("203.0.113.10"), IPAddress.Parse("2001:4860:4860::8888")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Loopback, IPAddress.Parse("8.8.8.10"), IPAddress.Parse("2001:4860:4860::8888")]),
             cancellationToken: CancellationToken.None);
 
         Assert.Equal(IPAddress.Parse("2001:4860:4860::8888"), address);
@@ -944,7 +1089,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("https://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 443),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None).AsTask());
     }
 
@@ -961,7 +1106,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("https://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 443),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None);
 
         Assert.Same(options, strategy.LastSeenOptions);
@@ -982,7 +1127,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("http://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 80),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None).AsTask());
 
         Assert.Contains(loggerProvider.Logs.Warnings, entry => entry.EventId.Id == 1 && entry.Message.Contains("Scheme", StringComparison.Ordinal));
@@ -1033,7 +1178,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("https://example.com"),
             dnsEndPoint: new DnsEndPoint("other.example", 443),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None).AsTask());
 
         Assert.Contains(loggerProvider.Logs.Warnings, entry => entry.EventId.Id == 2);
@@ -1052,7 +1197,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
             requestUri: new Uri("https://example.com"),
             dnsEndPoint: new DnsEndPoint("example.com", 443),
             options: options,
-            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Loopback, IPAddress.Parse("203.0.113.10")]),
+            dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Loopback, IPAddress.Parse("8.8.8.10")]),
             cancellationToken: CancellationToken.None).AsTask());
 
         Assert.Contains(loggerProvider.Logs.Warnings, entry => entry.EventId.Id == 4);
@@ -1112,7 +1257,7 @@ public sealed class ServerSideRequestForgeryConnectPipelineTests
                 requestUri: new Uri("https://example.com"),
                 dnsEndPoint: new DnsEndPoint("example.com", 443),
                 options: options,
-                dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("203.0.113.10")]),
+                dnsIpAddressResolver: new FakeDnsIpAddressResolver([IPAddress.Parse("8.8.8.10")]),
                 cancellationToken: CancellationToken.None).AsTask());
 
             Assert.Equal(1, rejectedRequestCount);

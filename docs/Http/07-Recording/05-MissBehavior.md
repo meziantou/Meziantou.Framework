@@ -27,7 +27,7 @@ var options = new HttpRecordingOptions
 ```
 <!-- endref -->
 
-[HttpRecordingMissException](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException) derives from `InvalidOperationException`. Its message is safe to log: it contains no credentials from the URI and masks every query string value. [Method](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException.Method) and [RequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException.RequestUri) give the request as it was sent:
+[HttpRecordingMissException](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException) derives from `InvalidOperationException`. Its message is safe to log: it contains no credentials from the URI, and masks every query string value and every query string parameter without a value. [Method](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException.Method) and [RequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException.RequestUri) give the request as it was sent:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Recording.Tests/HttpRecordingHandlerTests.cs;region=HttpRecording_MissException;format=md-fenced-code-block;dedent=true -->
 ```csharp

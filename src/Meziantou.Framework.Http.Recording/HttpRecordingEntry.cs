@@ -10,9 +10,17 @@ public sealed class HttpRecordingEntry
     public required string Method { get; set; }
 
     /// <summary>Gets or sets the absolute request URI.</summary>
+    /// <remarks>The JSON store also writes a <see langword="null"/> value: it loads such an entry, but not one without this property.</remarks>
     [JsonPropertyName("requestUri")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     [SuppressMessage("Design", "CA1056:URI-like properties should not be strings")]
     public required string RequestUri { get; set; }
+
+    /// <summary>Gets or sets the absolute URI of the last request that was sent, when it is not <see cref="RequestUri"/>: the inner handler followed redirects or rewrote the URI.</summary>
+    /// <remarks>The <see cref="HttpResponseMessage.RequestMessage"/> of the replayed response has this URI, as the one of the real response does.</remarks>
+    [JsonPropertyName("finalRequestUri")]
+    [SuppressMessage("Design", "CA1056:URI-like properties should not be strings")]
+    public string? FinalRequestUri { get; set; }
 
     /// <summary>Gets or sets the request headers.</summary>
     [JsonPropertyName("requestHeaders")]
@@ -44,7 +52,38 @@ public sealed class HttpRecordingEntry
     [SuppressMessage("Performance", "CA1819:Properties should not return arrays")]
     public byte[]? ResponseBody { get; set; }
 
+    /// <summary>Gets or sets the headers the server sent after the response body (e.g., the status of a gRPC call).</summary>
+    [JsonPropertyName("responseTrailingHeaders")]
+    public Dictionary<string, string[]>? ResponseTrailingHeaders { get; set; }
+
     /// <summary>Gets or sets the timestamp when this entry was recorded.</summary>
     [JsonPropertyName("recordedAt")]
     public DateTimeOffset RecordedAt { get; set; }
+
+    /// <summary>Creates a copy that shares nothing with this instance.</summary>
+    internal HttpRecordingEntry Clone()
+    {
+        return new HttpRecordingEntry
+        {
+            Method = Method,
+            RequestUri = RequestUri,
+            FinalRequestUri = FinalRequestUri,
+            RequestHeaders = CloneHeaders(RequestHeaders),
+            RequestBody = CloneArray(RequestBody),
+            StatusCode = StatusCode,
+            ReasonPhrase = ReasonPhrase,
+            HttpVersion = HttpVersion,
+            ResponseHeaders = CloneHeaders(ResponseHeaders),
+            ResponseBody = CloneArray(ResponseBody),
+            ResponseTrailingHeaders = CloneHeaders(ResponseTrailingHeaders),
+            RecordedAt = RecordedAt,
+        };
+
+        static T[]? CloneArray<T>(T[]? array) => array is null ? null : [.. array];
+
+        static Dictionary<string, string[]>? CloneHeaders(Dictionary<string, string[]>? headers)
+        {
+            return headers?.ToDictionary(header => header.Key, header => CloneArray(header.Value)!, headers.Comparer);
+        }
+    }
 }

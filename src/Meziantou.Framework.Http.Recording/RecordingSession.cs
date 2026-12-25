@@ -58,20 +58,21 @@ internal sealed class RecordingSession
         _recordedEntries.Enqueue(entry);
     }
 
-    /// <summary>Gets the entries to persist: everything that was loaded, plus everything recorded during this session.</summary>
-    public IReadOnlyList<HttpRecordingEntry> GetEntriesToPersist()
+    /// <summary>
+    /// Gets the entries to persist: everything that was loaded, plus everything recorded during this session. Returns
+    /// <see langword="false"/> when nothing was recorded: the store already holds the loaded entries, and it may hold
+    /// entries that this session did not load or could not load.
+    /// </summary>
+    public bool TryGetEntriesToPersist([NotNullWhen(true)] out IReadOnlyList<HttpRecordingEntry>? entries)
     {
-        var loaded = _loadedEntries.ToArray();
         var recorded = _recordedEntries.ToArray();
         if (recorded.Length is 0)
-            return loaded;
+        {
+            entries = null;
+            return false;
+        }
 
-        if (loaded.Length is 0)
-            return recorded;
-
-        var result = new HttpRecordingEntry[loaded.Length + recorded.Length];
-        loaded.CopyTo(result, 0);
-        recorded.CopyTo(result, loaded.Length);
-        return result;
+        entries = [.. _loadedEntries, .. recorded];
+        return true;
     }
 }

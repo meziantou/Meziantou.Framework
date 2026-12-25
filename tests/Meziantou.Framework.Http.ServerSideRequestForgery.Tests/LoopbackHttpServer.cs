@@ -6,14 +6,17 @@ namespace Meziantou.Framework.Http.ServerSideRequestForgery.Tests;
 
 internal sealed class LoopbackHttpServer : IDisposable
 {
-    private const string Response = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+    private const string CloseResponse = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+    private const string KeepAliveResponse = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
 
+    private readonly bool _keepAlive;
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cancellationTokenSource = new();
     private int _acceptedConnectionCount;
 
-    public LoopbackHttpServer()
+    public LoopbackHttpServer(bool keepAlive = false)
     {
+        _keepAlive = keepAlive;
         _listener = new TcpListener(IPAddress.Loopback, port: 0);
         _listener.Start();
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -34,8 +37,14 @@ internal sealed class LoopbackHttpServer : IDisposable
                 Interlocked.Increment(ref _acceptedConnectionCount);
 
                 using var stream = client.GetStream();
-                await ReadRequestHeadersAsync(stream, cancellationToken).ConfigureAwait(false);
-                await stream.WriteAsync(Encoding.ASCII.GetBytes(Response), cancellationToken).ConfigureAwait(false);
+                do
+                {
+                    if (!await ReadRequestHeadersAsync(stream, cancellationToken).ConfigureAwait(false))
+                        break;
+
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(_keepAlive ? KeepAliveResponse : CloseResponse), cancellationToken).ConfigureAwait(false);
+                }
+                while (_keepAlive);
             }
         }
         catch (OperationCanceledException)
@@ -49,7 +58,8 @@ internal sealed class LoopbackHttpServer : IDisposable
         }
     }
 
-    private static async Task ReadRequestHeadersAsync(NetworkStream stream, CancellationToken cancellationToken)
+    /// <summary>Reads the headers of a request, and returns <see langword="false"/> when the client closed the connection before sending them.</summary>
+    private static async Task<bool> ReadRequestHeadersAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
         var buffer = new byte[4096];
         var count = 0;
@@ -57,12 +67,14 @@ internal sealed class LoopbackHttpServer : IDisposable
         {
             var read = await stream.ReadAsync(buffer.AsMemory(count), cancellationToken).ConfigureAwait(false);
             if (read == 0)
-                break;
+                return false;
 
             count += read;
             if (Encoding.ASCII.GetString(buffer, 0, count).Contains("\r\n\r\n", StringComparison.Ordinal))
                 break;
         }
+
+        return true;
     }
 
     public void Dispose()

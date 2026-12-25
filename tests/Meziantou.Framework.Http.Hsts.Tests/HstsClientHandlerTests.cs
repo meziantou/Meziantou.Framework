@@ -1110,6 +1110,85 @@ public sealed class HstsClientHandlerTests
         Assert.Equal(Uri.UriSchemeHttps, response.RequestMessage!.RequestUri!.Scheme);
     }
 
+    [Theory]
+    [InlineData("http://example.com/path", "https://example.com/path", false)]
+    [InlineData("http://example.com/path", "https://example.com/path", true)]
+    [InlineData("ws://example.com/path", "wss://example.com/path", false)]
+    [InlineData("ws://example.com/path", "wss://example.com/path", true)]
+    [InlineData("ws://example.com:80/path", "wss://example.com/path", false)]
+    [InlineData("ws://example.com:8080/path?a=b", "wss://example.com:8080/path?a=b", false)]
+    [InlineData("wss://example.com:80/path", "wss://example.com:80/path", false)]
+    [InlineData("ws://other.example/path", "ws://other.example/path", false)]
+    [InlineData("ws://other.example/path", "ws://other.example/path", true)]
+    [InlineData("ftp://example.com/path", "ftp://example.com/path", false)]
+    public async Task UpgradeRequest_Schemes(string uri, string expected, bool synchronous)
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        hsts.Add("example.com", DateTimeOffset.UtcNow.AddYears(1), includeSubdomains: true);
+        var inner = new RecordingHttpMessageHandler();
+        using var invoker = new HttpMessageInvoker(new HstsClientHandler(inner, hsts), disposeHandler: true);
+
+        using var response = await SendAsync(invoker, new Uri(uri), synchronous);
+
+        Assert.Equal(new Uri(expected), Assert.Single(inner.Requests).Uri);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/", false, true)]
+    [InlineData("https://example.com/", true, true)]
+    [InlineData("wss://example.com/", false, true)]
+    [InlineData("wss://example.com/", true, true)]
+    [InlineData("http://example.com/", true, false)]
+    [InlineData("ws://example.com/", false, false)]
+    [InlineData("ws://example.com/", true, false)]
+    public async Task Header_IsReadFromSecureResponses(string uri, bool synchronous, bool expected)
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        using var invoker = new HttpMessageInvoker(new HstsClientHandler(new MockHttpMessageHandler("max-age=31536000"), hsts), disposeHandler: true);
+
+        using var response = await SendAsync(invoker, new Uri(uri), synchronous);
+
+        Assert.Equal(expected, hsts.MustUpgradeRequest("example.com"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Redirect_ToHstsHost_IsUpgraded_SendAndSendAsync(bool synchronous)
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        hsts.Add("example.com", DateTimeOffset.UtcNow.AddYears(1), includeSubdomains: true);
+        var inner = new RecordingHttpMessageHandler(Redirect(HttpStatusCode.Found, "http://example.com/final"), Redirect(HttpStatusCode.Found, "http://other.example/downgrade"));
+        using var invoker = new HttpMessageInvoker(new HstsClientHandler(inner, hsts, maxAutomaticRedirections: 50), disposeHandler: true);
+
+        using var response = await SendAsync(invoker, new Uri("http://other.example/start"), synchronous);
+
+        // The redirect from https to http is not followed
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal([new Uri("http://other.example/start"), new Uri("https://example.com/final")], inner.Requests.Select(request => request.Uri));
+    }
+
+    [Theory]
+    [InlineData("http://example.com/final")]
+    [InlineData("ws://example.com/final")]
+    public async Task Redirect_FromWssToANonSecureScheme_IsNotFollowed(string location)
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var inner = new RecordingHttpMessageHandler(Redirect(HttpStatusCode.Found, location));
+        using var invoker = new HttpMessageInvoker(new HstsClientHandler(inner, hsts, maxAutomaticRedirections: 50), disposeHandler: true);
+
+        using var response = await SendAsync(invoker, new Uri("wss://example.com/start"), synchronous: false);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(inner.Requests);
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(HttpMessageInvoker invoker, Uri uri, bool synchronous)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        return synchronous ? invoker.Send(request, XunitCancellationToken) : await invoker.SendAsync(request, XunitCancellationToken);
+    }
+
     private static HttpResponseMessage Redirect(HttpStatusCode statusCode, string location)
     {
         var response = new HttpResponseMessage(statusCode);
@@ -1126,6 +1205,17 @@ public sealed class HstsClientHandlerTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            return CreateResponse(request, body);
+        }
+
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Null(request.Content);
+            return CreateResponse(request, body: null);
+        }
+
+        private HttpResponseMessage CreateResponse(HttpRequestMessage request, string? body)
+        {
             Requests.Add((request.RequestUri!, request.Method, request.Headers.Authorization?.ToString(), request.Headers.ProxyAuthorization?.ToString(), body, request.Headers.TransferEncodingChunked));
 
             var response = _responses.Count > 0 ? _responses.Dequeue() : new HttpResponseMessage(HttpStatusCode.OK);
@@ -1137,6 +1227,9 @@ public sealed class HstsClientHandlerTests
     private sealed class MockHttpMessageHandler(params string[] headerResponses) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(Send(request, cancellationToken));
+
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var response = new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -1148,7 +1241,7 @@ public sealed class HstsClientHandlerTests
                 response.Headers.TryAddWithoutValidation("Strict-Transport-Security", headerResponse);
             }
 
-            return Task.FromResult(response);
+            return response;
         }
     }
 }

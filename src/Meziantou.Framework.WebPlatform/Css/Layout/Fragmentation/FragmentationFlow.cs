@@ -949,6 +949,14 @@ internal sealed class FragmentationFlow
         // contents that overflow a box whose block size does not follow them are in a parallel flow, not in the flow of the strip
         if (flow.ContentEnd >= stripBlockSize - Epsilon || flow._parallelFloatEnd < stripBlockSize - Epsilon)
         {
+            if (separatedFloats is { HasInputs: true } && flow.GetLastInFlowEnd(children, stripSize, writingDirection) is var inFlowEnd && inFlowEnd < stripBlockSize - Epsilon)
+            {
+                // The space beside the floats after the in-flow content: each fragmentainer has its part of it (as for a box that
+                // contains floats, see VisitBox), so that the ends of the floats fragmented apart, and the floats placed after
+                // them, are at different positions
+                flow.AddCandidate(new BreakCandidate(inFlowEnd, inFlowEnd, BreakAppeal.Perfect) { RangeEnd = stripBlockSize, IncludesRangeStart = inFlowEnd > Epsilon, IsInFloat = true }, context);
+            }
+
             flow.ContentEnd = Math.Max(flow.ContentEnd, stripBlockSize);
         }
 
@@ -3298,6 +3306,21 @@ internal sealed class FragmentationFlow
         return end;
     }
 
+    /// <summary>Returns the block-end edge of the lowest in-flow box of the children of the strip, or 0: the floats inside it may end after it.</summary>
+    private double GetLastInFlowEnd(ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection)
+    {
+        var end = 0d;
+        foreach (var child in children)
+        {
+            if (child is not BoxFragment { Box.IsOutOfFlow: true } and not BoxFragment { Box.IsOutsideMarker: true })
+            {
+                end = Math.Max(end, GetBlockRange(child, stripSize, writingDirection, parentTop: 0).Bottom);
+            }
+        }
+
+        return end;
+    }
+
     /// <summary>
     /// Adds the break opportunities between two items of a column flex container that are apart: as in Blink, the items keep
     /// their offsets in the container after a break, so their margins are not truncated (a break may occur anywhere in them),
@@ -3449,7 +3472,7 @@ internal sealed class FragmentationFlow
 
         (_floats ??= []).Add(extent);
         (_root._allFloats ??= []).Add(extent);
-        if (isSeparated || !ReferenceEquals(this, _root))
+        if (!ReferenceEquals(this, _root))
         {
             _root._parallelFloatEnd = Math.Max(_root._parallelFloatEnd, extent.ExclusionEnd);
         }

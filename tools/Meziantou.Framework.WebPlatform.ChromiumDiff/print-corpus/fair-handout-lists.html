@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handout of the craft makers fair</title>
+<style>
+  /* The handout of a trade fair, in two columns, over two pages: the practical list is a float that continues in each column, and its lines are not
+     aligned with the ones of the welcome text beside it. The two short lists after the text start side by side beside the rest of the
+     practical list, the second one is not over the first one
+     (found while fixing https://github.com/meziantou/Meziantou.Framework/issues/9001) */
+  @page { size: 640px 200px; margin: 20px }
+  body { margin: 0; font-size: 10px; line-height: 14px; orphans: 1; widows: 1 }
+  .columns { columns: 2; column-gap: 0; column-fill: auto }
+  .practical { float: left; width: 100px; line-height: 15px }
+  .list { float: left; width: 95px }
+  .food { line-height: 13px }
+  p { margin: 6px 0 }
+</style>
+</head>
+<body>
+<div class="columns">
+<div class="practical">
+Doors open at 9<br>
+Tickets: hall A<br>
+Cloakroom: hall B<br>
+Lost items: desk<br>
+First aid: hall C<br>
+Water: each hall<br>
+Parking: north<br>
+Bikes: south gate<br>
+Taxis: main gate<br>
+Buses: line 12<br>
+Trams: line 4<br>
+Wifi: on badges<br>
+Quiet room: B2<br>
+Prayer room: B3<br>
+Nursery: B4<br>
+Press desk: A1<br>
+Speakers: A2<br>
+Volunteers: A3<br>
+Lunch from 12<br>
+Coffee at 10<br>
+Tea at 16<br>
+Doors close at 19<br>
+Fair office: A4<br>
+Lifts: hall B<br>
+Stairs: halls A, C<br>
+Terrace: roof<br>
+Photo spot: yard<br>
+Workshops: B5<br>
+Wheel class: B6<br>
+Glass demo: B7<br>
+Weaving: B8<br>
+Felt class: B9<br>
+Toy making: B10<br>
+Next fair: May<br>
+Contact: desk A
+</div>
+<p>
+Good morning and<br>
+welcome to the<br>
+trade fair of the<br>
+craft makers.<br>
+Eighty makers show<br>
+their work today,<br>
+and most of them<br>
+sell it as well.<br>
+The full list is<br>
+at the entrance.<br>
+Ask the staff in<br>
+blue shirts when<br>
+you need help.
+</p>
+<div>
+<div class="list">
+Pottery, hall A<br>
+Glass, hall A<br>
+Baskets, hall B
+</div>
+<div class="list food">
+Bread, yard<br>
+Cheese, yard<br>
+Honey, yard
+</div>
+</div>
+</div>
+</body>
+</html>

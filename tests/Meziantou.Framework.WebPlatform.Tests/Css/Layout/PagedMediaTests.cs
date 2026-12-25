@@ -3754,9 +3754,9 @@ public sealed class PagedMediaTests : IDisposable
     [Fact]
     public void Pages_FloatPushedToTheNextColumnDoesNotStartAboveTheEndOfTheColumns()
     {
-        // The last float is below the three other ones, and its position depends on the breaks of the third one, which depend on its
-        // position. In one of these layouts, it is 5px above the end of the first column, as is the end of the other content: it was
-        // pushed to the next column, its first line is not cut by the end of the page
+        // The last float has no room beside the three other ones: it is below the third one, which continues in the second page. It is
+        // not over the third one at the start of the second column, nor a few pixels above the end of the first one, where the end of
+        // the page would cut its first line
         var document = Parse($$"""
             <style>body { orphans: 1; widows: 1 } .l { float: left; width: 60px; line-height: 13px }</style>
             <div style='height: 56px'></div>
@@ -3766,7 +3766,7 @@ public sealed class PagedMediaTests : IDisposable
             </div>
             """);
         using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 195, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
-        Assert.EndsWith(" u0-12@0:340,56 u13-20@1:140,0", GetLineRanges(session.GetPages()), StringComparison.Ordinal);
+        Assert.EndsWith(" u0-7@1:140,52 u8-20@1:340,0", GetLineRanges(session.GetPages()), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -3809,6 +3809,23 @@ public sealed class PagedMediaTests : IDisposable
             """);
         using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
         Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("columns: 2", "<div><div class=l style='line-height: 11px'>f0-35</div></div><p>t0-13</p><div><div class=l>u0-2</div><div class=l>v0-2</div></div>", " u0-2@0:260,57 v0-2@0:320,57")]
+    [InlineData("columns: 2", "<div><div class=r style='line-height: 11px'>f0-35</div></div><p>t0-13</p><div><div class=r>u0-2</div><div class=r>v0-2</div></div>", " u0-2@0:280,57 v0-2@0:220,57")]
+    [InlineData("columns: 2; column-fill: auto", "<div><div class=l style='line-height: 13px'>f0-24</div><div class=l style='line-height: 13px'>g0-15</div>t0-1</div><div><div class=l style='line-height: 13px'>u0-19</div><div class=l>v0-11</div></div>", " v0-9@1:260,0 v10-11@2:0,0")]
+    [InlineData("columns: 2; column-fill: auto", "<div><div class=l style='line-height: 13px'>f0-24</div><div class=l style='line-height: 13px'>g0-15</div>t0-1</div><div><div class=l style='line-height: 13px'>u0-19</div><div class=r>v0-11</div></div>", " v0-9@1:340,0 v10-11@2:140,0")]
+    public void Pages_FloatThatStartsAfterTheTextOfTheColumnsIsNotOverTheOtherFloats(string style, string html, string expected)
+    {
+        // The floats continue in the next columns after the end of the text: the next float is beside them, or below the ones that end first
+        // when it has no room
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 60px } .r { float: right; width: 60px } p { margin: 7px 0 }</style>
+            <div style="column-gap: 0; {{style}}">{{ExpandLineRanges(html)}}</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 100, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.EndsWith(expected, GetLineRanges(session.GetPages()), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -4036,7 +4053,7 @@ public sealed class PagedMediaTests : IDisposable
 
     /// <summary>Replaces the ranges of lines of an HTML fragment with the lines: <c>f0-2</c> with the lines <c>f0</c>, <c>f1</c> and <c>f2</c> (see <see cref="GetLineRanges"/>).</summary>
     private static string ExpandLineRanges(string html)
-        => Regex.Replace(html, "(?<prefix>[fgtu])[0-9]+-(?<last>[0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups["last"].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups["prefix"].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
+        => Regex.Replace(html, "(?<prefix>[fgtuv])[0-9]+-(?<last>[0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups["last"].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups["prefix"].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
 
     /// <summary>
     /// Returns the ranges of consecutive 10px lines of the pages, whose text is a letter and a number: <c>f0-8@1:50,5</c> is

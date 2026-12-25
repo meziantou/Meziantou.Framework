@@ -3183,7 +3183,10 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     (`FragmentationFlow.AddSeparatedFloat`), in the pages, in the columns, and in the columns of the nested multi-column
     containers. Its breaks and the ones of the content are at other positions of the strip, so the float ends beside another
     position of the content than in the strip: its exclusion ends there (`SeparatedFloats.GetEndShift`, not after the content of its
-    last fragmentainer), and the strip is laid out again until these ends are stable (16 times at most). As in Blink, a float
+    last fragmentainer), and the strip is laid out again until these ends are stable (32 times at most; after 16 times, the
+    ends only move down: the layouts of balanced columns may alternate, and the next float must not be over the previous one). The
+    flow of a multi-column container continues beside its floats after its in-flow content, as the box that contains them does in the
+    pages, so that each column has its own positions of the strip there. As in Blink, a float
     fragmented apart whose first break violates `orphans`, `widows` or an `avoid` value is pushed. The floats whose lines are
     aligned with the content, or that no break of the content crosses, stay in the flow of their containing block. A float
     with `box-decoration-break: clone`, a multi-column float, and a float that the flow is shifted below (see the next item)

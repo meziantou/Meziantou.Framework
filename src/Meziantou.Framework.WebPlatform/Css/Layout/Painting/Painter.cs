@@ -732,7 +732,12 @@ internal sealed partial class Painter
         // background of the canvas that has the effects of the root element is painted with it, in the scrollport)
         if (hasGutters)
         {
-            painter.PaintItemsClippedToScrollport(items, origin);
+            // The area of a screenshot can be outside of the viewport: only the gutters are clipped out
+            var scrollport = painter.SnapToDevicePixels(painter._viewportRect.Translate(-origin));
+            DisplayItem clip = window is null && !document.HasViewTransition
+                ? new ClipPathItem(GetPathOutsideOfGutters(scrollport, painter.SnapToDevicePixels(new PhysicalRect(viewportScrollOffset, viewportSize).Translate(-origin))), AntiAlias: false)
+                : new ClipRectItem(scrollport);
+            painter.PaintItemsClippedToScrollport(items, clip);
         }
         else
         {
@@ -760,11 +765,11 @@ internal sealed partial class Painter
     }
 
     /// <summary>
-    /// Paints the items of the document clipped to the scrollport of the viewport, but the stacking contexts of the fixed positioned
+    /// Paints the items of the document with the clip of the scrollport of the viewport, but the stacking contexts of the fixed positioned
     /// boxes of the top layer, whose containing block is the viewport with the scrollbar gutters of the root
     /// (<see cref="PositionedLayout.GetTopLayerViewportRect"/>): the scrollbars are painted over them.
     /// </summary>
-    private void PaintItemsClippedToScrollport(List<PaintItem> items, PhysicalOffset origin)
+    private void PaintItemsClippedToScrollport(List<PaintItem> items, DisplayItem clip)
     {
         var unclippedSaveCount = _builder.SaveCount;
         var clipped = false;
@@ -792,7 +797,7 @@ internal sealed partial class Painter
             if (clips)
             {
                 _builder.Save();
-                _builder.Add(new ClipRectItem(SnapToDevicePixels(_viewportRect.Translate(-origin))));
+                _builder.Add(clip);
                 _group.SaveCount = _builder.SaveCount;
             }
 
@@ -800,6 +805,17 @@ internal sealed partial class Painter
         }
 
         PaintItems(items, start, items.Count);
+    }
+
+    /// <summary>Returns the whole plane without the scrollbar gutters of the viewport: the area of the viewport outside of its scrollport.</summary>
+    private static DisplayPath GetPathOutsideOfGutters(PhysicalRect scrollport, PhysicalRect viewport)
+    {
+        // Each point of the scrollport is in the three rectangles, and each point of the gutters in two of them
+        var path = new DisplayPath { FillRule = FillRule.EvenOdd };
+        path.AddRect(new PhysicalRect(-UnclippedExtent, -UnclippedExtent, 2 * UnclippedExtent, 2 * UnclippedExtent));
+        path.AddRect(viewport);
+        path.AddRect(scrollport);
+        return path;
     }
 
     /// <summary>Returns the items of the stacking context of the <c>::view-transition</c> pseudo-element (the view transition layer).</summary>

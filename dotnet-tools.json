@@ -10,7 +10,7 @@
       "rollForward": false
     },
     "meziantou.fuzztesting.tool": {
-      "version": "1.0.9",
+      "version": "1.0.10",
       "commands": [
         "dotnet-fuzz"
       ],

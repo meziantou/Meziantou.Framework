@@ -111,7 +111,7 @@ public sealed class ImageDecoder
     private readonly GlobalScope? _global;
     private readonly string _essence;
     private readonly TaskCompletionSource _completed = new();
-    private readonly List<PendingDecode> _pendingDecodes = [];
+    private readonly Queue<PendingDecode> _pendingDecodes = [];
     private readonly ColorSpaceConversion _colorSpaceConversion;
     private readonly uint? _desiredWidth;
     private readonly uint? _desiredHeight;
@@ -122,6 +122,10 @@ public sealed class ImageDecoder
     private int _length;
     private RenderingImageDecoder? _codec;
     private int _codecLength = -1;
+
+    // The last frame decoded by the codec: the frames that show the same image share its pixels while one of them is used
+    private int _lastFrameIndex = -1;
+    private WeakReference<BitmapPixels>? _lastFramePixels;
 
     private bool _complete;
     private bool _tracksEstablished;
@@ -306,7 +310,7 @@ public sealed class ImageDecoder
         // 3-8. The request is processed after the previous ones
         options ??= new ImageDecodeOptions();
         var completion = new TaskCompletionSource<ImageDecodeResult>();
-        _pendingDecodes.Add(new PendingDecode(options.FrameIndex, completion));
+        _pendingDecodes.Enqueue(new PendingDecode(options.FrameIndex, completion));
         QueueProcessDecodes();
         return completion.Task;
     }
@@ -436,6 +440,7 @@ public sealed class ImageDecoder
         _codec?.Dispose();
         _codec = _global?.Options.RenderingBackend?.CreateImageDecoder(_data.AsMemory(0, _length), _essence);
         _codecLength = _length;
+        _lastFramePixels = null;
         return _codec;
     }
 
@@ -548,37 +553,40 @@ public sealed class ImageDecoder
         QueueTask(ProcessDecodes);
     }
 
-    /// <summary>Decodes the requests in order: a request waits for the tracks, and for the data of its frame.</summary>
+    /// <summary>
+    /// Decodes the first request: a request waits for the tracks, and for the data of its frame. The next one is decoded by
+    /// another task, so that the page can close the frame first, and the timers and the cancellation of the host are not delayed.
+    /// </summary>
     private void ProcessDecodes()
     {
         _processQueued = false;
-        while (!IsClosed && _tracksPublished && _pendingDecodes.Count > 0)
+        if (IsClosed || !_tracksPublished || !_pendingDecodes.TryPeek(out var request))
+            return;
+
+        switch (DecodeFrame(request.FrameIndex, out var frame))
         {
-            var request = _pendingDecodes[0];
-            var outcome = DecodeFrame(request.FrameIndex, out var frame);
-            switch (outcome)
-            {
-                case DecodeOutcome.Wait:
-                    return;
+            case DecodeOutcome.Wait:
+                return;
 
-                case DecodeOutcome.Decoded:
-                    // https://w3c.github.io/webcodecs/#imagedecoder-resolve-decode
-                    _pendingDecodes.RemoveAt(0);
-                    request.Completion.TrySetResult(new ImageDecodeResult { Image = frame!, Complete = true });
-                    break;
+            case DecodeOutcome.Decoded:
+                // https://w3c.github.io/webcodecs/#imagedecoder-resolve-decode
+                _pendingDecodes.Dequeue();
+                request.Completion.TrySetResult(new ImageDecodeResult { Image = frame!, Complete = true });
+                break;
 
-                case DecodeOutcome.Infeasible:
-                    // https://w3c.github.io/webcodecs/#imagedecoder-reject-infeasible-decode
-                    _pendingDecodes.RemoveAt(0);
-                    request.Completion.TrySetException(new RangeErrorException("The image has no frame at this index"));
-                    break;
+            case DecodeOutcome.Infeasible:
+                // https://w3c.github.io/webcodecs/#imagedecoder-reject-infeasible-decode
+                _pendingDecodes.Dequeue();
+                request.Completion.TrySetException(new RangeErrorException("The image has no frame at this index"));
+                break;
 
-                default:
-                    // https://w3c.github.io/webcodecs/#imagedecoder-fatally-reject-bad-data
-                    Close(new DomException("The image cannot be decoded", "EncodingError"));
-                    return;
-            }
+            default:
+                // https://w3c.github.io/webcodecs/#imagedecoder-fatally-reject-bad-data
+                Close(new DomException("The image cannot be decoded", "EncodingError"));
+                return;
         }
+
+        QueueProcessDecodes();
     }
 
     private DecodeOutcome DecodeFrame(uint frameIndex, out VideoFrame? frame)
@@ -594,15 +602,6 @@ public sealed class ImageDecoder
 
         // 7-8. The frame is decoded; an incomplete frame waits for the rest of its data, or is an error once the data is complete
         var index = (int)frameIndex;
-        using var image = codec.DecodeFrame(index, ExifOrientation.TopLeft, convertToSrgb: _colorSpaceConversion != ColorSpaceConversion.None);
-        if (image is null || codec.IsLastFrameIncomplete)
-            return _complete ? DecodeOutcome.BadData : DecodeOutcome.Wait;
-
-        var bytesPerPixel = image.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4;
-        var pixelBytes = new byte[(long)image.Width * image.Height * bytesPerPixel];
-        image.ReadPixels(pixelBytes, image.PixelFormat, image.ColorSpace);
-        var pixels = new BitmapPixels(image.Width, image.Height, pixelBytes, originClean: true, image.PixelFormat, image.ColorSpace);
-
         // The orientation of the image (https://w3c.github.io/webcodecs/#imagedecoder-decode-complete-frame, step 11.4)
         var (rotation, flip) = ImageMetadata.GetExifOrientation(_data.AsSpan(0, _length)) switch
         {
@@ -616,7 +615,21 @@ public sealed class ImageDecoder
             _ => (0, false),
         };
 
-        pixels = ScaleToDesiredSize(pixels, rotation is 90 or 270);
+        BitmapPixels? pixels = null;
+        if (_lastFrameIndex != index || _lastFramePixels?.TryGetTarget(out pixels) != true || pixels is null)
+        {
+            using var image = codec.DecodeFrame(index, ExifOrientation.TopLeft, convertToSrgb: _colorSpaceConversion != ColorSpaceConversion.None);
+            if (image is null || codec.IsLastFrameIncomplete)
+                return _complete ? DecodeOutcome.BadData : DecodeOutcome.Wait;
+
+            var bytesPerPixel = image.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4;
+            var pixelBytes = new byte[(long)image.Width * image.Height * bytesPerPixel];
+            image.ReadPixels(pixelBytes, image.PixelFormat, image.ColorSpace);
+            pixels = new BitmapPixels(image.Width, image.Height, pixelBytes, originClean: true, image.PixelFormat, image.ColorSpace);
+            pixels = ScaleToDesiredSize(pixels, rotation is 90 or 270);
+            _lastFrameIndex = index;
+            _lastFramePixels = new WeakReference<BitmapPixels>(pixels);
+        }
 
         // 11.2-11.3. The timestamp of a frame of an animation is the sum of the durations of the frames before it; a still
         // image has no duration
@@ -676,6 +689,7 @@ public sealed class ImageDecoder
         _codec?.Dispose();
         _codec = null;
         _codecLength = -1;
+        _lastFramePixels = null;
         CancelStream();
 
         // 4. The track list

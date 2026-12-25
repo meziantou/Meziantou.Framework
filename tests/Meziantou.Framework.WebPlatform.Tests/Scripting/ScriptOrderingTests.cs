@@ -235,6 +235,47 @@ public sealed class ScriptOrderingTests : IDisposable
     }
 
     [Fact]
+    public void XmlStyleSheet_AppliesWhileItPrecedesTheDocumentElement()
+    {
+        _loader.Complete("style.css", "p { z-index: 3 }", "text/css");
+        var context = CreateContext();
+        var document = context.Navigate("https://example.com/", _ => new DocumentResource("<?xml-stylesheet href='style.css' type='text/css'?><html xmlns='http://www.w3.org/1999/xhtml'/>") { Headers = [new("Content-Type", "application/xhtml+xml")] });
+        RunUntilIdle();
+        var processingInstruction = (ProcessingInstruction)document.FirstChild!;
+        Assert.NotNull(processingInstruction.Sheet);
+
+        // The other children of the document do not change the prolog
+        document.InsertBefore(document.CreateComment("a"), processingInstruction);
+        document.AppendChild(document.CreateProcessingInstruction("a", "b"));
+        Assert.NotNull(processingInstruction.Sheet);
+
+        var root = document.DocumentElement!;
+        root.Remove();
+        Assert.Null(document.DocumentElement);
+        Assert.NotNull(processingInstruction.Sheet);
+
+        document.InsertBefore(root, processingInstruction);
+        Assert.Same(root, document.DocumentElement);
+        Assert.Null(processingInstruction.Sheet);
+
+        document.MoveBefore(processingInstruction, root);
+        RunUntilIdle();
+        Assert.NotNull(processingInstruction.Sheet);
+
+        document.ReplaceChildren(root, processingInstruction);
+        Assert.Null(processingInstruction.Sheet);
+
+        root.Remove();
+        RunUntilIdle();
+        Assert.NotNull(processingInstruction.Sheet);
+        Assert.Null(document.DocumentElement);
+
+        document.AppendChild(root);
+        Assert.NotNull(processingInstruction.Sheet);
+        Assert.Same(root, document.DocumentElement);
+    }
+
+    [Fact]
     public void DeferredScript_WaitsForTheStyleSheetsThatAreBlockingScripts()
     {
         _loader.Synchronous["a.js"] = "a()";

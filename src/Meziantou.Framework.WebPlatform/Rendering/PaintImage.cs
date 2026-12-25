@@ -66,6 +66,22 @@ internal sealed class PaintImage
         _decoded = image;
     }
 
+    /// <summary>
+    /// Creates an image that has the encoded bytes and the animation clock of the resource of this image, but shares nothing
+    /// else with it: what this image decodes can be collected while the new image is kept.
+    /// </summary>
+    internal PaintImage CreateWithoutDecodedPixels()
+    {
+        var root = Root;
+        return new(root.Url, root.Width, root.Height, Data, MimeType, _resource.EncodedOrientation)
+        {
+            IsCorsSameOrigin = IsCorsSameOrigin,
+            ContentDpr = ContentDpr,
+            AnimationClock = AnimationClock,
+            IsAnimated = IsAnimated,
+        };
+    }
+
     /// <summary>Creates a variant of an image: another orientation or another frame.</summary>
     private PaintImage(PaintImage root, ExifOrientation orientation, int frame)
     {
@@ -92,6 +108,9 @@ internal sealed class PaintImage
 
     /// <summary>The MIME type essence of the resource, or null.</summary>
     public string? MimeType => _resource.MimeType;
+
+    /// <summary>The last bitmap of a canvas that counted the pixels of the image (see <see cref="Dom.CanvasBitmap.CountImage"/>), or 0.</summary>
+    internal int CountedBy { get; set; }
 
     /// <summary>Whether the image is an SVG image (https://svgwg.org/svg2-draft/conform.html#processing-modes), painted by its document (<see cref="Css.Layout.SvgImage"/>) instead of being decoded by the backend.</summary>
     public bool IsSvg => MimeType == "image/svg+xml";

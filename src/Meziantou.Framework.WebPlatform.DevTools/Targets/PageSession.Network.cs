@@ -20,6 +20,8 @@ internal sealed partial class PageSession
 
             case "Network.disable":
                 NetworkEnabled = false;
+                BlockedUrls = null;
+                context.Loader.TrimBodies(Target);
                 return null;
 
             case "Network.setExtraHTTPHeaders":
@@ -38,13 +40,16 @@ internal sealed partial class PageSession
 
             case "Network.getResponseBody":
                 var body = context.Loader.GetResponseBody(Target, parameters.GetRequiredString("requestId")) ?? throw new ProtocolException("No resource with given identifier found");
-                return IsText(body)
-                    ? new JsonObject { ["body"] = Encoding.UTF8.GetString(body), ["base64Encoded"] = false }
-                    : new JsonObject { ["body"] = Convert.ToBase64String(body), ["base64Encoded"] = true };
+                if (body.Content is { } content)
+                    return new JsonObject { ["body"] = content, ["base64Encoded"] = false };
+
+                return IsText(body.Bytes.Span)
+                    ? new JsonObject { ["body"] = Encoding.UTF8.GetString(body.Bytes.Span), ["base64Encoded"] = false }
+                    : new JsonObject { ["body"] = Convert.ToBase64String(body.Bytes.Span), ["base64Encoded"] = true };
 
             case "Network.getRequestPostData":
                 var postData = context.Loader.GetRequestPostData(Target, parameters.GetRequiredString("requestId")) ?? throw new ProtocolException("No post data available for the request");
-                return new JsonObject { ["postData"] = Encoding.UTF8.GetString(postData) };
+                return new JsonObject { ["postData"] = Encoding.UTF8.GetString(postData.Span) };
 
             case "Network.getCookies":
                 var urls = parameters.GetArray("urls").Select(url => url.GetStringValue() ?? "").ToList();
@@ -76,10 +81,13 @@ internal sealed partial class PageSession
             case "Network.loadNetworkResource":
                 throw new ProtocolException("Loading network resources is not supported");
 
+            case "Network.setBlockedURLs":
+                BlockedUrls = new UrlBlockList(parameters);
+                return null;
+
             case "Network.setCacheDisabled":
             case "Network.setBypassServiceWorker":
             case "Network.clearBrowserCache":
-            case "Network.setBlockedURLs":
             case "Network.setAcceptedEncodings":
             case "Network.clearAcceptedEncodingsOverride":
             case "Network.setAttachDebugStack":
@@ -92,32 +100,46 @@ internal sealed partial class PageSession
         }
     }
 
-    private JsonObject? InvokeFetch(string method, JsonElement parameters)
+    /// <summary>Runs a command of the <c>Fetch</c> domain, on the thread of the connection.</summary>
+    private void InvokeFetch(string method, JsonElement parameters)
     {
+        if (IsDetached || _isDetaching)
+            throw new ProtocolException("Session with given id not found.");
+
         switch (method)
         {
             case "Fetch.enable":
                 // The requests paused by the previous patterns continue
-                Fetch?.Dispose();
-                Fetch = new FetchInterception(parameters);
-                return null;
+                var previous = _fetch;
+                _fetch = new FetchInterception(parameters);
+                previous?.Dispose();
+                break;
 
             case "Fetch.disable":
-                Fetch?.Dispose();
-                Fetch = null;
-                return null;
+                previous = _fetch;
+                _fetch = null;
+                previous?.Dispose();
+                break;
+
+            case "Fetch.continueRequest":
+            case "Fetch.fulfillRequest":
+            case "Fetch.failRequest":
+            case "Fetch.continueWithAuth":
+            case "Fetch.continueResponse":
+                (_fetch ?? throw new ProtocolException("Fetch domain is not enabled")).Resolve(method, parameters);
+                break;
 
             default:
                 throw ProtocolException.NotFound(method);
         }
     }
 
-    private static bool IsText(byte[] body)
+    private static bool IsText(ReadOnlySpan<byte> body)
     {
         try
         {
             _ = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetCharCount(body);
-            return Array.IndexOf(body, (byte)0) < 0;
+            return !body.Contains((byte)0);
         }
         catch (DecoderFallbackException)
         {

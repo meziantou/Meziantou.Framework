@@ -44,6 +44,9 @@ internal static class GapDecorations
         return result;
     }
 
+    /// <summary>Whether a fragment may have decorations (see <see cref="GetDecorations"/>).</summary>
+    public static bool HasDecorations(BoxFragment fragment) => fragment.GapGeometry is not null && fragment.Box.Style.Layout.GapDecorations.HasRules;
+
     private static void AddDecorations(List<GapDecoration> result, BoxFragment fragment, GapGeometry geometry, GapDecorationStyle style, bool isColumn)
     {
         var rule = isColumn ? style.Column : style.Row;

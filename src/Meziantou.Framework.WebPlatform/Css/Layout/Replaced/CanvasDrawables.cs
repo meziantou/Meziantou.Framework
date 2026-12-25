@@ -148,7 +148,8 @@ internal static class CanvasDrawables
     /// fragment of the contents box; or false when the fragment is not the one of a drawable element. The fragments of the parts of
     /// a drawable inline box split around block-level boxes, and of the blocks split out of it, are placed by its canvas transform.
     /// </summary>
-    public static bool TryGetCanvasTransform(Fragment fragment, out double[] matrix, out BoxFragment contents)
+    /// <param name="drawableBounds">The bounds of the drawable elements already computed, or null (see <see cref="LayoutEngine.MapToRoot(Fragment, PhysicalRect, CanvasDrawableBounds?)"/>).</param>
+    public static bool TryGetCanvasTransform(Fragment fragment, CanvasDrawableBounds? drawableBounds, out double[] matrix, out BoxFragment contents)
     {
         matrix = [];
         contents = null!;
@@ -172,7 +173,7 @@ internal static class CanvasDrawables
         // The border box of the element is the union of the fragments of an inline box
         var transform = canvas.GetCanvasTransform(element) ?? Identity;
         var elementZoom = box.Style.Layout.EffectiveZoom;
-        var origin = fragment.GetOffsetInRoot() - GetBounds(box).Offset;
+        var origin = fragment.GetOffsetInRoot() - (drawableBounds?.Get(box) ?? GetBounds(box)).Offset;
 
         // The coordinates of the canvas are the ones of the rectangle where its bitmap is painted (object-fit, object-position)
         var objectOffset = contentsFragment.Parent is BoxFragment { ReplacedContentRect: { } objectRect } canvasFragment ? objectRect.Offset - canvasFragment.ContentBoxRect.Offset : PhysicalOffset.Zero;
@@ -191,7 +192,7 @@ internal static class CanvasDrawables
     public static bool TryGetHitTestPoint(BoxFragment fragment, PhysicalOffset point, out PhysicalOffset local)
     {
         local = default;
-        if (!TryGetCanvasTransform(fragment, out var matrix, out var contents) || !LayoutTransforms.TryInverseTransformPoint(matrix, point, out var untransformed))
+        if (!TryGetCanvasTransform(fragment, drawableBounds: null, out var matrix, out var contents) || !LayoutTransforms.TryInverseTransformPoint(matrix, point, out var untransformed))
             return false;
 
         // As in Chromium, the point mapped to the element is rounded to the layout units (1/64 px): the rounding errors of the
@@ -301,7 +302,7 @@ internal static class CanvasDrawables
     }
 
     /// <summary>Returns the union of the border boxes of the fragments of a box, in the coordinates of the root of the fragment tree.</summary>
-    private static PhysicalRect GetBounds(ContainerBox box)
+    internal static PhysicalRect GetBounds(ContainerBox box)
     {
         PhysicalRect? bounds = null;
         for (var part = box; part is not null; part = part.Continuation)

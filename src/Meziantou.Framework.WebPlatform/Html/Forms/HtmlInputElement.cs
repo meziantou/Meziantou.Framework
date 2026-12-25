@@ -65,7 +65,10 @@ public partial class HtmlInputElement : IEditableTextControl
     private bool _checkedness;
     private bool _dirtyCheckedness;
     private bool _indeterminate;
-    private readonly List<File> _selectedFiles = [];
+
+    // The list is replaced, and never changed, when the selection changes: the FileList objects given to the page (and to the
+    // other inputs, with input.files = other.files) read it
+    private List<File> _selectedFiles = [];
     private IReadOnlyList<FileApi.FileSystemEntry> _webkitEntries = [];
 
     /// <summary>
@@ -123,6 +126,7 @@ public partial class HtmlInputElement : IEditableTextControl
     {
         _type = ParseType(GetAttributeValue("type"));
         ResetAlgorithm();
+        UpdateCheckedRadioRegistration();
 
         // The image of an element created in the Image Button state
         if (_type == InputType.Image && _imageButtonRequest is null && _imageButtonSource is null)
@@ -168,9 +172,7 @@ public partial class HtmlInputElement : IEditableTextControl
         _dirtyCheckedness = false;
         _value = GetAttributeValue("value") ?? "";
         SetCheckedness(HasAttributeWithLocalName("checked"));
-        _selectedFiles.Clear();
-        _fileList = null;
-        _webkitEntries = [];
+        SetSelectedFiles([], fileList: null, entries: []);
         SanitizeValue();
         InvalidateDateTimeFields();
     }
@@ -229,10 +231,7 @@ public partial class HtmlInputElement : IEditableTextControl
                     NodeDocument.RegisterFormAttributeElement(this);
                 }
 
-                if (_type == InputType.Radio && _checkedness)
-                {
-                    UncheckOtherRadiosInGroup();
-                }
+                UncheckOtherRadiosInGroup();
 
                 break;
 
@@ -280,13 +279,15 @@ public partial class HtmlInputElement : IEditableTextControl
         var previouslySelectable = SelectionApplies(oldType);
         ClosePicker();
         _type = newType;
-        _userInput = null;
-        TextControlEditing.ClearHistory(this);
-        if (newType == InputType.Radio && _checkedness)
+        if (oldType == InputType.Image || newType == InputType.Image)
         {
-            UncheckOtherRadiosInGroup();
+            // The image buttons are not in the controls of their form
+            NodeDocument.OnFormOwnersChanged();
         }
 
+        _userInput = null;
+        TextControlEditing.ClearHistory(this);
+        UncheckOtherRadiosInGroup();
         SanitizeValue();
         if (!previouslySelectable && SelectionApplies(newType))
         {
@@ -318,9 +319,16 @@ public partial class HtmlInputElement : IEditableTextControl
 
         // The other radio buttons of the group are unchecked when the element becomes connected or when its form owner
         // changes, not when it is inserted in a disconnected tree without a form
-        if (_type == InputType.Radio && _checkedness && (IsConnected || FormOwner is not null))
+        if (_type == InputType.Radio && _checkedness)
         {
-            UncheckOtherRadiosInGroup();
+            if (IsConnected || FormOwner is not null)
+            {
+                UncheckOtherRadiosInGroup();
+            }
+            else
+            {
+                UpdateCheckedRadioRegistration();
+            }
         }
 
         if (IsConnected && HasAttributeWithLocalName("form"))
@@ -340,6 +348,16 @@ public partial class HtmlInputElement : IEditableTextControl
         {
             OnFormOwnerMayHaveChanged();
         }
+        else
+        {
+            UpdateCheckedRadioRegistration();
+        }
+    }
+
+    internal override void MovingSteps(bool isSubtreeRoot, Node oldAncestor)
+    {
+        base.MovingSteps(isSubtreeRoot, oldAncestor);
+        UpdateCheckedRadioRegistration();
     }
 
     /// <summary>
@@ -347,13 +365,7 @@ public partial class HtmlInputElement : IEditableTextControl
     /// "The element's form owner changes"): the other radio buttons of the group of a checked radio button are unchecked (the
     /// group is unchanged when the form owner did not change, and the other radio buttons of the group are already unchecked).
     /// </summary>
-    internal void OnFormOwnerMayHaveChanged()
-    {
-        if (_type == InputType.Radio && _checkedness)
-        {
-            UncheckOtherRadiosInGroup();
-        }
-    }
+    internal void OnFormOwnerMayHaveChanged() => UncheckOtherRadiosInGroup();
 
     // ----------------------------------------------------------------------------------------------------------------
     // Value
@@ -384,7 +396,7 @@ public partial class HtmlInputElement : IEditableTextControl
                     _userInput = null;
                     SanitizeValue();
                     InvalidateDateTimeFields();
-                    NodeDocument.IncrementElementStateVersion();
+                    NodeDocument.OnFormControlStateChangedForStyles(this);
                     TextControlEditing.ClearHistory(this);
 
                     // The caret of the types whose selection is not exposed (e.g. email) also moves to the end of the value
@@ -404,9 +416,7 @@ public partial class HtmlInputElement : IEditableTextControl
                     if (value.Length != 0)
                         throw DomException.InvalidState("The value of a file input can only be set to the empty string");
 
-                    _selectedFiles.Clear();
-                    _fileList = null;
-                    _webkitEntries = [];
+                    SetSelectedFiles([], fileList: null, entries: []);
                     break;
             }
         }
@@ -418,7 +428,7 @@ public partial class HtmlInputElement : IEditableTextControl
         _value = value;
         SanitizeValue();
         InvalidateDateTimeFields();
-        NodeDocument.IncrementElementStateVersion();
+        NodeDocument.OnFormControlStateChangedForStyles(this);
     }
 
     /// <summary>
@@ -523,6 +533,9 @@ public partial class HtmlInputElement : IEditableTextControl
 
     private static string StripWhitespace(string value) => InfraAscii.StripLeadingAndTrailingAsciiWhitespace(value).ToString();
 
+    /// <summary>The largest integer n such that n and n + 1 are both represented exactly by a double.</summary>
+    private const double MaxSafeInteger = (1L << 53) - 1;
+
     /// <summary>https://html.spec.whatwg.org/multipage/input.html#range-state-(type=range)</summary>
     private void SanitizeRange()
     {
@@ -535,7 +548,7 @@ public partial class HtmlInputElement : IEditableTextControl
         }
         else
         {
-            value = maximum < minimum ? minimum : minimum + ((maximum - minimum) / 2);
+            value = maximum < minimum ? minimum : minimum + ((maximum / 2) - (minimum / 2));
         }
 
         // Underflow, overflow and step mismatch are not possible: the value is clamped to the range and to the step
@@ -548,14 +561,19 @@ public partial class HtmlInputElement : IEditableTextControl
             value = maximum;
         }
 
-        if (GetAllowedValueStep() is { } step)
+        // The step does not change the value when it is smaller than the precision of the value (the quotient has no fractional
+        // part, or is not finite)
+        if (GetAllowedValueStep() is { } step && GetStepBase() is var stepBase && (value - stepBase) / step is var quotient && Math.Abs(quotient) < MaxSafeInteger)
         {
-            var stepBase = GetStepBase();
-            var steps = Math.Round((value - stepBase) / step, MidpointRounding.AwayFromZero);
+            var steps = Math.Round(quotient, MidpointRounding.AwayFromZero);
             var rounded = stepBase + (steps * step);
-            if (rounded > maximum && maximum >= minimum)
+            if ((rounded > maximum && maximum >= minimum) || double.IsPositiveInfinity(rounded))
             {
-                rounded -= step;
+                rounded = stepBase + ((steps - 1) * step);
+            }
+            else if (rounded < minimum)
+            {
+                rounded = stepBase + ((steps + 1) * step);
             }
 
             value = RoundToStepPrecision(rounded, stepBase, step);
@@ -617,10 +635,14 @@ public partial class HtmlInputElement : IEditableTextControl
     private void SetCheckedness(bool value)
     {
         _checkedness = value;
-        NodeDocument.IncrementElementStateVersion();
-        if (value && _type == InputType.Radio)
+        NodeDocument.OnFormControlStateChangedForStyles(this);
+        if (value)
         {
             UncheckOtherRadiosInGroup();
+        }
+        else
+        {
+            UpdateCheckedRadioRegistration();
         }
     }
 
@@ -633,40 +655,137 @@ public partial class HtmlInputElement : IEditableTextControl
         set
         {
             _indeterminate = value;
-            NodeDocument.IncrementElementStateVersion();
+            NodeDocument.OnFormControlStateChangedForStyles(this);
         }
     }
 
     /// <summary>
-    /// https://html.spec.whatwg.org/multipage/input.html#radio-button-group: the other elements of the radio button group of
-    /// the element, in tree order (with the element itself when <paramref name="includeSelf"/> is set); empty when the element
-    /// is not a radio button or has no name.
+    /// The radio buttons of the radio button group (https://html.spec.whatwg.org/multipage/input.html#radio-button-group) of the
+    /// element, itself included, in tree order; empty when the element is not a radio button or has no name.
     /// </summary>
-    internal List<HtmlInputElement> GetRadioButtonGroup(bool includeSelf = false)
-    {
-        var result = new List<HtmlInputElement>();
-        var name = GetAttributeValue("name");
-        if (_type != InputType.Radio || string.IsNullOrEmpty(name))
-            return result;
+    internal IReadOnlyList<HtmlInputElement> GetRadioButtonGroup() => RadioButtonGroupIndex.GetGroup(this)?.RadioButtons ?? [];
 
-        var form = FormOwner;
-        var root = GetRoot();
-        for (var node = root is Element rootElement ? rootElement : root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+    // The registration of the element in the checked radio buttons of its tree
+    private CheckedRadioButtons.Registration? _checkedRadioRegistration;
+
+    /// <summary>
+    /// Registers the element in the checked radio buttons of its tree, or removes its registration: called when its checkedness,
+    /// its type, its name, its tree or its form owner changes.
+    /// </summary>
+    private void UpdateCheckedRadioRegistration()
+    {
+        var current = _checkedRadioRegistration;
+        if (_type == InputType.Radio && _checkedness && ParentNode is not null && GetAttributeValue("name") is { Length: > 0 } name)
         {
-            if (node is HtmlInputElement { _type: InputType.Radio } radio && (includeSelf || !ReferenceEquals(radio, this)) && radio.GetAttributeValue("name") == name && ReferenceEquals(radio.FormOwner, form))
+            var root = GetRoot();
+            var checkedRadios = root.RareData.CheckedRadioButtons ??= new CheckedRadioButtons(root);
+            if (current is not null && checkedRadios.IsCurrent(current, name))
+                return;
+
+            current?.Owner.Unregister(current);
+            _checkedRadioRegistration = checkedRadios.Register(this, name);
+        }
+        else if (current is not null)
+        {
+            current.Owner.Unregister(current);
+            _checkedRadioRegistration = null;
+        }
+    }
+
+    /// <summary>Whether the element is another radio button of the radio button group of a radio button.</summary>
+    private bool IsInRadioButtonGroupOf(HtmlInputElement radio, string name, Node root, HtmlFormElement? formOwner) =>
+        !ReferenceEquals(radio, this) && _type == InputType.Radio && GetAttributeValue("name") == name && ReferenceEquals(GetRoot(), root) && ReferenceEquals(FormOwner, formOwner);
+
+    /// <summary>
+    /// Returns another checked radio button of the radio button group of the element, or null (also when the element is not a
+    /// radio button or has no name). Several radio buttons of a group can be checked in a disconnected tree: it is any of them,
+    /// or the first one in tree order when <paramref name="firstInTreeOrder"/> is set.
+    /// </summary>
+    internal HtmlInputElement? GetOtherCheckedRadioInGroup(bool firstInTreeOrder = false)
+    {
+        if (_type != InputType.Radio || GetAttributeValue("name") is not { Length: > 0 } name)
+            return null;
+
+        var root = GetRoot();
+        var formOwner = FormOwner;
+
+        // The root of the tree is not registered
+        if (root is HtmlInputElement { _checkedness: true } rootInput && rootInput.IsInRadioButtonGroupOf(this, name, root, formOwner))
+            return rootInput;
+
+        HtmlInputElement? result = null;
+        for (var registration = root.RareDataOrNull?.CheckedRadioButtons?.GetCandidates(name, formOwner); registration is not null; registration = registration.Next)
+        {
+            if (!registration.Radio.IsInRadioButtonGroupOf(this, name, root, formOwner))
+                continue;
+
+            if (!firstInTreeOrder)
+                return registration.Radio;
+
+            if (result is null || registration.Radio.IsPreceding(result))
             {
-                result.Add(radio);
+                result = registration.Radio;
             }
         }
 
         return result;
     }
 
+    /// <summary>Unchecks the other radio buttons of the group of the element, when it is a checked radio button.</summary>
     private void UncheckOtherRadiosInGroup()
     {
-        foreach (var radio in GetRadioButtonGroup())
+        var previousRadios = _checkedRadioRegistration?.Owner;
+        UpdateCheckedRadioRegistration();
+        if (_type != InputType.Radio || !_checkedness || GetAttributeValue("name") is not { Length: > 0 } name)
+            return;
+
+        var root = GetRoot();
+        var formOwner = FormOwner;
+        if (root is HtmlInputElement { _checkedness: true } rootInput && rootInput.IsInRadioButtonGroupOf(this, name, root, formOwner))
         {
-            radio._checkedness = false;
+            rootInput._checkedness = false;
+        }
+
+        var checkedRadios = root.RareDataOrNull?.CheckedRadioButtons;
+        UncheckRadiosOf(checkedRadios);
+
+        // The radio buttons inserted or removed at the same time, whose steps have not run yet, are still registered in their
+        // previous tree
+        if (!ReferenceEquals(previousRadios, checkedRadios))
+        {
+            UncheckRadiosOf(previousRadios);
+        }
+
+        if (InsertionRoot?.RareDataOrNull?.CheckedRadioButtons is { } insertedRadios && !ReferenceEquals(insertedRadios, checkedRadios) && !ReferenceEquals(insertedRadios, previousRadios))
+        {
+            UncheckRadiosOf(insertedRadios);
+        }
+
+        void UncheckRadiosOf(CheckedRadioButtons? radios)
+        {
+            if (radios is null)
+                return;
+
+            // A radio button without form owner in its previous tree has the form that contains this tree now
+            Uncheck(radios.GetCandidates(name, formOwner));
+            if (formOwner is not null && !ReferenceEquals(radios, checkedRadios))
+            {
+                Uncheck(radios.GetCandidates(name, formOwner: null));
+            }
+        }
+
+        void Uncheck(CheckedRadioButtons.Registration? registration)
+        {
+            while (registration is not null)
+            {
+                var radio = registration.Radio;
+                registration = registration.Next;
+                if (radio.IsInRadioButtonGroupOf(this, name, root, formOwner))
+                {
+                    radio._checkedness = false;
+                    radio.UpdateCheckedRadioRegistration();
+                }
+            }
         }
     }
 
@@ -684,11 +803,18 @@ public partial class HtmlInputElement : IEditableTextControl
             if (_type != InputType.File || value is null)
                 return;
 
-            _selectedFiles.Clear();
-            _selectedFiles.AddRange(value);
-            _fileList = value;
-            _webkitEntries = [];
+            SetSelectedFiles([.. value], value, entries: []);
         }
+    }
+
+    /// <summary>Replaces the selected files, on which the value, the validity and the text of the control depend.</summary>
+    /// <param name="fileList">The object that <see cref="Files"/> returns, or null to create it when it is read.</param>
+    private void SetSelectedFiles(List<File> files, FileList? fileList, IReadOnlyList<FileApi.FileSystemEntry> entries)
+    {
+        _selectedFiles = files;
+        _fileList = fileList;
+        _webkitEntries = entries;
+        NodeDocument.OnFormControlStateChangedForStyles(this);
     }
 
     /// <summary>Gets or sets whether the file input selects a directory: the files of the directory, with their <see cref="File.WebkitRelativePath"/>.</summary>
@@ -714,10 +840,7 @@ public partial class HtmlInputElement : IEditableTextControl
         if (_type != InputType.File)
             return;
 
-        _selectedFiles.Clear();
-        _selectedFiles.AddRange(files);
-        _fileList = null;
-        _webkitEntries = entries.ToArray();
+        SetSelectedFiles([.. files], fileList: null, [.. entries]);
         EventDispatcher.Dispatch(new Event("input", new EventInit { Bubbles = true, Composed = true }) { IsTrusted = true }, this);
         EventDispatcher.Dispatch(new Event("change", new EventInit { Bubbles = true }) { IsTrusted = true }, this);
     }
@@ -828,10 +951,25 @@ public partial class HtmlInputElement : IEditableTextControl
         }
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate</summary>
+    /// <summary>
+    /// Gets or sets the value as a date (https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate): null when the
+    /// value is empty, or when the attribute does not apply to the type of the element.
+    /// </summary>
+    /// <remarks>The scripts can read and set the dates after the year 9999, which <see cref="DateTime"/> cannot represent: use <see cref="ValueAsNumber"/> to do the same.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is a date after the year 9999.</exception>
     /// <seealso href="https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate"/>
     [IdlMember("valueAsDate", "https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate")]
     public DateTime? ValueAsDate
+    {
+        get => ValueAsTimeValue is { } timeValue ? DateTime.UnixEpoch.AddMilliseconds(timeValue) : null;
+        set => ValueAsTimeValue = value is { } date ? (date.ToUniversalTime() - DateTime.UnixEpoch).TotalMilliseconds : null;
+    }
+
+    /// <summary>
+    /// The time value (https://tc39.es/ecma262/#sec-time-values-and-time-range) of <c>valueAsDate</c>, for the script bindings: a
+    /// number of milliseconds since the epoch, or null. Setting NaN (an invalid date) sets the empty string.
+    /// </summary>
+    internal double? ValueAsTimeValue
     {
         get
         {
@@ -844,20 +982,19 @@ public partial class HtmlInputElement : IEditableTextControl
                 number = Microsyntaxes.DateToMilliseconds(1970 + (int)Math.Floor(months / 12.0), (int)(((months % 12) + 12) % 12) + 1, 1);
             }
 
-            return DateTime.UnixEpoch.AddMilliseconds(number);
+            return number;
         }
         set
         {
             if (!ValueAsDateApplies)
                 throw DomException.InvalidState("valueAsDate does not apply to this input type");
 
-            if (value is null)
+            if (value is not { } milliseconds || double.IsNaN(milliseconds))
             {
                 Value = "";
                 return;
             }
 
-            var milliseconds = (value.Value.ToUniversalTime() - DateTime.UnixEpoch).TotalMilliseconds;
             if (_type == InputType.Month)
             {
                 var (year, month, _) = Microsyntaxes.DateFromDays((long)Math.Floor(milliseconds / MillisecondsPerDay));
@@ -867,15 +1004,6 @@ public partial class HtmlInputElement : IEditableTextControl
 
             Value = ConvertNumberToString(milliseconds);
         }
-    }
-
-    /// <summary>The value to set when valueAsDate is a date with the NaN time value.</summary>
-    internal void SetValueAsInvalidDate()
-    {
-        if (!ValueAsDateApplies)
-            throw DomException.InvalidState("valueAsDate does not apply to this input type");
-
-        Value = "";
     }
 
     private double? GetMinimum() => GetAttributeValue("min") is { } min && ConvertStringToNumber(min) is { } value ? value : _type == InputType.Range ? 0 : null;
@@ -1159,7 +1287,7 @@ public partial class HtmlInputElement : IEditableTextControl
         document.CloseInputPickers(except: this);
         IsPickerOpen = true;
         document.OpenInputPickers.Add(this);
-        document.IncrementElementStateVersion();
+        document.OnFormControlStateChangedForStyles(this);
     }
 
     /// <summary>Closes the picker of the element, if it is open.</summary>
@@ -1171,7 +1299,7 @@ public partial class HtmlInputElement : IEditableTextControl
         var document = NodeDocument;
         IsPickerOpen = false;
         document.OpenInputPickers.Remove(this);
-        document.IncrementElementStateVersion();
+        document.OnFormControlStateChangedForStyles(this);
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -1208,7 +1336,7 @@ public partial class HtmlInputElement : IEditableTextControl
             {
                 InputType.Checkbox => !_checkedness,
                 // As the browsers, a radio button without a name is not in a radio button group, so it is never missing
-                InputType.Radio => !_checkedness && !string.IsNullOrEmpty(GetAttributeValue("name")) && !GetRadioButtonGroup().Exists(r => r._checkedness),
+                InputType.Radio => !_checkedness && !string.IsNullOrEmpty(GetAttributeValue("name")) && GetOtherCheckedRadioInGroup() is null,
                 InputType.File => _selectedFiles.Count == 0,
                 _ => _value.Length == 0,
             };
@@ -1218,7 +1346,7 @@ public partial class HtmlInputElement : IEditableTextControl
                 flags |= ValidityFlags.ValueMissing;
             }
         }
-        else if (_type == InputType.Radio && !_checkedness && GetRadioButtonGroup().Exists(r => r.HasAttributeWithLocalName("required")) && !GetRadioButtonGroup().Exists(r => r._checkedness))
+        else if (_type == InputType.Radio && !_checkedness && GetOtherCheckedRadioInGroup() is null && RadioButtonGroupIndex.GetGroup(this) is { IsRequired: true })
         {
             // Any required radio button makes the whole group required
             flags |= ValidityFlags.ValueMissing;
@@ -1415,7 +1543,7 @@ public partial class HtmlInputElement : IEditableTextControl
         else if (_type == InputType.Radio)
         {
             _preActivationCheckedness = _checkedness;
-            _preActivationCheckedRadio = _checkedness ? this : GetRadioButtonGroup().Find(r => r._checkedness);
+            _preActivationCheckedRadio = _checkedness ? this : GetOtherCheckedRadioInGroup(firstInTreeOrder: true);
             SetCheckedness(true);
         }
     }
@@ -1432,8 +1560,9 @@ public partial class HtmlInputElement : IEditableTextControl
         if (preActivationType == InputType.Checkbox)
         {
             _checkedness = _preActivationCheckedness;
+            UpdateCheckedRadioRegistration();
             _indeterminate = _preActivationIndeterminate;
-            NodeDocument.IncrementElementStateVersion();
+            NodeDocument.OnFormControlStateChangedForStyles(this);
         }
         else if (preActivationType == InputType.Radio)
         {
@@ -1441,7 +1570,7 @@ public partial class HtmlInputElement : IEditableTextControl
             // when this element is no longer a radio button
             var previous = _preActivationCheckedRadio;
             _preActivationCheckedRadio = null;
-            if (previous is not null && (ReferenceEquals(previous, this) || (_type == InputType.Radio ? GetRadioButtonGroup().Contains(previous) : previous._type == InputType.Radio)))
+            if (previous is not null && (ReferenceEquals(previous, this) || (_type == InputType.Radio ? GetAttributeValue("name") is { Length: > 0 } name && previous.IsInRadioButtonGroupOf(this, name, GetRoot(), FormOwner) : previous._type == InputType.Radio)))
             {
                 previous.SetCheckedness(true);
                 if (!ReferenceEquals(previous, this))
@@ -1454,7 +1583,8 @@ public partial class HtmlInputElement : IEditableTextControl
                 _checkedness = false;
             }
 
-            NodeDocument.IncrementElementStateVersion();
+            UpdateCheckedRadioRegistration();
+            NodeDocument.OnFormControlStateChangedForStyles(this);
         }
     }
 
@@ -1566,7 +1696,7 @@ public partial class HtmlInputElement : IEditableTextControl
         _valueEditedByUser = true;
         SanitizeValue();
         _userInput = _type is InputType.Number or InputType.Email && value != _value ? value : null;
-        NodeDocument.IncrementElementStateVersion();
+        NodeDocument.OnFormControlStateChangedForStyles(this);
         var length = VisibleText.Length;
         (selectionStart, selectionEnd) = (Math.Min(selectionStart, length), Math.Min(selectionEnd, length));
         TextControlSelection.SetUserSelection(Selection, selectionStart, selectionEnd, direction, changed: oldStart != selectionStart || oldEnd != selectionEnd);
@@ -1731,6 +1861,7 @@ public partial class HtmlInputElement : IEditableTextControl
                 input._valueEditedByUser = false;
                 input._userInput = null;
                 input.SanitizeValue();
+                input.NodeDocument.OnFormControlStateChangedForStyles(input);
                 TextControlEditing.ClearHistory(input);
             }
         }

@@ -244,9 +244,10 @@ internal static class DisposableOperations
     /// <summary>A newly created SuppressedError object of the realm, with the <c>error</c> and <c>suppressed</c> properties (no message).</summary>
     public static JsObject CreateSuppressedError(JsRealm realm, JsValue error, JsValue suppressed)
     {
-        var result = new JsObject(realm.Intrinsics.SuppressedErrorPrototype, ObjectClass.Error);
+        var result = new JsErrorObject(realm.Intrinsics.SuppressedErrorPrototype);
         result.DefineBuiltIn(ErrorKey, error);
         result.DefineBuiltIn(SuppressedKey, suppressed);
+        result.CaptureStackTrace(realm.Engine);
         return result;
     }
 

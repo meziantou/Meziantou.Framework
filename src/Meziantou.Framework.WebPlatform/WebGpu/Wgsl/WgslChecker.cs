@@ -41,6 +41,9 @@ internal sealed partial class WgslChecker
     /// <summary>The number of placeholder values created for the short-circuited operands whose evaluation failed.</summary>
     private int _placeholderCount;
 
+    /// <summary>The composite constants converted to another type: all the uses of a constant share the converted value.</summary>
+    private readonly Dictionary<(WgslCompositeConst Value, WgslType Type), WgslConst> _convertedConstants = [];
+
     private WgslChecker(WgslTranslationUnit unit, WgslDiagnostics diagnostics, WgslCompileOptions options)
     {
         _unit = unit;
@@ -83,7 +86,6 @@ internal sealed partial class WgslChecker
         var functions = SortFunctions();
         foreach (var function in functions)
         {
-            ComputeTransitiveUses(function);
             CheckBufferCalls(function);
         }
 
@@ -111,29 +113,20 @@ internal sealed partial class WgslChecker
     /// </summary>
     private void CheckBufferCalls(WgslFunctionDeclaration function)
     {
-        foreach (var callee in function.Callees)
-        {
-            foreach (var (variable, size) in callee.BufferViewSizes)
-            {
-                AddBufferViewSize(function, variable, size);
-            }
-        }
-
         foreach (var call in function.BufferCalls)
         {
             switch (call.Target)
             {
                 case WgslBuiltinCallTarget { TemplateType: { } viewType } when call.Arguments[0].Type is WgslPointerType { StoreType: WgslBufferType { IsRuntimeSized: true } }:
-                    AddBufferRequirement(function, call.Arguments[0], call, viewType);
+                    AddBufferRequirement(function, call, argumentIndex: 0, calleeParameter: -1, WgslLayout.MinTypeSizeOf(viewType));
                     break;
 
                 case WgslFunctionCallTarget { Function: var callee }:
-                    foreach (var (parameter, viewCall) in callee.BufferViewRequirements)
+                    foreach (var (parameter, size) in callee.BufferParameterViewSizes)
                     {
-                        var argument = call.Arguments[parameter];
-                        if (argument.Type is WgslPointerType { StoreType: WgslBufferType buffer } && buffer.IsRuntimeSized)
+                        if (call.Arguments[parameter].Type is WgslPointerType { StoreType: WgslBufferType { IsRuntimeSized: true } })
                         {
-                            AddBufferRequirement(function, argument, viewCall, ((WgslBuiltinCallTarget)viewCall.Target!).TemplateType!);
+                            AddBufferRequirement(function, call, parameter, parameter, size);
                         }
                     }
 
@@ -147,23 +140,19 @@ internal sealed partial class WgslChecker
         }
     }
 
-    private static void AddBufferRequirement(WgslFunctionDeclaration function, WgslExpression pointer, WgslCallExpression viewCall, WgslType viewType)
+    private static void AddBufferRequirement(WgslFunctionDeclaration function, WgslCallExpression call, int argumentIndex, int calleeParameter, long size)
     {
-        switch (GetBufferRoot(pointer))
+        switch (GetBufferRoot(call.Arguments[argumentIndex]))
         {
             case WgslValueDeclaration { Kind: WgslValueKind.Parameter } parameter when function.Parameters.IndexOf(parameter) is var index and >= 0:
-                function.BufferViewRequirements.Add((index, viewCall));
+                function.BufferParameterUses.Add((index, call, calleeParameter));
+                function.BufferParameterViewSizes[index] = Math.Max(function.BufferParameterViewSizes.GetValueOrDefault(index), size);
                 break;
 
             case WgslVariableDeclaration variable:
-                AddBufferViewSize(function, variable, WgslLayout.MinTypeSizeOf(viewType));
+                function.Uses.AddBufferViewSize(variable, size);
                 break;
         }
-    }
-
-    private static void AddBufferViewSize(WgslFunctionDeclaration function, WgslVariableDeclaration variable, long size)
-    {
-        function.BufferViewSizes[variable] = Math.Max(function.BufferViewSizes.GetValueOrDefault(variable), size);
     }
 
     /// <summary>The variable or the pointer parameter a buffer pointer comes from.</summary>
@@ -563,6 +552,11 @@ internal sealed partial class WgslChecker
         }
 
         _states[declaration] = ResolveState.Resolved;
+        if (declaration is WgslValueDeclaration { Kind: WgslValueKind.Override } resolvedOverride)
+        {
+            // The overrides that the initializer uses are resolved first
+            _unit.Overrides.Add(resolvedOverride);
+        }
     }
 
     private void ResolveStruct(WgslStructDeclaration declaration)
@@ -920,7 +914,7 @@ internal sealed partial class WgslChecker
         WgslScalarType { Kind: WgslScalarKind.I32 or WgslScalarKind.U32 or WgslScalarKind.F32 or WgslScalarKind.F16 } => true,
         WgslVectorType vector => IsImmediateStoreType(vector.Element),
         WgslMatrixType => true,
-        WgslStructType structure => structure.Members.TrueForAll(member => IsImmediateStoreType(member.Type)),
+        WgslStructType structure => structure.IsImmediateStoreType,
         _ => false,
     };
 
@@ -989,11 +983,11 @@ internal sealed partial class WgslChecker
         }
     }
 
-    private static bool ContainsOverrideSizedArray(WgslType type) => type switch
+    internal static bool ContainsOverrideSizedArray(WgslType type) => type switch
     {
         WgslBufferType buffer => buffer.OverrideSize is not null,
         WgslArrayType array => array.OverrideCount is not null || ContainsOverrideSizedArray(array.Element),
-        WgslStructType structure => structure.Members.Exists(member => ContainsOverrideSizedArray(member.Type)),
+        WgslStructType structure => structure.ContainsOverrideSizedArray,
         _ => false,
     };
 
@@ -1008,7 +1002,7 @@ internal sealed partial class WgslChecker
     {
         WgslAtomicType => true,
         WgslArrayType array => ContainsAtomic(array.Element),
-        WgslStructType structure => structure.Members.Exists(member => ContainsAtomic(member.Type)),
+        WgslStructType structure => structure.ContainsAtomic,
         _ => false,
     };
 
@@ -1816,17 +1810,5 @@ internal sealed partial class WgslChecker
         }
 
         return sorted;
-    }
-
-    private static void ComputeTransitiveUses(WgslFunctionDeclaration function)
-    {
-        foreach (var callee in function.Callees)
-        {
-            function.TransitiveGlobals.UnionWith(callee.TransitiveGlobals);
-            function.TransitiveBuiltins.UnionWith(callee.TransitiveBuiltins);
-            function.TextureSamplerPairs.UnionWith(callee.TextureSamplerPairs);
-            function.SampledTextures.UnionWith(callee.SampledTextures);
-            function.SamplesTextureParameter |= callee.SamplesTextureParameter;
-        }
     }
 }

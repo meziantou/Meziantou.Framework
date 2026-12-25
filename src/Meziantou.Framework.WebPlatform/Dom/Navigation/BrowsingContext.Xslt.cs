@@ -184,7 +184,7 @@ public sealed partial class BrowsingContext
                     {
                         BrowsingContext = this,
                         Url = url.Serialize(),
-                        ScriptingEnabled = Options.ScriptingEnabled,
+                        ScriptingEnabled = ScriptingEnabled,
                         EncodingDetector = Options.EncodingDetector,
                     }).Parse(markup);
                     break;
@@ -196,7 +196,7 @@ public sealed partial class BrowsingContext
                     {
                         BrowsingContext = this,
                         Url = url.Serialize(),
-                        ScriptingEnabled = Options.ScriptingEnabled,
+                        ScriptingEnabled = ScriptingEnabled,
                         EncodingDetector = Options.EncodingDetector,
                     }).Parse("<pre style=\"word-wrap: break-word; white-space: pre-wrap;\">\n" + WebUtility.HtmlEncode(markup));
                     textDocument.Encoding = encoding;

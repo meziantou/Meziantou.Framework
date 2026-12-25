@@ -55,7 +55,30 @@ public sealed partial class DomEventLoop
 
     internal List<MutationObserver> PendingMutationObservers { get; } = [];
 
-    internal List<HtmlSlotElement> SignalSlots { get; } = [];
+    // The signal slots of the agent (https://dom.spec.whatwg.org/#signal-slot-list), in the order in which they were signaled
+    private readonly List<HtmlSlotElement> _signalSlots = [];
+    private readonly HashSet<HtmlSlotElement> _signalSlotSet = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Adds a slot to the signal slots, unless it is already one of them.</summary>
+    internal void SignalSlot(HtmlSlotElement slot)
+    {
+        if (_signalSlotSet.Add(slot))
+        {
+            _signalSlots.Add(slot);
+        }
+    }
+
+    /// <summary>Returns the signal slots, and empties them.</summary>
+    internal HtmlSlotElement[] TakeSignalSlots()
+    {
+        if (_signalSlots.Count == 0)
+            return [];
+
+        var slots = _signalSlots.ToArray();
+        _signalSlots.Clear();
+        _signalSlotSet.Clear();
+        return slots;
+    }
 
     // The backup element queue of the agent (https://html.spec.whatwg.org/multipage/custom-elements.html#backup-element-queue)
     private readonly Queue<Element> _backupElementQueue = new();
@@ -66,6 +89,51 @@ public sealed partial class DomEventLoop
     /// tasks, the microtasks and the timers queued afterwards are ignored.
     /// </summary>
     public bool IsDisposed => Volatile.Read(ref _isDisposed);
+
+    // The token of the running call of RunUntilIdleAsync or BrowsingContext.NavigateAsync
+    private CancellationToken _runCancellationToken;
+
+    // Whether the last microtask checkpoint left microtasks in the queues, as the event loop was stopping
+    private bool _microtaskCheckpointInterrupted;
+
+    /// <summary>
+    /// Whether the event loop must stop as soon as possible: it was disposed, or the host canceled the call of
+    /// <see cref="RunUntilIdleAsync"/> or <see cref="BrowsingContext.NavigateAsync(string, Func{Url, string}, CancellationToken)"/>
+    /// that runs the current task. The long operations of the platform read it.
+    /// </summary>
+    internal bool IsStopping => IsDisposed || _runCancellationToken.IsCancellationRequested || StopRequested?.Invoke() is true;
+
+    /// <summary>
+    /// Gets or sets a function that a host that runs the event loop with <see cref="PerformMicrotaskCheckpoint"/> and
+    /// <see cref="RunTask"/> stops it with (see <see cref="IsStopping"/>).
+    /// </summary>
+    internal Func<bool>? StopRequested { get; set; }
+
+    /// <summary>
+    /// Makes the token stop the microtasks and the parsers of the event loop until the scope is disposed. A token that cannot be
+    /// canceled keeps the one of the outer scope.
+    /// </summary>
+    internal RunScope EnterRun(CancellationToken cancellationToken)
+    {
+        var scope = new RunScope(this, _runCancellationToken);
+        if (cancellationToken.CanBeCanceled)
+        {
+            _runCancellationToken = cancellationToken;
+        }
+
+        return scope;
+    }
+
+    internal readonly struct RunScope(DomEventLoop eventLoop, CancellationToken outerToken) : IDisposable
+    {
+        public void Dispose() => eventLoop._runCancellationToken = outerToken;
+    }
+
+    /// <summary>
+    /// Whether the host canceled the running call (see <see cref="IsStopping"/>). The parsers stop before their next script, and
+    /// queue a task that resumes them: the running call throws, as a task is queued (see <see cref="ThrowIfInterrupted"/>).
+    /// </summary>
+    internal bool IsRunCanceled => _runCancellationToken.IsCancellationRequested;
 
     private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -124,7 +192,7 @@ public sealed partial class DomEventLoop
         // https://wicg.github.io/soft-navigations/#sec-interaction-context-intro: the timer runs in the interaction context of the code that queued it
         // (and is attributed to its script, see TaskAttribution)
         callback = TaskAttribution.Wrap(InteractionContext.Wrap(callback));
-        var due = ObserveClock(TimeProvider.GetTimestamp()) + (long)(delay.TotalSeconds * TimeProvider.TimestampFrequency);
+        var due = AddToTimestamp(ObserveClock(TimeProvider.GetTimestamp()), delay);
         lock (_timersLock)
         {
             _timers.Enqueue(callback, (due, _nextTimerSequence++));
@@ -137,6 +205,33 @@ public sealed partial class DomEventLoop
         }
 
         WorkSignal?.Invoke();
+    }
+
+    /// <summary>
+    /// The longest delay of the timers of the runtime (e.g. <see cref="Task.Delay(TimeSpan)"/>).
+    /// A page can wait longer (<c>AbortSignal.timeout()</c> takes any number of milliseconds): the wait is then split.
+    /// </summary>
+    private static readonly TimeSpan MaximumWait = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
+    /// <summary>
+    /// Converts a delay given by a page (an <c>unsigned long long</c>) to a <see cref="TimeSpan"/>. A delay that is too long
+    /// for this type (29,000 years) becomes the longest one.
+    /// </summary>
+    internal static TimeSpan GetDelay(ulong milliseconds)
+        => milliseconds < (ulong)(TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerMillisecond) ? TimeSpan.FromMilliseconds((long)milliseconds) : TimeSpan.MaxValue;
+
+    /// <summary>Returns the timestamp of the clock after a delay, or the last one when the clock cannot represent it.</summary>
+    private long AddToTimestamp(long timestamp, TimeSpan delay)
+    {
+        var ticks = delay.TotalSeconds * TimeProvider.TimestampFrequency;
+        return ticks < long.MaxValue - (double)timestamp ? timestamp + (long)ticks : long.MaxValue;
+    }
+
+    /// <summary>Returns the time before a timestamp of the clock (negative once it is past).</summary>
+    private TimeSpan GetTimeUntil(long due, long now)
+    {
+        var seconds = (double)(due - now) / TimeProvider.TimestampFrequency;
+        return seconds < TimeSpan.MaxValue.TotalSeconds ? TimeSpan.FromSeconds(seconds) : TimeSpan.MaxValue;
     }
 
     /// <summary>
@@ -182,7 +277,7 @@ public sealed partial class DomEventLoop
                 QueueTask(callback);
             }
 
-            return _timers.TryPeek(out _, out var next) ? TimeSpan.FromSeconds((double)(next.Due - now) / TimeProvider.TimestampFrequency) : null;
+            return _timers.TryPeek(out _, out var next) ? GetTimeUntil(next.Due, now) : null;
         }
     }
 
@@ -195,7 +290,7 @@ public sealed partial class DomEventLoop
                 return null;
 
             _timers.TryPeek(out _, out var first);
-            var remaining = TimeSpan.FromSeconds((double)(first.Due - TimeProvider.GetTimestamp()) / TimeProvider.TimestampFrequency);
+            var remaining = GetTimeUntil(first.Due, TimeProvider.GetTimestamp());
             return remaining < TimeSpan.Zero ? TimeSpan.Zero : remaining;
         }
     }
@@ -219,8 +314,16 @@ public sealed partial class DomEventLoop
         if (delay is null)
             return false;
 
-        await Task.Delay(delay.Value < TimeSpan.Zero ? TimeSpan.Zero : delay.Value, TimeProvider, cancellationToken).ConfigureAwait(false);
-        PromoteDueTimers();
+        // The wait for a timer that is due after the longest delay of the runtime takes several delays
+        while (delay is { } remaining)
+        {
+            var wait = remaining < TimeSpan.Zero ? TimeSpan.Zero : remaining > MaximumWait ? MaximumWait : remaining;
+            await Task.Delay(wait, TimeProvider, cancellationToken).ConfigureAwait(false);
+            delay = PromoteDueTimers();
+            if (wait < MaximumWait || HasPendingWork)
+                break;
+        }
+
         return true;
     }
 
@@ -1014,7 +1117,7 @@ public sealed partial class DomEventLoop
         // and the documents whose styles may create scroll snap containers: the rendering steps snap them
         foreach (var document in cssDocuments.Concat(styleDocuments))
         {
-            if (document.IsFullyActive && document.LayoutEngineOrNull is not { IsLayoutRequested: true }
+            if (document.IsFullyActive && document.LayoutEngineOrNull is not ({ IsLayoutRequested: true } or { IsTooDeep: true })
                 && (document.GetStyleEngine().MayHaveContentVisibility() || document.GetStyleEngine().MayHaveScrollStateQueries() || document.GetStyleEngine().MayHavePositionTryFallbacks()
                     || document.GetStyleEngine().MayHaveScrollNavigationControls() || document.GetStyleEngine().MayHaveScrollSnapContainers()))
             {
@@ -1029,7 +1132,7 @@ public sealed partial class DomEventLoop
         _documentsWithLayout.RemoveAll(reference => !reference.TryGetTarget(out _));
         foreach (var reference in _documentsWithLayout.ToArray())
         {
-            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.LayoutEngineOrNull is { } layoutEngine && !document.IsSkippedByRenderingUpdate(renderingUpdate))
+            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.LayoutEngineOrNull is { IsTooDeep: false } layoutEngine && !document.IsSkippedByRenderingUpdate(renderingUpdate))
             {
                 layoutEngine.UpdateRendering();
             }
@@ -1050,7 +1153,8 @@ public sealed partial class DomEventLoop
         _documentsWithScrollDrivenTimelines.RemoveAll(reference => !reference.TryGetTarget(out var document) || document.AnimationsOrNull is not { HasScrollDrivenTimelines: true });
         foreach (var reference in _documentsWithScrollDrivenTimelines.ToArray())
         {
-            if (reference.TryGetTarget(out var document) && document.IsFullyActive && !document.IsSkippedByRenderingUpdate(renderingUpdate) && document.Animations.UpdateScrollDrivenTimelines(staleOnly: true))
+            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.LayoutEngineOrNull is not { IsTooDeep: true } && !document.IsSkippedByRenderingUpdate(renderingUpdate)
+                && document.Animations.UpdateScrollDrivenTimelines(staleOnly: true))
             {
                 document.FlushAnimationStyles();
                 document.LayoutEngineOrNull?.UpdateLayout();
@@ -1079,7 +1183,7 @@ public sealed partial class DomEventLoop
         // boundary events are fired, as the browsers do after a layout
         foreach (var reference in _documentsWithLayout.ToArray())
         {
-            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.BrowsingContext is { Parent: null, InputOrNull: { } input })
+            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.LayoutEngineOrNull is not { IsTooDeep: true } && document.BrowsingContext is { Parent: null, InputOrNull: { } input })
             {
                 input.UpdateHoverAfterLayout();
             }
@@ -1114,7 +1218,8 @@ public sealed partial class DomEventLoop
         _documentsWithIntersectionObservers.RemoveAll(reference => !reference.TryGetTarget(out var document) || !document.HasIntersectionObservers);
         foreach (var reference in _documentsWithIntersectionObservers.ToArray())
         {
-            if (reference.TryGetTarget(out var document) && document.IsFullyActive && !document.IsSkippedByRenderingUpdate(renderingUpdate))
+            // (nothing is observed in a document that is too deep to be laid out)
+            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.LayoutEngineOrNull is not { IsTooDeep: true } && !document.IsSkippedByRenderingUpdate(renderingUpdate))
             {
                 document.RunUpdateIntersectionObservationsSteps(frameTimestamp);
             }
@@ -1475,7 +1580,11 @@ public sealed partial class DomEventLoop
         }
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/webappapis.html#perform-a-microtask-checkpoint</summary>
+    /// <summary>
+    /// Runs the microtasks until the queue is empty (https://html.spec.whatwg.org/multipage/webappapis.html#perform-a-microtask-checkpoint).
+    /// Microtasks that queue microtasks can run forever, as in the browsers: the token of <see cref="RunUntilIdleAsync"/> and of
+    /// <see cref="BrowsingContext.NavigateAsync(string, Func{Url, string}, CancellationToken)"/> stops them between two microtasks.
+    /// </summary>
     public void PerformMicrotaskCheckpoint()
     {
         if (_performingMicrotaskCheckpoint)
@@ -1488,22 +1597,10 @@ public sealed partial class DomEventLoop
         var synchronizationContext = SuspendSynchronizationContext();
         try
         {
-            do
-            {
-                for (var i = 0; i < _scriptEngines.Count; i++)
-                {
-                    if (_scriptEngines[i].TryGetTarget(out var engine))
-                    {
-                        engine.PerformMicrotaskCheckpoint();
-                    }
-                }
-
-                while (_microtasks.TryDequeue(out var microtask))
-                {
-                    microtask();
-                }
-            }
-            while (_microtasks.Count > 0);
+            // The microtasks that remain stay in the queues: the next checkpoint runs them, and ends with the steps below
+            _microtaskCheckpointInterrupted = !RunMicrotasks();
+            if (_microtaskCheckpointInterrupted)
+                return;
 
             // https://html.spec.whatwg.org/multipage/webappapis.html#notify-about-rejected-promises
             if (_globalsWithRejectedPromises is { Count: > 0 } globals)
@@ -1539,6 +1636,42 @@ public sealed partial class DomEventLoop
         }
     }
 
+    /// <summary>Whether an exception stops a script of the event loop because it exceeded a limit of its engine, or because the host canceled it.</summary>
+    internal bool IsTerminationException(Exception exception)
+    {
+        foreach (var reference in _scriptEngines)
+        {
+            if (reference.TryGetTarget(out var engine) && engine.IsTerminationException(exception))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Runs the microtasks until the queues are empty, or until the event loop must stop. Returns whether the queues are empty.</summary>
+    private bool RunMicrotasks()
+    {
+        do
+        {
+            for (var i = 0; i < _scriptEngines.Count; i++)
+            {
+                if (_scriptEngines[i].TryGetTarget(out var engine) && !engine.TryPerformMicrotaskCheckpoint(this))
+                    return false;
+            }
+
+            while (_microtasks.Count > 0)
+            {
+                if (IsStopping)
+                    return false;
+
+                _microtasks.Dequeue()();
+            }
+        }
+        while (_microtasks.Count > 0);
+
+        return true;
+    }
+
     /// <summary>
     /// Runs one task, followed by a microtask checkpoint. Returns false when there is no task. The tasks run in the order
     /// they were queued, except the tasks of the schedulers (<see cref="Scheduler.PostTask"/>, <see cref="Scheduler.Yield"/>),
@@ -1548,7 +1681,7 @@ public sealed partial class DomEventLoop
     public bool RunTask()
     {
         // The user-blocking tasks and the user-visible continuations of the schedulers precede the other tasks
-        if (_schedulerTaskQueues.Count > 0 && !IsDisposed && SelectNextSchedulerTaskQueue(ElevatedEffectivePriority) is { } elevatedQueue)
+        if (_schedulerTaskQueueCount > 0 && !IsDisposed && SelectNextSchedulerTaskQueue(ElevatedEffectivePriority) is { } elevatedQueue)
         {
             RunSchedulerTask(elevatedQueue);
             return true;
@@ -1613,13 +1746,38 @@ public sealed partial class DomEventLoop
     }
 
     /// <summary>Runs the microtasks and the tasks until both queues are empty.</summary>
-    public void RunUntilIdle()
+    public void RunUntilIdle() => RunTasksUntilIdle(CancellationToken.None);
+
+    /// <summary>
+    /// Runs the microtasks and the tasks until both queues are empty. When the token is canceled, throws an
+    /// <see cref="OperationCanceledException"/> before the next microtask or the next task: the microtasks and the tasks of a page
+    /// may never end (e.g. an event stream whose data is always available).
+    /// </summary>
+    private void RunTasksUntilIdle(CancellationToken cancellationToken)
     {
+        using var scope = EnterRun(cancellationToken);
         PerformMicrotaskCheckpoint();
         PromoteDueTimers();
+        ThrowIfInterrupted();
         while (RunTask())
         {
             PromoteDueTimers();
+            ThrowIfInterrupted();
+        }
+    }
+
+    /// <summary>Throws an <see cref="OperationCanceledException"/> when the host canceled the running call before the event loop was idle.</summary>
+    private void ThrowIfInterrupted()
+    {
+        if (_runCancellationToken.IsCancellationRequested && (_microtaskCheckpointInterrupted || HasQueuedTasks()))
+            throw new OperationCanceledException(_runCancellationToken);
+
+        bool HasQueuedTasks()
+        {
+            lock (_tasksLock)
+            {
+                return _tasks.Count > 0;
+            }
         }
     }
 
@@ -1631,14 +1789,7 @@ public sealed partial class DomEventLoop
     {
         while (!condition())
         {
-            PerformMicrotaskCheckpoint();
-            PromoteDueTimers();
-            while (!condition() && RunTask())
-            {
-                PromoteDueTimers();
-            }
-
-            if (condition())
+            if (RunTasksUntil(condition, cancellationToken))
                 return;
 
             Task signal;
@@ -1658,15 +1809,41 @@ public sealed partial class DomEventLoop
         }
     }
 
+    /// <summary>Runs the microtasks and the tasks until <paramref name="condition"/> is true (it then returns true), or until both queues are empty.</summary>
+    private bool RunTasksUntil(Func<bool> condition, CancellationToken cancellationToken)
+    {
+        using var scope = EnterRun(cancellationToken);
+        PerformMicrotaskCheckpoint();
+        PromoteDueTimers();
+        while (true)
+        {
+            if (condition())
+                return true;
+
+            ThrowIfInterrupted();
+            if (!RunTask())
+                return condition();
+
+            PromoteDueTimers();
+        }
+    }
+
     /// <summary>
     /// Runs the microtasks and the tasks until both queues are empty and no asynchronous operation is in progress (e.g. the
     /// documents loaded by <see cref="BrowsingContextOptions.DocumentLoader"/>).
     /// </summary>
+    /// <param name="cancellationToken">
+    /// A token that stops the event loop between two tasks or two microtasks, before a script of a document that is parsed, while
+    /// it waits for an asynchronous operation, or while a task runs WebGPU commands (their device is lost). It does not stop a
+    /// running script: use the limits of the script engine. The next call goes on with the remaining work, such as the rest of the
+    /// document that is parsed.
+    /// </param>
+    /// <exception cref="OperationCanceledException">The token was canceled before the event loop was idle.</exception>
     public async Task RunUntilIdleAsync(CancellationToken cancellationToken = default)
     {
         while (true)
         {
-            RunUntilIdle();
+            RunTasksUntilIdle(cancellationToken);
 
             Task signal;
             lock (_tasksLock)
@@ -1741,7 +1918,7 @@ public sealed partial class DomEventLoop
         _globalsWithRejectedPromises = null;
         _scriptEngines.Clear();
         PendingMutationObservers.Clear();
-        SignalSlots.Clear();
+        _ = TakeSignalSlots();
         _backupElementQueue.Clear();
         _processingBackupElementQueue = false;
         MutationObserverMicrotaskQueued = false;

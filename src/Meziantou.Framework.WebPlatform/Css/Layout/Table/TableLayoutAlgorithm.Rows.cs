@@ -45,6 +45,10 @@ internal sealed partial class TableLayoutAlgorithm
         public TableCell Cell { get; } = cell;
 
         public BoxFragment? Fragment;
+
+        /// <summary>The layout of <see cref="Fragment"/> (see <see cref="LayoutContext.BeginLayoutUse"/>): it is discarded when the cell is laid out again in the block size of its rows.</summary>
+        public int LayoutUse;
+
         public double InlineSize;
 
         /// <summary>The block size of the cell: the block size of its contents, at least its specified height.</summary>
@@ -587,8 +591,7 @@ internal sealed partial class TableLayoutAlgorithm
             IsUnsafeAlignment = cellStyle.Alignment.AlignContent is { Overflow: OverflowAlignment.Unsafe, Keyword: not AlignmentKeyword.Normal },
         };
         var space = GetCellSpace(cell, inlineSize, contentInlineSize) with { MeasuresIntrinsicBlockSize = true, IsRestrictedTableCell = isRestricted };
-        var fragment = _context.LayoutBox(cell.Box, space);
-        result.Fragment = fragment;
+        var fragment = LayoutCellBox(result, space);
 
         // The specified block size of the cell is a minimum: the contents make it taller, whatever its overflow (as in the
         // browsers, WPT css/css-tables/table-cell-overflow-explicit-height-001.html)
@@ -614,6 +617,20 @@ internal sealed partial class TableLayoutAlgorithm
         result.ContentBlockSize = contentBlockSize;
         result.BlockSize = Math.Max(contentBlockSize, GetSpecifiedCellBlockSize(cell, fragment));
         return result;
+    }
+
+    /// <summary>
+    /// Lays out the box of a cell. Its previous layout is discarded: only the last one is placed, so the layout result cache can
+    /// return its fragments again (e.g. a table nested in the cell, whose layout does not depend on the block size of the cell).
+    /// </summary>
+    private BoxFragment LayoutCellBox(CellLayout layout, in ConstraintSpace space)
+    {
+        _context.DiscardLayoutUse(layout.LayoutUse);
+        layout.LayoutUse = _context.BeginLayoutUse(out var previous);
+        var fragment = _context.LayoutBox(layout.Cell.Box, space);
+        _context.EndLayoutUse(previous);
+        layout.Fragment = fragment;
+        return fragment;
     }
 
     /// <summary>
@@ -733,10 +750,9 @@ internal sealed partial class TableLayoutAlgorithm
         else
         {
             var space = GetCellSpace(cell, layout.InlineSize, contentInlineSize) with { FixedBlockSize = blockSize, IsFixedBlockSizeIndefinite = !isExplicit };
-            fragment = _context.LayoutBox(cell.Box, space);
+            fragment = LayoutCellBox(layout, space);
         }
 
-        layout.Fragment = fragment;
         layout.BlockSize = blockSize;
         layout.HasBaseline = TryGetCellBaseline(cell, fragment, out layout.Baseline);
         if (!layout.HasBaseline && _context.StripRelayout?.GetCellBlockSizeReduction(cell.Box) is > 0 and var reduction)

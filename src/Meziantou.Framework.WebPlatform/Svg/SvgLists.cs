@@ -9,6 +9,8 @@ internal sealed class SvgAttributeBinding(Element element, string localName, boo
 {
     private string? _lastValue;
     private bool _initialized;
+    private Func<string>? _serialize;
+    private bool _isSerializing;
 
     public Element Element { get; } = element;
 
@@ -24,6 +26,13 @@ internal sealed class SvgAttributeBinding(Element element, string localName, boo
     /// <summary>Returns whether the attribute changed since the last call.</summary>
     public bool HasChanged(out string? value)
     {
+        if (_isSerializing || (Element.IsOutdatedAttribute(this) && !Element.NeedsAttributeValues(LocalName)))
+        {
+            value = null;
+            return false;
+        }
+
+        // (a value that was not computed yet is serialized here, before the next change of the object, when the change reports it)
         value = Value;
         if (_initialized && string.Equals(value, _lastValue, StringComparison.Ordinal))
             return false;
@@ -46,6 +55,39 @@ internal sealed class SvgAttributeBinding(Element element, string localName, boo
             Element.SetAttributeNS(@namespace, LocalName, value);
         }
     }
+
+    /// <summary>
+    /// Writes the serialization of an object that can be large: it is computed when the attribute is read, so the time of a change
+    /// does not depend on the size of the object.
+    /// </summary>
+    public void Write(Func<string> serialize)
+    {
+        _serialize = serialize;
+        if (@namespace is not null || !Element.TrySetOutdatedAttribute(this))
+        {
+            Write(serialize());
+        }
+    }
+
+    /// <summary>Returns the value of the attribute that <see cref="Write(Func{string})"/> did not compute.</summary>
+    public string SerializeOutdatedValue()
+    {
+        // (the items of a list read the attribute when their values are read)
+        _isSerializing = true;
+        string value;
+        try
+        {
+            value = _serialize!();
+        }
+        finally
+        {
+            _isSerializing = false;
+        }
+
+        _initialized = true;
+        _lastValue = value;
+        return value;
+    }
 }
 
 /// <summary>The list interfaces of SVG (https://svgwg.org/svg2-draft/types.html#ListInterfaces).</summary>
@@ -56,6 +98,7 @@ public abstract class SvgListBase<T> : IReadOnlyList<T>, ISvgValueOwner
 {
     private readonly SvgAttributeBinding? _binding;
     private readonly List<T> _items = [];
+    private Func<string>? _serialize;
 
     private protected SvgListBase(SvgAttributeBinding? binding)
     {
@@ -279,7 +322,7 @@ public abstract class SvgListBase<T> : IReadOnlyList<T>, ISvgValueOwner
 
     internal void Commit()
     {
-        _binding?.Write(Serialize(_items));
+        _binding?.Write(_serialize ??= () => Serialize(_items));
     }
 
     void ISvgValueOwner.Sync() => Sync();

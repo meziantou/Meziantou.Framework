@@ -71,6 +71,9 @@ internal sealed class DomXPathNavigator : XPathNavigator
         _counter = other._counter;
     }
 
+    /// <summary>The counter of the moves of this navigator and of its clones, if any: the functions of the expressions check the limits with it.</summary>
+    public XPathNavigationCounter? Counter => _counter;
+
     /// <summary>The DOM node of the current position (the Attr node for attributes, the first Text node of a text run), or null for namespace nodes.</summary>
     public Node? CurrentNode
     {
@@ -231,6 +234,8 @@ internal sealed class DomXPathNavigator : XPathNavigator
     {
         get
         {
+            // Two node-sets are compared by the values of each pair of nodes, without a move when they are lists of nodes
+            _counter?.Count();
             if (IsOnNamespace)
                 return _namespaces![_namespaceIndex].Namespace;
 
@@ -248,6 +253,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
                     var builder = new System.Text.StringBuilder();
                     for (Node? node = text; node is Text current; node = node.NextSibling)
                     {
+                        _counter?.Count();
                         builder.Append(current.Data);
                     }
 
@@ -266,10 +272,20 @@ internal sealed class DomXPathNavigator : XPathNavigator
                 {
                     // The concatenation of the descendant text nodes, in document order
                     var builder = new System.Text.StringBuilder();
+                    var isStripped = false;
                     for (var node = _node.FirstChild; node is not null; node = node.GetNextInTreeOrder(_node))
                     {
                         _counter?.Count();
-                        if (node is Text current && (_stripper is null || !_stripper.IsStripped((Text)GetFirstOfTextRun(current))))
+                        if (node is not Text current)
+                            continue;
+
+                        // The whole run of adjacent text nodes is stripped, or none of them
+                        if (_stripper is not null && current.PreviousSibling is not Text)
+                        {
+                            isStripped = _stripper.IsStripped(current);
+                        }
+
+                        if (!isStripped)
                         {
                             builder.Append(current.Data);
                         }
@@ -285,13 +301,17 @@ internal sealed class DomXPathNavigator : XPathNavigator
     // Tree navigation
     // ----------------------------------------------------------------------------------------------------------------
 
-    /// <summary>Returns whether the node is represented in the XPath data model (doctypes and empty text runs are not).</summary>
-    private bool IsVisible(Node node) => node is Element or Comment or ProcessingInstruction || (node is Text text && !IsEmptyTextRun(text) && (_stripper is null || !_stripper.IsStripped((Text)GetFirstOfTextRun(text))));
+    /// <summary>
+    /// Returns whether the node is represented in the XPath data model (doctypes and empty text runs are not). A text node must be
+    /// the first of its run.
+    /// </summary>
+    private bool IsVisible(Node node) => node is Element or Comment or ProcessingInstruction || (node is Text text && !IsEmptyTextRun(text) && (_stripper is null || !_stripper.IsStripped(text)));
 
-    private static bool IsEmptyTextRun(Text text)
+    private bool IsEmptyTextRun(Text firstOfRun)
     {
-        for (Node? node = text; node is Text current; node = node.NextSibling)
+        for (Node? node = firstOfRun; node is Text current; node = node.NextSibling)
         {
+            _counter?.Count();
             if (current.Length > 0)
                 return false;
         }
@@ -310,21 +330,30 @@ internal sealed class DomXPathNavigator : XPathNavigator
         return node;
     }
 
-    private Node? NextVisibleSibling(Node node)
+    private Node? NextVisibleSibling(Node node) => FirstVisibleSiblingOrSelf(SkipNodeOrTextRun(node));
+
+    /// <summary>Returns the first visible node from a node, which is the first of its run when it is a text node.</summary>
+    private Node? FirstVisibleSiblingOrSelf(Node? node)
+    {
+        while (node is not null && !IsVisible(node))
+        {
+            node = SkipNodeOrTextRun(node);
+        }
+
+        return node;
+    }
+
+    /// <summary>Returns the sibling that follows a node, or that follows the whole run of a text node.</summary>
+    private Node? SkipNodeOrTextRun(Node node)
     {
         var sibling = node.NextSibling;
         if (node is Text)
         {
-            // Skip the rest of the text run
             while (sibling is Text)
             {
+                _counter?.Count();
                 sibling = sibling.NextSibling;
             }
-        }
-
-        while (sibling is not null && !IsVisible(sibling))
-        {
-            sibling = sibling.NextSibling;
         }
 
         return sibling;
@@ -337,6 +366,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
         {
             if (sibling is Text text)
             {
+                _counter?.Count();
                 var first = (Text)GetFirstOfTextRun(text);
                 if (IsVisible(first))
                     return first;
@@ -354,16 +384,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
         return null;
     }
 
-    private Node? FirstVisibleChild(Node node)
-    {
-        var child = node.FirstChild;
-        while (child is not null && !IsVisible(child))
-        {
-            child = child.NextSibling;
-        }
-
-        return child;
-    }
+    private Node? FirstVisibleChild(Node node) => FirstVisibleSiblingOrSelf(node.FirstChild);
 
     public override bool MoveToFirstChild()
     {
@@ -633,11 +654,17 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
 /// <summary>
 /// Counts the moves of the <see cref="DomXPathNavigator"/> instances that share it, and calls a check every
-/// <see cref="Interval"/> moves: the check throws to stop an evaluation that takes too long.
+/// <see cref="Interval"/> moves: the check throws to stop an evaluation that takes too long. The functions that process long
+/// strings count their characters, and check the length of the strings that they create.
 /// </summary>
-internal sealed class XPathNavigationCounter(Action check)
+/// <param name="check">Called periodically: throws to stop the evaluation.</param>
+/// <param name="checkStringLength">Called before a function creates a string, with its length: throws when it is too long.</param>
+internal sealed class XPathNavigationCounter(Action check, Action<long> checkStringLength)
 {
     public const int Interval = 1024;
+
+    // Processing a character of a string takes less time than a move
+    private const int CharactersPerMove = 32;
 
     private int _remaining = Interval;
 
@@ -648,6 +675,19 @@ internal sealed class XPathNavigationCounter(Action check)
             _remaining = Interval;
             check();
         }
+    }
+
+    /// <summary>Counts the characters processed by a function.</summary>
+    public void Count(int characterCount)
+    {
+        _remaining -= characterCount / CharactersPerMove;
+        Count();
+    }
+
+    public void CheckStringLength(long length)
+    {
+        checkStringLength(length);
+        Count((int)Math.Min(length, int.MaxValue));
     }
 }
 

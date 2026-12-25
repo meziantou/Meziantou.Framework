@@ -63,7 +63,7 @@ internal sealed partial class HtmlTreeBuilder
             return location;
 
         // An element that is not inserted yet: the nearest element of the stack of open elements that is not replaced
-        var index = _openElements.LastIndexOf(element);
+        var index = _openElements.IndexOf(element);
         if (index < 0)
             return (parent, null);
 

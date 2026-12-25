@@ -93,6 +93,23 @@ public sealed class CacheStorageTests : IDisposable
     }
 
     [Fact]
+    public void Put_BodyWithManyQueuedChunks()
+    {
+        var document = Load("""
+            <script>
+              (async () => {
+                const cache = await caches.open('v1');
+                await cache.put('/chunks', new Response(new ReadableStream({ start(c) { for (let i = 0; i < 20000; i++) c.enqueue(new Uint8Array([49])); c.close(); } })));
+                document.title = (await (await cache.match('/chunks')).text()).length;
+              })().catch(e => document.title = e);
+            </script>
+            """);
+
+        Assert.Empty(_errors);
+        Assert.Equal("20000", document.Title);
+    }
+
+    [Fact]
     public void Backend_ErrorsDoNotTellTheirMessageToTheScript()
     {
         var document = Load("""

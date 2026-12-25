@@ -8,6 +8,10 @@
     <NoWarn>$(NoWarn);CA1707;CA1515;CA2007</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The example that hosts the server in ASP.NET Core -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Any version of the client can connect: the tests use a recent one -->
     <PackageReference Include="Microsoft.Playwright" Version="1.65.2" />
   </ItemGroup>

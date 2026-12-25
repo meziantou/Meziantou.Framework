@@ -104,6 +104,25 @@ internal static class CssTransformInterpolation
         return finalValue;
     }
 
+    /// <summary>
+    /// Returns whether each function of a computed transform list can be interpolated with itself: two lists that start with this
+    /// list are then interpolated from the functions that follow it. It is false for the values that cannot be interpolated at all
+    /// (e.g. a singular matrix, https://drafts.csswg.org/css-transforms-2/#interpolation-of-3d-matrices).
+    /// </summary>
+    public static bool IsInterpolableWithItself(CssInterpolationContext context, string value)
+    {
+        if (Parse(value) is not { } functions)
+            return false;
+
+        foreach (var function in functions)
+        {
+            if (CombinePair(context, function, function, CssCombineOperation.Interpolate, 0.5) is null)
+                return false;
+        }
+
+        return true;
+    }
+
     private static string? Combine(CssInterpolationContext context, List<TransformFunction> a, List<TransformFunction> b, CssCombineOperation operation, double progress)
     {
         // The shorter list is padded with the identity functions of the other list (none is an empty list)
@@ -511,4 +530,85 @@ internal static class CssTransformInterpolation
     }
 
     private static string Serialize(TransformFunction function) => function.Name + "(" + string.Join(", ", function.Arguments.Select(argument => CssSerializer.SerializeValue([argument], property: null))) + ")";
+}
+
+/// <summary>
+/// The value of <c>transform</c> under the next effect of an effect stack: the lists of functions appended by the additive effects
+/// are joined when the whole value is needed.
+/// </summary>
+/// <param name="context">The context of the interpolations.</param>
+/// <param name="value">The value without the effects.</param>
+internal sealed class CssTransformStack(CssInterpolationContext context, string? value)
+{
+    /// <summary>The value without transform function.</summary>
+    public const string None = "none";
+
+    private readonly List<string> _lists = value is null or None ? [] : [value];
+
+    /// <summary>Whether the value is not a transform list (e.g. an invalid value): nothing can be appended to it.</summary>
+    private bool _isNull = value is null;
+
+    /// <summary>The number of lists known to be interpolable with themselves (see <see cref="CanAppend"/>).</summary>
+    private int _checkedCount;
+
+    /// <summary>Gets or sets the whole value.</summary>
+    public string? Value
+    {
+        get
+        {
+            if (_isNull)
+                return null;
+
+            if (_lists.Count > 1)
+            {
+                var joined = string.Join(' ', _lists);
+                var isChecked = _checkedCount == _lists.Count;
+                _lists.Clear();
+                _lists.Add(joined);
+                _checkedCount = isChecked ? 1 : 0;
+            }
+
+            return _lists is [var single] ? single : None;
+        }
+
+        set
+        {
+            _lists.Clear();
+            _checkedCount = 0;
+            _isNull = value is null;
+            if (value is not (null or None))
+            {
+                _lists.Add(value);
+            }
+        }
+    }
+
+    /// <summary>Whether interpolating two values that start with this value keeps it (see <see cref="CssTransformInterpolation.IsInterpolableWithItself"/>).</summary>
+    public bool CanAppend
+    {
+        get
+        {
+            if (_isNull)
+                return false;
+
+            while (_checkedCount < _lists.Count)
+            {
+                if (!CssTransformInterpolation.IsInterpolableWithItself(context, _lists[_checkedCount]))
+                    return false;
+
+                _checkedCount++;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Appends a list of functions to the value.</summary>
+    public void Append(string? list)
+    {
+        if (list is not (null or "" or None))
+        {
+            _lists.Add(list);
+        }
+    }
 }

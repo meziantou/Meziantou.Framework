@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
 using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
 using Meziantou.Framework.Imaging;
 
@@ -113,6 +114,39 @@ public sealed class ImagingRenderingBackendTests
         // The layer is composited as a group: the blue rect replaces the red one below it in the layer
         Assert.Equal([0, 0, 255, 128], ReadPixel(surface, 2, 15), PixelComparer);
         Assert.Equal([255, 0, 0, 128], ReadPixel(surface, 7, 15), PixelComparer);
+    }
+
+    [Theory]
+    [InlineData(CanvasColorType.Unorm8, false)]
+    [InlineData(CanvasColorType.Float16, false)]
+    [InlineData(CanvasColorType.Unorm8, true)]
+    public void Draw_NestedLayersThatNeedMoreMemoryThanTheLimit(CanvasColorType colorType, bool hasBackdropFilter)
+    {
+        // Each layer is as large as the surface: 1.3 GB
+        const int Size = 1024;
+        const int Depth = 150;
+        var items = new List<DisplayItem> { new DrawRectItem(new PhysicalRect(0, 0, Size, Size / 2), new DisplayPaint(Blue)) };
+        items.AddRange(Enumerable.Repeat(new SaveLayerItem(1, BlendMode.Normal, Filters: null), Depth));
+        items.Add(new DrawRectItem(new PhysicalRect(10, 0, 100, Size), new DisplayPaint(Red)));
+        items.AddRange(Enumerable.Repeat(RestoreItem.Instance, Depth));
+        if (hasBackdropFilter)
+        {
+            items.Add(new SaveLayerItem(1, BlendMode.Normal, Filters: null) { BackdropFilters = [new BlurFilter(5, 5)], BackdropClip = new RoundedRect(new PhysicalRect(200, 0, 100, Size), default) });
+            items.Add(RestoreItem.Instance);
+        }
+
+        var options = RenderingSurfaceOptions.Default with { IsCanvasBitmap = true, ColorType = colorType };
+        using var surface = CreateSurface(Size, Size, options);
+        surface.Draw(List([.. items]));
+
+        foreach (var y in new[] { 0, 100, 300, Size - 1 })
+        {
+            Assert.Equal([255, 0, 0, 255], ReadPixel(surface, 50, y));
+            Assert.Equal(y < Size / 2 ? [0, 0, 255, 255] : [0, 0, 0, 0], ReadPixel(surface, 5, y));
+        }
+
+        // The band of the last rows of the blur starts with the initial pixels of the rows above
+        Assert.Equal(hasBackdropFilter, ReadPixel(surface, 250, (Size / 2) + 5)[3] is > 5 and < 250);
     }
 
     [Theory]

@@ -101,12 +101,20 @@ public sealed class AudioBufferSourceNode : AudioScheduledSourceNode
             if (value is not null && _bufferSet)
                 throw new DomException("The buffer of the source was already set", "InvalidStateError");
 
-            if (value is not null)
+            var previous = _buffer;
+            _buffer = value;
+            try
             {
-                _bufferSet = true;
+                // The outputs have the number of channels of the buffer
+                Context.OnChannelsChanged(this);
+            }
+            catch
+            {
+                _buffer = previous;
+                throw;
             }
 
-            _buffer = value;
+            _bufferSet |= value is not null;
             if (IsStarted)
             {
                 AcquireContent();
@@ -181,6 +189,8 @@ public sealed class AudioBufferSourceNode : AudioScheduledSourceNode
     private protected override bool HasFinishedPlaying => _finished || _content is null;
 
     private protected override bool IsSourceActive(long startFrame, int length) => !_finished && base.IsSourceActive(startFrame, length);
+
+    internal override int MaxIntrinsicOutputChannels => (int)(_buffer?.NumberOfChannels ?? 1);
 
     private protected override void Process(long startFrame, int length)
     {

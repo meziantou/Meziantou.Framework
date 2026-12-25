@@ -30,7 +30,80 @@ internal readonly record struct CssLonghandValue(string Name, string Value, stri
 /// <summary>An immutable copy of the value of a longhand (see <see cref="Om.CssDeclarationEntry.Snapshot"/>): the cascaded values reference it instead of copying it.</summary>
 internal sealed class CssLonghandSnapshot(CssLonghandValue value)
 {
+    private CssValueDependencies? _dependencies;
+
     public CssLonghandValue Value { get; } = value;
+
+    /// <summary>What the computed value depends on, other than the inherited values and the custom properties (found once in the text of the value).</summary>
+    public CssValueDependencies Dependencies => _dependencies ??= GetDependencies(Value.Value) | GetDependencies(Value.ShorthandValue);
+
+    private static CssValueDependencies GetDependencies(string? text)
+    {
+        // (most values are keywords, colors and dimensions)
+        if (string.IsNullOrEmpty(text))
+            return CssValueDependencies.None;
+
+        var result = CssValueDependencies.None;
+        if (Contains(text, "attr(") || Contains(text, "sibling-") || ContainsDashedFunction(text) || (text.Contains('\\', StringComparison.Ordinal) && text.Contains('(', StringComparison.Ordinal)))
+        {
+            result |= CssValueDependencies.Element;
+        }
+
+        if (Contains(text, "cq"))
+        {
+            result |= CssValueDependencies.ContainerSize;
+        }
+
+        if (Contains(text, "revert"))
+        {
+            result |= CssValueDependencies.StyleSheets;
+        }
+
+        return result;
+
+        static bool Contains(string text, string value) => text.Contains(value, StringComparison.OrdinalIgnoreCase);
+
+        // The result of a custom function (--name(...)) may depend on the element, which its text does not show (nor the one of a
+        // function whose name is escaped). The name of a custom property (var(--name)) is not a function: the value of the custom
+        // property is compared too.
+        static bool ContainsDashedFunction(string text)
+        {
+            var remaining = text.AsSpan();
+            while (remaining.IndexOf("--", StringComparison.Ordinal) is var start and >= 0)
+            {
+                remaining = remaining[(start + 2)..];
+                var end = remaining.IndexOfAny(" \t\n\r\f,;:!/(){}[]");
+                if (end < 0)
+                    return false;
+
+                if (remaining[end] == '(')
+                    return true;
+
+                remaining = remaining[end..];
+            }
+
+            return false;
+        }
+    }
+}
+
+/// <summary>What the computed value of a declaration depends on, other than the inherited values and the custom properties of the element.</summary>
+[Flags]
+internal enum CssValueDependencies : byte
+{
+    None = 0,
+
+    /// <summary>The attributes or the position of the element (<c>attr()</c>, <c>sibling-index()</c>, <c>sibling-count()</c>), directly or in a custom function.</summary>
+    Element = 1,
+
+    /// <summary>
+    /// The other rules of the style sheets: the other declarations of the property (a substitution that results in <c>revert</c>,
+    /// <c>revert-layer</c> or <c>revert-rule</c>).
+    /// </summary>
+    StyleSheets = 2,
+
+    /// <summary>The size of a query container (the <c>cqw</c>, <c>cqh</c>... units), which the layout of any element may change.</summary>
+    ContainerSize = 4,
 }
 
 /// <summary>Parses the values of properties, expands the shorthands and serializes them (https://drafts.csswg.org/cssom/#serialize-a-css-value).</summary>
@@ -196,25 +269,29 @@ internal static class CssShorthands
                 computationValue = CssSerializer.SerializeValuePreservingNumbers(values, property);
             }
 
-            if (computationValue is null && CssSerializer.ContainsConvertedDimension(significant))
+            var serialized = Serialize(grid);
+            if (computationValue is null && ContainsMathFunction(significant))
             {
-                // The units converted by the serialization of the math functions are rounded: the computed value is computed
-                // from the values with their full precision (100dpi - 20dpi is 0.833333dppx, not 1.041667dppx - 0.208333dppx)
-                var precise = CssSerializer.WithPreservedNumbers(() => CssSerializer.SerializeValue(values, property));
-                if (!string.Equals(precise, CssSerializer.SerializeValue(values, property), StringComparison.Ordinal))
+                // The numbers of the math functions are rounded by their serialization, which simplifies them and converts their
+                // units: the computed value is computed from the values with their full precision (100dpi - 20dpi is 0.833333dppx,
+                // not 1.041667dppx - 0.208333dppx, and the sine of a large angle is another value when a factor is rounded). It
+                // is canonical, as the value that has only exact numbers: the animations and the transitions interpolate the two
+                var precise = CssSerializer.WithPreservedNumbers(() => Serialize(CssGrid.CanonicalizeLonghand(property, significant)));
+                if (!string.Equals(precise, serialized, StringComparison.Ordinal))
                 {
                     computationValue = precise;
                 }
             }
 
             computationValue ??= CssPropertyRules.GetOverflowClipMarginComputationValue(property.Name, significant);
-
-            var serialized = grid ?? CssPropertyRules.CanonicalizeLonghand(property, significant) ?? CssBackgrounds.CanonicalizeLonghand(property.Name, significant) ?? SerializeLonghand(property, grammar, values, significant);
             computationValue ??= CssPropertyRules.GetFontStyleComputationValue(property.Name, serialized, significant);
 
             // The Typed OM reifies the value as specified: the serialization does not always keep its structure
             var typedValue = originalText is not null && !string.Equals(originalText, serialized, StringComparison.OrdinalIgnoreCase) ? originalText : null;
             return [new CssLonghandValue(property.Name, serialized, ComputationValue: computationValue, TypedValue: typedValue)];
+
+            string Serialize(string? gridValue)
+                => gridValue ?? CssPropertyRules.CanonicalizeLonghand(property, significant) ?? CssBackgrounds.CanonicalizeLonghand(property.Name, significant) ?? SerializeLonghand(property, grammar, values, significant);
         }
 
         if (!CssPropertyRules.IsValid(property, significant))
@@ -254,7 +331,38 @@ internal static class CssShorthands
             }
         }
 
+        if (longhands is not null && ContainsMathFunction(significant))
+        {
+            // The math functions keep the full precision of their numbers, as in a longhand (see above)
+            var precise = CssSerializer.WithPreservedNumbers(() => Expand(property, values, significant));
+            for (var i = 0; i < longhands.Count; i++)
+            {
+                if (longhands[i].ComputationValue is null && precise?.Find(l => l.Name == longhands[i].Name) is { Value: { } preciseValue } && preciseValue != longhands[i].Value
+                    && ContainsMathFunction(CssParser.ParseListOfComponentValues(preciseValue)))
+                {
+                    longhands[i] = longhands[i] with { ComputationValue = preciseValue };
+                }
+            }
+        }
+
         return longhands;
+    }
+
+    /// <summary>Returns whether the values contain a math function (e.g. <c>calc()</c>), directly or in another function.</summary>
+    private static bool ContainsMathFunction(List<CssComponentValue> values)
+    {
+        foreach (var value in values)
+        {
+            switch (value)
+            {
+                case CssFunction function when CssCalc.IsMathFunction(function.Name) || ContainsMathFunction(function.Value):
+                    return true;
+                case CssSimpleBlock block when ContainsMathFunction(block.Value):
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsEasingProperty(string name) => name is "animation-timing-function" or "transition-timing-function";
@@ -752,7 +860,7 @@ internal static class CssShorthands
     private static bool RoundTrips(CssPropertyDefinition shorthand, string text, Dictionary<string, string> lookup)
     {
         // The same candidates are serialized for many declaration blocks (e.g. margin: 0)
-        var cache = text.Length <= ParsedValueCache.MaxTextLength ? ParsedValueCache.SerializedShorthands : null;
+        var cache = ParsedValueCache.CanCache(shorthand.Name, text) ? ParsedValueCache.SerializedShorthands : null;
         if (cache is null || !cache.TryGetValue(atRule: null, shorthand.Name, text, out var reparsed))
         {
             reparsed = ParseValue(shorthand.Name, CssParser.ParseListOfComponentValues(text), originalText: null);

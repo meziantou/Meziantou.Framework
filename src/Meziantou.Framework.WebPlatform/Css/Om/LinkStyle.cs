@@ -329,6 +329,7 @@ public partial class HtmlStyleElement
     internal override void InsertionSteps()
     {
         base.InsertionSteps();
+        ClientHints.OnExecutableElementInserted(this);
         SetPreferredStyleSheetSetName();
         OnStyleBlockChanged();
     }
@@ -368,6 +369,7 @@ public partial class SvgStyleElement
     internal override void InsertionSteps()
     {
         base.InsertionSteps();
+        ClientHints.OnExecutableElementInserted(this);
         SetPreferredStyleSheetSetName();
         OnStyleBlockChanged();
     }

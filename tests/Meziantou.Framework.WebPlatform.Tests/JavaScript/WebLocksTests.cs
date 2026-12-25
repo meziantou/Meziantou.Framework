@@ -20,12 +20,13 @@ public sealed class WebLocksTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private Document Load(string html, string url = "https://example.com/dir/page.html", bool scripting = true)
+    private Document Load(string html, string url = "https://example.com/dir/page.html", bool scripting = true, PermissionStore? permissions = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = scripting ? _engine : null,
             DocumentLoader = _loader,
+            Permissions = permissions,
             UnhandledScriptError = (_, error) =>
             {
                 lock (_errors)
@@ -265,6 +266,72 @@ public sealed class WebLocksTests : IDisposable
         Assert.False(heldByFrame.IsCompleted);
         Assert.Equal("InvalidStateError", (await Assert.ThrowsAsync<DomException>(() => sameLocks.Request("resource", _ => Task.FromResult<object?>(null)))).Name);
         Assert.Equal("InvalidStateError", (await Assert.ThrowsAsync<DomException>(() => sameLocks.Query())).Name);
+    }
+
+    // The first frame holds a lock with its handle ("held"), and the second one, whose document is unloaded too, has a pending
+    // request of this lock before the one of the last frame. The worker of the first frame holds a partitioned lock ("worker")
+    [Theory]
+    [InlineData("first.remove(); second.remove();")]
+    [InlineData("first.src = second.src = 'https://other.example/empty.html';")]
+    [InlineData("first.src = 'about:blank'; second.src = 'data:text/html,';")]
+    public async Task StorageAccessHandleLocks_AreReleasedWhenTheDocumentIsUnloaded(string unload)
+    {
+        var permissions = new PermissionStore();
+        permissions.SetState("storage-access", PermissionState.Granted);
+        AddResource("https://other.example/empty.html", "<p>", "text/html");
+        AddResource("https://other.example/worker.js", "navigator.locks.request('worker', () => { postMessage(0); return new Promise(() => { }); });");
+        const string Frame = """
+            <script>
+            (async () => {
+              const { locks } = await document.requestStorageAccess({ locks: true });
+              const never = new Promise(() => { });
+              const send = message => parent.postMessage(message, '*');
+              switch (location.search) {
+                case '?first':
+                  const worker = new Worker('worker.js');
+                  await new Promise(resolve => { worker.onmessage = resolve; });
+                  locks.request('held', () => { send('first'); return never; });
+                  break;
+                case '?second':
+                  locks.request('held', () => { send('not expected'); return never; });
+                  send('second');
+                  break;
+                default:
+                  await locks.request('held', () => { });
+                  await navigator.locks.request('worker', () => { });
+                  const { held, pending } = await locks.query();
+                  send(`granted ${held.length} ${pending.length}`);
+              }
+            })().catch(e => parent.postMessage('error: ' + e, '*'));
+            </script>
+            """;
+        AddResource("https://other.example/frame.html?first", Frame, "text/html");
+        AddResource("https://other.example/frame.html?second", Frame, "text/html");
+        AddResource("https://other.example/frame.html?last", Frame, "text/html");
+        var document = Load($$"""
+            <body>
+            <script>
+            (async () => {
+              const log = [];
+              const add = async search => {
+                const frame = document.createElement('iframe');
+                frame.src = 'https://other.example/frame.html' + search;
+                const message = new Promise(resolve => { onmessage = e => resolve(e.data); });
+                document.body.append(frame);
+                log.push(await message);
+                return frame;
+              };
+              const first = await add('?first');
+              const second = await add('?second');
+              {{unload}}
+              await add('?last');
+              document.title = log.join('|');
+            })().catch(e => { document.title = 'error: ' + e; });
+            </script>
+            """, permissions: permissions);
+
+        Assert.Equal("first|second|granted 0 0", await WaitForTitleAsync(document));
+        Assert.Empty(_errors);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Meziantou.Framework.WebPlatform.Infra;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Compression;
 
@@ -9,6 +10,8 @@ namespace Meziantou.Framework.WebPlatform.Compression;
 /// </summary>
 internal sealed class Compressor : IDisposable
 {
+    private const int InputSliceSize = 1024 * 1024;
+
     private readonly MemoryStream _output = new();
     private readonly CompressionFormat _format;
     private readonly Stream _stream;
@@ -36,7 +39,16 @@ internal sealed class Compressor : IDisposable
     {
         ObjectDisposedException.ThrowIf(_finished, this);
         _hasInput |= !input.IsEmpty;
-        _stream.Write(input);
+
+        // The limits of the script that writes a large chunk are checked while it is compressed
+        while (!input.IsEmpty)
+        {
+            RunningScript.InterruptCheck?.Invoke();
+            var slice = input[..Math.Min(input.Length, InputSliceSize)];
+            _stream.Write(slice);
+            input = input[slice.Length..];
+        }
+
         return TakeOutput();
     }
 

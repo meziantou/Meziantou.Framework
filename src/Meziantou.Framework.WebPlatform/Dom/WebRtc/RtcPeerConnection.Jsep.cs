@@ -17,10 +17,88 @@ internal sealed class AppliedDescription(RtcSdpType type, SdpDescription sdp, st
     /// <summary>The object of the description attributes: the same object until the SDP changes (a candidate is added).</summary>
     public RtcSessionDescription Object => _object ??= new RtcSessionDescription(type, Text);
 
+    /// <summary>The index of the candidates of the description, created when a candidate is added.</summary>
+    public SdpCandidateIndex Candidates => field ??= new SdpCandidateIndex(sdp);
+
     public void Invalidate()
     {
         _text = null;
         _object = null;
+    }
+}
+
+/// <summary>
+/// The candidates of an applied description, and the attributes that identify its media descriptions: adding a candidate
+/// (<c>addIceCandidate()</c>) does not read the lines of the description, which has a line for each previous candidate.
+/// </summary>
+internal sealed class SdpCandidateIndex
+{
+    private readonly SdpDescription _description;
+    private readonly Dictionary<string, int> _mediaByMid = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _allUsernameFragments = new(StringComparer.Ordinal);
+    private readonly string?[] _mids;
+    private readonly string?[] _usernameFragments;
+    private readonly HashSet<string>?[] _candidates;
+    private readonly bool[] _hasEndOfCandidates;
+
+    public SdpCandidateIndex(SdpDescription description)
+    {
+        _description = description;
+        _mids = new string?[description.Media.Count];
+        _usernameFragments = new string?[description.Media.Count];
+        _candidates = new HashSet<string>?[description.Media.Count];
+        _hasEndOfCandidates = new bool[description.Media.Count];
+        var sessionUsernameFragment = description.GetSessionAttribute("ice-ufrag");
+        for (var i = 0; i < description.Media.Count; i++)
+        {
+            var section = description.Media[i];
+            if (RtcPeerConnection.GetMid(section) is { } mid)
+            {
+                _mids[i] = mid;
+                _mediaByMid.TryAdd(mid, i);
+            }
+
+            _hasEndOfCandidates[i] = section.HasAttribute("end-of-candidates");
+            _usernameFragments[i] = section.GetAttribute("ice-ufrag") ?? sessionUsernameFragment;
+            if (_usernameFragments[i] is { } usernameFragment)
+            {
+                _allUsernameFragments.Add(usernameFragment);
+            }
+        }
+    }
+
+    /// <summary>The index of the first media description with a mid, or -1.</summary>
+    public int FindMedia(string mid) => _mediaByMid.TryGetValue(mid, out var index) ? index : -1;
+
+    /// <summary>The mid of a media description, or null.</summary>
+    public string? GetMid(int media) => _mids[media];
+
+    /// <summary>Whether a media description has an ICE username fragment.</summary>
+    public bool HasUsernameFragment(string usernameFragment) => _allUsernameFragments.Contains(usernameFragment);
+
+    /// <summary>The ICE username fragment of a media description.</summary>
+    public string? GetUsernameFragment(int media) => _usernameFragments[media];
+
+    /// <summary>Adds a candidate to a media description. Returns false when it already has the candidate.</summary>
+    public bool Add(int media, string candidate)
+    {
+        var section = _description.Media[media];
+        var candidates = _candidates[media] ??= new HashSet<string>(section.GetAttributes("candidate").Select(value => "candidate:" + value), StringComparer.Ordinal);
+        if (!candidates.Add(candidate))
+            return false;
+
+        section.Lines.Add(new SdpLine('a', candidate));
+        return true;
+    }
+
+    /// <summary>Marks the end of the candidates of a media description.</summary>
+    public void End(int media)
+    {
+        if (!_hasEndOfCandidates[media])
+        {
+            _hasEndOfCandidates[media] = true;
+            _description.Media[media].AddAttribute("end-of-candidates");
+        }
     }
 }
 
@@ -626,7 +704,7 @@ public sealed partial class RtcPeerConnection
             sections.Add(CreateMediaSection(transceiver, mid, transceiver.GetOfferedCodecs(), GetOfferedHeaderExtensions(transceiver.Kind), transceiver.DirectionCore, "actpass", Credentials(mid), isOffer: true));
         }
 
-        if (!hasData && _dataChannels.Count > 0)
+        if (!hasData && DataChannels.Count > 0)
         {
             var mid = _dataMid ?? (_proposedDataMid ??= NextMid(used));
             sections.Add(CreateDataSection(mid, "actpass", Credentials(mid)));
@@ -857,7 +935,7 @@ public sealed partial class RtcPeerConnection
         SetSignalingState(newState);
         foreach (var transceiver in muted)
         {
-            transceiver.Receiver.Source.SetRemoteSender(null);
+            transceiver.Receiver.Source.ClearRemoteMedia();
         }
 
         foreach (var (stream, track) in removeList)
@@ -1071,6 +1149,7 @@ public sealed partial class RtcPeerConnection
         _rollback = null;
         _pendingLocal = null;
         _pendingRemote = null;
+        Network.OnRolledBack();
         if (fireSignalingEvent)
         {
             SetSignalingState(RtcSignalingState.Stable);
@@ -1082,7 +1161,7 @@ public sealed partial class RtcPeerConnection
 
         foreach (var transceiver in muted)
         {
-            transceiver.Receiver.Source.SetRemoteSender(null);
+            transceiver.Receiver.Source.ClearRemoteMedia();
         }
 
         foreach (var (stream, track) in removeList)
@@ -1370,11 +1449,13 @@ public sealed partial class RtcPeerConnection
             }
         }
 
+        UpdateDtlsRole();
+
         if (Sctp?.Transport.IsClient is { } isClient)
         {
-            foreach (var channel in _dataChannels)
+            foreach (var channel in DataChannels)
             {
-                channel.Id ??= AllocateDataChannelId(isClient);
+                DataChannels.AssignId(channel, isClient);
             }
         }
     }
@@ -1522,19 +1603,19 @@ public sealed partial class RtcPeerConnection
 
         ice.RemoteUsernameFragment = usernameFragment;
         ice.RemotePassword = password;
-        var remoteCandidates = new HashSet<string>(ice.RemoteCandidates.Select(candidate => candidate.Candidate), StringComparer.Ordinal);
         for (var i = 0; i < description.Media.Count; i++)
         {
             var section = description.Media[i];
             if (!ReferenceEquals(_transportsByMid.GetValueOrDefault(GetMidOrIndex(description, i)), transport) || GetIceAttribute(description, section, "ice-ufrag") != usernameFragment)
                 continue;
 
+            var mid = GetMid(section);
             foreach (var value in section.GetAttributes("candidate"))
             {
                 var text = "candidate:" + value;
-                if (!remoteCandidates.Contains(text) && IceCandidateAttribute.Parse(text) is not null && remoteCandidates.Add(text))
+                if (IceCandidateAttribute.Parse(text) is not null)
                 {
-                    ice.RemoteCandidates.Add(new RtcIceCandidate(new RtcLocalIceCandidateInit { Candidate = text, SdpMid = GetMid(section), SdpMLineIndex = (ushort)i, UsernameFragment = usernameFragment }));
+                    ice.AddRemoteCandidate(new RtcLocalIceCandidateInit { Candidate = text, SdpMid = mid, SdpMLineIndex = (ushort)i, UsernameFragment = usernameFragment });
                 }
             }
         }
@@ -1543,16 +1624,13 @@ public sealed partial class RtcPeerConnection
     /// <summary>Adds a candidate of the remote peer to the remote description and to the ICE transport.</summary>
     private void AddRemoteCandidate(AppliedDescription remote, int index, RtcIceCandidateInit candidate, IceCandidateAttribute? attribute)
     {
-        var media = remote.Sdp.Media;
+        var candidates = remote.Candidates;
         if (attribute is null)
         {
             // The end of the candidates
-            foreach (var section in index >= 0 ? [media[index]] : media)
+            for (var i = Math.Max(index, 0); i < (index >= 0 ? index + 1 : remote.Sdp.Media.Count); i++)
             {
-                if (!section.HasAttribute("end-of-candidates"))
-                {
-                    section.AddAttribute("end-of-candidates");
-                }
+                candidates.End(i);
             }
 
             remote.Invalidate();
@@ -1560,26 +1638,23 @@ public sealed partial class RtcPeerConnection
         }
 
         var text = candidate.Candidate.StartsWith("candidate:", StringComparison.OrdinalIgnoreCase) ? candidate.Candidate : "candidate:" + candidate.Candidate;
-        var target = media[index];
-        if (!target.GetAttributes("candidate").Any(value => "candidate:" + value == text))
+        if (candidates.Add(index, text))
         {
-            target.Lines.Add(new SdpLine('a', text));
             remote.Invalidate();
         }
 
         // The candidates of a media description that is bundled on another transport are not used
-        var usernameFragment = candidate.UsernameFragment ?? GetIceAttribute(remote.Sdp, target, "ice-ufrag");
-        if (_transportsByMid.TryGetValue(GetMidOrIndex(remote.Sdp, index), out var transport)
-            && (transport.IceTransport.RemoteUsernameFragment is null || transport.IceTransport.RemoteUsernameFragment == usernameFragment)
-            && !transport.IceTransport.RemoteCandidates.Exists(c => c.Candidate == text))
+        var usernameFragment = candidate.UsernameFragment ?? candidates.GetUsernameFragment(index);
+        if (_transportsByMid.TryGetValue(candidates.GetMid(index) ?? index.ToString(CultureInfo.InvariantCulture), out var transport)
+            && (transport.IceTransport.RemoteUsernameFragment is null || transport.IceTransport.RemoteUsernameFragment == usernameFragment))
         {
-            transport.IceTransport.RemoteCandidates.Add(new RtcIceCandidate(new RtcLocalIceCandidateInit
+            transport.IceTransport.AddRemoteCandidate(new RtcLocalIceCandidateInit
             {
                 Candidate = text,
-                SdpMid = GetMid(target),
+                SdpMid = candidates.GetMid(index),
                 SdpMLineIndex = (ushort)index,
                 UsernameFragment = usernameFragment,
-            }));
+            });
         }
 
         Network.TryConnect();
@@ -1638,7 +1713,7 @@ public sealed partial class RtcPeerConnection
 
         var local = _currentLocal?.Sdp;
         var remote = _currentRemote?.Sdp;
-        if (_dataChannels.Count > 0 && (local is null || !local.Media.Exists(section => section.Media == "application" && section.Port != 0)))
+        if (DataChannels.Count > 0 && (local is null || !local.Media.Exists(section => section.Media == "application" && section.Port != 0)))
             return true;
 
         foreach (var transceiver in _transceivers)
@@ -1687,11 +1762,81 @@ public sealed partial class RtcPeerConnection
     internal void OnMediaFlowChanged()
     {
         QueueTask(UpdateMediaFlow);
+        List<RtcPeerConnection>? remotePeers = null;
         foreach (var peer in _transports.Select(transport => transport.Link.Peer?.Connection).Distinct())
         {
-            peer?.QueueTask(peer.UpdateMediaFlow);
+            if (peer is null)
+                continue;
+
+            if (SharesEventLoopWith(peer))
+            {
+                peer.QueueTask(peer.UpdateMediaFlow);
+            }
+            else
+            {
+                (remotePeers ??= []).Add(peer);
+            }
+        }
+
+        if (remotePeers is not null)
+        {
+            QueueTask(() =>
+            {
+                _publishedMedia = [.. _transceivers.Select(RtcSentMedia.Create)];
+                foreach (var peer in remotePeers)
+                {
+                    peer.QueueTask(peer.UpdateMediaFlow);
+                }
+            });
         }
     }
+
+    /// <summary>The media of a peer outside of the process changed. Called from any thread.</summary>
+    internal void OnRemoteMediaSourceChanged() => QueueTask(UpdateMediaFlow);
+
+    // 0 when the role is unknown, 1 for the client, 2 for the server
+    private volatile int _dtlsRole;
+
+    /// <summary>Whether the connection is the DTLS client of the transport of the data channels, or null when it is not known. Read by any thread.</summary>
+    internal bool? IsDtlsClient => _dtlsRole switch
+    {
+        1 => true,
+        2 => false,
+        _ => null,
+    };
+
+    /// <summary>The transport of the data channels or its role changed.</summary>
+    internal void UpdateDtlsRole() => _dtlsRole = (Sctp?.Transport ?? Transport)?.IsClient switch
+    {
+        true => 1,
+        false => 2,
+        null => 0,
+    };
+
+    /// <summary>The media that the transceivers send, for the connections of the other event loops: the list is replaced when it changes.</summary>
+    private volatile RtcSentMedia[] _publishedMedia = [];
+
+    /// <summary>The feeds that read the tracks of the senders for the connections of the other event loops.</summary>
+    internal HashSet<RtcRemoteMediaFeed> MediaFeeds { get; } = [];
+
+    /// <summary>Whether the tasks of two connections are run by the same event loop: only then can a connection use the objects of the other one.</summary>
+    private bool SharesEventLoopWith(RtcPeerConnection other) => ReferenceEquals(_global.EventLoop, other._global.EventLoop);
+
+    /// <summary>Runs an action that changes the state of the connection for a peer: at once when the peer has the same event loop, else in a task.</summary>
+    internal void RunOnEventLoop(RtcPeerConnection caller, Action action)
+    {
+        if (SharesEventLoopWith(caller))
+        {
+            action();
+        }
+        else
+        {
+            QueueTask(action);
+        }
+    }
+
+    /// <summary>The media that a peer sends: its current state when it has the same event loop, else what it last published.</summary>
+    private RtcSentMedia[] GetSentMedia(RtcPeerConnection peer) => SharesEventLoopWith(peer) ? [.. peer._transceivers.Select(RtcSentMedia.Create)] : peer._publishedMedia;
 
     /// <summary>Whether a transceiver of a local offer receives before the answer: the remote peer can send on the transport that is already connected.</summary>
     private bool IsReceivingEarlyMedia(RtcRtpTransceiver transceiver)
@@ -1701,6 +1846,7 @@ public sealed partial class RtcPeerConnection
     private void UpdateMediaFlow()
     {
         var now = Now;
+        Dictionary<RtcPeerConnection, RtcSentMedia[]>? sentMediaByPeer = null;
         foreach (var transceiver in _transceivers)
         {
             var transport = !IsClosed && GetNetworkTransport(transceiver) is { State: RtcDtlsTransportState.Connected } connected ? connected : null;
@@ -1710,7 +1856,7 @@ public sealed partial class RtcPeerConnection
             var isReceiving = isConnected && !transceiver.IsStopped && !transceiver.Stopping && (Receives(transceiver.NegotiatedDirection) || IsReceivingEarlyMedia(transceiver));
             transceiver.Sender.UpdateFlow(isConnected && !transceiver.IsStopped && !transceiver.Stopping && Sends(transceiver.NegotiatedDirection) && transceiver.Sender.IsSending, now);
 
-            RtcRtpSender? source = null;
+            RtcSentMedia? source = null;
             RtcRemoteMediaSource? remoteSource = null;
             var flows = true;
             if (isReceiving && transceiver.Mid is { } remoteMid && remotePeer is not null)
@@ -1720,27 +1866,33 @@ public sealed partial class RtcPeerConnection
             }
             else if (isReceiving && transceiver.Mid is { } mid && peer is not null)
             {
-                // A simulcast layer that the remote description sends as a media description of its own (its mid is the rid of the layer)
-                var remote = peer._transceivers.Find(t => t.Mid == mid)
-                    ?? peer._transceivers.Find(t => t.Kind == transceiver.Kind && t.Sender.Encodings.Any(encoding => encoding.Rid == mid));
-                if (remote is not null && !remote.IsStopped && !remote.Stopping && Sends(remote.NegotiatedDirection) && remote.Sender.IsSending)
+                sentMediaByPeer ??= [];
+                if (!sentMediaByPeer.TryGetValue(peer, out var sentMedia))
                 {
-                    source = remote.Sender;
-
-                    // The layer of a simulcast can be inactive while the other ones are sent
-                    flows = source.Encodings.Count < 2 || (source.Encodings.FirstOrDefault(encoding => encoding.Rid == mid)?.Active ?? true);
+                    sentMedia = GetSentMedia(peer);
+                    sentMediaByPeer.Add(peer, sentMedia);
                 }
+
+                source = RtcSentMedia.Find(sentMedia, mid, transceiver.Kind);
+
+                // The layer of a simulcast can be inactive while the other ones are sent
+                flows = source is null || source.Encodings.Count < 2 || (source.Encodings.FirstOrDefault(encoding => encoding.Rid == mid)?.Active ?? true);
             }
 
             var receiver = transceiver.Receiver;
-            if (!ReferenceEquals(receiver.Source.RemoteSender, source) || !ReferenceEquals(receiver.Source.RemoteMediaSource, remoteSource))
+            var clock = _global.EventLoop.TimeProvider;
+            if ((source is not null || remoteSource is not null) && !(source is not null ? receiver.Source.IsPlaying(source.Sender) : ReferenceEquals(receiver.Source.RemoteMediaSource, remoteSource)))
             {
-                if (source is not null || remoteSource is not null)
-                {
-                    receiver.Source.StartReceiving(_global);
-                }
+                receiver.Source.StartReceiving(_global);
+            }
 
-                receiver.Source.SetRemoteSender(source, remoteSource, _global.EventLoop.TimeProvider);
+            if (source is not null && !SharesEventLoopWith(source.Sender.Connection))
+            {
+                receiver.Source.SetRemoteFeed(this, receiver, source, clock);
+            }
+            else if (!ReferenceEquals(receiver.Source.RemoteSender, source?.Sender) || receiver.Source.RemoteFeed is not null || !ReferenceEquals(receiver.Source.RemoteMediaSource, remoteSource))
+            {
+                receiver.Source.SetRemoteMedia(source?.Sender, feed: null, remoteSource, clock);
             }
 
             // The clock of the encoded frames advances when they are decoded

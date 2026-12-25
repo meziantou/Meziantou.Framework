@@ -128,7 +128,23 @@ internal readonly struct Edwards448Point
         return new(Field448.Multiply(e, f), Field448.Multiply(g, h), Field448.Multiply(f, g), Field448.Multiply(e, h));
     }
 
-    public static Edwards448Point Double(in Edwards448Point p)
+    // p + q, q being affine: madd-2008-hwcd with a = 1
+    private static Edwards448Point Add(in Edwards448Point p, in AffinePoint q)
+    {
+        var a = Field448.Multiply(p._x, q.X);
+        var b = Field448.Multiply(p._y, q.Y);
+        var c = Field448.Multiply(p._t, q.DXY);
+        var e = Field448.Subtract(Field448.Subtract(Field448.Multiply(Field448.Add(p._x, p._y), Field448.Add(q.X, q.Y)), a), b);
+        var f = Field448.Subtract(p._z, c);
+        var g = Field448.Add(p._z, c);
+        var h = Field448.Subtract(b, a);
+        return new(Field448.Multiply(e, f), Field448.Multiply(g, h), Field448.Multiply(f, g), Field448.Multiply(e, h));
+    }
+
+    public static Edwards448Point Double(in Edwards448Point p) => Double(p, computeT: true);
+
+    // T is not an input of the doublings: a doubling followed by another one does not need it
+    private static Edwards448Point Double(in Edwards448Point p, bool computeT)
     {
         // dbl-2008-hwcd with a = 1
         var a = Field448.Square(p._x);
@@ -139,28 +155,86 @@ internal readonly struct Edwards448Point
         var g = Field448.Add(a, b);
         var f = Field448.Subtract(g, c);
         var h = Field448.Subtract(a, b);
-        return new(Field448.Multiply(e, f), Field448.Multiply(g, h), Field448.Multiply(f, g), Field448.Multiply(e, h));
+        return new(Field448.Multiply(e, f), Field448.Multiply(g, h), Field448.Multiply(f, g), computeT ? Field448.Multiply(e, h) : default);
     }
 
     /// <summary>
-    /// Computes [k]P, k being a little-endian scalar, with a Montgomery ladder: the same operations are performed for
-    /// every bit, and the points are exchanged with conditional swaps that do not branch on the scalar.
+    /// Computes [k]B for the base point B, k being a little-endian scalar of 57 bytes whose most significant bit is 0, with a
+    /// table of the multiples of B. The same operations are performed for every scalar, and every entry of a row of the table is
+    /// read for each digit: neither the branches nor the addresses depend on the scalar.
     /// </summary>
-    public static Edwards448Point Multiply(in Edwards448Point p, ReadOnlySpan<byte> scalar)
+    public static Edwards448Point MultiplyBase(ReadOnlySpan<byte> scalar)
     {
-        var r0 = Identity;
-        var r1 = p;
-        for (var i = scalar.Length * 8 - 1; i >= 0; i--)
+        if (scalar.Length != EncodedSize)
         {
-            var bit = (ulong)((scalar[i >> 3] >> (i & 7)) & 1);
-            ConditionalSwap(ref r0, ref r1, bit);
-            r1 = Add(r0, r1);
-            r0 = Double(r0);
-            ConditionalSwap(ref r0, ref r1, bit);
+            throw new ArgumentException($"The scalar must be {EncodedSize} bytes long.", nameof(scalar));
         }
 
-        return r0;
+        // k = sum(digits[i] * 16^i): the rows of the table are the multiples of [256^i]B, for the even digits, and the sum of the
+        // odd ones is multiplied by 16
+        Span<sbyte> digits = stackalloc sbyte[2 * EncodedSize];
+        EdwardsScalar.ToSignedRadix16(scalar, digits);
+        var table = BasePointTable.Entries;
+        var result = Identity;
+        for (var i = 1; i < digits.Length; i += 2)
+        {
+            result = Add(result, AffinePoint.Select(table.AsSpan(i / 2 * BasePointTable.RowLength, BasePointTable.RowLength), digits[i]));
+        }
+
+        result = Double(Double(Double(Double(result, computeT: false), computeT: false), computeT: false), computeT: true);
+        for (var i = 0; i < digits.Length; i += 2)
+        {
+            result = Add(result, AffinePoint.Select(table.AsSpan(i / 2 * BasePointTable.RowLength, BasePointTable.RowLength), digits[i]));
+        }
+
+        digits.Clear();
+        return result;
     }
+
+    /// <summary>
+    /// Computes [k]P for a public scalar k and a public point P (the verification of a signature): the time depends on them.
+    /// k is little-endian and its most significant bit is 0.
+    /// </summary>
+    public static Edwards448Point MultiplyVariableTime(in Edwards448Point p, ReadOnlySpan<byte> scalar)
+    {
+        Span<sbyte> digits = stackalloc sbyte[8 * EncodedSize];
+        digits = digits[..(8 * scalar.Length)];
+        EdwardsScalar.ToSlidingWindowVariableTime(scalar, digits);
+
+        // [1]P, [3]P... [15]P
+        Span<Edwards448Point> multiples = stackalloc Edwards448Point[8];
+        multiples[0] = p;
+        var twoP = Double(p);
+        for (var i = 1; i < multiples.Length; i++)
+        {
+            multiples[i] = Add(multiples[i - 1], twoP);
+        }
+
+        var index = digits.Length - 1;
+        while (index >= 0 && digits[index] == 0)
+        {
+            index--;
+        }
+
+        var result = Identity;
+        for (; index >= 0; index--)
+        {
+            var digit = digits[index];
+            result = Double(result, computeT: digit != 0 || index == 0);
+            if (digit > 0)
+            {
+                result = Add(result, multiples[digit / 2]);
+            }
+            else if (digit < 0)
+            {
+                result = Add(result, Negate(multiples[-digit / 2]));
+            }
+        }
+
+        return result;
+    }
+
+    public static Edwards448Point Negate(in Edwards448Point p) => new(Field448.Negate(p._x), p._y, p._z, Field448.Negate(p._t));
 
     /// <summary>Returns whether the point is the identity (X = 0 and Y = Z).</summary>
     public bool IsIdentity() => Field448.IsZero(_x) && Field448.AreEqual(_y, _z);
@@ -175,24 +249,6 @@ internal readonly struct Edwards448Point
             && Field448.AreEqual(Field448.Multiply(p._y, q._z), Field448.Multiply(q._y, p._z));
     }
 
-    private static void ConditionalSwap(ref Edwards448Point p, ref Edwards448Point q, ulong swap)
-    {
-        var px = p._x;
-        var py = p._y;
-        var pz = p._z;
-        var pt = p._t;
-        var qx = q._x;
-        var qy = q._y;
-        var qz = q._z;
-        var qt = q._t;
-        Field448.ConditionalSwap(ref px, ref qx, swap);
-        Field448.ConditionalSwap(ref py, ref qy, swap);
-        Field448.ConditionalSwap(ref pz, ref qz, swap);
-        Field448.ConditionalSwap(ref pt, ref qt, swap);
-        p = new(px, py, pz, pt);
-        q = new(qx, qy, qz, qt);
-    }
-
     private static Edwards448Point CreateBasePoint()
     {
         Span<byte> encoded = stackalloc byte[EncodedSize];
@@ -204,5 +260,88 @@ internal readonly struct Edwards448Point
         }
 
         return point;
+    }
+
+    /// <summary>A point in affine coordinates, in the form that the addition uses: x, y and dxy.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct AffinePoint(Field448 x, Field448 y, Field448 dxy)
+    {
+        public readonly Field448 X = x;
+        public readonly Field448 Y = y;
+        public readonly Field448 DXY = dxy;
+
+        public static AffinePoint Create(in Field448 x, in Field448 y) => new(x, y, Field448.Multiply(Field448.Multiply(x, y), D));
+
+        /// <summary>[digit]P, for a digit between -8 and 8 and a row that contains [1]P to [8]P: every entry is read, and nothing branches on the digit.</summary>
+        public static AffinePoint Select(ReadOnlySpan<AffinePoint> row, int digit)
+        {
+            var sign = digit >> 31;
+            var absoluteValue = (digit ^ sign) - sign;
+            var x = Field448.Zero;
+            var y = Field448.One;
+            var dxy = Field448.Zero;
+            for (var i = 0; i < row.Length; i++)
+            {
+                var mask = EdwardsScalar.EqualMask(absoluteValue, i + 1);
+                ref readonly var entry = ref row[i];
+                x = Field448.Select(x, entry.X, mask);
+                y = Field448.Select(y, entry.Y, mask);
+                dxy = Field448.Select(dxy, entry.DXY, mask);
+            }
+
+            // -(x, y) = (-x, y)
+            var signMask = (ulong)(long)sign;
+            return new(Field448.Select(x, Field448.Negate(x), signMask), y, Field448.Select(dxy, Field448.Negate(dxy), signMask));
+        }
+    }
+
+    // Created when the base point is multiplied for the first time
+    private static class BasePointTable
+    {
+        public const int RowLength = 8;
+
+        /// <summary>The row i contains [1]P to [8]P with P = [256^i]B.</summary>
+        public static readonly AffinePoint[] Entries = Create();
+
+        private static AffinePoint[] Create()
+        {
+            var points = new Edwards448Point[EncodedSize * RowLength];
+            var row = BasePoint;
+            for (var i = 0; i < points.Length; i += RowLength)
+            {
+                points[i] = row;
+                for (var j = 1; j < RowLength; j++)
+                {
+                    points[i + j] = Add(points[i + j - 1], row);
+                }
+
+                // [256]P = [2^5]([8]P)
+                row = points[i + RowLength - 1];
+                for (var j = 0; j < 5; j++)
+                {
+                    row = Double(row);
+                }
+            }
+
+            // The inverses of all the Z with one inversion: products[i] is the product of the Z of the points before i
+            var products = new Field448[points.Length];
+            var product = Field448.One;
+            for (var i = 0; i < points.Length; i++)
+            {
+                products[i] = product;
+                product = Field448.Multiply(product, points[i]._z);
+            }
+
+            var entries = new AffinePoint[points.Length];
+            var inverse = Field448.Invert(product);
+            for (var i = points.Length - 1; i >= 0; i--)
+            {
+                var zInverse = Field448.Multiply(inverse, products[i]);
+                inverse = Field448.Multiply(inverse, points[i]._z);
+                entries[i] = AffinePoint.Create(Field448.Multiply(points[i]._x, zInverse), Field448.Multiply(points[i]._y, zInverse));
+            }
+
+            return entries;
+        }
     }
 }

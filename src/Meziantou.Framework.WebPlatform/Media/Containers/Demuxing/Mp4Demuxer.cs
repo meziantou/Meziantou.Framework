@@ -63,6 +63,9 @@ internal sealed class Mp4Demuxer : MediaDemuxer
                 case "moof":
                     if (_hasMovie)
                     {
+                        if (!IsContentComplete && !HasReceivedTrackRuns(content))
+                            return;
+
                         ParseMovieFragment(content, _position);
                     }
 
@@ -612,40 +615,8 @@ internal sealed class Mp4Demuxer : MediaDemuxer
             if (header.Length < 8 || !_states.TryGetValue(BinaryPrimitives.ReadUInt32BigEndian(header[4..]), out var state))
                 continue;
 
-            var flags = BinaryPrimitives.ReadUInt32BigEndian(header) & 0xFFFFFF;
-            var position = 8;
-            var baseOffset = (flags & 0x20000) != 0 ? fragmentOffset : previousDataEnd ?? fragmentOffset;
-            if ((flags & 0x1) != 0 && position + 8 <= header.Length)
-            {
-                baseOffset = (long)Math.Min(BinaryPrimitives.ReadUInt64BigEndian(header[position..]), long.MaxValue / 2);
-                position += 8;
-            }
-
-            if ((flags & 0x2) != 0)
-            {
-                position += 4;
-            }
-
-            var defaultDuration = state.DefaultDuration;
-            var defaultSize = state.DefaultSize;
-            var defaultFlags = state.DefaultFlags;
-            if ((flags & 0x8) != 0 && position + 4 <= header.Length)
-            {
-                defaultDuration = BinaryPrimitives.ReadUInt32BigEndian(header[position..]);
-                position += 4;
-            }
-
-            if ((flags & 0x10) != 0 && position + 4 <= header.Length)
-            {
-                defaultSize = BinaryPrimitives.ReadUInt32BigEndian(header[position..]);
-                position += 4;
-            }
-
-            if ((flags & 0x20) != 0 && position + 4 <= header.Length)
-            {
-                defaultFlags = BinaryPrimitives.ReadUInt32BigEndian(header[position..]);
-            }
-
+            var defaults = ReadTrackFragmentHeader(header, state);
+            var baseOffset = defaults.BaseOffset ?? (defaults.IsBaseMovieFragment ? fragmentOffset : previousDataEnd ?? fragmentOffset);
             var decodeTime = FindChild(trackFragment, "tfdt") is { Length: >= 8 } tfdt
                 ? (tfdt[0] == 1 && tfdt.Length >= 12 ? (long)Math.Min(BinaryPrimitives.ReadUInt64BigEndian(tfdt[4..]), long.MaxValue / 4) : BinaryPrimitives.ReadUInt32BigEndian(tfdt[4..]))
                 : state.NextDecodeTime;
@@ -656,7 +627,7 @@ internal sealed class Mp4Demuxer : MediaDemuxer
             {
                 if (run.Type == "trun")
                 {
-                    decodeTime = ParseTrackRun(trackFragment.Slice(run.Offset, run.Length), state, baseOffset, ref dataPosition, decodeTime, defaultDuration, defaultSize, defaultFlags);
+                    decodeTime = ParseTrackRun(trackFragment.Slice(run.Offset, run.Length), state, baseOffset, ref dataPosition, decodeTime, defaults.SampleDuration, defaults.SampleSize, defaults.SampleFlags);
                 }
             }
 
@@ -664,6 +635,83 @@ internal sealed class Mp4Demuxer : MediaDemuxer
             previousDataEnd = dataPosition;
         }
     }
+
+    private readonly record struct TrackFragmentHeader(long? BaseOffset, bool IsBaseMovieFragment, uint SampleDuration, uint SampleSize, uint SampleFlags);
+
+    /// <summary>Reads the content of a <c>tfhd</c> box (at least 8 bytes): the position of the data and the default values of the samples.</summary>
+    private static TrackFragmentHeader ReadTrackFragmentHeader(ReadOnlySpan<byte> header, TrackState state)
+    {
+        var flags = BinaryPrimitives.ReadUInt32BigEndian(header) & 0xFFFFFF;
+        var position = 8;
+        long? baseOffset = null;
+        if ((flags & 0x1) != 0 && position + 8 <= header.Length)
+        {
+            baseOffset = (long)Math.Min(BinaryPrimitives.ReadUInt64BigEndian(header[position..]), long.MaxValue / 2);
+            position += 8;
+        }
+
+        if ((flags & 0x2) != 0)
+        {
+            position += 4;
+        }
+
+        var defaultDuration = state.DefaultDuration;
+        var defaultSize = state.DefaultSize;
+        var defaultFlags = state.DefaultFlags;
+        if ((flags & 0x8) != 0 && position + 4 <= header.Length)
+        {
+            defaultDuration = BinaryPrimitives.ReadUInt32BigEndian(header[position..]);
+            position += 4;
+        }
+
+        if ((flags & 0x10) != 0 && position + 4 <= header.Length)
+        {
+            defaultSize = BinaryPrimitives.ReadUInt32BigEndian(header[position..]);
+            position += 4;
+        }
+
+        if ((flags & 0x20) != 0 && position + 4 <= header.Length)
+        {
+            defaultFlags = BinaryPrimitives.ReadUInt32BigEndian(header[position..]);
+        }
+
+        return new TrackFragmentHeader(baseOffset, (flags & 0x20000) != 0, defaultDuration, defaultSize, defaultFlags);
+    }
+
+    /// <summary>
+    /// Returns whether the bytes received so far are at least the ones of the samples of each track run without sizes: a few
+    /// bytes can describe millions of samples of the default size, which are only indexed once the resource has the size they claim.
+    /// </summary>
+    private bool HasReceivedTrackRuns(ReadOnlySpan<byte> fragment)
+    {
+        foreach (var child in ReadChildren(fragment))
+        {
+            if (child.Type != "traf")
+                continue;
+
+            var trackFragment = fragment.Slice(child.Offset, child.Length);
+            var header = FindChild(trackFragment, "tfhd");
+            if (header.Length < 8 || !_states.TryGetValue(BinaryPrimitives.ReadUInt32BigEndian(header[4..]), out var state))
+                continue;
+
+            var defaultSize = ReadTrackFragmentHeader(header, state).SampleSize;
+            foreach (var box in ReadChildren(trackFragment))
+            {
+                if (box.Type != "trun" || box.Length < 8)
+                    continue;
+
+                var run = trackFragment.Slice(box.Offset, box.Length);
+                var hasSizes = (BinaryPrimitives.ReadUInt32BigEndian(run) & 0x200) != 0;
+                if (!hasSizes && ExceedsContent(BinaryPrimitives.ReadUInt32BigEndian(run[4..]), defaultSize))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether samples of the same size (counted as 1 byte at least) have more bytes than the content.</summary>
+    private bool ExceedsContent(uint count, uint size) => count * (ulong)Math.Max(size, 1) > (ulong)Content.Length;
 
     private long ParseTrackRun(ReadOnlySpan<byte> run, TrackState state, long baseOffset, ref long dataPosition, long decodeTime, uint defaultDuration, uint defaultSize, uint defaultFlags)
     {
@@ -701,8 +749,8 @@ internal sealed class Mp4Demuxer : MediaDemuxer
         if (count > MaxPackets)
             throw new InvalidDataException("A track run has too many samples");
 
-        // The samples of a run without sizes have the default size (at least 1 byte): a complete resource holds their data
-        if ((flags & 0x200) == 0 && IsContentComplete && count * (long)Math.Max(defaultSize, 1) > Content.Length)
+        // The samples of a run without sizes have the default size (at least 1 byte): the resource holds their data
+        if ((flags & 0x200) == 0 && ExceedsContent(count, defaultSize))
             throw new InvalidDataException("The samples of a track run are larger than the resource");
 
         ChargeSamples(count);

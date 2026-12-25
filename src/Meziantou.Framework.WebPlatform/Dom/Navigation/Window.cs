@@ -41,6 +41,9 @@ public sealed partial class Window : GlobalScope
 
     internal override bool IsScriptingEnabled => Document.ScriptingEnabled;
 
+    /// <inheritdoc />
+    internal override bool IsScriptExecutionDisabled => Document.BrowsingContext is { IsScriptExecutionDisabled: true };
+
     internal override Document? AssociatedDocument => Document;
 
     internal override Document EnvironmentDocument => Document;

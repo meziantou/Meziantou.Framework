@@ -167,12 +167,12 @@ internal sealed class BlockFormattingContext : FormattingContext
     /// (https://drafts.csswg.org/css-text-4/#text-align-property). This is the static position, in the inline axis, of an
     /// absolutely positioned box whose original display is inline-level among block-level boxes.
     /// </summary>
-    private static double GetEmptyLineStaticOffset(ContainerBox box, BlockFormattingContextState blockFormattingContext, in ContentArea content)
+    private static double GetEmptyLineStaticOffset(LayoutContext context, ContainerBox box, BlockFormattingContextState blockFormattingContext, in ContentArea content)
     {
         var isRightToLeft = content.WritingDirection.IsRightToLeft;
         var lineLeft = content.BlockFormattingContextOffset.Inline;
         var lineRight = lineLeft + content.InlineSize;
-        var opportunity = blockFormattingContext.Exclusions.GetOpportunity(blockFormattingContext.BlockOffset + blockFormattingContext.CurrentMargin.Sum, blockSize: 0, lineLeft, content.InlineSize, useFloatAreas: true);
+        var opportunity = context.GetLineOpportunity(blockFormattingContext.Exclusions, blockFormattingContext.BlockOffset + blockFormattingContext.CurrentMargin.Sum, blockSize: 0, lineLeft, content.InlineSize);
         // The floats that leave no space: the line box is empty, at its start edge
         var left = opportunity.LineLeft;
         var right = opportunity.LineRight;
@@ -197,10 +197,10 @@ internal sealed class BlockFormattingContext : FormattingContext
     /// Returns the inline size that the floats take at the inline-start edge of the content box, at the current position of the
     /// block formatting context (the offset of the start edge of an empty line box placed there).
     /// </summary>
-    private static double GetEmptyLineStartOffset(BlockFormattingContextState blockFormattingContext, in ContentArea content)
+    private static double GetEmptyLineStartOffset(LayoutContext context, BlockFormattingContextState blockFormattingContext, in ContentArea content)
     {
         var lineLeft = content.BlockFormattingContextOffset.Inline;
-        var opportunity = blockFormattingContext.Exclusions.GetOpportunity(blockFormattingContext.BlockOffset + blockFormattingContext.CurrentMargin.Sum, blockSize: 0, lineLeft, content.InlineSize, useFloatAreas: true);
+        var opportunity = context.GetLineOpportunity(blockFormattingContext.Exclusions, blockFormattingContext.BlockOffset + blockFormattingContext.CurrentMargin.Sum, blockSize: 0, lineLeft, content.InlineSize);
         var offset = content.WritingDirection.IsRightToLeft ? lineLeft + content.InlineSize - opportunity.LineRight : opportunity.LineLeft - lineLeft;
         return Math.Max(0, Math.Min(offset, content.InlineSize));
     }
@@ -212,18 +212,6 @@ internal sealed class BlockFormattingContext : FormattingContext
     /// </summary>
     internal static bool HasCaretLineIfEmpty(ContainerBox box)
         => box is { Kind: ContainerBoxKind.Normal, IsAnonymous: false, PseudoElement: null, Element: HtmlElement element } && Editing.IsEditingHost(element);
-
-    /// <summary>Whether an in-flow box precedes a box in its parent (the out-of-flow boxes and the outside marker are skipped).</summary>
-    private static bool HasInFlowBoxBefore(ContainerBox box)
-    {
-        for (var sibling = box.PreviousSibling; sibling is not null; sibling = sibling.PreviousSibling)
-        {
-            if (sibling is not ContainerBox container || (!container.IsOutOfFlow && !container.IsOutsideMarker))
-                return true;
-        }
-
-        return false;
-    }
 
     /// <summary>
     /// Returns whether the box of a legend element is the rendered legend of its fieldset (https://html.spec.whatwg.org/multipage/rendering.html#rendered-legend):
@@ -453,9 +441,14 @@ internal sealed class BlockFormattingContext : FormattingContext
             }
         }
 
+        // Whether an in-flow box precedes the current child (the out-of-flow boxes and the outside marker are skipped)
+        var hasInFlowBoxBefore = false;
+        var isInFlow = false;
         foreach (var child in box.Children)
         {
             childIndex++;
+            hasInFlowBoxBefore |= isInFlow;
+            isInFlow = child is not ContainerBox { IsOutOfFlow: true } and not ContainerBox { IsOutsideMarker: true };
 
             // The text runs of a block container with block-level children are collapsible white space (dropped by the box tree)
             if (child is not ContainerBox childBox || childBox.IsOutsideMarker)
@@ -488,13 +481,13 @@ internal sealed class BlockFormattingContext : FormattingContext
                     // `text-align` (as in the browsers, WPT css/css-position/static-position/inline-level-absolute-in-block-level-context-*.html)
                     if (collapsesMargins)
                     {
-                        staticInline += GetEmptyLineStaticOffset(box, blockFormattingContext, content);
+                        staticInline += GetEmptyLineStaticOffset(context, box, blockFormattingContext, content);
                     }
 
                     // The line would be the first line of the block container when no in-flow box precedes the box: its static
                     // position is after the indentation of that line (as in the browsers, WPT
                     // css/css-text/text-indent/text-indent-with-absolute-pos-child.html)
-                    if (!box.IsAnonymous && box.Style.Layout.Text is { TextIndentHanging: false } text && !HasInFlowBoxBefore(childBox))
+                    if (!box.IsAnonymous && box.Style.Layout.Text is { TextIndentHanging: false } text && !hasInFlowBoxBefore)
                     {
                         staticInline += text.TextIndent.Resolve(content.InlineSize);
                     }
@@ -706,7 +699,7 @@ internal sealed class BlockFormattingContext : FormattingContext
         if (ownMarker is { IsPlaced: false })
         {
             // (an empty list item beside a float: the marker is beside the float, where its line box would be)
-            var floatIntrusion = result.CollapsedThrough && collapsesMargins && !blockFormattingContext.Exclusions.IsEmpty ? GetEmptyLineStartOffset(blockFormattingContext, content) : 0;
+            var floatIntrusion = result.CollapsedThrough && collapsesMargins && !blockFormattingContext.Exclusions.IsEmpty ? GetEmptyLineStartOffset(context, blockFormattingContext, content) : 0;
             var markerSize = ownMarker.PlaceWithoutLine(context, builder, content, firstBaseline, floatIntrusion);
             var contentSize = result.BlockSize + result.EndMargin.Sum;
             if (result.CollapsedThrough || markerSize > contentSize)
@@ -804,12 +797,13 @@ internal sealed class BlockFormattingContext : FormattingContext
         var exclusions = blockFormattingContext.Exclusions;
 
         // (a float printed in the pages before the strip of a page of another inline size is not placed again in it, see
-        // LayoutContext.FinishedFloats: it has no fragment and no exclusion there)
-        if (context.FinishedFloats is { } finishedFloats && finishedFloats.Contains(box))
+        // LayoutContext.FinishedBoxes: it has no fragment and no exclusion there)
+        if (context.FinishedBoxes is { } finishedBoxes && finishedBoxes.Contains(box))
             return new LogicalRect(new LogicalOffset(content.BlockFormattingContextOffset.Inline, ceiling), default);
 
         // https://drafts.csswg.org/css2/#flow-control: "the top outer edge of the float must be below the bottom outer edge of
         // all earlier left-floating boxes (in the case of 'clear: left')..."
+        exclusions.RecordRead(ceiling);
         if (exclusions.GetClearanceOffset(ExclusionSpace.GetClearSides(layout.Clear, writingDirection)) is { } clearOffset)
         {
             ceiling = Math.Max(ceiling, clearOffset);
@@ -840,11 +834,17 @@ internal sealed class BlockFormattingContext : FormattingContext
             // (a float kept in the page before a forced page break: the content after the break, in the next pages, is not beside it)
             exclusionBox = marginBox with { Size = new LogicalSize(marginBoxSize.Inline, Math.Max(0, exclusionEnd - position.Block)) };
         }
+        else if (context.SeparatedFloats is { } separatedFloats && separatedFloats.GetEndShift(box) is var endShift and not 0)
+        {
+            // (a float fragmented apart: it ends beside another position of the content once both are fragmented)
+            exclusionBox = marginBox with { Size = new LogicalSize(marginBoxSize.Inline, Math.Max(0, marginBoxSize.Block + endShift)) };
+        }
 
-        exclusions.Add(side, exclusionBox, FloatShapes.Create(box, fragment, writingDirection, marginBox, content.InlineSize), visibleFrom, isDeferred);
+        blockFormattingContext.AddFloat(side, exclusionBox, FloatShapes.Create(box, fragment, writingDirection, marginBox, content.InlineSize), visibleFrom, isDeferred);
         if (context.MultiColumnDepth > 0)
         {
             context.FloatPlacements[box] = position.Block;
+            context.StripRecords?.Add(box, StripRecordKind.FloatPlacement, position.Block);
         }
 
         // The border box in the content box of the containing block (from its inline-start edge)
@@ -997,6 +997,24 @@ internal sealed class BlockFormattingContext : FormattingContext
         return fragment;
     }
 
+    /// <summary>The tolerance of the comparison of a box with the area next to the floats (see <see cref="PlaceNextToFloats"/>).</summary>
+    private const double FitEpsilon = 1e-6;
+
+    /// <summary>Returns whether the size of a block-level box in the inline axis of its containing block, and the layout of its contents, do not depend on the space available in this axis: its sizes are lengths, or percentages of the containing block.</summary>
+    private static bool HasFixedInlineSize(ContainerBox box, WritingDirection containingBlock)
+    {
+        if (box.Kind != ContainerBoxKind.Normal || box.LayoutApi is not null || box.Display.Inside is not (DisplayInside.Flow or DisplayInside.FlowRoot or DisplayInside.Flex or DisplayInside.Grid)
+            || WritingDirection.FromStyle(box.Style.Layout).IsOrthogonalTo(containingBlock))
+        {
+            return false;
+        }
+
+        var boxModel = box.Style.Layout.Box;
+        return boxModel.GetSize(containingBlock.IsHorizontal).IsLengthPercentage && IsFixedLimit(boxModel.GetMinSize(containingBlock.IsHorizontal)) && IsFixedLimit(boxModel.GetMaxSize(containingBlock.IsHorizontal));
+
+        static bool IsFixedLimit(Size size) => size.IsAuto || size.IsNone || size.IsLengthPercentage;
+    }
+
     /// <summary>
     /// Finds the position of a box that avoids the floats (see <see cref="LayoutIndependentBox"/>): the first layout opportunity
     /// at or below <paramref name="ceiling"/> (the block offset of its border box in the block formatting context) where it fits.
@@ -1036,12 +1054,25 @@ internal sealed class BlockFormattingContext : FormattingContext
         var area = firstArea;
         var blockOffset = ceiling;
         var blockSize = writingDirection.ToLogical(fragment.Size).Block;
+        var hasFixedInlineSize = HasFixedInlineSize(box, writingDirection);
         for (var attempt = 0; attempt < exclusions.Exclusions.Count * 4 + 8; attempt++)
         {
             // (the band of the first fragment of a box that is fragmented)
             var bandSize = GetBandSize(breaks, blockOffset, blockSize);
             var opportunity = exclusions.GetOpportunity(blockOffset, bandSize, containingBlockLineLeft, containingBlockInlineSize, useFloatAreas: false);
             var desired = GetArea(exclusions, blockOffset, bandSize, containingBlockLineLeft, containingBlockInlineSize, lineLeftMargin, lineRightMargin, writingDirection);
+            if (hasFixedInlineSize && !double.IsPositiveInfinity(opportunity.NextBlockOffset))
+            {
+                // A box whose size does not depend on the area does not fit in an area smaller than it, whatever its margins: it is
+                // not laid out in each opportunity it goes past
+                var (limitLineLeft, limitLineRight) = GetLimits(desired);
+                if (writingDirection.ToLogical(fragment.Size).Inline > limitLineRight - limitLineLeft + (2 * FitEpsilon))
+                {
+                    blockOffset = opportunity.NextBlockOffset;
+                    continue;
+                }
+            }
+
             if (desired.LineLeft != area.LineLeft || desired.InlineSize != area.InlineSize)
             {
                 if (context.FloatAvoiderRelayoutDepth > 0)
@@ -1094,6 +1125,7 @@ internal sealed class BlockFormattingContext : FormattingContext
         if (stripRelayout is not null)
         {
             stripRelayout.RecordFloatAvoider(box, blockOffset);
+            context.StripRecords?.Add(box, StripRecordKind.FloatAvoider, blockOffset);
             if (breaks is not null)
             {
                 // (the outside marker is in the first fragment)
@@ -1136,13 +1168,16 @@ internal sealed class BlockFormattingContext : FormattingContext
 
         bool Fits(BoxFragment fragment, in FloatAvoidingArea area)
         {
-            const double Epsilon = 1e-6;
             var borderBoxLineLeft = GetBorderBoxLineLeft(fragment, area);
             var borderBoxLineRight = borderBoxLineLeft + writingDirection.ToLogical(fragment.Size).Inline;
-            var limitLineLeft = area.IsNarrowed ? Math.Max(area.FloatLineLeft, containingBlockLineLeft) : area.FloatLineLeft;
-            var limitLineRight = area.IsNarrowed ? Math.Min(area.FloatLineRight, containingBlockLineLeft + containingBlockInlineSize) : area.FloatLineRight;
-            return borderBoxLineLeft >= limitLineLeft - Epsilon && borderBoxLineRight <= limitLineRight + Epsilon;
+            var (limitLineLeft, limitLineRight) = GetLimits(area);
+            return borderBoxLineLeft >= limitLineLeft - FitEpsilon && borderBoxLineRight <= limitLineRight + FitEpsilon;
         }
+
+        // The edges that the border box must not overflow in an area
+        (double LineLeft, double LineRight) GetLimits(in FloatAvoidingArea area) => area.IsNarrowed
+            ? (Math.Max(area.FloatLineLeft, containingBlockLineLeft), Math.Min(area.FloatLineRight, containingBlockLineLeft + containingBlockInlineSize))
+            : (area.FloatLineLeft, area.FloatLineRight);
 
         // The box is laid out again in the area of each next fragment whose area differs from the area of the previous one: its
         // fragment in the strip gets the content of these layouts (the content that starts in each fragment)

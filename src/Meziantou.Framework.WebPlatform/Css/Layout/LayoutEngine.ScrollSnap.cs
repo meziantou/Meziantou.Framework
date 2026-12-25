@@ -154,7 +154,7 @@ internal sealed partial class LayoutEngine
         {
             foreach (var listener in eventTarget.EventListenerList)
             {
-                if (listener.Type == "scrollsnapchange")
+                if (listener.Type == "scrollsnapchange" && !listener.Removed)
                     return true;
             }
 

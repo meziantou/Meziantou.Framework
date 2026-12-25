@@ -33,7 +33,7 @@ internal abstract class WgslConst
         WgslVectorType vector => new WgslCompositeConst(type, Repeat(Zero(vector.Element), vector.Size)),
         WgslMatrixType matrix => new WgslCompositeConst(type, Repeat(Zero(matrix.ColumnType), matrix.Columns)),
         WgslArrayType { Count: { } count } array => new WgslCompositeConst(type, Repeat(Zero(array.Element), count)),
-        WgslStructType structure => new WgslCompositeConst(type, structure.Members.ConvertAll(member => Zero(member.Type)).ToArray()),
+        WgslStructType structure => structure.Zero,
         WgslAtomicType atomic => Zero(atomic.ValueType),
         _ => throw new ArgumentException($"The type {type.Name} has no zero value", nameof(type)),
     };

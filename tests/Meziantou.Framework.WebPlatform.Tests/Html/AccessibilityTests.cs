@@ -253,6 +253,86 @@ public sealed class AccessibilityTests : IDisposable
     }
 
     [Fact]
+    public void CaptureAccessibilityTree_ManyListItemsOutOfAList_AllocatesInLinearTime()
+    {
+        // The relocations of aria-owns computed for each list item would allocate 800 MB
+        const int Count = 800;
+        var builder = new StringBuilder();
+        for (var i = 0; i < Count; i++)
+        {
+            builder.Append("<div role=combobox aria-owns=l").Append(i).Append(">a</div><ul id=l").Append(i).Append(" role=listbox><li>a</li><li>b</li></ul>");
+        }
+
+        var body = GetBody(builder.ToString());
+        _ = body.CaptureAccessibilityTree();
+        AccessibilityNode tree = null!;
+        Assert.InRange(MeasureAllocations(() => tree = body.CaptureAccessibilityTree()!), 0, 40_000_000);
+        Assert.Equal(Count, tree.Children.Count);
+        Assert.Equal("listbox", tree.Children[^1].Children[^1].Properties.Role);
+    }
+
+    [Theory]
+    [InlineData("<div role=button>a")]
+    [InlineData("<div role=link>a")]
+    [InlineData("<div role=treeitem><b>a</b>")]
+    public void CaptureAccessibilityTree_NestedElementsNamedByTheirContent_ComputesEachNameOnce(string level)
+    {
+        // The names computed again from all the levels below would allocate 200 MB
+        const int Depth = 400;
+        var body = GetBody(string.Concat(Enumerable.Repeat(level, Depth)));
+        _ = body.CaptureAccessibilityTree();
+        AccessibilityNode tree = null!;
+        Assert.InRange(MeasureAllocations(() => tree = body.CaptureAccessibilityTree()!), 0, 40_000_000);
+        var node = tree;
+        for (var i = 0; i < Depth; i++)
+        {
+            node = node.Children.Single(child => child.Properties.Role is "button" or "link" or "treeitem");
+            Assert.Equal(string.Join(' ', Enumerable.Repeat("a", Depth - i)), node.Properties.Name);
+        }
+    }
+
+    [Theory]
+    [InlineData("<div role=button><span role=link id=a>x</span><span role=link aria-labelledby=a>y</span></div>")]
+    [InlineData("<div role=button><span role=link aria-labelledby=a>y</span><span role=link id=a>x</span></div>")]
+    [InlineData("<div role=button><label for=c>label</label><button>b</button><input id=c type=checkbox></div>")]
+    [InlineData("<div role=treeitem>a<label>b<input type=checkbox>c</label><div role=treeitem>d<b role=link>e</b></div></div>")]
+    [InlineData("<div role=button><table><caption>c<a href=#>l</a></caption><tr><td><button>x</button></table><fieldset><legend><button>l</button></legend>z</fieldset></div>")]
+    [InlineData("<a href=#><b role=link>t</b><figure><img src=x><figcaption>c<i role=link>i</i></figcaption></figure></a>")]
+    [InlineData("<div role=button aria-actions='x y'><b role=link>1<i id=x>2</i></b><b id=y role=link>3</b><b role=button>4<i id=x>5</i></b></div>")]
+    [InlineData("<div role=button aria-owns=o>a<b role=link>b</b></div><p>c<span id=o role=link>d<b role=button>e</b></span></p>")]
+    [InlineData("<div role=button>a<span style='visibility:hidden'>b<b style='visibility:visible' role=link>c<i hidden>d</i></b></span></div>")]
+    [InlineData("<div role=dialog><h2><button>a</button> b</h2><button>c<b role=link>d</b></button></div>")]
+    public void CaptureAccessibilityTree_NamesAreTheNamesOfTheElements(string html)
+    {
+        var body = GetBody(html);
+        var pending = new Stack<AccessibilityNode>([body.CaptureAccessibilityTree()!]);
+        var names = 0;
+        while (pending.TryPop(out var node))
+        {
+            if (node.Node is Element element)
+            {
+                Assert.Equal(element.ComputedName, node.Properties.Name);
+                Assert.Equal(element.ComputedRole, node.Properties.Role);
+                names += node.Properties.Name.Length > 0 ? 1 : 0;
+            }
+
+            foreach (var child in node.Children)
+            {
+                pending.Push(child);
+            }
+        }
+
+        Assert.InRange(names, 1, 10);
+    }
+
+    private static long MeasureAllocations(Action action)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        action();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    [Fact]
     public void ComputedName_AriaOwnsInAShadowTree()
     {
         // The owners of the light tree come before the owners of the shadow tree of their host

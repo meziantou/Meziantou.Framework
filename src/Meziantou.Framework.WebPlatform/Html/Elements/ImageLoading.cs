@@ -120,7 +120,11 @@ internal sealed class ImageRequest(string currentUrl, double currentPixelDensity
     /// </summary>
     public bool? IsCorsSameOrigin { get; set; }
 
-    public bool Aborted { get; set; }
+    /// <summary>Whether the request was aborted (see <see cref="Abort"/>): its response is ignored.</summary>
+    public bool Aborted { get; private set; }
+
+    /// <summary>The operation that stops the fetch of the image while it is in progress, or null.</summary>
+    public Action? CancelFetch { get; set; }
 
     /// <summary>The key of the image in the list of available images (its URL, CORS mode and origin), set when it is fetched.</summary>
     public AvailableImageKey? Key { get; set; }
@@ -130,15 +134,19 @@ internal sealed class ImageRequest(string currentUrl, double currentPixelDensity
     /// when its image cannot be obtained, the request is dropped and the current request is kept, without event.
     /// </summary>
     public bool ReactsToEnvironmentChange { get; init; }
-}
 
-/// <summary>
-/// The key of an image in the list of available images (https://html.spec.whatwg.org/multipage/images.html#list-of-available-images):
-/// its URL, the state of the crossorigin attribute (0 no CORS, 1 anonymous, 2 use credentials) and, when it is a CORS
-/// request, the origin of the document.
-/// </summary>
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
-internal readonly record struct AvailableImageKey(string Url, int CorsState, string? Origin);
+    /// <summary>
+    /// Aborts the request (https://html.spec.whatwg.org/multipage/images.html#abort-the-image-request): the fetch in progress is
+    /// canceled, so that the rest of the image is not downloaded.
+    /// </summary>
+    public void Abort()
+    {
+        Aborted = true;
+        var cancelFetch = CancelFetch;
+        CancelFetch = null;
+        cancelFetch?.Invoke();
+    }
+}
 
 // The images of the img elements (https://html.spec.whatwg.org/multipage/images.html#images-processing-model): the source
 // is selected from the src, srcset and sizes attributes and the source elements of a parent picture element, and fetched
@@ -561,7 +569,7 @@ public partial class HtmlImageElement
         if (src is null)
         {
             // There is no selected source, and no event is fired
-            AbortRequest(_currentRequest);
+            _currentRequest.Abort();
             AbortPendingRequest();
             _currentRequest = new ImageRequest("", 1) { State = ImageRequestState.Broken };
             RejectDecodes();
@@ -573,11 +581,11 @@ public partial class HtmlImageElement
             return false;
 
         var key = GetAvailableImageKey(document, url.Serialize());
-        if (document.AvailableImages?.TryGetValue(key, out var availableImage) is not true && (LazyLoading.WillLazyLoad(this) || !TryCreateDataUrlImage(document, url, key, out availableImage)))
+        if (!document.AvailableImages.TryGetValue(key, out var availableImage) && (LazyLoading.WillLazyLoad(this) || !TryCreateDataUrlImage(document, url, key, out availableImage)))
             return false;
 
         // https://html.spec.whatwg.org/multipage/images.html#update-the-image-data, step 6
-        AbortRequest(_currentRequest);
+        _currentRequest.Abort();
         AbortPendingRequest();
         var request = new ImageRequest("", 1) { State = ImageRequestState.CompletelyAvailable, NaturalSize = availableImage.NaturalSize, Image = availableImage.Image, IsCorsSameOrigin = availableImage.IsCorsSameOrigin, Key = key };
         _currentRequest = request;
@@ -592,7 +600,7 @@ public partial class HtmlImageElement
                 return;
 
             request.CurrentUrl = key.Url;
-            NodeDocument.ProcessImageThatFinishedLoading(this, key.Url, availableImage.NaturalSize, availableImage.Image is null ? long.MaxValue : availableImage.ContentLength);
+            NodeDocument.ProcessImageThatFinishedLoading(this, key.Url, availableImage.NaturalSize, availableImage.ContentLength);
             FireImageEvent("load");
         });
 
@@ -614,7 +622,7 @@ public partial class HtmlImageElement
         }
 
         availableImage = new AvailableImage(naturalSize, image, bytes.Length, IsCorsSameOrigin: true);
-        (document.AvailableImages ??= [])[key] = availableImage;
+        document.AvailableImages.Add(key, availableImage);
         return true;
     }
 
@@ -650,7 +658,7 @@ public partial class HtmlImageElement
         {
             if (url.Scheme == "data" && urlString != current.CurrentUrl)
             {
-                AbortRequest(current);
+                current.Abort();
                 _currentRequest = new ImageRequest(urlString, density) { Key = GetAvailableImageKey(document, urlString) };
                 FetchImage(document, url, _currentRequest);
             }
@@ -695,7 +703,7 @@ public partial class HtmlImageElement
             // No source: the current request is broken. The specification fires an error event when the element has a src or
             // uses srcset or picture, but the browsers only fire it when the element has a src attribute: not for an empty
             // srcset nor for a picture without source (WPT null-image-source.html)
-            AbortRequest(_currentRequest);
+            _currentRequest.Abort();
             _currentRequest.State = ImageRequestState.Broken;
             AbortPendingRequest();
             RejectDecodes();
@@ -727,7 +735,7 @@ public partial class HtmlImageElement
         var url = Reflection.EncodingParseUrl(document, selectedSource);
         if (url is null)
         {
-            AbortRequest(_currentRequest);
+            _currentRequest.Abort();
             _currentRequest.State = ImageRequestState.Broken;
             AbortPendingRequest();
             RejectDecodes();
@@ -773,7 +781,7 @@ public partial class HtmlImageElement
         var currentRequestChanged = _currentRequest.State is ImageRequestState.Unavailable or ImageRequestState.Broken;
         if (currentRequestChanged)
         {
-            AbortRequest(_currentRequest);
+            _currentRequest.Abort();
             _currentRequest = request;
         }
         else
@@ -823,12 +831,10 @@ public partial class HtmlImageElement
     {
         if (_pendingRequest is { } pending)
         {
-            AbortRequest(pending);
             _pendingRequest = null;
+            pending.Abort();
         }
     }
-
-    private static void AbortRequest(ImageRequest request) => request.Aborted = true;
 
     private void FetchImage(Document document, UrlRecord url, ImageRequest request)
     {
@@ -865,25 +871,31 @@ public partial class HtmlImageElement
         {
             if (!request.Aborted)
             {
-                AbortRequest(request);
-                controller.Cancel();
+                request.Abort();
                 SetDelayingTheLoadEvent(false);
             }
         });
+        request.CancelFetch = () =>
+        {
+            fetchGroupRecord.Dispose();
+            controller.Cancel();
+        };
         Fetching.Fetch(fetchRequest, ProcessFetchResponse, task => QueueImageTask(document, task), controller.Token);
 
         void ProcessFetchResponse(FetchResponse response)
         {
+            request.CancelFetch = null;
             fetchGroupRecord.Dispose();
-            var aborted = controller.IsCancellationRequested;
             controller.Dispose();
-            if (aborted)
-                return;
 
-            if (fetchRequest.IsSentToLoader)
+            // The response of a request that was aborted once its image was downloaded still has a timing entry
+            if (fetchRequest.IsSentToLoader && !response.Aborted)
             {
                 timing?.Report(response);
             }
+
+            if (request.Aborted)
+                return;
 
             if (document.EventLoop is null)
             {
@@ -946,7 +958,7 @@ public partial class HtmlImageElement
         request.IsCorsSameOrigin = corsSameOrigin;
         if (request.Key is { } key)
         {
-            (document.AvailableImages ??= [])[key] = new AvailableImage(naturalSize, image, bytes.Length, corsSameOrigin);
+            document.AvailableImages.Add(key, new AvailableImage(naturalSize, image!, bytes.Length, corsSameOrigin));
         }
 
         // https://w3c.github.io/paint-timing/#sec-modifications-HTML: the associated image request became completely available
@@ -958,7 +970,7 @@ public partial class HtmlImageElement
     /// Reads the image of a response (null for a network error): its natural size from its header, and the image the painting
     /// draws (see <see cref="Document.CreatePaintImage"/>). Returns whether the response is a valid image of a supported type.
     /// </summary>
-    internal static bool TryCreateImage(Document document, string url, DocumentResource? resource, bool corsSameOrigin, out ReadOnlyMemory<byte> bytes, out ImageNaturalSize naturalSize, out PaintImage? image)
+    internal static bool TryCreateImage(Document document, string url, DocumentResource? resource, bool corsSameOrigin, out ReadOnlyMemory<byte> bytes, out ImageNaturalSize naturalSize, [NotNullWhen(true)] out PaintImage? image)
     {
         bytes = resource is null ? default : resource.ContentBytes ?? System.Text.Encoding.UTF8.GetBytes(resource.Content ?? "");
         naturalSize = default;
@@ -1793,8 +1805,8 @@ internal static class ImageHeaders
 
 public partial class Document
 {
-    /// <summary>The list of available images (https://html.spec.whatwg.org/multipage/images.html#list-of-available-images): the natural size and the image of the requests.</summary>
-    internal Dictionary<AvailableImageKey, AvailableImage>? AvailableImages { get; set; }
+    /// <summary>The list of available images (https://html.spec.whatwg.org/multipage/images.html#list-of-available-images).</summary>
+    internal AvailableImageList AvailableImages => field ??= new AvailableImageList(this);
 
     /// <summary>
     /// Whether an img element of the document has used srcset or picture: the images are then updated when the environment
@@ -1943,12 +1955,6 @@ public partial class Document
         }
     }
 }
-
-/// <summary>
-/// An image of the list of available images: its natural size, the image the painting draws, the length of its data (for
-/// the paint timing), and whether its response is CORS-same-origin.
-/// </summary>
-internal sealed record AvailableImage(ImageNaturalSize NaturalSize, PaintImage? Image, long ContentLength, bool IsCorsSameOrigin);
 
 public partial class HtmlSourceElement
 {

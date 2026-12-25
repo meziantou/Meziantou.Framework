@@ -23,6 +23,10 @@ public sealed class RubyLayoutTests : IDisposable
 
     private static PhysicalRect GetRect(Document document, string id) => document.GetLayoutEngine().GetBorderBoxRect(document.GetElementById(id)!) ?? throw new InvalidOperationException("No box");
 
+    private static (double X, double Width) GetExtent(Document document, string id) => GetRect(document, id) is var rect ? (rect.X, rect.Width) : default;
+
+    private static (double X, double Width) GetTextExtent(Document document, string id) => Assert.Single(GetTextFragments(document, id)).GetRectInRoot() is var rect ? (rect.X, rect.Width) : default;
+
     /// <summary>The text fragments of the text nodes of an element, in tree order.</summary>
     private static List<TextFragment> GetTextFragments(Document document, string id)
     {
@@ -310,6 +314,56 @@ public sealed class RubyLayoutTests : IDisposable
         Assert.Equal([95, 65, 5, 35], [GetRect(document, "b5").X, GetRect(document, "b6").X, GetRect(document, "b7").X, GetRect(document, "b8").X]);
     }
 
+    [Fact]
+    public void NestedRuby_InABase()
+    {
+        // The inner column (40px) is centered in the slot of its base (as wide as the outer annotation, 100px)
+        var document = Parse("<ruby id=r1><rb><ruby id=r2><rb id=b2>X</rb><rt id=t2>YYYY</rt></ruby></rb><rt id=t1>YYYYYYYYYY</rt></ruby>");
+        Assert.Equal((0, 100), GetExtent(document, "t1"));
+        Assert.Equal((30, 40), GetExtent(document, "t2"));
+        Assert.Equal((40, 20), GetTextExtent(document, "b2"));
+        Assert.Equal(100, GetRect(document, "r1").Width);
+        Assert.True(GetRect(document, "t1").Y < GetRect(document, "t2").Y);
+    }
+
+    [Fact]
+    public void NestedRuby_InAnAnnotation()
+    {
+        // The annotation of the annotation (40px) is the widest content of the columns
+        var document = Parse("<ruby id=r1><rb id=b1>X</rb><rt id=t1><ruby id=r2><rb id=b2>Z</rb><rt id=t2>YYYYYYYY</rt></ruby></rt></ruby>");
+        Assert.Equal((0, 40), GetExtent(document, "t1"));
+        Assert.Equal((0, 40), GetExtent(document, "t2"));
+        Assert.Equal((15, 10), GetTextExtent(document, "b2"));
+        Assert.Equal((10, 20), GetTextExtent(document, "b1"));
+    }
+
+    [Theory]
+    [InlineData("ltr", 0, 40, 50)]
+    [InlineData("rtl", 60, 20, 30)]
+    public void NestedRuby_ColumnsAreOrderedByTheDirection(string direction, double text, double innerColumn, double innerBase)
+    {
+        // The annotations of each level are placed over their bases, which are placed first
+        var document = Parse($"<div dir={direction} style='width: 100px'><ruby id=r1><rb><span id=s>XX</span><ruby id=r2><rb id=b2>X</rb><rt id=t2>YYYY</rt></ruby></rb><rt id=t1>YYYYYYYY</rt></ruby></div>");
+        Assert.Equal((Math.Min(text, innerColumn), 80), GetExtent(document, "t1"));
+        Assert.Equal((text, 40), GetExtent(document, "s"));
+        Assert.Equal((innerColumn, 40), GetExtent(document, "t2"));
+        Assert.Equal((innerBase, 20), GetTextExtent(document, "b2"));
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("<div>", "<ruby>a<rt>b</rt>")]
+    [InlineData("<div>", "<ruby>a<rt>b")]
+    [InlineData("<div dir=rtl>", "<ruby>a<rt>b</rt>")]
+    public void NestedRubies_AreLaidOutOnce(string container, string ruby)
+    {
+        // Each column is laid out once, not once for each column that contains it
+        var html = new System.Text.StringBuilder(container);
+        html.Insert(html.Length, ruby, 5_000);
+        html.Append("<span id=last>X</span>");
+        var texts = CpuTimeBudget.Run("Laying out nested rubies", TimeSpan.FromSeconds(30), () => GetTextFragments(Parse(html.ToString()), "last"));
+        Assert.Single(texts);
+    }
+
     [Fact(DisableParallelization = true)]
     public void ManyColumnsOnALine_AreLaidOutInLinearTime()
     {
@@ -325,6 +379,19 @@ public sealed class RubyLayoutTests : IDisposable
         });
         Assert.Equal(Count * 20, rect.X);
         Assert.True(rect.Y < GetRect(document, "last").Y);
+    }
+
+    [Fact]
+    public void ManyReorderedLinesWithColumns_ReadTheirOwnColumns()
+    {
+        // Each line only reads its items to move the annotations after the bases, not all the columns of the paragraph
+        const int Count = 2_000;
+        var html = new System.Text.StringBuilder("<div dir=rtl style='width: 100px'>");
+        html.Insert(html.Length, "<ruby>\u05D0<rt>\u05D1</rt></ruby><br>", Count);
+        html.Append("<ruby id=r>\u05D0<rt id=t>\u05D1</rt></ruby></div>");
+        var document = Parse(html.ToString());
+        Assert.Equal(GetExtent(document, "r"), GetExtent(document, "t"));
+        Assert.InRange(document.GetLayoutEngine().RubyLineItemReadCount, Count, Count * 20);
     }
 
     [Fact(DisableParallelization = true)]

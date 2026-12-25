@@ -19,11 +19,12 @@ namespace Meziantou.Framework.WebPlatform.DevTools.Network;
 /// </remarks>
 internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? innerLoader) : DocumentLoader
 {
-    private const int MaxResponseBodies = 200;
+    /// <summary>The maximum size of the bodies kept for the clients per page, as the default of Chromium (<c>maxTotalBufferSize</c> of <c>Network.enable</c>).</summary>
+    private const long MaxBodiesSize = 200_000_000;
 
     private readonly Lock _lock = new();
     private readonly Dictionary<(BrowsingContext? BrowsingContext, string Url), PendingRedirect> _pendingRedirects = [];
-    private readonly Dictionary<PageTarget, Dictionary<string, (byte[] Body, byte[]? PostData)>> _bodies = [];
+    private readonly Dictionary<PageTarget, BodyStore> _bodies = [];
     private long _nextRequestId;
 
     /// <summary>Forgets the responses of a closed page.</summary>
@@ -35,8 +36,17 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
         }
     }
 
+    /// <summary>Forgets the responses of a page when no session has the <c>Network</c> domain enabled anymore.</summary>
+    public void TrimBodies(PageTarget page)
+    {
+        if (!page.GetSessions().Any(session => session.NetworkEnabled))
+        {
+            RemovePage(page);
+        }
+    }
+
     /// <summary>Returns the body of a response of a page (<c>Network.getResponseBody</c>).</summary>
-    public byte[]? GetResponseBody(PageTarget page, string requestId)
+    public ResponseBody? GetResponseBody(PageTarget page, string requestId)
     {
         lock (_lock)
         {
@@ -45,7 +55,7 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
     }
 
     /// <summary>Returns the body of a request of a page (<c>Network.getRequestPostData</c>).</summary>
-    public byte[]? GetRequestPostData(PageTarget page, string requestId)
+    public ReadOnlyMemory<byte>? GetRequestPostData(PageTarget page, string requestId)
     {
         lock (_lock)
         {
@@ -83,7 +93,12 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
         var frame = context.FindFrame(request.BrowsingContext);
         var target = frame?.Target;
         var resourceType = GetResourceType(request, isWebSocket);
-        var isNavigation = frame is not null && request.Mode == RequestMode.Navigate && resourceType == "Document";
+        var isNavigation = frame is not null && IsNavigation(request) && resourceType == "Document";
+        if (isNavigation)
+        {
+            // A navigation replaced before its request starts does not change the state of the frame
+            cancellationToken.ThrowIfCancellationRequested();
+        }
 
         var headers = new List<KeyValuePair<string, string>>(request.Headers);
         if (target is not null)
@@ -92,12 +107,6 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             {
                 SetHeader(headers, name, value);
             }
-        }
-
-        if (isNavigation && frame!.PendingReferrer is { } referrer)
-        {
-            frame.PendingReferrer = null;
-            SetHeader(headers, "Referer", referrer);
         }
 
         PendingRedirect? redirect = null;
@@ -110,12 +119,18 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
         }
 
         var requestId = redirect?.RequestId ?? (isNavigation ? CdpConnection.CreateId() : "R" + Interlocked.Increment(ref _nextRequestId).ToString(CultureInfo.InvariantCulture));
-        var info = new RequestInfo(requestId, request, frame, headers, resourceType, isNavigation);
-        if (isNavigation)
+        if (isNavigation && redirect is null)
         {
-            frame!.PendingLoaderId = requestId;
-            frame.PendingNavigationError = null;
-            if (!frame.IsClientNavigation && redirect is null)
+            var navigationId = frame!.BrowsingContext!.OngoingNavigationId;
+            frame.OnNavigationRequested(navigationId, requestId);
+            if (frame.IsClientNavigation(navigationId, out var referrer))
+            {
+                if (referrer is not null)
+                {
+                    SetHeader(headers, "Referer", referrer);
+                }
+            }
+            else
             {
                 target!.Broadcast(session => session.PageEnabled, "Page.frameRequestedNavigation", new JsonObject
                 {
@@ -126,17 +141,27 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
                 });
             }
 
-            if (redirect is null)
-            {
-                target!.Broadcast(session => session.PageEnabled, "Page.frameStartedLoading", new JsonObject { ["frameId"] = frame.FrameId });
-            }
+            frame.IsLoading = true;
+            frame.IsLoadingNavigation = true;
+            target!.Broadcast(session => session.PageEnabled, "Page.frameStartedLoading", new JsonObject { ["frameId"] = frame.FrameId });
         }
 
+        var info = new RequestInfo(requestId, request, frame, headers, resourceType, isNavigation);
         if (frame is not null)
         {
             target!.OnRequestStarted(frame);
         }
 
+        // The requests end when the page closes, even the synchronous ones, that block the thread of the context, except the ones
+        // that outlive it (e.g. a beacon sent by a handler of the pagehide event)
+        using var closing = target is null || request.OutlivesPage ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, target.Closing);
+
+        // A navigation canceled by another one ends at once: its identifier is not the one of the next document
+        using var aborted = isNavigation ? cancellationToken.UnsafeRegister(static state =>
+        {
+            var (loader, navigation) = ((ContextLoader, RequestInfo))state!;
+            loader.EndNavigation(navigation, "net::ERR_ABORTED");
+        }, (this, info)) : default;
         try
         {
             if (target is not null)
@@ -165,7 +190,15 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
                 }
             }
 
-            return await LoadWithInterceptionAsync(info, cancellationToken).ConfigureAwait(false);
+            if (!isNavigation && !isWebSocket && target?.IsBlocked(request.Url) == true)
+                return Fail(info, errorText: "", blockedReason: "inspector");
+
+            return await LoadWithInterceptionAsync(info, closing?.Token ?? cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && target?.Closing.IsCancellationRequested == true)
+        {
+            // The page closes: the request is a network error (its failure was reported)
+            return null;
         }
         finally
         {
@@ -175,6 +208,13 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             }
         }
     }
+
+    /// <summary>
+    /// Whether a request is the one of the ongoing navigation of its frame. The documents loaded by the <c>embed</c> and
+    /// <c>object</c> elements of the document of the frame, and its prefetches (the speculation rules), are not.
+    /// </summary>
+    private static bool IsNavigation(DocumentRequest request)
+        => request is { Mode: RequestMode.Navigate, Initiator: null } && GetHeader(request.Headers, "Sec-Purpose") is null;
 
     private async ValueTask<DocumentResource?> LoadWithInterceptionAsync(RequestInfo info, CancellationToken cancellationToken)
     {
@@ -197,7 +237,7 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             FetchDecision decision;
             try
             {
-                decision = await decisionTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+                decision = await WaitForDecisionAsync(info, decisionTask, cancellationToken).ConfigureAwait(false) ?? FetchInterception.CreateContinue();
             }
             catch (OperationCanceledException)
             {
@@ -218,7 +258,7 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
                         Headers = fulfill.Headers,
                         Url = url,
                     };
-                    Complete(info, fulfilled, fulfill.Body);
+                    Complete(info, fulfilled);
                     return fulfilled;
 
                 case FetchDecision.Continue continuation:
@@ -238,6 +278,26 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
         }
 
         return await LoadFromNetworkAsync(info, url, method, postData, interception: null, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Waits for the decision of the client about a paused request. Returns null when the page of a request that outlives it is
+    /// closed: the client may not answer anymore.
+    /// </summary>
+    private static async Task<FetchDecision?> WaitForDecisionAsync(RequestInfo info, Task<FetchDecision> decision, CancellationToken cancellationToken)
+    {
+        if (!info.Request.OutlivesPage || info.Target is not { } target)
+            return await decision.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        using var closing = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, target.Closing);
+        try
+        {
+            return await decision.WaitAsync(closing.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     private static (PageSession Session, FetchInterception Fetch)? FindInterception(PageTarget target, string url, string resourceType)
@@ -269,7 +329,7 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             var attempts = 0;
             while (resource is { StatusCode: 401 } && !info.IsWebSocket && interception is { Fetch.HandleAuthRequests: true } auth && attempts++ < 3)
             {
-                var challenge = GetHeader(resource.Headers, "WWW-Authenticate") ?? "Basic";
+                var (scheme, realm) = ParseChallenge(GetHeader(resource.Headers, "WWW-Authenticate") ?? "Basic");
                 var (authId, authTask) = auth.Fetch.Pause();
                 auth.Session.SendEvent("Fetch.authRequired", new JsonObject
                 {
@@ -281,17 +341,22 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
                     {
                         ["source"] = "Server",
                         ["origin"] = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Authority) : url,
-                        ["scheme"] = challenge.Split(' ', 2)[0].ToLowerInvariant(),
-                        ["realm"] = "",
+                        ["scheme"] = scheme,
+                        ["realm"] = realm,
                     },
                 });
-                if (await authTask.WaitAsync(cancellationToken).ConfigureAwait(false) is not FetchDecision.Auth { Response: "ProvideCredentials" } credentials)
+                if (await WaitForDecisionAsync(info, authTask, cancellationToken).ConfigureAwait(false) is not FetchDecision.Auth { Response: "ProvideCredentials" } credentials)
                     break;
 
                 var authorization = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes((credentials.Username ?? "") + ":" + (credentials.Password ?? "")));
                 SetHeader(info.Headers, "Authorization", authorization);
                 effectiveRequest = CreateRequest(info.Request, url, method, info.Headers, postData);
                 resource = await innerLoader.LoadAsync(effectiveRequest, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (!info.IsWebSocket && resource is { RemainingContentBytes: not null })
+            {
+                resource = await ReadBodyAsync(resource, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -325,9 +390,95 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             return resource;
         }
 
-        // The body is buffered, so that the clients can read it (Network.getResponseBody)
-        var body = await ReadBodyAsync(resource, cancellationToken).ConfigureAwait(false);
-        var buffered = new DocumentResource(body)
+        Complete(info, resource);
+        return resource;
+    }
+
+    /// <summary>
+    /// Returns the scheme and the realm of a challenge, e.g. <c>Basic realm="a \"b\""</c>
+    /// (https://httpwg.org/specs/rfc9110.html#auth.params: a token, or a quoted string whose backslashes escape a character).
+    /// </summary>
+    internal static (string Scheme, string Realm) ParseChallenge(string challenge)
+    {
+        challenge = challenge.Trim();
+        var space = challenge.AsSpan().IndexOfAny(' ', '\t');
+        if (space < 0)
+            return (challenge.ToLowerInvariant(), "");
+
+        var scheme = challenge[..space].ToLowerInvariant();
+        var position = space;
+        while (position < challenge.Length)
+        {
+            while (position < challenge.Length && challenge[position] is ' ' or '\t' or ',')
+            {
+                position++;
+            }
+
+            var nameStart = position;
+            while (position < challenge.Length && challenge[position] is not ('=' or ',' or ' ' or '\t'))
+            {
+                position++;
+            }
+
+            var name = challenge.AsSpan(nameStart, position - nameStart);
+            while (position < challenge.Length && challenge[position] is ' ' or '\t')
+            {
+                position++;
+            }
+
+            if (position >= challenge.Length || challenge[position] != '=')
+                continue;
+
+            position++;
+            while (position < challenge.Length && challenge[position] is ' ' or '\t')
+            {
+                position++;
+            }
+
+            var value = new StringBuilder();
+            if (position < challenge.Length && challenge[position] == '"')
+            {
+                position++;
+                while (position < challenge.Length && challenge[position] != '"')
+                {
+                    if (challenge[position] == '\\' && position + 1 < challenge.Length)
+                    {
+                        position++;
+                    }
+
+                    value.Append(challenge[position++]);
+                }
+
+                position++;
+            }
+            else
+            {
+                while (position < challenge.Length && challenge[position] is not (',' or ' ' or '\t'))
+                {
+                    value.Append(challenge[position++]);
+                }
+            }
+
+            if (name.Equals("realm", StringComparison.OrdinalIgnoreCase))
+                return (scheme, value.ToString());
+        }
+
+        return (scheme, "");
+    }
+
+    /// <summary>Reads the rest of the body of a response that arrives over time: the clients get complete bodies (<c>Network.getResponseBody</c>).</summary>
+    private static async Task<DocumentResource> ReadBodyAsync(DocumentResource resource, CancellationToken cancellationToken)
+    {
+        using var stream = new MemoryStream();
+        stream.Write((resource.ContentBytes ?? Encoding.UTF8.GetBytes(resource.Content ?? "")).Span);
+        await foreach (var chunk in resource.RemainingContentBytes!.WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            stream.Write(chunk.Span);
+        }
+
+        // The sequence can end without exception when the request is canceled
+        cancellationToken.ThrowIfCancellationRequested();
+        return new DocumentResource(stream.GetBuffer().AsMemory(0, (int)stream.Length))
         {
             StatusCode = resource.StatusCode,
             StatusText = resource.StatusText,
@@ -336,35 +487,17 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             RedirectUrls = resource.RedirectUrls,
             AddressSpace = resource.AddressSpace,
         };
-        Complete(info, buffered, body);
-        return buffered;
     }
 
-    private static async Task<byte[]> ReadBodyAsync(DocumentResource resource, CancellationToken cancellationToken)
-    {
-        if (resource.ContentBytes is not { } bytes)
-            return Encoding.UTF8.GetBytes(resource.Content ?? "");
-
-        if (resource.RemainingContentBytes is not { } remaining)
-            return bytes.ToArray();
-
-        using var stream = new MemoryStream();
-        stream.Write(bytes.Span);
-        await foreach (var chunk in remaining.WithCancellation(cancellationToken).ConfigureAwait(false))
-        {
-            stream.Write(chunk.Span);
-        }
-
-        return stream.ToArray();
-    }
-
-    private void Complete(RequestInfo info, DocumentResource resource, ReadOnlyMemory<byte> body)
+    private void Complete(RequestInfo info, DocumentResource resource)
     {
         var target = info.Target;
         if (target is null)
             return;
 
-        var response = CreateResponsePayload(info, resource, body.Length);
+        var body = new ResponseBody(resource.Content, resource.ContentBytes ?? ReadOnlyMemory<byte>.Empty);
+        var length = body.GetLength();
+        var response = CreateResponsePayload(info, resource, length);
 
         // A redirect followed by the library: the next request continues this one (its requestWillBeSent event has the response)
         if (resource.StatusCode is >= 300 and < 400 && !info.Request.FollowRedirects && GetHeader(resource.Headers, "Location") is { } location && Uri.TryCreate(new Uri(info.Request.Url), location, out var redirectTarget))
@@ -377,11 +510,11 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             }
 
             // A redirect that is not followed (e.g. the redirect mode "manual") completes the request
-            _ = CompleteUnfollowedRedirectAsync(info, key, pending, body.Length);
+            _ = CompleteUnfollowedRedirectAsync(info, key, pending, length);
             return;
         }
 
-        StoreBody(target, info.RequestId, body.ToArray(), info.Request.Body?.ToArray());
+        StoreBody(target, info.RequestId, body, length, info.Request.Body);
         target.Broadcast(session => session.NetworkEnabled, "Network.responseReceived", new JsonObject
         {
             ["requestId"] = info.RequestId,
@@ -396,21 +529,36 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
         {
             ["requestId"] = info.RequestId,
             ["timestamp"] = PageTarget.Timestamp,
-            ["encodedDataLength"] = body.Length,
+            ["encodedDataLength"] = length,
         });
+    }
 
-        // A navigation that creates no document (a 204 or 205 response) ends with an error
-        if (info is { IsNavigation: true, Frame: { } frame } && resource.StatusCode is 204 or 205)
+    /// <summary>The request of a navigation ended without a document of the page: an error document follows, except when the navigation is aborted.</summary>
+    private void EndNavigation(RequestInfo info, string errorText)
+    {
+        var frame = info.Frame!;
+        if (context.Engine.IsCurrentThread)
         {
-            context.Engine.Post(_ =>
+            End();
+        }
+        else
+        {
+            context.Engine.Post(_ => End(), state: null);
+        }
+
+        void End()
+        {
+            if (errorText == "net::ERR_ABORTED")
             {
-                if (frame.PendingLoaderId == info.RequestId)
-                {
-                    frame.PendingLoaderId = null;
-                    frame.IsClientNavigation = false;
-                    frame.CompleteNavigation(new Targets.NavigationResult(info.RequestId, "net::ERR_ABORTED"));
-                }
-            }, state: null);
+                frame.OnNavigationAborted(info.RequestId);
+
+                // The frame stops loading, unless another navigation replaces this one: it starts once this one is canceled
+                context.Engine.Post(_ => frame.Target.OnNavigationEndedWithoutDocument(frame), state: null);
+            }
+            else if (frame.PendingLoaderId == info.RequestId)
+            {
+                frame.PendingNavigationError = errorText;
+            }
         }
     }
 
@@ -439,53 +587,49 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
         target.Broadcast(session => session.NetworkEnabled, "Network.loadingFinished", new JsonObject { ["requestId"] = info.RequestId, ["timestamp"] = PageTarget.Timestamp, ["encodedDataLength"] = length });
     }
 
-    private void StoreBody(PageTarget target, string requestId, byte[] body, byte[]? postData)
+    /// <summary>
+    /// Keeps the body of a response while a session has the <c>Network</c> domain enabled. The oldest bodies are removed when
+    /// the bodies of the page are too large, as in Chromium.
+    /// </summary>
+    private void StoreBody(PageTarget target, string requestId, ResponseBody body, int length, ReadOnlyMemory<byte>? postData)
     {
+        if (!target.GetSessions().Any(session => session.NetworkEnabled))
+            return;
+
         lock (_lock)
         {
             if (!_bodies.TryGetValue(target, out var bodies))
             {
-                bodies = new Dictionary<string, (byte[], byte[]?)>(StringComparer.Ordinal);
+                bodies = new BodyStore(MaxBodiesSize);
                 _bodies[target] = bodies;
             }
 
-            if (bodies.Count >= MaxResponseBodies)
-            {
-                bodies.Remove(bodies.Keys.First());
-            }
-
-            bodies[requestId] = (body, postData);
+            bodies.Add(requestId, new StoredBody(body, postData, (long)length + (postData?.Length ?? 0)));
         }
+
+        // The last session can disable the domain meanwhile, on another thread
+        TrimBodies(target);
     }
 
-    private DocumentResource? Fail(RequestInfo info, string errorText)
+    private DocumentResource? Fail(RequestInfo info, string errorText, string? blockedReason = null)
     {
-        info.Target?.Broadcast(session => session.NetworkEnabled, "Network.loadingFailed", new JsonObject
+        var parameters = new JsonObject
         {
             ["requestId"] = info.RequestId,
             ["timestamp"] = PageTarget.Timestamp,
             ["type"] = info.ResourceType,
             ["errorText"] = errorText,
             ["canceled"] = errorText == "net::ERR_ABORTED",
-        });
-
-        if (info is { IsNavigation: true, Frame: { } frame })
+        };
+        if (blockedReason is not null)
         {
-            context.Engine.Post(_ =>
-            {
-                if (frame.PendingLoaderId == info.RequestId)
-                {
-                    frame.PendingNavigationError = errorText;
+            parameters["blockedReason"] = blockedReason;
+        }
 
-                    // An aborted navigation creates no document: the client waits for nothing else
-                    if (errorText == "net::ERR_ABORTED")
-                    {
-                        frame.PendingLoaderId = null;
-                        frame.IsClientNavigation = false;
-                        frame.CompleteNavigation(new Targets.NavigationResult(info.RequestId, errorText));
-                    }
-                }
-            }, state: null);
+        info.Target?.Broadcast(session => session.NetworkEnabled, "Network.loadingFailed", parameters);
+        if (info.IsNavigation)
+        {
+            EndNavigation(info, errorText);
         }
 
         return null;

@@ -170,7 +170,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue CreateFileSystemWritableFileStream(FileSystemWritableFileStream stream)
     {
         var adapter = Adapter;
-        var sink = CreateObject();
+        var sink = CreateInternalObject();
         SetMember(sink, "mode", adapter.FromString(stream.Mode));
         SetMember(sink, "isBlob", adapter.CreateFunction("isBlob", 1, (_, args) => adapter.FromBoolean(Unwrap(args[0]) is Blob)));
         SetMember(sink, "write", adapter.CreateFunction("write", 4, (_, args) =>
@@ -271,23 +271,24 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     // asynchronously iterable declaration, and its asynchronous iterator prototype object. next(iterator state) is the "get
     // the next iteration result" algorithm: it returns a promise of a [key, value] pair, or of undefined at the end.
     private const string AsyncIterableScript = """
-        (function (intrinsics, interfaceName, brandCheck, createState, getNext) {
+        (function (intrinsics, interfaceName, brandCheck, createState, getNext, iterators) {
           'use strict';
           // The intrinsics of the realm (Intrinsics.js): the interface can be created after the page patched the global object
           // (e.g. WeakMap.prototype.get, which would receive the states of the iterators)
-          const { AsyncIteratorPrototype, apply, promiseThen, Promise_, promiseReject, weakMapGet, weakMapSet, WeakMap_, ObjectCreate, defineProperty, TypeError_, SymbolToStringTag } = intrinsics;
-          const iterators = new WeakMap_();
+          const { AsyncIteratorPrototype, apply, promiseThen, Promise_, promiseReject, weakMapGet, weakMapSet, ObjectCreate, defineProperty, TypeError_, SymbolToStringTag } = intrinsics;
+          const recordKind = `${interfaceName} AsyncIterator`;
           const then = (promise, onFulfilled, onRejected) => apply(promiseThen, promise, [onFulfilled, onRejected]);
           const iteratorPrototype = ObjectCreate(AsyncIteratorPrototype);
           const methods = {
+            __proto__: null,
             next() {
               const iterator = (typeof this === 'object' && this !== null) ? apply(weakMapGet, iterators, [this]) : undefined;
-              if (iterator === undefined) return apply(promiseReject, Promise_, [new TypeError_(`Illegal invocation: 'this' is not a ${interfaceName} async iterator`)]);
+              if (iterator === undefined || iterator.kind !== recordKind) return apply(promiseReject, Promise_, [new TypeError_(`Illegal invocation: 'this' is not a ${interfaceName} async iterator`)]);
               const nextSteps = () => {
                 if (iterator.isFinished) return new Promise_((resolve) => resolve({ value: undefined, done: true }));
                 let nextPromise;
                 try {
-                  nextPromise = new Promise_((resolve) => resolve(getNext(iterator.target, iterator.state)));
+                  nextPromise = getNext(iterator.target, iterator.state);
                 } catch (error) {
                   nextPromise = apply(promiseReject, Promise_, [error]);
                 }
@@ -299,7 +300,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                     return { value: undefined, done: true };
                   }
 
-                  const value = iterator.kind === 'key' ? next[0] : iterator.kind === 'value' ? next[1] : [next[0], next[1]];
+                  const value = iterator.type === 'key' ? next[0] : iterator.type === 'value' ? next[1] : [next[0], next[1]];
                   return { value, done: false };
                 }, (reason) => {
                   iterator.ongoingPromise = null;
@@ -314,11 +315,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             },
           };
           defineProperty(iteratorPrototype, 'next', { __proto__: null, value: methods.next, writable: true, enumerable: true, configurable: true });
-          defineProperty(iteratorPrototype, SymbolToStringTag, { __proto__: null, value: `${interfaceName} AsyncIterator`, writable: false, enumerable: false, configurable: true });
-          function create(target, kind) {
+          defineProperty(iteratorPrototype, SymbolToStringTag, { __proto__: null, value: recordKind, writable: false, enumerable: false, configurable: true });
+          function create(target, type) {
             brandCheck(target);
             const object = ObjectCreate(iteratorPrototype);
-            apply(weakMapSet, iterators, [object, { target, kind, state: createState(target), ongoingPromise: null, isFinished: false }]);
+            apply(weakMapSet, iterators, [object, { __proto__: null, kind: recordKind, target, type, state: createState(target), ongoingPromise: null, isFinished: false }]);
             return object;
           }
 
@@ -343,21 +344,21 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         // The state of an iterator: its past results ("Set iterator's past results to an empty set")
         var createState = adapter.CreateFunction("createState", 1, (_, _) =>
         {
-            var state = CreateObject();
-            Agent.SerializedPlatformObjects.AddOrUpdate(state, new HashSet<string>(StringComparer.Ordinal));
+            var state = CreateInternalObject();
+            Agent.SerializedPlatformObjects.AddOrUpdate(state, new FileSystemDirectoryIterator());
             return state;
         });
         var getNext = adapter.CreateFunction("getNext", 2, (_, args) =>
         {
             var handle = (FileSystemDirectoryHandle)Unwrap(args[0])!;
-            var pastResults = Agent.SerializedPlatformObjects.TryGetValue(args[1], out var value) ? (HashSet<string>)value! : [];
-            var next = handle.GetNextEntry(pastResults);
+            var iterator = Agent.SerializedPlatformObjects.TryGetValue(args[1], out var value) ? (FileSystemDirectoryIterator)value! : new FileSystemDirectoryIterator();
+            var next = handle.GetNextEntry(iterator);
             using var scope = InRelevantRealm(handle, args[0]);
             return ToPromise(next, static (realm, entry) => entry is { } pair
                 ? realm.Adapter.CreateArray([realm.Adapter.FromString(pair.Key), realm.GetWrapper(pair.Value)])
                 : realm.Adapter.Undefined);
         });
-        var methods = adapter.Call(EvaluateBuiltIn(AsyncIterableScript), adapter.Undefined, [BuiltInIntrinsics, Key("FileSystemDirectoryHandle"), brandCheck, createState, getNext]);
+        var methods = adapter.Call(EvaluateBuiltIn(AsyncIterableScript), adapter.Undefined, [BuiltInIntrinsics, Key("FileSystemDirectoryHandle"), brandCheck, createState, getNext, Agent.FetchInternals ??= CreateInternalSlotMap()]);
         var entries = adapter.Get(methods, Key("entries"));
         DefineMethod(prototype, Key("entries"), entries, enumerable: true);
         DefineMethod(prototype, Key("keys"), adapter.Get(methods, Key("keys")), enumerable: true);

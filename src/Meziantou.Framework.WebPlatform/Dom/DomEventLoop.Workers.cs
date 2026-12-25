@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Cryptography;
 using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -317,6 +318,17 @@ public sealed partial class DomEventLoop
     /// <summary>Releases the thread reserved by <see cref="TryReserveWorkerThread"/>.</summary>
     internal void ReleaseWorkerThread() => Interlocked.Decrement(ref GetGroupEventLoop()._workerThreadCount);
 
+    // Used on the event loop of the browsing context group. It outlives the event loop, for the generations that a closed page
+    // abandoned
+    private NativeRsaKeyGenerator? _rsaKeyGenerator;
+
+    /// <summary>
+    /// The RSA key generations of the browsing context group: the ones of the page opened by the application, of its frames, of
+    /// its popups and of all their workers, so that a page does not get more of them by creating other browsing contexts or
+    /// workers. The shared workers and the service workers belong to the group that runs them.
+    /// </summary>
+    internal NativeRsaKeyGenerator RsaKeyGenerator => LazyInitializer.EnsureInitialized(ref GetGroupEventLoop()._rsaKeyGenerator);
+
     private DomEventLoop GetGroupEventLoop()
     {
         var loop = this;
@@ -386,6 +398,32 @@ public sealed partial class DomEventLoop
         }
     }
 
+    private List<IScriptStopObserver>? _scriptStopObservers;
+
+    /// <summary>The number of tasks that have started: the identifier of the current one.</summary>
+    internal long StartedTaskCount { get; private set; }
+
+    /// <summary>The task (see <see cref="StartedTaskCount"/>) where a script was last stopped because it exceeded a limit, or -1.</summary>
+    internal long LastStoppedScriptTask { get; private set; } = -1;
+
+    /// <summary>
+    /// Called when a script was stopped because it exceeded a limit, on the thread of the event loop: it does not settle its
+    /// promises (e.g. the one of the pull algorithm of a stream), so what waits for them would wait forever.
+    /// </summary>
+    internal void OnScriptStopped()
+    {
+        LastStoppedScriptTask = StartedTaskCount;
+        foreach (var observer in _scriptStopObservers?.ToArray() ?? [])
+        {
+            observer.OnScriptStopped();
+        }
+    }
+
+    /// <summary>Adds an observer of the scripts stopped in this worker. Called on the thread of the worker, as <see cref="RemoveScriptStopObserver"/>.</summary>
+    internal void AddScriptStopObserver(IScriptStopObserver observer) => (_scriptStopObservers ??= []).Add(observer);
+
+    internal void RemoveScriptStopObserver(IScriptStopObserver observer) => _scriptStopObservers?.Remove(observer);
+
     /// <summary>
     /// Runs the event loop of a worker on the current thread until <paramref name="cancellationToken"/> is canceled (the
     /// worker is terminated), the event loop is disposed, or <paramref name="shouldStop"/> returns true when the worker is
@@ -439,7 +477,7 @@ public sealed partial class DomEventLoop
                     // The timer of the clock (a fake clock fires it when it is advanced, on the thread that advances it). The
                     // timers of another clock are also checked periodically: the time of a fake clock may also advance
                     // without firing its timers (e.g. FakeTimeProvider.AutoAdvanceAmount)
-                    using var timer = delay is { } next ? TimeProvider.CreateTimer(static state => ((ManualResetEventSlim)state!).Set(), signal, next < TimeSpan.Zero ? TimeSpan.Zero : next, Timeout.InfiniteTimeSpan) : null;
+                    using var timer = delay is { } next ? TimeProvider.CreateTimer(static state => ((ManualResetEventSlim)state!).Set(), signal, next < TimeSpan.Zero ? TimeSpan.Zero : next > MaximumWait ? MaximumWait : next, Timeout.InfiniteTimeSpan) : null;
                     var timeout = delay is not null && TimeProvider != TimeProvider.System ? FakeClockPollingInterval : Timeout.InfiniteTimeSpan;
                     signal.Wait(timeout, cancellationToken);
                 }

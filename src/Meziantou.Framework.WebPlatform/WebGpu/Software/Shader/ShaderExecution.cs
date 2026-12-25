@@ -159,27 +159,35 @@ internal sealed class ShaderTypeLayout
     public static int GetByteSize(ShaderComponentKind kind) => kind == ShaderComponentKind.F16 ? 2 : 4;
 }
 
-/// <summary>The innermost loop or switch of the statements being run: the lanes that left it.</summary>
-internal sealed class ShaderControlFrame(ShaderControlFrame? parent, bool isLoop, int words)
+/// <summary>A loop or a switch of the shader: the lanes that left it while it runs.</summary>
+internal sealed class ShaderControlFrame(bool isLoop, int words)
 {
-    public ShaderControlFrame? Parent { get; } = parent;
+    /// <summary>The loop or the switch that contains this one, in the same function.</summary>
+    public ShaderControlFrame? Parent { get; private set; }
 
     public bool IsLoop { get; } = isLoop;
 
     public ulong[] Break { get; } = new ulong[words];
 
     public ulong[] Continue { get; } = new ulong[words];
-}
 
-/// <summary>The function being run: the lanes that returned.</summary>
-internal sealed class ShaderFunctionFrame(int words)
-{
-    public ulong[] Returned { get; } = new ulong[words];
+    /// <summary>Starts to run the statement: no lane left it.</summary>
+    public void Enter(ShaderControlFrame? parent)
+    {
+        Parent = parent;
+        Array.Clear(Break);
+        Array.Clear(Continue);
+    }
 }
 
 /// <summary>The exception thrown when a command runs more shader statements than <see cref="SoftwareWebGpuBackend.ShaderStepBudget"/>.</summary>
 [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Internal signal of the interpreter")]
 internal sealed class ShaderBudgetExceededException(string message) : GpuBackendDeviceLostException(message);
+
+/// <summary>The exception that stops a thread once the commands failed on another one.</summary>
+[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Internal signal of the interpreter")]
+[SuppressMessage("Design", "CA1064:Exceptions should be public", Justification = "Internal signal of the interpreter")]
+internal sealed class ShaderStoppedException() : Exception("The commands failed on another thread.");
 
 /// <summary>
 /// The state of the lanes running a shader together (a workgroup, the vertices of a batch, the fragments of quads): the
@@ -201,6 +209,15 @@ internal sealed class ShaderExecution
             Registers[i] = new uint[program.RegisterSizes[i] * lanes];
         }
 
+        // The functions of a shader cannot be recursive: a statement never runs inside of itself, so its masks are allocated once
+        Masks = new ulong[program.MaskCount][];
+        for (var i = 0; i < Masks.Length; i++)
+        {
+            Masks[i] = new ulong[Words];
+        }
+
+        ControlFrames = program.ControlFrames.ConvertAll(isLoop => new ShaderControlFrame(isLoop, Words)).ToArray();
+        _runLanes = new ulong[Words];
         Dead = new ulong[Words];
         Helpers = new ulong[Words];
     }
@@ -213,9 +230,23 @@ internal sealed class ShaderExecution
 
     public uint[][] Registers { get; }
 
+    /// <summary>The masks of the statements and of the expressions, indexed by the numbers of <see cref="ShaderProgram.AddMask"/>.</summary>
+    public ulong[][] Masks { get; }
+
+    /// <summary>The loops and the switches, indexed by the numbers of <see cref="ShaderProgram.AddControlFrame"/>.</summary>
+    public ShaderControlFrame[] ControlFrames { get; }
+
+    private readonly ulong[] _runLanes;
+
     public ShaderRoot[] Roots { get; private set; }
 
     public ShaderBudget Budget { get; private set; }
+
+    /// <summary>
+    /// Whether the execution runs on a thread that helps the thread of the commands: the interruption of the script is checked
+    /// only by the thread that runs the script.
+    /// </summary>
+    public bool IsHelperThread { get; set; }
 
     /// <summary>The lanes that do not run the current statement (they left a loop, a switch or a function).</summary>
     public ulong[] Dead { get; }
@@ -240,7 +271,8 @@ internal sealed class ShaderExecution
 
     public ShaderControlFrame? Control { get; set; }
 
-    public ShaderFunctionFrame? Function { get; set; }
+    /// <summary>The lanes that returned from the function being run.</summary>
+    public ulong[] Returned { get; set; } = [];
 
     /// <summary>Prepares an execution released by a previous command for another one: the registers keep their values.</summary>
     public void Reset(ShaderRoot[] roots, ShaderBudget budget)
@@ -252,38 +284,53 @@ internal sealed class ShaderExecution
         _reservedSteps = 0;
         Resources = [];
         IsQuad = false;
+        IsHelperThread = false;
         SubgroupSize = DefaultSubgroupSize;
         Control = null;
-        Function = null;
+        Returned = [];
         Array.Clear(Dead);
         Array.Clear(Helpers);
     }
 
-    /// <summary>The lanes of a mask that run the current statement.</summary>
-    public ulong[] Alive(ulong[] mask) => ShaderMask.AndNot(mask, Dead);
+    /// <summary>Computes the lanes of a mask that run the current statement; returns whether there is one.</summary>
+    /// <param name="mask">The lanes; it can be the result.</param>
+    /// <param name="result">The mask that receives the lanes.</param>
+    public bool TryGetAlive(ulong[] mask, ulong[] result)
+    {
+        ShaderMask.AndNot(mask, Dead, result);
+        return !ShaderMask.IsEmpty(result);
+    }
+
+    /// <summary>The mask of the first lanes, to run the program with a batch that may not be full. The next call changes it.</summary>
+    public ulong[] GetFirstLanes(int count)
+    {
+        ShaderMask.Fill(_runLanes, count);
+        return _runLanes;
+    }
 
     /// <summary>The statements that the execution reserved from <see cref="Budget"/> and did not run yet.</summary>
     private long _reservedSteps;
 
     /// <summary>
-    /// Counts the statements run by the lanes of a mask. The execution reserves the statements from the budget by chunks: the
-    /// batches of a command run in parallel, and a shared counter per statement is contended.
+    /// Counts statements run by the lanes of a mask: a statement that does more work counts as several ones. The execution
+    /// reserves the statements from the budget by chunks: the batches of a command run in parallel, and a shared counter per
+    /// statement is contended.
     /// </summary>
-    public void Step(ulong[] mask) => Charge(ShaderMask.Count(mask));
+    public void Step(ulong[] mask, int steps) => Charge((long)ShaderMask.Count(mask) * steps);
 
     /// <summary>Counts work that is not a statement (e.g. a copy of many components, the setup of a workgroup) as a number of statements.</summary>
     public void Charge(long count)
     {
         if (count > _reservedSteps)
         {
-            _reservedSteps += Budget.Reserve(count - _reservedSteps);
+            _reservedSteps += Budget.Reserve(count - _reservedSteps, IsHelperThread);
         }
 
         _reservedSteps -= count;
     }
 
     /// <summary>The number of components of a value that a statement copies without counting them.</summary>
-    private const int UncountedComponents = 16;
+    public const int UncountedComponents = 16;
 
     /// <summary>
     /// Counts the copy of a value of many components (an array, a structure) by the lanes of a mask: one statement per
@@ -341,42 +388,6 @@ internal sealed class ShaderExecution
                     ShaderTypeLayout.Write(root.Data.AsSpan(address), kind, value[((valueComponentOffset + c) * lanes) + lane]);
                 }
             }
-        }
-    }
-}
-
-/// <summary>The number of shader statements a command can still run (shared by the batches of the command).</summary>
-internal sealed class ShaderBudget(long remaining)
-{
-    /// <summary>The number of statements an execution reserves at once, when the budget has them.</summary>
-    private const long Chunk = 65536;
-
-    private long _remaining = remaining;
-
-    /// <summary>
-    /// Reserves at least <paramref name="needed"/> statements (up to <see cref="Chunk"/> when the budget has them) and returns
-    /// their number, or throws when the budget has fewer than <paramref name="needed"/> statements left.
-    /// </summary>
-    public long Reserve(long needed)
-    {
-        while (true)
-        {
-            var current = Volatile.Read(ref _remaining);
-            if (current < needed)
-                throw new ShaderBudgetExceededException("The shader ran too many statements (the device is lost, as a GPU watchdog would do).");
-
-            var reserved = Math.Min(Math.Max(needed, Chunk), current);
-            if (Interlocked.CompareExchange(ref _remaining, current - reserved, current) == current)
-                return reserved;
-        }
-    }
-
-    /// <summary>Returns statements reserved by <see cref="Reserve"/> that were not run.</summary>
-    public void Release(long unused)
-    {
-        if (unused > 0)
-        {
-            Interlocked.Add(ref _remaining, unused);
         }
     }
 }

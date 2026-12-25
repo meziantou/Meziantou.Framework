@@ -84,7 +84,8 @@ public static partial class WebPlatformFuzzTargets
     /// not, columns of a fixed width, filled sequentially, column spanners, a definite or maximum block size, rows of columns of a
     /// fixed block size), whose content is
     /// blocks, a column flex container, the rows of a table or of a grid, the lines of a flex container that wraps, the cells of
-    /// a table row, the items of a single-line flex container, absolutely positioned boxes, a nested multi-column container.
+    /// a table row, the items of a single-line flex container, absolutely positioned boxes, a nested multi-column container, a
+    /// container nested in the items of a grid row.
     /// </summary>
     private static readonly (string Start, string Row, string End)[] PagedInlineSizeColumnContainers =
     [
@@ -119,7 +120,20 @@ public static partial class WebPlatformFuzzTargets
         // (rows of columns of a fixed block size, which wrap or not)
         ("<div style='columns: 2; column-height: 120px'>", "<div id={0} style='{1}'>{2}</div>", "</div>"),
         ("<div style='columns: 2; column-height: 170px; column-wrap: wrap; row-gap: 10px'>", "<div id={0} style='{1}'>{2}</div>", "</div>"),
+
+        // (a grid, or a column flex container, in an item of a grid row, beside a paragraph whose first line starts lower: the
+        // block size of the item is measured again with the space added before the rest of its content)
+        (PagedInlineSizeNestedItemsStart, "<div style='padding-top: 40px; line-height: 3'>XXXX XXXX XXXX XXXX XXXX XXXX XXXX XXXX</div><div style='display: grid'><div id={0} style='line-height: 2; {1}'>{2}</div></div>", "</div></div>"),
+        (PagedInlineSizeNestedItemsStart, "<div style='padding-top: 40px; line-height: 3'>XXXX XXXX XXXX XXXX XXXX XXXX XXXX XXXX</div><div style='display: flex; flex-direction: column'><div id={0} style='line-height: 2; {1}'>{2}</div></div>", "</div></div>"),
+
+        // (rows whose first item starts lower than its content, beside an empty item, in balanced columns: the lines that do not fit
+        // at the end of a page are in the columns that are balanced on the next one)
+        ("<div style='columns: 2; column-gap: 0'><div style='display: grid; grid-template-columns: 1fr 1fr'>", "<div id={0} style='padding-top: 40px; line-height: 3; {1}'>{2}</div><div></div>", "</div></div>"),
+        ("<div style='columns: 2; column-gap: 0'><div style='display: flex; flex-wrap: wrap'>", "<div id={0} style='width: 50%; flex: none; line-height: 3; {1}'>{2}</div><div style='width: 50%; flex: none'></div>", "</div></div>"),
+        ("<div style='columns: 2; column-gap: 0'><table style='width: 100%; table-layout: fixed; border-spacing: 0'>", "<tr><td style='padding: 40px 0 0'><div id={0} style='line-height: 3; {1}'>{2}</div><td>", "</table></div>"),
     ];
+
+    private const string PagedInlineSizeNestedItemsStart = "<div style='columns: 2; column-gap: 0'><div style='display: grid; grid-template-columns: 1fr 1fr'>";
 
     /// <summary>Decodes the input to a document whose first page has another inline size than the next ones, and checks its pages.</summary>
     [FuzzTarget("webplatform-paged-inline-size")]
@@ -172,7 +186,9 @@ public static partial class WebPlatformFuzzTargets
         var rowBlockSizes = new int[rowCount];
         var markup = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"<!DOCTYPE html><style>body {{ margin: 0; font: 10px/1 Ahem }} @page {{ size: {width}px {height}px; margin: 0 }} @page :first {{ size: {firstWidth}px {height}px }}</style>"));
         markup.Append(start);
-        var words = 0;
+
+        // (the words of the containers whose rows have a paragraph beside them)
+        var words = rowCount * (row.Split("XXXX").Length - 1);
         for (var i = 0; i < rowCount; i++)
         {
             var flags = Next(data);
@@ -198,7 +214,7 @@ public static partial class WebPlatformFuzzTargets
         var afterWords = Next(data) % 40;
         if (afterWords > 0)
         {
-            markup.Append(string.Create(CultureInfo.InvariantCulture, $"<p style='margin: 0'>{string.Join(' ', Enumerable.Repeat("XXXX", afterWords))}</p>"));
+            markup.Append(string.Create(CultureInfo.InvariantCulture, $"<p id=after style='margin: 0'>{string.Join(' ', Enumerable.Repeat("XXXX", afterWords))}</p>"));
             words += afterWords;
         }
 
@@ -214,9 +230,20 @@ public static partial class WebPlatformFuzzTargets
         var fragmentCounts = new int[rowCount];
         var avoidsBreaks = new bool[rowCount];
         var laidOutWords = 0;
+        (int Page, double Bottom) contentEnd = (0, double.NegativeInfinity);
+        (int Page, double Top)? afterStart = null;
         foreach (var page in pages)
         {
-            Visit(page.Content, page.Index, top: 0);
+            Visit(page.Content, page.Index, top: 0, isAfter: false);
+        }
+
+        // The paragraph after the columns is below their text (the rest of a row that is balanced in columns that are too short
+        // continues over it)
+        var checksOverlap = start.StartsWith("<div style='columns: 2; column-gap: 0'><", StringComparison.Ordinal) && !start.Contains("position:", StringComparison.Ordinal) && !row.Contains("position:", StringComparison.Ordinal);
+        if (checksOverlap && afterStart is { } paragraphStart)
+        {
+            FuzzAssert.True(contentEnd.Page < paragraphStart.Page || (contentEnd.Page == paragraphStart.Page && contentEnd.Bottom <= paragraphStart.Top + PagedInlineSizeTolerance),
+                string.Create(CultureInfo.InvariantCulture, $"the text of the columns ends (page {contentEnd.Page}, {contentEnd.Bottom}px) before the next paragraph (page {paragraphStart.Page}, {paragraphStart.Top}px): {markup}"));
         }
 
         var previous = 0;
@@ -232,7 +259,7 @@ public static partial class WebPlatformFuzzTargets
 
         FuzzAssert.Equal(words, laidOutWords, $"the number of words laid out in the pages: {markup}");
 
-        void Visit(Fragment fragment, int index, double top)
+        void Visit(Fragment fragment, int index, double top, bool isAfter)
         {
             FuzzAssert.True(double.IsFinite(fragment.Offset.X) && double.IsFinite(fragment.Offset.Y) && double.IsFinite(fragment.Size.Width) && double.IsFinite(fragment.Size.Height), "the rectangle of a fragment is finite");
             if (fragment is BoxFragment { Box: { Element: { } element, PseudoElement: null } box } && element.Id is ['r', .. var number] && int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var rowIndex) && rowIndex < rowCount)
@@ -245,14 +272,24 @@ public static partial class WebPlatformFuzzTargets
             // A line that does not fit and cannot be pushed to the next page (only the block-start padding of its box precedes it
             // in the page) is sliced, as the monolithic content: its rest, above the top of the next page, is not another line
             top += fragment.Offset.Y;
+            isAfter |= fragment is BoxFragment { Box.Element.Id: "after" };
             if (fragment is TextFragment text && top >= -PagedInlineSizeTolerance)
             {
+                if (isAfter)
+                {
+                    afterStart ??= (index, top);
+                }
+                else if (index > contentEnd.Page || top + fragment.Size.Height > contentEnd.Bottom)
+                {
+                    contentEnd = (index, top + fragment.Size.Height);
+                }
+
                 laidOutWords += text.Run.Data[text.Start..text.End].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
             }
 
             foreach (var child in fragment.ChildrenSpan)
             {
-                Visit(child, index, top);
+                Visit(child, index, top, isAfter);
             }
         }
     }
@@ -382,6 +419,24 @@ public static partial class WebPlatformFuzzTargets
 
         // (pages of 200px, 300px and 400px: a page of 400x300 then pages of 300x300, rows of 100px and a paragraph)
         yield return ("paged-inline-size-columns-several-sizes", [75, 55, 55, 0, 11, 1, 100, 1, 100, 1, 100, 1, 100, 2, 0, 39, 1, 100, 1, 100, 1, 100, 1, 100, 2, 0, 39, 1, 100, 1, 100]);
+
+        // (a first page of 200x300 then pages of 400x300: two rows with a paragraph of 39 words in the container nested in their item)
+        for (var i = 0; i < PagedInlineSizeColumnContainers.Length; i++)
+        {
+            if (PagedInlineSizeColumnContainers[i].Start == PagedInlineSizeNestedItemsStart)
+            {
+                yield return ("paged-inline-size-columns-nested-items-" + i.ToString(CultureInfo.InvariantCulture), [35, 75, 55, (byte)i, 1, 2, 0, 39, 2, 0, 39, 39]);
+            }
+        }
+
+        // (pages of 400x300: five rows with a paragraph of 8 words that starts lower than its row, then a paragraph)
+        for (var i = 0; i < PagedInlineSizeColumnContainers.Length; i++)
+        {
+            if (PagedInlineSizeColumnContainers[i].Row.Contains("line-height: 3; {1}", StringComparison.Ordinal))
+            {
+                yield return ("paged-inline-size-columns-balanced-rows-" + i.ToString(CultureInfo.InvariantCulture), [75, 75, 55, (byte)i, 4, 2, 0, 8, 2, 0, 8, 2, 0, 8, 2, 0, 8, 2, 0, 8, 1]);
+            }
+        }
 
         // (pages of 400x300: a multi-column container nested in another one, after a block, with 12 rows of 50px that avoid breaks)
         var nested = (byte)Array.FindIndex(PagedInlineSizeColumnContainers, container => container.Start.EndsWith("<div style='height: 40px'></div><div style='columns: 2; column-gap: 0'>", StringComparison.Ordinal));

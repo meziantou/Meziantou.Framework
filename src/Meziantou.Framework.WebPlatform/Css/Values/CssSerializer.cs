@@ -295,35 +295,6 @@ internal static partial class CssSerializer
     internal static string SerializeNumberForComputation(double value)
         => s_preserveColors && double.IsFinite(value) ? value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : SerializeNumber(value);
 
-    /// <summary>
-    /// Returns whether a math function of the values has a dimension that is converted to the canonical unit of its type by the
-    /// serialization (e.g. calc(100dpi + 20dpi * sign(1em - 2px)) is calc(1.041667dppx + ...)): the converted values are rounded.
-    /// </summary>
-    public static bool ContainsConvertedDimension(IReadOnlyList<CssComponentValue> values, bool inMathFunction = false)
-    {
-        foreach (var value in values)
-        {
-            switch (value)
-            {
-                case CssPreservedToken { Token: { Type: CssTokenType.Dimension } token } when inMathFunction:
-                {
-                    var unit = InfraAscii.ToAsciiLowercase(token.Value);
-                    if (TypedOm.CssUnits.GetBaseType(unit) is not null && TypedOm.CssUnits.ToCanonical(1, unit).Unit != unit)
-                        return true;
-
-                    break;
-                }
-
-                case CssFunction function when ContainsConvertedDimension(function.Value, inMathFunction || CssCalc.IsMathFunction(function.Name)):
-                    return true;
-                case CssSimpleBlock block when ContainsConvertedDimension(block.Value, inMathFunction):
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>Returns whether a number of the values is rounded by the canonical serialization (more than 6 decimals).</summary>
     public static bool ContainsRoundedNumber(IReadOnlyList<CssComponentValue> values)
     {
@@ -601,6 +572,21 @@ internal static partial class CssSerializer
                 // dimension ".02V"), its exponent or its fraction (fuzz regression)
                 builder.Insert(start, "/**/");
             }
+            else if (!pendingSpace && adjacent && start == componentEnd && start < builder.Length
+                && ((ContinuesName(builder, start) && (WouldMergeWithFollowingName(builder[start - 1]) || IsEscaped(builder, start - 1)))
+                    || (builder[start] == '(' && i > 0 && values[i - 1] is CssPreservedToken { Type: CssTokenType.Ident })))
+            {
+                // Two tokens separated by a comment (which is not a component value) are parsed as one token without it: "a/**/b",
+                // "a/**/-", "-/**/a", "#/**/a", and "a/**/(b)", which would be a function
+                builder.Insert(start, "/**/");
+            }
+
+            else if (!pendingSpace && adjacent && start == componentEnd && i > 0 && values[i - 1] is CssPreservedToken { Type: CssTokenType.Ident, Value: "--" }
+                && value is CssPreservedToken end && end.IsDelim('>'))
+            {
+                // "--/**/>" is not the token "-->"
+                builder.Insert(start, "/**/");
+            }
 
             pendingSpace = false;
             componentEnd = builder.Length;
@@ -612,6 +598,14 @@ internal static partial class CssSerializer
         {
             var c = builder[start];
             return c >= '\u0080' || char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '%' or '\\' || (c == '.' && start + 1 < builder.Length && char.IsAsciiDigit(builder[start + 1]));
+        }
+
+        // Whether the text appended at start continues a name before it: a name code point, or an escape (not the delimiter "\",
+        // which is followed by a newline)
+        static bool ContinuesName(StringBuilder builder, int start)
+        {
+            var c = builder[start];
+            return c >= '\u0080' || char.IsAsciiLetterOrDigit(c) || c is '-' or '_' || (c == '\\' && start + 1 < builder.Length && builder[start + 1] != '\n');
         }
 
         // Whether the number serialized at start starts with a digit or a minus sign, which continue a name before it
@@ -718,8 +712,43 @@ internal static partial class CssSerializer
         }
     }
 
+    /// <summary>
+    /// Continues a recursion over the nested component values of a value on a new thread, when the stack of the current one is
+    /// nearly exhausted (see <see cref="StackGuard.RunOnNewStack"/>), with the options of the serialization, the colors and the
+    /// calculations that are set on the current thread.
+    /// </summary>
+    internal static T RunOnNewStack<T>(Func<T> function)
+    {
+        var preserveColors = s_preserveColors;
+        var percentagesAreLengths = s_percentagesAreLengths;
+        var keepsOutOfRangeRgb = CssColor.KeepsOutOfRangeRgb;
+        var keepsInfiniteCalculations = CssValueComputer.KeepsInfiniteCalculations;
+        var paintsUnvisitedColors = ComputedStyle.PaintsUnvisitedColors;
+        return StackGuard.RunOnNewStack(() =>
+        {
+            s_preserveColors = preserveColors;
+            s_percentagesAreLengths = percentagesAreLengths;
+            CssValueComputer.KeepsInfiniteCalculations = keepsInfiniteCalculations;
+            ComputedStyle.PaintsUnvisitedColors = paintsUnvisitedColors;
+            using var scope = new CssColor.OutOfRangeRgbScope(keepsOutOfRangeRgb);
+            return function();
+        });
+    }
+
+    private static void SerializeComponentValueOnNewStack(StringBuilder builder, CssComponentValue value, HashSet<string>? keywords, bool zeroIsLength) => RunOnNewStack(() =>
+    {
+        SerializeComponentValue(builder, value, keywords, zeroIsLength);
+        return true;
+    });
+
     private static void SerializeComponentValue(StringBuilder builder, CssComponentValue value, HashSet<string>? keywords, bool zeroIsLength)
     {
+        if (value is not CssPreservedToken && !StackGuard.HasSufficientStack)
+        {
+            SerializeComponentValueOnNewStack(builder, value, keywords, zeroIsLength);
+            return;
+        }
+
         switch (value)
         {
             case CssFunction function when s_preserveColors && IsColorFunctionName(InfraAscii.ToAsciiLowercase(function.Name)):

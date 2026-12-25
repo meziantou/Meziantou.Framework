@@ -358,6 +358,270 @@ public sealed class MediaSourceTests : IDisposable
         Assert.Equal("TypeError|true|[0,1)[4,8)|InvalidStateError|[0,1)|1|1", WithoutMediaEvents(document.Title));
     }
 
+    [Fact]
+    public void TrackBuffer_IsEquivalentToAList()
+    {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            var buffer = new TrackBuffer(1, isVideo: true);
+            var model = new TrackBufferModel();
+            var timeRange = random.Next(5, 2000);
+            for (var step = 0; step < 300; step++)
+            {
+                double time = random.Next(timeRange);
+                switch (random.Next(20))
+                {
+                    case < 13:
+                    {
+                        // Usually appended in decode order, sometimes with a reordered presentation or the timestamps of other frames
+                        var decodeTimestamp = random.Next(8) == 0 || model.Frames.Count == 0 ? time : model.Frames[^1].DecodeTimestamp + random.Next(3);
+                        var presentationTimestamp = random.Next(4) == 0 ? time : decodeTimestamp + random.Next(3);
+                        var width = random.Next(10) == 0 ? 20 : 10;
+                        var frame = new BufferedFrame(presentationTimestamp, decodeTimestamp, random.Next(1, 4) * 0.75, random.Next(6) == 0, width, width, random.Next(1, 100));
+                        buffer.Add(frame);
+                        model.Add(frame);
+                        break;
+                    }
+
+                    case < 17:
+                    {
+                        var end = random.Next(10) == 0 ? double.PositiveInfinity : time + random.Next(20);
+                        buffer.LastDecodeTimestamp = model.Frames.Count == 0 || random.Next(2) == 0 ? null : model.Frames[random.Next(model.Frames.Count)].DecodeTimestamp;
+                        var expected = model.RemoveRange(time, end, buffer.LastDecodeTimestamp, out var expectedTimestamp);
+                        Assert.Equal(expected, buffer.RemoveRange(time, end, out var timestamp));
+                        Assert.Equal(expectedTimestamp, timestamp);
+                        break;
+                    }
+
+                    default:
+                    {
+                        var expected = model.FindFrameAt(time);
+                        Assert.Equal(expected >= 0, buffer.TryFindFrameAt(time, out var frame));
+                        if (expected < 0)
+                            break;
+
+                        Assert.Equal(model.Frames[expected], frame with { Sequence = 0 });
+                        if (random.Next(2) == 0)
+                        {
+                            buffer.Remove(frame);
+                            model.Frames.RemoveAt(expected);
+                        }
+                        else
+                        {
+                            buffer.SetDuration(frame, 0.25);
+                            model.Frames[expected] = model.Frames[expected] with { Duration = 0.25 };
+                        }
+
+                        break;
+                    }
+                }
+
+                Assert.Equal(model.Frames.Sum(frame => frame.ByteCount), buffer.ByteCount);
+                Assert.Equal(model.Frames.Count == 0 ? null : model.Frames.Max(frame => frame.PresentationTimestamp), buffer.HighestPresentationTimestamp);
+                Assert.Equal(model.GetRanges(), buffer.Ranges.ToArray());
+                Assert.Equal(model.GetVideoSizes(), buffer.VideoSizes);
+                Assert.Equal(model.Frames.Where(frame => frame.IsRandomAccessPoint && frame.PresentationTimestamp >= time).Select(frame => (double?)frame.PresentationTimestamp).Min(), buffer.FindRandomAccessPointAtOrAfter(time));
+                Assert.Equal(model.Frames.Where(frame => frame.IsRandomAccessPoint && frame.PresentationTimestamp <= time).Select(frame => (double?)frame.PresentationTimestamp).LastOrDefault(), buffer.FindRandomAccessPointAtOrBefore(time));
+            }
+        }
+#pragma warning restore CA5394
+    }
+
+    /// <summary>The operations of <see cref="TrackBuffer"/> on a list of frames in decode order.</summary>
+    private sealed class TrackBufferModel
+    {
+        private double _maxFrameDuration;
+
+        public List<BufferedFrame> Frames { get; } = [];
+
+        public void Add(BufferedFrame frame)
+        {
+            _maxFrameDuration = Math.Max(_maxFrameDuration, frame.Duration);
+            var index = Frames.FindIndex(other => other.DecodeTimestamp > frame.DecodeTimestamp);
+            Frames.Insert(index < 0 ? Frames.Count : index, frame);
+        }
+
+        public int FindFrameAt(double time)
+        {
+            var result = -1;
+            for (var i = 0; i < Frames.Count; i++)
+            {
+                if (Frames[i].PresentationTimestamp <= time && time < Frames[i].EndTimestamp && (result < 0 || Frames[i].PresentationTimestamp > Frames[result].PresentationTimestamp))
+                {
+                    result = i;
+                }
+            }
+
+            return result;
+        }
+
+        public bool RemoveRange(double start, double end, double? lastDecodeTimestamp, out double? lastDecodedFrameTimestamp)
+        {
+            lastDecodedFrameTimestamp = null;
+            var kept = new List<BufferedFrame>();
+            var removing = false;
+            foreach (var frame in Frames)
+            {
+                var isInRange = frame.PresentationTimestamp >= start && frame.PresentationTimestamp < end;
+                removing = isInRange || (removing && !frame.IsRandomAccessPoint);
+                if (!removing)
+                {
+                    kept.Add(frame);
+                }
+                else if (frame.DecodeTimestamp == lastDecodeTimestamp)
+                {
+                    lastDecodedFrameTimestamp = frame.PresentationTimestamp;
+                }
+            }
+
+            var removed = kept.Count != Frames.Count;
+            Frames.Clear();
+            Frames.AddRange(kept);
+            return removed;
+        }
+
+        public MediaTimeRange[] GetRanges()
+        {
+            var result = new List<MediaTimeRange>();
+            foreach (var frame in Frames.OrderBy(frame => frame.PresentationTimestamp))
+            {
+                if (result.Count > 0 && frame.PresentationTimestamp - result[^1].End < _maxFrameDuration)
+                {
+                    result[^1] = new MediaTimeRange(result[^1].Start, Math.Max(result[^1].End, frame.EndTimestamp));
+                }
+                else
+                {
+                    result.Add(new MediaTimeRange(frame.PresentationTimestamp, frame.EndTimestamp));
+                }
+            }
+
+            return [.. result];
+        }
+
+        public (double Time, int Width, int Height)[] GetVideoSizes()
+        {
+            var result = new List<(double Time, int Width, int Height)>();
+            foreach (var frame in Frames)
+            {
+                if (result.Count == 0 || result[^1].Width != frame.Width)
+                {
+                    result.Add((frame.PresentationTimestamp, frame.Width, frame.Height));
+                }
+            }
+
+            return [.. result];
+        }
+    }
+
+    [Fact]
+    public void AppendBuffer_ManyFramesWithoutSegment_TakesALinearTime()
+    {
+        // Each ADTS frame is a media segment for the parser: with a cost by frame that depends on the appended bytes or on the
+        // buffered frames, these frames take minutes
+        const int FrameCount = 400_000;
+        var document = CpuTimeBudget.Run("Appending the frames", TimeSpan.FromSeconds(20), () => Load($$"""
+            await open();
+            const buffer = source.addSourceBuffer('audio/aac');
+            const data = new Uint8Array({{FrameCount}} * 7);
+            for (let i = 0; i < data.length; i += 7) data.set([0xFF, 0xF1, 0x50, 0x80, 0, 0xFF & (7 << 5), 0xFC], i);
+            buffer.appendBuffer(data);
+            await event(buffer, 'updateend');
+            log.push(buffer.buffered.length, Math.round(buffer.buffered.end(0)));
+            done();
+            """, MetadataMediaBackend.Instance));
+
+        Assert.Equal("1|" + Math.Round(FrameCount * 1024 / 44100d, MidpointRounding.ToEven), WithoutMediaEvents(document.Title));
+    }
+
+    [Theory(DisableParallelization = true)]
+    // Each segment extends the duration
+    [InlineData(60_000, "", "init duration=0 v=1:10x10\\n", "media 1:${i * 2}:1:k\\n")]
+    // An initialization segment before each media segment
+    [InlineData(60_000, "", "init duration=1000000 v=1:10x10\\n", "init v=1:10x10\\nmedia 1:${i * 2}:1:k\\n")]
+    // Each frame waits for a key that the session does not have
+    [InlineData(60_000, "video.setMediaKeys(await (await navigator.requestMediaKeySystemAccess('org.w3.clearkey', [configuration])).createMediaKeys())", "init duration=1000000 v=1:10x10\\n", "media 1:${i * 2}:1:k:e=01010101010101010101010101010101\\n")]
+    public void AppendBuffer_ManySegments_UpdatesTheStateOnce(int segmentCount, string setup, string init, string segment)
+    {
+        var document = CpuTimeBudget.Run("Appending the segments", TimeSpan.FromSeconds(20), () => Load(EncryptedMediaPrelude + $$"""
+            await open();
+            await {{(setup.Length == 0 ? "null" : setup)}};
+            const buffer = source.addSourceBuffer('video/mp4; codecs="avc1.4d401e"');
+            let data = '{{init}}';
+            for (let i = 0; i < {{segmentCount}}; i++) data += `{{segment}}`;
+            await append(buffer, data);
+            log.push(buffer.buffered.length, buffer.buffered.end(buffer.buffered.length - 1));
+            done();
+            """, new FakeBackend { DefaultCapacity = true }));
+
+        Assert.Equal($"{segmentCount}|{(segmentCount * 2) - 1}", WithoutMediaEvents(document.Title));
+    }
+
+    [Fact]
+    public void AppendBuffer_SegmentsAfterTheDuration_FireOneDurationChange()
+    {
+        var document = Load(EncryptedMediaPrelude + """
+            await open();
+            const buffer = source.addSourceBuffer('video/mp4; codecs="avc1.4d401e"');
+            await append(buffer, 'init duration=1 v=1:10x10\nmedia 1:0:1:k\n');
+            let durations = [];
+            video.addEventListener('durationchange', () => durations.push(video.duration));
+            await append(buffer, 'media 1:1:1:k\nmedia 1:2:1:k\nmedia 1:3:1:k\n');
+            await new Promise(resolve => setTimeout(resolve));
+            log.push('durations=' + durations, source.duration);
+
+            // The segments before an invalid one are buffered, and their frames are decrypted
+            const keys = await (await navigator.requestMediaKeySystemAccess('org.w3.clearkey', [configuration])).createMediaKeys();
+            const session = keys.createSession();
+            session.generateRequest('keyids', keyIdsInitData);
+            await event(session, 'message');
+            await session.update(license());
+            await video.setMediaKeys(keys);
+            durations = [];
+            video.onwaitingforkey = () => log.push('waitingforkey');
+            const error = event(video, 'error');
+            await append(buffer, 'media 1:4:1:k:e=01010101010101010101010101010101\nmedia 1:5:1:k:e=01010101010101010101010101010101\ninvalid\n');
+            await error;
+            log.push('durations=' + durations, source.duration, ranges(buffer.buffered));
+            done();
+            """);
+
+        Assert.Equal("durations=4|4|error|durations=6|6|[0,6)", WithoutMediaEvents(document.Title));
+    }
+
+    [Fact]
+    public void AppendBuffer_FramePresentedFarFromItsDecodeTime_TakesALinearTime()
+    {
+        // The first frame is decoded at 2000000 s and presented at 0: the search of the frames of a presentation time does not
+        // read the frames that are decoded in between
+        const int FrameCount = 1_000_000;
+        var document = CpuTimeBudget.Run("Appending the frames", TimeSpan.FromSeconds(20), () => Load($$"""
+            const u16 = n => [(n >> 8) & 255, n & 255];
+            const u32 = n => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+            const zeros = n => new Array(n).fill(0);
+            const box = (type, ...content) => { const bytes = content.flat(); return [...u32(bytes.length + 8), ...[...type].map(c => c.charCodeAt(0)), ...bytes]; };
+            const avc1 = box('avc1', zeros(6), u16(1), zeros(16), u16(320), u16(240), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(24), u16(0xffff), box('avcC', [1, 0x42, 0, 0x1e, 0xff, 0xe0, 0]));
+            const stbl = box('stbl', box('stsd', u32(0), u32(1), avc1), box('stts', zeros(8)), box('stsc', zeros(8)), box('stsz', zeros(12)), box('stco', zeros(8)));
+            const mdia = box('mdia', box('mdhd', u32(0), zeros(8), u32(1000), u32(0), u16(0x55c4), u16(0)), box('hdlr', u32(0), u32(0), [0x76, 0x69, 0x64, 0x65], zeros(12), [0]), box('minf', stbl));
+            const tkhd = box('tkhd', u32(7), zeros(8), u32(1), zeros(60), u32(320 << 16), u32(240 << 16));
+            const trex = box('trex', u32(0), u32(1), u32(1), u32(1), u32(1), u32(0));
+            const init = [...box('ftyp', [0x69, 0x73, 0x6f, 0x35], u32(0)), ...box('moov', box('mvhd', u32(0), zeros(8), u32(1000), u32(0), zeros(80)), box('trak', tkhd, mdia), box('mvex', trex))];
+            const base = 2000000000;
+            const runs = [box('trun', u32(0x01000800), u32(1), u32(-base | 0)), box('trun', u32(0x01000000), u32({{FrameCount}}))];
+            const segment = [...box('moof', box('mfhd', u32(0), u32(1)), box('traf', box('tfhd', u32(0x20000), u32(1)), box('tfdt', u32(0), u32(base)), ...runs)), ...box('mdat')];
+
+            await open();
+            const buffer = source.addSourceBuffer('video/mp4; codecs="avc1.42001e"');
+            buffer.appendBuffer(new Uint8Array([...init, ...segment]));
+            await event(buffer, 'updateend');
+            log.push(ranges(buffer.buffered));
+            done();
+            """, MetadataMediaBackend.Instance));
+
+        Assert.Equal("[0,0.001)[2000000.001,2001000.001)", WithoutMediaEvents(document.Title));
+    }
+
     /// <summary>Removes the events of the media element from the log (their tasks are interleaved with the ones of the script).</summary>
     private static string WithoutMediaEvents(string title)
     {

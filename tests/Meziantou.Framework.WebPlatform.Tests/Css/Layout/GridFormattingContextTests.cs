@@ -171,6 +171,194 @@ public sealed class GridFormattingContextTests : IDisposable
         }
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task AutoPlacement_Dense_LargeSpans_SkipTheRowsWithoutRoom()
+    {
+        await Task.Yield();
+
+        // Two items do not fit side by side: one row at a time from the first row, the search would read
+        // Count^2 * MajorSpan^2 / 2 rows of the grid (1.6 * 10^10). The items of a column that is not full are placed below each other too
+        const int Count = 1600;
+        const int MajorSpan = 6;
+        foreach (var minorIsDefinite in new[] { false, true })
+        {
+            var columns = new GridAxisPlacement[Count];
+            var rows = new GridAxisPlacement[Count];
+            for (var i = 0; i < Count; i++)
+            {
+                columns[i] = minorIsDefinite ? GridAxisPlacement.Definite(0, 3) : GridAxisPlacement.Auto(3);
+                rows[i] = GridAxisPlacement.Auto(MajorSpan);
+            }
+
+            GridPlacement.PlaceItems(columns, rows, explicitColumns: 4, explicitRows: 1, new GridAutoFlow(IsColumn: false, IsDense: true));
+            for (var i = 0; i < Count; i++)
+            {
+                TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+                Assert.Equal(GridAxisPlacement.Definite(0, 3), columns[i]);
+                Assert.Equal(GridAxisPlacement.Definite(i * MajorSpan, (i + 1) * MajorSpan), rows[i]);
+            }
+        }
+    }
+
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AutoPlacement_SameResultAsASearchOfEachCell(bool dense)
+    {
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 3000; iteration++)
+        {
+            var count = random.Next(1, 40);
+            var maxSpan = random.Next(1, 7);
+            var explicitColumns = random.Next(1, 8);
+            var columns = new GridAxisPlacement[count];
+            var rows = new GridAxisPlacement[count];
+            var definiteRate = random.Next(0, 4);
+            for (var i = 0; i < count; i++)
+            {
+                columns[i] = CreatePlacement(explicitColumns);
+                rows[i] = CreatePlacement(12);
+            }
+
+            List<int>? newRows = random.Next(4) == 0 ? [random.Next(0, count)] : null;
+            var (expectedColumns, expectedRows) = ((GridAxisPlacement[])columns.Clone(), (GridAxisPlacement[])rows.Clone());
+            PlaceItemsCellByCell(expectedColumns, expectedRows, explicitColumns, dense, newRows);
+            GridPlacement.PlaceItems(columns, rows, explicitColumns, explicitRows: 1, new GridAutoFlow(IsColumn: false, dense), newRows: newRows);
+            Assert.Equal(expectedColumns, columns);
+            Assert.Equal(expectedRows, rows);
+
+            GridAxisPlacement CreatePlacement(int end)
+            {
+                var span = random.Next(1, maxSpan + 1);
+                var start = random.Next(-1, end);
+                return random.Next(10) < definiteRate ? GridAxisPlacement.Definite(start, start + span) : GridAxisPlacement.Auto(span);
+            }
+        }
+
+        // The auto-placement algorithm as in the specification (https://drafts.csswg.org/css-grid-2/#auto-placement-algo): one cell at a time
+        static void PlaceItemsCellByCell(GridAxisPlacement[] columns, GridAxisPlacement[] rows, int explicitColumns, bool dense, List<int>? newRows)
+        {
+            var occupied = new HashSet<(int Column, int Row)>();
+            var firstColumn = Math.Min(0, columns.Where(column => column.IsDefinite).Select(column => column.Start).DefaultIfEmpty().Min());
+            var firstRow = Math.Min(0, rows.Where(row => row.IsDefinite).Select(row => row.Start).DefaultIfEmpty().Min());
+            for (var i = 0; i < columns.Length; i++)
+            {
+                if (columns[i].IsDefinite && rows[i].IsDefinite)
+                {
+                    Place(i, columns[i].Start, rows[i].Start);
+                }
+            }
+
+            var ends = new Dictionary<int, int>();
+            for (var i = 0; i < columns.Length; i++)
+            {
+                if (rows[i].IsDefinite && !columns[i].IsDefinite)
+                {
+                    var column = dense ? firstColumn : ends.GetValueOrDefault(rows[i].Start, firstColumn);
+                    while (!IsFree(i, column, rows[i].Start))
+                    {
+                        column++;
+                    }
+
+                    Place(i, column, rows[i].Start);
+                    ends[rows[i].Start] = columns[i].End;
+                }
+            }
+
+            var lastColumn = explicitColumns;
+            foreach (var column in columns)
+            {
+                lastColumn = Math.Max(lastColumn, column.IsDefinite ? column.End : firstColumn + column.Span);
+            }
+
+            var (cursorColumn, cursorRow) = (firstColumn, firstRow);
+            var denseRow = firstRow;
+            for (var i = 0; i < columns.Length; i++)
+            {
+                if (newRows?.Contains(i) == true)
+                {
+                    for (var j = 0; j < i; j++)
+                    {
+                        cursorRow = Math.Max(cursorRow, rows[j].End);
+                    }
+
+                    cursorColumn = firstColumn;
+                    denseRow = cursorRow;
+                }
+
+                if (rows[i].IsDefinite)
+                    continue;
+
+                if (columns[i].IsDefinite)
+                {
+                    if (dense)
+                    {
+                        cursorRow = denseRow;
+                    }
+                    else if (columns[i].Start < cursorColumn)
+                    {
+                        cursorRow++;
+                    }
+
+                    cursorColumn = columns[i].Start;
+                    while (!IsFree(i, cursorColumn, cursorRow))
+                    {
+                        cursorRow++;
+                    }
+                }
+                else
+                {
+                    if (dense)
+                    {
+                        (cursorColumn, cursorRow) = (firstColumn, denseRow);
+                    }
+
+                    while (cursorColumn + columns[i].Span > lastColumn || !IsFree(i, cursorColumn, cursorRow))
+                    {
+                        if (++cursorColumn + columns[i].Span > lastColumn)
+                        {
+                            (cursorColumn, cursorRow) = (firstColumn, cursorRow + 1);
+                        }
+                    }
+                }
+
+                Place(i, cursorColumn, cursorRow);
+                if (!dense)
+                {
+                    cursorColumn = columns[i].End;
+                }
+            }
+
+            bool IsFree(int item, int column, int row)
+            {
+                for (var x = 0; x < columns[item].Span; x++)
+                {
+                    for (var y = 0; y < rows[item].Span; y++)
+                    {
+                        if (occupied.Contains((column + x, row + y)))
+                            return false;
+                    }
+                }
+
+                return true;
+            }
+
+            void Place(int item, int column, int row)
+            {
+                (columns[item], rows[item]) = (GridAxisPlacement.Definite(column, column + columns[item].Span), GridAxisPlacement.Definite(row, row + rows[item].Span));
+                for (var x = columns[item].Start; x < columns[item].End; x++)
+                {
+                    for (var y = rows[item].Start; y < rows[item].End; y++)
+                    {
+                        occupied.Add((x, y));
+                    }
+                }
+            }
+        }
+    }
+#pragma warning restore CA5394
+
     [Theory(Timeout = 60_000)]
     [InlineData(false)]
     [InlineData(true)]
@@ -427,6 +615,65 @@ public sealed class GridFormattingContextTests : IDisposable
             """);
         Assert.Equal(10, GetRect(document, "i").X);
         Assert.Equal(10, GetRect(document, "i").Width);
+    }
+
+    [Theory]
+    [InlineData("ltr")]
+    [InlineData("rtl")]
+    public void Subgrid_InheritsTheLineNamesOfAllItsAncestors(string direction)
+    {
+        // The names of the outer grid, the ones of the subgrid between them, and the ones of the edges of the areas clamped to the
+        // subgrids; the lines of the inner subgrid are numbered from its own start edge
+        var document = Parse($$"""
+            <style>div > div { display: grid; grid-template-columns: subgrid; height: 1px } p { margin: 0 }</style>
+            <div style='display: grid; width: 100px; grid-template-columns: [a] 10px [b] 10px [c x] 20px [d] 30px [x] 10px [e] 20px [f]; grid-template-areas: "m m n n n o"'>
+              <div style='grid-column: b / f; grid-template-columns: subgrid [p] [] [q]'>
+                <div style='grid-column: c / e; direction: {{direction}}'>
+                  <p id=own style='grid-column: 1 / -1'></p>
+                  <p id=names style='grid-column: c / e'></p>
+                  <p id=repeated style='grid-column: x 1 / x 2'></p>
+                  <p id=area style='grid-column: n'></p>
+                  <p id=nested style='grid-column: q / d'></p>
+                  <p id=outside style='grid-column: m'></p>
+                </div>
+              </div>
+            </div>
+            """);
+        Assert.Equal((20, 60), GetColumns("own"));
+        Assert.Equal((20, 60), GetColumns("names"));
+        Assert.Equal((20, 50), GetColumns("repeated"));
+        Assert.Equal((20, 60), GetColumns("area"));
+
+        // (both names are on the same line: the item spans the track after it)
+        Assert.Equal(direction == "ltr" ? (40, 30) : (20, 20), GetColumns("nested"));
+
+        // (an area that ends at the edge of the subgrid is not inherited: its name is not the one of a line, and the implicit lines after
+        // the explicit grid have every name)
+        Assert.Equal(direction == "ltr" ? (70, 10) : (20, 20), GetColumns("outside"));
+
+        (double X, double Width) GetColumns(string id) => (GetRect(document, id).X, GetRect(document, id).Width);
+    }
+
+    [Fact]
+    public void Subgrid_TheLineNamesOfTheParentAreNotCopied()
+    {
+        // The layout of a subgrid allocates its tracks, but not the 6,000 names of the lines of its parent (1 MB for each subgrid)
+        var allocatedByNames = Measure("[a] 1px [b]") - Measure("1px");
+        Assert.True(allocatedByNames < 10 * 50_000, $"Allocated {allocatedByNames / 10} bytes for the names of each subgrid");
+
+        // Returns the bytes allocated by the layout of 10 more subgrids
+        long Measure(string track) => MeasureLayout(track, 15) - MeasureLayout(track, 5);
+
+        long MeasureLayout(string track, int count)
+        {
+            var document = Parse($"<div style='display: grid; grid-template-columns: repeat(3000, {track})'>"
+                + string.Concat(Enumerable.Repeat("<div style='display: grid; grid-template-columns: subgrid; grid-column: 1 / -1'><p style='grid-column: 1 / -1'>x</p></div>", count)) + "</div>");
+            var engine = document.GetLayoutEngine();
+            document.GetStyleEngine();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            engine.EnsureLayout();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     [Fact]
@@ -753,6 +1000,44 @@ public sealed class GridFormattingContextTests : IDisposable
         Assert.Equal(Rect(0, 20, 100, 0), GetRect(document, "container"));
     }
 
+    /// <summary>
+    /// The levels of nested subgrids: each of them sized all the deeper ones each time, and a grid lanes container laid out each level
+    /// once for each of its ancestors, so the time of a layout was cubic in the number of levels (300 levels took more than 10 seconds).
+    /// </summary>
+    [Theory(DisableParallelization = true)]
+    [InlineData("display: grid; grid-template-columns: 50px 50px", "display: grid; grid-template-columns: subgrid; grid-column: 1 / -1")]
+    [InlineData("display: grid; grid-template: 10px / auto auto", "display: grid; grid-template: subgrid / subgrid; grid-area: 1 / 1 / -1 / -1; grid-auto-flow: column")]
+    [InlineData("display: grid-lanes; grid-template-columns: 50px 50px", "display: grid; grid-template-columns: subgrid; grid-column: 1 / -1")]
+    [InlineData("display: grid-lanes; grid-template-columns: 50px 50px", "display: grid-lanes; grid-template-columns: subgrid; grid-column: 1 / -1")]
+    [InlineData("display: grid-lanes; grid-template-columns: 50px 50px 50px", "display: grid-lanes; grid-template-columns: subgrid; grid-column: span 2; padding-left: 0.0625px")]
+    public void NestedSubgrids_AreNotSizedAgainByEachLevel(string container, string subgrid)
+    {
+        const int Depth = 300;
+        var document = Parse($"<style>#grid {{ {container}; width: 300px }} .subgrid {{ {subgrid} }} #item {{ width: 10px; height: 10px }}</style><div id=grid>"
+            + string.Concat(Enumerable.Repeat("<div class=subgrid>", Depth)) + "<div id=item></div>" + string.Concat(Enumerable.Repeat("</div>", Depth)) + "</div>");
+        var padding = subgrid.Contains("padding", StringComparison.Ordinal) ? Depth * 0.0625 : 0;
+        Assert.Equal(Rect(padding, 0, 10, 10), CpuTimeBudget.Run(subgrid, TimeSpan.FromSeconds(6), () => GetRect(document, "item")));
+    }
+
+    /// <summary>The recursions over the nested subgrids continue on another stack: they overflowed the stack of a thread with a small one, which ends the process.</summary>
+    [Theory]
+    [InlineData("display: grid; grid-template-columns: 50px 50px", "display: grid; grid-template-columns: subgrid; grid-column: 1 / -1")]
+    [InlineData("display: grid-lanes; grid-template-columns: 50px 50px 50px", "display: grid-lanes; grid-template-columns: subgrid; grid-column: span 2; padding-left: 0.0625px")]
+    public void NestedSubgrids_OnASmallStack(string container, string subgrid)
+    {
+        const int Depth = 200;
+        var document = Parse($"<style>#grid {{ {container}; width: 300px }} .subgrid {{ {subgrid} }} #item {{ width: 10px; height: 10px }}</style><div id=grid>"
+            + string.Concat(Enumerable.Repeat("<div class=subgrid>", Depth)) + "<div id=item></div>" + string.Concat(Enumerable.Repeat("</div>", Depth)) + "</div>");
+        PhysicalRect rect = default;
+        Exception? exception = null;
+        var thread = new Thread(() => exception = Record.Exception(() => rect = GetRect(document, "item")), maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(exception);
+        Assert.Equal(10, rect.Width);
+        Assert.Equal(10, rect.Height);
+    }
+
     // Each level measures the next one with a few inputs, whose measures are kept: without them, each level multiplies the layouts of
     // the next one by 2 (grid lanes) or 3, so the allocations by at least 64 for 6 more levels
     [Theory]
@@ -784,6 +1069,51 @@ public sealed class GridFormattingContextTests : IDisposable
             var engine = document.GetLayoutEngine();
             var before = GC.GetAllocatedBytesForCurrentThread();
             engine.EnsureLayout();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    // Each grid container is laid out several times by its parent: with twice the layouts at each level, 12 more levels would multiply
+    // the allocations by 4096. The printed documents and the ones with scroll markers do not keep the layouts of a pass for the next ones
+    [Theory]
+    [InlineData("screen", "", "<div>")]
+    [InlineData("print", "", "<div>")]
+    [InlineData("scroll-markers", "", "<div>")]
+    [InlineData("print", "gap: 1px; padding: 1px; align-items: center", "<div>")]
+    [InlineData("screen", "grid-template-rows: 50%", "<div>")]
+    [InlineData("print", "grid-template-rows: 50%", "<div>")]
+    [InlineData("screen", "", "<div style='height: 100%'>")]
+    [InlineData("print", "", "<div style='height: 100%'>")]
+    [InlineData("print", "", "<div><section style='display: flex'>")]
+    [InlineData("print", "grid-template-columns: subgrid", "<div>")]
+    [InlineData("print", "", "<div><div style='grid-template-columns: subgrid'>")]
+    [InlineData("print", "", "<div style='writing-mode: vertical-rl'><div style='writing-mode: horizontal-tb'>")]
+    public void NestedGrids_AreLaidOutInPolynomialTime(string mode, string style, string level)
+    {
+        Measure(4);
+        var allocated = Measure(12);
+        var allocatedDeeper = Measure(24);
+        Assert.True(allocatedDeeper < allocated * 16, $"Allocated {allocated} bytes for 12 levels and {allocatedDeeper} bytes for 24 levels");
+
+        // (work that allocates nothing must not be exponential either: this layout would not end)
+        Measure(40);
+
+        long Measure(int depth)
+        {
+            var html = $"<!DOCTYPE html><style>div {{ display: grid; {style} }}</style><main>" + string.Concat(Enumerable.Repeat(level, depth)) + "x";
+            var document = Parse(mode == "scroll-markers" ? "<style>#s { overflow: auto; height: 10px; scroll-marker-group: after } #s div::scroll-marker { content: '' }</style><div id=s><div>x</div></div>" + html : html);
+            document.GetStyleEngine();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            if (mode == "print")
+            {
+                using var session = document.BeginPrint(new PrintOptions());
+                Assert.Single(session.GetPages());
+            }
+            else
+            {
+                document.GetLayoutEngine().EnsureLayout();
+            }
+
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
     }
@@ -825,6 +1155,98 @@ public sealed class GridFormattingContextTests : IDisposable
             """);
         Assert.Equal(new PhysicalSize(50, 10), GetRect(document, "a").Size);
         Assert.Equal(36, GetRect(document, "subgrid").Height);
+    }
+
+    [Theory]
+    [InlineData("grid-template-rows: 20px", "min-height", 20, 50)]
+    [InlineData("grid-template-rows: 100px", "min-height", 100, 100)]
+    [InlineData("height: 100px", "max-height", 20, 50)]
+    [InlineData("height: 100px; grid-template-rows: 1fr", "max-height", 20, 50)]
+    [InlineData("height: 100px; grid-template-rows: auto", "max-height", 20, 50)]
+    [InlineData("height: 100px; grid-template-rows: 1fr", "min-height", 100, 100)]
+    [InlineData("grid-template-rows: 20px", "max-height", 20, 20)]
+    public void StretchedItem_IntrinsicMinAndMaxHeight(string gridStyle, string property, double height20, double height50)
+    {
+        foreach (var keyword in new[] { "min-content", "max-content", "fit-content" })
+        {
+            foreach (var (contentHeight, expected) in new[] { (20, height20), (50, height50) })
+            {
+                var document = Parse($"<div style='display: grid; {gridStyle}'><div id=a style='{property}: {keyword}'><div style='height: {contentHeight}px'></div></div></div>");
+                Assert.Equal(expected, GetRect(document, "a").Height);
+            }
+        }
+    }
+
+    // As in Chromium, the percentages of the children resolve against the size that the keywords do not limit
+    [Theory]
+    [InlineData("grid-template-rows: 20px", "min-height", 40)]
+    [InlineData("height: 100px", "min-height", 100)]
+    [InlineData("height: 100px", "max-height", 80)]
+    [InlineData("grid-template-rows: 20px", "max-height", 20)]
+    public void StretchedItem_IntrinsicMinAndMaxHeight_PercentageHeightOfTheChildren(string gridStyle, string property, double expected)
+    {
+        var document = Parse($"<div style='display: grid; {gridStyle}'><div id=a style='{property}: max-content'><div style='height: 50%'></div><div style='height: 30px'></div></div></div>");
+        Assert.Equal(expected, GetRect(document, "a").Height);
+    }
+
+    [Theory]
+    [InlineData("min-height: min-content; height: 100%", 110, 100)]
+    [InlineData("min-height: fit-content; height: 100%", 110, 100)]
+    [InlineData("max-height: min-content; height: 50%", 60, 50)]
+    [InlineData("max-height: max-content; height: 20%", 30, 20)]
+    [InlineData("max-height: fit-content; min-height: 80px; height: 20%", 80, 20)]
+    public void StretchedItem_IntrinsicMinAndMaxHeight_ChildrenKeepThePercentageOfTheStretchedSize(string styles, double expected, double expectedChild)
+    {
+        var index = styles.LastIndexOf(';', StringComparison.Ordinal);
+        foreach (var (grid, item, child) in new[]
+        {
+            ("display: grid; height: 100px", styles[..index], styles[(index + 1)..]),
+            ("display: grid; grid-template-columns: 100px; justify-content: start", "writing-mode: vertical-rl; " + styles[..index].Replace("height", "width", StringComparison.Ordinal), styles[(index + 1)..].Replace("height", "width", StringComparison.Ordinal)),
+            ("display: grid-lanes; grid-template-rows: 100px", styles[..index], styles[(index + 1)..]),
+        })
+        {
+            var document = Parse($"<div style='{grid}'><div id=a style='{item}'><div style='inline-size: 10px; block-size: 10px'></div><div id=b style='{child}'></div></div></div>");
+            var isVertical = item.Contains("vertical", StringComparison.Ordinal);
+            var size = GetRect(document, "a").Size;
+            var childSize = GetRect(document, "b").Size;
+            Assert.Equal((expected, expectedChild), isVertical ? (size.Width, childSize.Width) : (size.Height, childSize.Height));
+        }
+    }
+
+    // As in Chromium, the rows of a table and the content box of a fieldset fill the size of the grid area: the keywords do not limit it
+    [Theory]
+    [InlineData("max-height: min-content", 100)]
+    [InlineData("max-height: fit-content", 100)]
+    [InlineData("min-height: min-content", 100)]
+    [InlineData("min-height: fit-content; max-height: 50px", 50)]
+    public void StretchedTableAndFieldset_IntrinsicMinAndMaxHeight(string style, double expected)
+    {
+        var document = Parse($"<div style='display: grid; height: 100px'><div id=a style='display: table; {style}'><div style='height: 20px'></div></div></div>");
+        Assert.Equal(expected, GetRect(document, "a").Height);
+        document = Parse($"<div style='display: grid; height: 100px'><fieldset id=a style='box-sizing: border-box; {style}'><div style='height: 20px'></div></fieldset></div>");
+        Assert.Equal(expected, GetRect(document, "a").Height);
+    }
+
+    [Theory]
+    [InlineData("display: grid; height: 100px", "", 40)]
+    [InlineData("", "display: flex; height: 100px", 40)]
+    public void SizeContainment_IntrinsicMaxHeight(string parentStyle, string style, double expected)
+    {
+        var document = Parse($"<div style='{parentStyle}'><div id=a style='{style}; contain: size; contain-intrinsic-height: 40px; max-height: max-content'><div style='height: 50px'></div></div></div>");
+        Assert.Equal(expected, GetRect(document, "a").Height);
+    }
+
+    [Fact]
+    public void StretchedItem_IntrinsicMinAndMaxWidth_OrthogonalItem()
+    {
+        // The columns are the block axis of the item
+        var document = Parse("""
+            <style>.g { display: grid; justify-content: start } .g > div { writing-mode: vertical-rl } i { display: block; width: 50px; height: 10px }</style>
+            <div class=g style='grid-template-columns: 100px'><div id=a style='max-width: max-content'><i></i></div></div>
+            <div class=g style='grid-template-columns: 20px'><div id=b style='min-width: fit-content'><i></i></div></div>
+            """);
+        Assert.Equal(50, GetRect(document, "a").Width);
+        Assert.Equal(50, GetRect(document, "b").Width);
     }
 
     // The space is distributed to the tracks that are not affected before it exceeds the limits of the affected tracks

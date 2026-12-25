@@ -185,6 +185,13 @@ public sealed class HtmlStreamWriter
             return;
         }
 
+        // The host canceled the call that runs the parser: the next call resumes it, also when no more chunk is written
+        if (_builder.IsInterrupted)
+        {
+            _builder.StreamingScriptDocument?.BrowsingContext?.EventLoop.QueueTask(ResumeInterruptedParser);
+            return;
+        }
+
         // https://whatpr.org/html/12758/parsing.html#scriptEndTag: the pending parsing-blocking script is executed from a task
         var parserDocument = _builder.Document;
         if (parserDocument.PendingParsingBlockingScript is { } script)
@@ -203,6 +210,15 @@ public sealed class HtmlStreamWriter
         if (stopped)
         {
             TheEnd();
+        }
+    }
+
+    /// <summary>Resumes the parser (see <see cref="HtmlTreeBuilder.IsInterrupted"/>), unless a chunk written meanwhile did.</summary>
+    private void ResumeInterruptedParser()
+    {
+        if (_builder.IsInterrupted)
+        {
+            RunFragmentParser();
         }
     }
 

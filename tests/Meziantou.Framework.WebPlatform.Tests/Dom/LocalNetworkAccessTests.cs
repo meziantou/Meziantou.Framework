@@ -15,6 +15,7 @@ public sealed class LocalNetworkAccessTests : IDisposable
     private readonly List<string> _prompts = [];
     private PermissionStore _permissions = new();
     private Func<DocumentRequest, DocumentResource?>? _handler;
+    private Action<DocumentRequest, CancellationToken>? _onLoad;
 
     public void Dispose()
     {
@@ -66,6 +67,7 @@ public sealed class LocalNetworkAccessTests : IDisposable
             }
 
             test._requests.Add(request.Url);
+            test._onLoad?.Invoke(request, cancellationToken);
             if (test._handler?.Invoke(request) is { } resource)
                 return ValueTask.FromResult<DocumentResource?>(resource);
 
@@ -83,6 +85,27 @@ public sealed class LocalNetworkAccessTests : IDisposable
                 },
             });
         }
+    }
+
+    [Fact]
+    public async Task BlockedResponse_ReleasesItsBody()
+    {
+        // The address space of the host is known with its response, whose body is not received
+        CancellationToken bodyToken = default;
+        var body = System.Threading.Channels.Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
+        _handler = request => request.Url == "https://unknown.example/body"
+            ? new DocumentResource(ReadOnlyMemory<byte>.Empty) { Headers = [new("Access-Control-Allow-Origin", "*")], AddressSpace = IPAddressSpace.Local, RemainingContentBytes = body.Reader.ReadAllAsync(CancellationToken.None) }
+            : null;
+        _onLoad = (request, cancellationToken) =>
+        {
+            if (request.Url == "https://unknown.example/body")
+            {
+                bodyToken = cancellationToken;
+            }
+        };
+        var document = Load("request('https://unknown.example/body')");
+        await _contexts.WaitUntilAsync(() => document.Title == "error;", () => document.Title);
+        Assert.True(bodyToken.IsCancellationRequested);
     }
 
     [Theory]

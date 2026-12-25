@@ -82,6 +82,8 @@ public sealed partial class DomEventLoop
     /// <param name="kind">The kind of the task, for the telemetry (see <see cref="WebPlatformTelemetry.TaskKindTagName"/>).</param>
     private void RunTaskAndMicrotasks(Action task, string kind)
     {
+        StartedTaskCount++;
+
         // A task that runs while a task spins the event loop is part of that task
         var metrics = Metrics;
         var startTimestamp = _taskDepth == 0 ? WebPlatformTelemetry.StartTask(metrics) : 0;

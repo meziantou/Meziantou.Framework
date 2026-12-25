@@ -57,6 +57,7 @@ public sealed class HostDeviceApisTests : IDisposable
             ImageCapture = options.ImageCapture,
             MediaBackend = options.MediaBackend,
             MediaCodecs = options.MediaCodecs,
+            BackForwardCacheSize = options.BackForwardCacheSize,
             ShowNotification = options.ShowNotification,
             CloseNotification = options.CloseNotification,
             Badging = options.Badging,
@@ -1514,6 +1515,47 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task IdleDetector_TheSignalDoesNotKeepTheStoppedDetector()
+    {
+        var idleState = new IdleStateProvider();
+        var permissions = GrantedPermissions("idle-detection");
+        var document = Load("", new BrowsingContextOptions { Permissions = permissions, IdleDetection = new IdleDetectionOptions { Provider = idleState } });
+        var detector = new IdleDetector(document.DefaultView!);
+        var firstController = new AbortController();
+        var firstStart = detector.Start(new IdleOptions { Signal = firstController.Signal });
+        Run(document);
+        await firstStart;
+        Assert.True(firstController.Signal.HasAbortAlgorithms);
+
+        // The detector stops when the permission is revoked
+        permissions.SetState("idle-detection", PermissionState.Denied);
+        Run(document);
+        Assert.False(firstController.Signal.HasAbortAlgorithms);
+
+        // A start that fails
+        var failedStart = detector.Start(new IdleOptions { Signal = firstController.Signal });
+        Run(document);
+        Assert.Equal("NotAllowedError", (await Assert.ThrowsAsync<DomException>(() => failedStart)).Name);
+        Assert.False(firstController.Signal.HasAbortAlgorithms);
+
+        // The signal of the first start does not stop the second one
+        permissions.SetState("idle-detection", PermissionState.Granted);
+        var secondController = new AbortController();
+        var secondStart = detector.Start(new IdleOptions { Signal = secondController.Signal });
+        Run(document);
+        await secondStart;
+        firstController.Abort();
+        idleState.Status = new IdleStatus { IsScreenLocked = true };
+        Run(document);
+        Assert.Equal(ScreenIdleState.Locked, detector.ScreenState);
+
+        secondController.Abort();
+        idleState.Status = new IdleStatus { IsScreenLocked = false };
+        Run(document);
+        Assert.Equal(ScreenIdleState.Locked, detector.ScreenState);
+    }
+
+    [Fact]
     public void IdleDetector_RequestPermission_NeedsTransientActivation()
     {
         var document = Load("<script>window.log = []; window.request = () => IdleDetector.requestPermission().then(p => log.push(p), e => log.push(e.name));</script>", new BrowsingContextOptions
@@ -2487,6 +2529,90 @@ public sealed class HostDeviceApisTests : IDisposable
             """));
     }
 
+    // A port that receives 64 bytes at each read. The buffers of the reads are the ones that the host gets
+    private sealed class BurstSerialPort : SerialHostPort
+    {
+        public HashSet<Memory<byte>> Buffers { get; } = [];
+
+        public byte Value { get; set; } = 1;
+
+        /// <summary>Gets or sets the pending read that ignores its cancellation token, or null when the reads complete at once.</summary>
+        public TaskCompletionSource<int>? PendingRead { get; set; }
+
+        public override Task<SerialConnection> OpenAsync(SerialConnectionOptions options, CancellationToken cancellationToken) => Task.FromResult<SerialConnection>(new Connection(this));
+
+        private sealed class Connection(BurstSerialPort port) : SerialConnection
+        {
+            public override Task<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+            {
+                port.Buffers.Add(buffer);
+                buffer.Span[..64].Fill(port.Value);
+                return port.PendingRead?.Task ?? Task.FromResult(64);
+            }
+
+            public override Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public override Task CloseAsync() => Task.CompletedTask;
+        }
+    }
+
+    [Theory]
+    [InlineData(65_536)]
+    [InlineData(16_777_216)]
+    public async Task Serial_Read_UsesOneBuffer(int bufferSize)
+    {
+        var serial = new SerialProvider();
+        var port = new BurstSerialPort();
+        serial.Connect(port);
+        serial.Allow(port, "https://example.com");
+        var document = Load("<script></script>", new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } });
+        Assert.Equal("19200", await RunAsync(document, $$"""
+            (async () => {
+              const [port] = await navigator.serial.getPorts();
+              await port.open({ baudRate: 115200, bufferSize: {{bufferSize}} });
+              const reader = port.readable.getReader();
+              let sum = 0;
+              for (let i = 0; i < 300; i++) sum += (await reader.read()).value.reduce((a, b) => a + b);
+              document.title = sum;
+            })()
+            """));
+
+        Assert.Equal(bufferSize, Assert.Single(port.Buffers).Length);
+    }
+
+    [Fact]
+    public async Task Serial_Read_TheBufferOfACanceledReadIsNotUsedAgain()
+    {
+        var serial = new SerialProvider();
+        var port = new BurstSerialPort { PendingRead = new TaskCompletionSource<int>() };
+        serial.Connect(port);
+        serial.Allow(port, "https://example.com");
+        var document = Load("<script></script>", new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } });
+        await RunAsync(document, """
+            (async () => {
+              window.port = (await navigator.serial.getPorts())[0];
+              await port.open({ baudRate: 115200 });
+              window.reader = port.readable.getReader();
+              reader.read();
+            })()
+            """);
+        var canceled = Assert.Single(port.Buffers);
+
+        // The host still writes in the buffer of the canceled read, before and after its task completes
+        await RunAsync(document, "reader.cancel()");
+        var pendingRead = port.PendingRead;
+        port.PendingRead = null;
+        port.Value = 2;
+        await RunAsync(document, "window.reader = port.readable.getReader(); reader.read().then(r => window.chunk = r.value);");
+        canceled.Span.Fill(9);
+        pendingRead.SetResult(64);
+        await RunAsync(document, "reader.read().then(r => window.nextChunk = r.value);");
+        canceled.Span.Fill(9);
+
+        Assert.Equal("64 2 64 2", await RunAsync(document, "document.title = [chunk.length, ...new Set(chunk), nextChunk.length, ...new Set(nextChunk)].join(' ')"));
+        Assert.Equal(2, port.Buffers.Count);
+    }
+
     [Fact]
     public async Task Serial_Disconnect_ErrorsTheReadableStream()
     {
@@ -2507,6 +2633,41 @@ public sealed class HostDeviceApisTests : IDisposable
 
         Assert.True(serial.Disconnect(port));
         Assert.Equal("disconnect false|NetworkError|null", await RunAsync(document, "setTimeout(() => document.title = [...log, String(port.readable)].join('|'), 0)"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Serial_ForgottenPort_CanBeOpenedOnceAllowedAgain(bool allowedByTheHost)
+    {
+        var serial = new FirstSerialPortChooser();
+        var port = new LoopbackSerialPort();
+        serial.Connect(port);
+        var document = Load("""
+            <script>
+            const run = promise => promise.then(result => document.title = result, e => document.title = e.name + ': ' + e.message);
+            async function use(port) {
+              await port.open({ baudRate: 9600 });
+              await port.writable.getWriter().write(new Uint8Array([1, 2, 3]));
+              return (await port.readable.getReader().read()).value.join();
+            }
+            </script>
+            """, new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } });
+        Activate(document);
+        Assert.Equal("1,2,3", await RunAsync(document, "run(navigator.serial.requestPort().then(p => use(window.port = p)))"));
+        Assert.Equal("InvalidStateError: The port was forgotten.", await RunAsync(document, "run(port.forget().then(() => port.open({ baudRate: 9600 })))"));
+
+        if (allowedByTheHost)
+        {
+            Assert.Equal("0", await RunAsync(document, "run(navigator.serial.getPorts().then(ports => ports.length))"));
+            serial.Allow(port, "https://example.com");
+            Assert.Equal("1,2,3", await RunAsync(document, "run(navigator.serial.getPorts().then(([port]) => use(port)))"));
+        }
+        else
+        {
+            Activate(document);
+            Assert.Equal("1,2,3", await RunAsync(document, "run(navigator.serial.requestPort().then(use))"));
+        }
     }
 
     [Fact]
@@ -2766,6 +2927,83 @@ public sealed class HostDeviceApisTests : IDisposable
               document.title = results.join();
             })
             """));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Hid_ForgottenDevice_CanBeOpenedOnceAllowedAgain(bool allowedByTheHost)
+    {
+        var hid = new FirstHidDeviceChooser();
+        var device = new EchoHidDevice();
+        hid.Connect(device);
+        var document = Load("""
+            <script>
+            const run = promise => promise.then(result => document.title = result, e => document.title = e.name + ': ' + e.message);
+            async function use(device) {
+              await device.open();
+              const report = new Promise(resolve => device.oninputreport = e => resolve(e.reportId + ' ' + e.data.getUint8(0)));
+              await device.sendReport(1, new Uint8Array(8).fill(7));
+              return report;
+            }
+            </script>
+            """, new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } });
+        Activate(document);
+        Assert.Equal("1 7", await RunAsync(document, "run(navigator.hid.requestDevice({ filters: [] }).then(([d]) => use(window.device = d)))"));
+        Assert.Equal("InvalidStateError: The device was forgotten.", await RunAsync(document, "run(device.forget().then(() => device.open()))"));
+
+        if (allowedByTheHost)
+        {
+            Assert.Equal("0", await RunAsync(document, "run(navigator.hid.getDevices().then(devices => devices.length))"));
+            hid.Allow(device, "https://example.com");
+            Assert.Equal("1 7", await RunAsync(document, "run(navigator.hid.getDevices().then(([d]) => use(d)))"));
+        }
+        else
+        {
+            Activate(document);
+            Assert.Equal("1 7", await RunAsync(document, "run(navigator.hid.requestDevice({ filters: [] }).then(([d]) => use(d)))"));
+        }
+    }
+
+    [Fact]
+    public async Task Hid_RequestDevice_WaitsForTheEndOfForget()
+    {
+        var hid = new FirstHidDeviceChooser();
+        var closing = new TaskCompletionSource();
+        var device = new SlowClosingHidDevice(closing.Task);
+        hid.Connect(device);
+        var document = Load("<script></script>", new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } });
+        Activate(document);
+        await RunAsync(document, """
+            (async () => {
+              const [device] = await navigator.hid.requestDevice({ filters: [] });
+              await device.open();
+              device.forget();
+              const [same] = await navigator.hid.requestDevice({ filters: [] });
+              await same.open();
+              document.title = [same === device, same.opened].join();
+            })().catch(e => document.title = e.name + e.message)
+            """);
+        Assert.Equal("", document.Title);
+
+        closing.SetResult();
+        Assert.Equal("true,true", await RunAsync(document));
+    }
+
+    private sealed class SlowClosingHidDevice(Task closing) : HidHostDevice(0x1234, 0x5678, "Device", new byte[] { 0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0xC0 })
+    {
+        public override Task<HidDeviceSession> OpenAsync(CancellationToken cancellationToken) => Task.FromResult<HidDeviceSession>(new Session(closing));
+
+        private sealed class Session(Task closing) : HidDeviceSession
+        {
+            public override Task SendReportAsync(byte reportId, ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public override Task SendFeatureReportAsync(byte reportId, ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public override Task<ReadOnlyMemory<byte>> ReceiveFeatureReportAsync(byte reportId, CancellationToken cancellationToken) => Task.FromResult(ReadOnlyMemory<byte>.Empty);
+
+            public override Task CloseAsync() => closing;
+        }
     }
 
     [Fact]
@@ -3166,6 +3404,521 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal(containsSysEx, sysEx);
     }
 
+    // The end of the page during the opening of a device
+
+    /// <summary>The sessions that a device of the application gives to the pages. Each opening ends when the test calls <see cref="CompleteOpening"/>.</summary>
+    private sealed class HostSessions
+    {
+        private readonly TaskCompletionSource _opening = new();
+        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _openCount;
+        private int _closeCount;
+
+        public string Counts => $"opened={_openCount} closed={_closeCount}";
+
+        public Task Closed => _closed.Task;
+
+        public CancellationToken CancellationToken { get; private set; }
+
+        /// <summary>The task of the sessions that are closed.</summary>
+        public Task Closing { get; set; } = Task.CompletedTask;
+
+        public void CompleteOpening() => _opening.TrySetResult();
+
+        public async Task<T> Open<T>(T session, CancellationToken cancellationToken)
+        {
+            CancellationToken = cancellationToken;
+            Interlocked.Increment(ref _openCount);
+            await _opening.Task.ConfigureAwait(false);
+            return session;
+        }
+
+        public Task Close()
+        {
+            Interlocked.Increment(ref _closeCount);
+            _closed.TrySetResult();
+            return Closing;
+        }
+    }
+
+    private sealed class CountingHidDevice(HostSessions sessions) : HidHostDevice(0x1234, 0x5678, "Device", new byte[] { 0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0xC0 })
+    {
+        public override Task<HidDeviceSession> OpenAsync(CancellationToken cancellationToken) => sessions.Open<HidDeviceSession>(new Session(sessions), cancellationToken);
+
+        private sealed class Session(HostSessions sessions) : HidDeviceSession
+        {
+            public override Task SendReportAsync(byte reportId, ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public override Task SendFeatureReportAsync(byte reportId, ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public override Task<ReadOnlyMemory<byte>> ReceiveFeatureReportAsync(byte reportId, CancellationToken cancellationToken) => Task.FromResult(ReadOnlyMemory<byte>.Empty);
+
+            public override Task CloseAsync() => sessions.Close();
+        }
+    }
+
+    private sealed class CountingSerialPort(HostSessions sessions) : SerialHostPort
+    {
+        public override Task<SerialConnection> OpenAsync(SerialConnectionOptions options, CancellationToken cancellationToken) => sessions.Open<SerialConnection>(new Connection(sessions), cancellationToken);
+
+        private sealed class Connection(HostSessions sessions) : SerialConnection
+        {
+            public override Task<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken) => Task.FromResult(0);
+
+            public override Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public override Task CloseAsync() => sessions.Close();
+        }
+    }
+
+    private sealed class CountingUsbDevice(HostSessions sessions) : UsbHostDevice(new UsbDeviceDescriptor { VendorId = 0x1234, ProductId = 0x0001 })
+    {
+        public override Task<UsbDeviceSession> OpenAsync(CancellationToken cancellationToken) => sessions.Open<UsbDeviceSession>(new Session(sessions), cancellationToken);
+
+        private sealed class Session(HostSessions sessions) : UsbDeviceSession
+        {
+            public override Task CloseAsync() => sessions.Close();
+
+            public override Task SelectConfigurationAsync(byte configurationValue, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task ClaimInterfaceAsync(byte interfaceNumber, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task ReleaseInterfaceAsync(byte interfaceNumber, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task SelectAlternateInterfaceAsync(byte interfaceNumber, byte alternateSetting, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task ResetAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task ClearHaltAsync(UsbDirection direction, byte endpointNumber, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task<UsbInTransfer> ControlTransferInAsync(UsbControlTransferSetup setup, ushort length, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task<UsbOutTransfer> ControlTransferOutAsync(UsbControlTransferSetup setup, ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task<UsbInTransfer> TransferInAsync(byte endpointNumber, uint length, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task<UsbOutTransfer> TransferOutAsync(byte endpointNumber, ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task<IReadOnlyList<UsbInTransfer>> IsochronousTransferInAsync(byte endpointNumber, IReadOnlyList<uint> packetLengths, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+            public override Task<IReadOnlyList<UsbOutTransfer>> IsochronousTransferOutAsync(byte endpointNumber, ReadOnlyMemory<byte> data, IReadOnlyList<uint> packetLengths, CancellationToken cancellationToken) => throw new NotSupportedException();
+        }
+    }
+
+    private sealed class CountingBluetoothDevice(HostSessions sessions) : BluetoothHostDevice("00:00:00:00:00:01", "Device")
+    {
+        protected override Task ConnectAsync(CancellationToken cancellationToken) => sessions.Open(this, cancellationToken);
+
+        protected override void OnLastClientDisconnected()
+        {
+            base.OnLastClientDisconnected();
+            _ = sessions.Close();
+        }
+    }
+
+    private sealed class CountingMidiInput(HostSessions sessions) : MidiHostInput("input")
+    {
+        public override Task OpenAsync(CancellationToken cancellationToken) => sessions.Open(this, cancellationToken);
+
+        public override Task CloseAsync() => sessions.Close();
+    }
+
+    private sealed class CountingDisplay(HostSessions sessions) : PresentationDisplay("Display")
+    {
+        public override Task<PresentationSession> StartAsync(PresentationStartRequest request, CancellationToken cancellationToken) => Task.FromResult<PresentationSession>(new Session(request, sessions));
+
+        private sealed class Session(PresentationStartRequest request, HostSessions sessions) : PresentationSession(request.Url, request.Id)
+        {
+            public override Task<PresentationChannel> ConnectAsync(CancellationToken cancellationToken) => sessions.Open<PresentationChannel>(new Channel(sessions), cancellationToken);
+        }
+
+        private sealed class Channel(HostSessions sessions) : PresentationChannel
+        {
+            public override void Send(string message)
+            {
+            }
+
+            public override void Send(ReadOnlyMemory<byte> data)
+            {
+            }
+
+            public override void Close(PresentationConnectionCloseReason reason, string message) => _ = sessions.Close();
+        }
+    }
+
+    private sealed class DeviceProviders(HostSessions sessions)
+    {
+        public CountingUsbDevice UsbDevice { get; } = new(sessions);
+
+        public CountingHidDevice HidDevice { get; } = new(sessions);
+
+        public CountingSerialPort SerialPort { get; } = new(sessions);
+
+        public CountingBluetoothDevice BluetoothDevice { get; } = new(sessions);
+
+        public UsbProvider Usb { get; } = new();
+
+        public HidProvider Hid { get; } = new();
+
+        public SerialProvider Serial { get; } = new();
+
+        public BluetoothProvider Bluetooth { get; } = new();
+
+        public BrowsingContextOptions CreateOptions()
+        {
+            Usb.Connect(UsbDevice);
+            Usb.Allow(UsbDevice, "https://example.com");
+            Hid.Connect(HidDevice);
+            Hid.Allow(HidDevice, "https://example.com");
+            Serial.Connect(SerialPort);
+            Serial.Allow(SerialPort, "https://example.com");
+            Bluetooth.AddDevice(BluetoothDevice);
+            Bluetooth.Allow(BluetoothDevice, "https://example.com", services: null);
+            var midi = new MidiProvider();
+            midi.Connect(new CountingMidiInput(sessions));
+            var presentation = new FirstDisplayChooser();
+            presentation.AddDisplay(new CountingDisplay(sessions));
+            return new BrowsingContextOptions
+            {
+                Usb = new UsbOptions { Provider = Usb },
+                Hid = new HidOptions { Provider = Hid },
+                Serial = new WebSerialOptions { Provider = Serial },
+                Bluetooth = new BluetoothOptions { Provider = Bluetooth },
+                Midi = new WebMidiOptions { Provider = midi },
+                Presentation = new PresentationOptions { Provider = presentation },
+                Permissions = GrantMidi(),
+            };
+        }
+    }
+
+    /// <summary>The scripts that get the object of a device, and that open it.</summary>
+    private static (string GetDevice, string Open) GetDeviceScripts(string api) => api switch
+    {
+        "usb" => ("navigator.usb.getDevices().then(d => d[0])", "device.open()"),
+        "hid" => ("navigator.hid.getDevices().then(d => d[0])", "device.open()"),
+        "serial" => ("navigator.serial.getPorts().then(d => d[0])", "device.open({ baudRate: 9600 })"),
+        "bluetooth" => ("navigator.bluetooth.getDevices().then(d => d[0])", "device.gatt.connect()"),
+        "midi" => ("navigator.requestMIDIAccess().then(access => [...access.inputs.values()][0])", "device.open()"),
+        "presentation" => ("Promise.resolve(new PresentationRequest('https://example.com/slides.html'))", "device.start()"),
+        _ => throw new ArgumentOutOfRangeException(nameof(api)),
+    };
+
+    private static readonly string[] SessionApis = ["usb", "hid", "serial", "bluetooth", "midi", "presentation"];
+
+    public static TheoryData<string, string, bool> EndsOfThePageDuringAnOpening()
+    {
+        var result = new TheoryData<string, string, bool>();
+        foreach (var api in SessionApis)
+        {
+            foreach (var end in (string[])["frame", "navigation", "dispose"])
+            {
+                result.Add(api, end, false);
+                result.Add(api, end, true);
+            }
+        }
+
+        return result;
+    }
+
+    [Theory]
+    [MemberData(nameof(EndsOfThePageDuringAnOpening))]
+    public async Task Device_TheEndOfThePageDuringTheOpeningClosesTheSession(string api, string end, bool completedBeforeTheEnd)
+    {
+        var sessions = new HostSessions();
+        var document = Load("<iframe srcdoc='frame'></iframe>", new DeviceProviders(sessions).CreateOptions());
+        var page = end == "dispose" ? document : ((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!;
+        var (getDevice, open) = GetDeviceScripts(api);
+        Activate(page);
+        await RunAsync(page, $"{getDevice}.then(d => {{ window.device = d; {open}.catch(() => {{}}); }})");
+        Assert.Equal("opened=1 closed=0", sessions.Counts);
+
+        // The host completes the opening before the end of the page, whose task did not run yet, or after it
+        if (completedBeforeTheEnd)
+        {
+            sessions.CompleteOpening();
+        }
+
+        switch (end)
+        {
+            case "frame":
+                TestScriptEngines.Evaluate(_engine, document.DefaultView!, "document.querySelector('iframe').remove()");
+                break;
+            case "navigation":
+                await RunAsync(document, "document.querySelector('iframe').srcdoc = 'other'");
+                break;
+            default:
+                document.BrowsingContext!.Dispose();
+                break;
+        }
+
+        Assert.True(sessions.CancellationToken.IsCancellationRequested || api == "bluetooth" || completedBeforeTheEnd);
+        sessions.CompleteOpening();
+        if (end != "dispose")
+        {
+            await RunAsync(document);
+        }
+
+        Assert.Equal("opened=1 closed=1", sessions.Counts);
+    }
+
+    [Theory]
+    [InlineData("usb")]
+    [InlineData("hid")]
+    [InlineData("serial")]
+    public async Task Device_TheEndOfTheWorkerDuringTheOpeningClosesTheSession(string api)
+    {
+        var sessions = new HostSessions();
+        var (getDevice, open) = GetDeviceScripts(api);
+        var document = Load("", new DeviceProviders(sessions).CreateOptions());
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, $$"""
+            const worker = new Worker(URL.createObjectURL(new Blob([`{{getDevice}}.then(device => { {{open}}; postMessage('opening'); })`])));
+            worker.onmessage = e => { worker.terminate(); document.title = 'terminated'; };
+            """);
+
+        // The worker has its own thread
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (document.Title.Length == 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(60))
+        {
+            await RunAsync(document);
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal("terminated", document.Title);
+        sessions.CompleteOpening();
+        await sessions.Closed.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        Assert.Equal("opened=1 closed=1", sessions.Counts);
+    }
+
+    [Theory]
+    [InlineData("usb", "forget")]
+    [InlineData("usb", "revoke")]
+    [InlineData("usb", "disconnect")]
+    [InlineData("hid", "forget")]
+    [InlineData("hid", "revoke")]
+    [InlineData("hid", "disconnect")]
+    [InlineData("serial", "forget")]
+    [InlineData("serial", "revoke")]
+    [InlineData("bluetooth", "forget")]
+    [InlineData("bluetooth", "revoke")]
+    [InlineData("bluetooth", "close")]
+    [InlineData("midi", "close")]
+    public async Task Device_TheEndOfThePermissionDuringTheOpeningClosesTheSession(string api, string end)
+    {
+        var sessions = new HostSessions();
+        var providers = new DeviceProviders(sessions);
+        var document = Load("", providers.CreateOptions());
+        var (getDevice, open) = GetDeviceScripts(api);
+        await RunAsync(document, $"{getDevice}.then(d => {{ window.device = d; {open}.then(() => document.title = 'opened', e => document.title = e.name); }})");
+
+        switch (api, end)
+        {
+            case (_, "forget"):
+                await RunAsync(document, "device.forget()");
+                break;
+            case ("bluetooth", "close"):
+                await RunAsync(document, "device.gatt.disconnect()");
+                break;
+            case (_, "close"):
+                await RunAsync(document, "device.close()");
+                break;
+            case ("usb", "revoke"):
+                providers.Usb.Revoke(providers.UsbDevice, "https://example.com");
+                break;
+            case ("hid", "revoke"):
+                providers.Hid.Revoke(providers.HidDevice, "https://example.com");
+                break;
+            case ("serial", "revoke"):
+                providers.Serial.Revoke(providers.SerialPort, "https://example.com");
+                break;
+            case ("bluetooth", "revoke"):
+                providers.Bluetooth.Revoke(providers.BluetoothDevice, "https://example.com");
+                break;
+            case ("usb", "disconnect"):
+                providers.Usb.Disconnect(providers.UsbDevice);
+                break;
+            case ("hid", "disconnect"):
+                providers.Hid.Disconnect(providers.HidDevice);
+                break;
+        }
+
+        await RunAsync(document);
+        Assert.True(sessions.CancellationToken.IsCancellationRequested || api == "bluetooth");
+        sessions.CompleteOpening();
+        await RunAsync(document);
+        Assert.Equal("opened=1 closed=1", sessions.Counts);
+
+        // The promise is settled
+        Assert.Equal((api, end) switch
+        {
+            ("usb", _) => "NotFoundError",
+            ("bluetooth", _) => "AbortError",
+            ("midi", _) => "opened",
+            _ => "NetworkError",
+        }, document.Title);
+    }
+
+    [Theory]
+    [InlineData("usb")]
+    [InlineData("hid")]
+    [InlineData("serial")]
+    [InlineData("bluetooth")]
+    [InlineData("midi")]
+    public async Task Device_OpenOfARemovedFrameDoesNotCallTheHost(string api)
+    {
+        var sessions = new HostSessions();
+        var document = Load("<iframe srcdoc='frame'></iframe>", new DeviceProviders(sessions).CreateOptions());
+        var (getDevice, open) = GetDeviceScripts(api);
+        await RunAsync(((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!, $"{getDevice}.then(d => parent.device = d)");
+        var title = await RunAsync(document, $"document.querySelector('iframe').remove(); {open}.catch(e => document.title = e.name);");
+
+        sessions.CompleteOpening();
+        await RunAsync(document);
+        Assert.Equal("opened=0 closed=0", sessions.Counts);
+        Assert.Equal(api == "midi" ? "" : "InvalidStateError", title);
+    }
+
+    [Fact]
+    public async Task Bluetooth_TheConnectionIsKeptForThePageThatWaitsForIt()
+    {
+        var sessions = new HostSessions();
+        var providers = new DeviceProviders(sessions);
+        var document = Load("<iframe srcdoc='frame'></iframe>", providers.CreateOptions());
+        var (getDevice, open) = GetDeviceScripts("bluetooth");
+        var script = $"{getDevice}.then(d => {{ window.device = d; return {open}; }}).then(() => document.title = 'connected', () => {{}})";
+        await RunAsync(((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!, script);
+        await RunAsync(document, script);
+
+        // The frame goes away once the device is connected, and before the page gets the connection
+        sessions.CompleteOpening();
+        Assert.Equal("connected", await RunAsync(document, "document.querySelector('iframe').remove()"));
+        Assert.Equal("opened=1 closed=0", sessions.Counts);
+        Assert.True(providers.BluetoothDevice.IsConnected);
+
+        await RunAsync(document, "device.gatt.disconnect()");
+        Assert.Equal("opened=1 closed=1", sessions.Counts);
+        Assert.False(providers.BluetoothDevice.IsConnected);
+    }
+
+    [Fact]
+    public async Task Bluetooth_ADeviceRemovedFromTheProviderIsDisconnected()
+    {
+        var sessions = new HostSessions();
+        sessions.CompleteOpening();
+        var providers = new DeviceProviders(sessions);
+        var document = Load("", providers.CreateOptions());
+        var (getDevice, open) = GetDeviceScripts("bluetooth");
+        await RunAsync(document, $"{getDevice}.then(d => {{ window.device = d; d.ongattserverdisconnected = () => document.title = 'disconnected ' + d.gatt.connected; return {open}; }}).then(() => document.title = 'connected')");
+        Assert.Equal("connected", document.Title);
+
+        providers.Bluetooth.RemoveDevice(providers.BluetoothDevice);
+        Assert.Equal("disconnected false", await RunAsync(document));
+        Assert.False(providers.BluetoothDevice.IsConnected);
+    }
+
+    [Fact]
+    public async Task Bluetooth_ADeviceRemovedFromTheProviderDuringTheConnectionIsNotConnected()
+    {
+        var sessions = new HostSessions();
+        var providers = new DeviceProviders(sessions);
+        var document = Load("", providers.CreateOptions());
+        var (getDevice, open) = GetDeviceScripts("bluetooth");
+        await RunAsync(document, $"{getDevice}.then(d => {{ window.device = d; return {open}; }}).then(() => document.title = 'connected', e => document.title = e.name)");
+
+        providers.Bluetooth.RemoveDevice(providers.BluetoothDevice);
+        await RunAsync(document);
+        sessions.CompleteOpening();
+        Assert.Equal("NetworkError", await RunAsync(document));
+        Assert.Equal("opened=1 closed=1", sessions.Counts);
+        Assert.False(providers.BluetoothDevice.IsConnected);
+    }
+
+    [Fact]
+    public async Task Bluetooth_AConnectionLostWhileTheDeviceIsRemovedIsNotConnected()
+    {
+        var sessions = new HostSessions();
+        var providers = new DeviceProviders(sessions);
+        var document = Load("", providers.CreateOptions());
+        var (getDevice, open) = GetDeviceScripts("bluetooth");
+        await RunAsync(document, $"{getDevice}.then(d => {{ window.device = d; return {open}; }}).then(() => document.title = 'connected', e => document.title = e.name)");
+
+        // The connection completes and is lost while the device has no provider, then the device is back before the task of the page
+        providers.Bluetooth.RemoveDevice(providers.BluetoothDevice);
+        sessions.CompleteOpening();
+        providers.BluetoothDevice.Disconnect();
+        providers.Bluetooth.AddDevice(providers.BluetoothDevice);
+        Assert.Equal("NetworkError", await RunAsync(document));
+        Assert.Equal("false", await RunAsync(document, "document.title = device.gatt.connected"));
+    }
+
+    [Fact]
+    public async Task Serial_ClosingAgainBeforeTheEndOfTheFirstCloseCompletes()
+    {
+        var sessions = new HostSessions();
+        sessions.CompleteOpening();
+        var closing = new TaskCompletionSource();
+        var providers = new DeviceProviders(sessions);
+        sessions.Closing = closing.Task;
+        var document = Load("", providers.CreateOptions());
+        await RunAsync(document, """
+            navigator.serial.getPorts().then(async ([port]) => {
+              await port.open({ baudRate: 9600 });
+              window.port = port;
+              window.firstClose = port.close();
+              await port.open({ baudRate: 9600 });
+              port.readable;
+              document.title = 'opened again';
+            });
+            """);
+        Assert.Equal("opened again", document.Title);
+
+        // The first close ends in a task that runs after the second call
+        closing.SetResult();
+        Assert.Equal("closed", await RunAsync(document, "Promise.all([window.firstClose, port.close()]).then(() => document.title = 'closed')"));
+        Assert.Equal("opened=2 closed=2", sessions.Counts);
+    }
+
+    [Theory]
+    [InlineData("disconnect")]
+    [InlineData("revoke")]
+    [InlineData("dispose")]
+    public async Task Hid_TheObjectThatThePageKeepsAfterADisconnectionIsClosed(string end)
+    {
+        var sessions = new HostSessions();
+        sessions.CompleteOpening();
+        var providers = new DeviceProviders(sessions);
+        var document = Load("", providers.CreateOptions());
+        await RunAsync(document, "navigator.hid.getDevices().then(d => window.device = d[0])");
+
+        // The page opens the object that it got before the disconnection, and not the one of the new connection
+        providers.Hid.Disconnect(providers.HidDevice);
+        await RunAsync(document);
+        providers.Hid.Connect(providers.HidDevice);
+        await RunAsync(document);
+        Assert.Equal("true", await RunAsync(document, "device.open().then(() => document.title = device.opened, e => document.title = e.name)"));
+        Assert.Equal("opened=1 closed=0", sessions.Counts);
+
+        switch (end)
+        {
+            case "disconnect":
+                providers.Hid.Disconnect(providers.HidDevice);
+                break;
+            case "revoke":
+                providers.Hid.Revoke(providers.HidDevice, "https://example.com");
+                break;
+            default:
+                document.BrowsingContext!.Dispose();
+                break;
+        }
+
+        if (end != "dispose")
+        {
+            await RunAsync(document);
+            Assert.Equal("false", await RunAsync(document, "document.title = device.opened"));
+        }
+
+        Assert.Equal("opened=1 closed=1", sessions.Counts);
+    }
+
     // Presentation API
 
     #region WebPlatform_PresentationDisplay
@@ -3248,6 +4001,98 @@ public sealed class HostDeviceApisTests : IDisposable
         // The two browsing contexts have their own event loop: both run until the messages are delivered
         Assert.Equal("echo hello", await RunBothAsync(controller, receiver, "connection.addEventListener('message', e => document.title = e.data, { once: true }); connection.send('hello');"));
         Assert.Equal("terminated", await RunBothAsync(controller, receiver, "connection.addEventListener('terminate', () => document.title = connection.state); connection.terminate();"));
+    }
+
+    // A display chooser that stays open until the test closes it
+    private sealed class PendingDisplayChooser : PresentationProvider
+    {
+        public List<(TaskCompletionSource<PresentationDisplay?> Result, CancellationToken CancellationToken)> Requests { get; } = [];
+
+        public override Task<PresentationDisplay?> RequestDisplay(PresentationDisplayRequest request)
+        {
+            var result = new TaskCompletionSource<PresentationDisplay?>();
+            Requests.Add((result, request.CancellationToken));
+            return result.Task;
+        }
+    }
+
+    [Theory]
+    [InlineData("document.querySelector('iframe').remove()")]
+    [InlineData("document.querySelector('iframe').srcdoc = 'other'")]
+    public async Task Presentation_Start_AfterTheEndOfTheFrameWhoseChooserIsOpen(string endOfTheFrame)
+    {
+        var chooser = new PendingDisplayChooser();
+        chooser.AddDisplay(new SecondScreen());
+        var document = Load("<iframe srcdoc='frame'></iframe>", new BrowsingContextOptions { Presentation = new PresentationOptions { Provider = chooser } });
+        const string Start = "new PresentationRequest('https://example.com/slides.html').start().then(c => document.title = c.state, e => document.title = e.name);";
+
+        Activate(((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!);
+        Activate(document);
+        await RunAsync(document, "document.title = ''; new frames[0].PresentationRequest('https://example.com/slides.html').start().catch(() => {});");
+        var request = Assert.Single(chooser.Requests);
+
+        // The chooser of the frame is open
+        Assert.Equal("OperationError", await RunAsync(document, Start));
+        Assert.False(request.CancellationToken.IsCancellationRequested);
+
+        await RunAsync(document, "document.title = '';" + endOfTheFrame);
+        Assert.True(request.CancellationToken.IsCancellationRequested);
+        Assert.Equal("", await RunAsync(document, Start));
+        Assert.Equal(2, chooser.Requests.Count);
+
+        // The page has only one chooser at a time, also once the one of the frame is closed
+        request.Result.SetResult(null);
+        await RunAsync(document);
+        Assert.Equal("OperationError", await RunAsync(document, Start));
+        chooser.Requests[1].Result.SetResult(null);
+        Assert.Equal("NotAllowedError", await RunAsync(document));
+        Assert.Equal("", await RunAsync(document, "document.title = '';" + Start));
+        Assert.Equal(3, chooser.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("connection.terminate()", "terminated", 1)]
+    [InlineData("connection.terminate(); connection.terminate()", "terminated", 1)]
+    [InlineData("connection.close()", "closed", 0)]
+    public async Task Presentation_TerminateBeforeTheDisplayStartsThePresentation_TerminatesTheSession(string script, string state, int terminateCount)
+    {
+        var display = new PendingDisplay();
+        var presentation = new FirstDisplayChooser();
+        presentation.AddDisplay(display);
+        var document = Load("", new BrowsingContextOptions { Presentation = new PresentationOptions { Provider = presentation } });
+
+        Activate(document);
+        Assert.Equal("connecting", await RunAsync(document, "new PresentationRequest('slides.html').start().then(c => { window.connection = c; document.title = c.state; });"));
+        Assert.Equal(state, await RunAsync(document, script + "; setTimeout(() => document.title = connection.state)"));
+        display.Start.SetResult(display.Session);
+        Assert.Equal(state, await RunAsync(document, "setTimeout(() => document.title = connection.state)"));
+        Assert.Equal(terminateCount, display.Session.TerminateCount);
+        Assert.Equal(0, display.Session.ConnectCount);
+    }
+
+    // A display that starts the presentation when the test completes the task
+    private sealed class PendingDisplay() : PresentationDisplay("Pending screen")
+    {
+        public TaskCompletionSource<PresentationSession> Start { get; } = new();
+
+        public PendingSession Session { get; } = new();
+
+        public override Task<PresentationSession> StartAsync(PresentationStartRequest request, CancellationToken cancellationToken) => Start.Task;
+    }
+
+    private sealed class PendingSession() : PresentationSession("https://example.com/slides.html", "pending")
+    {
+        public int ConnectCount { get; private set; }
+
+        public int TerminateCount { get; private set; }
+
+        public override Task<PresentationChannel> ConnectAsync(CancellationToken cancellationToken)
+        {
+            ConnectCount++;
+            return Task.FromResult<PresentationChannel>(new FailingPresentationChannel());
+        }
+
+        public override void Terminate() => TerminateCount++;
     }
 
     [Fact]
@@ -3703,6 +4548,43 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task NdefReader_TheSignalDoesNotKeepTheEndedOperations()
+    {
+        var provider = new ManualNfcProvider();
+        var permissions = GrantedPermissions("nfc");
+        var document = Load("", new BrowsingContextOptions { Permissions = permissions, Nfc = new WebNfcOptions { Provider = provider } });
+        var reader = new NdefReader(document.DefaultView!);
+        var controller = new AbortController();
+
+        // A write that succeeds
+        var write = reader.Write("Hello", new NdefWriteOptions { Signal = controller.Signal });
+        Run(document);
+        Assert.True(controller.Signal.HasAbortAlgorithms);
+        provider.PendingWrite!.SetResult();
+        Run(document);
+        await write;
+        Assert.False(controller.Signal.HasAbortAlgorithms);
+
+        // A write that fails
+        write = reader.Write("Hello", new NdefWriteOptions { Signal = controller.Signal });
+        Run(document);
+        provider.PendingWrite!.SetException(new InvalidOperationException());
+        Run(document);
+        Assert.Equal("NetworkError", (await Assert.ThrowsAsync<DomException>(() => write)).Name);
+        Assert.False(controller.Signal.HasAbortAlgorithms);
+
+        // A scan ends when it stops, after its promise is resolved
+        var scan = reader.Scan(new NdefScanOptions { Signal = controller.Signal });
+        Run(document);
+        await scan;
+        Assert.True(controller.Signal.HasAbortAlgorithms);
+        permissions.SetState("nfc", PermissionState.Denied);
+        Run(document);
+        Assert.True(provider.ScanToken.IsCancellationRequested);
+        Assert.False(controller.Signal.HasAbortAlgorithms);
+    }
+
+    [Fact]
     public void NdefReader_Write_InvalidMessageIsRejected()
     {
         var provider = new ManualNfcProvider { CompleteWrites = true };
@@ -3969,6 +4851,43 @@ public sealed class HostDeviceApisTests : IDisposable
         Activate(document);
         Assert.Equal("Voice en-US|error 0 not-allowed|start a|end a|start b|error b synthesis-failed", Run(document, "speak('a'); speak('b');"));
         Assert.Equal(["a", "b"], spoken);
+    }
+
+    [Fact]
+    public void Speech_ResumeBeforeTheUtteranceStarts_StartsItOnce()
+    {
+        var spoken = new List<string>();
+        var document = Load("<script>window.log = [];</script>", new BrowsingContextOptions
+        {
+            Speech = new SpeechOptions
+            {
+                Speak = (_, utterance, _) =>
+                {
+                    spoken.Add(utterance.Text);
+                    return Task.CompletedTask;
+                },
+            },
+        });
+        Activate(document);
+
+        // The task that starts the first utterance is queued when the synthesis is paused and resumed
+        Assert.Equal("start a|end a|start b|end b", Run(document, """
+            for (const text of ['a', 'b']) {
+              const utterance = new SpeechSynthesisUtterance(text);
+              for (const type of ['start', 'end', 'error']) utterance.addEventListener(type, e => { log.push(type + ' ' + text); document.title = log.join('|'); });
+              speechSynthesis.speak(utterance);
+            }
+            speechSynthesis.pause();
+            speechSynthesis.resume();
+            """));
+        Assert.Equal(["a", "b"], spoken);
+
+        // The task runs while the synthesis is paused: resume() starts the utterance
+        spoken.Clear();
+        Run(document, "speechSynthesis.speak(new SpeechSynthesisUtterance('c')); speechSynthesis.pause();");
+        Assert.Empty(spoken);
+        Run(document, "speechSynthesis.resume(); speechSynthesis.pause(); speechSynthesis.resume();");
+        Assert.Equal(["c"], spoken);
     }
 
     [Fact]
@@ -7857,6 +8776,28 @@ public sealed class HostDeviceApisTests : IDisposable
         Run(document, "recorder.stop();");
 
         Assert.Equal("recording|start video/webm;codecs=vp8|recording|data video/webm;codecs=vp8 true 0|stop recording|start video/webm;codecs=vp8|data video/webm;codecs=vp8 true 0|stop inactive", Run(document, "done()"));
+    }
+
+    [Fact]
+    public void MediaRecorder_NavigationDuringTheRecording_DisposesTheEncoders()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var backend = new TestMediaCodecBackend();
+        var document = Load("<canvas width=4 height=2></canvas><script>" + RecorderScript + "</script>", new BrowsingContextOptions { MediaCodecs = backend, TimeProvider = clock, BackForwardCacheSize = 0 });
+        Run(document, """
+            const context = new AudioContext();
+            const stream = document.querySelector('canvas').captureStream();
+            stream.addTrack(context.createMediaStreamDestination().stream.getAudioTracks()[0]);
+            stream.getVideoTracks()[0].requestFrame();
+            record(stream);
+            """);
+        Advance(clock, document, 50);
+        Assert.Equal((2, 0), (backend.CreatedCodecs, backend.DisposedCodecs));
+
+        document.BrowsingContext!.Navigate("https://example.com/other", _ => "<p>");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal((2, 2), (backend.CreatedCodecs, backend.DisposedCodecs));
+        Assert.Empty(_errors);
     }
 
     [Fact]

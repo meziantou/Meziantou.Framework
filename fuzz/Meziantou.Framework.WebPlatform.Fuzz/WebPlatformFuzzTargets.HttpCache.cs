@@ -139,7 +139,7 @@ public static partial class WebPlatformFuzzTargets
     /// <summary>
     /// Stores the response of a URL whose query is the second line of the input and whose <c>No-Vary-Search</c> header is the
     /// first line, and selects the stored response for a URL whose query is the third line: the equivalence of the URLs is
-    /// symmetric and reflexive, the response is selected when the URLs are equivalent, and it is not once it is invalidated.
+    /// symmetric and reflexive, the response is selected when the URLs are equivalent, and it is not once it is invalidated (the cache is then empty).
     /// </summary>
     [FuzzTarget("webplatform-http-cache-no-vary-search")]
     [FuzzSeedSource(nameof(GetHttpCacheNoVarySearchSeeds))]
@@ -167,6 +167,7 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.Equal(equivalent || storedKey == requestedKey, cache.Select(requestedKey, includeCredentials: false, []) is not null, "The selection of the stored response disagrees with the equivalence of the URLs");
         cache.Invalidate(storedKey);
         FuzzAssert.True(cache.Select(requestedKey, includeCredentials: false, []) is null, "The invalidated response is selected");
+        FuzzAssert.Equal(0L, cache.Size, "The invalidated response is still counted in the size of the cache");
     }
 
     /// <summary>The tokens of the opaque response blocking target.</summary>

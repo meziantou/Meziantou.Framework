@@ -90,16 +90,15 @@ public abstract class StylePropertyMapReadOnly : IEnumerable<KeyValuePair<string
     /// <summary>The number of properties of the map (https://drafts.css-houdini.org/css-typed-om-1/#dom-stylepropertymapreadonly-size).</summary>
     /// <seealso href="https://drafts.css-houdini.org/css-typed-om-1/#dom-stylepropertymapreadonly-size"/>
     [IdlMember("size", "https://drafts.css-houdini.org/css-typed-om-1/#dom-stylepropertymapreadonly-size")]
-    public uint Size => (uint)GetNames().Count();
+    public uint Size => (uint)GetCount();
 
     /// <summary>Enumerates the properties and their values (https://drafts.css-houdini.org/css-typed-om-1/#the-stylepropertymap).</summary>
     [NotInIdl]
     public IEnumerator<KeyValuePair<string, IReadOnlyList<CssStyleValue>>> GetEnumerator()
     {
-        foreach (var name in GetNames().ToList())
+        for (var i = 0; GetPair(i) is { } pair; i++)
         {
-            if (GetValues(name) is { } values)
-                yield return new KeyValuePair<string, IReadOnlyList<CssStyleValue>>(name, values);
+            yield return pair;
         }
     }
 
@@ -108,24 +107,19 @@ public abstract class StylePropertyMapReadOnly : IEnumerable<KeyValuePair<string
     /// <summary>Returns the pair at an index without reifying the values of the other properties (the iterators of the bindings read one pair at each step).</summary>
     bool IIndexedPairIterable<string, IReadOnlyList<CssStyleValue>>.TryGetPair(int index, out KeyValuePair<string, IReadOnlyList<CssStyleValue>> pair)
     {
-        if (GetName(index) is { } name && GetValues(name) is { } values)
-        {
-            pair = new KeyValuePair<string, IReadOnlyList<CssStyleValue>>(name, values);
-            return true;
-        }
-
-        pair = default;
-        return false;
+        var result = GetPair(index);
+        pair = result.GetValueOrDefault();
+        return result.HasValue;
     }
 
     /// <summary>Returns the values of a property (a valid property name), or null when the map does not contain it.</summary>
     private protected abstract List<CssStyleValue>? GetValues(string property);
 
-    /// <summary>Returns the names of the properties of the map, in order: the properties that have values (see <see cref="GetValues"/>).</summary>
-    private protected abstract IEnumerable<string> GetNames();
+    /// <summary>Returns the number of properties of the map.</summary>
+    private protected abstract int GetCount();
 
-    /// <summary>Returns the name at an index of <see cref="GetNames"/>, or null when the index is out of range.</summary>
-    private protected virtual string? GetName(int index) => GetNames().ElementAtOrDefault(index);
+    /// <summary>Returns the property at an index and its values, or null when the index is out of range.</summary>
+    private protected abstract KeyValuePair<string, IReadOnlyList<CssStyleValue>>? GetPair(int index);
 
     /// <summary>Returns the name of a valid CSS property (https://drafts.css-houdini.org/css-typed-om-1/#valid-css-property), or throws a TypeError.</summary>
     private protected static string GetPropertyName(string property)
@@ -144,6 +138,10 @@ public abstract class StylePropertyMapReadOnly : IEnumerable<KeyValuePair<string
 public sealed class StylePropertyMap : StylePropertyMapReadOnly
 {
     private readonly CssStyleDeclaration _declarations;
+
+    // The declarations of the map (see GetEntries), for a version of the declaration block: the iterators read one pair at each step
+    private List<CssDeclarationEntry>? _entries;
+    private int _entriesVersion;
 
     internal StylePropertyMap(CssStyleDeclaration declarations)
     {
@@ -235,7 +233,31 @@ public sealed class StylePropertyMap : StylePropertyMapReadOnly
         return CssStyleValueReifier.ReifySpecified(property, value, typedValue, isRepresentation);
     }
 
-    private protected override IEnumerable<string> GetNames() => _declarations.Declarations.Select(d => d.Name).Where(name => _declarations.GetPropertyValue(name).Length > 0);
+    private protected override int GetCount() => GetEntries().Count;
+
+    private protected override KeyValuePair<string, IReadOnlyList<CssStyleValue>>? GetPair(int index)
+    {
+        var entries = GetEntries();
+        if (index >= entries.Count)
+            return null;
+
+        // The values are read from the declaration: finding the property by its name would examine all the declarations
+        var value = entries[index].Value;
+        return new(value.Name, CssStyleValueReifier.ReifySpecified(value.Name, value.Value, value.TypedValue, value.TypedValueIsRepresentation));
+    }
+
+    /// <summary>Returns the declarations that have a value (not the longhands of a shorthand that contains a var() reference), in order.</summary>
+    private List<CssDeclarationEntry> GetEntries()
+    {
+        var declarations = _declarations.Declarations;
+        if (_entries is null || _entriesVersion != _declarations.Version)
+        {
+            _entries = declarations.FindAll(static declaration => declaration.Value.Value.Length > 0);
+            _entriesVersion = _declarations.Version;
+        }
+
+        return _entries;
+    }
 
     private static bool IsCssWideKeyword(List<CssComponentValue> values) => values is [CssPreservedToken { Type: CssTokenType.Ident } keyword] && ValueMatcher.CssWideKeywords.Contains(InfraAscii.ToAsciiLowercase(keyword.Value));
 
@@ -395,11 +417,15 @@ internal sealed class ComputedStylePropertyMap : StylePropertyMapReadOnly
             ? CssStyleValueReifier.ReifyWithSyntax(property, registration.Syntax, value)
             : CssStyleValueReifier.Reify(property, value, computed: true);
 
-    private protected override IEnumerable<string> GetNames() => Declarations.Names;
+    private protected override int GetCount() => Declarations.Count;
 
-    private protected override string? GetName(int index)
+    private protected override KeyValuePair<string, IReadOnlyList<CssStyleValue>>? GetPair(int index)
     {
         var declarations = Declarations;
-        return index < declarations.Count ? declarations.GetName(index) : null;
+        if (index >= declarations.Count)
+            return null;
+
+        var name = declarations.GetName(index);
+        return GetValues(name) is { } values ? new(name, values) : null;
     }
 }

@@ -408,6 +408,48 @@ public sealed class TextShapingTests : IDisposable
     }
 
     [Fact]
+    public void Cache_TheLimitAppliesToAllTheFontsOfTheDocument()
+    {
+        var document = Load("<div></div>");
+        var text = new string('X', 10_000);
+        var lists = new List<FontFallbackList>();
+        for (var i = 0; i < 500; i++)
+        {
+            var fonts = document.FontSelector.GetFonts(FontDescription.Initial with { Family = "Ahem", Weight = 100 + i });
+            lists.Add(fonts);
+            Assert.Equal(20 * text.Length, TextShaper.Shape(text, fonts, Options()).Width);
+            Assert.Equal(1, fonts.ShapeCache.Count);
+        }
+
+        Assert.InRange(lists.Sum(fonts => fonts.ShapeCache.CharacterCount), 1, TextShapeCache.MaxCharacters);
+    }
+
+    [Fact]
+    public void FontLists_NotUsedAreReleased()
+    {
+        var document = Load("<div></div>");
+        var used = GetFonts(0);
+        var lists = new List<WeakReference<FontFallbackList>>();
+        for (var i = 1; i <= 1_000; i++)
+        {
+            AddList(i);
+        }
+
+        GC.Collect();
+        Assert.InRange(lists.Count(reference => reference.TryGetTarget(out _)), 1, FontSelector.MaxRecentLists + 1);
+
+        // A list that is still used is the one of its description
+        Assert.Same(used, GetFonts(0));
+        Assert.Same(used, GetFonts(0));
+        GC.KeepAlive(document);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        void AddList(int index) => lists.Add(new WeakReference<FontFallbackList>(GetFonts(index)));
+
+        FontFallbackList GetFonts(int index) => document.FontSelector.GetFonts(FontDescription.Initial with { Family = "Ahem", Weight = 1 + (index / 10d) });
+    }
+
+    [Fact]
     public void Cache_InvalidatedWithTheFonts()
     {
         var document = Load("<div></div>");

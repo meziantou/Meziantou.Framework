@@ -786,6 +786,26 @@ public sealed class MultiColumnLayoutTests : IDisposable
     }
 
     [Fact]
+    public void ItemsThatEndAfterTheirContainer_EndWithTheirContent()
+    {
+        // Each container of 100px has an item of 400px: the 20 containers are in 10 columns of 200px, and the
+        // content of the last ones ends 2 columns after them, as in Blink, not in thousands of columns
+        var items = string.Concat(Enumerable.Repeat("<div style='height: 100px; display: flex; align-items: start'><div style='width: 10px'><div style='height: 200px'></div><div style='height: 200px'></div></div></div>", 20));
+        var document = Parse($"<div id=c style='columns: 2; column-gap: 0; height: 200px; width: 400px'>{items}</div>");
+        Assert.Equal(200 * 12, document.GetElementById("c")!.ScrollWidth);
+    }
+
+    [Fact]
+    public void ItemsThatEndAfterTheirTrack_BesideAFloatThatEndsAfterTheTrack_EndWithTheirContent()
+    {
+        // The columns can break between the lines of the float, before the end of the track: the item ends in the next columns
+        var lines = string.Concat(Enumerable.Repeat("x<br>", 4));
+        var blocks = string.Concat(Enumerable.Repeat("<div style='height: 20px'></div>", 25));
+        var document = Parse($"<div id=c style='columns: 2; column-gap: 0; column-fill: auto; height: 300px; width: 400px; line-height: 16px'><div style='float: left'>{lines}</div><div style='display: grid; grid-template-rows: 60px; align-items: start'><div>{blocks}</div></div></div>");
+        Assert.True(document.GetElementById("c")!.ScrollWidth <= 600);
+    }
+
+    [Fact]
     public void NestedMulticol_ContainersNestedTooDeeplyAreMonolithic()
     {
         // Each fragmentation context lays out the content of the containers nested in it again to fragment them: a container
@@ -812,6 +832,72 @@ public sealed class MultiColumnLayoutTests : IDisposable
         document = Parse(CreateNestedContainers(16));
         Assert.Equal([Rect(0, 0, 50, 800)], GetClientRects(document, "d5"));
         Assert.Equal([Rect(0, 0, 800, 100)], GetClientRects(document, "d1"));
+    }
+
+    [Fact]
+    public void NestedMulticol_BalancedColumnsAfterABreakInATable_HaveTheHeaderThatTheTableRepeats()
+    {
+        // The header is not taller than a quarter of the columns where the table starts: it is repeated. The columns of the second outer
+        // column are balanced with it at their start, although the balancing tried shorter columns that do not repeat it
+        var document = Parse("""
+            <style>table { border-spacing: 0 } thead, tr, #d { break-inside: avoid } td { padding: 0 }</style>
+            <div style="columns: 2; column-gap: 0; height: 240px; column-fill: balance">
+            <div id=n style="columns: 2; column-gap: 0"><table><thead><tr><td style="height: 50px"></thead>
+             <tbody><tr id=r0><td style="height: 95px"><tr id=r1><td style="height: 120px"><tr id=r2><td style="height: 80px"></table></div>
+            <div id=d style="height: 148px"></div></div>
+            """);
+        Assert.Equal([Rect(0, 0, 400, 240), Rect(400, 0, 400, 130)], GetClientRects(document, "n"));
+        Assert.Equal([Rect(0, 50, 0, 95)], GetClientRects(document, "r0"));
+        Assert.Equal([Rect(200, 50, 0, 120)], GetClientRects(document, "r1"));
+        Assert.Equal([Rect(400, 50, 0, 80)], GetClientRects(document, "r2"));
+        Assert.Equal([Rect(800, 0, 400, 148)], GetClientRects(document, "d"));
+    }
+
+    [Fact]
+    public void NestedMulticol_BalancedColumnsAfterABreakInATable_DoNotHaveTheHeaderThatTheTableDoesNotRepeat()
+    {
+        // The header is taller than a quarter of the columns where the table starts: it is not repeated. The balancing also tries taller
+        // columns, where it is
+        var document = Parse("""
+            <style>table { border-spacing: 0 } thead, tr, #d { break-inside: avoid } td { padding: 0; width: 20px }</style>
+            <div style="columns: 2; column-gap: 0; height: 165px; column-fill: auto">
+            <div id=n style="columns: 3; column-gap: 0"><table><thead><tr><td style="height: 65px"></thead>
+             <tbody><tr id=r0><td style="height: 10px"><tr id=r1><td style="height: 125px"><tr id=r2><td style="height: 95px"><tr id=r3><td style="height: 120px"><tr id=r4><td style="height: 90px"></table></div>
+            <div id=d style="height: 80px"></div></div>
+            """);
+        Assert.Equal([Rect(0, 0, 400, 165), Rect(400, 0, 400, 120)], GetClientRects(document, "n"));
+        Assert.Equal([0, 0, 0, 0], new[] { "r1", "r2", "r3", "r4" }.Select(id => GetClientRects(document, id).Single().Y));
+        Assert.Equal([Rect(800, 0, 400, 80)], GetClientRects(document, "d"));
+    }
+
+    [Fact]
+    public void NestedMulticol_BalancedColumnsAfterABreakInABoxWithClonedEdges_HaveTheEdgesAtTheirStart()
+    {
+        // The box starts again with its padding in each column: the columns after a break are balanced with it
+        var document = Parse("""
+            <style>#c > div, #d { break-inside: avoid }</style>
+            <div style="columns: 2; column-gap: 0; width: 600px; height: 245px"><div id=n style="columns: 2; column-gap: 0"><div id=c style="box-decoration-break: clone; padding: 20px 0">
+            <div style="height: 100px"></div><div style="height: 125px"></div><div id=b2 style="height: 145px"></div><div id=b3 style="height: 60px"></div></div></div><div id=d style="height: 10px"></div></div>
+            """);
+        Assert.Equal([Rect(0, 0, 300, 195), Rect(300, 0, 300, 185)], GetClientRects(document, "n"));
+        Assert.Equal([Rect(300, 20, 150, 145)], GetClientRects(document, "b2"));
+        Assert.Equal([Rect(450, 20, 150, 60)], GetClientRects(document, "b3"));
+        Assert.Equal([Rect(300, 185, 300, 10)], GetClientRects(document, "d"));
+    }
+
+    [Fact]
+    public void NestedMulticol_TheTrialsOfTheBalancingShareTheLayoutsAndTheProgressOfTheInnerContainers()
+    {
+        // The strip that the balancing breaks is laid out once for the layouts of the outer strips in the same space, and the
+        // balancing of the outer columns does not balance the same part of an inner container again
+        var html = string.Concat(Enumerable.Repeat("<div style='columns: 2'>some words of text ", 8));
+        Parse(html).GetLayoutEngine().EnsureLayout();
+        var engine = Parse(html).GetLayoutEngine();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        engine.EnsureLayout();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.True(engine.BoxLayoutCount is > 0 and < 300, $"{engine.BoxLayoutCount} boxes are laid out");
+        Assert.True(allocated < 4_000_000, $"{allocated} bytes are allocated");
     }
 
     [Fact(Timeout = 60_000)]
@@ -1172,5 +1258,22 @@ public sealed class MultiColumnLayoutTests : IDisposable
         var left = GetBoundingRect(document, "s").X;
         var lines = new[] { "a", "b", "c" }.Select(id => GetBoundingRect(document, id)).Select(rect => (rect.X - left >= 200 ? 2 : 1, rect.Y, rect.Height));
         Assert.Equal([(columnA, topA, 20d), (columnB, topB, 20d), (columnC, topC, 20d)], lines);
+    }
+
+    [Fact]
+    public void FloatNotAlignedWithTheTextBesideIt_BreaksBetweenItsOwnLines()
+    {
+        // The lines of the float are 5px after the ones of the text: each of them ends the column at its own break, and the text
+        // after the float in the second column is below it
+        var document = Parse($"""
+            <div style="columns: 3; column-gap: 0; column-fill: auto; width: 300px; height: 100px">
+              <div id=float style="float: left; width: 50px; padding-top: 5px">{Lines("f", 12)}</div>
+              <div id=text>{Lines("t", 25)}</div>
+            </div>
+            """);
+        Assert.Equal([Rect(0, 5, 30, 10), Rect(0, 85, 30, 10), Rect(100, 0, 30, 10), Rect(100, 20, 30, 10)], new[] { "f0", "f8", "f9", "f11" }.Select(id => GetBoundingRect(document, id)));
+        Assert.Equal([Rect(50, 0, 30, 10), Rect(50, 90, 30, 10), Rect(150, 0, 30, 10), Rect(150, 20, 30, 10), Rect(100, 30, 30, 10), Rect(200, 0, 30, 10)], new[] { "t0", "t9", "t10", "t12", "t13", "t20" }.Select(id => GetBoundingRect(document, id)));
+
+        static string Lines(string prefix, int count) => string.Join("<br>", Enumerable.Range(0, count).Select(i => $"<span id={prefix}{i}>XXX</span>"));
     }
 }

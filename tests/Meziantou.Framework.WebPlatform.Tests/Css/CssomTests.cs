@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Formatting;
@@ -530,6 +531,138 @@ public sealed class CssomTests
     }
 
     [Fact]
+    public void StyleAttribute_IsSerializedWhenItIsRead()
+    {
+        var element = CreateElement("color: red");
+        var document = element.OwnerDocument!;
+        var style = element.Style;
+        style.SetProperty("color", "green");
+        style.SetProperty("--a", "1");
+        Assert.Equal("green", style.Color);
+        Assert.Equal(2u, style.Length);
+        Assert.True(element.HasAttribute("style"));
+        Assert.Equal("color: green; --a: 1;", element.GetAttribute("style"));
+
+        style.RemoveProperty("--a");
+        Assert.Equal("<div style=\"color: green;\"></div>", element.OuterHtml);
+
+        style.SetProperty("width", "1px");
+        var clone = (HtmlElement)element.CloneNode();
+        Assert.Equal("color: green; width: 1px;", clone.GetAttribute("style"));
+        Assert.Equal("1px", clone.Style.Width);
+        Assert.True(clone.IsEqualNode(element));
+
+        style.SetProperty("width", "2px");
+        Assert.False(clone.IsEqualNode(element));
+        Assert.Same(element, document.QuerySelector("[style*='width: 2px']"));
+
+        style.SetProperty("width", "3px");
+        var attribute = element.GetAttributeNode("style")!;
+        Assert.Equal("color: green; width: 3px;", attribute.Value);
+        style.SetProperty("width", "4px");
+        Assert.Equal("color: green; width: 4px;", attribute.Value);
+
+        // The node keeps the last value once it is removed
+        style.SetProperty("width", "5px");
+        Assert.Same(attribute, element.RemoveAttributeNode(attribute));
+        Assert.Equal("color: green; width: 5px;", attribute.Value);
+        Assert.Equal(0u, style.Length);
+
+        style.SetProperty("height", "1px");
+        style.SetProperty("height", "2px");
+        element.SetAttribute("style", "color: blue");
+        Assert.Equal("color: blue;", style.CssText);
+        style.SetProperty("color", "red");
+        style.CssText = "top: 0px";
+        Assert.Equal("top: 0px;", element.GetAttribute("style"));
+        style.RemoveProperty("top");
+        Assert.Equal("", element.GetAttribute("style"));
+    }
+
+    [Fact]
+    public void StyleAttribute_MutationObservers()
+    {
+        var element = CreateElement("color: red");
+        var style = element.Style;
+        style.SetProperty("--a", "1");
+
+        // The observer without old value does not need the values
+        var observer = new MutationObserver((_, _) => { });
+        observer.Observe(element, new MutationObserverInit { Attributes = true });
+        style.SetProperty("--a", "2");
+        style.SetProperty("--a", "3");
+        style.RemoveProperty("--b");
+        var records = observer.TakeRecords();
+        Assert.Equal(["style", "style"], records.Select(record => record.AttributeName));
+        Assert.All(records, record => Assert.Null(record.OldValue));
+
+        // An observer of an ancestor, added while the value of the attribute is not serialized
+        var ancestorObserver = new MutationObserver((_, _) => { });
+        ancestorObserver.Observe(element.OwnerDocument!, new MutationObserverInit { AttributeOldValue = true, AttributeFilter = ["style"], Subtree = true });
+        style.SetProperty("--a", "4");
+        style.SetProperty("--a", "5");
+        style.RemoveProperty("--a");
+        Assert.Equal(["color: red; --a: 3;", "color: red; --a: 4;", "color: red; --a: 5;"], ancestorObserver.TakeRecords().Select(record => record.OldValue));
+        ancestorObserver.Disconnect();
+
+        var otherObserver = new MutationObserver((_, _) => { });
+        otherObserver.Observe(element, new MutationObserverInit { AttributeOldValue = true, AttributeFilter = ["class"] });
+        style.SetProperty("--a", "6");
+        Assert.Empty(otherObserver.TakeRecords());
+        Assert.Equal(4, observer.TakeRecords().Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StyleAttribute_TimeOfAChangeDoesNotDependOnTheNumberOfDeclarations(bool observed)
+    {
+        // The write of the theme variables on the root element
+        long GetAllocatedBytesPerChange(int count)
+        {
+            var element = CreateElement("color: red");
+            if (observed)
+            {
+                new MutationObserver((_, _) => { }).Observe(element, new MutationObserverInit { Attributes = true });
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                element.Style.SetProperty("--p" + i.ToString(CultureInfo.InvariantCulture), "#123456");
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 64; i++)
+            {
+                element.Style.SetProperty("--p1", (i & 1) == 0 ? "red" : "blue");
+            }
+
+            return (GC.GetAllocatedBytesForCurrentThread() - allocated) / 64;
+        }
+
+        GetAllocatedBytesPerChange(4);
+        var small = GetAllocatedBytesPerChange(50);
+        var large = GetAllocatedBytesPerChange(2000);
+        Assert.InRange(large, 0, small + 2048);
+    }
+
+    [Fact]
+    public void ParsedValueCache_LongNamesAndValuesAreNotCached()
+    {
+        // The cache lives as long as its thread: it does not keep the texts of any length that a page chooses
+        var longText = new string('a', 1000);
+        var style = CreateElement("--" + longText + ": b; --parsed-value-cache: " + longText + "; --parsed-value-cache-2: b").Style;
+        style.SetProperty("--b" + longText, "b");
+        Assert.Equal(4u, style.Length);
+
+        var cache = Meziantou.Framework.WebPlatform.Css.Values.ParsedValueCache.Declarations;
+        Assert.False(cache.TryGetValue(atRule: null, "--" + longText, "b", out _));
+        Assert.False(cache.TryGetValue(atRule: null, "--b" + longText, "b", out _));
+        Assert.False(cache.TryGetValue(atRule: null, "--parsed-value-cache", longText, out _));
+        Assert.True(cache.TryGetValue(atRule: null, "--parsed-value-cache-2", "b", out _));
+    }
+
+    [Fact]
     public void InsertAndDeleteRules()
     {
         var sheet = new CssStyleSheet();
@@ -541,6 +674,80 @@ public sealed class CssomTests
         sheet.DeleteRule(0);
         Assert.Equal("b { color: blue; }", sheet.CssRules[0].CssText);
         Assert.Null(sheet.OwnerNode);
+    }
+
+    [Fact]
+    public void InsertRule_OrderOfTheRules()
+    {
+        // Every rule inserted at every position of every list of up to 4 rules: the order is the one that the parser accepts
+        // (https://drafts.csswg.org/cssom/#insert-a-css-rule), except for @namespace, which cannot be inserted next to a rule that is not
+        // @import or @namespace
+        string[] rules = ["@import 'a.css';", "@layer a;", "@namespace url(b);", ".a { }"];
+        for (var length = 0; length <= 4; length++)
+        {
+            for (var code = 0; code < 1 << (2 * length); code++)
+            {
+                var list = Enumerable.Range(0, length).Select(i => (code >> (2 * i)) & 3).ToList();
+                if (!IsValid(list))
+                    continue;
+
+                for (var index = 0; index <= length; index++)
+                {
+                    for (var rule = 0; rule < rules.Length; rule++)
+                    {
+                        var expected = list.ToList();
+                        expected.Insert(index, rule);
+                        var document = HtmlDocumentParser.ParseDocument("<style>" + string.Concat(list.Select(r => rules[r])) + "</style>");
+                        var sheet = document.StyleSheets[0];
+                        Assert.Equal((uint)length, sheet.CssRules.Length);
+                        var inserted = true;
+                        try
+                        {
+                            sheet.InsertRule(rules[rule], (uint)index);
+                        }
+                        catch (DomException)
+                        {
+                            inserted = false;
+                        }
+
+                        Assert.True((IsValid(expected) && (rule != 2 || list.TrueForAll(r => r is 0 or 2))) == inserted, string.Join(' ', list) + " <- " + rule + " at " + index);
+                        Assert.Equal((uint)(inserted ? length + 1 : length), sheet.CssRules.Length);
+                    }
+                }
+            }
+        }
+
+        // The @import rules and the @layer statements, then the @namespace rules, then the other rules
+        static bool IsValid(List<int> list)
+        {
+            var state = 0;
+            foreach (var rule in list)
+            {
+                if ((rule == 0 && state > 0) || (rule == 2 && state > 1))
+                    return false;
+
+                state = Math.Max(state, rule switch { 0 => 0, 1 => state == 0 ? 0 : 2, 2 => 1, _ => 2 });
+            }
+
+            return true;
+        }
+    }
+
+    [Fact]
+    public void InsertRule_DoesNotCopyTheRules()
+    {
+        // The append of the CSS-in-JS libraries
+        const int Count = 4000;
+        var sheet = new CssStyleSheet();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0u; i < Count; i++)
+        {
+            sheet.InsertRule("a { }", i);
+        }
+
+        // A copy of the rules at each insertion allocates 64 MB
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 24 * 1024 * 1024);
+        Assert.Equal((uint)Count, sheet.CssRules.Length);
     }
 
     [Fact]
@@ -752,6 +959,17 @@ public sealed class CssomTests
         var serialized = element.Style.CssText;
         Assert.NotEqual("", serialized);
         Assert.Equal(serialized, CreateElement(serialized).Style.CssText);
+    }
+
+    [Theory]
+    [InlineData("--/**/>")]
+    [InlineData("-/**/->")]
+    [InlineData("-->")]
+    [InlineData("a-->")]
+    [InlineData("-- >")]
+    public void Serialization_KeepsTheTokensOfACommentEnd(string value)
+    {
+        Assert.Equal($"link-parameters: param(--a: {value});", CreateElement($"link-parameters: param(--a: {value})").Style.CssText);
     }
 
     [Fact]

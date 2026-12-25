@@ -23,9 +23,8 @@ public sealed partial class RtcPeerConnection : EventTarget
     private static readonly ConditionalWeakTable<GlobalScope, List<RtcPeerConnection>> OpenConnections = [];
 
     private readonly GlobalScope _global;
-    private readonly Queue<Action> _operations = new();
+    private readonly Queue<(Func<Task> Start, Action<Task> Settle)> _operations = new();
     private readonly List<RtcRtpTransceiver> _transceivers = [];
-    private readonly List<RtcDataChannel> _dataChannels = [];
     private RtcConfiguration _configuration;
     private bool _updateNegotiationNeededOnEmptyChain;
     private bool _negotiationNeeded;
@@ -72,11 +71,35 @@ public sealed partial class RtcPeerConnection : EventTarget
         }
     }
 
+    /// <summary>
+    /// The document of the global object is unloaded or destroyed
+    /// (https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection, the unloading document cleanup steps): its connections are closed.
+    /// </summary>
+    internal static void CloseConnections(GlobalScope global)
+    {
+        RtcPeerConnection[] openConnections;
+        lock (OpenConnections)
+        {
+            if (!OpenConnections.TryGetValue(global, out var connections))
+                return;
+
+            openConnections = [.. connections];
+        }
+
+        foreach (var connection in openConnections)
+        {
+            connection.Close();
+        }
+    }
+
     internal override GlobalScope? RelevantGlobal => _global;
 
     internal GlobalScope? Global => _global;
 
-    internal bool IsClosed { get; private set; }
+    private volatile bool _isClosed;
+
+    /// <summary>Whether the connection is closed. Read by any thread.</summary>
+    internal bool IsClosed => _isClosed;
 
     /// <summary>The certificate of the DTLS transports.</summary>
     internal RtcCertificate Certificate { get; }
@@ -145,7 +168,14 @@ public sealed partial class RtcPeerConnection : EventTarget
     /// <summary>Gets the SCTP transport of the data channels, or null when no data channel was negotiated.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-sctp"/>
     [IdlMember("sctp", "https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-sctp")]
-    public RtcSctpTransport? Sctp { get; private set; }
+    public RtcSctpTransport? Sctp
+    {
+        get => _sctp;
+        private set => _sctp = value;
+    }
+
+    // The connections of the other event loops read it to establish the SCTP association
+    private volatile RtcSctpTransport? _sctp;
 
     /// <summary>Gets or sets the handler of the <c>negotiationneeded</c> event.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-onnegotiationneeded"/>
@@ -564,56 +594,84 @@ public sealed partial class RtcPeerConnection : EventTarget
             return Task.FromException<T>(DomException.InvalidState("The peer connection is closed."));
 
         var result = new TaskCompletionSource<T>();
-        _operations.Enqueue(() =>
-        {
-            Task<T> task;
-            try
-            {
-                task = operation();
-            }
-            catch (Exception ex)
-            {
-                task = Task.FromException<T>(ex);
-            }
-
-            _ = task.ContinueWith(completed =>
-            {
-                // The promise of an operation of a closed connection never settles
-                if (IsClosed)
-                    return;
-
-                if (completed.IsFaulted)
-                {
-                    result.TrySetException(completed.Exception.InnerException ?? completed.Exception);
-                }
-                else if (completed.IsCanceled)
-                {
-                    result.TrySetCanceled();
-                }
-                else
-                {
-                    result.TrySetResult(completed.Result);
-                }
-
-                _operations.Dequeue();
-                if (_operations.Count > 0)
-                {
-                    _operations.Peek()();
-                }
-                else if (_updateNegotiationNeededOnEmptyChain)
-                {
-                    _updateNegotiationNeededOnEmptyChain = false;
-                    UpdateNegotiationNeededFlag();
-                }
-            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        });
-
+        _operations.Enqueue((Start, Settle));
         if (_operations.Count == 1)
         {
-            _operations.Peek()();
+            RunOperations();
         }
 
         return result.Task;
+
+        Task Start()
+        {
+            try
+            {
+                return operation();
+            }
+            catch (Exception ex)
+            {
+                return Task.FromException<T>(ex);
+            }
+        }
+
+        void Settle(Task completed)
+        {
+            if (completed.IsFaulted)
+            {
+                result.TrySetException(completed.Exception.InnerException ?? completed.Exception);
+            }
+            else if (completed.IsCanceled)
+            {
+                result.TrySetCanceled();
+            }
+            else
+            {
+                result.TrySetResult(((Task<T>)completed).Result);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs the operations of the chain until one of them is pending: its completion, on the event loop, continues the chain.
+    /// The operations that end at once are run by a loop, so that the depth of the stack does not depend on their number.
+    /// </summary>
+    private void RunOperations()
+    {
+        while (_operations.TryPeek(out var operation))
+        {
+            var task = operation.Start();
+            if (!task.IsCompleted)
+            {
+                _ = task.ContinueWith(completed =>
+                {
+                    if (EndOperation(completed, operation.Settle))
+                    {
+                        RunOperations();
+                    }
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                return;
+            }
+
+            if (!EndOperation(task, operation.Settle))
+                return;
+        }
+    }
+
+    /// <summary>Settles the promise of the first operation of the chain and removes the operation. Returns false when the connection is closed: the promise never settles, and the chain ends.</summary>
+    private bool EndOperation(Task completed, Action<Task> settle)
+    {
+        if (IsClosed)
+            return false;
+
+        settle(completed);
+        _operations.Dequeue();
+        if (_operations.Count == 0 && _updateNegotiationNeededOnEmptyChain)
+        {
+            _updateNegotiationNeededOnEmptyChain = false;
+            UpdateNegotiationNeededFlag();
+        }
+
+        return true;
     }
 
     /// <summary>Runs an action in a task of the event loop, and completes the returned task with its result.</summary>
@@ -880,17 +938,17 @@ public sealed partial class RtcPeerConnection : EventTarget
             if (RemoteDescriptionState is not { } remote)
                 return Task.FromException(DomException.InvalidState("Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description is not set."));
 
-            var media = remote.Sdp.Media;
+            var candidates = remote.Candidates;
             int index;
             if (candidate.SdpMid is { } mid)
             {
-                index = media.FindIndex(section => GetMid(section) == mid);
+                index = candidates.FindMedia(mid);
                 if (index < 0)
                     return Task.FromException(new DomException("Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The sdpMid does not match a media description.", "OperationError"));
             }
             else if (candidate.SdpMLineIndex is { } lineIndex)
             {
-                if (lineIndex >= media.Count)
+                if (lineIndex >= remote.Sdp.Media.Count)
                     return Task.FromException(new DomException("Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The sdpMLineIndex is out of range.", "OperationError"));
 
                 index = lineIndex;
@@ -900,7 +958,7 @@ public sealed partial class RtcPeerConnection : EventTarget
                 index = -1;
             }
 
-            if (candidate.UsernameFragment is { } ufrag && !remote.Sdp.Media.Exists(section => GetIceAttribute(remote.Sdp, section, "ice-ufrag") == ufrag))
+            if (candidate.UsernameFragment is { } ufrag && !candidates.HasUsernameFragment(ufrag))
                 return Task.FromException(new DomException("Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The usernameFragment does not match a remote ICE username fragment.", "OperationError"));
 
             IceCandidateAttribute? attribute = null;
@@ -1178,18 +1236,18 @@ public sealed partial class RtcPeerConnection : EventTarget
             if (id == 65535)
                 throw new TypeErrorException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': The id is out of range.");
 
-            if (_dataChannels.Exists(channel => channel.Id == id && channel.State != RtcDataChannelState.Closed))
+            if (DataChannels.IsIdUsed(id))
                 throw new DomException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': The id is already used.", "OperationError");
         }
 
         var channel = new RtcDataChannel(this, label, init, RtcDataChannelState.Connecting);
         if (channel.Id is null && (Sctp?.Transport ?? Transport)?.IsClient is { } isClient)
         {
-            channel.Id = AllocateDataChannelId(isClient) ?? throw new DomException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': No identifier is available.", "OperationError");
+            channel.Id = DataChannels.FindFreeId(isClient) ?? throw new DomException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': No identifier is available.", "OperationError");
         }
 
-        var first = _dataChannels.Count == 0 && _dataMid is null;
-        _dataChannels.Add(channel);
+        var first = DataChannels.Count == 0 && _dataMid is null;
+        DataChannels.Add(channel);
         if (Sctp is { State: RtcSctpTransportState.Connected })
         {
             Network.OpenDataChannel(channel);
@@ -1203,26 +1261,14 @@ public sealed partial class RtcPeerConnection : EventTarget
         return channel;
     }
 
-    internal ushort? AllocateDataChannelId(bool isClient)
-    {
-        for (var id = isClient ? 0 : 1; id < 65535; id += 2)
-        {
-            if (!_dataChannels.Exists(channel => channel.Id == id && channel.State != RtcDataChannelState.Closed))
-                return (ushort)id;
-        }
-
-        return null;
-    }
-
-    internal IReadOnlyList<RtcDataChannel> DataChannels => _dataChannels;
+    /// <summary>The data channels that are not closed.</summary>
+    internal RtcDataChannelCollection DataChannels { get; } = new();
 
     internal void AddRemoteDataChannel(RtcDataChannel channel)
     {
-        _dataChannels.Add(channel);
+        DataChannels.Add(channel);
         OpenedDataChannelCount++;
     }
-
-    internal void RemoveDataChannel(RtcDataChannel channel) => _dataChannels.Remove(channel);
 
     /// <summary>Closes the connection (https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-close): no event is fired.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-close"/>
@@ -1232,7 +1278,7 @@ public sealed partial class RtcPeerConnection : EventTarget
         if (IsClosed)
             return;
 
-        IsClosed = true;
+        _isClosed = true;
         lock (OpenConnections)
         {
             if (OpenConnections.TryGetValue(_global, out var connections))
@@ -1247,12 +1293,17 @@ public sealed partial class RtcPeerConnection : EventTarget
             transceiver.StopTransceiver(disappear: true);
         }
 
-        foreach (var channel in _dataChannels.ToArray())
+        foreach (var feed in MediaFeeds.ToArray())
+        {
+            feed.StopSending();
+        }
+
+        foreach (var channel in DataChannels.ToArray())
         {
             channel.OnConnectionClosed();
         }
 
-        _dataChannels.Clear();
+        DataChannels.Clear();
         Sctp?.SetState(RtcSctpTransportState.Closed, fireEvent: false);
         foreach (var transport in _transports)
         {

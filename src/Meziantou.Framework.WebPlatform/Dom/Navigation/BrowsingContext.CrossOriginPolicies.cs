@@ -198,12 +198,29 @@ public sealed partial class BrowsingContext
     }
 
     /// <summary>
+    /// Sets the embedder policy and the document isolation policy of a document of a local scheme: the ones of its policy
+    /// container (the one of the session history for a traversal), else the ones of its initiator.
+    /// </summary>
+    private static void SetEmbedderPolicies(DocumentParameters parameters, PolicyContainer? policyContainer, Document? sourceDocument)
+    {
+        parameters.EmbedderPolicy = policyContainer?.EmbedderPolicy ?? sourceDocument?.EmbedderPolicy;
+        parameters.DocumentIsolationPolicy = policyContainer?.DocumentIsolationPolicy ?? sourceDocument?.DocumentIsolationPolicy ?? EmbedderPolicyValue.UnsafeNone;
+    }
+
+    /// <summary>
     /// The opener policy of the about:blank and same-origin blob: documents: the one of the top-level document of their
     /// initiator when it is same origin with it, as for the initial about:blank documents (the browsers do it, the
-    /// specification does not say it yet).
+    /// specification does not say it yet). A document loaded again by a traversal or a reload keeps the one that it inherited.
     /// </summary>
-    private static void InheritOpenerPolicy(Document? sourceDocument, DocumentParameters parameters)
+    private static void InheritOpenerPolicy(Document? sourceDocument, SessionHistoryEntry? traversalEntry, DocumentParameters parameters)
     {
+        if (traversalEntry is not null)
+        {
+            parameters.OpenerPolicy = traversalEntry.DocumentState.OpenerPolicy;
+            parameters.OpenerPolicyReportingDocument = traversalEntry.DocumentState.OpenerPolicyReportingDocument;
+            return;
+        }
+
         if (sourceDocument?.BrowsingContext is { } sourceNavigable && OriginRecord.IsSameOrigin(sourceDocument.Origin, sourceDocument.TopLevelOrigin))
         {
             parameters.OpenerPolicy = sourceNavigable.Top.Document.OpenerPolicy;

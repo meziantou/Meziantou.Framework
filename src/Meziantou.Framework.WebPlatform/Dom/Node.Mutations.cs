@@ -275,6 +275,20 @@ public abstract partial class Node
             }
         }
 
+        // The animations that never end do not run while their target is not connected
+        if (NodeDocument.AnimationsOrNull is { HasSuspendedAnimations: true } animations)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                // (the insertion steps may have removed the node, or moved it to another document)
+                var inserted = nodes is null ? node : nodes[i];
+                if (inserted.IsConnected && ReferenceEquals(inserted.NodeDocument, NodeDocument))
+                {
+                    animations.ResumeSuspendedAnimations(inserted);
+                }
+            }
+        }
+
         if (!suppressObservers)
         {
             if (nodes is null)
@@ -412,6 +426,9 @@ public abstract partial class Node
     /// <summary>The root of the subtree whose insertion steps are running (null while a leaf node is inserted).</summary>
     [ThreadStatic]
     private static Node? s_insertionRoot;
+
+    /// <summary>The root of the subtree whose insertion steps are running (null while a leaf node is inserted).</summary>
+    private protected static Node? InsertionRoot => s_insertionRoot;
 
     /// <summary>
     /// Gets whether the insertion steps that are running were run because this node was inserted, rather than one of its
@@ -630,7 +647,7 @@ public abstract partial class Node
         _childCount++;
         if (RareDataOrNull is { } rareData)
         {
-            rareData.ChildrenVersion++;
+            rareData.OnChildrenChanged();
         }
 
         NodeDocument.IncrementTreeVersion(this, node, removed: false);
@@ -670,7 +687,7 @@ public abstract partial class Node
         _childCount--;
         if (RareDataOrNull is { } rareData)
         {
-            rareData.ChildrenVersion++;
+            rareData.OnChildrenChanged();
         }
 
         NodeDocument.IncrementTreeVersion(this, node, removed: true);
@@ -847,7 +864,7 @@ public abstract partial class Node
         UnlinkChild(node);
         if (document.HasSlots)
         {
-            Slots.OnRemoved(this, node);
+            Slots.OnRemoved(this, node, oldNextSibling);
         }
 
         if (node._isConnected)
@@ -989,6 +1006,9 @@ public abstract partial class Node
         using var scope = CEReactionsScope.Enter();
         var oldParent = node._parent!;
         var document = NodeDocument;
+
+        // The moved elements stay associated with the form of the parser, which may not contain them anymore
+        document.HasExternalFormControls = true;
         if (document.HasLiveRanges)
         {
             document.LiveRangePreRemoveSteps(node);
@@ -1011,7 +1031,7 @@ public abstract partial class Node
         oldParent.UnlinkChild(node);
         if (document.HasSlots)
         {
-            Slots.OnMovedOut(oldParent, node);
+            Slots.OnRemoved(oldParent, node, oldNextSibling);
         }
 
         if (document.HasMutationObservers)

@@ -450,7 +450,7 @@ public sealed class NdefReader : EventTarget
             _revocationObserver = new RevocationObserver(this);
             _window.Options.EffectivePermissions.Register(_revocationObserver);
         }
-        signal?.AddAbortAlgorithm(() =>
+        scan.AbortAlgorithm = signal?.AddAbortAlgorithm(() =>
         {
             scan.Abort(GetAbortReason(signal));
             StopScan(scan);
@@ -562,8 +562,12 @@ public sealed class NdefReader : EventTarget
         });
 
         // The operation is no longer pending once it is settled
-        var operation = new NfcOperation(pending.Clear);
-        signal?.AddAbortAlgorithm(() => operation.Abort(GetAbortReason(signal)));
+        var operation = new NfcOperation(operation =>
+        {
+            pending.Clear(operation);
+            operation.AbortAlgorithm?.Remove();
+        });
+        operation.AbortAlgorithm = signal?.AddAbortAlgorithm(() => operation.Abort(GetAbortReason(signal)));
 
         _window.QueueGlobalTask(StartOperation);
         return operation.Task;
@@ -709,6 +713,9 @@ internal sealed class NfcOperation(Action<NfcOperation>? onSettled)
 
     public CancellationToken CancellationToken => _cancellation.Token;
 
+    /// <summary>The algorithm of the signal of the operation, removed once the operation ends: a scan ends when it stops, after its promise is resolved.</summary>
+    public AbortSignal.AbortAlgorithm? AbortAlgorithm { get; set; }
+
     public void Complete()
     {
         if (_result.TrySetResult())
@@ -728,7 +735,11 @@ internal sealed class NfcOperation(Action<NfcOperation>? onSettled)
     }
 
     /// <summary>Cancels the operation of the provider (a scan stops).</summary>
-    public void Cancel() => _cancellation.Cancel();
+    public void Cancel()
+    {
+        AbortAlgorithm?.Remove();
+        _cancellation.Cancel();
+    }
 }
 
 /// <summary>

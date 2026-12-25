@@ -14,7 +14,7 @@ public sealed class AudioParam
 {
     private readonly AudioParamTimeline _timeline;
     private readonly bool _automationRateIsFixed;
-    private readonly List<(AudioNode Node, int Output)> _inputs = [];
+    private readonly AudioConnectionList _inputs = new();
     private AudioBus? _inputBus;
     private float[]? _values;
     private AutomationRate _automationRate;
@@ -168,6 +168,7 @@ public sealed class AudioParam
     {
         ThrowIfNotModifiable();
         ValidateTime(cancelTime, nameof(cancelTime));
+        Owner?.Resume();
         _timeline.CancelScheduledValues(ClampTime(cancelTime), LastIntrinsicValue);
         return this;
     }
@@ -179,6 +180,7 @@ public sealed class AudioParam
     {
         ThrowIfNotModifiable();
         ValidateTime(cancelTime, nameof(cancelTime));
+        Owner?.Resume();
         _timeline.CancelAndHoldAtTime(ClampTime(cancelTime), LastIntrinsicValue);
         return this;
     }
@@ -215,7 +217,11 @@ public sealed class AudioParam
 
     private double ClampTime(double time) => Math.Max(time, Context.CurrentTime);
 
-    private void Insert(AutomationEvent automationEvent) => _timeline.Insert(automationEvent, Context.CurrentTime, _currentValue);
+    private void Insert(AutomationEvent automationEvent)
+    {
+        Owner?.Resume();
+        _timeline.Insert(automationEvent, Context.CurrentTime, _currentValue);
+    }
 
     private float Clamp(float value) => value < MinValue ? MinValue : value > MaxValue ? MaxValue : value;
 
@@ -227,7 +233,13 @@ public sealed class AudioParam
     internal double LastIntrinsicValue { get; private set; }
 
     /// <summary>The connections of the outputs of nodes to the parameter.</summary>
-    internal List<(AudioNode Node, int Output)> Inputs => _inputs;
+    internal AudioConnectionList Inputs => _inputs;
+
+    /// <summary>The number of automation events of the parameter.</summary>
+    internal int EventCount => _timeline.Events.Count;
+
+    /// <summary>Whether the intrinsic value was computed for the last time: it does not change anymore, unless a script changes it.</summary>
+    internal bool HasFinalValue => _timeline.TryGetFinalValue(Context.CurrentTime, out var value) && (value == _currentValue || !_timeline.HasEvents) && LastIntrinsicValue == _currentValue;
 
     /// <summary>Whether the computed values of the current render quantum are all equal to <see cref="FinalValue"/>.</summary>
     internal bool IsConstant { get; private set; } = true;
@@ -314,12 +326,12 @@ public sealed class AudioParam
 
     private bool MixInputs(int length)
     {
-        if (_inputs.Count == 0)
+        if (_inputs.Active.Count == 0)
             return false;
 
         _inputBus ??= new AudioBus(1, length);
         _inputBus.Zero(1);
-        foreach (var (node, output) in _inputs)
+        foreach (var (node, output, _) in _inputs.Active)
         {
             _inputBus.SumFrom(node.GetOutputBus(output), ChannelInterpretation.Speakers);
         }

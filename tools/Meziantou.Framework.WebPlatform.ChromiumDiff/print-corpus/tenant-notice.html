@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notice to tenants</title>
+<style>
+/* The columns of a box with a fixed height that continue in the second page: the last section, which cannot be broken and is taller
+   than the rest of the box, starts in the column after the previous section instead of far after the edge of the page.
+   https://github.com/meziantou/Meziantou.Framework/pull/8978 */
+@page { size: 700px 420px; margin: 40px }
+body { margin: 0; font-family: "Noto Serif", serif; font-size: 14px; line-height: 20px }
+h1 { margin: 0; font-size: 20px; line-height: 40px }
+.notice { columns: 3; column-gap: 20px; height: 520px }
+.sections { display: flex; flex-direction: column }
+.whole { break-inside: avoid }
+</style>
+</head>
+<body>
+<h1>Notice to tenants</h1>
+<div class="notice"><div class="sections">
+<div>
+Work schedule<br>Monday: the lift<br>Tuesday: the roof<br>Wednesday: the yard<br>Thursday: the pipes<br>Friday: the meters<br>
+First floor<br>Flat 11 at nine<br>Flat 12 at ten<br>Flat 13 at eleven<br>Flat 14 at noon<br>Flat 15 at two<br>Flat 16 at three<br>
+Second floor<br>Flat 21 at nine<br>Flat 22 at ten<br>Flat 23 at eleven<br>Flat 24 at noon<br>Flat 25 at two<br>Flat 26 at three<br>
+Third floor<br>Flat 31 at nine<br>Flat 32 at ten<br>Flat 33 at eleven<br>Flat 34 at noon<br>Flat 35 at two<br>Flat 36 at three<br>
+Fourth floor<br>Flat 41 at nine<br>Flat 42 at ten<br>Flat 43 at eleven<br>Flat 44 at noon<br>Flat 45 at two<br>Flat 46 at three<br>
+Cellar<br>Store 1 at nine<br>Store 2 at ten<br>Store 3 at noon<br>Store 4 at two<br>Store 5 at three<br>
+Garage<br>Box 1 at nine<br>Box 2 at ten<br>Box 3 at noon<br>Box 4 at two<br>Box 5 at three
+</div>
+<div class="whole">
+Before we come<br>Empty the cupboards<br>Move the furniture<br>Cover the floors<br>Close the windows<br>Unplug the oven<br>Leave a key<br>
+Keep the cat inside<br>Write your number<br>Thank you for your help<br>The caretaker<br>Office in the yard<br>Open until six
+</div>
+</div></div>
+</body>
+</html>

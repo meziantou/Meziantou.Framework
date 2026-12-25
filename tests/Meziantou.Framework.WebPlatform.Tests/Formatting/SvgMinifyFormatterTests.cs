@@ -520,6 +520,8 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<marker id=\"m\"/><g marker-mid=\"url(#m)\"><polyline points=\"0 0 5 0 10 0\"/></g>", "<marker id=\"m\"/><g marker-mid=\"url(#m)\"><path d=\"M0 0H5h5\"/></g>")]
     // The markers of a removed subtree are not written: the rectangle is converted, as it is when the output is minified again
     [InlineData("<metadata><g style=\"marker\"/><marker/></metadata><rect width=\"10\" height=\"10\"/>", "<path d=\"M0 0h10v10H0z\"/>")]
+    [InlineData("<circle xmlns:marker=\"a\" r=\"1\"/><rect width=\"10\" height=\"10\"/>", "<circle r=\"1\"/><path d=\"M0 0h10v10H0z\"/>")]
+    [InlineData("<metadata><g onclick=\"a()\"/><textPath/><mpath/></metadata><rect id=\"a\" width=\"10\" height=\"10\"/>", "<path id=\"a\" d=\"M0 0h10v10H0z\"/>")]
     [InlineData("<style>.a{fill:red}</style><rect class=\"a\" width=\"10\" height=\"10\"/>", "<style>.a{fill:red}</style><path class=\"a\" d=\"M0 0h10v10H0z\"/>")]
     public void Minify_ConvertShapesToPaths(string content, string? expected)
     {
@@ -576,6 +578,10 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<rect x=\".5\" y=\"7\" width=\".5\" height=\"10\"/>", "<path d=\"M1 7h1v10H1z\"/>")]
     [InlineData("<rect x=\"1.4\" y=\"7\" width=\"1.4\" height=\"10\"/>", "<path d=\"M1 7h1v10H1z\"/>")]
     [InlineData("<rect x=\"1.4\" y=\"7\" width=\".1\" height=\"10\"/>", "<rect x=\"1\" y=\"7\" width=\".1\" height=\"10\"/>")]
+    // The number has too many digits before it is rounded
+    [InlineData("<polygon points=\"32991788114.4,0 .10000000000000000000000000000000000000000001,0 1,1\"/>", "<path d=\"M32991788114 0H0L1 1z\"/>")]
+    // The subtree with content in fractions of a bounding box is removed
+    [InlineData("<metadata><clipPath clipPathUnits=\"objectBoundingBox\"><use/></clipPath></metadata><circle r=\"4.4\"/>", "<circle r=\"4\"/>")]
     public void Minify_ConvertShapesToPaths_Precision(string content, string expected)
     {
         var formatter = new SvgMinifyFormatter { ConvertShapesToPaths = true, Precision = 0 };
@@ -613,6 +619,8 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<g id=\"first\"/><g id=\"first\"/><use href=\"#first\"/>", "<g id=\"a\"/><g id=\"a\"/><use href=\"#a\"/>")]
     // A missing element is still missing
     [InlineData("<g id=\"first\"/><use href=\"#first\"/><use href=\"#a\"/>", "<g id=\"b\"/><use href=\"#b\"/><use href=\"#a\"/>")]
+    // An empty value is not an identifier
+    [InlineData("<path id=\"\" d=\"M0 0H1\"/><animate attributeName=\"x\" begin=\".click\"/>", "<path d=\"M0 0H1\"/><animate attributeName=\"x\" begin=\".click\"/>")]
     // The identifiers that are referenced from somewhere else
     [InlineData("<style>#first{fill:red}</style><g id=\"first\"/><g id=\"second\"/><use href=\"#first\"/><use href=\"#second\"/>", "<style>#first{fill:red}</style><g id=\"first\"/><g id=\"a\"/><use href=\"#first\"/><use href=\"#a\"/>")]
     [InlineData("<style>.a{fill:url(#first)}</style><linearGradient id=\"first\"/>", null)]
@@ -624,6 +632,9 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<g id=\"first\"/><script>a</script>", null)]
     [InlineData("<g id=\"first\"/><g onclick=\"a()\"/>", null)]
     [InlineData("<style>[id^=f]{fill:red}</style><g id=\"first\"/>", null)]
+    // The scripts of a removed subtree are not written
+    [InlineData("<metadata><g onclick=\"a()\"/></metadata><g id=\"first\"/><use href=\"#first\"/>", "<g id=\"a\"/><use href=\"#a\"/>")]
+    [InlineData("<metadata><g id=\"b\"><metadata onclick=\"url(#b)\"/></g></metadata><path d=\"M0 0H1\"/>", "<path d=\"M0 0H1\"/>")]
     // The elements that have no identifier anymore are removed, and their redundant attributes too
     [InlineData("<g id=\"first\"/><g fill=\"red\"><path id=\"second\" d=\"M0 0H1\" fill=\"red\"/></g>", "<g fill=\"red\"><path d=\"M0 0H1\"/></g>")]
     // The only reference to an identifier is in an attribute that is removed
@@ -749,6 +760,16 @@ public sealed class SvgMinifyFormatterTests
         svg.Remove();
 
         Assert.Equal($"<svg {Ns}><path d=\"M 0 0 L 10 0\"><animate attributeName=\"d\" to=\"M 0 0 L 20 0\"/></path></svg>", svg.ToXml(new SvgMinifyFormatter()));
+    }
+
+    [Theory]
+    [InlineData("<r xmlns:p=\"u1\"><c xmlns=\"u1\" xmlns:p=\"u2\"><p:d/><e/></c></r>")]
+    [InlineData("<r xmlns:p=\"u1\"><c xmlns:p=\"u2\"><p:d xmlns:p=\"u1\" p:a=\"1\"/></c></r>")]
+    [InlineData("<r xmlns:p=\"u1\" xmlns:q=\"u1\"><c xmlns:q=\"u2\"><p:d q:a=\"1\"/></c></r>")]
+    public void ToXml_PrefixBoundToAnotherNamespace(string xml)
+    {
+        // The prefix that a descendant binds to another namespace is not used for the names of the namespace of the ancestor
+        Assert.Equal(xml, new DomParser().ParseFromString(xml, DomParserSupportedType.ApplicationXml).ToXml());
     }
 
     [Theory]

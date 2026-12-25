@@ -45,6 +45,8 @@ internal sealed partial class Parser
         if (start == _source.UnboundNameFunctionStart)
         {
             function.Id = null;
+            if (_source.UnboundNameFunctionEnd >= 0 && function.End != _source.UnboundNameFunctionEnd)
+                Raise(function.End - 1, "Unexpected token '}'");
         }
 
         return FinishAt(new FunctionExpression { Function = function }, start, function.End);

@@ -54,8 +54,18 @@ public sealed partial class HtmlMinifyFormatter
             /// <summary>An atomic inline (inline-block, replaced element...): non-whitespace content for the surrounding content.</summary>
             Atomic,
 
+            /// <summary>An atomic inline whose content is not on its own lines: the spaces at its edges are rendered.</summary>
+            Ruby,
+
             /// <summary>A block-level box: the surrounding lines end before and start after it.</summary>
             Block,
+
+            /// <summary>
+            /// A floated or absolutely positioned box: it does not break the line that contains it, and it is transparent for
+            /// the surrounding content (https://drafts.csswg.org/css-text-4/#white-space-phase-1: "out-of-flow elements must be
+            /// ignored"). Its content is laid out on its own lines.
+            /// </summary>
+            OutOfFlow,
 
             /// <summary>A forced line break (br).</summary>
             LineBreak,
@@ -107,7 +117,7 @@ public sealed partial class HtmlMinifyFormatter
                 var (node, exit, saved, edges) = stack.Pop();
                 if (exit)
                 {
-                    if (node is Element exitElement && GetInfo(exitElement).Display is DisplayKind.Inline or DisplayKind.Block or DisplayKind.Atomic)
+                    if (node is Element exitElement && GetInfo(exitElement).Display is DisplayKind.Inline or DisplayKind.Block or DisplayKind.OutOfFlow or DisplayKind.Atomic or DisplayKind.Ruby)
                     {
                         current.Add(new Atom(AtomKind.Pseudo, exitElement, After: true));
                     }
@@ -178,24 +188,29 @@ public sealed partial class HtmlMinifyFormatter
 
                                 break;
 
-                            case DisplayKind.Atomic or DisplayKind.Foreign:
+                            case DisplayKind.Atomic or DisplayKind.Ruby or DisplayKind.Foreign:
                                 current.Add(new Atom(AtomKind.Content));
                                 if (!isVoid)
                                 {
-                                    current = StartContext(current, unknownEdges: false, out var atomicSaved);
-                                    if (info.Display == DisplayKind.Atomic)
+                                    var isRuby = info.Display == DisplayKind.Ruby;
+                                    current = StartContext(current, isRuby, out var atomicSaved);
+                                    if (info.Display != DisplayKind.Foreign)
                                     {
                                         current.Add(new Atom(AtomKind.Pseudo, element, After: false));
                                     }
 
-                                    stack.Push((element, Exit: true, atomicSaved, UnknownEdges: false));
+                                    stack.Push((element, Exit: true, atomicSaved, isRuby));
                                     PushChildren(stack, element);
                                 }
 
                                 break;
 
-                            case DisplayKind.Block:
-                                current.Add(new Atom(AtomKind.Boundary));
+                            case DisplayKind.Block or DisplayKind.OutOfFlow:
+                                if (info.Display == DisplayKind.Block)
+                                {
+                                    current.Add(new Atom(AtomKind.Boundary));
+                                }
+
                                 if (!isVoid)
                                 {
                                     current = StartContext(current, unknownEdges: false, out var blockSaved);
@@ -455,16 +470,51 @@ public sealed partial class HtmlMinifyFormatter
             {
                 kind = IsReplacedElement(element) ? DisplayKind.Atomic : DisplayKind.Inline;
             }
+            else if (display == "ruby")
+            {
+                kind = DisplayKind.Ruby;
+            }
             else if (display.StartsWith("inline", StringComparison.Ordinal) || display.StartsWith("ruby", StringComparison.Ordinal))
             {
                 kind = DisplayKind.Atomic;
             }
             else
             {
-                kind = DisplayKind.Block;
+                kind = IsOutOfFlow(element, style) ? DisplayKind.OutOfFlow : IsInAnonymousTable(element, display) ? DisplayKind.Atomic : DisplayKind.Block;
             }
 
             return new ElementInfo(kind, whiteSpaceCollapse);
+        }
+
+        /// <summary>
+        /// Whether the element is an internal table box (e.g. <c>display: table-cell</c>) out of a table: the anonymous table around it
+        /// can be an inline-level box, in the line of the content before and after it (https://drafts.csswg.org/css-tables-3/#fixup-algorithm).
+        /// </summary>
+        private bool IsInAnonymousTable(Element element, string display)
+            => display.StartsWith("table-", StringComparison.Ordinal) &&
+                !(element.ParentNode is Element parent && _styleEngine.GetStyle(parent).GetComputedValue("display").Contains("table", StringComparison.Ordinal));
+
+        /// <summary>
+        /// Whether the element is floated or absolutely positioned. Its computed <c>display</c> is always block-level
+        /// (https://drafts.csswg.org/css-display-4/#transformations).
+        /// </summary>
+        private bool IsOutOfFlow(Element element, ComputedStyle style)
+        {
+            if (style.GetComputedValue("position") is "absolute" or "fixed")
+                return true;
+
+            if (style.GetComputedValue("float") == "none")
+                return false;
+
+            // The items of the flex and grid containers do not float (https://drafts.csswg.org/css-flexbox-1/#flex-containers)
+            for (var parent = element.ParentNode as Element; parent is not null; parent = parent.ParentNode as Element)
+            {
+                var display = _styleEngine.GetStyle(parent).GetComputedValue("display");
+                if (display != "contents")
+                    return !(display.Contains("flex", StringComparison.Ordinal) || display.Contains("grid", StringComparison.Ordinal));
+            }
+
+            return true;
         }
 
         /// <summary>The elements whose content is not laid out as inline text (replaced elements and form controls).</summary>
@@ -527,6 +577,10 @@ public sealed partial class HtmlMinifyFormatter
             if (content is "normal" or "none" || style.GetComputedValue("display") == "none")
                 return null;
 
+            // An out-of-flow box is transparent for the surrounding content (see DisplayKind.OutOfFlow)
+            if (style.GetComputedValue("position") is "absolute" or "fixed" || style.GetComputedValue("float") != "none")
+                return null;
+
             var values = CssParser.ParseListOfComponentValues(content);
             string? text = null;
             foreach (var value in values)
@@ -562,7 +616,7 @@ public sealed partial class HtmlMinifyFormatter
                     return false;
 
                 if (parent.ParentNode is not Element grandParent || !grandParent.IsHtmlNamespace || GetInfo(grandParent).WhiteSpaceCollapse != "preserve")
-                    return GetInfo(parent).Display == DisplayKind.Block;
+                    return GetInfo(parent).Display is DisplayKind.Block or DisplayKind.OutOfFlow;
 
                 node = parent;
             }

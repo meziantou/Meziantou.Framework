@@ -65,14 +65,15 @@ public readonly struct HtmlCollectionOrElement : IUnionValue, IEquatable<HtmlCol
 /// </summary>
 /// <seealso href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#htmlallcollection"/>
 [IdlInterface("HTMLAllCollection", "https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#htmlallcollection")]
-public sealed class HtmlAllCollection : IReadOnlyList<Element>
+public sealed class HtmlAllCollection : IReadOnlyList<Element>, ISupportedPropertyNames
 {
     private readonly HtmlCollection _elements;
+    private readonly NamedElementIndex _namedElements = new(static _ => true, IsAllNamedElement);
 
     internal HtmlAllCollection(Document document)
     {
         Document = document;
-        _elements = new HtmlCollection(document, static _ => true);
+        _elements = new HtmlCollection(document, static _ => true, structural: true);
     }
 
     private Document Document { get; }
@@ -117,26 +118,17 @@ public sealed class HtmlAllCollection : IReadOnlyList<Element>
         if (name.Length == 0)
             return null;
 
-        Element? first = null;
-        var count = 0;
-        foreach (var element in _elements)
-        {
-            if (IsNamed(element, name))
-            {
-                first ??= element;
-                count++;
-                if (count > 1)
-                    break;
-            }
-        }
+        var (first, isSingle) = FindNamedElement(name);
+        if (first is null)
+            return null;
 
-        return count switch
-        {
-            0 => null,
-            1 => first!,
-            _ => new HtmlCollection(Document, element => IsNamed(element, name)),
-        };
+        return isSingle ? first : new HtmlCollection(Document, element => _namedElements.IsNamed(element, name));
     }
+
+    bool ISupportedPropertyNames.IsSupportedPropertyName(string name) => FindNamedElement(name).First is not null;
+
+    private (Element? First, bool IsSingle) FindNamedElement(string name)
+        => _namedElements.Find(name, _elements.GetCurrentElements(), Document.TreeVersion, Document.IdOrNameAttributeVersion);
 
     /// <summary>https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#dom-htmlallcollection-item</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#dom-htmlallcollection-item"/>
@@ -156,33 +148,13 @@ public sealed class HtmlAllCollection : IReadOnlyList<Element>
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#htmlallcollection-0</summary>
-    internal IReadOnlyList<string> GetSupportedPropertyNames()
-    {
-        var result = new List<string>();
-        foreach (var element in _elements)
-        {
-            if (element.IdValue is { Length: > 0 } id && !result.Contains(id))
-            {
-                result.Add(id);
-            }
-
-            if (IsAllNamedElement(element) && element.GetAttributeValue("name") is { Length: > 0 } name && !result.Contains(name))
-            {
-                result.Add(name);
-            }
-        }
-
-        return result;
-    }
+    internal IReadOnlyList<string> GetSupportedPropertyNames() => _namedElements.GetNames(_elements.GetCurrentElements(), out _);
 
     /// <inheritdoc/>
     [NotInIdl]
     public IEnumerator<Element> GetEnumerator() => _elements.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-
-    private static bool IsNamed(Element element, string name) =>
-        element.IdValue == name || (IsAllNamedElement(element) && element.GetAttributeValue("name") == name);
 
     /// <summary>https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#all-named-elements</summary>
     private static bool IsAllNamedElement(Element element) =>

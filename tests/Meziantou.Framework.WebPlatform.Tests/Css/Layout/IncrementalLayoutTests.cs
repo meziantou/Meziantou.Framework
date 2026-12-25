@@ -68,6 +68,105 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void ChangeInSvgContent_KeepsTheBoxes()
+    {
+        var document = Parse("<style>.hidden { display: none } .on { transform: scale(2) }</style><p>a <svg id=s><g id=g><rect id=r width=10 height=10 /></g><text id=t>b</text></svg> c</p>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        var paragraph = engine.BoxTree!.GetPrincipalBox(Find(document, "p"));
+        Action[] changes =
+        [
+            () => Find(document, "#g").AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "circle")),
+            () => Find(document, "#r").SetAttribute("width", "20"),
+            () => Find(document, "#g").ClassList.Add("on"),
+            () => Find(document, "#t").TextContent = "text",
+            () => Find(document, "#g").ClassList.Add("hidden"),
+            () => Find(document, "#r").Remove(),
+        ];
+        foreach (var change in changes)
+        {
+            AssertIncremental(document, change, checkPatchedTree: () => Assert.Same(paragraph, engine.BoxTree!.GetPrincipalBox(Find(document, "p"))));
+            paragraph = engine.BoxTree!.GetPrincipalBox(Find(document, "p"));
+        }
+
+        // The svg element itself
+        AssertIncremental(document, () => Find(document, "#s").SetAttribute("width", "50"));
+        AssertIncremental(document, () => Find(document, "#s").ClassList.Add("hidden"));
+    }
+
+    [Fact]
+    public void ForeignObjectChanges_UpdateTheBoxes()
+    {
+        const string Svg = "http://www.w3.org/2000/svg";
+        var document = Parse("<style>.hidden { display: none }</style><div><svg id=s><g id=g style='transform-box: fill-box; transform-origin: 100% 100%; rotate: 90deg'><rect id=r width=10 height=10 /><g id=h></g></g><g id=i><rect width=5 height=5 /></g></svg></div><div><svg id=s2><g id=j></g></svg></div>");
+        var foreignObject = document.CreateElementNS(Svg, "foreignObject");
+        foreignObject.SetAttribute("width", "20");
+        foreignObject.SetAttribute("height", "30");
+        foreignObject.AppendChild(document.CreateElement("p")).TextContent = "text";
+        Action[] changes =
+        [
+            () => Find(document, "#h").AppendChild(foreignObject),
+
+            // The bounding box of the group, which is the reference box of its transform, contains the rect
+            () => Find(document, "#r").SetAttribute("width", "60"),
+            () => foreignObject.SetAttribute("x", "5"),
+            () => foreignObject.FirstChild!.TextContent = "other text",
+            () => Find(document, "#i").AppendChild(document.CreateElementNS(Svg, "rect")),
+            () => Find(document, "#i").AppendChild(foreignObject),
+            () => Find(document, "#i").AppendChild(foreignObject.CloneNode(true)),
+            () => Find(document, "#j").AppendChild(foreignObject),
+            () => Find(document, "#j").ClassList.Add("hidden"),
+            () => Find(document, "#j").ClassList.Remove("hidden"),
+            () => foreignObject.Remove(),
+            () => Find(document, "#i").Remove(),
+            () => Find(document, "#g").InnerHtml = "<g><foreignObject width=5 height=5><svg><rect id=n /></svg></foreignObject></g>",
+            () => Find(document, "#n").SetAttribute("width", "60"),
+            () => Find(document, "#g").InnerHtml = "",
+        ];
+        foreach (var change in changes)
+        {
+            AssertIncremental(document, change);
+        }
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void MeasuringANewSvgElement_DoesNotDependOnTheNumberOfElements()
+    {
+        // The bytes allocated to append an element, to measure it and to remove it
+        var small = Measure(500);
+        var large = Measure(5000);
+        Assert.InRange(large, 1, (2 * small) + 20_000);
+
+        long Measure(int count)
+        {
+            var document = Parse($"<svg id=s width=800 height=600>{string.Concat(Enumerable.Repeat("<rect width=5 height=5 fill=red />", count))}</svg>");
+            var svg = Find(document, "#s");
+            for (var i = 0; i < 5; i++)
+            {
+                AppendAndMeasure();
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 10; i++)
+            {
+                AppendAndMeasure();
+            }
+
+            return (GC.GetAllocatedBytesForCurrentThread() - allocated) / 10;
+
+            void AppendAndMeasure()
+            {
+                var rect = (SvgGraphicsElement)document.CreateElementNS("http://www.w3.org/2000/svg", "rect");
+                rect.SetAttribute("width", "5");
+                rect.SetAttribute("height", "6");
+                svg.AppendChild(rect);
+                Assert.Equal(6, rect.GetBBox().Height);
+                rect.Remove();
+            }
+        }
+    }
+
+    [Fact]
     public void ClassChange_PatchesTheBoxesOfTheElement()
     {
         var document = Parse("<style>.on { border: 1px solid } .on p { color: green } .flex { display: flex }</style><div id=a><p>a</p></div><div id=b><p>b</p><ul><li>x<li>y</ul></div>");
@@ -357,6 +456,316 @@ public sealed class IncrementalLayoutTests : IDisposable
         AssertIncremental(document, () => Find(document, "#f").ClassList.Add("h"));
         AssertIncremental(document, () => Find(document, "#a").ClassList.Add("h"));
         AssertIncremental(document, () => Find(document, "#d").ClassList.Add("h"));
+    }
+
+    /// <summary>Applies a change with the verification of each incremental layout (see <see cref="LayoutEngine.VerifyIncrementalLayout"/> and <see cref="AssertIncremental"/>).</summary>
+    private static void AssertVerified(Document document, Action change, bool? patched = true)
+    {
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            AssertIncremental(document, change, patched);
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
+    /// <summary>Returns the number of boxes laid out by the layout after a change.</summary>
+    private static long CountLayouts(Document document, Action change)
+    {
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        change();
+        var count = engine.BoxLayoutCount;
+        engine.EnsureLayout();
+        return engine.BoxLayoutCount - count;
+    }
+
+    [Fact]
+    public void Layout_ContentAfterFloats_IsMovedWithoutBeingLaidOutAgain()
+    {
+        var expected = Count(10);
+        Assert.InRange(expected, 1, 30);
+        Assert.Equal(expected, Count(60));
+
+        // The height of the first paragraph changes: the articles after it, which contain floats, move
+        long Count(int articles)
+        {
+            var document = Parse("<style>body { margin: 0 } .f { float: right; width: 50px; height: 60px } .tall { height: 90px }</style><p id=p>a</p><div>"
+                + string.Concat(Enumerable.Repeat("<article><h2>title</h2><div class=f>f</div><p>text <b>bold</b> text</p><ul><li>a<li>b</ul><p style='clear: both'>c</p></article>", articles)) + "</div>");
+            var count = CountLayouts(document, () => Find(document, "#p").ClassList.Add("tall"));
+            AssertVerified(document, () => Find(document, "#p").ClassList.Remove("tall"));
+            return count;
+        }
+    }
+
+    [Fact]
+    public void Layout_ContentAfterFloats_IsLaidOutAgainWhenItReachesThem()
+    {
+        // The text is below the float, then next to it, and its own floats too
+        var document = Parse("""
+            <style>body { margin: 0 } .f { float: left; width: 100px; height: 100px } .f2 { float: left; width: 30px; height: 30px } .h { height: 90px } .c { clear: left }</style>
+            <div class=f id=f></div><p id=p class=h>a</p><div id=d><p>text of the first paragraph</p><div class=f2></div><p>text next to the second float</p><p class=c>below</p></div><p>end</p>
+            """);
+        foreach (var margin in new[] { "20px", "-50px", "0.1px", "10px", "300px", "10.05px" })
+        {
+            AssertVerified(document, () => Find(document, "#p").SetAttribute("style", "margin-bottom: " + margin));
+        }
+
+        foreach (var height in new[] { "20px", "150px", "106px", "105.9999px", "400px", "0" })
+        {
+            AssertVerified(document, () => Find(document, "#f").SetAttribute("style", "height: " + height));
+        }
+    }
+
+    [Fact]
+    public void Layout_FirstLineStyleOfAnAncestor_AppliesToTheBoxesThatDidNotChange()
+    {
+        var document = Parse("<style>.fl::first-line { font-size: 40px }</style><div id=a><!-- --><div id=b>text</div></div><div id=c><p>first</p><p>second</p></div><p id=after>x</p>");
+        foreach (var id in new[] { "#a", "#c" })
+        {
+            var height = GetHeight("#b");
+            AssertVerified(document, () => Find(document, id).ClassList.Add("fl"));
+            AssertVerified(document, () => Find(document, "#after").TextContent = "y");
+            AssertVerified(document, () => Find(document, id).ClassList.Remove("fl"));
+            Assert.Equal(height, GetHeight("#b"));
+        }
+
+        // The first line is the one of another box
+        AssertVerified(document, () => Find(document, "#c").ClassList.Add("fl"));
+        AssertVerified(document, () => Find(document, "#c").FirstElementChild!.Remove());
+        AssertVerified(document, () => Find(document, "#c").Prepend(document.CreateElement("p")));
+        AssertVerified(document, () => Find(document, "#c").FirstElementChild!.TextContent = "new");
+
+        double GetHeight(string selector) => document.GetLayoutEngine().GetBorderBoxRect(Find(document, selector))!.Value.Height;
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("display: flow-root")]
+    [InlineData("float: left")]
+    public void Layout_OrthogonalFlow_UsesTheSizeOfTheNearestScrollContainerThatChanged(string containerStyle)
+    {
+        // The lines of #v are as long as the scroll container is tall, whose size is not the one of the containing blocks of #v. The
+        // container has the same scrollbars with both sizes: the available width of its contents does not change
+        var document = Parse($$"""
+            <style>body { margin: 0 } #s { width: 400px } .tall { overflow: auto; height: 300px } .short { overflow: auto; height: 500px; max-height: 200px } #v { writing-mode: vertical-rl; font: 20px/20px Ahem }</style>
+            <div id=s class=tall><div style="{{containerStyle}}"><div id=c><div id=v>{{string.Concat(Enumerable.Repeat("XX XX ", 60))}}</div></div></div></div><p id=after>x</p>
+            """);
+        Assert.Equal(300, GetHeight());
+        AssertVerified(document, () => Find(document, "#s").ClassName = "short");
+        Assert.Equal(200, GetHeight());
+        AssertVerified(document, () => Find(document, "#s").SetAttribute("style", "border: 1px solid"));
+        AssertVerified(document, () => Find(document, "#s").ClassName = "");
+        var height = GetHeight();
+        Assert.True(height > 300, height.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        AssertVerified(document, () => Find(document, "#s").ClassName = "tall");
+        Assert.Equal(300, GetHeight());
+
+        double GetHeight() => Math.Ceiling(document.GetLayoutEngine().GetBorderBoxRect(Find(document, "#v"))!.Value.Height / 100) * 100;
+    }
+
+    [Fact]
+    public void Layout_OrthogonalFlowInABoxWithPositionOptions_UsesTheSizeOfTheChosenOption()
+    {
+        // The option of #t has another height, which is the length of the lines of #v
+        var document = Parse($$"""
+            <style>body { margin: 0; height: 1000px } #a { anchor-name: --a; width: 10px; height: 10px } #v { writing-mode: vertical-rl; font: 20px/20px Ahem }
+            #t { position: fixed; position-anchor: --a; top: anchor(bottom); left: 20px; overflow: auto; width: 300px; height: 300px; position-try-fallbacks: --short } @position-try --short { height: 100px }</style>
+            <div id=before></div><div id=a></div><div id=t><div><div id=v>{{string.Concat(Enumerable.Repeat("XX XX ", 12))}}</div></div></div>
+            """);
+        var viewport = document.DocumentElement!.ClientHeight;
+        var tall = GetHeight();
+        AssertVerified(document, () => Find(document, "#before").SetAttribute("style", $"height: {viewport - 200}px"));
+        Assert.True(GetHeight() <= 100 && tall > 100, $"{GetHeight()}, {tall}");
+        AssertVerified(document, () => Find(document, "#before").SetAttribute("style", "height: 10px"));
+        Assert.Equal(tall, GetHeight());
+
+        double GetHeight() => document.GetLayoutEngine().GetBorderBoxRect(Find(document, "#v"))!.Value.Height;
+    }
+
+    [Fact]
+    public void Layout_TextBoxTrimOfAnAncestor_AppliesToTheBoxesThatDidNotChange()
+    {
+        // The line of #p is the first and the last one of #a, then it is not anymore: another box, the padding of the box or the style of
+        // #a decide which of its sides are trimmed
+        var document = Parse("""
+            <style>body { margin: 0 } p { margin: 0; font: 20px/40px Ahem } .trim { text-box: trim-both cap alphabetic } .edge { padding: 5px 0 } .none { display: none }</style>
+            <div id=a class=trim><div id=b><p id=p>text</p></div></div><p id=after>x</p>
+            """);
+        var trimmed = GetHeight();
+        AssertVerified(document, () => Find(document, "#a").InsertAdjacentHtml("beforeend", "<p id=last>last</p>"));
+        var trimmedAtStart = GetHeight();
+        AssertVerified(document, () => Find(document, "#a").InsertAdjacentHtml("afterbegin", "<p id=first>first</p>"));
+        Assert.Equal(40, GetHeight());
+        Assert.True(trimmed < trimmedAtStart && trimmedAtStart < 40, $"{trimmed}, {trimmedAtStart}");
+        AssertVerified(document, () => Find(document, "#last").ClassList.Add("none"));
+        AssertVerified(document, () => Find(document, "#first").Remove());
+        Assert.Equal(trimmed, GetHeight());
+        AssertVerified(document, () => Find(document, "#b").ClassList.Add("edge"));
+        Assert.Equal(40, GetHeight());
+        AssertVerified(document, () => Find(document, "#b").ClassList.Remove("edge"));
+        AssertVerified(document, () => Find(document, "#a").ClassList.Remove("trim"));
+        Assert.Equal(40, GetHeight());
+        AssertVerified(document, () => Find(document, "#a").ClassList.Add("trim"));
+
+        // (white space has no formatted line)
+        AssertVerified(document, () => Find(document, "#a").Append(" "));
+        Assert.Equal(trimmed, GetHeight());
+        AssertVerified(document, () => Find(document, "#a").Append("text"));
+        Assert.Equal(trimmedAtStart, GetHeight());
+
+        double GetHeight() => document.GetLayoutEngine().GetBorderBoxRect(Find(document, "#p"))!.Value.Height;
+    }
+
+    [Fact]
+    public void Layout_BlockInAnInlineBox_KeepsItsInlineBox()
+    {
+        var document = Parse("""
+            <style>body { margin: 0 } .on { color: red } .none { display: none }</style>
+            <div id=list><span id=s style="position: relative; left: 50px; top: 30px">aa<div id=d>block<i id=a style="position: absolute; left: 0; top: 0">x</i></div>bb</span></div>
+            """);
+        var expected = GetRects();
+        Assert.Equal(50, expected.Block.X);
+        AssertUnchanged(() => Find(document, "#d").ClassList.Add("on"));
+        AssertUnchanged(() => Find(document, "#list").Append(document.CreateElement("p")));
+        AssertVerified(document, () => Find(document, "#s").ClassList.Add("none"));
+        AssertUnchanged(() => Find(document, "#s").ClassList.Remove("none"));
+        AssertUnchanged(() => Find(document, "#list").Append("tail"));
+
+        void AssertUnchanged(Action change)
+        {
+            AssertVerified(document, change);
+            Assert.Equal(expected, GetRects());
+        }
+
+        (PhysicalRect Block, PhysicalRect Positioned, uint Count) GetRects()
+        {
+            var engine = document.GetLayoutEngine();
+            return (engine.GetBorderBoxRect(Find(document, "#d"))!.Value, engine.GetBorderBoxRect(Find(document, "#a"))!.Value, Find(document, "#s").GetClientRects().Length);
+        }
+    }
+
+    [Theory]
+    [InlineData("<style>#target { anchor-name: --a } #extra { position: absolute; position-anchor: --a; top: anchor(bottom); left: anchor(left) }</style>")]
+    [InlineData("<style>#extra { contain-intrinsic-size: auto 100px }</style>")]
+    public void Layout_AnchorsAndRememberedSizes_DoNotLayOutTheWholeDocument(string style)
+    {
+        var expected = Count(10);
+        Assert.InRange(expected, 1, 30);
+        Assert.Equal(expected, Count(60));
+
+        long Count(int cards)
+        {
+            var document = Parse(style + "<style>.g { display: grid; grid-template-columns: 1fr } .c { display: flex } .on { color: red }</style><div id=extra>tip</div><div class=g><div class=c><p id=target>a</p></div>"
+                + string.Concat(Enumerable.Repeat("<div class=c><p>text</p><p><b>bold</b></p></div>", cards)) + "</div>");
+            var count = CountLayouts(document, () => Find(document, "#target").ClassList.Add("on"));
+            AssertVerified(document, () => Find(document, "#target").TextContent = "another text");
+            return count;
+        }
+    }
+
+    [Fact]
+    public void Layout_AnchorPositionedBox_FollowsTheAnchorOfABoxThatWasNotLaidOutAgain()
+    {
+        // The box of the anchor, or a box that contains it, is not laid out again: it moves with a box before it, in the scrolled
+        // contents of a scroll container, in a sticky positioned box, or in a transformed one
+        var document = Parse("""
+            <style>body { margin: 0 } .tall { height: 77px } .on { color: red } .tip { position: absolute; width: 20px; height: 10px; top: anchor(bottom); left: anchor(right) } p { margin: 5px 0 }</style>
+            <p id=p>a</p>
+            <section><div><div><b id=a1 style="anchor-name: --a1">inline</b></div></div></section>
+            <section style="overflow: auto; height: 60px"><div style="height: 30px"></div><div><p id=a2 style="anchor-name: --a2; width: 100px">block</p></div><div style="height: 300px"></div></section>
+            <section style="transform: translate(20px, 10px) scale(0.5)"><div><p id=a3 style="anchor-name: --a3; width: 100px">transformed</p></div></section>
+            <section style="overflow: auto; height: 60px" id=scroller><div><div style="position: sticky; top: 0"><p id=a4 style="anchor-name: --a4; width: 100px">sticky</p></div></div><div style="height: 300px"></div></section>
+            <div class=tip id=t1 style="position-anchor: --a1"></div><div class=tip id=t2 style="position-anchor: --a2"></div>
+            <div class=tip id=t3 style="position-anchor: --a3; position-try-fallbacks: flip-block"></div><div class=tip id=t4 style="position-anchor: --a4"></div>
+            <div class=tip id=t5 style="position-anchor: --a1; top: anchor(--a3 bottom); width: anchor-size(--a2 width)">text</div>
+            """);
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        var hits = engine.LayoutCacheHitCount;
+        AssertVerified(document, () => Find(document, "#p").ClassList.Add("tall"));
+        Assert.True(engine.LayoutCacheHitCount > hits);
+        AssertAnchored();
+        AssertVerified(document, () => Find(document, "#p").ClassList.Add("on"));
+        Find(document, "#scroller").ScrollTop = 40;
+        _contexts.EventLoop.RunUntilIdle();
+        AssertVerified(document, () => Find(document, "#p").ClassList.Remove("tall"));
+        AssertAnchored();
+        AssertVerified(document, () => Find(document, "#a2").SetAttribute("style", "anchor-name: --a2; width: 150px"));
+        AssertAnchored();
+        AssertVerified(document, () => Find(document, "#t1").ClassList.Add("on"));
+        AssertVerified(document, () => Find(document, "#t3").Remove());
+        AssertVerified(document, () => Find(document, "#a1").SetAttribute("style", ""));
+
+        void AssertAnchored()
+        {
+            for (var i = 1; i <= 4; i++)
+            {
+                var anchor = Find(document, "#a" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).GetBoundingClientRect();
+                var tip = Find(document, "#t" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).GetBoundingClientRect();
+                Assert.Equal(anchor.Right, tip.X, 0.01);
+                Assert.Equal(anchor.Bottom, tip.Y, 0.01);
+            }
+        }
+    }
+
+    [Fact]
+    public void Layout_AnchorInTheTransformedBoxOfAPositionedBox_IsFoundWhenTheBoxWasNotLaidOutAgain()
+    {
+        // The fixed positioned box is not laid out again, and it is not yet a child of the new fragment of the viewport when the box
+        // that is positioned relative to its contents is laid out: the anchor box is in the coordinates of the viewport
+        var document = Parse("""
+            <style>body { margin: 0 } .on { font-size: 24px } #f { position: fixed; top: 30px; left: 20px } #m { transform: translate(5px, 7px) scale(0.5); width: 100px; height: 40px } #a { anchor-name: --a; height: 20px } #t { position: absolute; position-anchor: --a; top: anchor(bottom); left: anchor(right); width: 10px; height: 10px }</style>
+            <p id=before>text</p><div id=f><div id=m><div id=a></div></div></div><div id=t></div>
+            """);
+        AssertAnchored();
+        var engine = document.GetLayoutEngine();
+        foreach (var change in new Action[] { () => Find(document, "#before").ClassList.Add("on"), () => Find(document, "#before").ClassList.Remove("on"), () => Find(document, "#t").ClassList.Add("on") })
+        {
+            var hits = engine.LayoutCacheHitCount;
+            AssertVerified(document, change);
+            Assert.True(engine.LayoutCacheHitCount > hits);
+            AssertAnchored();
+        }
+
+        void AssertAnchored()
+        {
+            var anchor = Find(document, "#a").GetBoundingClientRect();
+            var positioned = Find(document, "#t").GetBoundingClientRect();
+            Assert.Equal(50, anchor.Width);
+            Assert.Equal(anchor.Right, positioned.X, 0.01);
+            Assert.Equal(anchor.Bottom, positioned.Y, 0.01);
+        }
+    }
+
+    [Fact]
+    public void Layout_RememberedSizes_AreUsedWhenTheContentsAreSkipped()
+    {
+        var document = Parse("""
+            <style>.box { contain-intrinsic-size: auto 50px; width: 200px } .hidden { content-visibility: hidden } .tall { height: 120px }</style>
+            <section><div id=b class=box><p id=p>text</p></div></section><p id=after>after</p>
+            """);
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        AssertVerified(document, () => Find(document, "#p").ClassList.Add("tall"));
+        engine.UpdateRendering();
+        var height = GetHeight();
+        Assert.Equal(120, height);
+        AssertVerified(document, () => Find(document, "#b").ClassList.Add("hidden"), patched: null);
+        Assert.Equal(height, GetHeight());
+        AssertVerified(document, () => Find(document, "#after").TextContent = "x");
+        engine.UpdateRendering();
+        AssertVerified(document, () => Find(document, "#p").ClassList.Remove("tall"));
+        AssertVerified(document, () => Find(document, "#b").ClassList.Remove("hidden"), patched: null);
+        engine.UpdateRendering();
+        AssertVerified(document, () => Find(document, "#b").ClassList.Add("hidden"), patched: null);
+        Assert.True(GetHeight() < 120);
+
+        double GetHeight() => engine.GetBorderBoxRect(Find(document, "#b"))!.Value.Height;
     }
 
     [Fact]
@@ -695,6 +1104,87 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Layout_PlacementOfABox_KeepsTheBoxWithItsNewStyle()
+    {
+        var document = Parse("<div id=a style='position: relative; left: 1px'>text<p id=p>a</p>text<span>b</span></div>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        var element = (HtmlElement)Find(document, "#a");
+        var box = engine.BoxTree!.GetPrincipalBox(element)!;
+        var anonymousBox = (ContainerBox)box.FirstChild!;
+        foreach (var (property, value) in new[] { ("left", "5px"), ("transform", "translate(3px, 4px)"), ("opacity", "0.5"), ("z-index", "3"), ("inset-block-start", "6px") })
+        {
+            var layoutCount = engine.BoxLayoutCount;
+            AssertPlaced(() => element.Style.SetProperty(property, value));
+
+            // (the viewport, the html and body elements)
+            Assert.True(engine.BoxLayoutCount - layoutCount <= 3, property);
+        }
+
+        Assert.Equal(8 + 5 + 3, element.GetBoundingClientRect().X);
+        Assert.Equal(8 + 6 + 4, element.GetBoundingClientRect().Y);
+
+        // The other properties build the box again
+        element.Style.SetProperty("padding", "2px");
+        engine.EnsureLayout();
+        Assert.NotSame(box, engine.BoxTree!.GetPrincipalBox(element));
+
+        void AssertPlaced(Action change)
+        {
+            change();
+            engine.EnsureLayout();
+            Assert.Same(box, engine.BoxTree!.GetPrincipalBox(element));
+            Assert.Null(BoxTreeBuilder.DescribeDifference(engine.BoxTree!, BoxTree.Build(document)));
+            Assert.Same(document.GetStyleEngine().GetStyle(element), box.Style);
+            Assert.True(anonymousBox.IsAnonymous);
+            Assert.Same(box.Style, anonymousBox.FirstChild!.Style);
+            Assert.Same(box.Style, anonymousBox.Style.Parent);
+        }
+    }
+
+    [Theory]
+    [InlineData("transform", "translate(10px)", "none")]
+    [InlineData("position", "relative", "static")]
+    public void Layout_ContainingBlockOfPositionedDescendants_FollowsTheStyleOfTheBox(string property, string value, string initialValue)
+    {
+        var document = Parse("<div id=a style='margin: 30px; height: 50px'><div><div id=b style='position: absolute; top: 1px; left: 2px'>b</div></div></div>");
+        var element = (HtmlElement)Find(document, "#a");
+        var positioned = Find(document, "#b");
+        var translation = property == "transform" ? 10 : 0;
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal((2d, 1d), (positioned.GetBoundingClientRect().X, positioned.GetBoundingClientRect().Y));
+            AssertIncremental(document, () => element.Style.SetProperty(property, value));
+            Assert.Equal((40d + translation, 31d), (positioned.GetBoundingClientRect().X, positioned.GetBoundingClientRect().Y));
+            AssertIncremental(document, () => element.Style.SetProperty(property, initialValue));
+        }
+    }
+
+    [Fact]
+    public void Layout_ShrinkToFitBox_IsLaidOutAgainWhenItsAvailableSizeLimitsIt()
+    {
+        // The box of 600px (its max-content size) is limited by the space after its left inset when the inset is larger than 200px
+        const string Words = "<span style='display: inline-block; width: 100px; height: 10px'></span>";
+        var document = Parse("<div id=a style='position: absolute; left: 0; font-size: 0'>" + string.Concat(Enumerable.Repeat(Words, 6)) + "</div>");
+        var engine = document.GetLayoutEngine();
+        var element = (HtmlElement)Find(document, "#a");
+        foreach (var (left, width, height, isLaidOut) in new[] { (0, 600, 10, true), (100, 600, 10, false), (200, 600, 10, false), (250, 550, 20, true), (720, 100, 60, true), (750, 100, 60, false), (0, 600, 10, true) })
+        {
+            var box = engine.BoxTree?.GetPrincipalBox(element);
+            var fragment = box is null ? null : engine.GetFirstFragment(box);
+            AssertIncremental(document, () => element.Style.SetProperty("left", left + "px"), patched: null, checkPatchedTree: () =>
+            {
+                if (fragment is not null && !isLaidOut)
+                {
+                    Assert.Same(fragment, engine.GetFirstFragment(engine.BoxTree!.GetPrincipalBox(element)!));
+                }
+            });
+            var rect = element.GetBoundingClientRect();
+            Assert.Equal((left, width, height), ((int)rect.X, (int)rect.Width, (int)rect.Height));
+        }
+    }
+
+    [Fact]
     public void Layout_ScrollContainersAndPercentages()
     {
         var document = Parse("<style>.scroll { overflow: auto; height: 50px; width: 50% } .tall { height: 200px } .half { height: 50% }</style><div class=scroll><div id=a>a</div></div><div style='height: 100px'><div class=half id=h>h</div></div><p id=p>p</p>");
@@ -966,6 +1456,118 @@ public sealed class IncrementalLayoutTests : IDisposable
         finally
         {
             LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
+    [Theory]
+    [InlineData("::before { content: 'before' }")]
+    [InlineData("::after { content: 'after' }")]
+    [InlineData("::marker { content: 'marker' }")]
+    [InlineData("::first-letter { font-size: 60px }")]
+    [InlineData("::first-line { font-size: 60px }")]
+    public void Layout_RuleOfAPseudoElementThatStartsToMatch_IsApplied(string rule)
+    {
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            // The rule matches through an ancestor, a sibling, or the element itself
+            foreach (var selector in new[] { ".on li", ".on + li", ".on ~ li", "li.on", "#i2:not(.off)" })
+            {
+                var document = Parse($"<style>li {{ width: 100px }} {selector}{rule} li::before {{ content: '-' }}</style><ul id=u><li id=i1>one</li><li id=i2 class=off>two two two</li></ul>");
+                document.GetLayoutEngine().EnsureLayout();
+                foreach (var (id, className) in new[] { ("u", "on"), ("i1", "on"), ("i2", "on"), ("i2", ""), ("i1", ""), ("u", "") })
+                {
+                    Find(document, "#" + id).SetAttribute("class", className);
+                    var expected = Parse(document.DocumentElement!.OuterHtml).GetLayoutEngine().Dump();
+                    Assert.Equal(expected, document.GetLayoutEngine().Dump());
+                }
+            }
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
+    [Fact]
+    public void Layout_RandomPlacements_AreTheLayoutOfANewDocument()
+    {
+        const string Style = "<style>div { min-height: 4px } .f { float: left } .x { display: flex } .g { display: grid; grid-template-columns: 1fr 1fr } .o { overflow: auto; height: 60px; width: 150px } .i { display: inline-block } .b::before { content: 'b'; position: relative; top: 2px; left: inherit } .t { display: table } .l { display: list-item; margin-left: 20px }</style>";
+        string[] classes = ["", "f", "x", "g", "o", "i", "b", "t", "l"];
+        (string Property, string[] Values)[] properties =
+        [
+            ("position", ["static", "relative", "absolute", "fixed", "sticky"]),
+            ("left", ["auto", "3px", "10%", "400px", "740px"]),
+            ("right", ["auto", "5px", "30%"]),
+            ("top", ["auto", "4px", "5%", "300px"]),
+            ("inset-block-end", ["auto", "6px"]),
+            ("z-index", ["auto", "1", "-1"]),
+            ("opacity", ["1", "0.5"]),
+            ("transform", ["none", "translate(5px, 3px)", "rotate(30deg)", "scale(2)"]),
+            ("translate", ["none", "7px"]),
+            ("width", ["auto", "120px"]),
+        ];
+
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            for (var seed = 0; seed < 12; seed++)
+            {
+                var random = new Random(seed);
+                var count = 0;
+                var html = new System.Text.StringBuilder(Style);
+                AppendElements(html, random, depth: 0, ref count);
+                var document = Parse(html.ToString());
+                for (var i = 0; i < 40; i++)
+                {
+                    for (var changes = random.Next(1, 3); changes > 0; changes--)
+                    {
+                        var (property, values) = properties[random.Next(properties.Length)];
+                        ((HtmlElement)Find(document, "#d" + random.Next(count).ToString(System.Globalization.CultureInfo.InvariantCulture))).Style.SetProperty(property, values[random.Next(values.Length)]);
+                    }
+
+                    var actual = Describe(document);
+                    Assert.Equal(Describe(Parse(document.DocumentElement!.OuterHtml)), actual);
+                }
+            }
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+
+        void AppendElements(System.Text.StringBuilder html, Random random, int depth, ref int count)
+        {
+            for (var i = random.Next(1, 4); i > 0; i--)
+            {
+                html.Append("<div id=d").Append(count++).Append(" class='").Append(classes[random.Next(classes.Length)]).Append("'>text <span>inline</span> ");
+                if (depth < 3)
+                {
+                    AppendElements(html, random, depth + 1, ref count);
+                }
+
+                html.Append("</div>");
+            }
+        }
+
+        static string Describe(Document document)
+        {
+            var result = new System.Text.StringBuilder();
+            foreach (var element in document.QuerySelectorAll("html, div").Cast<Element>())
+            {
+                var rect = element.GetBoundingClientRect();
+                var style = document.DefaultView!.GetComputedStyle(element);
+                result.Append(System.Globalization.CultureInfo.InvariantCulture, $"{element.Id} {rect.X:F3} {rect.Y:F3} {rect.Width:F3} {rect.Height:F3} {element.ScrollWidth} {element.ScrollHeight} {style.GetPropertyValue("left")} {style.GetPropertyValue("top")} {style.GetPropertyValue("right")} {style.GetPropertyValue("bottom")}\n");
+            }
+
+            // The painting of the viewport, then of the whole document. A change to the same value keeps the last display list, the one
+            // of the whole document: the viewport is always painted again.
+            var engine = document.GetLayoutEngine();
+            engine.InvalidatePaint();
+            result.Append(engine.Dump()).Append(engine.GetDisplayList()!.Dump()).Append(engine.GetDisplayList(wholeDocument: true)!.Dump());
+            return result.ToString();
         }
     }
 #pragma warning restore CA5394

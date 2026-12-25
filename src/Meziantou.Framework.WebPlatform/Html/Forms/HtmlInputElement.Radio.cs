@@ -19,9 +19,9 @@ public partial class HtmlInputElement
         if (target is not HtmlInputElement { _type: InputType.Radio } radio || @event.Key is not ("ArrowUp" or "ArrowDown" or "ArrowLeft" or "ArrowRight") || @event.CtrlKey || @event.AltKey || @event.MetaKey)
             return false;
 
-        var group = radio.GetRadioButtonGroup(includeSelf: true);
-        var index = group.IndexOf(radio);
-        if (index < 0 || group.Count < 2)
+        HtmlInputElement[] group = [.. radio.GetRadioButtonGroup()];
+        var index = Array.IndexOf(group, radio);
+        if (index < 0 || group.Length < 2)
             return false;
 
         var forward = @event.Key is "ArrowDown" or "ArrowRight";
@@ -30,9 +30,9 @@ public partial class HtmlInputElement
             forward = !forward;
         }
 
-        for (var step = 1; step < group.Count; step++)
+        for (var step = 1; step < group.Length; step++)
         {
-            var candidate = group[(index + (forward ? step : group.Count - step)) % group.Count];
+            var candidate = group[(index + (forward ? step : group.Length - step)) % group.Length];
             if (!FocusModel.IsFocusableElement(candidate))
                 continue;
 

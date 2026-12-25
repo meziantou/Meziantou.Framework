@@ -98,6 +98,9 @@ public class HtmlCollection : IReadOnlyList<Element>, ISupportedPropertyNames
         }
     }
 
+    /// <summary>Returns the list of the current elements of the collection. The list is reused when the tree changes.</summary>
+    internal IReadOnlyList<Element> GetCurrentElements() => Elements;
+
     /// <summary>Gets the number of elements in the collection.</summary>
     /// <seealso href="https://dom.spec.whatwg.org/#dom-htmlcollection-length"/>
     [IdlMember("length", "https://dom.spec.whatwg.org/#dom-htmlcollection-length")]

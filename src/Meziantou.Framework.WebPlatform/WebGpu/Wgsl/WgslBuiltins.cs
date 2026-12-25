@@ -70,7 +70,17 @@ internal sealed class WgslBuiltinFunction
     public Func<long, long, WgslScalarKind, long>? Int2 { get; init; }
 
     public Func<long, long, long, WgslScalarKind, long>? Int3 { get; init; }
+
+    /// <summary>The conversion of the components of a vector to a 32-bit integer.</summary>
+    public WgslPackFunction? Pack { get; init; }
+
+    /// <summary>The conversion of a 32-bit integer to the components of a vector.</summary>
+    public WgslUnpackFunction? Unpack { get; init; }
 }
+
+internal delegate uint WgslPackFunction(ReadOnlySpan<double> values);
+
+internal delegate void WgslUnpackFunction(uint value, Span<double> result);
 
 internal sealed record WgslBuiltinResolution(WgslBuiltinCallTarget? Target, string? Error);
 
@@ -372,7 +382,7 @@ internal static partial class WgslBuiltins
             var type = new WgslStructType(name, isBuiltin: true);
             for (var i = 0; i < members.Length; i++)
             {
-                type.Members.Add(new WgslStructMember { Name = members[i].Name, Type = members[i].Type, Index = i });
+                type.AddMember(new WgslStructMember { Name = members[i].Name, Type = members[i].Type, Index = i });
             }
 
             WgslLayout.ComputeStructLayout(type, checker: null, diagnostics: null);

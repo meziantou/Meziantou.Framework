@@ -79,7 +79,14 @@ public class SourceBuffer : EventTarget
     private MediaSource? _parent;
     private MediaSegmentParser _parser;
     private byte[] _inputBuffer = [];
+
+    // The bytes of the segments that are processed stay before _inputOffset until the end of the append: the input buffer is
+    // moved once, whatever the number of segments
+    private int _inputOffset;
     private int _inputLength;
+
+    // The frames changed during the append: the state of the media source is updated at its end
+    private bool _isStateChangePending;
     private AppendState _appendState;
     private bool _bufferFull;
     private bool _firstInitializationSegmentReceived;
@@ -543,8 +550,9 @@ public class SourceBuffer : EventTarget
             var ranges = track.Buffer.Ranges;
             if (isEnded && ranges.Length > 0)
             {
-                ranges = [.. ranges];
-                ranges[^1] = new MediaTimeRange(ranges[^1].Start, highestEndTime);
+                MediaTimeRange[] endedRanges = [.. ranges];
+                endedRanges[^1] = new MediaTimeRange(ranges[^1].Start, highestEndTime);
+                ranges = endedRanges;
             }
 
             intersection = MediaTimeRanges.Intersect(intersection, ranges);
@@ -589,7 +597,9 @@ public class SourceBuffer : EventTarget
         _isRemoving = false;
         _parent = null;
         _inputBuffer = [];
+        _inputOffset = 0;
         _inputLength = 0;
+        _isStateChangePending = false;
         _tracks.Clear();
         _parser.Dispose();
     }
@@ -622,8 +632,21 @@ public class SourceBuffer : EventTarget
     /// <summary>https://w3c.github.io/media-source/#sourcebuffer-buffer-append</summary>
     private void RunBufferAppend()
     {
-        if (!RunSegmentParserLoop() || _parent is not { } parent)
+        if (!RunSegmentParserLoop())
             return;
+
+        DecryptAppendedFrames();
+        if (_parent is not { } parent)
+            return;
+
+        CompactInput();
+
+        // The ready state of the media element follows the buffered ranges
+        if (_isStateChangePending)
+        {
+            _isStateChangePending = false;
+            parent.OnStateChanged();
+        }
 
         _updating = false;
         parent.QueueEvent(this, "update");
@@ -638,7 +661,7 @@ public class SourceBuffer : EventTarget
         var madeProgress = true;
         while (_inputLength > 0 && _parent is { } parent)
         {
-            var result = _parser.Parse(_inputBuffer.AsMemory(0, _inputLength));
+            var result = _parser.Parse(_inputBuffer.AsMemory(_inputOffset, _inputLength));
 
             // A parser that consumes nothing twice in a row would never end
             var consumesInput = result.ByteCount > 0 || result.Status is MediaSegmentParseStatus.NeedMoreData or MediaSegmentParseStatus.Error;
@@ -713,8 +736,15 @@ public class SourceBuffer : EventTarget
 
     private void ConsumeInput(int byteCount)
     {
-        _inputBuffer.AsSpan(byteCount, _inputLength - byteCount).CopyTo(_inputBuffer);
+        _inputOffset += byteCount;
         _inputLength -= byteCount;
+    }
+
+    /// <summary>Moves the bytes of the incomplete segment to the start of the input buffer.</summary>
+    private void CompactInput()
+    {
+        _inputBuffer.AsSpan(_inputOffset, _inputLength).CopyTo(_inputBuffer);
+        _inputOffset = 0;
     }
 
     private long ByteCount
@@ -763,7 +793,9 @@ public class SourceBuffer : EventTarget
             _groupStartTimestamp = _groupEndTimestamp;
         }
 
+        _inputOffset = 0;
         _inputLength = 0;
+        _isStateChangePending = false;
         _appendState = AppendState.WaitingForSegment;
         _parser.Reset();
     }
@@ -771,6 +803,7 @@ public class SourceBuffer : EventTarget
     /// <summary>https://w3c.github.io/media-source/#sourcebuffer-append-error</summary>
     private void RunAppendError()
     {
+        DecryptAppendedFrames();
         if (_parent is not { } parent)
             return;
 
@@ -796,6 +829,7 @@ public class SourceBuffer : EventTarget
         }
 
         var activeTrackFlag = false;
+        var isFirstInitializationSegment = !_firstInitializationSegmentReceived;
         if (_firstInitializationSegmentReceived)
         {
             // The number of audio and video tracks matches the first initialization segment, and the track IDs match when
@@ -849,7 +883,15 @@ public class SourceBuffer : EventTarget
         _pendingInitializationSegmentForChangeType = false;
         if (parent.AreAllSourceBuffersInitialized)
         {
-            parent.OnStateChanged();
+            if (isFirstInitializationSegment)
+            {
+                parent.OnStateChanged();
+            }
+            else
+            {
+                _isStateChangePending = true;
+            }
+
             parent.RunOnElement(static element => element.OnMediaSourceInitialized());
         }
 
@@ -1027,15 +1069,14 @@ public class SourceBuffer : EventTarget
                 trackBuffer.NeedRandomAccessPoint = false;
             }
 
-            if (trackBuffer.LastDecodeTimestamp is null && trackBuffer.FindFrameAt(presentationTimestamp) is >= 0 and var overlappedIndex)
+            if (trackBuffer.LastDecodeTimestamp is null && trackBuffer.TryFindFrameAt(presentationTimestamp, out var overlapped))
             {
-                var overlapped = trackBuffer.Frames[overlappedIndex];
                 if (trackBuffer.IsVideo)
                 {
                     // A frame replaces an existing one when it is within 1 microsecond of its start time
                     if (presentationTimestamp < overlapped.PresentationTimestamp + 0.000001)
                     {
-                        trackBuffer.RemoveAt(overlappedIndex);
+                        trackBuffer.Remove(overlapped);
                     }
                 }
                 else
@@ -1045,11 +1086,11 @@ public class SourceBuffer : EventTarget
                     var silenceDuration = presentationTimestamp - overlapped.PresentationTimestamp;
                     if (silenceDuration > 0)
                     {
-                        trackBuffer.Replace(overlappedIndex, overlapped with { Duration = silenceDuration });
+                        trackBuffer.SetDuration(overlapped, silenceDuration);
                     }
                     else
                     {
-                        trackBuffer.RemoveAt(overlappedIndex);
+                        trackBuffer.Remove(overlapped);
                     }
                 }
             }
@@ -1085,20 +1126,21 @@ public class SourceBuffer : EventTarget
         }
 
         // The media segment contains data beyond the current duration
-        if (_groupEndTimestamp > parent.DurationValue)
-        {
-            parent.ChangeDuration(Math.Max(parent.DurationValue, _groupEndTimestamp));
-        }
+        parent.ExtendDuration(_groupEndTimestamp);
+        _isStateChangePending = true;
+        return true;
+    }
 
-        // The encrypted frames whose key is available are decrypted (https://w3c.github.io/encrypted-media/#encrypted-block-encountered)
-        if (!DecryptFrames(parent.DecryptionKeys, out _))
+    /// <summary>
+    /// Decrypts the appended frames whose key is available (https://w3c.github.io/encrypted-media/#encrypted-block-encountered).
+    /// It reads all the frames of the track buffers: it runs once at the end of an append, and not after each segment.
+    /// </summary>
+    private void DecryptAppendedFrames()
+    {
+        if (_isStateChangePending && _parent is { } parent && !DecryptFrames(parent.DecryptionKeys, out _))
         {
             parent.OnMediaDataCorrupted();
         }
-
-        // The ready state of the media element follows the buffered ranges
-        parent.OnStateChanged();
-        return true;
     }
 
     /// <summary>

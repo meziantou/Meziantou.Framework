@@ -103,6 +103,321 @@ public sealed class IndexedDBTests : IDisposable
         Assert.Equal("upgrade:0->2,success:2:store,get:b,index:1,count:2,complete", document.Title);
     }
 
+    // The transactions start in the order given by the definition: each one waits for the previous ones that it conflicts with
+    [Fact]
+    public void TransactionScheduler_StartsTheTransactionsOfTheSpecification()
+    {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+        ObjectStoreInfo[] stores = [.. Enumerable.Range(0, 4).Select(id => new ObjectStoreInfo(id, "store" + id, keyPath: null, autoIncrement: false))];
+        for (var seed = 0; seed < 200; seed++)
+        {
+            var random = new Random(seed);
+            var scheduler = new IndexedDBTransactionScheduler();
+            var live = new List<IdbTransaction>();
+            var started = new HashSet<IdbTransaction>();
+            for (var step = 0; step < 100; step++)
+            {
+                IReadOnlyList<IdbTransaction> actual;
+                if (live.Count == 0 || random.Next(5) < 3)
+                {
+                    List<ObjectStoreInfo> scope = [.. stores.Where(_ => random.Next(3) == 0)];
+                    var transaction = new IdbTransaction(connection: null!, random.Next(3) == 0 ? IdbTransactionMode.ReadWrite : IdbTransactionMode.ReadOnly, IdbTransactionDurability.Default, scope, upgradeRequest: null);
+                    live.Add(transaction);
+                    actual = scheduler.Add(transaction) ? [transaction] : [];
+                }
+                else
+                {
+                    // A transaction that is not started can finish too: it is aborted
+                    var transaction = live[random.Next(random.Next(2) == 0 ? live.Count : 1)];
+                    live.Remove(transaction);
+                    actual = scheduler.Remove(transaction);
+                }
+
+                List<IdbTransaction> expected = [.. live.Where((transaction, index) => !started.Contains(transaction) && live.Take(index).All(previous => !IsBlockedBy(transaction, previous)))];
+                Assert.Equal(expected, actual);
+                Assert.All(actual, transaction => Assert.True(transaction.IsStarted));
+                started.UnionWith(expected);
+                Assert.Equal(live.Count, scheduler.Count);
+            }
+        }
+
+        static bool IsBlockedBy(IdbTransaction transaction, IdbTransaction previous)
+        {
+            var overlaps = transaction.Scope.Exists(previous.Scope.Contains);
+            return transaction.Mode == IdbTransactionMode.ReadOnly
+                ? previous.Mode == IdbTransactionMode.ReadWrite && overlaps
+                : previous.Mode == IdbTransactionMode.ReadWrite || overlaps;
+        }
+#pragma warning restore CA5394
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void TransactionScheduler_ManyTransactions_InLinearTime()
+    {
+        const int Count = 50_000;
+        List<ObjectStoreInfo> scope = [new ObjectStoreInfo(1, "store", keyPath: null, autoIncrement: false)];
+        var startCount = CpuTimeBudget.Run("Scheduling many transactions", TimeSpan.FromSeconds(10), () =>
+        {
+            var scheduler = new IndexedDBTransactionScheduler();
+            var running = new Queue<IdbTransaction>();
+            for (var i = 0; i < 2 * Count; i++)
+            {
+                var transaction = new IdbTransaction(connection: null!, i == Count ? IdbTransactionMode.ReadWrite : IdbTransactionMode.ReadOnly, IdbTransactionDurability.Default, scope, upgradeRequest: null);
+                if (scheduler.Add(transaction))
+                {
+                    running.Enqueue(transaction);
+                }
+            }
+
+            var count = 0;
+            while (running.TryDequeue(out var transaction))
+            {
+                count++;
+                foreach (var next in scheduler.Remove(transaction))
+                {
+                    running.Enqueue(next);
+                }
+            }
+
+            return count;
+        });
+        Assert.Equal(2 * Count, startCount);
+    }
+
+    // The missing items of a sparse array are not read, and the duplicates are found in a constant time
+    [Fact(DisableParallelization = true)]
+    public void MultiEntryIndex_SparseArrayAndManyKeys()
+    {
+        var document = CpuTimeBudget.Run("Indexing the items of large arrays", TimeSpan.FromSeconds(30), () => Load("""
+            <script>
+              const request = indexedDB.open('db', 1);
+              request.onupgradeneeded = () => {
+                const store = request.result.createObjectStore('store');
+                store.createIndex('index', 'tags', { multiEntry: true });
+                const tags = ['a', , 'b', 'a', {}, null, 3, [1, 2], [1, , 2], 3, [1, 2], undefined];
+                tags['01'] = 'c';
+                tags[4294967295] = 'd';
+                tags.name = 'e';
+                store.put({ tags }, 'small');
+                const sparse = ['x'];
+                sparse[4000000000] = 'y';
+                sparse.length = 4294967295;
+                store.put({ tags: sparse }, 'sparse');
+                store.put({ tags: Array.from({ length: 60000 }, (_, i) => 'k' + i % 50000) }, 'large');
+              };
+              request.onsuccess = () => {
+                const log = [];
+                const transaction = request.result.transaction('store');
+                transaction.oncomplete = () => { document.title = log.join(); };
+                const index = transaction.objectStore('store').index('index');
+                index.openCursor(IDBKeyRange.upperBound('k')).onsuccess = e => {
+                  if (e.target.result) { log.push(JSON.stringify(e.target.result.key)); e.target.result.continue(); }
+                };
+                index.getAllKeys(IDBKeyRange.bound('x', 'z')).onsuccess = e => { log.push(e.target.result.join('+')); };
+                index.count(IDBKeyRange.bound('k', 'l')).onsuccess = e => { log.push(e.target.result); };
+                index.count(IDBKeyRange.lowerBound([])).onsuccess = e => { log.push(e.target.result); };
+              };
+              request.onerror = () => { document.title = request.error; };
+            </script>
+            """));
+        Assert.Empty(_errors);
+        Assert.Equal("""
+            3,sparse+sparse,50000,1,"a","b"
+            """, document.Title);
+    }
+
+    [Fact]
+    public void Put_ManyRecordsInATransaction_FitsInTheDefaultMemoryLimit()
+    {
+        var document = Load("""
+            <script>
+              const request = indexedDB.open('db', 1);
+              request.onupgradeneeded = () => { request.result.createObjectStore('store'); };
+              request.onsuccess = () => {
+                const transaction = request.result.transaction('store', 'readwrite');
+                const store = transaction.objectStore('store');
+                for (let i = 0; i < 50000; i++) store.put({ id: i, name: 'user1', age: 3, address: { city: 'x', zip: 12 } }, i);
+                store.count().onsuccess = e => { document.title = e.target.result; };
+              };
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("50000", document.Title);
+    }
+
+    [Fact]
+    public void Put_CloneIsTheValueAtTheCall()
+    {
+        // The keys are injected in the stored value, and an index created after the call reads the value of the call
+        var document = Load("""
+            <script>
+              const request = indexedDB.open('db', 1);
+              request.onupgradeneeded = () => {
+                const generated = request.result.createObjectStore('generated', { autoIncrement: true, keyPath: 'key.id' });
+                const value = { name: 'a', nested: { n: 1 } };
+                generated.put(value);
+                value.nested.n = 2;
+                generated.put(value);
+                generated.createIndex('n', 'nested.n');
+                value.nested.n = 3;
+                const inline = request.result.createObjectStore('inline', { keyPath: 'nested.n' });
+                inline.put(value);
+                value.nested.n = 4;
+              };
+              request.onsuccess = () => {
+                const log = [];
+                const transaction = request.result.transaction(['generated', 'inline']);
+                transaction.objectStore('generated').index('n').getAll().onsuccess = e => log.push(JSON.stringify(e.target.result));
+                transaction.objectStore('inline').get(3).onsuccess = e => log.push(JSON.stringify(e.target.result));
+                transaction.oncomplete = () => { document.title = log.join('|'); };
+              };
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("""[{"name":"a","nested":{"n":1},"key":{"id":1}},{"name":"a","nested":{"n":2},"key":{"id":2}}]|{"name":"a","nested":{"n":3}}""", document.Title);
+    }
+
+    [Fact]
+    public void Get_ValueStoredByAPreviousVersion()
+    {
+        const string OpenScript = "const request = indexedDB.open('db'); request.onupgradeneeded = () => request.result.createObjectStore('store', { autoIncrement: true });";
+        var backend = new InMemoryIndexedDBBackend();
+        _ = Load($"<script>{OpenScript}</script>", backend);
+
+        // { a: [1, { b: 'x' }] } in the version 1 of the encoding: each value is a record of the structured clone helper
+        var primitive = Field("t", Text("primitive"));
+        var inner = Record(Field("t", Text("Object")), Field("p", Items(Items(Text("b"), Record(primitive, Field("v", Text("x")))))));
+        var array = Record(
+            Field("t", Text("Array")),
+            Field("length", Number(2)),
+            Field("p", Items(Items(Text("0"), Record(primitive, Field("v", Number(1)))), Items(Text("1"), inner))));
+        byte[] value = [1, .. Record(Field("t", Text("Object")), Field("p", Items(Items(Text("a"), array))))];
+        var store = Assert.Single(backend.GetDatabase("https://example.com", "db")!.ObjectStores);
+        using (var transaction = backend.BeginTransaction("https://example.com", "db", IdbTransactionMode.ReadWrite, [store.Id]))
+        {
+            transaction.PutRecord(store.Id, IdbKey.FromNumber(1).Encode(), value, []);
+            transaction.PutRecord(store.Id, IdbKey.FromNumber(2).Encode(), [1, .. Record(primitive, Field("v", Number(5)))], []);
+            transaction.Commit();
+        }
+
+        var document = Load($$"""
+            <script>
+              {{OpenScript}}
+              request.onsuccess = () => {
+                request.result.transaction('store').objectStore('store').getAll().onsuccess = e => { document.title = JSON.stringify(e.target.result); };
+              };
+            </script>
+            """, backend);
+        Assert.Empty(_errors);
+        Assert.Equal("""[{"a":[1,{"b":"x"}]},5]""", document.Title);
+
+        static byte[] Chars(string value) => [(byte)(value.Length * 2), .. System.Text.Encoding.Unicode.GetBytes(value)];
+        static byte[] Text(string value) => [5, .. Chars(value)];
+        static byte[] Number(double value) => [4, .. BitConverter.GetBytes(value)];
+        static byte[] Field(string name, byte[] value) => [.. Chars(name), .. value];
+        static byte[] Items(params byte[][] items) => [8, (byte)items.Length, .. items.SelectMany(item => item)];
+        static byte[] Record(params byte[][] fields) => [9, (byte)fields.Length, .. fields.SelectMany(field => field)];
+    }
+
+    [Fact]
+    public void Put_InADeepCallStackOrNestedDeeply_IsCorrectOrThrows()
+    {
+        var document = Load("""
+            <script>
+              const request = indexedDB.open('db', 1);
+              const errors = new Set();
+              request.onupgradeneeded = () => { request.result.createObjectStore('store', { autoIncrement: true }); };
+              request.onsuccess = () => {
+                const tx = request.result.transaction('store', 'readwrite');
+                const store = tx.objectStore('store');
+                const values = [new Map([[1, 2]]), new Set([1]), new ArrayBuffer(3), /a/g];
+                let count = 0;
+                const descend = () => {
+                  for (const value of values) {
+                    try { store.put(value); count++; } catch (e) { errors.add(e.name); }
+                  }
+                  descend();
+                };
+                try { descend(); } catch (e) { errors.add(e.name); }
+                let nested = 'end';
+                for (let i = 0; i < 5000; i++) nested = [nested];
+                store.put(nested);
+                store.getAll().onsuccess = e => {
+                  const isValid = v => (v instanceof Map && v.get(1) === 2) || (v instanceof Set && v.has(1)) || (v instanceof ArrayBuffer && v.byteLength === 3) || (v instanceof RegExp && v.global);
+                  let last = e.target.result.pop();
+                  let depth = 0;
+                  for (; Array.isArray(last); last = last[0]) depth++;
+                  document.title = [e.target.result.length === count, count > 1000, e.target.result.every(isValid), [...errors], depth, last].join();
+                };
+              };
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("true,true,true,RangeError,5000,end", document.Title);
+    }
+
+    [Fact]
+    public void Get_HybridKeyStoredWithoutItsExpandedKey_Decapsulates()
+    {
+        // The storages can contain keys that only have their seed: the expanded key is removed from the stored value
+        const string OpenScript = """
+            const open = () => new Promise(resolve => {
+              const request = indexedDB.open('db');
+              request.onupgradeneeded = () => request.result.createObjectStore('store');
+              request.onsuccess = () => resolve(request.result);
+            });
+            """;
+        var backend = new InMemoryIndexedDBBackend();
+        var document = Load($$"""
+            <script>
+              {{OpenScript}}
+              (async () => {
+                const { publicKey, privateKey } = await crypto.subtle.generateKey('MLKEM768-P256', false, ['encapsulateBits', 'decapsulateBits']);
+                const { sharedKey, ciphertext } = await crypto.subtle.encapsulateBits('MLKEM768-P256', publicKey);
+                const db = await open();
+                const transaction = db.transaction('store', 'readwrite');
+                transaction.objectStore('store').put({ privateKey, sharedKey, ciphertext }, 'key');
+                transaction.oncomplete = () => { db.close(); document.title = 'written'; };
+              })().catch(e => { document.title = String(e); });
+            </script>
+            """, backend);
+        Assert.Equal("written", document.Title);
+
+        var origin = "https://example.com";
+        var store = Assert.Single(backend.GetDatabase(origin, "db")!.ObjectStores);
+        using (var transaction = backend.BeginTransaction(origin, "db", IdbTransactionMode.ReadWrite, [store.Id]))
+        {
+            var record = Assert.Single(transaction.GetRecords(store.Id, IndexedDBKeyRange.All, reverse: false, limit: 1));
+            var value = StructuredValueEncoding.Decode(record.Value);
+            Assert.Equal(1, RemoveExpandedKeys(value.Root));
+            transaction.PutRecord(store.Id, record.Key, StructuredValueEncoding.Encode(value), []);
+            transaction.Commit();
+        }
+
+        document = Load($$"""
+            <script>
+              {{OpenScript}}
+              (async () => {
+                const db = await open();
+                db.transaction('store').objectStore('store').get('key').onsuccess = async e => {
+                  const { privateKey, sharedKey, ciphertext } = e.target.result;
+                  const result = await crypto.subtle.decapsulateBits('MLKEM768-P256', privateKey, ciphertext);
+                  document.title = new Uint8Array(result).join() === new Uint8Array(sharedKey).join();
+                };
+              })();
+            </script>
+            """, backend);
+        Assert.Empty(_errors);
+        Assert.Equal("true", document.Title);
+
+        static int RemoveExpandedKeys(object? value) => value switch
+        {
+            object?[] items => items.Sum(RemoveExpandedKeys),
+            ExportedRecord record => record.Fields.RemoveAll(field => field.Key == "expanded") + record.Fields.Sum(field => RemoveExpandedKeys(field.Value)),
+            _ => 0,
+        };
+    }
+
     [Fact]
     public void Backend_ErrorsDoNotTellTheirMessageToTheScript()
     {

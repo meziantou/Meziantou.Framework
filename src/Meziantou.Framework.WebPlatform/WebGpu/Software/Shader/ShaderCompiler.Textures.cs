@@ -15,7 +15,7 @@ internal sealed partial class ShaderCompiler
         var textureIndex = Array.FindIndex(target.ParameterTypes, static type => type is WgslTextureType);
         var textureType = (WgslTextureType)target.ParameterTypes[textureIndex];
         var resultType = target.ReturnType;
-        var register = _program.AddRegister(resultType?.ComponentCount ?? 1);
+        var register = AddResult(resultType?.ComponentCount ?? 1, work: name.StartsWith("textureSample", StringComparison.Ordinal) || name.StartsWith("textureGather", StringComparison.Ordinal) ? SampleWork : TexelWork);
         ShaderStatement body = name switch
         {
             "textureDimensions" => CompileTextureDimensions(arguments, textureIndex, textureType, register),
@@ -369,7 +369,7 @@ internal sealed partial class ShaderCompiler
         var isX = name.StartsWith("dpdx", StringComparison.Ordinal);
         var isWidth = name.StartsWith("fwidth", StringComparison.Ordinal);
         var coarse = name.EndsWith("Coarse", StringComparison.Ordinal);
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 2);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             value.Run(execution, mask);

@@ -44,10 +44,12 @@ public sealed class JsPreparedScript
     /// <param name="columnOffset">The column of the code in the first line of its document (0-based).</param>
     /// <param name="unboundNameFunctionStart">The index in <paramref name="code"/> of the <c>function</c> keyword of the function expression whose name is not bound, or -1 for none.</param>
     /// <exception cref="JsSyntaxErrorException">The script is not valid.</exception>
-    public static JsPreparedScript Parse(string code, string? url, int lineOffset, int columnOffset, int unboundNameFunctionStart)
+    public static JsPreparedScript Parse(string code, string? url, int lineOffset, int columnOffset, int unboundNameFunctionStart) => Parse(code, url, lineOffset, columnOffset, unboundNameFunctionStart, unboundNameFunctionEnd: -1);
+
+    private static JsPreparedScript Parse(string code, string? url, int lineOffset, int columnOffset, int unboundNameFunctionStart, int unboundNameFunctionEnd)
     {
         ArgumentNullException.ThrowIfNull(code);
-        var source = new SourceText(code, url, lineOffset, columnOffset) { UnboundNameFunctionStart = unboundNameFunctionStart, IsShared = true };
+        var source = new SourceText(code, url, lineOffset, columnOffset) { UnboundNameFunctionStart = unboundNameFunctionStart, UnboundNameFunctionEnd = unboundNameFunctionEnd, IsShared = true };
         return new JsPreparedScript(source, Compile(source));
     }
 
@@ -94,11 +96,27 @@ public sealed class JsPreparedScript
     /// <param name="unboundNameFunctionStart">The index in <paramref name="code"/> of the <c>function</c> keyword of the function expression whose name is not bound, or -1 for none.</param>
     /// <param name="script">The compiled script, when the script is valid.</param>
     /// <param name="error">The syntax error, when the script is not valid.</param>
-    public static bool TryParse(string code, string? url, int lineOffset, int columnOffset, int unboundNameFunctionStart, [NotNullWhen(true)] out JsPreparedScript? script, [NotNullWhen(false)] out JsSyntaxErrorException? error)
+    public static bool TryParse(string code, string? url, int lineOffset, int columnOffset, int unboundNameFunctionStart, [NotNullWhen(true)] out JsPreparedScript? script, [NotNullWhen(false)] out JsSyntaxErrorException? error) => TryParse(code, url, lineOffset, columnOffset, unboundNameFunctionStart, unboundNameFunctionEnd: -1, out script, out error);
+
+    /// <summary>
+    /// Parses and compiles a script (see <see cref="Parse(string, string?, int, int, int)"/>); returns false and the syntax error
+    /// when the script is not valid, or when the function expression that starts at <paramref name="unboundNameFunctionStart"/>
+    /// does not end at <paramref name="unboundNameFunctionEnd"/>: a function body that is not trusted (e.g. an event handler
+    /// content attribute) cannot close the function that contains it, and give code to the rest of the script.
+    /// </summary>
+    /// <param name="code">The source text.</param>
+    /// <param name="url">The URL (or the file name) of the script, used in the stack traces and the error locations.</param>
+    /// <param name="lineOffset">The number of lines before the code in its document (e.g. an inline script of an HTML document).</param>
+    /// <param name="columnOffset">The column of the code in the first line of its document (0-based).</param>
+    /// <param name="unboundNameFunctionStart">The index in <paramref name="code"/> of the <c>function</c> keyword of the function expression whose name is not bound, or -1 for none.</param>
+    /// <param name="unboundNameFunctionEnd">The index in <paramref name="code"/> that follows the closing brace of this function, or -1 when it is not checked.</param>
+    /// <param name="script">The compiled script, when the script is valid.</param>
+    /// <param name="error">The syntax error, when the script is not valid.</param>
+    public static bool TryParse(string code, string? url, int lineOffset, int columnOffset, int unboundNameFunctionStart, int unboundNameFunctionEnd, [NotNullWhen(true)] out JsPreparedScript? script, [NotNullWhen(false)] out JsSyntaxErrorException? error)
     {
         try
         {
-            script = Parse(code, url, lineOffset, columnOffset, unboundNameFunctionStart);
+            script = Parse(code, url, lineOffset, columnOffset, unboundNameFunctionStart, unboundNameFunctionEnd);
             error = null;
             return true;
         }

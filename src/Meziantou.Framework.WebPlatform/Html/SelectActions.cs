@@ -177,7 +177,7 @@ internal static class SelectActions
             // As in the browsers, the type-ahead of a closed drop-down box picks the option whose label starts with the typed characters
             if (!canceled && IsTypeAheadKey(key))
             {
-                var selected = select.GetListOfOptions().Find(static option => option.Selectedness);
+                var selected = select.GetSelectedOption();
                 if (FindTypeAheadOption(select, selected, key, static option => !option.IsDisabled) is { } match)
                 {
                     select.PickOption(match, @event: null, canceled: false);

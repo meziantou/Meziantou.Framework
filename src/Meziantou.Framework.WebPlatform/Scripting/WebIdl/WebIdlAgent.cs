@@ -164,7 +164,7 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     /// <summary>The WeakMap of the internal slots of the stream objects (Streams.js), shared by the realms of the agent.</summary>
     internal TValue? StreamInternals { get; set; }
 
-    /// <summary>The WeakMap of the internal slots of the Request and Response objects (Fetch.js), shared by the realms of the agent.</summary>
+    /// <summary>The WeakMap of the internal slots of the Request and Response objects (Fetch.js), of the caches (CacheStorage.js) and of the default iterators, shared by the realms of the agent.</summary>
     internal TValue? FetchInternals { get; set; }
 
     /// <summary>The WeakMap of the internal slots of the Observable and Subscriber objects (Observable.js), shared by the realms of the agent.</summary>
@@ -242,15 +242,19 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     }
 
     /// <summary>
-    /// Returns the associated realm of a callback (https://webidl.spec.whatwg.org/#dfn-associated-realm): the realm whose
-    /// Function.prototype (for a function) or Object.prototype is in the prototype chain of the object. The prototype chain
-    /// of a revoked proxy cannot be read: its associated realm is the realm that created it.
+    /// Returns the associated realm of a callback (https://webidl.spec.whatwg.org/#dfn-associated-realm): the realm in which
+    /// the object was created. The engine tells it for a function and for a proxy. For another object, it is the realm whose
+    /// Object.prototype (or Function.prototype) is in its prototype chain. The chain is followed until the first proxy, whose
+    /// traps must not run: the page would see the calls, and the chain may never end.
     /// </summary>
     public WebIdlRealm<TAdapter, TValue>? GetAssociatedRealm(TValue obj)
     {
         var adapter = Adapter;
         for (var current = obj; ;)
         {
+            if (adapter.GetCreationRealm(current) is { } engineRealm)
+                return GetRealm(engineRealm);
+
             if (adapter.IsRevokedProxy(current, out var creationObjectPrototype))
                 return creationObjectPrototype is null ? null : FindRealmByPrototype(creationObjectPrototype);
 
@@ -263,6 +267,9 @@ public sealed class WebIdlAgent<TAdapter, TValue>
         }
     }
 
+    /// <summary>Returns the realm of a constructor (https://tc39.es/ecma262/#sec-getfunctionrealm): the one of the target of a proxy or of a bound function.</summary>
+    public WebIdlRealm<TAdapter, TValue>? GetFunctionRealm(TValue constructor) => Adapter.GetFunctionRealm(constructor) is { } engineRealm ? GetRealm(engineRealm) : GetAssociatedRealm(constructor);
+
     private WebIdlRealm<TAdapter, TValue>? FindRealmByPrototype(TValue prototype)
     {
         foreach (var (_, candidate) in _realms)
@@ -274,8 +281,11 @@ public sealed class WebIdlAgent<TAdapter, TValue>
         return null;
     }
 
-    /// <summary>Whether the callback cannot run because its global object is a window whose document is not fully active.</summary>
-    internal bool IsCallbackRealmInactive(TValue callback) => GetAssociatedRealm(callback) is { } realm && !realm.GlobalScope.CanRunScript;
+    /// <summary>
+    /// Whether the callback cannot run because its global object is a window whose document is not fully active, or because the
+    /// host disabled the scripts of the page (<see cref="GlobalScope.AreCallbacksDisabled"/>).
+    /// </summary>
+    internal bool IsCallbackRealmInactive(TValue callback) => GetAssociatedRealm(callback) is { } realm && (!realm.GlobalScope.CanRunScript || realm.GlobalScope.AreCallbacksDisabled);
 
     /// <summary>Reports an exception thrown by a callback to the global object of its associated realm (e.g. an event listener).</summary>
     internal void ReportCallbackException(TValue callback, WebIdlRealm<TAdapter, TValue> fallbackRealm, Exception exception)

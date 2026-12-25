@@ -254,6 +254,13 @@ public class HtmlMarkupWriter
         Output.Write("?>");
     }
 
+    /// <summary>
+    /// Whether the parser drops a newline that immediately follows the start tag of the element
+    /// (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody): one more newline must be written when the
+    /// text of the element starts with a newline. The HTML fragment serialization algorithm does not write it.
+    /// </summary>
+    private protected static bool IsFollowedByIgnoredNewLine(Element element) => element.IsHtmlNamespace && element.TagId is TagId.Pre or TagId.Textarea or TagId.Listing;
+
     // A struct in a list used as a stack (the frame of the top of the stack is updated in place): there is no allocation per element
     private struct Frame(Node? next, bool isSingleNode, Element? endElement)
     {

@@ -24,6 +24,9 @@ namespace Meziantou.Framework.WebPlatform.Scripting;
 /// </remarks>
 public abstract class ScriptEngine
 {
+    [ThreadStatic]
+    private static ScriptEngine? s_runningEngine;
+
     /// <summary>Initializes a new instance of the <see cref="ScriptEngine"/> class.</summary>
     /// <remarks>
     /// The scripts do not run when the library runs in a browser (WebAssembly): the web APIs that they use need threads
@@ -164,6 +167,19 @@ public abstract class ScriptEngine
     protected internal abstract void PerformMicrotaskCheckpoint();
 
     /// <summary>
+    /// <see cref="PerformMicrotaskCheckpoint"/>, until the event loop must stop (<see cref="DomEventLoop.IsStopping"/>):
+    /// microtasks that queue microtasks can run forever. Returns whether the queue is empty.
+    /// </summary>
+    internal virtual bool TryPerformMicrotaskCheckpoint(DomEventLoop eventLoop)
+    {
+        PerformMicrotaskCheckpoint();
+        return true;
+    }
+
+    /// <summary>Whether an exception stops the running script because it exceeded a limit of the engine, or because the host canceled it.</summary>
+    internal virtual bool IsTerminationException(Exception exception) => false;
+
+    /// <summary>
     /// Enters a separate microtask queue: until the returned scope is disposed, the jobs of the engine and the microtasks
     /// queued with <see cref="QueueMicrotask"/> go to a new queue, which <see cref="PerformMicrotaskCheckpoint"/> runs; the
     /// microtasks that were pending are kept, and are not run in the scope. The scopes nest. A script is considered running in
@@ -195,6 +211,16 @@ public abstract class ScriptEngine
     protected internal abstract bool IsScriptRunning { get; }
 
     /// <summary>
+    /// Gets or sets the engine that runs a script on the current thread (the innermost one), when it is known: a promise job
+    /// has no current document (<see cref="GlobalScope.Current"/>).
+    /// </summary>
+    internal static ScriptEngine? RunningEngine
+    {
+        get => s_runningEngine;
+        set => s_runningEngine = value;
+    }
+
+    /// <summary>
     /// Called periodically, while a script is running (<see cref="IsScriptRunning"/>), by the long work of the platform that
     /// the script started (e.g. an XSLT transformation): throws when the running script must be interrupted (e.g. the
     /// timeout of the engine). The default implementation does nothing.
@@ -202,6 +228,22 @@ public abstract class ScriptEngine
     protected internal virtual void CheckInterrupt()
     {
     }
+
+    /// <summary>
+    /// Called, while a script is running (<see cref="IsScriptRunning"/>), before the platform makes a large allocation whose
+    /// size the script chooses: throws when the allocation would exceed a limit of the running script. The default
+    /// implementation does nothing.
+    /// </summary>
+    internal virtual void EnsureCanAllocate(long byteCount)
+    {
+    }
+
+    /// <summary>
+    /// Called, while a script is running (<see cref="IsScriptRunning"/>), before the platform makes a large allocation whose
+    /// size the script chooses, when the specification reports the failure of the allocation to the script: returns whether the
+    /// allocation is within the limits of the running script. The default implementation returns true.
+    /// </summary>
+    internal virtual bool CanAllocate(long byteCount) => true;
 
     /// <summary>
     /// Gets whether a promise has a handler (its [[PromiseIsHandled]] internal slot). The promises rejected without handler

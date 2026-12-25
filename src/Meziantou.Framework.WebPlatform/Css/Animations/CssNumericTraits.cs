@@ -35,15 +35,16 @@ internal sealed class CssNumericTraits
         public double? Max;
     }
 
-    public static CssNumericTraits Get(string property) => Cache.GetOrAdd(property, static property =>
+    /// <summary>Returns the traits of a property. They are cached for the known properties only: the names of the custom properties are chosen by the page.</summary>
+    public static CssNumericTraits Get(string property) => CssPropertyRegistry.Get(property) is { } knownProperty ? Cache.GetOrAdd(knownProperty.Name, static (_, definition) =>
     {
-        if (CssPropertyRegistry.Get(property) is not { } definition || CssPropertyRegistry.GetGrammar(definition) is not { } grammar)
+        if (CssPropertyRegistry.GetGrammar(definition) is not { } grammar)
             return Empty;
 
         var traits = new CssNumericTraits { PercentageUnit = CssValueComputer.GetPercentageUnit(definition) };
         traits.Collect(grammar, new HashSet<string>(StringComparer.Ordinal), depth: 0);
         return traits;
-    });
+    }, knownProperty) : Empty;
 
     /// <summary>Returns the traits of a grammar (e.g. the syntax of a registered custom property).</summary>
     public static CssNumericTraits FromGrammar(GrammarNode grammar, string? percentageUnit)

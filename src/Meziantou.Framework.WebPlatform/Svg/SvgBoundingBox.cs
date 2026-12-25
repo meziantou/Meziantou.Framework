@@ -55,8 +55,11 @@ internal static class SvgBoundingBox
         if (!element.IsConnected || SvgUserSpace.GetOutermostSvgElement(element) is null || GetComputedValue(element, "display") == "none")
             return false;
 
-        return element.LocalName is "rect" or "image" or "circle" or "ellipse" or "line" or "polyline" or "polygon" or "path" or "use" or "text" or "tspan" or "textPath";
+        return IsInlineLink(element) || element.LocalName is "rect" or "image" or "circle" or "ellipse" or "line" or "polyline" or "polygon" or "path" or "use" or "text" or "tspan" or "textPath";
     }
+
+    /// <summary>Whether an element is an a element in a text content element: it is measured as the text content elements, not as a container.</summary>
+    private static bool IsInlineLink(Element element) => element is SvgAElement && SvgTextLayout.GetTextElement(element) is not null;
 
     private static string? GetComputedValue(Element element, string property) => SvgUserSpace.GetComputedValue(element, property);
 
@@ -120,6 +123,43 @@ internal static class SvgBoundingBox
         if (element is not SvgElement || GetComputedValue(element, "display") == "none")
             return null;
 
+        // The content of a use element is measured again for each of its instances: its cycles depend on them
+        if (uses is not null || !(IsMeasuredFromOtherElements(element) || (stroke && element is SvgPathElement)))
+            return MeasureBox(element, fill, stroke, uses, instances, viewport);
+
+        var cache = SvgBoundingBoxCache.Get(element);
+        viewport ??= cache.GetCurrentViewport(element);
+        if (cache.TryGetBox(element, fill, stroke, viewport, out var box))
+            return box;
+
+        using var operation = cache.BeginOperation();
+        var measures = cache.BeginMeasure(element);
+        try
+        {
+            box = MeasureBox(element, fill, stroke, uses: null, instances, viewport);
+            if (instances.Value >= Painter.MaxSvgElementInstances)
+            {
+                cache.SetOperationResultTransient();
+            }
+
+            cache.AddBox(element, fill, stroke, viewport, box);
+        }
+        finally
+        {
+            if (measures)
+            {
+                cache.EndMeasure(element);
+            }
+        }
+
+        return box;
+    }
+
+    /// <summary>Whether the bounding box of an element is the one of other elements: its children, or the element that it references.</summary>
+    private static bool IsMeasuredFromOtherElements(Element element) => element.LocalName is "g" or "a" or "svg" or "switch" or "symbol" or "clipPath" or "use";
+
+    private static Box? MeasureBox(Element element, bool fill, bool stroke, UseChain? uses, InstanceCount instances, SvgOutermostViewport? viewport)
+    {
         switch (element.LocalName)
         {
             case "rect":
@@ -176,15 +216,24 @@ internal static class SvgBoundingBox
             case "line":
             case "polyline":
             case "polygon":
-                return SvgShapeGeometry.GetPath(element, viewport) is { Count: > 0 } commands ? GetPathBox(element, commands, fill, stroke, viewport) : null;
+            {
+                var commands = SvgShapeGeometry.GetPath(element, viewport);
+                var fillBox = fill ? GetFillBox(commands) : null;
+                return stroke ? Box.Union(fillBox, GetStrokeBox(element, commands, viewport)) : fillBox;
+            }
 
             case "path":
-                return GetPathBox(element, ((SvgPathElement)element).GetUsedPathData(), fill, stroke, viewport);
+            {
+                var path = (SvgPathElement)element;
+                var fillBox = fill ? path.GetFillBoundingBox() : null;
+                return stroke ? Box.Union(fillBox, GetStrokeBox(element, path.GetUsedPathData(), viewport)) : fillBox;
+            }
 
             case "use":
                 return GetUseBox((SvgElement)element, fill, stroke, uses, instances, viewport);
 
             case "text" or "tspan" or "textPath":
+            case "a" when IsInlineLink(element):
                 // https://svgwg.org/svg2-draft/coords.html#BoundingBoxes: the glyph cells of the text (the stroke is not included)
                 return fill && SvgTextLayout.Get(element, viewport, inResource: true)?.GetBoundingBox(element) is { } textBox ? new Box(textBox.MinX, textBox.MinY, textBox.MaxX, textBox.MaxY) : null;
 
@@ -222,6 +271,11 @@ internal static class SvgBoundingBox
     {
         if (GetUseTarget(use) is not { } referenced || UseChain.IsCycle(uses, use, referenced) || GetBox(referenced, fill, stroke, new UseChain(use, uses), instances, viewport) is not { } box)
             return null;
+
+        if (!ReferenceEquals(referenced.NodeDocument, use.NodeDocument))
+        {
+            SvgBoundingBoxCache.Get(use).SetOperationResultTransient();
+        }
 
         return box.Transform(SvgUserSpace.GetTransform(referenced, viewport).Then(SvgUserSpace.GetUseTranslation(use, viewport)));
     }
@@ -290,43 +344,101 @@ internal static class SvgBoundingBox
     }
 
     /// <summary>
-    /// The bounding box of a path: the points of its segments, with the extrema of the curves and the arcs. A subpath that
-    /// is a single moveto only contributes when it is the last one (https://svgwg.org/svg2-draft/coords.html#BoundingBoxes:
-    /// the zero-length segments are included). The stroke box is computed from the flattened path, with its caps and joins.
+    /// The bounding box of a path, or null when it is empty: the points of its segments, with the extrema of the curves and the
+    /// arcs. A subpath that is a single moveto only contributes when it is the last one
+    /// (https://svgwg.org/svg2-draft/coords.html#BoundingBoxes: the zero-length segments are included).
     /// </summary>
-    private static Box? GetPathBox(Element element, List<SvgPathCommand> commands, bool fill, bool stroke, SvgOutermostViewport? viewport)
+    public static Box? GetFillBox(List<SvgPathCommand> commands)
     {
-        var subpaths = Flatten(commands);
-        if (subpaths.Count == 0)
+        if (commands.Count == 0)
             return null;
 
-        Box? result = null;
-        if (fill)
+        var builder = new FillBoxBuilder();
+        var normalizer = new Normalizer(keepArcs: true);
+        foreach (var command in commands)
         {
-            for (var i = 0; i < subpaths.Count; i++)
-            {
-                var subpath = subpaths[i];
-                if (!subpath.HasSegments && i != subpaths.Count - 1)
-                    continue;
+            normalizer.Emit(command, static (builder, segment) => builder.Add(segment), builder);
+        }
 
-                foreach (var point in subpath.Points)
-                {
-                    result = Box.Union(result, new Box(point.X, point.Y, point.X, point.Y));
-                }
+        return builder.Build();
+    }
+
+    /// <summary>Computes the bounding box of the segments of a path, without allocation per segment.</summary>
+    private sealed class FillBoxBuilder
+    {
+        private Box? _box;
+        private SvgPoint _current;
+
+        // The start of the current subpath, until the subpath has a segment (null when it has one, or for the subpath that starts
+        // implicitly after a closepath)
+        private SvgPoint? _pendingMove;
+
+        public void Add(NormalizedSegment segment)
+        {
+            var start = _current;
+            _current = segment.Target;
+            if (segment.Type == 'M')
+            {
+                _pendingMove = segment.Target;
+                return;
+            }
+
+            // (the start of an implicit subpath is a point of the subpath before it, or the origin when the path has no moveto)
+            Include(start);
+            _pendingMove = null;
+            Include(segment.Target);
+            switch (segment.Type)
+            {
+                case 'C':
+                    Span<double> parameters = stackalloc double[4];
+                    var count = GetCubicExtrema(start.X, segment.Point1.X, segment.Point2.X, segment.Target.X, parameters);
+                    count += GetCubicExtrema(start.Y, segment.Point1.Y, segment.Point2.Y, segment.Target.Y, parameters[count..]);
+                    foreach (var t in parameters[..count])
+                    {
+                        Include(CubicPoint(start, segment.Point1, segment.Point2, segment.Target, t));
+                    }
+
+                    break;
+
+                case 'A':
+                    Span<double> angles = stackalloc double[MaxArcExtrema];
+                    foreach (var angle in angles[..GetArcExtrema(segment.Arc, angles)])
+                    {
+                        Include(segment.Arc.PointAt(angle));
+                    }
+
+                    break;
             }
         }
 
-        if (stroke && GetStrokeWidth(element, viewport) is { } strokeWidth)
+        public Box? Build()
         {
-            var cap = GetComputedValue(element, "stroke-linecap") ?? "butt";
-            var join = GetComputedValue(element, "stroke-linejoin") ?? "miter";
-            var miterLimit = double.TryParse(GetComputedValue(element, "stroke-miterlimit"), NumberStyles.Float, CultureInfo.InvariantCulture, out var limit) ? limit : 4;
-            foreach (var subpath in subpaths)
+            if (_pendingMove is { } move)
             {
-                if (subpath.HasSegments)
-                {
-                    result = Box.Union(result, GetStrokeBox(subpath, strokeWidth / 2, cap, join, miterLimit));
-                }
+                Include(move);
+            }
+
+            return _box;
+        }
+
+        private void Include(SvgPoint point) => _box = Box.Union(_box, new Box(point.X, point.Y, point.X, point.Y));
+    }
+
+    /// <summary>The bounding box of the stroke of a path, from the flattened path with its caps and joins, or null when it has none.</summary>
+    private static Box? GetStrokeBox(Element element, List<SvgPathCommand> commands, SvgOutermostViewport? viewport)
+    {
+        if (commands.Count == 0 || GetStrokeWidth(element, viewport) is not { } strokeWidth)
+            return null;
+
+        Box? result = null;
+        var cap = GetComputedValue(element, "stroke-linecap") ?? "butt";
+        var join = GetComputedValue(element, "stroke-linejoin") ?? "miter";
+        var miterLimit = double.TryParse(GetComputedValue(element, "stroke-miterlimit"), NumberStyles.Float, CultureInfo.InvariantCulture, out var limit) ? limit : 4;
+        foreach (var subpath in Flatten(commands))
+        {
+            if (subpath.HasSegments)
+            {
+                result = Box.Union(result, GetStrokeBox(subpath, strokeWidth / 2, cap, join, miterLimit));
             }
         }
 
@@ -447,153 +559,153 @@ internal static class SvgBoundingBox
     /// <summary>Converts the path to subpaths of points: the curves and the arcs are sampled, including their extrema, so that the bounding box of the points is the exact bounding box of the path.</summary>
     private static List<Subpath> Flatten(List<SvgPathCommand> commands)
     {
-        var subpaths = new List<Subpath>();
+        var flattener = new Flattener();
         var normalizer = new Normalizer(keepArcs: true);
-        var current = default(SvgPoint);
         foreach (var command in commands)
         {
-            normalizer.Emit(command, (_, segment) =>
-            {
-                switch (segment.Type)
-                {
-                    case 'M':
-                        subpaths.Add(new Subpath([segment.Target]));
-                        break;
-
-                    case 'Z':
-                        if (subpaths.Count > 0)
-                        {
-                            var closed = subpaths[^1];
-                            closed.HasSegments = true;
-                            closed.Closed = true;
-                            closed.Points.Add(segment.Target);
-
-                            // A segment after a closepath starts a new subpath at the same point
-                            subpaths.Add(new Subpath([segment.Target]) { IsImplicit = true });
-                        }
-
-                        break;
-
-                    default:
-                        if (subpaths.Count == 0)
-                        {
-                            subpaths.Add(new Subpath([current]));
-                        }
-
-                        var subpath = subpaths[^1];
-                        subpath.HasSegments = true;
-                        AddSegmentPoints(subpath.Points, current, segment);
-                        break;
-                }
-
-                current = segment.Target;
-            }, 0);
+            normalizer.Emit(command, static (flattener, segment) => flattener.Add(segment), flattener);
         }
 
-        // The implicit subpaths after a closepath that have no segment are not subpaths
-        subpaths.RemoveAll(subpath => subpath.IsImplicit && !subpath.HasSegments);
-        return subpaths;
+        return flattener.Subpaths;
     }
 
-    private static void AddSegmentPoints(List<SvgPoint> points, SvgPoint start, NormalizedSegment segment)
+    private sealed class Flattener
     {
-        switch (segment.Type)
+        // The parameters of the points of a curve, or the positions of the points of an arc in its sweep (from 0 to 1)
+        private readonly List<double> _positions = new(CurveSamples + MaxArcExtrema);
+        private SvgPoint _current;
+
+        public List<Subpath> Subpaths { get; } = [];
+
+        public void Add(NormalizedSegment segment)
         {
-            case 'L':
-                points.Add(segment.Target);
-                break;
-
-            case 'C':
+            switch (segment.Type)
             {
-                var parameters = new List<double>();
-                for (var i = 1; i < CurveSamples; i++)
-                {
-                    parameters.Add((double)i / CurveSamples);
-                }
+                case 'M':
+                    Subpaths.Add(new Subpath([segment.Target]));
+                    break;
 
-                AddCubicExtrema(parameters, start.X, segment.Point1.X, segment.Point2.X, segment.Target.X);
-                AddCubicExtrema(parameters, start.Y, segment.Point1.Y, segment.Point2.Y, segment.Target.Y);
-                parameters.Sort();
-                foreach (var t in parameters)
-                {
-                    points.Add(CubicPoint(start, segment.Point1, segment.Point2, segment.Target, t));
-                }
+                case 'Z':
+                    if (Subpaths.Count > 0)
+                    {
+                        var closed = Subpaths[^1];
+                        closed.HasSegments = true;
+                        closed.Closed = true;
+                        closed.Points.Add(segment.Target);
 
-                points.Add(segment.Target);
-                break;
+                        // A segment after a closepath starts a new subpath at the same point
+                        Subpaths.Add(new Subpath([segment.Target]));
+                    }
+
+                    break;
+
+                default:
+                    if (Subpaths.Count == 0)
+                    {
+                        Subpaths.Add(new Subpath([_current]));
+                    }
+
+                    var subpath = Subpaths[^1];
+                    subpath.HasSegments = true;
+                    AddPoints(subpath.Points, segment);
+                    break;
             }
 
-            case 'A':
+            _current = segment.Target;
+        }
+
+        private void AddPoints(List<SvgPoint> points, NormalizedSegment segment)
+        {
+            if (segment.Type is 'C' or 'A')
             {
-                var arc = segment.Arc;
-                var angles = new List<double>();
+                _positions.Clear();
                 for (var i = 1; i < CurveSamples; i++)
                 {
-                    angles.Add(arc.StartAngle + (arc.SweepAngle * i / CurveSamples));
+                    _positions.Add((double)i / CurveSamples);
                 }
 
-                // The angles where the derivative of x or y is zero
-                foreach (var extremum in new[] { Math.Atan2(-arc.Sin * arc.RadiusY, arc.Cos * arc.RadiusX), Math.Atan2(arc.Cos * arc.RadiusY, arc.Sin * arc.RadiusX) })
+                Span<double> extrema = stackalloc double[MaxArcExtrema];
+                if (segment.Type == 'C')
                 {
-                    for (var k = -4; k <= 4; k++)
+                    var count = GetCubicExtrema(_current.X, segment.Point1.X, segment.Point2.X, segment.Target.X, extrema);
+                    count += GetCubicExtrema(_current.Y, segment.Point1.Y, segment.Point2.Y, segment.Target.Y, extrema[count..]);
+                    _positions.AddRange(extrema[..count]);
+                    _positions.Sort();
+                    foreach (var t in _positions)
                     {
-                        var angle = extremum + (k * Math.PI);
-                        var offset = (angle - arc.StartAngle) / arc.SweepAngle;
-                        if (offset is > 0 and < 1)
-                        {
-                            angles.Add(angle);
-                        }
+                        points.Add(CubicPoint(_current, segment.Point1, segment.Point2, segment.Target, t));
                     }
                 }
-
-                angles.Sort((a, b) => ((a - arc.StartAngle) / arc.SweepAngle).CompareTo((b - arc.StartAngle) / arc.SweepAngle));
-                foreach (var angle in angles)
+                else
                 {
-                    points.Add(arc.PointAt(angle));
-                }
+                    var arc = segment.Arc;
+                    foreach (var angle in extrema[..GetArcExtrema(arc, extrema)])
+                    {
+                        _positions.Add((angle - arc.StartAngle) / arc.SweepAngle);
+                    }
 
-                points.Add(segment.Target);
-                break;
+                    _positions.Sort();
+                    foreach (var position in _positions)
+                    {
+                        points.Add(arc.PointAt(arc.StartAngle + (arc.SweepAngle * position)));
+                    }
+                }
             }
 
-            default:
-                points.Add(segment.Target);
-                break;
+            points.Add(segment.Target);
         }
     }
 
-    /// <summary>Adds the parameters in (0, 1) where the derivative of a cubic Bézier is zero.</summary>
-    private static void AddCubicExtrema(List<double> parameters, double p0, double p1, double p2, double p3)
+    /// <summary>The maximum number of extrema of an arc: 2 for x and 2 for y in a full turn, and the ones at its ends.</summary>
+    private const int MaxArcExtrema = 8;
+
+    /// <summary>Writes the angles of the points inside an arc where the derivative of x or y is zero, and returns their number.</summary>
+    private static int GetArcExtrema(SvgArc arc, Span<double> angles)
+    {
+        var count = 0;
+        AddAngles(Math.Atan2(-arc.Sin * arc.RadiusY, arc.Cos * arc.RadiusX), angles);
+        AddAngles(Math.Atan2(arc.Cos * arc.RadiusY, arc.Sin * arc.RadiusX), angles);
+        return count;
+
+        void AddAngles(double extremum, Span<double> angles)
+        {
+            for (var k = -4; k <= 4 && count < angles.Length; k++)
+            {
+                var angle = extremum + (k * Math.PI);
+                if ((angle - arc.StartAngle) / arc.SweepAngle is > 0 and < 1)
+                {
+                    angles[count++] = angle;
+                }
+            }
+        }
+    }
+
+    /// <summary>Writes the parameters in (0, 1) where the derivative of a cubic Bézier is zero (at most 2), and returns their number.</summary>
+    private static int GetCubicExtrema(double p0, double p1, double p2, double p3, Span<double> parameters)
     {
         // B'(t) / 3 = a t² + b t + c
         var a = -p0 + (3 * p1) - (3 * p2) + p3;
         var b = 2 * (p0 - (2 * p1) + p2);
         var c = p1 - p0;
-        if (Math.Abs(a) < 1e-12)
-        {
-            if (Math.Abs(b) > 1e-12)
-            {
-                AddParameter(-c / b);
-            }
-
-            return;
-        }
-
         var discriminant = (b * b) - (4 * a * c);
-        if (discriminant < 0)
-            return;
+        if (!(discriminant >= 0))
+            return 0;
 
-        var root = Math.Sqrt(discriminant);
-        AddParameter((-b + root) / (2 * a));
-        AddParameter((-b - root) / (2 * a));
-
-        void AddParameter(double t)
+        // The two roots without the subtraction of two close numbers, which loses their digits when a is almost zero. The curve is
+        // linear or quadratic when a is zero: the first root is infinite, or not a number
+        var q = -(b + Math.CopySign(Math.Sqrt(discriminant), b)) / 2;
+        var count = 0;
+        if (q / a is > 0 and < 1 and var first)
         {
-            if (t is > 0 and < 1)
-            {
-                parameters.Add(t);
-            }
+            parameters[count++] = first;
         }
+
+        if (c / q is > 0 and < 1 and var second)
+        {
+            parameters[count++] = second;
+        }
+
+        return count;
     }
 
     private static SvgPoint CubicPoint(SvgPoint p0, SvgPoint p1, SvgPoint p2, SvgPoint p3, double t)
@@ -609,12 +721,10 @@ internal static class SvgBoundingBox
         public bool HasSegments { get; set; }
 
         public bool Closed { get; set; }
-
-        public bool IsImplicit { get; init; }
     }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
-    private readonly record struct Box(double MinX, double MinY, double MaxX, double MaxY)
+    internal readonly record struct Box(double MinX, double MinY, double MaxX, double MaxY)
     {
         public static Box Union(Box? a, Box b) => a is { } box ? new Box(Math.Min(box.MinX, b.MinX), Math.Min(box.MinY, b.MinY), Math.Max(box.MaxX, b.MaxX), Math.Max(box.MaxY, b.MaxY)) : b;
 
@@ -625,8 +735,12 @@ internal static class SvgBoundingBox
             if (matrix.IsIdentity)
                 return this;
 
-            var corners = new[] { matrix.Apply(MinX, MinY), matrix.Apply(MaxX, MinY), matrix.Apply(MinX, MaxY), matrix.Apply(MaxX, MaxY) };
-            return new Box(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Max(c => c.X), corners.Max(c => c.Y));
+            var (p1, p2, p3, p4) = (matrix.Apply(MinX, MinY), matrix.Apply(MaxX, MinY), matrix.Apply(MinX, MaxY), matrix.Apply(MaxX, MaxY));
+            return new Box(
+                Math.Min(Math.Min(p1.X, p2.X), Math.Min(p3.X, p4.X)),
+                Math.Min(Math.Min(p1.Y, p2.Y), Math.Min(p3.Y, p4.Y)),
+                Math.Max(Math.Max(p1.X, p2.X), Math.Max(p3.X, p4.X)),
+                Math.Max(Math.Max(p1.Y, p2.Y), Math.Max(p3.Y, p4.Y)));
         }
     }
 }

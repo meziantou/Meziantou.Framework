@@ -1102,6 +1102,58 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void EnsureCanAllocate_StopsTheScriptBeforeTheAllocation()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 32 * 1024 * 1024 });
+        var realm = engine.CreateRealm();
+        var allocations = 0;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("allocate", realm.CreateFunction("allocate", 1, (_, arguments) =>
+            {
+                engine.EnsureCanAllocate((long)engine.ToNumber(arguments[0]));
+                allocations++;
+                return JsValue.Undefined;
+            }));
+        }
+
+        realm.Execute("allocate(1024)");
+        Assert.Equal(JsTerminationReason.MemoryLimit, Assert.Throws<JsTerminationException>(() => realm.Execute("try { allocate(2 ** 40); } catch { }")).Reason);
+        Assert.Equal(1, allocations);
+
+        // The limits apply to the scripts only
+        engine.EnsureCanAllocate(1L << 40);
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.EnsureCanAllocate(-1));
+    }
+
+    [Fact]
+    public void CanAllocate_DoesNotStopTheScript()
+    {
+        const long MemoryLimit = 32 * 1024 * 1024;
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = MemoryLimit });
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("canAllocate", realm.CreateFunction("canAllocate", 1, (_, arguments) => engine.CanAllocate((long)engine.ToNumber(arguments[0]))));
+        }
+
+        Assert.Equal("true,false,false,true", realm.Execute("[canAllocate(1024), canAllocate(2 ** 40), canAllocate(32 * 2 ** 20), canAllocate(16 * 2 ** 20)].join()").AsString());
+
+        // The bytes already allocated count
+        Assert.Equal("false,true", realm.Execute("globalThis.buffer = new Uint8Array(20 * 2 ** 20); [canAllocate(16 * 2 ** 20), canAllocate(1024)].join()").AsString());
+
+        // The limit of a scope
+        using (engine.EnterExecutionScope(new JsExecutionLimits { MemoryLimit = 1024 * 1024 }))
+        {
+            Assert.Equal("true,false", realm.Execute("[canAllocate(1024), canAllocate(2 ** 20)].join()").AsString());
+        }
+
+        // The limits apply to the scripts only
+        Assert.True(engine.CanAllocate(1L << 40));
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.CanAllocate(-1));
+    }
+
+    [Fact]
     public void Marshalling_ToDotNet_ConvertsASharedReferenceOnce()
     {
         using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 64 * 1024 * 1024 });
@@ -1790,6 +1842,25 @@ public sealed class JsEngineEmbeddingTests
         wait = engine.WaitForJobsAsync();
         engine.Dispose();
         await Assert.ThrowsAsync<ObjectDisposedException>(() => wait.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
+    public void RunJobsUntil_KeepsTheNextJobsInTheQueue()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var rejections = 0;
+        engine.UnhandledRejection += (_, _) => rejections++;
+        realm.Execute("var count = 0; (async () => { for (;;) { await 0; count++; } })(); Promise.reject(1);");
+        var calls = 0;
+        Assert.False(engine.RunJobsUntil(() => ++calls > 5));
+        Assert.Equal(6, calls);
+        Assert.Equal(5, realm.Execute("count").AsNumber());
+        Assert.Equal(0, rejections);
+
+        // The function is not called when the queue is empty
+        using var other = new JsEngine();
+        Assert.True(other.RunJobsUntil(() => throw new InvalidOperationException()));
     }
 
     [Fact]

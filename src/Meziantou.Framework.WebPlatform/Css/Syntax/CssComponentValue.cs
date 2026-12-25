@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Syntax;
 
@@ -179,11 +180,28 @@ internal static partial class CssParser
         }
     }
 
+    /// <summary>The number of nested blocks between two checks of the stack.</summary>
+    private const int StackCheckInterval = 16;
+
+    // The tokenizer is only used by the new thread while the current one waits
+    private static void ConsumeUntilOnNewStack(CssTokenizer tokenizer, List<CssComponentValue> values, CssTokenType ending, CssComponentValue owner, int depth) => StackGuard.RunOnNewStack(() =>
+    {
+        ConsumeUntil(tokenizer, values, ending, owner, depth);
+        return true;
+    });
+
     private static void ConsumeUntil(CssTokenizer tokenizer, List<CssComponentValue> values, CssTokenType ending, CssComponentValue owner, int depth)
     {
         if (depth > MaxNestingDepth)
         {
             SkipUntil(tokenizer, ending, owner);
+            return;
+        }
+
+        // A value can be parsed while the stack is nearly exhausted (e.g. at the end of a long chain of custom properties)
+        if (depth % StackCheckInterval == 0 && !StackGuard.HasSufficientStack)
+        {
+            ConsumeUntilOnNewStack(tokenizer, values, ending, owner, depth);
             return;
         }
 

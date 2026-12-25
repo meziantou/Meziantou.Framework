@@ -29,7 +29,11 @@ internal static class FloatPusher
     /// <param name="blockSizes">The block size of each fragmentainer.</param>
     /// <param name="fragmentainers">The fragmentainers.</param>
     /// <param name="pushes">The floats that are pushed.</param>
-    public static bool Update(LayoutContext context, FragmentationFlow flow, FlowMap map, List<double> blockSizes, List<Fragmentainer> fragmentainers, ref Dictionary<ContainerBox, FloatPush>? pushes)
+    /// <param name="availableBlockSizes">
+    /// The block size that each fragmentainer may have when it is balanced, or null: a float that fits in it is not pushed (it
+    /// overflows the balanced columns, not the outer fragmentainer).
+    /// </param>
+    public static bool Update(LayoutContext context, FragmentationFlow flow, FlowMap map, List<double> blockSizes, List<Fragmentainer> fragmentainers, ref Dictionary<ContainerBox, FloatPush>? pushes, List<double>? availableBlockSizes = null)
     {
         if (flow.Floats is not { } floats || blockSizes.Count == 0)
             return false;
@@ -51,7 +55,9 @@ internal static class FloatPusher
                 if (floatMap.GetRange(push.TargetIndex) is var (start, _) && double.IsFinite(start))
                 {
                     var min = placed - extent.Start + start;
-                    if (Math.Abs(min - push.MinBlockOffset) > Epsilon)
+                    // (the margin truncated at the start of the fragmentainer may depend on the position of a float fragmented apart: it
+                    // stays at the last of the two positions that follow each other)
+                    if (Math.Abs(min - push.MinBlockOffset) > Epsilon && !(extent.IsSeparated && min < push.MinBlockOffset && Math.Abs(min - push.PreviousMinBlockOffset) <= Epsilon))
                     {
                         (moved ??= []).Add((push, min));
                     }
@@ -61,6 +67,14 @@ internal static class FloatPusher
             }
 
             var (index, offset) = floatMap.Map(extent.Start);
+            if (extent.IsSeparated && extent.Flow.GetDefiniteBox(extent.Fragment) is { Map: { } separatedMap } item && separatedMap.Map(item.Start).Index is var separatedIndex && separatedIndex < index)
+            {
+                // (a float fragmented apart at the end of the flow is in the fragmentainer that its own breaks start from, not in the
+                // last one of the empty fragmentainers that the flow has while other floats continue)
+                index = separatedIndex;
+                offset = floatMap.GetOffsetIn(index, extent.Start);
+            }
+
             if (index < 0 || index >= fragmentainers.Count)
                 continue;
 
@@ -80,6 +94,9 @@ internal static class FloatPusher
             }
 
             if (index > firstIndex || !IsPushed(extent, floatMap, index, offset, GetBlockSize(index), fragmentainers[index].DisplayOffset))
+                continue;
+
+            if (availableBlockSizes is not null && !extent.HasForcedBreakBefore && offset + (extent.End - extent.Start) <= availableBlockSizes[index] + Epsilon)
                 continue;
 
             if (index < firstIndex)
@@ -105,6 +122,7 @@ internal static class FloatPusher
             {
                 if (push.TargetIndex <= firstIndex)
                 {
+                    push.PreviousMinBlockOffset = push.MinBlockOffset;
                     push.MinBlockOffset = min;
                     changed = true;
                 }
@@ -197,6 +215,10 @@ internal static class FloatPusher
         // A float with a forced break before it starts the next fragmentainer (as in Gecko; https://drafts.csswg.org/css2/#page-break-props:
         // page-break-before applies to the floats, WPT css/CSS2/pagination/page-break-before-020.xht)
         if (extent.HasForcedBreakBefore)
+            return true;
+
+        // A float fragmented apart whose first break violates a rule (as in Blink), or whose first content does not fit
+        if (extent.IsSeparated && extent.Flow.GetDefiniteBox(extent.Fragment) is { IsPushRequested: true })
             return true;
 
         // A float that is not broken (monolithic, break-inside: avoid); a float whose border box fits but not its block-end

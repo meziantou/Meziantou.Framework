@@ -503,19 +503,19 @@ internal static class FocusModel
     /// </summary>
     private static bool IsRadioTabStop(HtmlInputElement radio)
     {
-        HtmlInputElement? first = null;
-        foreach (var candidate in radio.GetRadioButtonGroup(includeSelf: true))
+        var checkedRadio = radio.Checkedness ? radio : radio.GetOtherCheckedRadioInGroup();
+        if (checkedRadio is not null && CanBeReached(checkedRadio))
+            return ReferenceEquals(checkedRadio, radio);
+
+        foreach (var candidate in radio.GetRadioButtonGroup())
         {
-            if (GetTabIndexValue(candidate) is < 0 || !IsFocusableElement(candidate))
-                continue;
-
-            if (candidate.Checkedness)
+            if (CanBeReached(candidate))
                 return ReferenceEquals(candidate, radio);
-
-            first ??= candidate;
         }
 
-        return first is null || ReferenceEquals(first, radio);
+        return true;
+
+        static bool CanBeReached(HtmlInputElement candidate) => GetTabIndexValue(candidate) is not < 0 && IsFocusableElement(candidate);
     }
 
     /// <summary>
@@ -530,12 +530,13 @@ internal static class FocusModel
             return false;
 
         HtmlOptionElement? first = null;
-        foreach (var candidate in select.GetListOfOptions())
+        var hasSelectedOption = select.HasSelectedOption;
+        foreach (var candidate in select.EnumerateOptions())
         {
             if (candidate.GetAttributeValue("tabindex") is not null || !IsFocusableElement(candidate))
                 continue;
 
-            if (candidate.Selectedness)
+            if (candidate.Selectedness || !hasSelectedOption)
                 return ReferenceEquals(candidate, option);
 
             first ??= candidate;
@@ -2177,13 +2178,17 @@ internal static class UserAgentDefaultActions
                     // A close request (https://html.spec.whatwg.org/multipage/interaction.html#close-requests)
                     target.NodeDocument.ProcessCloseRequest();
                 }
-                else if (!canceled && keyboardEvent.Key == "Enter" && target is Element enterTarget && IsActivatedByEnter(enterTarget))
+                else if (!canceled && keyboardEvent.Key == "Enter" && HasEnterAction(target))
                 {
-                    FireSyntheticClick(enterTarget);
-                }
-                else if (!canceled && keyboardEvent.Key == "Enter" && target is HtmlInputElement { FormOwner: { } form } input && (BlocksImplicitSubmission(input) || SubmitsImplicitlyWithDefaultButton(input)))
-                {
-                    SubmitImplicitly(form, input);
+                    if (keyboardEvent.DefersEnterAction)
+                    {
+                        // As in the browsers, the keypress event that follows runs the action
+                        keyboardEvent.IsEnterActionDeferred = true;
+                    }
+                    else
+                    {
+                        RunEnterAction(target);
+                    }
                 }
                 else if (keyboardEvent.Key == " ")
                 {
@@ -2233,6 +2238,23 @@ internal static class UserAgentDefaultActions
         }
 
         return start is not null && UserInput.ScrollByKey(start, keyboardEvent);
+    }
+
+    /// <summary>Whether the Enter key activates the target, or submits its form.</summary>
+    private static bool HasEnterAction(Node target)
+        => target is Element element && (IsActivatedByEnter(element) || element is HtmlInputElement { FormOwner: not null } input && (BlocksImplicitSubmission(input) || SubmitsImplicitlyWithDefaultButton(input)));
+
+    /// <summary>The default action of the Enter key: the activation of the target, or the implicit submission of its form.</summary>
+    internal static void RunEnterAction(Node target)
+    {
+        if (target is Element element && IsActivatedByEnter(element))
+        {
+            FireSyntheticClick(element);
+        }
+        else if (target is HtmlInputElement { FormOwner: { } form } input && (BlocksImplicitSubmission(input) || SubmitsImplicitlyWithDefaultButton(input)))
+        {
+            SubmitImplicitly(form, input);
+        }
     }
 
     /// <summary>Whether the Enter key activates the element (as in browsers): the links, the buttons and the summary of a details element.</summary>

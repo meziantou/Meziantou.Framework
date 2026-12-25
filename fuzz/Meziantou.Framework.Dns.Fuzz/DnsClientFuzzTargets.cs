@@ -909,7 +909,7 @@ internal static class DnsClientFuzzTargets
             Algorithm = algorithm,
             PublicKey = algorithm is 15 ? Ed25519.GetPublicKey(privateKey) : Ed448.GetPublicKey(privateKey),
         };
-        var validSignature = algorithm is 15 ? Ed25519.Sign(privateKey, message) : Ed448.Sign(privateKey, message, context: []);
+        var validSignature = algorithm is 15 ? Ed25519.Sign(privateKey, signingKey.PublicKey, message) : Ed448.Sign(privateKey, signingKey.PublicKey, message, context: []);
         FuzzAssert.Equal(DnssecSignatureVerificationStatus.Valid, DnssecCrypto.VerifySignature(signingKey, message, validSignature), "A signature must verify");
 
         var tamperedSignature = validSignature.ToArray();

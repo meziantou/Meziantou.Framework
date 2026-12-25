@@ -83,7 +83,7 @@ public sealed class HtmlPrettyFormatter : HtmlFormatter
         {
             if (IsVerbatim)
             {
-                base.WriteStartTag(element);
+                WriteStartTagCore(element);
                 if (!IsVoidElement(element))
                 {
                     _verbatimDepth++;
@@ -93,7 +93,7 @@ public sealed class HtmlPrettyFormatter : HtmlFormatter
             }
 
             StartLine();
-            base.WriteStartTag(element);
+            WriteStartTagCore(element);
             if (IsVoidElement(element))
                 return;
 
@@ -104,6 +104,24 @@ public sealed class HtmlPrettyFormatter : HtmlFormatter
             else
             {
                 _singleLineElements.Push(HasSingleLineContent(element));
+            }
+        }
+
+        private void WriteStartTagCore(Element element)
+        {
+            base.WriteStartTag(element);
+            if (IsFollowedByIgnoredNewLine(element))
+            {
+                var child = element.FirstChild;
+                while (child is Text { Data.Length: 0 })
+                {
+                    child = child.NextSibling;
+                }
+
+                if (child is Text text && text.Data[0] == '\n')
+                {
+                    Output.Write('\n');
+                }
             }
         }
 

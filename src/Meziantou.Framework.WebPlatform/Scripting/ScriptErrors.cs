@@ -52,6 +52,6 @@ internal static class ScriptErrors
         if (window is WorkerGlobalScope { Agent.IsTerminated: true })
             return;
 
-        window.ReportException(ScriptError.Muted());
+        window.ReportException(ScriptError.Muted(window.ScriptEngine?.IsTerminationException(exception) is true ? exception : null));
     }
 }

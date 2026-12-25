@@ -1,3 +1,8 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text;
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
 internal static partial class ColumnBreaker
@@ -96,6 +101,9 @@ internal static partial class ColumnBreaker
             _clones = box.Box.Style.Layout.Fragmentation.BoxDecorationBreak == BoxDecorationBreak.Clone;
         }
 
+        /// <summary>The block size of the edges at the start of the next outer fragmentainers: the ones that the boxes around the container and the container repeat.</summary>
+        private double RepeatedStartEdges => (_item.Group?.CloneStartEdges ?? 0) + (_clones ? _startEdges : 0);
+
         public double GetPlacedOffset(double position) => _endOffset;
 
         /// <summary>
@@ -179,11 +187,12 @@ internal static partial class ColumnBreaker
 
             if (_phase != Phase.Done)
             {
-                var start = isFirst ? _startOffset + _startEdges : _clones ? _startEdges : 0;
+                // (the boxes around the container repeat their edges, and the tables their header and their footer, in each outer fragmentainer)
+                var start = isFirst ? _startOffset + _startEdges : RepeatedStartEdges;
                 var offset = start;
-                var contentBlockSize = _clones ? Math.Max(start, blockSize - _endEdges) : blockSize;
+                var contentBlockSize = Math.Max(start, blockSize - (_item.Group?.CloneEndEdges ?? 0) - (_clones ? _endEdges : 0));
                 var hadContent = _hasContent;
-                _startsAtEdges = (isFirst && _startOffset <= Epsilon) || (!isFirst && _clones);
+                _startsAtEdges = isFirst ? _startOffset <= Epsilon : start > 0;
                 while (_phase is Phase.Columns or Phase.Spanner)
                 {
                     if (_breaksBeforeNext)
@@ -357,23 +366,25 @@ internal static partial class ColumnBreaker
                     available = MinBlockSize;
                 }
 
-                var balancedExtentEnd = extentEnd;
-                var resumes = SetBalanceResumes(position, ref balancedExtentEnd);
+                var resumes = SetBalanceResumes(_columns);
                 double columnBlockSize;
                 var maxColumns = overflows ? MaxFragmentainers : columnCount;
                 try
                 {
+                    // (the rest of the items that the breaks pushed after the end of the strip is balanced: see SetBalanceResumes)
+                    continuesParallelFlows &= !(balances && !hasOutOfFlow && resumes is { Nested.Count: 0 } && extentEnd + _nested.BalanceFlow.BalanceContinuedExtent - position > Epsilon);
                     columnBlockSize = isEmpty && !hasOutOfFlow ? 0
                         : continuesParallelFlows ? Math.Max(0, available)
-                        : balances || (_nested.RowBlockSize is not null && !_nested.FillsSequentially) ? Math.Max(0, Balance(_nested.BalanceFlow, position, end, columnCount, available, _buffer, balancedExtentEnd, balancesOutOfFlow, balancesOutOfFlow ? _nested.Fragmentainers : null))
+                        : balances || (_nested.RowBlockSize is not null && !_nested.FillsSequentially) ? Math.Max(0, balancesOutOfFlow ? Balance(_nested.BalanceFlow, position, end, columnCount, available, _buffer, extentEnd, includesEnd: true, _nested.Fragmentainers, _columns.DisplayOffset) : BalancePortion(position, _columns.DisplayOffset, end, available, extentEnd, resumes))
                         : Math.Max(0, available);
 
                     // As in Blink, a column that would break where a rule is violated (or overflow) is moved to the next outer
                     // fragmentainer, where it may have more space: the row ends before it, unless a break that is as bad was already
-                    // taken (in the columns before it, or instead of a break before the row)
-                    if (!isEmpty && !isAtStart)
+                    // taken (in the columns before it, or instead of a break before the row). The columns of a container that ends in
+                    // this outer fragmentainer are not moved: the container has no other row, they overflow it in the inline direction
+                    if (!isEmpty && !isAtStart && !overflows)
                     {
-                        maxColumns = CountColumnsWithoutViolation(_nested.BalanceFlow, position, end, columnBlockSize, maxColumns, _hasContentInFragmentainer ? BreakAppeal.Perfect : _item.BreakBeforeAppeal);
+                        maxColumns = CountColumnsWithoutViolation(position, _columns.DisplayOffset, end, columnBlockSize, maxColumns, _hasContentInFragmentainer ? BreakAppeal.Perfect : _item.BreakBeforeAppeal, resumes);
                     }
                 }
                 finally
@@ -391,7 +402,10 @@ internal static partial class ColumnBreaker
                 {
                     var lastStart = _columns.Position;
                     var lastDisplayOffset = _columns.DisplayOffset;
-                    _columns.StartBreakAppeal = columns == 0 ? null : rowAppeal;
+
+                    // (nor is an item pushed alone from the start of a column of a container that ends in this outer fragmentainer: the
+                    // next columns are not taller)
+                    _columns.StartBreakAppeal = columns == 0 || overflows ? null : rowAppeal;
 
                     // (as the last fragmentainer of FindBreaks, the last column of the container has the rest of the content of the
                     // row: a guard against degenerate inputs, e.g. rows of 1px for a tall content)
@@ -406,13 +420,21 @@ internal static partial class ColumnBreaker
                         IndexInRow = columns,
                         BlockOffset = offset,
                         BlockSize = columnBlockSize,
+                        AvailableBlockSize = available,
                     };
 
                     _nested.Columns.Add(column);
                     _nested.Fragmentainers.BlockSizes.Add(columnBlockSize);
                     columns++;
-                    shortage = Math.Min(shortage, result.Shortage);
-                    appeal = Worst(appeal, Normalize(result.Appeal));
+
+                    // (a taller outer fragmentainer does not change the columns of a container that ends in it: their breaks do not make
+                    // a break before the container better)
+                    if (!overflows)
+                    {
+                        shortage = Math.Min(shortage, result.Shortage);
+                        appeal = Worst(appeal, Normalize(result.Appeal));
+                    }
+
                     if (result.IsFinished)
                     {
                         isFinished = true;
@@ -506,77 +528,110 @@ internal static partial class ColumnBreaker
             }
         }
 
-        /// <summary>
-        /// Gives the multi-column containers nested in the content that continue from the previous outer fragmentainers, in the
-        /// trial flow the rows of columns are balanced on, the position where their content continues in the placement in progress
-        /// (see <see cref="NestedColumns.BalanceResume"/>): their rows of columns before it used the block sizes of the previous
-        /// outer fragmentainers, not a single column of the strip. Returns the containers of the trial flow, or null.
-        /// </summary>
-        /// <param name="position">The position of the strip where the row of columns starts.</param>
-        /// <param name="extentEnd">
-        /// The end of the content of the row and of its parallel flows, extended by the content of the containers after the
-        /// position (balanced in their columns) that does not fit in what remains of them in the strip: they are laid out in the
-        /// strip in a single row of columns, whose content the previous outer fragmentainers broke in more columns. The balancing
-        /// of the row starts from it, instead of stretching columns that are too short by small shortages.
-        /// </param>
-        private List<NestedColumns>? SetBalanceResumes(double position, ref double extentEnd)
+        /// <summary>Returns the block size of the balanced columns of a portion of the strip (see <c>Balance</c>), which continues the trials of the same portion (see <see cref="NestedColumnTrials"/>).</summary>
+        private double BalancePortion(double start, double startOffset, double end, double maxBlockSize, double extentEnd, BalanceResumes? resumes)
         {
-            if (position <= Epsilon || _flow.Groups is not { } groups || _nested.BalanceFlow is not { Groups: { } trialGroups } trialFlow || ReferenceEquals(trialFlow, _flow))
-                return null;
+            var flow = _nested.BalanceFlow;
+            if (!TryGetPortion(flow, start, startOffset, end, extentEnd + flow.BalanceContinuedExtent, resumes, out var portion))
+                return Balance(flow, start, end, _nested.ColumnCount, maxBlockSize, _buffer, extentEnd, startOffset: startOffset);
 
-            List<NestedColumns>? result = null;
-            var extent = 0d;
-            foreach (var group in groups)
+            BalanceProgress? progress = _nested.Trials.Portions.TryGetValue(portion, out var previous) ? previous : null;
+            var result = Balance(flow, start, end, _nested.ColumnCount, maxBlockSize, _buffer, extentEnd, includesEnd: false, outOfFlow: null, startOffset, ref progress);
+            if (progress is { } next)
             {
-                if (group.Start >= position - Epsilon)
-                    continue;
-
-                foreach (var item in group.Items)
-                {
-                    if (item is not { Nested: not null, Box: { } box } || item.Start >= position - Epsilon || item.Generation != _generation
-                        || item.Cursor is not NestedColumnsCursor cursor || !cursor.TryGetResumeState(out var resumePosition, out var consumed, out var rowEnd)
-                        || FindNested(trialGroups, box.Box) is not { BalanceResume: null } trialNested)
-                    {
-                        continue;
-                    }
-
-                    trialNested.BalanceResume = (resumePosition, consumed);
-                    (result ??= []).Add(trialNested);
-                    if (item.Nested is { RowBlockSize: null, BlockSize: null, MaxBlockSize: null } nested)
-                    {
-                        // (a lower bound: the rest of the current row of columns of the container, balanced in its columns)
-                        var remaining = Balance(nested.BalanceFlow, resumePosition, rowEnd, nested.ColumnCount, double.PositiveInfinity, _buffer);
-                        extent = Math.Max(extent, position + remaining - item.End);
-                    }
-                }
+                _nested.Trials.Portions[portion] = next;
             }
 
-            extentEnd += extent;
             return result;
-
-            static NestedColumns? FindNested(List<ParallelGroup> groups, LayoutBox box)
-            {
-                foreach (var group in groups)
-                {
-                    foreach (var item in group.Items)
-                    {
-                        if (item is { Nested: { } nested, Box: { } fragment } && ReferenceEquals(fragment.Box, box))
-                            return nested;
-                    }
-                }
-
-                return null;
-            }
         }
 
-        private static void ClearBalanceResumes(List<NestedColumns>? resumes)
+        /// <summary>Returns the number of columns that a portion of the strip fills without a break that violates more rules than the breaks taken before it (see <see cref="CountColumnsWithoutViolation(FragmentationFlow, double, double, double, int, BreakAppeal, double)"/>).</summary>
+        private int CountColumnsWithoutViolation(double start, double startOffset, double end, double blockSize, int max, BreakAppeal accepted, BalanceResumes? resumes)
+        {
+            var flow = _nested.BalanceFlow;
+            if (!TryGetPortion(flow, start, startOffset, end, end, resumes, out var portion))
+                return CountColumnsWithoutViolation(flow, start, end, blockSize, max, accepted, startOffset);
+
+            var key = (portion, blockSize, max, accepted);
+            if (!_nested.Trials.ColumnCounts.TryGetValue(key, out var result))
+            {
+                result = CountColumnsWithoutViolation(flow, start, end, blockSize, max, accepted, startOffset);
+                _nested.Trials.ColumnCounts.Add(key, result);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Returns the portion whose trials are kept, or false when the trials change the state of the strip that is fragmented (the
+        /// floats kept before a break), or when several containers continue in it. The tables that started before the portion repeat
+        /// their header and their footer in its trials as in the placement in progress.
+        /// </summary>
+        private bool TryGetPortion(FragmentationFlow flow, double start, double startOffset, double end, double extentEnd, BalanceResumes? resumes, out NestedColumnPortion portion)
+        {
+            var repeatedSections = _flow.GetRepeatedSectionsAt(start, flow);
+            var resumed = resumes?.Nested is [var single] ? single : null;
+            if (resumed is { BalanceResume: var (resumePosition, _) } && resumed.Flow.GetRepeatedSectionsAt(resumePosition, resumed.Flow) is { Length: > 0 } resumedSections)
+            {
+                repeatedSections = $"{repeatedSections}/{resumedSections}";
+            }
+
+            portion = new NestedColumnPortion(start, startOffset, end, extentEnd, repeatedSections, resumed, resumed?.BalanceResume ?? default, resumes?.GetItemsKey() ?? "");
+            return flow.Floats is null && resumes is null or { Nested.Count: <= 1 };
+        }
+
+        /// <summary>
+        /// Gives the parallel flows of the content that continue from the previous outer fragmentainers, in the trial flow the rows of
+        /// columns are balanced on, the position where their content continues in the placement in progress: the items (see
+        /// <see cref="ParallelItem.BalanceResume"/>) do not break where the flow of their container does, and the rows of columns of
+        /// the nested multi-column containers (see <see cref="NestedColumns.BalanceResume"/>) used the block sizes of the previous
+        /// outer fragmentainers, not a single column of the strip. Returns the parallel flows of the trial flow, or null.
+        /// </summary>
+        /// <param name="columns">
+        /// The cursor of the strip, where the row of columns starts. The content of the parallel flows after its position that does not
+        /// fit in what remains of them in the strip is added to the content before the first forced break of the row
+        /// (<see cref="FragmentationFlow.BalanceContinuedExtent"/>): the content that their breaks pushed, and the content of the nested
+        /// containers (balanced in their columns), which are laid out in the strip in a single row of columns, whose content the previous
+        /// outer fragmentainers broke in more columns. The balancing of the row starts from it, instead of stretching columns that are too
+        /// short by small shortages.
+        /// </param>
+        private BalanceResumes? SetBalanceResumes(FlowCursor columns)
+        {
+            if (columns.Position <= Epsilon || _flow.Groups is null || ReferenceEquals(_nested.BalanceFlow, _flow))
+                return null;
+
+            BalanceResumes? result = null;
+            var extent = AddBalanceResumes(_flow, _nested.BalanceFlow, columns, _buffer, ref result);
+            if (extent > 0)
+            {
+                _nested.BalanceFlow.BalanceContinuedExtent = extent;
+                (result ??= new()).Flows.Add(_nested.BalanceFlow);
+            }
+
+            return result;
+        }
+
+        private static void ClearBalanceResumes(BalanceResumes? resumes)
         {
             if (resumes is null)
                 return;
 
-            foreach (var nested in resumes)
+            foreach (var nested in resumes.Nested)
             {
                 nested.BalanceResume = null;
+            }
+
+            foreach (var item in resumes.Items)
+            {
+                item.BalanceResume = null;
+                item.IsPushedBeforeBalance = false;
+                item.Group!.HasBalanceResume = false;
+            }
+
+            foreach (var flow in resumes.Flows)
+            {
+                flow.BalanceContinuedExtent = 0;
+                flow.BalanceStartBreaks = BalanceStartBreaks.Taken;
             }
         }
 
@@ -628,7 +683,7 @@ internal static partial class ColumnBreaker
                 }
 
                 // A spanner whose content does not fit (a monolithic spanner, a first line...) is moved to the next outer fragmentainer
-                var flow = FragmentationFlow.CollectBox(fragment, writingDirection);
+                var flow = FragmentationFlow.CollectBox(fragment, writingDirection, RepeatedStartEdges);
                 if (!_isMoved && !isAtStart && size > blockSize - top + Epsilon
                     && (blockSize - top <= Epsilon || CountColumnsWithoutViolation(flow, 0, flow.ContentEnd, blockSize - top, 1, BreakAppeal.Perfect) == 0))
                 {
@@ -678,11 +733,13 @@ internal static partial class ColumnBreaker
         /// without a break that violates more rules than the breaks taken before it (content that overflows is the worst break).
         /// </summary>
         /// <param name="accepted">The worst appeal that is accepted for the break of the first fragmentainer (the appeal of the break that would be taken instead, before the content).</param>
-        private static int CountColumnsWithoutViolation(FragmentationFlow flow, double start, double end, double blockSize, int max, BreakAppeal accepted)
+        /// <param name="startOffset">The space at the start of the first fragmentainer when the portion continues after a break (see <see cref="FragmentainerBreak.DisplayOffset"/>).</param>
+        private static int CountColumnsWithoutViolation(FragmentationFlow flow, double start, double end, double blockSize, int max, BreakAppeal accepted, double startOffset = 0)
         {
             var map = new FlowMap();
-            map.Add(double.NegativeInfinity, 0, start, isBreak: true);
+            map.Add(double.NegativeInfinity, 0, start - startOffset, isBreak: true);
             var cursor = new FlowCursor(flow, map, start, end, 0, flow.NextGeneration(), canBreakBefore: false);
+            cursor.SetOrigin(start - startOffset);
             for (var count = 0; count < max; count++)
             {
                 cursor.StartBreakAppeal = count == 0 ? null : accepted;
@@ -712,4 +769,167 @@ internal static partial class ColumnBreaker
 
     /// <summary>The smallest block size of a column for the fragmentation of its content, as in Blink: the content makes progress.</summary>
     private const double MinBlockSize = 1;
+
+    /// <summary>The parallel flows of a trial flow that continue from the previous outer fragmentainers (see <c>NestedColumnsCursor.SetBalanceResumes</c>).</summary>
+    private sealed class BalanceResumes
+    {
+        public List<NestedColumns> Nested { get; } = [];
+
+        public List<ParallelItem> Items { get; } = [];
+
+        /// <summary>The flows whose <see cref="FragmentationFlow.BalanceContinuedExtent"/> or <see cref="FragmentationFlow.BalanceStartBreaks"/> is set.</summary>
+        public List<FragmentationFlow> Flows { get; } = [];
+
+        /// <summary>The headers and footers that the tables of the items repeat in the trials.</summary>
+        public List<string> RepeatedSections { get; } = [];
+
+        /// <summary>Returns the positions where the items continue, for <see cref="NestedColumnPortion"/>: the portion is not the same when an item continues from another position.</summary>
+        public string GetItemsKey()
+        {
+            if (Items.Count == 0 && Flows.Count == 0)
+                return "";
+
+            var builder = new StringBuilder();
+            for (var i = 0; i < Items.Count; i++)
+            {
+                // (NaN: the item starts the portion)
+                var (position, displayOffset, pushShift) = Items[i].BalanceResume ?? (double.NaN, 0, 0);
+                builder.Append(CultureInfo.InvariantCulture, $"{RuntimeHelpers.GetHashCode(Items[i])}:{position:R}:{displayOffset:R}:{pushShift:R}:{RepeatedSections[i]};");
+            }
+
+            foreach (var flow in Flows)
+            {
+                if (flow.BalanceStartBreaks != BalanceStartBreaks.Taken)
+                {
+                    builder.Append(CultureInfo.InvariantCulture, $"{RuntimeHelpers.GetHashCode(flow)}:{flow.BalanceStartBreaks};");
+                }
+            }
+
+            return builder.ToString();
+        }
+    }
+
+    private static double AddBalanceResumesOnNewStack(FragmentationFlow flow, FragmentationFlow trialFlow, FlowCursor cursor, List<FragmentainerBreak> buffer, ref BalanceResumes? result)
+    {
+        var resumes = result;
+        var extent = StackGuard.RunOnNewStack(() => AddBalanceResumes(flow, trialFlow, cursor, buffer, ref resumes));
+        result = resumes;
+        return extent;
+    }
+
+    /// <summary>Adds the parallel flows of a flow that continue at a position (see <c>NestedColumnsCursor.SetBalanceResumes</c>), and returns the block size that they add to the content of the flow after the position.</summary>
+    private static double AddBalanceResumes(FragmentationFlow flow, FragmentationFlow trialFlow, FlowCursor cursor, List<FragmentainerBreak> buffer, ref BalanceResumes? result)
+    {
+        // (the recursion over the nested parallel flows continues on a new stack when they are deeply nested)
+        if (!StackGuard.HasSufficientStack)
+            return AddBalanceResumesOnNewStack(flow, trialFlow, cursor, buffer, ref result);
+
+        if (flow.Groups is not { } groups || trialFlow.Groups is not { } trialGroups)
+            return 0;
+
+        var generation = cursor.Generation;
+        var position = cursor.Position;
+        var displayOffset = cursor.DisplayOffset;
+        if (cursor.StartBreaks is not BalanceStartBreaks.Taken and var startBreaks)
+        {
+            trialFlow.BalanceStartBreaks = startBreaks;
+            (result ??= new()).Flows.Add(trialFlow);
+        }
+
+        var extent = 0d;
+        for (var groupIndex = 0; groupIndex < groups.Count; groupIndex++)
+        {
+            var group = groups[groupIndex];
+            if (group.Start >= position - Epsilon)
+                continue;
+
+            for (var itemIndex = 0; itemIndex < group.Items.Count; itemIndex++)
+            {
+                var item = group.Items[itemIndex];
+                if (item.Start >= position - Epsilon)
+                    continue;
+
+                if (item.Generation != generation)
+                {
+                    // (an item that has not started, before the position: it was pushed alone)
+                    if (item.PushedGeneration == generation && FindTrialItem(trialGroups, groupIndex, itemIndex, item) is { BalanceResume: null } pushedItem)
+                    {
+                        result ??= new();
+                        result.RepeatedSections.Add("");
+                        result.Items.Add(pushedItem);
+                        pushedItem.IsPushedBeforeBalance = true;
+                        pushedItem.Group!.HasBalanceResume = true;
+                        if (item.CountsForTrack && group.CanGrow)
+                        {
+                            extent = Math.Max(extent, position - item.Start);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (item is { Nested: not null, Cursor: NestedColumnsCursor nestedCursor })
+                {
+                    if (!nestedCursor.TryGetResumeState(out var resumePosition, out var consumed, out var rowEnd)
+                        || FindTrialItem(trialGroups, groupIndex, itemIndex, item) is not { Nested: { BalanceResume: null } trialNested })
+                    {
+                        continue;
+                    }
+
+                    // (the tables that started before the position repeat their header and their footer as in the placement)
+                    item.Nested.Flow.GetRepeatedSectionsAt(resumePosition, trialNested.Flow);
+                    trialNested.BalanceResume = (resumePosition, consumed);
+                    (result ??= new()).Nested.Add(trialNested);
+                    if (item.Nested is { RowBlockSize: null, BlockSize: null, MaxBlockSize: null } nested)
+                    {
+                        // (a lower bound: the rest of the current row of columns of the container, balanced in its columns)
+                        nested.Flow.GetRepeatedSectionsAt(resumePosition, nested.BalanceFlow);
+                        var remaining = Balance(nested.BalanceFlow, resumePosition, rowEnd, nested.ColumnCount, double.PositiveInfinity, buffer);
+                        extent = Math.Max(extent, position + remaining - item.End);
+                    }
+                }
+                else if (item is { IsFlowDone: false, IsMonolithic: false, Cursor: FlowCursor itemCursor })
+                {
+                    if (FindTrialItem(trialGroups, groupIndex, itemIndex, item) is not { Nested: null, BalanceResume: null } trialItem)
+                        continue;
+
+                    result ??= new();
+                    result.RepeatedSections.Add(item.Flow.GetRepeatedSectionsAt(itemCursor.Position, trialItem.Flow));
+                    trialItem.BalanceResume = (itemCursor.Position, itemCursor.DisplayOffset, item.PushShift);
+                    trialItem.Group!.HasBalanceResume = true;
+                    result.Items.Add(trialItem);
+                    var itemExtent = AddBalanceResumes(item.Flow, trialItem.Flow, itemCursor, buffer, ref result);
+                    if (item.CanGrow && item.CountsForTrack && group.CanGrow)
+                    {
+                        var remaining = item.IntrinsicEnd - itemCursor.Position + itemCursor.DisplayOffset + itemExtent;
+                        extent = Math.Max(extent, remaining - (item.End - position + displayOffset));
+                    }
+                }
+            }
+        }
+
+        return extent;
+
+        // (the two strips have the same content: the item is at the same place, except when the layout of a strip gave another
+        // order to its fragments)
+        static ParallelItem? FindTrialItem(List<ParallelGroup> groups, int groupIndex, int itemIndex, ParallelItem item)
+        {
+            if (groupIndex < groups.Count && itemIndex < groups[groupIndex].Items.Count && groups[groupIndex].Items[itemIndex] is var candidate && IsSame(candidate, item))
+                return candidate;
+
+            foreach (var group in groups)
+            {
+                foreach (var trialItem in group.Items)
+                {
+                    if (trialItem.Box is not null && IsSame(trialItem, item))
+                        return trialItem;
+                }
+            }
+
+            return null;
+        }
+
+        static bool IsSame(ParallelItem trialItem, ParallelItem item) =>
+            ReferenceEquals(trialItem.Box?.Box, item.Box?.Box) && (item.Box is not null || (trialItem.Line == item.Line && Math.Abs(trialItem.Start - item.Start) <= Epsilon));
+    }
 }

@@ -133,6 +133,42 @@ public sealed class ScrollingTests : IDisposable
         Assert.Equal((15d, 0d), (scroller.ScrollLeft, scroller.ScrollTop));
     }
 
+    [Theory]
+    [InlineData(1190, 1190)]
+    [InlineData(1100, 1100)]
+    [InlineData(550, 850)]
+    public void Focus_ScrollsToTheNearestEdgeOfATargetLargerThanTheScrollport(int top, int expected)
+    {
+        // As in Blink, a target that does not cover the scrollport is scrolled to, even when it is larger than the scrollport
+        var document = Parse("<div id=s style='position: relative; width: 200px; height: 200px; overflow: hidden'><div style='height: 3000px'></div>"
+            + $"<div id=t tabindex=0 style='position: absolute; top: {top.ToString(CultureInfo.InvariantCulture)}px; width: 50px; height: 500px'></div></div>");
+        var scroller = Get(document, "s");
+        scroller.ScrollTop = 1000;
+
+        ((HtmlElement)Get(document, "t")).Focus();
+
+        Assert.Equal(expected, scroller.ScrollTop);
+
+        // It covers the scrollport: nothing scrolls
+        scroller.ScrollTop = top + 100;
+        ((HtmlElement)Get(document, "t")).Blur();
+        ((HtmlElement)Get(document, "t")).Focus();
+
+        Assert.Equal(top + 100, scroller.ScrollTop);
+    }
+
+    [Fact]
+    public void Focus_DoesNotScrollToTheEdgeOfALargeEditingHost()
+    {
+        // As in Blink, the caret of an editing host is scrolled into view, not its box (WPT contenteditable-near-cursor.tentative.html)
+        var document = Parse("<div id=s style='position: relative; width: 200px; height: 200px; overflow: hidden'><div style='height: 3000px'></div>"
+            + "<div id=t contenteditable style='position: absolute; top: 100px; width: 50px; height: 500px'>text</div></div>");
+
+        ((HtmlElement)Get(document, "t")).Focus();
+
+        Assert.Equal(0, Get(document, "s").ScrollTop);
+    }
+
     [Fact]
     public void ScrollState_RoundingErrorsOfTheScrollingAreaDoNotScroll()
     {

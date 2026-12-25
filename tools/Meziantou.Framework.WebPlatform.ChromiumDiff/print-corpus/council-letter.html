@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Letter of the council</title>
+<style>
+  /* A letter of a council in balanced columns: the name of each subject beside its text, which starts lower, in the row of a grid. The text of the second subject continues on the second page, which is wider, and on the third one: its last lines are balanced in columns that are tall enough for them, also the lines that did not fit at the end of the previous page, and the paragraph after the columns follows them on the same page. The tracks of the grid have a fixed size, as the browsers do not size the tracks of a grid again in the next pages
+     (https://github.com/meziantou/Meziantou.Framework/pull/8978) */
+  @page { size: 640px 345px; margin: 20px }
+  @page :first { margin-right: 140px }
+  body { margin: 0; font-size: 12px; line-height: 22px }
+  h1 { font-size: 20px; line-height: 32px; margin: 0 }
+  p { margin: 0 }
+  .subjects { columns: 2; column-gap: 20px }
+  .rows { display: grid; grid-template-columns: 40px 170px; column-gap: 10px }
+  .text { padding-top: 10px }
+</style>
+</head>
+<body>
+<h1>The letter of the council</h1>
+<div class="subjects">
+<div class="rows">
+<div>Roads</div><div class="text">The council thanks the residents who wrote about the crossing of the mill street. The engineers measured the traffic during two weeks in the autumn, in the morning and at the end of the school day. Most of the cars drive at the right speed, but the drivers see the children late, behind the parked vans. The first change is simple: the parking places next to the crossing are removed, and low plants take their place. The second one needs works on the road: a narrow island in the middle, where the people wait safely between the two lanes.</div>
+<div>Works</div><div class="text">The works start after the winter, when the ground is dry, and last about three weeks. During that time the buses stop in front of the library, and the shops stay open. The cost is shared with the county, which pays half of the island. A second measure of the traffic takes place one year later, and its results are published in this letter. The council also asked for a new lamp above the crossing, because the evenings are dark from November to February, and the old one lights only one side of the street. The school and the parents already offered to help the youngest children in the first weeks. The council thanks the residents who wrote about the crossing of the mill street. The engineers measured the traffic during two weeks in the autumn, in the morning and at the end of the school day. Most of the cars drive at the right speed, but the drivers see the children late, behind the parked vans. The first change is simple: the parking places next to the crossing are removed, and low plants take their place. The second one needs works on the road: a narrow island in the middle, where the people wait safely between the two lanes.</div>
+</div>
+</div>
+<p>The next meeting of the council is open to the residents, on the second Tuesday of March at seven in the evening.</p>
+</body>
+</html>

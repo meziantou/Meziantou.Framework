@@ -99,7 +99,8 @@ internal sealed partial class ContentRenderer
         var mark = _brushImages.Count;
         try
         {
-            var brush = CreateBrush(stroke, deviceBounds);
+            // The image of a pattern covers the line too, not only the path that it follows
+            var brush = CreateBrush(stroke, margin > 0 ? deviceBounds.Inflate(margin) : deviceBounds);
             if (brush is null)
                 return;
 

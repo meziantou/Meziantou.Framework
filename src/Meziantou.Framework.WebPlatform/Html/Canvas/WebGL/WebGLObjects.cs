@@ -97,13 +97,23 @@ public abstract class WebGLObject
     private protected WebGLObject(WebGLRenderingContextBase context)
     {
         Context = context;
+        ContextGeneration = context.Generation;
     }
 
     /// <summary>The context that created the object: an object is invalid in another context.</summary>
     internal WebGLRenderingContextBase Context { get; }
 
+    /// <summary>The generation of the context that created the object: an object is invalid after the context was lost.</summary>
+    internal int ContextGeneration { get; }
+
     /// <summary>Whether the object was deleted (its invalidated flag).</summary>
     internal bool IsDeleted { get; set; }
+
+    /// <summary>
+    /// The number of attachments of the framebuffers that reference the texture or the renderbuffer: once deleted, it keeps its images
+    /// until the framebuffers that were not bound do not reference it any more.
+    /// </summary>
+    internal int AttachmentCount { get; set; }
 
     /// <summary>Whether the object was bound once: the <c>is*</c> functions return false before.</summary>
     internal bool WasBound { get; set; }
@@ -175,6 +185,9 @@ public sealed class WebGLProgram : WebGLObject
 
     /// <summary>The varyings given by <c>transformFeedbackVaryings</c>, used by the next link.</summary>
     internal (string[] Varyings, uint BufferMode) TransformFeedbackVaryings { get; set; } = ([], WebGLConstants.SEPARATE_ATTRIBS);
+
+    /// <summary>The varyings that the transform feedback captures and their buffer mode, as given to the last link.</summary>
+    internal (GlslActiveVariable[] Varyings, uint BufferMode) LinkedTransformFeedbackVaryings { get; set; } = ([], WebGLConstants.SEPARATE_ATTRIBS);
 
     /// <summary>The result of the last link, or null before the first link.</summary>
     internal GlslProgram? Linked { get; set; }
@@ -403,6 +416,12 @@ public sealed class WebGLTransformFeedback : WebGLObject
 
     /// <summary>The program used when the transform feedback was begun.</summary>
     internal WebGLProgram? Program { get; set; }
+
+    /// <summary>The primitives that are captured: <c>POINTS</c>, <c>LINES</c> or <c>TRIANGLES</c>.</summary>
+    internal uint PrimitiveMode { get; set; }
+
+    /// <summary>The number of bytes written to each buffer since the transform feedback was begun.</summary>
+    internal long[] WrittenBytes { get; } = new long[WebGLLimits.MaxTransformFeedbackSeparateAttribs];
 
     /// <summary>The buffers bound to the indexed <c>TRANSFORM_FEEDBACK_BUFFER</c> binding points.</summary>
     internal WebGLIndexedBinding[] Buffers { get; } = new WebGLIndexedBinding[WebGLLimits.MaxTransformFeedbackSeparateAttribs];

@@ -28,7 +28,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
 
     object IServiceWorkerFetchOperations.CreateRequest(FetchRequest request, AbortSignal abortSignal) => Adapter.RunInRealm(EngineRealm, () =>
     {
-        var serialized = CreateObject();
+        var serialized = CreateInternalObject();
         SetMember(serialized, "method", Adapter.FromString(request.Method));
         // The URL of the Request object is the current URL of the request; the URLs of the redirects of a navigation and
         // the context of its cookies are kept with it (see FetchRequest.NavigationRedirectUrls)
@@ -36,7 +36,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
         SetMember(serialized, "urlList", CreateArray([Adapter.FromString(url)]));
         // The data that a script cannot set is kept by the host: the token of the request is given back by Fetch.js when the
         // service worker fetches the request again (see CreateFetchRequest)
-        var token = CreateObject();
+        var token = CreateInternalObject();
         FetchEventRequests.AddOrUpdate(token, new FetchEventRequestContext(url, request.Origin, request.Mode == RequestMode.Navigate, [.. request.UrlList.Take(request.UrlList.Count - 1)], request.CookieContext, request.Destination));
         SetMember(serialized, "fetchEvent", token);
         SetMember(serialized, "headers", FromHeaderList(request.HeaderList));
@@ -103,26 +103,64 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
         }
 
         // The body is read on the thread of the service worker, and its chunks are given to the client as they are read. The
-        // client that stops reading the body (e.g. an aborted fetch) cancels the stream of the body.
+        // client that stops reading the body (e.g. an aborted fetch) cancels the stream of the body, and the client that reads
+        // it more slowly than the service worker produces it pauses the reading. The service worker can be terminated before the
+        // end of the body, as its event ends when the response is given: the body then fails.
         var global = GlobalScope;
-        TValue? cancelReading = null;
-        var body = new FetchBodyChannel(() => global.QueueGlobalTask(() =>
+        TValue? reading = null;
+        FetchBodyChannel body = null!;
+
+        // A script of the pull algorithm that exceeds a limit never settles its promise: the body fails. The observers are changed on
+        // the thread of the service worker, and the body can end on the one of the client.
+        var stopObserver = new StreamedBodyStopObserver(global, body: () => body, getReadingState: () => reading is null ? 0 : (int)Adapter.ToNumber(Adapter.RunInRealm(EngineRealm, () => Adapter.Call(Adapter.Get(reading, Key("getState")), Adapter.Undefined, []))));
+
+        void CallReading(string name) => global.QueueGlobalTask(() =>
         {
-            if (cancelReading is not null)
+            if (reading is null)
+                return;
+
+            // The rest of the body is not read when the script is stopped (e.g. it exceeded a limit in a pull algorithm of the page)
+            var called = false;
+            try
             {
-                Adapter.RunInRealm(EngineRealm, () => Adapter.Call(cancelReading, Adapter.Undefined, []));
+                Adapter.RunInRealm(EngineRealm, () => Adapter.Call(Adapter.Get(reading, Key(name)), Adapter.Undefined, []));
+                called = true;
             }
-        }));
+            finally
+            {
+                if (!called)
+                {
+                    body.Fail(new IOException("The body of the response of the service worker cannot be read"));
+                }
+            }
+        });
+
+        var worker = (global as ServiceWorkerGlobalScope)?.ServiceWorkerRecord;
+        Action onTerminated = () => body.Fail(new IOException("The service worker was terminated"));
+
+        body = new FetchBodyChannel(cancel: () => CallReading("cancel"), resume: () => CallReading("resume"), ended: () =>
+        {
+            worker?.Registration.Registry.RemoveTerminationCallback(worker, onTerminated);
+            global.QueueGlobalTask(() => stopObserver.Remove());
+        });
+        stopObserver.Register();
+        worker?.Registration.Registry.AddTerminationCallback(worker, onTerminated);
         var onStreamedResponse = adapter.CreateFunction("", 1, (_, arguments) =>
         {
             var serialized = arguments.Length > 0 ? arguments[0] : adapter.Undefined;
-            callback(adapter.IsObject(serialized) ? ToFetchResponse(serialized, adapter.ToBoolean(Adapter.Get(serialized, Key("streamed"))) ? body : null) : null);
+            var isStreamed = adapter.IsObject(serialized) && adapter.ToBoolean(Adapter.Get(serialized, Key("streamed")));
+            if (!isStreamed)
+            {
+                body.Complete();
+            }
+
+            callback(adapter.IsObject(serialized) ? ToFetchResponse(serialized, isStreamed ? body : null) : null);
             return adapter.Undefined;
         });
         var onChunk = adapter.CreateFunction("", 1, (_, arguments) =>
         {
-            body.Write(GetBytes(arguments[0]));
-            return adapter.Undefined;
+            stopObserver.OnChunk();
+            return adapter.FromBoolean(body.Write(GetBytes(arguments[0])));
         });
         var onEnd = adapter.CreateFunction("", 0, (_, _) =>
         {
@@ -135,12 +173,135 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
             return adapter.Undefined;
         });
 
-        Adapter.RunInRealm(EngineRealm, () =>
+        var onPull = adapter.CreateFunction("", 0, (_, _) =>
         {
-            var cancel = Adapter.Call(Adapter.Get(CacheSupport, Key("readFetchEventResponseStreamed")), Adapter.Undefined, [(TValue)value, onStreamedResponse, onChunk, onEnd, onError]);
-            cancelReading = Adapter.IsCallable(cancel) ? cancel : null;
-            return Adapter.Undefined;
+            stopObserver.OnPull();
+            return adapter.Undefined;
         });
+
+        // The client that received the response must see the end of its body: when the reading cannot start or is stopped (e.g. the
+        // script exceeded a limit in a pull algorithm of the page), the body fails
+        var started = false;
+        try
+        {
+            Adapter.RunInRealm(EngineRealm, () =>
+            {
+                var result = Adapter.Call(Adapter.Get(CacheSupport, Key("readFetchEventResponseStreamed")), Adapter.Undefined, [(TValue)value, onStreamedResponse, onChunk, onEnd, onError, onPull]);
+                reading = Adapter.IsObject(result) ? result : null;
+                return Adapter.Undefined;
+            });
+            started = true;
+        }
+        finally
+        {
+            if (!started)
+            {
+                body.Fail(new IOException("The body of the response of the service worker cannot be read"));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Fails the streamed body of a response when the script that it waits for was stopped: nothing else produces its next chunk.
+    /// The stopped script may also be another one, and the stream may be fed from elsewhere (e.g. the messages of a page): the body
+    /// fails at once only when a script was stopped in the task that called the pull algorithm (e.g. one of its microtasks) and its
+    /// promise is still pending after this task. Else it fails when no chunk follows a stopped script for a while, as the bodies of
+    /// the service workers that the browsers stop when they are idle.
+    /// </summary>
+    /// <param name="getReadingState">Returns 0 when the chunks are not read (the client is slower), 2 when the start or pull algorithm of the stream is running, else 1.</param>
+    private sealed class StreamedBodyStopObserver(GlobalScope global, Func<FetchBodyChannel> body, Func<int> getReadingState) : IScriptStopObserver
+    {
+        private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+
+        // (the stream may be created with its pull algorithm already called)
+        private long _pullTask = global.EventLoop.StartedTaskCount;
+        private int _pullCount;
+        private ITimer? _timer;
+        private long _stopTask;
+        private bool _isRemoved;
+
+        public void Register()
+        {
+            global.EventLoop.AddScriptStopObserver(this);
+
+            // (a script of the fetch event stopped before the reading, e.g. a microtask of the start algorithm)
+            if (global.EventLoop.LastStoppedScriptTask == global.EventLoop.StartedTaskCount)
+            {
+                StartTimer();
+            }
+        }
+
+        public void Remove()
+        {
+            _isRemoved = true;
+            StopTimer();
+            global.EventLoop.RemoveScriptStopObserver(this);
+        }
+
+        /// <summary>Called when the pull algorithm is called.</summary>
+        public void OnPull()
+        {
+            _pullTask = global.EventLoop.StartedTaskCount;
+            _pullCount++;
+        }
+
+        /// <summary>Called when the stream gives a chunk: something still produces it, unless a script was stopped in this task.</summary>
+        public void OnChunk()
+        {
+            if (_stopTask != global.EventLoop.StartedTaskCount)
+            {
+                StopTimer();
+            }
+        }
+
+        public void OnScriptStopped()
+        {
+            StartTimer();
+            if (_pullTask == global.EventLoop.StartedTaskCount)
+            {
+                var pullCount = _pullCount;
+                global.QueueGlobalTask(() =>
+                {
+                    if (!_isRemoved && pullCount == _pullCount && getReadingState() == 2)
+                    {
+                        Fail();
+                    }
+                });
+            }
+        }
+
+        private void StartTimer()
+        {
+            StopTimer();
+            _stopTask = global.EventLoop.StartedTaskCount;
+            ITimer? timer = null;
+            timer = global.EventLoop.TimeProvider.CreateTimer(_ => global.QueueGlobalTask(() => OnTimeout(timer)), state: null, Timeout, System.Threading.Timeout.InfiniteTimeSpan);
+            _timer = timer;
+        }
+
+        private void StopTimer()
+        {
+            _timer?.Dispose();
+            _timer = null;
+        }
+
+        private void OnTimeout(ITimer? timer)
+        {
+            // (a chunk or another stopped script may have replaced the timer since it fired)
+            if (_timer is null || _timer != timer)
+                return;
+
+            if (getReadingState() == 0)
+            {
+                // The client is slower: the wait for the next chunk has not started
+                _timer.Change(Timeout, System.Threading.Timeout.InfiniteTimeSpan);
+                return;
+            }
+
+            Fail();
+        }
+
+        private void Fail() => body().Fail(new IOException("The body of the response of the service worker cannot be read"));
     }
 
     /// <summary>

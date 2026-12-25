@@ -257,6 +257,9 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
     /// </summary>
     private sealed class ResponseChunks : IAsyncEnumerable<ReadOnlyMemory<byte>>
     {
+        private const int MinimumChunkLength = 8 * 1024;
+        private const int MaximumChunkLength = 64 * 1024;
+
         private readonly HttpResponseMessage _response;
         private readonly long _maxLength;
         private readonly CancellationTokenRegistration _registration;
@@ -273,7 +276,7 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
         private async IAsyncEnumerable<ReadOnlyMemory<byte>> Read([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var stream = await _response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            var buffer = new byte[8192];
+            var buffer = new byte[MinimumChunkLength];
             var length = 0L;
             while (true)
             {
@@ -285,7 +288,16 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
                 if (length > _maxLength)
                     throw new IOException("The body of the response is too long");
 
-                yield return buffer.AsMemory(0, count).ToArray();
+                if (count < buffer.Length)
+                {
+                    yield return buffer.AsMemory(0, count).ToArray();
+                }
+                else
+                {
+                    // The data arrives faster than it is read: the next chunk can be larger
+                    yield return buffer;
+                    buffer = new byte[Math.Min(buffer.Length * 2, MaximumChunkLength)];
+                }
             }
         }
 

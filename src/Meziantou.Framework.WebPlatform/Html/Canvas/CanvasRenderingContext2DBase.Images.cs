@@ -10,9 +10,10 @@ public abstract partial class CanvasRenderingContext2DBase
 {
     /// <summary>
     /// An image source that can be drawn: its image, its size in image pixels, whether it is origin-clean, and the document of an
-    /// SVG image (drawn as vectors at its concrete object size), or null.
+    /// SVG image (drawn as vectors at its concrete object size), or null. <c>ImageX</c> and <c>ImageY</c> are the position of
+    /// the image in the source when it only has the pixels of the rectangle that is drawn.
     /// </summary>
-    private readonly record struct UsableImage(PaintImage Image, double Width, double Height, bool IsOriginClean, SvgImage? Svg = null);
+    private readonly record struct UsableImage(PaintImage Image, double Width, double Height, bool IsOriginClean, SvgImage? Svg = null, int ImageX = 0, int ImageY = 0);
 
     // ----------------------------------------------------------------------------------------------------------------
     // CanvasDrawImage (https://html.spec.whatwg.org/multipage/canvas.html#drawing-images)
@@ -70,7 +71,7 @@ public abstract partial class CanvasRenderingContext2DBase
         ArgumentNullException.ThrowIfNull(image);
         if (!double.IsFinite(sx) || !double.IsFinite(sy) || !double.IsFinite(sw) || !double.IsFinite(sh)
             || !double.IsFinite(dx) || !double.IsFinite(dy) || !double.IsFinite(dw) || !double.IsFinite(dh)
-            || GetUsableImage(image) is not { } source)
+            || GetUsableImage(image, NormalizeRect(sx, sy, sw, sh)) is not { } source)
         {
             return;
         }
@@ -121,6 +122,8 @@ public abstract partial class CanvasRenderingContext2DBase
 
         // The image is painted with the global alpha, sampled per the image smoothing settings
         var paint = new DisplayPaint(new DisplayColor(0, 0, 0, (float)_state.GlobalAlpha));
+        sourceRect = sourceRect.Translate(new PhysicalOffset(-source.ImageX, -source.ImageY));
+        RetainImage(source.Image);
         DrawInUserSpace(new DrawImageItem(source.Image, sourceRect, destinationRect, ImageSampling, paint), mergeShadow: true);
     }
 
@@ -191,8 +194,10 @@ public abstract partial class CanvasRenderingContext2DBase
     /// Checks the usability of an image argument (https://html.spec.whatwg.org/multipage/canvas.html#check-the-usability-of-the-image-argument):
     /// returns the image to draw, or null when nothing can be drawn (an image that is not fully decodable, a video without frame).
     /// </summary>
+    /// <param name="image">The image argument.</param>
+    /// <param name="sourceRect">The rectangle of the image that is drawn, or null for the whole image: the image of a canvas can be a copy of this rectangle only.</param>
     /// <exception cref="DomException">An <c>InvalidStateError</c> when the image is broken, or a canvas or a bitmap without pixels.</exception>
-    private UsableImage? GetUsableImage(object image)
+    private UsableImage? GetUsableImage(object image, PhysicalRect? sourceRect = null)
     {
         var backend = Bitmap.Backend;
         switch (image)
@@ -222,7 +227,7 @@ public abstract partial class CanvasRenderingContext2DBase
                 if (canvas.PlaceholderFrame is { Image: { } frame } placeholder)
                     return new UsableImage(frame, placeholder.Pixels.Width, placeholder.Pixels.Height, placeholder.Pixels.IsOriginClean);
 
-                return GetCanvasImage(canvas.RenderingContext, canvasWidth, canvasHeight, backend);
+                return GetCanvasImage(canvas.RenderingContext, canvasWidth, canvasHeight, backend, sourceRect);
             }
 
             case OffscreenCanvas offscreen:
@@ -233,7 +238,7 @@ public abstract partial class CanvasRenderingContext2DBase
                 if (offscreen.Width == 0 || offscreen.Height == 0)
                     throw new DomException("The OffscreenCanvas has no pixels", "InvalidStateError");
 
-                return GetCanvasImage(offscreen.RenderingContext, (int)Math.Min(offscreen.Width, int.MaxValue), (int)Math.Min(offscreen.Height, int.MaxValue), backend);
+                return GetCanvasImage(offscreen.RenderingContext, (int)Math.Min(offscreen.Width, int.MaxValue), (int)Math.Min(offscreen.Height, int.MaxValue), backend, sourceRect);
             }
 
             case ImageBitmap bitmap:
@@ -312,12 +317,15 @@ public abstract partial class CanvasRenderingContext2DBase
     }
 
     /// <summary>Returns the image of the bitmap of a canvas: the snapshot of its 2D context, the output bitmap of its bitmap renderer, or a transparent image.</summary>
-    private static UsableImage? GetCanvasImage(object? context, int width, int height, RenderingBackend backend)
+    private static UsableImage? GetCanvasImage(object? context, int width, int height, RenderingBackend backend, PhysicalRect? sourceRect)
     {
         switch (context)
         {
             case CanvasRenderingContext2DBase context2D:
                 context2D.ThrowIfLayersAreOpen();
+                if (sourceRect is { } area)
+                    return context2D.Bitmap.GetRoundedRegion(area) is var (region, x, y) ? new UsableImage(region, width, height, context2D.Bitmap.IsOriginClean, ImageX: x, ImageY: y) : null;
+
                 return context2D.Bitmap.GetRoundedSnapshot() is { } snapshot ? new UsableImage(snapshot, width, height, context2D.Bitmap.IsOriginClean) : null;
 
             case ImageBitmapRenderingContext bitmapRenderer:
@@ -367,7 +375,7 @@ public abstract partial class CanvasRenderingContext2DBase
         {
             var width = (int)Math.Ceiling(source.Width);
             var height = (int)Math.Ceiling(source.Height);
-            if ((long)width * height > BitmapPixels.MaxPixelCount || svg.Rasterize(Bitmap.Backend, width, height) is not { } rendered)
+            if (BitmapPixels.IsTooLarge(width, height) || svg.Rasterize(Bitmap.Backend, width, height) is not { } rendered)
                 return null;
 
             patternImage = new PaintImage(patternImage.Url, Bitmap.Backend, rendered);
@@ -521,46 +529,42 @@ public abstract partial class CanvasRenderingContext2DBase
         if (width <= 0 || height <= 0 || !Bitmap.HasPixels)
             return;
 
+        // The part of the rectangle outside of the bitmap is ignored
+        var left = Math.Max(dx + x, 0);
+        var top = Math.Max(dy + y, 0);
+        var right = Math.Min(dx + x + width, Bitmap.Width);
+        var bottom = Math.Min(dy + y + height, Bitmap.Height);
+        if (right <= left || bottom <= top)
+            return;
+
         // 5. The pixels of the dirty rectangle, converted to the color space of the bitmap, replace the pixels at (dx + x, dy + y)
+        var writtenWidth = right - left;
+        var writtenHeight = bottom - top;
         var pixelFormat = imageData.PixelFormat == ImageDataPixelFormat.RgbaFloat16 || Bitmap.Options.ColorType == CanvasColorType.Float16 ? ImageDataPixelFormat.RgbaFloat16 : ImageDataPixelFormat.RgbaUnorm8;
-        var bytesPerPixel = pixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4;
-        var source = imageData.Data.ToArray();
-        if (pixelFormat == ImageDataPixelFormat.RgbaFloat16 && imageData.PixelFormat == ImageDataPixelFormat.RgbaUnorm8)
+        var sourceBytesPerPixel = imageData.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4;
+        var rowLength = (int)writtenWidth * (pixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4);
+        var source = imageData.Data.Span;
+        var pixels = new byte[writtenHeight * rowLength];
+        for (var row = 0; row < writtenHeight; row++)
         {
-            var halfSource = new byte[source.Length * 2];
-            CopyBytesToHalf(source, halfSource);
-            source = halfSource;
-        }
-        var rectangle = new byte[width * height * bytesPerPixel];
-        for (var row = 0; row < height; row++)
-        {
-            Array.Copy(source, (((y + row) * imageData.Width) + x) * bytesPerPixel, rectangle, row * width * bytesPerPixel, width * bytesPerPixel);
+            var sourceRow = source.Slice((int)((((top - dy + row) * imageData.Width) + (left - dx)) * sourceBytesPerPixel), (int)writtenWidth * sourceBytesPerPixel);
+            var pixelRow = pixels.AsSpan(row * rowLength, rowLength);
+            if (sourceRow.Length == rowLength)
+            {
+                sourceRow.CopyTo(pixelRow);
+            }
+            else
+            {
+                CopyBytesToHalf(sourceRow, pixelRow);
+            }
         }
 
         if (pixelFormat == ImageDataPixelFormat.RgbaFloat16)
-            ConvertColorSpace(unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(rectangle.AsSpan())), imageData.ColorSpace, SurfaceColorSpace);
+            ConvertColorSpace(unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(pixels.AsSpan())), imageData.ColorSpace, SurfaceColorSpace);
         else
-            ConvertColorSpace(rectangle, imageData.ColorSpace, SurfaceColorSpace);
+            ConvertColorSpace(pixels, imageData.ColorSpace, SurfaceColorSpace);
 
-        // The part of the rectangle outside of the bitmap is ignored
-        var left = dx + x;
-        var top = dy + y;
-        var clippedLeft = Math.Max(left, 0);
-        var clippedTop = Math.Max(top, 0);
-        var clippedRight = Math.Min(left + width, Bitmap.Width);
-        var clippedBottom = Math.Min(top + height, Bitmap.Height);
-        if (clippedRight <= clippedLeft || clippedBottom <= clippedTop)
-            return;
-
-        var clippedWidth = clippedRight - clippedLeft;
-        var clippedHeight = clippedBottom - clippedTop;
-        var clipped = new byte[clippedWidth * clippedHeight * bytesPerPixel];
-        for (var row = 0; row < clippedHeight; row++)
-        {
-            Array.Copy(rectangle, (((clippedTop - top + row) * width) + (clippedLeft - left)) * bytesPerPixel, clipped, row * clippedWidth * bytesPerPixel, clippedWidth * bytesPerPixel);
-        }
-
-        Bitmap.WritePixels((int)clippedLeft, (int)clippedTop, (int)clippedWidth, (int)clippedHeight, clipped, pixelFormat);
+        Bitmap.WritePixels((int)left, (int)top, (int)writtenWidth, (int)writtenHeight, pixels, pixelFormat);
         OnBitmapChanged();
     }
 

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notice of the library</title>
+<style>
+  /* A notice of a library in balanced columns: the name of the subject beside its text, which is in a nested grid, lower than the name. The text continues on the second page, which is wider: the lines that did not fit at the end of the columns of the first page are there too, so that the columns are taller than the rest of the text in the first page. The paragraph after the columns, laid out in the width of the second page, follows them (it does not overlap their last line). The columns have a fixed width, as the browsers do not lay out the rest of a nested grid in the width of the page in the same way
+     (https://github.com/meziantou/Meziantou.Framework/pull/8978) */
+  @page { size: 640px 345px; margin: 20px }
+  @page :first { margin-right: 60px }
+  body { margin: 0; font-size: 12px; line-height: 22px; orphans: 1; widows: 1 }
+  h1 { font-size: 20px; line-height: 32px; margin: 0 }
+  p { margin: 0 }
+  .subjects { columns: 2; column-gap: 20px; width: 520px }
+  .rows { display: grid; grid-template-columns: 40px 170px; column-gap: 10px }
+  .text { display: grid; padding-top: 10px }
+</style>
+</head>
+<body>
+<h1>The notice of the library</h1>
+<div class="subjects">
+<div class="rows">
+<div>Hours</div><div class="text"><div>The library opens one hour earlier from the first Monday of April. The readers asked for it in the survey of the winter, and the team tried it during three weeks in the reading room. The mornings were quiet, and many students came before their first lesson. The doors now open at eight on the working days, and at nine on Saturday. The library stays closed on Sunday, but the box for the returned books is open day and night, next to the entrance. The loans last four weeks, as before, and they can be extended twice at the desk or by telephone. The films and the records have a shorter loan of one week, because they are few and many people wait for them. The children under twelve can borrow ten books at a time, and the reading hour takes place every Wednesday afternoon. The new chairs of the first floor arrive in May. During the works the magazines are on the ground floor, behind the desk, and the team brings any older number on demand. The archive room is open on Thursday only, and the visits must be booked two days before.</div></div>
+</div>
+</div>
+<p>The team of the library thanks the readers who answered the survey. The next one takes place in the autumn, and the results are on the board at the entrance and in the letter of the council. The questions about the cards and the loans are answered at the desk, every day until six in the evening.</p>
+</body>
+</html>

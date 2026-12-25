@@ -65,9 +65,9 @@ public sealed class ImagingRenderingBackend : RenderingBackend
             return null;
 
         if (pixelFormat == ImageDataPixelFormat.RgbaFloat16)
-            return new ImagingRenderingImage(Meziantou.Framework.Imaging.Image.ImportPixelBytes<Meziantou.Framework.Imaging.RgbaHalf>(pixels[..(width * height * 8)], width, height, width * 8), colorSpace);
+            return new ImagingRenderingImage(Meziantou.Framework.Imaging.Image.ImportPixelBytes<Meziantou.Framework.Imaging.RgbaHalf>(pixels[..(width * height * 8)], width, height, width * 8, ImagingImageDecoder.Configuration), colorSpace);
 
-        return new ImagingRenderingImage(Meziantou.Framework.Imaging.Image.ImportPixelBytes<Meziantou.Framework.Imaging.Rgba32>(pixels[..(width * height * 4)], width, height, width * 4), colorSpace);
+        return new ImagingRenderingImage(Meziantou.Framework.Imaging.Image.ImportPixelBytes<Meziantou.Framework.Imaging.Rgba32>(pixels[..(width * height * 4)], width, height, width * 4, ImagingImageDecoder.Configuration), colorSpace);
     }
 
     /// <inheritdoc/>
@@ -97,11 +97,31 @@ public sealed class ImagingRenderingBackend : RenderingBackend
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(displayList);
-        var measure = WebPlatformTelemetry.StartRaster(kind, target.Width, target.Height, displayList.Count);
+        Measure(kind, target.Width, target.Height, displayList, () => DisplayListRasterizer.Rasterize(this, target, displayList, colorSpace));
+    }
+
+    /// <summary>
+    /// Draws a display list over the pixels of a bitmap, in as many bands of rows as the memory requires, and gives the rows of
+    /// the result to <paramref name="write"/> (see <see cref="DisplayListRasterizer.RasterizeInBands"/>).
+    /// </summary>
+    /// <param name="source">The initial pixels of the bitmap, or null for transparent black pixels.</param>
+    /// <param name="width">The width of the bitmap.</param>
+    /// <param name="height">The height of the bitmap.</param>
+    /// <param name="displayList">The display list to draw.</param>
+    /// <param name="colorSpace">The color space of the pixels.</param>
+    /// <param name="kind">What the bitmap is, for the telemetry (see <see cref="WebPlatformTelemetry.RasterTargetTagName"/>).</param>
+    /// <param name="write">Receives the pixels.</param>
+    internal void RasterizeInBands<TPixel>(Meziantou.Framework.Imaging.ImageFrame<TPixel>? source, int width, int height, DisplayList displayList, RenderingColorSpace colorSpace, string kind, DisplayListRasterizer.BandAction<TPixel> write)
+        where TPixel : unmanaged
+        => Measure(kind, width, height, displayList, () => DisplayListRasterizer.RasterizeInBands(this, source, width, height, displayList, colorSpace, write));
+
+    private static void Measure(string kind, int width, int height, DisplayList displayList, Action rasterize)
+    {
+        var measure = WebPlatformTelemetry.StartRaster(kind, width, height, displayList.Count);
         Exception? exception = null;
         try
         {
-            DisplayListRasterizer.Rasterize(this, target, displayList, colorSpace);
+            rasterize();
         }
         catch (Exception ex)
         {

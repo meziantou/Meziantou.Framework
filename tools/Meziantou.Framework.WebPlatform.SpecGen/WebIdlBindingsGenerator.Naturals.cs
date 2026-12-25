@@ -364,9 +364,6 @@ internal sealed partial class WebIdlBindingsGenerator
                     }
                 }
 
-                if (underlying == typeof(DateTime))
-                    return $"r.ToDate({expression})";
-
                 // https://drafts.csswg.org/web-animations-1/#processing-a-keyframes-argument: the keyframes of animate() and KeyframeEffect
                 if (target == typeof(IEnumerable<Meziantou.Framework.WebPlatform.Animations.Keyframe>))
                     return $"r.ToKeyframes({expression})";

@@ -82,18 +82,18 @@ internal static class SelectorMatcher
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// The number of matches running on this thread: the results of the parent selectors of the nesting selectors (see
-    /// <see cref="MatchesNestingParent"/>) are valid until the outermost one returns.
+    /// The number of matches running on this thread: the results of the nested selector lists (see
+    /// <see cref="MatchesListOnce"/>) are valid until the outermost one returns.
     /// </summary>
     [ThreadStatic]
     private static int s_matchDepth;
 
-    /// <summary>The results of the parent selectors of the nesting selectors matched during the outermost match running on this thread.</summary>
+    /// <summary>The results of the nested selector lists matched during the outermost match running on this thread (see <see cref="MatchesListOnce"/>).</summary>
     [ThreadStatic]
-    private static Dictionary<(SelectorList Parent, Element Element, SelectorContext Context), bool>? s_nestingParentResults;
+    private static Dictionary<(SelectorList Selectors, Element Element, SelectorContext Context), bool>? s_nestedListResults;
 
     /// <summary>The number of results above which the dictionary of the results is released at the end of the outermost match, instead of being cleared.</summary>
-    private const int MaxRetainedNestingParentResults = 1024;
+    private const int MaxRetainedNestedListResults = 1024;
 
     /// <summary>https://drafts.csswg.org/selectors-4/#match-a-selector-against-an-element</summary>
     public static bool Matches(SelectorList selectors, Element element, in SelectorContext context)
@@ -145,11 +145,11 @@ internal static class SelectorMatcher
 
     private static void ExitMatch()
     {
-        if (--s_matchDepth == 0 && s_nestingParentResults is { Count: > 0 } results)
+        if (--s_matchDepth == 0 && s_nestedListResults is { Count: > 0 } results)
         {
-            if (results.Count > MaxRetainedNestingParentResults)
+            if (results.Count > MaxRetainedNestedListResults)
             {
-                s_nestingParentResults = null;
+                s_nestedListResults = null;
             }
             else
             {
@@ -160,6 +160,10 @@ internal static class SelectorMatcher
 
     private static bool MatchesList(SelectorList selectors, Element element, in SelectorContext context)
     {
+        // The selector lists nested in pseudo-classes are matched by recursion
+        if (!StackGuard.HasSufficientStack)
+            return MatchesListOnNewStack(selectors, element, context);
+
         foreach (var selector in selectors.Selectors)
         {
             if (MatchesComplexCore(selector, element, context))
@@ -168,6 +172,9 @@ internal static class SelectorMatcher
 
         return false;
     }
+
+    // The results of the nested selector lists are remembered on the new thread too
+    private static bool MatchesListOnNewStack(SelectorList selectors, Element element, SelectorContext context) => StackGuard.RunOnNewStack(() => Matches(selectors, element, context));
 
     private static bool MatchesComplexCore(ComplexSelector selector, Element element, in SelectorContext context)
     {
@@ -178,34 +185,45 @@ internal static class SelectorMatcher
     }
 
     /// <summary>
+    /// Matches the selector list argument of a pseudo-class. When matching the list matches the argument of another pseudo-class
+    /// against several elements (e.g. <c>:is(:is(i div) div)</c>, see <see cref="SelectorList.MatchesNestedListsRepeatedly"/>),
+    /// its results are remembered: the work is otherwise multiplied at each level.
+    /// </summary>
+    private static bool MatchesArgument(SelectorList argument, Element element, in SelectorContext context)
+        => argument.MatchesNestedListsRepeatedly ? MatchesListOnce(argument, element, context) : MatchesList(argument, element, context);
+
+    /// <summary>
     /// Matches the parent selector of a nesting selector, the selector of the parent style rule (https://drafts.csswg.org/css-nesting/#nest-selector).
     /// When it contains nesting selectors too (e.g. "&amp; &amp;" in a rule nested in "&amp; &amp;"), each level matches the
-    /// selector of the level above against the element and each of its ancestors: the results are remembered until the
-    /// outermost match returns (the tree does not change meanwhile), otherwise the work doubles at each level.
+    /// selector of the level above against the element and each of its ancestors, as the nested pseudo-classes do (see <see cref="MatchesArgument"/>).
     /// </summary>
     private static bool MatchesNestingParent(NestingSelector nesting, SelectorList parent, Element element, in SelectorContext context)
-    {
-        if (!nesting.ParentContainsNestingSelector)
-            return MatchesList(parent, element, context);
+        => nesting.ParentContainsNestingSelector ? MatchesListOnce(parent, element, context) : MatchesArgument(parent, element, context);
 
-        var key = (parent, element, context);
-        if (s_nestingParentResults is { } results && results.TryGetValue(key, out var result))
+    /// <summary>
+    /// Matches a selector list, and remembers the result until the outermost match returns: neither the tree nor the state of
+    /// the elements changes meanwhile.
+    /// </summary>
+    private static bool MatchesListOnce(SelectorList selectors, Element element, in SelectorContext context)
+    {
+        var key = (selectors, element, context);
+        if (s_nestedListResults is { } results && results.TryGetValue(key, out var result))
             return result;
 
         s_matchDepth++;
         try
         {
-            result = MatchesList(parent, element, context);
+            result = MatchesList(selectors, element, context);
         }
         finally
         {
             ExitMatch();
         }
 
-        // Outside of an outer match (e.g. on the new stack of a long chain of compound selectors), the results are released
+        // Outside of an outer match, the results are released
         if (s_matchDepth > 0)
         {
-            (s_nestingParentResults ??= [])[key] = result;
+            (s_nestedListResults ??= [])[key] = result;
         }
 
         return result;
@@ -287,7 +305,19 @@ internal static class SelectorMatcher
     private const int StackCheckInterval = 32;
 
     private static MatchResult MatchFromOnNewStack(ComplexSelector selector, int index, Node node, SelectorContext context, Element? anchor)
-        => StackGuard.RunOnNewStack(() => MatchFrom(selector, index, node, context, anchor));
+        => StackGuard.RunOnNewStack(() =>
+        {
+            // The results of the nested selector lists are remembered on the new thread too
+            s_matchDepth++;
+            try
+            {
+                return MatchFrom(selector, index, node, context, anchor);
+            }
+            finally
+            {
+                ExitMatch();
+            }
+        });
 
     /// <summary>Returns the parent of a node for the combinators: the shadow host is the parent of its shadow root in the context of the shadow tree.</summary>
     private static Element? GetParentElement(Node node, in SelectorContext context)
@@ -390,16 +420,28 @@ internal static class SelectorMatcher
 
     private static MatchResult MatchSubsequentSiblings(ComplexSelector selector, int index, Node node, in SelectorContext context, Element? anchor)
     {
-        // Trying the previous siblings of each child of a large parent is quadratic: in a query, their results are shared
-        if (anchor is null && node.AsElement is { } element && node.ParentNode is { } parent && parent.ChildCount >= MinCachedElementIndexChildCount && SelectorMatchingCache.Current is { } cache)
-            return MatchSubsequentSiblingsCached(selector, index, element, parent, context, cache);
+        // Trying the previous siblings of each child of a large parent is quadratic: their results are shared by the elements of a
+        // query or of a style update, once a second element needs more than the results of its nearest siblings
+        SelectorMatchingCache? cache = null;
+        if (anchor is null && node.AsElement is { } element && node.ParentNode is { } parent && parent.ChildCount >= MinCachedElementIndexChildCount)
+        {
+            cache = SelectorMatchingCache.GetCurrent(context);
+            if (cache is not null && cache.TryGetSubsequentSiblings(parent, selector, index, context, out var results))
+                return MatchSubsequentSiblingsCached(selector, index, element, parent, context, cache, results);
+        }
 
         // When the selector fails for all the siblings of a sibling, it fails for the next ones too: their previous siblings were tried
+        var count = 0;
         for (var sibling = PreviousElementSibling(node); sibling is not null; sibling = PreviousElementSibling(sibling))
         {
             var result = MatchFrom(selector, index - 1, sibling, context, anchor);
             if (result != MatchResult.FailsLocally)
                 return result;
+
+            if (++count == MinCachedElementIndexChildCount)
+            {
+                cache?.SetSubsequentSiblings(node.ParentNode!, selector, index, context, results: null);
+            }
         }
 
         return MatchResult.FailsAllSiblings;
@@ -410,13 +452,12 @@ internal static class SelectorMatcher
     /// element, as <see cref="MatchSubsequentSiblings"/> does: the result is the one of the nearest previous sibling that does not
     /// fail locally, and the results of the siblings are computed once for all the children, in order.
     /// </summary>
-    private static MatchResult MatchSubsequentSiblingsCached(ComplexSelector selector, int index, Element element, Node parent, in SelectorContext context, SelectorMatchingCache cache)
+    private static MatchResult MatchSubsequentSiblingsCached(ComplexSelector selector, int index, Element element, Node parent, in SelectorContext context, SelectorMatchingCache cache, SubsequentSiblingResults? results)
     {
-        var key = (parent, selector, index, context);
-        if (!cache.SubsequentSiblings.TryGetValue(key, out var results))
+        if (results is null)
         {
             results = new SubsequentSiblingResults(GetElementChildren(parent));
-            cache.SubsequentSiblings.Add(key, results);
+            cache.SetSubsequentSiblings(parent, selector, index, context, results);
         }
 
         var position = GetElementIndex(element, parent);
@@ -606,12 +647,12 @@ internal static class SelectorMatcher
 
             case PseudoClass.HostFunction:
                 // The argument is matched against the host in the context of its own tree
-                return MatchesList(pseudoClass.Argument!, host, new SelectorContext(context.ScopingRoot) { VisitedLink = context.VisitedLink });
+                return MatchesArgument(pseudoClass.Argument!, host, new SelectorContext(context.ScopingRoot) { VisitedLink = context.VisitedLink });
 
             case PseudoClass.HostContext:
                 for (Node? node = host; node is not null; node = node is ShadowRoot shadowRoot ? shadowRoot.Host : node.ParentNode)
                 {
-                    if (node is Element ancestor && MatchesList(pseudoClass.Argument!, ancestor, new SelectorContext(context.ScopingRoot)))
+                    if (node is Element ancestor && MatchesArgument(pseudoClass.Argument!, ancestor, new SelectorContext(context.ScopingRoot)))
                         return true;
                 }
 
@@ -876,10 +917,10 @@ internal static class SelectorMatcher
         switch (selector.Kind)
         {
             case PseudoClass.Is or PseudoClass.Where:
-                return MatchesList(selector.Argument!, element, context);
+                return MatchesArgument(selector.Argument!, element, context);
 
             case PseudoClass.Not:
-                return !MatchesList(selector.Argument!, element, context);
+                return !MatchesArgument(selector.Argument!, element, context);
 
             case PseudoClass.Has:
                 return MatchesHas(selector.Argument!, element, context);
@@ -921,7 +962,7 @@ internal static class SelectorMatcher
 
             case PseudoClass.NthChild or PseudoClass.NthLastChild:
                 // With "of S", only the elements matching S are counted, and the element must match S
-                if (selector.Argument is not null && !MatchesList(selector.Argument, element, context))
+                if (selector.Argument is not null && !MatchesArgument(selector.Argument, element, context))
                     return false;
 
                 return selector.Nth.Matches(1 + CountSiblings(element, forward: selector.Kind == PseudoClass.NthLastChild, sameType: false, selector.Argument, context));
@@ -1181,12 +1222,12 @@ internal static class SelectorMatcher
             return 0;
 
         // Counting the siblings of each child is quadratic: the indexes of the children are cached, and the counts of the
-        // children matching the selector list of :nth-child(An+B of S) are shared by the elements of a query
+        // children matching the selector list of :nth-child(An+B of S) are shared by the elements of a query or of a style update
         if (element.ParentNode is { } parent)
         {
             if (filter is not null)
             {
-                if (parent.ChildCount >= MinCachedElementIndexChildCount && SelectorMatchingCache.Current is { } cache)
+                if (parent.ChildCount >= MinCachedElementIndexChildCount && SelectorMatchingCache.GetCurrent(context) is { } cache)
                 {
                     var counts = GetNthOfCounts(parent, filter, context, cache);
                     var index = GetElementIndex(element, parent);
@@ -1210,7 +1251,7 @@ internal static class SelectorMatcher
             if (sameType && !(sibling.LocalName == element.LocalName && string.Equals(sibling.NamespaceUri, element.NamespaceUri, StringComparison.Ordinal)))
                 continue;
 
-            if (filter is not null && !MatchesList(filter, sibling, context))
+            if (filter is not null && !MatchesArgument(filter, sibling, context))
                 continue;
 
             count++;
@@ -1222,18 +1263,17 @@ internal static class SelectorMatcher
     /// <summary>Returns the number of element children matching the selector list before each element child, followed by the number of all of them.</summary>
     private static int[] GetNthOfCounts(Node parent, SelectorList filter, in SelectorContext context, SelectorMatchingCache cache)
     {
-        var key = (parent, filter, context);
-        if (cache.NthOfCounts.TryGetValue(key, out var counts))
-            return counts;
+        if (cache.GetNthOfCounts(parent, filter, context) is { } cachedCounts)
+            return cachedCounts;
 
         var elements = GetElementChildren(parent);
-        counts = new int[elements.Length + 1];
+        var counts = new int[elements.Length + 1];
         for (var i = 0; i < elements.Length; i++)
         {
-            counts[i + 1] = counts[i] + (MatchesList(filter, elements[i], context) ? 1 : 0);
+            counts[i + 1] = counts[i] + (MatchesArgument(filter, elements[i], context) ? 1 : 0);
         }
 
-        cache.NthOfCounts[key] = counts;
+        cache.SetNthOfCounts(parent, filter, context, counts);
         return counts;
     }
 
@@ -1342,15 +1382,8 @@ internal static class SelectorMatcher
         if (stamp == 0)
             return null;
 
-        var rareData = parent.RareData;
-        var typeIndexes = rareData.ChildTypeIndexes;
-        if (rareData.ChildTypeIndexesStamp != stamp || typeIndexes is null)
-        {
-            typeIndexes = ComputeTypeIndexes(parent, stamp);
-            rareData.ChildTypeIndexes = typeIndexes;
-            rareData.ChildTypeIndexesStamp = stamp;
-        }
-
+        var positions = parent.RareData.ChildPositions ??= new ChildPositions();
+        var typeIndexes = positions.TypeIndexes ??= ComputeTypeIndexes(parent, stamp);
         var index = GetElementIndex(element, parent) * 2;
         return (typeIndexes[index], typeIndexes[index + 1]);
     }
@@ -1472,9 +1505,9 @@ internal static class SelectorMatcher
 
                 // With a subsequent-sibling combinator (e.g. :has(~ p)), the candidates of an anchor are candidates of the previous
                 // siblings: the anchors that match are the first element children of the parent, up to the last one, which a query
-                // finds once for all of them. Trying the siblings of a few children costs less than the search, unless their
+                // or a style update finds once for all of them. Trying the siblings of a few children costs less than the search, unless their
                 // descendants are tried too.
-                if (combinator == Combinator.SubsequentSibling && anchor.ParentNode is { } parent && (!siblingsOnly || parent.ChildCount >= MinCachedElementIndexChildCount) && SelectorMatchingCache.Current is { } cache)
+                if (combinator == Combinator.SubsequentSibling && anchor.ParentNode is { } parent && (!siblingsOnly || parent.ChildCount >= MinCachedElementIndexChildCount) && SelectorMatchingCache.GetCurrent(context) is { } cache)
                 {
                     if (GetElementIndex(anchor, parent) <= GetLastHasSiblingAnchor(selector, parent, siblingsOnly, context, cache))
                         return true;
@@ -1569,12 +1602,11 @@ internal static class SelectorMatcher
     /// </summary>
     private static int GetLastHasSiblingAnchor(ComplexSelector selector, Node parent, bool siblingsOnly, in SelectorContext context, SelectorMatchingCache cache)
     {
-        var key = (parent, selector, context);
-        if (cache.LastHasSiblingAnchors.TryGetValue(key, out var lastAnchor))
-            return lastAnchor;
+        if (cache.GetLastHasSiblingAnchor(parent, selector, context) is { } cachedAnchor)
+            return cachedAnchor;
 
         var elements = GetElementChildren(parent);
-        lastAnchor = -1;
+        var lastAnchor = -1;
         var low = 0;
         var high = elements.Length - 1;
         while (low <= high)
@@ -1591,7 +1623,7 @@ internal static class SelectorMatcher
             }
         }
 
-        cache.LastHasSiblingAnchors[key] = lastAnchor;
+        cache.SetLastHasSiblingAnchor(parent, selector, context, lastAnchor);
         return lastAnchor;
     }
 

@@ -342,6 +342,11 @@ internal static class GridPlacement
 
         // With dense packing, the search of each item starts after the rows from denseMajorStart in which every cell is occupied
         var denseFirstRow = denseMajorStart;
+
+        // With dense packing, the positions found for the previous items by size, and by columns for the items with a definite column:
+        // the cells are never freed, so an item of the same size cannot be placed before the last one
+        Dictionary<(int MinorSpan, int MajorSpan), (int Major, int Minor)>? densePositions = null;
+        Dictionary<(int MinorStart, int MinorEnd, int MajorSpan), int>? denseRows = null;
         for (var i = 0; i < count; i++)
         {
             if (newRows is not null && newRows.Contains(i))
@@ -391,7 +396,8 @@ internal static class GridPlacement
                 // occupied grid cells" (dense: from the start-most row line)
                 if (flow.IsDense)
                 {
-                    cursorMajor = denseMajorStart;
+                    denseRows ??= [];
+                    cursorMajor = Math.Max(denseMajorStart, denseRows.GetValueOrDefault((minor[i].Start, minor[i].End, majorSpan), int.MinValue));
                 }
                 else if (minor[i].Start < cursorMinor)
                 {
@@ -403,6 +409,11 @@ internal static class GridPlacement
                 {
                     // (the positions before freeFrom overlap the same occupied cells)
                     cursorMajor = freeFrom;
+                }
+
+                if (flow.IsDense)
+                {
+                    denseRows![(minor[i].Start, minor[i].End, majorSpan)] = cursorMajor;
                 }
 
                 major[i] = Clamp(cursorMajor, cursorMajor + majorSpan);
@@ -426,14 +437,22 @@ internal static class GridPlacement
 
                     cursorMinor = -minorOffset;
                     cursorMajor = denseFirstRow;
+                    densePositions ??= [];
+                    if (densePositions.TryGetValue((minorSpan, majorSpan), out var previous) && previous.Major >= cursorMajor)
+                    {
+                        (cursorMajor, cursorMinor) = previous;
+                    }
                 }
 
                 while (true)
                 {
+                    // The rows before nextMajor have no position for the item: each column position overlaps an occupied cell of a
+                    // row that is still in the area of the item. (the columns before the cursor are not tested in its row)
                     var placed = false;
+                    var nextMajor = cursorMinor > -minorOffset ? cursorMajor + 1 : int.MaxValue;
                     while (cursorMinor + minorSpan <= minorEnd)
                     {
-                        if (!occupancy.IsOccupied(cursorMinor, cursorMinor + minorSpan, cursorMajor, cursorMajor + majorSpan, out var freeFrom))
+                        if (!occupancy.IsOccupied(cursorMinor, cursorMinor + minorSpan, cursorMajor, cursorMajor + majorSpan, out var freeFrom, out var freeFromMajor))
                         {
                             placed = true;
                             break;
@@ -441,17 +460,23 @@ internal static class GridPlacement
 
                         // (the positions before freeFrom overlap the same occupied cells)
                         cursorMinor = freeFrom;
+                        nextMajor = Math.Min(nextMajor, freeFromMajor);
                     }
 
                     if (placed)
                         break;
 
-                    cursorMajor++;
+                    cursorMajor = nextMajor;
                     cursorMinor = -minorOffset;
 
                     // A grid without enough columns for the item (a clamped subgrid): placed in the first row with room
                     if (cursorMajor > GridExplicitAxis.MaxLine)
                         break;
+                }
+
+                if (flow.IsDense)
+                {
+                    densePositions![(minorSpan, majorSpan)] = (cursorMajor, cursorMinor);
                 }
 
                 minor[i] = Clamp(cursorMinor, cursorMinor + minorSpan);
@@ -502,7 +527,7 @@ internal static class GridPlacement
             // (the rows after the last row with occupied cells are free)
             for (var row = Math.Min(majorEnd, _rows.Count - majorOffset) - 1; row >= majorStart; row--)
             {
-                if (IsOccupied(minorStart, minorEnd, row, row + 1, out _))
+                if (GetOverlapEnd(minorStart, minorEnd, row) is not null)
                 {
                     freeFrom = row + 1;
                     return true;
@@ -511,6 +536,36 @@ internal static class GridPlacement
 
             freeFrom = majorStart;
             return false;
+        }
+
+        /// <summary>
+        /// Returns whether the area overlaps an occupied cell. When it does, <paramref name="minorFreeFrom"/> is the end line of
+        /// occupied cells it overlaps in its last row with such a cell, and <paramref name="majorFreeFrom"/> the line after this row:
+        /// an area of the same size overlaps these cells too when it starts before the first line in the minor axis (and not before
+        /// this area) and before the second one in the major axis.
+        /// </summary>
+        public bool IsOccupied(int minorStart, int minorEnd, int majorStart, int majorEnd, out int minorFreeFrom, out int majorFreeFrom)
+        {
+            for (var row = Math.Min(majorEnd, _rows.Count - majorOffset) - 1; row >= majorStart; row--)
+            {
+                if (GetOverlapEnd(minorStart, minorEnd, row) is { } end)
+                {
+                    minorFreeFrom = end;
+                    majorFreeFrom = row + 1;
+                    return true;
+                }
+            }
+
+            minorFreeFrom = minorStart;
+            majorFreeFrom = majorStart;
+            return false;
+        }
+
+        /// <summary>Returns the end line of the last occupied cells of a row that overlap the given columns, or null when they are free.</summary>
+        private int? GetOverlapEnd(int minorStart, int minorEnd, int row)
+        {
+            var index = row + majorOffset;
+            return index >= 0 && index < _rows.Count && _rows[index] is { } cells ? cells.GetOverlapEnd(minorStart + minorOffset, minorEnd + minorOffset) - minorOffset : null;
         }
 
         /// <summary>

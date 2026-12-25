@@ -170,6 +170,95 @@ public sealed class Html5libTokenizerTests
         Assert.Equal(expectedErrors, actualErrors);
     }
 
+    // The characters that arrive in chunks, or that are written by several calls of document.write(), give the same tokens and
+    // the same errors at the same positions
+    [Theory]
+    [MemberData(nameof(Tests))]
+    public void Tokenize_InputInsertedInChunks_GivesTheSameTokensAndErrors(string file, int index, string initialState)
+    {
+        var test = TestJson.ToNode(TestJson.Load(TestPaths.External("html5lib-tests", "tokenizer", file)).GetProperty("tests")[index])!;
+        var input = "a\r\nb\n" + Unescape((string)test["input"]!, test["doubleEscaped"]?.GetValue<bool>() == true);
+        var state = initialState switch
+        {
+            "PLAINTEXT state" => TokenizerState.Plaintext,
+            "RCDATA state" => TokenizerState.Rcdata,
+            "RAWTEXT state" => TokenizerState.Rawtext,
+            "Script data state" => TokenizerState.ScriptData,
+            "CDATA section state" => TokenizerState.CdataSection,
+            _ => TokenizerState.Data,
+        };
+        var expected = TokenizeInChunks(input, input.Length, state, (string?)test["lastStartTag"]);
+        foreach (var length in (ReadOnlySpan<int>)[1, 2, 3, 7])
+        {
+            Assert.Equal(expected, TokenizeInChunks(input, length, state, (string?)test["lastStartTag"]));
+        }
+    }
+
+    private static string TokenizeInChunks(string input, int chunkLength, TokenizerState state, string? lastStartTagName)
+    {
+        var errors = new List<string>();
+        var locator = new HtmlParseErrorLocator();
+        var tokenizer = new HtmlTokenizer("", AddError, new NameTable()) { EofInserted = false, State = state, LastStartTagName = lastStartTagName };
+        var result = new StringBuilder();
+        for (int start = 0, end; start < input.Length; start = end)
+        {
+            // The halves of a surrogate pair are in the same chunk: a decoder does not split them
+            end = Math.Min(start + chunkLength, input.Length);
+            if (end < input.Length && char.IsSurrogatePair(input[end - 1], input[end]))
+            {
+                end++;
+            }
+
+            tokenizer.Insert(positionFromEnd: 0, input[start..end]);
+            ReadTokens();
+        }
+
+        tokenizer.EofInserted = true;
+        ReadTokens();
+        Assert.Equal(input.Length, tokenizer.InputLength);
+        return result.Append('\n').AppendJoin('\n', errors).ToString();
+
+        void AddError(HtmlParseErrorInfo error)
+        {
+            var parseError = error.ToParseError(locator);
+            errors.Add($"{parseError.Code}@{parseError.Offset}:{parseError.Line}:{parseError.Column}");
+        }
+
+        void ReadTokens()
+        {
+            while (tokenizer.NextToken() is not (HtmlTokenType.None or HtmlTokenType.EndOfFile))
+            {
+                switch (tokenizer.TokenType)
+                {
+                    case HtmlTokenType.Characters:
+                        result.Append(tokenizer.Characters);
+                        break;
+                    case HtmlTokenType.StartTag:
+                        result.Append("[start ").Append(tokenizer.Tag!.Name);
+                        foreach (var attribute in tokenizer.Tag.Attributes)
+                        {
+                            result.Append(' ').Append(attribute.Name).Append('=').Append(attribute.Value);
+                        }
+
+                        result.Append(tokenizer.Tag.SelfClosing).Append(']');
+                        break;
+                    case HtmlTokenType.EndTag:
+                        result.Append("[end ").Append(tokenizer.Tag!.Name).Append(']');
+                        break;
+                    case HtmlTokenType.Comment:
+                        result.Append("[comment ").Append(tokenizer.CommentData).Append(']');
+                        break;
+                    case HtmlTokenType.Doctype:
+                        result.Append("[doctype ").Append(tokenizer.DoctypeName).Append(tokenizer.DoctypePublicId).Append(tokenizer.DoctypeSystemId).Append(tokenizer.DoctypeForceQuirks).Append(']');
+                        break;
+                    case HtmlTokenType.ProcessingInstruction:
+                        result.Append("[pi ").Append(tokenizer.ProcessingInstructionTarget).Append(tokenizer.ProcessingInstructionData).Append(']');
+                        break;
+                }
+            }
+        }
+    }
+
     private static string Normalize(JsonArray tokens)
     {
         // Attributes are compared regardless of their order

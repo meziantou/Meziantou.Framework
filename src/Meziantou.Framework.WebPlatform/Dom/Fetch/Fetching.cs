@@ -87,7 +87,30 @@ internal static class Fetching
         // https://privacycg.github.io/storage-access/#fetching: whether the request can use the storage access of its client
         request.StorageAccessEligibility = StorageAccess.DetermineInitialEligibility(request);
 
-        return WebPlatformTelemetry.TraceFetch(request, static (request, cancellationToken) => MainFetchAsync(request, recursive: false, cancellationToken), cancellationToken);
+        return WebPlatformTelemetry.TraceFetch(request, static (request, cancellationToken) => DiscardUnusedBodyAsync(request, MainFetchAsync(request, recursive: false, cancellationToken)), cancellationToken);
+    }
+
+    /// <summary>
+    /// Discards the body of the last response of the loader when the fetch replaced it by a network error (e.g. the CORS
+    /// check, the cross-origin resource policy, a content security policy or the integrity metadata blocked it): its
+    /// connection would stay open until the garbage collector finalizes it. The response replaced by the one of another
+    /// request of the same fetch (e.g. after an authentication) is discarded before that request is sent.
+    /// </summary>
+    private static async Task<FetchResponse> DiscardUnusedBodyAsync(FetchRequest request, Task<FetchResponse> fetch)
+    {
+        FetchResponse? response = null;
+        try
+        {
+            response = await fetch.ConfigureAwait(false);
+            return response;
+        }
+        finally
+        {
+            if (response is null or { IsNetworkError: true })
+            {
+                request.DiscardResponseBody();
+            }
+        }
     }
 
     private static async Task ForwardAsync(Task<FetchResponse> task, TaskCompletionSource<FetchResponse> completion)
@@ -213,12 +236,14 @@ internal static class Fetching
         };
     }
 
-    /// <summary>https://fetch.spec.whatwg.org/#concept-main-fetch</summary>
-    private static async Task<FetchResponse> MainFetchAsync(FetchRequest request, bool recursive, CancellationToken cancellationToken)
+    /// <summary>
+    /// https://fetch.spec.whatwg.org/#concept-main-fetch, steps 4 to 7: reports the violations of the report-only policies,
+    /// upgrades the current URL of a request, and returns whether the request can be fetched (see <see cref="IsBlocked"/>). A
+    /// request that uses a response already received by its document (as with the memory cache of the browsers) is checked
+    /// too: its policies may have changed since the response was fetched, and its nonce may differ.
+    /// </summary>
+    internal static bool UpgradeAndCheckRequest(FetchRequest request)
     {
-        if (cancellationToken.IsCancellationRequested)
-            return FetchResponse.NetworkError(aborted: true);
-
         // Step 4: the violations of the report-only policies, before the URL is upgraded
         if (!request.IsSpeculative)
         {
@@ -239,7 +264,16 @@ internal static class Fetching
         // determined for the upgraded URL
         HttpsUpgrading.UpgradeRequest(request);
 
-        if (IsBlocked(request))
+        return !IsBlocked(request);
+    }
+
+    /// <summary>https://fetch.spec.whatwg.org/#concept-main-fetch</summary>
+    private static async Task<FetchResponse> MainFetchAsync(FetchRequest request, bool recursive, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return FetchResponse.NetworkError(aborted: true);
+
+        if (!UpgradeAndCheckRequest(request))
             return FetchResponse.NetworkError();
 
         // Steps 8 and 9: the referrer policy and the referrer
@@ -336,7 +370,7 @@ internal static class Fetching
     {
         try
         {
-            return Core();
+            return DiscardUnusedBodyAsync(request, Core());
         }
 #pragma warning disable CA1031 // A failure of the fetch is a network error
         catch (Exception)
@@ -446,6 +480,8 @@ internal static class Fetching
         // Step 19: a null body status, or a HEAD or CONNECT request, has no body
         if (!response.IsNetworkError && (internalResponse.Status is 101 or 103 or 204 or 205 or 304 || request.Method is "HEAD" or "CONNECT"))
         {
+            ResponseBodies.Discard(internalResponse.Resource);
+            request.ResponseBody = null;
             internalResponse.Body = null;
             response.Body = null;
         }
@@ -635,6 +671,28 @@ internal static class Fetching
     /// <summary>The Content-Type of the response of a blob: its type, or the empty string when it is not a valid MIME type.</summary>
     private static string GetBlobContentType(FileApi.Blob blob) => MimeType.Parse(blob.Type) is null ? "" : blob.Type;
 
+    /// <summary>
+    /// Records the rest of the body of a response that does not come from the loader (from a service worker, or a copy of another
+    /// response): it is discarded when the fetch is aborted, even if nothing reads it. The body of a response of the loader is
+    /// canceled with its request. Returns an aborted network error when the fetch is already aborted.
+    /// </summary>
+    private static FetchResponse KeepBodyUntilAbort(FetchRequest request, FetchResponse response, CancellationToken cancellationToken)
+    {
+        request.ResponseBody = response.Internal.Resource?.RemainingContentBytes;
+        if (request.ResponseBody is { } body)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                request.DiscardResponseBody();
+                return FetchResponse.NetworkError(aborted: true);
+            }
+
+            _ = cancellationToken.UnsafeRegister(static body => ResponseBodies.Discard((IAsyncEnumerable<ReadOnlyMemory<byte>>)body!), body);
+        }
+
+        return response;
+    }
+
     /// <summary>https://fetch.spec.whatwg.org/#concept-http-fetch</summary>
     private static async Task<FetchResponse> HttpFetchAsync(FetchRequest request, bool makeCorsPreflight, CancellationToken cancellationToken)
     {
@@ -646,13 +704,15 @@ internal static class Fetching
         if (request is { Method: "GET", Body: null, Client.WorkerGlobal: ServiceWorkerGlobalScope serviceWorkerGlobal }
             && serviceWorkerGlobal.ServiceWorkerRecord.GetRaceResponse(request.CurrentUrl.Serialize()) is { } raceResponse)
         {
-            await ((Task)raceResponse).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            if (GetResult(raceResponse) is { IsNetworkError: false } raceNetworkResponse)
-                return raceNetworkResponse.Clone();
+            if (await raceResponse.CloneAndReleaseAsync().ConfigureAwait(false) is { } raceNetworkResponse)
+                return KeepBodyUntilAbort(request, raceNetworkResponse, cancellationToken);
         }
 
         if (request.ServiceWorkersMode == ServiceWorkersMode.All && await ServiceWorkerFetchHandling.HandleFetchAsync(request, cancellationToken).ConfigureAwait(false) is { } serviceWorkerResponse)
         {
+            if (KeepBodyUntilAbort(request, serviceWorkerResponse, cancellationToken) is { IsNetworkError: true, Aborted: true } abortedResponse && !serviceWorkerResponse.IsNetworkError)
+                return abortedResponse;
+
             if (serviceWorkerResponse.Type == FetchResponseType.Error
                 || (request.Mode == RequestMode.SameOrigin && serviceWorkerResponse.Type == FetchResponseType.Cors)
                 || (request.Mode != RequestMode.NoCors && serviceWorkerResponse.Type == FetchResponseType.Opaque)
@@ -897,6 +957,9 @@ internal static class Fetching
 
     private static async Task<FetchResponse> HttpNetworkOrCacheFetchCoreAsync(FetchRequest request, bool isAuthenticationFetch, bool isNewConnectionFetch, CancellationToken cancellationToken)
     {
+        // The response of the previous request of the fetch (a redirect, an authentication, a retry) is not used anymore
+        request.DiscardResponseBody();
+
         var headers = new List<KeyValuePair<string, string>>(request.HeaderList);
 
         // Steps 8.5 to 8.7: Content-Length
@@ -1070,7 +1133,7 @@ internal static class Fetching
         HttpCacheEntry? partialResponse = null;
         if (cache is not null && cacheMode != "reload" && request.Method == "GET" && !requestDirectives.ContainsKey("no-store"))
         {
-            storedResponse = cache.Select(cacheKey!, includeCredentials, headers);
+            storedResponse = cache.Select(cacheKey!, includeCredentials, headers, () => CreateDocumentRequest(request, requestHeaders, includeCredentials).GetCookieHeader());
 
             // The byte ranges (https://httpwg.org/specs/rfc9111.html#incomplete.responses): a fresh stored response (complete or
             // partial) that contains the range of a range request answers it, else the range is requested from the network. A
@@ -1279,7 +1342,10 @@ internal static class Fetching
 
         var revalidationRequest = request.Clone();
         revalidationRequest.Synchronous = false;
+
+        // Nothing reads the body as it arrives: the cache stores it once it is complete
         revalidationRequest.StreamsBody = false;
+        revalidationRequest.IsBodyReadCompletely = true;
         revalidationRequest.ProcessEarlyHintsResponse = null;
         _ = RevalidateAsync(revalidationRequest, cache, key, storedResponse, requestHeaders, includeCredentials);
 
@@ -1323,6 +1389,8 @@ internal static class Fetching
             }
             finally
             {
+                // The body of a blocked response is not read
+                request.DiscardResponseBody();
                 cache.EndRevalidation(key, includeCredentials);
             }
         }
@@ -1469,7 +1537,7 @@ internal static class Fetching
 
         if (storedResponse is not null && response.Status == 304)
         {
-            return CreateCachedResponse(request, cache.Freshen(key, storedResponse, response.HeaderList, requestTime, responseTime), includeCredentials, cacheState: "validated");
+            return CreateCachedResponse(request, cache.Freshen(key, storedResponse, response.HeaderList, requestTime, responseTime, () => request.LoaderRequest?.SentCookieHeader), includeCredentials, cacheState: "validated");
         }
 
         if (!HttpCache.IsStorable(request.Method, url, requestHeaders, response.Status, response.HeaderList))
@@ -1483,7 +1551,8 @@ internal static class Fetching
             return response;
         }
 
-        HttpCacheEntry CreateEntry(HttpCacheEntryBody body) => new(includeCredentials, requestHeaders, response.Status, response.StatusMessage, response.HeaderList, body, requestTime, responseTime, response.AddressSpace);
+        var cookieHeader = HttpCache.VariesOnCookies(response.HeaderList) ? request.LoaderRequest?.SentCookieHeader : null;
+        HttpCacheEntry CreateEntry(HttpCacheEntryBody body) => new(includeCredentials, requestHeaders, response.Status, response.StatusMessage, response.HeaderList, body, requestTime, responseTime, response.AddressSpace, cookieHeader);
         if (response.Resource is { RemainingContentBytes: { } remaining } resource)
         {
             // The body that arrives over time is stored once it is fully received
@@ -1519,6 +1588,43 @@ internal static class Fetching
 
     private static string GetBasicAuthorization(string username, string password) => "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(username + ":" + password));
 
+    /// <summary>The request given to the loader for the current URL of a request.</summary>
+    private static DocumentRequest CreateDocumentRequest(FetchRequest request, IReadOnlyList<KeyValuePair<string, string>> headers, bool includeCredentials, Action<int, IReadOnlyList<KeyValuePair<string, string>>>? interimResponseHandler = null)
+    {
+        var origin = GetLoaderOrigin(request);
+        var cookieContext = request.CookieContext;
+        return new DocumentRequest(request.CurrentUrl.Serialize())
+        {
+            InterimResponseHandler = interimResponseHandler,
+            OutlivesPage = request.OutlivesPage,
+            CookieJar = cookieContext is null ? request.Client?.CookieJar : cookieContext.CookieJar,
+            SiteForCookies = cookieContext is null ? request.Client?.SiteForCookies : cookieContext.SiteForCookies,
+            TopLevelOrigin = cookieContext is null ? request.Client?.TopLevelOriginForCookies : cookieContext.TopLevelOrigin,
+            RedirectUrls = request.RedirectChain is { Count: > 1 } redirectChain ? [.. redirectChain.Take(redirectChain.Count - 1).Select(url => url.Serialize())] : [],
+            Destination = request.Destination,
+            NavigationDestination = request.NavigationDestination,
+            StorageAccessEligibility = request.StorageAccessEligibility,
+            StorageAccessPermissions = GetStorageAccessPermissions(request),
+            Mode = request.Mode,
+            Initiator = request.Initiator,
+            BrowsingContext = request.Navigable ?? request.Client?.BrowsingContext ?? request.KeepaliveBrowsingContext,
+            Origin = origin is not null && request.TaintedOrigin ? "null" : origin,
+            Referrer = request.Referrer is "no-referrer" or "client" ? null : request.Referrer,
+            ReferrerPolicy = request.ReferrerPolicy,
+            Method = request.Method,
+            Body = request.Body is { } body ? (ReadOnlyMemory<byte>?)body : null,
+            BodyContentType = request.Body is null ? null : HeaderList.Get(headers, "Content-Type"),
+            Headers = headers,
+            IncludeCredentials = includeCredentials,
+            FollowRedirects = false,
+            IsSynchronous = request.Synchronous,
+            IsSpeculative = request.IsSpeculative,
+            StreamsResponseBody = request.StreamsBody && !request.Synchronous,
+            UserActivation = request.UserActivation,
+            Integrity = request.Integrity,
+        };
+    }
+
     /// <summary>
     /// https://fetch.spec.whatwg.org/#concept-http-network-fetch: the request is sent by the loader of the browsing context.
     /// The opening handshake of a WebSocket (<see cref="RequestMode.WebSocket"/>) is sent by <see cref="DocumentLoader.ConnectWebSocketAsync"/>:
@@ -1553,38 +1659,17 @@ internal static class Fetching
             return FetchResponse.NetworkError();
 
         request.SentHeaderList = headers;
-        var origin = GetLoaderOrigin(request);
-        var cookieContext = request.CookieContext;
         var interimResponses = new InterimResponses(request, eventLoop);
-        var documentRequest = new DocumentRequest(request.CurrentUrl.Serialize())
+        var documentRequest = CreateDocumentRequest(request, headers, includeCredentials, interimResponses.Process);
+        request.LoaderRequest = documentRequest;
+
+        // The cookies sent with the request are read before it is sent: a stored response whose Vary header contains Cookie is
+        // selected by them, not by the ones that the response sets. A loader that calls GetCookieHeader() replaces them, but it
+        // may send a copy of the request (e.g. a loader that modifies the requests of another one).
+        if (request.Mode != RequestMode.WebSocket && request.CurrentUrl.Scheme is "http" or "https")
         {
-            InterimResponseHandler = interimResponses.Process,
-            CookieJar = cookieContext is null ? request.Client?.CookieJar : cookieContext.CookieJar,
-            SiteForCookies = cookieContext is null ? request.Client?.SiteForCookies : cookieContext.SiteForCookies,
-            TopLevelOrigin = cookieContext is null ? request.Client?.TopLevelOriginForCookies : cookieContext.TopLevelOrigin,
-            RedirectUrls = request.RedirectChain is { Count: > 1 } redirectChain ? [.. redirectChain.Take(redirectChain.Count - 1).Select(url => url.Serialize())] : [],
-            Destination = request.Destination,
-            NavigationDestination = request.NavigationDestination,
-            StorageAccessEligibility = request.StorageAccessEligibility,
-            StorageAccessPermissions = GetStorageAccessPermissions(request),
-            Mode = request.Mode,
-            Initiator = request.Initiator,
-            BrowsingContext = request.Navigable ?? request.Client?.BrowsingContext ?? request.KeepaliveBrowsingContext,
-            Origin = origin is not null && request.TaintedOrigin ? "null" : origin,
-            Referrer = request.Referrer is "no-referrer" or "client" ? null : request.Referrer,
-            ReferrerPolicy = request.ReferrerPolicy,
-            Method = request.Method,
-            Body = request.Body is { } body ? (ReadOnlyMemory<byte>?)body : null,
-            BodyContentType = request.Body is null ? null : HeaderList.Get(headers, "Content-Type"),
-            Headers = headers,
-            IncludeCredentials = includeCredentials,
-            FollowRedirects = false,
-            IsSynchronous = request.Synchronous,
-            IsSpeculative = request.IsSpeculative,
-            StreamsResponseBody = request.StreamsBody && !request.Synchronous,
-            UserActivation = request.UserActivation,
-            Integrity = request.Integrity,
-        };
+            _ = documentRequest.GetCookieHeader();
+        }
 
         request.IsSentToLoader = true;
         request.IsAnsweredByServiceWorker = false;
@@ -1596,6 +1681,24 @@ internal static class Fetching
         var isWebSocket = request.Mode == RequestMode.WebSocket;
         DocumentResource? resource;
 
+        // The request is canceled when its response is discarded, and with the page: only some requests outlive it
+        // (FetchRequest.OutlivesPage).
+        // The connection of a WebSocket is closed by the WebSocket.
+        CancellationTokenSource? loaderCancellation = null;
+        var pageRegistration = default(CancellationTokenRegistration);
+        var loaderToken = cancellationToken;
+        if (!isWebSocket)
+        {
+#pragma warning disable CA2000 // The source is disposed at the end of the body (see LoaderResponseBody)
+            loaderCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+#pragma warning restore CA2000
+            loaderToken = loaderCancellation.Token;
+            if (!request.OutlivesPage && (request.Navigable ?? request.Client?.BrowsingContext) is { } page)
+            {
+                pageRegistration = page.Top.DisposalToken.UnsafeRegister(static state => LoaderResponseBody.Cancel((CancellationTokenSource)state!), loaderCancellation);
+            }
+        }
+
         // The fast fallback of an upgraded request (https://whatpr.org/fetch/1655.html#https-upgrade-fallback): the request is
         // canceled when it has no response after the fallback timeout, which is then a failure of the network
         if (request.IsHttpsUpgrade && request.Navigable?.Options.HttpsUpgrades?.FallbackTimeout is { } fallbackTimeout)
@@ -1604,19 +1707,38 @@ internal static class Fetching
             // the request), the timer is
             var timeout = new CancellationTokenSource(fallbackTimeout, eventLoop.TimeProvider);
 #pragma warning disable CA2000 // The token is used after the response is returned
-            var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            var linked = CancellationTokenSource.CreateLinkedTokenSource(loaderToken, timeout.Token);
 #pragma warning restore CA2000
             resource = await LoadAsync(eventLoop, loader.LoadAsync, documentRequest, request.Synchronous, linked.Token).ConfigureAwait(false);
             timeout.Dispose();
-            if (linked.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            if (linked.IsCancellationRequested && !loaderToken.IsCancellationRequested)
             {
-                DisposeConnection(resource);
+                DiscardResource(resource);
                 resource = null;
             }
         }
         else
         {
-            resource = await LoadAsync(eventLoop, isWebSocket ? loader.ConnectWebSocketAsync : loader.LoadAsync, documentRequest, request.Synchronous, cancellationToken).ConfigureAwait(false);
+            resource = await LoadAsync(eventLoop, isWebSocket ? loader.ConnectWebSocketAsync : loader.LoadAsync, documentRequest, request.Synchronous, loaderToken).ConfigureAwait(false);
+        }
+
+        if (resource?.RemainingContentBytes is { } loaderBody && loaderCancellation is not null)
+        {
+            resource = resource.WithRemainingContentBytes(new LoaderResponseBody(loaderBody, loaderCancellation, pageRegistration));
+            request.ResponseBody = resource.RemainingContentBytes;
+        }
+        else
+        {
+            _ = pageRegistration.Unregister();
+            loaderCancellation?.Dispose();
+        }
+
+        // https://fetch.spec.whatwg.org/#fetch-timing-info-final-network-response-start-time: the headers of the final response
+        // are received (the rest of a body that arrives over time is received later)
+        interimResponses.Complete();
+        if (request.Timing.IsRecorded)
+        {
+            request.Timing.FinalNetworkResponseStart = eventLoop.TimeProvider.GetTimestamp();
         }
 
         // https://w3c.github.io/network-error-logging/: the response (or the failure) of the request generates a network-error
@@ -1638,14 +1760,6 @@ internal static class Fetching
             eventLoop.QueueTask(() => NetworkErrorLogging.OnNetworkResponse(request, reportedUrl, sentHeaders, reportedResource, loaderException, elapsedTime, endTime));
         }
 
-        // https://fetch.spec.whatwg.org/#fetch-timing-info-final-network-response-start-time: the headers of the final response
-        // are received (the rest of a body that arrives over time is received later)
-        interimResponses.Complete();
-        if (request.Timing.IsRecorded)
-        {
-            request.Timing.FinalNetworkResponseStart = eventLoop.TimeProvider.GetTimestamp();
-        }
-
         // https://www.rfc-editor.org/rfc/rfc9842#section-4: the body of a response compressed with a dictionary is decoded with
         // the dictionary announced by the request, as the loader decodes the other content codings (the headers are kept: the
         // Content-Length is the length of the encoded body). A body that cannot be decoded is an error of the body. As in the
@@ -1656,18 +1770,26 @@ internal static class Fetching
         }
 
         // A body that arrives over time is interpreted as its bytes arrive by the HTML document of a navigation, by an event
-        // source, by the media and track elements and by fetch() (a ReadableStream); the other requests, the redirects and
-        // the responses without body wait for the complete body
-        if (resource is { ContentBytes: not null, RemainingContentBytes: not null } streamedResource && !isWebSocket
+        // source, by the media and track elements and by fetch() (a ReadableStream); the other requests, and the redirects
+        // without location, wait for the complete body. A body that is never used is not waited for: it may never end. The one
+        // of a response that the CORS check blocks is discarded with the response (the HTTP cache only stores complete bodies).
+        if (resource is { RemainingContentBytes: { } unusedBody } && !isWebSocket && IsBodyIgnored(request, resource))
+        {
+            ResponseBodies.Discard(unusedBody);
+            request.ResponseBody = null;
+            resource = resource.WithoutBody();
+        }
+        else if (resource is { ContentBytes: not null, RemainingContentBytes: not null } streamedResource && !isWebSocket
             && (!request.StreamsBody || !CanHaveBody(request, resource.StatusCode))
-            && (request.Mode != RequestMode.Navigate || (resource.MimeType?.Essence ?? "text/html") != "text/html"))
+            && (request.Mode != RequestMode.Navigate || request.IsBodyReadCompletely || (resource.MimeType?.Essence ?? "text/html") != "text/html")
+            && !IsBlockedByCorsCheck(request, documentRequest, resource))
         {
             resource = await LoadAsync(eventLoop, (_, token) => new ValueTask<DocumentResource?>(ReadCompleteBodyAsync(streamedResource, token)), documentRequest, request.Synchronous, cancellationToken).ConfigureAwait(false);
         }
 
         if (cancellationToken.IsCancellationRequested)
         {
-            DisposeConnection(resource);
+            DiscardResource(resource);
             return FetchResponse.NetworkError(aborted: true);
         }
 
@@ -1676,7 +1798,7 @@ internal static class Fetching
         // connection ended before the final response (https://fetch.spec.whatwg.org/#http-network-fetch)
         if (resource is not null && (interimResponses.Failed || resource.StatusCode is >= 100 and <= 199 and not 101))
         {
-            DisposeConnection(resource);
+            DiscardResource(resource);
             resource = null;
         }
 
@@ -1688,7 +1810,7 @@ internal static class Fetching
         var addressSpace = resource.AddressSpace ?? LocalNetworkAccess.GetAddressSpace(request.CurrentUrl);
         if (!LocalNetworkAccess.IsAllowed(request, addressSpace))
         {
-            DisposeConnection(resource);
+            DiscardResource(resource);
             return FetchResponse.NetworkError();
         }
 
@@ -1705,7 +1827,7 @@ internal static class Fetching
             var normalizedValue = FetchHeaders.Normalize(value);
             if (!FetchHeaders.IsHeaderName(name) || !FetchHeaders.IsHeaderValue(normalizedValue))
             {
-                DisposeConnection(resource);
+                DiscardResource(resource);
                 return FetchResponse.NetworkError();
             }
 
@@ -1724,7 +1846,7 @@ internal static class Fetching
         // the checks of main fetch and the response tainting apply to each of them
         if (resource.Url is { } responseUrl && responseUrl != documentRequest.Url && !ApplyLoaderRedirects(request, [.. resource.RedirectUrls, responseUrl]))
         {
-            DisposeConnection(resource);
+            DiscardResource(resource);
             return FetchResponse.NetworkError();
         }
 
@@ -1890,7 +2012,7 @@ internal static class Fetching
             Url = resource.Url,
             RedirectUrls = resource.RedirectUrls,
             AddressSpace = resource.AddressSpace,
-            RemainingContentBytes = DecodeAsync(resource, coding, dictionary),
+            RemainingContentBytes = resource.RemainingContentBytes is { } source ? new TransformedResponseBody(DecodeAsync(resource, coding, dictionary), source) : DecodeAsync(resource, coding, dictionary),
         };
 
         static async IAsyncEnumerable<ReadOnlyMemory<byte>> DecodeAsync(DocumentResource resource, string coding, CompressionDictionary? dictionary, [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -1918,6 +2040,23 @@ internal static class Fetching
             yield return decoded;
         }
     }
+
+    /// <summary>
+    /// Whether the body of a response is never used: a response with a null body status, a response to a HEAD or CONNECT
+    /// request or to a CORS-preflight request, or a redirect to the URL of its <c>Location</c> header (a redirect without
+    /// location is a response as another).
+    /// </summary>
+    private static bool IsBodyIgnored(FetchRequest request, DocumentResource resource)
+        => request.IsCorsPreflight || (!CanHaveBody(request, resource.StatusCode)
+            && (resource.StatusCode is not (301 or 302 or 303 or 307 or 308) || HeaderList.Get(resource.Headers, "Location") is not null || request.Method is "HEAD" or "CONNECT"));
+
+    /// <summary>
+    /// Whether the CORS check of the response of the loader fails. The redirects followed by the loader change the response
+    /// tainting and the origin of the request: their response is checked later (see <see cref="ApplyLoaderRedirects"/>).
+    /// </summary>
+    private static bool IsBlockedByCorsCheck(FetchRequest request, DocumentRequest documentRequest, DocumentResource resource)
+        => request.ResponseTainting == FetchResponseTainting.Cors && (resource.Url is null || resource.Url == documentRequest.Url)
+            && !CorsCheck(request, [.. resource.Headers.Select(header => new KeyValuePair<string, string>(header.Key, FetchHeaders.Normalize(header.Value)))]);
 
     private static bool CanHaveBody(FetchRequest request, int status) => status is not (101 or 103 or 204 or 205 or 304 or 301 or 302 or 303 or 307 or 308) && request.Method is not ("HEAD" or "CONNECT");
 
@@ -2020,6 +2159,13 @@ internal static class Fetching
         return StorageAccess.GetStatus(request, siteForCookies is null ? null : context, cookieJar, permissions);
     }
 
+    /// <summary>Releases the connection of a response that is not used: the one of a WebSocket, or the one that sends the rest of its body.</summary>
+    private static void DiscardResource(DocumentResource? resource)
+    {
+        DisposeConnection(resource);
+        ResponseBodies.Discard(resource);
+    }
+
     /// <summary>Disposes the connection of a response that is not used (e.g. the fetch was aborted).</summary>
     private static void DisposeConnection(DocumentResource? resource)
     {
@@ -2111,14 +2257,14 @@ internal static class Fetching
     /// </summary>
     private static async Task<DocumentResource?> ReadCompleteBodyAsync(DocumentResource resource, CancellationToken cancellationToken)
     {
-        var body = new ArrayBufferWriter<byte>();
+        var body = new ReceivedBytesBuffer();
         body.Write(resource.ContentBytes!.Value.Span);
         await foreach (var chunk in resource.RemainingContentBytes!.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             body.Write(chunk.Span);
         }
 
-        return new DocumentResource(body.WrittenMemory)
+        return new DocumentResource(body.GetBytes())
         {
             StatusCode = resource.StatusCode,
             StatusText = resource.StatusText,
@@ -2147,6 +2293,10 @@ internal static class Fetching
             TaintedOrigin = request.TaintedOrigin,
             Synchronous = request.Synchronous,
             KeepaliveBrowsingContext = request.KeepaliveBrowsingContext,
+
+            // (the request is sent after its preflight, also when the page is closed meanwhile)
+            OutlivesPage = request.OutlivesPage,
+            IsCorsPreflight = true,
         };
 
         preflight.HeaderList.Add(new("Accept", "*/*"));
@@ -2157,7 +2307,17 @@ internal static class Fetching
             preflight.HeaderList.Add(new("Access-Control-Request-Headers", FetchHeaders.Join(unsafeHeaderNames)));
         }
 
-        var response = await HttpNetworkOrCacheFetchAsync(preflight, isAuthenticationFetch: false, isNewConnectionFetch: false, cancellationToken).ConfigureAwait(false);
+        FetchResponse response;
+        try
+        {
+            response = await HttpNetworkOrCacheFetchAsync(preflight, isAuthenticationFetch: false, isNewConnectionFetch: false, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Only the headers of the response are used
+            preflight.DiscardResponseBody();
+        }
+
         if (response.IsNetworkError || !CorsCheck(request, response) || !HeaderList.IsOkStatus(response.Status))
             return FetchResponse.NetworkError();
 
@@ -2218,9 +2378,11 @@ internal static class Fetching
     }
 
     /// <summary>https://fetch.spec.whatwg.org/#concept-cors-check</summary>
-    private static bool CorsCheck(FetchRequest request, FetchResponse response)
+    private static bool CorsCheck(FetchRequest request, FetchResponse response) => CorsCheck(request, response.HeaderList);
+
+    private static bool CorsCheck(FetchRequest request, IReadOnlyList<KeyValuePair<string, string>> headers)
     {
-        var origin = HeaderList.Get(response.HeaderList, "Access-Control-Allow-Origin");
+        var origin = HeaderList.Get(headers, "Access-Control-Allow-Origin");
         if (origin is null)
             return false;
 
@@ -2233,7 +2395,7 @@ internal static class Fetching
         if (request.CredentialsMode != FetchCredentialsMode.Include)
             return true;
 
-        return HeaderList.Get(response.HeaderList, "Access-Control-Allow-Credentials") == "true";
+        return HeaderList.Get(headers, "Access-Control-Allow-Credentials") == "true";
     }
 
     /// <summary>Whether the origin of a URL is the serialized origin (an opaque origin is not the same origin as any URL).</summary>

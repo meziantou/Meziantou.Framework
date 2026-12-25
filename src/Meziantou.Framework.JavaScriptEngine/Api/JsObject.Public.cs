@@ -251,6 +251,7 @@ public partial class JsObject
         JsInternalSlot.WeakSetData => this is JsWeakSet,
         JsInternalSlot.PromiseState => this is JsPromise,
         JsInternalSlot.ProxyHandler => this is JsProxy,
+        JsInternalSlot.ParameterMap => Class == ObjectClass.Arguments,
         _ => false,
     };
 
@@ -286,6 +287,14 @@ public partial class JsObject
 
     /// <summary>Gets the stack trace of an error object (its [[Stack]] internal slot, read by the <c>stack</c> accessor).</summary>
     public string? GetErrorStack() => JsErrorObject.GetStackTrace(this);
+
+    /// <summary>
+    /// Gets the exception that stopped an async function, an async generator or a module, when the object is the error that
+    /// rejects its promise: the exception also went to the host, which can ignore the rejection that is not handled.
+    /// </summary>
+    /// <param name="exception">The exception, or null when the object is not such an error.</param>
+    /// <returns>True when the object is the error of a termination.</returns>
+    public bool TryGetTerminationException([NotNullWhen(true)] out JsTerminationException? exception) => Interpreter.JsInterpreter.TerminationErrors.TryGetValue(this, out exception);
 
     /// <summary>Sets the stack trace of an error object (e.g. a deserialized error); returns false when the object is not an error.</summary>
     public bool TrySetErrorStack(string stack) => JsErrorObject.TrySetStackTrace(this, stack);
@@ -379,6 +388,32 @@ public partial class JsObject
         var template = closure.Template;
         var (line, column) = template.Source.GetLineAndColumn(template.SourceStart);
         return new JsFunctionSourceLocation(closure.InitialName ?? "", closure.Script as JsScriptOrModule, template.Source.Url, template.SourceStart, line, column);
+    }
+
+    /// <summary>
+    /// Gets the realm of a function, without running code of the page: the realm of the target function of a bound function,
+    /// and of the target of a proxy (GetFunctionRealm, https://tc39.es/ecma262/#sec-getfunctionrealm). Returns null when the
+    /// object is not a function, or when a proxy is revoked.
+    /// </summary>
+    public JsRealm? GetFunctionRealm()
+    {
+        var target = this;
+        while (true)
+        {
+            switch (target)
+            {
+                case JsFunction function:
+                    return function.Realm;
+                case IBoundFunction bound:
+                    target = bound.BoundTargetFunction;
+                    continue;
+                case JsProxy { Target: { } proxyTarget }:
+                    target = proxyTarget;
+                    continue;
+                default:
+                    return null;
+            }
+        }
     }
 
     /// <summary>Gets the state of a promise ([[PromiseState]], [[PromiseResult]] and [[PromiseIsHandled]]); returns false when the object is not a promise.</summary>

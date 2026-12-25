@@ -171,6 +171,7 @@ Assert.Equal("parsererror", invalid.DocumentElement!.LocalName);
 - Parse XML bytes with `ParseDocument(ReadOnlySpan<byte>)`, or streams with `ParseDocument(Stream)` and [ParseDocumentAsync](cref:Meziantou.Framework.WebPlatform.XmlDocumentParser.ParseDocumentAsync). The byte order mark and XML byte signature determine the byte order; the XML declaration selects a supported .NET encoding. Without either, the encoding is UTF-8. Malformed byte sequences, unsupported encodings and declarations conflicting with a byte order mark or signature throw `XmlException`. Strings are already decoded: their declarations never change their characters.
 - Stream overloads read from the current position, buffer the input and leave the caller-owned stream open, including on errors or cancellation. The asynchronous overload honors cancellation during reading and while waiting for the parser; DOM construction itself is synchronous. These overloads do not promise incremental or constant-memory parsing.
 - External entities are never fetched, and the entity expansion limit also applies to byte and stream inputs.
+- The default attributes of the document type definition are limited to 1,000 by element and to 1,000,000 in the document. A document that exceeds a limit is not well-formed: a definition of a few kilobytes would add its attributes to each element.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Xml/XmlParserTests.cs;region=WebPlatform_ParseXmlBytes;format=md-fenced-code-block;dedent=true -->
 ```csharp

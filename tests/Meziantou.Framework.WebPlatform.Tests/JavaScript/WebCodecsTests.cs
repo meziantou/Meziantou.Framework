@@ -682,6 +682,108 @@ public sealed class WebCodecsTests : IDisposable
         Assert.Equal(1, backend.DisposedCodecs);
     }
 
+    // Configures the four kinds of codecs, and does not close them
+    private const string UnclosedCodecsScript = """
+        const init = { output: () => {}, error: e => log.push('error ' + e.name) };
+        const codecs = [new AudioDecoder(init), new VideoDecoder(init), new AudioEncoder(init), new VideoEncoder(init)];
+        codecs[0].configure({ codec: 'pcm-s16', sampleRate: 8000, numberOfChannels: 1 });
+        codecs[1].configure({ codec: 'vp8' });
+        codecs[2].configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
+        codecs[3].configure({ codec: 'vp8', width: 2, height: 2 });
+
+        // The decoder keeps the frame until the next one
+        codecs[1].decode(new EncodedVideoChunk({ type: 'key', timestamp: 0, data: new Uint8Array([1, 0, 1, 0, 9, 9, 9, 9]) }));
+        """;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Codecs_AreDisposedWithTheirDocument(bool navigate)
+    {
+        var backend = new TestMediaCodecBackend();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            MediaCodecs = backend,
+
+            // A document kept in the back/forward cache keeps its codecs
+            BackForwardCacheSize = 0,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+        var document = context.Navigate("https://example.com/", _ => "<script>window.log = [];" + UnclosedCodecsScript + "window.codecs = codecs;</script>");
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal((4, 0), (backend.CreatedCodecs, backend.DisposedCodecs));
+
+        // A message is queued when the document is destroyed: it does not run
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "codecs[1].decode(new EncodedVideoChunk({ type: 'delta', timestamp: 1, data: new Uint8Array(1) })); codecs[1].flush().catch(e => log.push(e.name));");
+        if (navigate)
+        {
+            context.Navigate("https://example.com/other", _ => "<p>");
+            context.EventLoop.RunUntilIdle();
+        }
+        else
+        {
+            context.Dispose();
+        }
+
+        Assert.Equal((4, 4), (backend.CreatedCodecs, backend.DisposedCodecs));
+        Assert.Empty(_errors.Select(error => error.Message));
+    }
+
+    [Fact]
+    public async Task Codecs_AreDisposedWithTheirWorker()
+    {
+        var backend = new TestMediaCodecBackend();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            MediaCodecs = backend,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script>
+              const source = `const log = []; {{UnclosedCodecsScript}} self.codecs = codecs; codecs[0].flush().then(() => codecs[3].flush()).then(() => postMessage(log.join() || 'configured'));`;
+              const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+              worker.onmessage = e => { document.title = e.data; worker.terminate(); };
+              worker.onerror = e => document.title = e.message;
+            </script>
+            """);
+        await _contexts.WaitUntilAsync(() => document.Title.Length > 0, () => "The worker did not answer");
+        Assert.Equal("configured", document.Title);
+        await _contexts.WaitUntilAsync(() => backend.DisposedCodecs >= 4, () => "The codecs are not disposed: " + backend.DisposedCodecs);
+        Assert.Equal((4, 4), (backend.CreatedCodecs, backend.DisposedCodecs));
+    }
+
+    [Fact]
+    public void CodecRegistry_DisposesTheCodecsOfTheCollectedOwners()
+    {
+        var backend = new TestMediaCodecBackend();
+        var registry = new MediaCodecRegistry();
+        var owner = new CodecOwner();
+        registry.Add(owner, backend.CreateVideoDecoder(new VideoDecoderConfig { Codec = "vp8" })!);
+        AddCodecsOfCollectedOwners(registry, backend, 15);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        // The owners are checked when the number of codecs reaches a threshold: 16
+        AddCodecsOfCollectedOwners(registry, backend, 1);
+        Assert.Equal((17, 15), (backend.CreatedCodecs, backend.DisposedCodecs));
+
+        registry.OnGlobalDestroyed();
+        Assert.Equal((17, 17), (backend.CreatedCodecs, backend.DisposedCodecs));
+        Assert.Equal(1, owner.DestroyedCount);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void AddCodecsOfCollectedOwners(MediaCodecRegistry registry, TestMediaCodecBackend backend, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                registry.Add(new CodecOwner(), backend.CreateVideoDecoder(new VideoDecoderConfig { Codec = "vp8" })!);
+            }
+        }
+    }
+
     [Fact]
     public void Codecs_IsConfigSupported()
     {
@@ -875,6 +977,102 @@ public sealed class WebCodecsTests : IDisposable
         Assert.Equal("s16|TypeError|key 0 0.5 -0.5 opus 48000 1|key 100 0.25 none|closed|InvalidStateError", result);
     }
 
+    // The conversion of the frames to RGBA
+
+    [Fact]
+    public void VideoFrame_ConvertsTheYuvFormatsToRgba()
+    {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+        var random = new Random(42);
+        VideoMatrixCoefficients?[] matrices = [null, VideoMatrixCoefficients.Rgb, VideoMatrixCoefficients.Bt709, VideoMatrixCoefficients.Bt470bg, VideoMatrixCoefficients.Smpte170m, VideoMatrixCoefficients.Bt2020Ncl];
+        foreach (var format in Enum.GetValues<VideoPixelFormat>())
+        {
+            for (var iteration = 0; iteration < 150; iteration++)
+            {
+                var (width, height) = (random.Next(1, 70), random.Next(1, 8));
+                var colorSpace = new VideoColorSpace(new VideoColorSpaceInit { Matrix = matrices[random.Next(matrices.Length)], FullRange = random.Next(3) switch { 0 => null, 1 => false, _ => true } });
+                var planes = VideoPixelFormats.GetPlanes(format).Select(plane => new byte[plane.GetRowBytes(width) * plane.GetRows(height)]).ToArray();
+                foreach (var plane in planes)
+                {
+                    random.NextBytes(plane);
+
+                    // The samples of the high bit depths have 10 or 12 bits
+                    for (var i = 1; VideoPixelFormats.GetBitDepth(format) > 8 && i < plane.Length; i += 2)
+                    {
+                        plane[i] &= (byte)((1 << (VideoPixelFormats.GetBitDepth(format) - 8)) - 1);
+                    }
+                }
+
+                var actual = VideoPixelFormats.ConvertToRgba(format, planes, width, height, colorSpace);
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        Assert.Equal(GetRgba(format, planes, width, x, y, colorSpace), (actual[((y * width) + x) * 4], actual[(((y * width) + x) * 4) + 1], actual[(((y * width) + x) * 4) + 2], actual[(((y * width) + x) * 4) + 3]));
+                    }
+                }
+            }
+        }
+#pragma warning restore CA5394
+    }
+
+    /// <summary>Converts a pixel of a frame (https://w3c.github.io/webcodecs/#convert-to-rgb-frame).</summary>
+    private static (byte R, byte G, byte B, byte A) GetRgba(VideoPixelFormat format, byte[][] planes, int width, int x, int y, VideoColorSpace colorSpace)
+    {
+        var infos = VideoPixelFormats.GetPlanes(format);
+        if (VideoPixelFormats.IsRgb(format))
+        {
+            var pixel = planes[0].AsSpan(((y * width) + x) * 4, 4);
+            var alpha = VideoPixelFormats.HasAlpha(format) ? pixel[3] : (byte)255;
+            return VideoPixelFormats.IsBgr(format) ? (pixel[2], pixel[1], pixel[0], alpha) : (pixel[0], pixel[1], pixel[2], alpha);
+        }
+
+        var bitDepth = VideoPixelFormats.GetBitDepth(format);
+        var scale = 1 << (bitDepth - 8);
+        var maxValue = (double)((1 << bitDepth) - 1);
+        var luma = Read(0, 0);
+        var cb = Read(1, 0);
+        var cr = format == VideoPixelFormat.NV12 ? Read(1, 1) : Read(2, 0);
+        var a = planes.Length == 4 ? ToByte(Read(3, 0) / maxValue) : (byte)255;
+        if (colorSpace.Matrix == VideoMatrixCoefficients.Rgb)
+            return (ToByte(cr / maxValue), ToByte(luma / maxValue), ToByte(cb / maxValue), a);
+
+        var (kr, kb) = colorSpace.Matrix switch
+        {
+            VideoMatrixCoefficients.Bt470bg or VideoMatrixCoefficients.Smpte170m => (0.299, 0.114),
+            VideoMatrixCoefficients.Bt2020Ncl => (0.2627, 0.0593),
+            _ => (0.2126, 0.0722),
+        };
+        var (lumaOffset, lumaRange, chromaRange) = colorSpace.FullRange == true ? (0, maxValue, maxValue) : (16 * scale, 219d * scale, 224d * scale);
+        var yNorm = (luma - lumaOffset) / lumaRange;
+        var r = yNorm + (2 * (1 - kr) * ((cr - (128 * scale)) / chromaRange));
+        var b = yNorm + (2 * (1 - kb) * ((cb - (128 * scale)) / chromaRange));
+        var g = (yNorm - (kr * r) - (kb * b)) / (1 - kr - kb);
+        return (ToByte(r), ToByte(g), ToByte(b), a);
+
+        int Read(int plane, int component)
+        {
+            var info = infos[plane];
+            var offset = (int)((y / info.SampleHeight * info.GetRowBytes(width)) + (x / info.SampleWidth * info.SampleBytes) + component);
+            return bitDepth > 8 ? planes[plane][offset] | (planes[plane][offset + 1] << 8) : planes[plane][offset];
+        }
+
+        static byte ToByte(double value) => (byte)Math.Clamp(Math.Round(value * 255, MidpointRounding.AwayFromZero), 0, 255);
+    }
+
+    [Fact]
+    public void VideoFrame_RenderedPixels_AreNotCopiedWhenTheWholeFrameIsVisible()
+    {
+        var frame = CreateFrame(VideoPixelFormat.I420, 4, 4);
+        var pixels = frame.GetRenderedPixels();
+        Assert.NotNull(pixels);
+        Assert.Same(frame.GetVisibleRgba()!.Value.Rgba, pixels.PixelBytes);
+
+        // The visible rectangle of a cropped frame is a copy
+        var cropped = new VideoFrame(new byte[64], new VideoFrameBufferInit { Format = VideoPixelFormat.I420, CodedWidth = 4, CodedHeight = 4, Timestamp = 0, VisibleRect = new DomRectInit { X = 2, Y = 0, Width = 2, Height = 2 } });
+        Assert.Equal((2, 2, 16), (cropped.GetRenderedPixels()!.Width, cropped.GetRenderedPixels()!.Height, cropped.GetRenderedPixels()!.PixelBytes.Length));
+    }
+
     // MediaCodecString
 
     [Theory]
@@ -1013,6 +1211,13 @@ public sealed class WebCodecsTests : IDisposable
     [InlineData(16383, new byte[] { 0x20, 0x3F, 0xFF })]
     public void WebMWriter_EncodeSize_AvoidsTheReservedValues(long size, byte[] expected)
         => Assert.Equal(expected, WebMWriter.EncodeSize(size));
+
+    private sealed class CodecOwner : IMediaCodecOwner
+    {
+        public int DestroyedCount { get; private set; }
+
+        public void OnGlobalDestroyed() => DestroyedCount++;
+    }
 
     private sealed class EmptyCodecBackend : MediaCodecBackend
     {
@@ -1159,11 +1364,18 @@ internal class PcmCodecBackend : MediaCodecBackend
 /// </summary>
 internal sealed class TestMediaCodecBackend : PcmCodecBackend
 {
+    // The codecs of the workers run on other threads
+    private int _createdCodecs;
+    private int _disposedCodecs;
+
     /// <summary>Gets the configurations given to <c>IsConfigSupported</c>.</summary>
     public List<object> Configs { get; } = [];
 
+    /// <summary>Gets the number of codec implementations that were created.</summary>
+    public int CreatedCodecs => Volatile.Read(ref _createdCodecs);
+
     /// <summary>Gets the number of codec implementations that were disposed.</summary>
-    public int DisposedCodecs { get; private set; }
+    public int DisposedCodecs => Volatile.Read(ref _disposedCodecs);
 
     /// <summary>Gets or sets whether the audio encoders fail to encode.</summary>
     public bool FailAudioEncoding { get; set; }
@@ -1174,7 +1386,9 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return base.IsConfigSupported(config);
     }
 
-    public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config) => new DisposeCounter(this, base.CreateAudioDecoder(config)!);
+#pragma warning disable CA2000 // The codec is returned to the library, which disposes it
+    public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config) => Count(new DisposeCounter(this, base.CreateAudioDecoder(config)!));
+#pragma warning restore CA2000
 
     public override bool IsConfigSupported(VideoDecoderConfig config)
     {
@@ -1182,7 +1396,9 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return config.Codec == "vp8";
     }
 
-    public override MediaVideoDecoder? CreateVideoDecoder(VideoDecoderConfig config) => new RawVideoDecoder(this);
+#pragma warning disable CA2000 // The codec is returned to the library, which disposes it
+    public override MediaVideoDecoder? CreateVideoDecoder(VideoDecoderConfig config) => Count(new RawVideoDecoder(this));
+#pragma warning restore CA2000
 
     public override bool IsConfigSupported(AudioEncoderConfig config)
     {
@@ -1190,7 +1406,9 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return config.Codec == "opus" && config.NumberOfChannels is 1 or 2;
     }
 
-    public override MediaAudioEncoder? CreateAudioEncoder(AudioEncoderConfig config) => new RawAudioEncoder(this);
+#pragma warning disable CA2000 // The codec is returned to the library, which disposes it
+    public override MediaAudioEncoder? CreateAudioEncoder(AudioEncoderConfig config) => Count(new RawAudioEncoder(this));
+#pragma warning restore CA2000
 
     public override bool IsConfigSupported(VideoEncoderConfig config)
     {
@@ -1198,7 +1416,15 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
         return config.Codec == "vp8" && config.Width <= 4096 && config.Height <= 4096;
     }
 
-    public override MediaVideoEncoder? CreateVideoEncoder(VideoEncoderConfig config) => new RawVideoEncoder(this);
+#pragma warning disable CA2000 // The codec is returned to the library, which disposes it
+    public override MediaVideoEncoder? CreateVideoEncoder(VideoEncoderConfig config) => Count(new RawVideoEncoder(this));
+#pragma warning restore CA2000
+
+    private T Count<T>(T codec)
+    {
+        Interlocked.Increment(ref _createdCodecs);
+        return codec;
+    }
 
     /// <summary>Counts the disposal of a decoder of the base backend.</summary>
     private sealed class DisposeCounter(TestMediaCodecBackend backend, MediaAudioDecoder inner) : MediaAudioDecoder
@@ -1207,7 +1433,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
 
         protected override void Dispose(bool disposing)
         {
-            backend.DisposedCodecs++;
+            Interlocked.Increment(ref backend._disposedCodecs);
             inner.Dispose();
             base.Dispose(disposing);
         }
@@ -1246,7 +1472,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
 
         protected override void Dispose(bool disposing)
         {
-            backend.DisposedCodecs++;
+            Interlocked.Increment(ref backend._disposedCodecs);
             Reset();
             base.Dispose(disposing);
         }
@@ -1270,7 +1496,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
 
         protected override void Dispose(bool disposing)
         {
-            backend.DisposedCodecs++;
+            Interlocked.Increment(ref backend._disposedCodecs);
             base.Dispose(disposing);
         }
     }
@@ -1290,7 +1516,7 @@ internal sealed class TestMediaCodecBackend : PcmCodecBackend
 
         protected override void Dispose(bool disposing)
         {
-            backend.DisposedCodecs++;
+            Interlocked.Increment(ref backend._disposedCodecs);
             base.Dispose(disposing);
         }
     }

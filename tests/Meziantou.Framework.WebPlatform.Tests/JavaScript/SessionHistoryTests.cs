@@ -19,12 +19,12 @@ public sealed class SessionHistoryTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private Document Load(string html)
+    private Document Load(string html, DocumentLoader? loader = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = _engine,
-            DocumentLoader = _loader,
+            DocumentLoader = loader ?? _loader,
             UnhandledScriptError = (_, error) => _errors.Add(error),
         });
 
@@ -66,6 +66,58 @@ public sealed class SessionHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task AboutBlankEntry_BackRestoresItsBaseUrlAndItsPolicies()
+    {
+        _loader.Resources["https://example.com/start.html"] = new DocumentResource("start");
+        _loader.Resources["https://other.example/y/page.html"] = new DocumentResource("<base href='z/'>page") { Headers = [new("Content-Type", "text/html"), new("Cross-Origin-Embedder-Policy", "require-corp"), new("Document-Isolation-Policy", "isolate-and-require-corp")] };
+        var document = Load("""
+            <base href="/x/">
+            <iframe src="/start.html"></iframe>
+            <script>
+              const frame = document.querySelector('iframe');
+              const loaded = action => new Promise(resolve => { frame.addEventListener('load', () => setTimeout(resolve, 0), { once: true }); action(); });
+              const describe = () => {
+                const link = frame.contentDocument.createElement('a');
+                link.href = 'login';
+                return [frame.contentWindow.location.href, frame.contentDocument.baseURI, link.href].join(' ');
+              };
+              onload = () => setTimeout(async () => {
+                await loaded(() => frame.contentWindow.location.href = 'about:blank?1');
+                const before = describe();
+                await loaded(() => frame.contentWindow.location.href = 'https://other.example/y/page.html');
+                await loaded(() => history.back());
+                document.title = before + '|' + describe();
+              }, 0);
+            </script>
+            """);
+        await _contexts.WaitUntilAsync(() => document.Title.Length > 0, () => string.Join(' ', _errors.Select(error => error.Message)));
+
+        const string Expected = "about:blank?1 https://example.com/x/ https://example.com/x/login";
+        Assert.Equal(Expected + "|" + Expected, document.Title);
+        var frame = ((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!;
+        Assert.Equal(EmbedderPolicyValue.UnsafeNone, frame.EmbedderPolicy.Value);
+        Assert.Equal(EmbedderPolicyValue.UnsafeNone, frame.DocumentIsolationPolicy);
+    }
+
+    [Fact]
+    public async Task AboutBlankEntry_BackRestoresItsOpenerPolicy()
+    {
+        _loader.Resources["https://other.example/"] = new DocumentResource("<title>other</title>") { Headers = [new("Content-Type", "text/html"), new("Cross-Origin-Opener-Policy", "same-origin")] };
+        var document = Load("<script>onload = () => setTimeout(() => location.href = 'about:blank?1', 0);</script>");
+        var context = document.BrowsingContext!;
+        await _contexts.WaitUntilAsync(() => context.Document.Url == "about:blank?1", () => context.Document.Url);
+        Assert.Equal(OpenerPolicyValue.UnsafeNone, context.Document.OpenerPolicy.Value);
+
+        context.Navigate("https://other.example/");
+        await _contexts.WaitUntilAsync(() => context.Document.Title == "other", () => context.Document.Url);
+        Assert.Equal(OpenerPolicyValue.SameOrigin, context.Document.OpenerPolicy.Value);
+
+        context.Document.DefaultView!.History.Back();
+        await _contexts.WaitUntilAsync(() => context.Document.Url == "about:blank?1", () => context.Document.Url);
+        Assert.Equal(OpenerPolicyValue.UnsafeNone, context.Document.OpenerPolicy.Value);
+    }
+
+    [Fact]
     public void FragmentNavigationOfAnIframe_BackFiresPopstateInTheIframe()
     {
         _loader.Resources["https://example.com/a.html"] = new DocumentResource("<script>onpopstate = () => parent.document.title = 'popstate:' + location.hash;</script>");
@@ -85,10 +137,16 @@ public sealed class SessionHistoryTests : IDisposable
     [Fact]
     public void FragmentNavigationDuringAPendingTraversal_KeepsTheEntriesOfTheChildNavigables()
     {
-        _loader.Resources["https://example.com/a.html"] = new DocumentResource("a");
-        _loader.Resources["https://example.com/b.html"] = new DocumentResource("<iframe src=child.html></iframe>");
-        _loader.Resources["https://example.com/child.html"] = new DocumentResource("child");
-        _loader.Resources["https://example.com/away.html"] = new DocumentResource("away");
+        // The traversal does not replace the document: a.html has no content anymore
+        var requestCount = 0;
+        var loader = new DelegateDocumentLoader((url, _) => ValueTask.FromResult<DocumentResource?>(url switch
+        {
+            "https://example.com/a.html" => ++requestCount == 1 ? new DocumentResource("a") : new DocumentResource("") { StatusCode = 204 },
+            "https://example.com/b.html" => new DocumentResource("<iframe src=child.html></iframe>"),
+            "https://example.com/child.html" => new DocumentResource("child"),
+            "https://example.com/away.html" => new DocumentResource("away"),
+            _ => null,
+        }));
         var document = Load("""
             <iframe src="a.html"></iframe>
             <script>
@@ -99,7 +157,7 @@ public sealed class SessionHistoryTests : IDisposable
                   history.pushState(null, '', '#top');
                   const child = frames[0].document.querySelector('iframe');
                   onpopstate = () => {
-                    // The traversal of the iframe to a.html is pending: b.html is still displayed
+                    // The traversal of the iframe to a.html is pending: b.html is displayed
                     frames[0].location.hash = '#fragment';
                     child.onload = () => {
                       document.title = child.contentWindow.location.pathname;
@@ -113,9 +171,49 @@ public sealed class SessionHistoryTests : IDisposable
                 setTimeout(() => frame.src = 'b.html', 0);
               };
             </script>
-            """);
+            """, loader);
 
+        Assert.Equal(2, requestCount);
         Assert.Equal("/away.html,/child.html,/b.html#fragment", document.Title);
+    }
+
+    [Theory]
+    [InlineData("location.reload()")]
+    [InlineData("location.href = 'javascript:void 0'")]
+    public void ReloadOfAnIframeDuringATraversalOfSeveralIframes_DoesNotCancelTheTraversal(string script)
+    {
+        _loader.Resources["https://example.com/a.html"] = new DocumentResource("a");
+        _loader.Resources["https://example.com/b.html"] = new DocumentResource("b");
+        var document = Load($$"""
+            <iframe src="a.html"></iframe><iframe src="a.html"></iframe>
+            <script>
+              const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+              const tick = () => new Promise(resolve => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = resolve;
+                channel.port2.postMessage(0);
+              });
+              window.onload = async () => {
+                await wait();
+                frames[0].location.href = 'b.html';
+                await wait();
+                frames[1].location.href = 'b.html';
+                await wait();
+                history.go(-2);
+                await tick();
+                frames[0].eval("{{script}}");
+                await wait();
+                document.title = frames[0].location.pathname + ',' + frames[1].location.pathname;
+              };
+            </script>
+            """);
+        for (var i = 0; i < 10 && document.Title.Length == 0; i++)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            Thread.Sleep(60);
+        }
+
+        Assert.Equal("/a.html,/a.html", document.Title);
     }
 
     [Fact]

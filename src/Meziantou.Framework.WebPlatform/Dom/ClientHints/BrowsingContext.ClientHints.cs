@@ -122,6 +122,8 @@ public sealed partial class BrowsingContext
         if (!(_criticalClientHintsRestarts ??= new HashSet<string>(StringComparer.Ordinal)).Add(responseUrl.SerializeOrigin()))
             return false;
 
+        ResponseBodies.Discard(internalResponse.Resource);
+
         // The timing of the redirects is the one of the restarted navigation
         if (parameters.Timing is { } timing)
         {

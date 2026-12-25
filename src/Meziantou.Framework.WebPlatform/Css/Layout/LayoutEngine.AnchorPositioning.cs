@@ -191,10 +191,6 @@ internal sealed partial class LayoutEngine
 
         state.RegisteredPass = LayoutCount + 1;
         (_anchorPositionedBoxes ??= []).Add(state);
-
-        // The anchor queries find the fragments of the anchors laid out by the pass: the layout result cache is not used anymore
-        // (see UpdateLayout)
-        UsesAnchorPositioning = true;
     }
 
     /// <summary>Forgets the anchor-positioned boxes of the previous pass (before a layout pass).</summary>
@@ -264,6 +260,11 @@ internal sealed partial class LayoutEngine
 
         UpdateForceHiddenBoxes(_anchorPositionedBoxes);
     }
+
+    /// <summary>Whether the offset of a box changes when a scroll container is scrolled (see <see cref="ApplyAnchorScrollShifts"/>).</summary>
+    internal bool HasAnchorScrollShift(BoxFragment fragment)
+        => _anchorPositionedBoxes is { Count: > 0 } && fragment.Box is { IsOutOfFlow: true, Element: { } element } box && _anchorPositionStates is { } states
+            && states.TryGetValue((element, box.PseudoElement), out var state) && ReferenceEquals(state.Fragment, fragment) && (state.CompensatesHorizontally || state.CompensatesVertically);
 
     /// <summary>
     /// Updates the boxes hidden by <c>position-visibility</c>. A box hidden by it hides its contents, and an anchor box in them is

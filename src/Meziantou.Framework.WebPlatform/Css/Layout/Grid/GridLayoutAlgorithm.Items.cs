@@ -59,15 +59,17 @@ internal sealed partial class GridLayoutAlgorithm
         var margins = GetMargins(item, inlineArea ?? 0);
         double? fixedInline = null;
         double? fixedBlock = null;
+        double? unlimitedInline = null;
+        double? unlimitedBlock = null;
         // (a subgrid fills the area in its subgridded axes: its min and max sizes are ignored)
         if (inlineArea is { } inlineSize && item.StretchesColumns)
         {
-            fixedInline = item.SubgridsColumns ? Math.Max(0, inlineSize - margins.InlineSum()) : CreateItemSizing(item, GridAxis.Columns, inlineArea, blockArea).Clamp(inlineSize - margins.InlineSum());
+            fixedInline = item.SubgridsColumns ? Math.Max(0, inlineSize - margins.InlineSum()) : ClampStretchedSize(item, GridAxis.Columns, inlineSize, blockArea, inlineSize - margins.InlineSum(), out unlimitedInline);
         }
 
         if (blockArea is { } blockSize && item.StretchesRows)
         {
-            fixedBlock = item.SubgridsRows ? Math.Max(0, blockSize - margins.BlockSum()) : CreateItemSizing(item, GridAxis.Rows, blockArea, inlineArea).Clamp(blockSize - margins.BlockSum());
+            fixedBlock = item.SubgridsRows ? Math.Max(0, blockSize - margins.BlockSum()) : ClampStretchedSize(item, GridAxis.Rows, blockSize, inlineArea, blockSize - margins.BlockSum(), out unlimitedBlock);
         }
 
         return new ConstraintSpace
@@ -80,8 +82,44 @@ internal sealed partial class GridLayoutAlgorithm
             IsInlineSizeIndefinite = inlineArea is null,
             FixedInlineSize = fixedInline,
             FixedBlockSize = fixedBlock,
+            UnlimitedFixedBlockSize = unlimitedInline ?? unlimitedBlock,
             AutoInlineSizeIsFitContent = fixedInline is null && !item.FillsColumns,
         };
+    }
+
+    /// <summary>
+    /// Clamps the size of an item stretched in an axis of the grid by its min and max sizes in this axis. In the block axis of the
+    /// item, the ones that depend on its contents (<c>min-content</c>, <c>max-content</c>, <c>fit-content</c>) are its automatic block
+    /// size in its grid area (https://drafts.csswg.org/css-sizing-3/#max-content-block-size), measured when they are used. As in Blink,
+    /// and as for a box with a specified block size, the percentages of its children resolve against the size that these keywords
+    /// do not limit: <paramref name="unlimitedSize"/> (null: the returned size).
+    /// </summary>
+    private double ClampStretchedSize(GridItem item, GridAxis axis, double areaSize, double? otherAreaSize, double size, out double? unlimitedSize)
+    {
+        var sizing = CreateItemSizing(item, axis, areaSize, otherAreaSize);
+        var clampedSize = sizing.Clamp(size);
+        unlimitedSize = null;
+
+        // (the automatic block size of a table laid out in a block size is this size, which its rows fill: the keywords do not limit it,
+        // nor the one of a fieldset, which its anonymous content box fills)
+        if (sizing.IsInlineAxis || item.Box.Kind == ContainerBoxKind.TableWrapper || BlockFormattingContext.IsFieldset(item.Box)
+            || !(item.Style.Box.GetMinSize(sizing.Horizontal).IsContentBasedInBlockAxis || item.Style.Box.GetMaxSize(sizing.Horizontal).IsContentBasedInBlockAxis))
+        {
+            return clampedSize;
+        }
+
+        // (the size of the item in the axis is indefinite in the space: it is not clamped)
+        SetSubgridInput(item);
+        var space = axis == GridAxis.Rows
+            ? CreateItemSpace(item, otherAreaSize, blockArea: null) with { AvailableBlockSize = areaSize, PercentageBlockSize = areaSize, FixedBlockSize = clampedSize, MeasuresAutomaticBlockSize = true }
+            : CreateItemSpace(item, inlineArea: null, otherAreaSize) with { AvailableInlineSize = areaSize, PercentageInlineSize = areaSize, IsInlineSizeIndefinite = false, FixedInlineSize = clampedSize, MeasuresAutomaticBlockSize = true };
+        var limitedSize = (sizing with { ContentSize = _context.TryMeasureAutomaticBlockSize(item.Box, space) }).Clamp(size);
+        if (limitedSize != clampedSize)
+        {
+            unlimitedSize = clampedSize;
+        }
+
+        return limitedSize;
     }
 
     /// <summary>
@@ -392,10 +430,17 @@ internal sealed partial class GridLayoutAlgorithm
     /// (see <see cref="ConstraintSpace.MeasuresContribution"/>): the item is a grid container (or a subgrid, whose measure is kept with
     /// its input, see <see cref="ContributionCache"/>), in the writing mode of the grid, whose size does not depend on the overflow of its items (it is not
     /// a scroll container, whose scrollbars depend on it). The fragment of the measure is not kept as the layout of the item. The
-    /// layouts without the layout cache (e.g. the verification of the incremental layout) lay out the items.
+    /// layout that verifies the incremental layout lays out the items.
     /// </summary>
     private bool CanMeasureContribution(GridItem item)
-        => _context.UsesLayoutCache && !_isLanes && item.Box.Display.Inside == DisplayInside.Grid && item.Box.Kind != ContainerBoxKind.Replaced
+        => !_isLanes && item.Box.Display.Inside == DisplayInside.Grid && CanMeasureGridContribution(item);
+
+    /// <summary>
+    /// Returns whether the size of an item that is a grid container or a grid lanes container can be measured by a layout that does not
+    /// lay out its own items (see <see cref="CanMeasureContribution"/>).
+    /// </summary>
+    private bool CanMeasureGridContribution(GridItem item)
+        => _context.ReusesLayoutsOfPass && item.Box.Display.IsGridContainer && item.Box.Kind != ContainerBoxKind.Replaced
             && !item.IsOrthogonal && !ScrollContainers.IsScrollContainer(item.Box);
 
     /// <summary>
@@ -403,7 +448,7 @@ internal sealed partial class GridLayoutAlgorithm
     /// <see cref="LayoutContext.TryGetContribution"/>). The subgrids are measured by <see cref="MeasureItem"/>.
     /// </summary>
     private bool CanReuseContribution(GridItem item)
-        => _context.UsesLayoutCache && !_isLanes && !item.IsOrthogonal && !item.SubgridsColumns && !item.SubgridsRows;
+        => _context.ReusesLayoutsOfPass && !_isLanes && !item.IsOrthogonal && !item.SubgridsColumns && !item.SubgridsRows;
 
     /// <summary>
     /// Returns whether a preferred size behaves as <c>auto</c> or depends on the size of the containing block (a percentage,
@@ -826,7 +871,7 @@ internal sealed partial class GridLayoutAlgorithm
     /// </summary>
     private BoxMeasure MeasureItem(GridItem item, in ConstraintSpace space)
     {
-        if (!_context.UsesLayoutCache)
+        if (!_context.ReusesLayoutsOfPass)
             return new BoxMeasure(LayoutItem(item, space));
 
         SetSubgridInput(item);

@@ -21,9 +21,12 @@ internal sealed class FetchGroup
     /// Adds an ongoing fetch: <paramref name="abort"/> aborts it, unless <paramref name="request"/> is a keepalive request.
     /// Dispose the record when the fetch is done (https://fetch.spec.whatwg.org/#done-flag).
     /// </summary>
-    public IDisposable Add(Action? abort, FetchRequest? request = null)
+    /// <param name="abort">Aborts the fetch.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="onDocumentDestroyed">Called when the document is destroyed while the keepalive request is not done: nothing reads its response.</param>
+    public IDisposable Add(Action? abort, FetchRequest? request = null, Action? onDocumentDestroyed = null)
     {
-        var record = new FetchRecord(this, abort, request);
+        var record = new FetchRecord(this, abort, request, onDocumentDestroyed);
         _records.Add(record);
         return record;
     }
@@ -60,9 +63,21 @@ internal sealed class FetchGroup
         }
     }
 
-    private sealed class FetchRecord(FetchGroup group, Action? abort, FetchRequest? request) : IDisposable
+    /// <summary>Terminates the fetch group of a document that is destroyed: the keepalive requests outlive it, but not their responses.</summary>
+    public void OnDocumentDestroyed()
+    {
+        Abort();
+        foreach (var record in _records.ToArray())
+        {
+            record.OnDocumentDestroyed();
+        }
+    }
+
+    private sealed class FetchRecord(FetchGroup group, Action? abort, FetchRequest? request, Action? onDocumentDestroyed) : IDisposable
     {
         public FetchRequest? Request => request;
+
+        public void OnDocumentDestroyed() => onDocumentDestroyed?.Invoke();
 
         public void Abort() => abort?.Invoke();
 

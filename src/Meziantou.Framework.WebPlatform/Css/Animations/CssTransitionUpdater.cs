@@ -14,10 +14,39 @@ namespace Meziantou.Framework.WebPlatform.Css.Animations;
 /// </summary>
 internal static class CssTransitionUpdater
 {
-    private sealed record TransitionParameters(double Duration, double Delay, string Easing, bool AllowDiscrete)
+    internal sealed record TransitionParameters(double Duration, double Delay, string Easing, bool AllowDiscrete)
     {
         public double CombinedDuration => Math.Max(Duration, 0) + Delay;
     }
+
+    /// <summary>
+    /// The matching transition parameters of the properties, which only depend on the computed values of the key: the elements that
+    /// have the same ones share them (see <see cref="Cascade.StyleEngine.MatchingTransitions"/>).
+    /// </summary>
+    internal sealed class MatchingTransitions
+    {
+        public static MatchingTransitions None { get; } = new(new(StringComparer.Ordinal));
+
+        private readonly Dictionary<string, TransitionParameters> _parameters;
+
+        public MatchingTransitions(Dictionary<string, TransitionParameters> parameters)
+        {
+            _parameters = parameters;
+            Properties = [.. parameters.Keys.Order(StringComparer.Ordinal)];
+            CanStart = parameters.Values.Any(static item => item.CombinedDuration > 0);
+        }
+
+        /// <summary>The properties, sorted.</summary>
+        public string[] Properties { get; }
+
+        /// <summary>Whether a transition can start: the combined duration of a property is positive (https://drafts.csswg.org/css-transitions-1/#starting).</summary>
+        public bool CanStart { get; }
+
+        public TransitionParameters? Get(string property) => _parameters.GetValueOrDefault(property);
+    }
+
+    /// <summary>The computed values that the matching transitions depend on; the last three map the logical properties to the physical properties.</summary>
+    internal readonly record struct MatchingTransitionsKey(string Property, string Duration, string Delay, string TimingFunction, string Behavior, string WritingMode, string Direction, string TextOrientation);
 
     /// <summary>Whether a style may have transitions: the transition properties are declared, or the element has transitions.</summary>
     public static bool MayHaveTransitions(ComputedStyle style)
@@ -29,7 +58,7 @@ internal static class CssTransitionUpdater
             || style.Element.NodeDocument.AnimationsOrNull?.GetTransitions(style.Element, style.PseudoElement) is not null;
     }
 
-    private static bool IsDisplayTransitioningToNone(ComputedStyle style, ComputedStyle? before, Dictionary<string, TransitionParameters> matching, ElementTransitions? transitions)
+    private static bool IsDisplayTransitioningToNone(ComputedStyle style, ComputedStyle? before, MatchingTransitions matching, ElementTransitions? transitions)
     {
         for (var parent = style.Parent; parent is not null; parent = parent.Parent)
         {
@@ -40,7 +69,7 @@ internal static class CssTransitionUpdater
         if (transitions is not null && transitions.Running.ContainsKey("display"))
             return true;
 
-        return matching.TryGetValue("display", out var parameters) && parameters is { AllowDiscrete: true, CombinedDuration: > 0 }
+        return matching.Get("display") is { AllowDiscrete: true, CombinedDuration: > 0 }
             && before is not null && !before.IsDisplayNoneForAnimations();
     }
 
@@ -67,25 +96,26 @@ internal static class CssTransitionUpdater
         if (before is not null && style.HasSameComputedValuesAs(before))
             return false;
 
-        // https://drafts.csswg.org/css-transitions-2/#transition-property: an element that is not rendered has no transitions
+        // No transition can start, and none is running or completed (e.g. transition: all 0s)
+        var matching = GetMatchingTransitions(style);
+        if (!matching.CanStart && transitions is null)
+            return false;
+
         // https://drafts.csswg.org/css-transitions-2/#transition-property: an element that is not rendered has no transitions,
         // except when its display transitions to none (transition-behavior: allow-discrete), which keeps it rendered
-        var matching = GetMatchingTransitions(style);
         if (style.IsDisplayNoneForAnimations() && !IsDisplayTransitioningToNone(style, before, matching, transitions))
         {
-            matching = [];
+            matching = MatchingTransitions.None;
+            if (transitions is null)
+                return false;
         }
-
-        if (matching.Count == 0 && transitions is null)
-            return false;
 
         var after = afterChange ?? style.CreateAfterChangeStyle();
         var context = new CssInterpolationContext(after);
-        var candidates = new SortedSet<string>(matching.Keys, StringComparer.Ordinal);
+        IEnumerable<string> candidates = matching.Properties;
         if (transitions is not null)
         {
-            candidates.UnionWith(transitions.Running.Keys);
-            candidates.UnionWith(transitions.Completed.Keys);
+            candidates = matching.Properties.Union(transitions.Running.Keys, StringComparer.Ordinal).Union(transitions.Completed.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         }
 
         var changed = false;
@@ -93,7 +123,7 @@ internal static class CssTransitionUpdater
         foreach (var property in candidates)
         {
             var afterValue = GetValue(after, property);
-            var parameters = matching.GetValueOrDefault(property);
+            var parameters = matching.Get(property);
             CssTransition? running = null;
             string? completed = null;
             if (transitions is not null)
@@ -183,7 +213,7 @@ internal static class CssTransitionUpdater
             return false;
 
         var matching = GetMatchingTransitions(style);
-        if (matching.Count == 0)
+        if (!matching.CanStart)
             return false;
 
         var element = style.Element;
@@ -195,7 +225,7 @@ internal static class CssTransitionUpdater
         var changed = false;
         foreach (var (property, afterValue) in after)
         {
-            if (!before.TryGetValue(property, out var beforeValue) || !matching.TryGetValue(property, out var parameters) || parameters.CombinedDuration <= 0 || style.IsAnimatedByAnimations(property))
+            if (!before.TryGetValue(property, out var beforeValue) || matching.Get(property) is not { CombinedDuration: > 0 } parameters || style.IsAnimatedByAnimations(property))
                 continue;
 
             if (transitions is not null && transitions.Running.TryGetValue(property, out var running))
@@ -299,13 +329,35 @@ internal static class CssTransitionUpdater
     /// Returns the matching transition parameters of the properties (https://drafts.csswg.org/css-transitions-1/#matching-transition-property-value):
     /// the last item of transition-property that names a property (all, a shorthand of the property, or the property) wins.
     /// </summary>
-    private static Dictionary<string, TransitionParameters> GetMatchingTransitions(ComputedStyle style)
+    private static MatchingTransitions GetMatchingTransitions(ComputedStyle style)
     {
-        var result = new Dictionary<string, TransitionParameters>(StringComparer.Ordinal);
         var properties = style.GetComputedValue("transition-property");
         if (properties == "none")
-            return result;
+            return MatchingTransitions.None;
 
+        // (the timing functions of the key are the ones of GetEasingList, which keeps the numbers that the computed value rounds)
+        var easings = style.TryGetCascadedValue("transition-timing-function", out var cascaded) && cascaded.Value is { ShorthandName: null, ComputationValue: { } precise } ? precise : style.GetComputedValue("transition-timing-function");
+        var key = new MatchingTransitionsKey(properties, style.GetComputedValue("transition-duration"), style.GetComputedValue("transition-delay"), easings, style.GetComputedValue("transition-behavior"),
+            style.GetComputedValue("writing-mode"), style.GetComputedValue("direction"), style.GetComputedValue("text-orientation"));
+        var cache = style.Engine.MatchingTransitions;
+        if (!cache.TryGetValue(key, out var result))
+        {
+            // The styles of a page use a few lists: the cache is only bounded for the pages that generate one per element
+            if (cache.Count >= 64)
+            {
+                cache.Clear();
+            }
+
+            result = new MatchingTransitions(ComputeMatchingTransitions(style, properties));
+            cache[key] = result;
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, TransitionParameters> ComputeMatchingTransitions(ComputedStyle style, string properties)
+    {
+        var result = new Dictionary<string, TransitionParameters>(StringComparer.Ordinal);
         var names = SplitList(properties);
         var durations = SplitList(style.GetComputedValue("transition-duration"));
         var delays = SplitList(style.GetComputedValue("transition-delay"));
@@ -565,7 +617,7 @@ internal static class CssTransitionUpdater
         if (CssPropertyRegistry.IsCustomProperty(property))
             return style.GetCustomPropertyValue(property) ?? "";
 
-        var value = style.GetComputedValue(property);
+        var value = style.PeekComputedValue(property);
         return property == "font-style" && value == "oblique 0deg" ? "normal" : value;
     }
 

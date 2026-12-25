@@ -32,6 +32,9 @@ internal sealed class BoxTree
     /// </summary>
     public bool TryPatch(Document document, BoxTreeChanges changes) => BoxTreeBuilder.TryPatch(this, document, changes);
 
+    /// <summary>The sizes of the scroll containers used by the layouts of the orthogonal flows of the tree (see <see cref="Layout.ScrollportFallbackSizes"/>).</summary>
+    internal ScrollportFallbackSizes ScrollportFallbackSizes { get; } = new();
+
     /// <summary>The boxes by node and pseudo-element (the principal box of an element, the first text run of a text node).</summary>
     internal Dictionary<(Node Node, string? PseudoElement), LayoutBox> Boxes => _boxes;
 

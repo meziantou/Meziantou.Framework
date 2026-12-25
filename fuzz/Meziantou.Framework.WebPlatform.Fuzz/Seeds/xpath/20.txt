@@ -1,0 +1,1 @@
+//p[z > translate('a','b','c')//b]/following-sibling::p[1]

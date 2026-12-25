@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -275,7 +278,7 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
             ArgumentNullException.ThrowIfNull(range);
             lock (database.Lock)
             {
-                return GetObjectStore(objectStoreId).Records.Enumerate(range, reverse: false, start: null).LongCount();
+                return GetObjectStore(objectStoreId).Records.FindRange(range).Count;
             }
         }
 
@@ -315,9 +318,45 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
             lock (database.Lock)
             {
                 var store = GetObjectStore(objectStoreId);
-                foreach (var record in store.Records.Enumerate(range, reverse: false, start: null).ToList())
+                var records = store.Records;
+                var (start, count) = records.FindRange(range);
+                if (count == 0)
+                    return;
+
+                if (count == 1)
                 {
-                    DeleteRecord(store, record.Key);
+                    DeleteRecord(store, records[start].Key);
+                }
+                else if (count == records.Count)
+                {
+                    Clear(records);
+                    foreach (var index in store.Indexes)
+                    {
+                        Clear(index.Records);
+                    }
+                }
+                else
+                {
+                    var removed = records.RemoveRange(start, count);
+                    _undo.Add(() => records.InsertRange(start, removed));
+                    foreach (var index in store.Indexes)
+                    {
+                        var indexRecords = index.Records;
+                        var removedIndexRecords = indexRecords.RemoveByValues(removed);
+                        if (removedIndexRecords.Count > 0)
+                        {
+                            _undo.Add(() => indexRecords.AddSorted(removedIndexRecords));
+                        }
+                    }
+                }
+            }
+
+            void Clear(SortedRecords records)
+            {
+                if (records.Count > 0)
+                {
+                    var content = records.Clear();
+                    _undo.Add(() => records.Restore(content));
                 }
             }
         }
@@ -348,7 +387,7 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
             ArgumentNullException.ThrowIfNull(range);
             lock (database.Lock)
             {
-                return GetIndex(indexId).Records.Enumerate(range, reverse: false, start: null).LongCount();
+                return GetIndex(indexId).Records.FindRange(range).Count;
             }
         }
 
@@ -530,15 +569,47 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
         public SortedRecords Records { get; } = new(compareValues: true);
     }
 
-    private sealed record StoredRecord(byte[] Key, byte[] Value);
+    private sealed class StoredRecord(byte[] key, byte[] value)
+    {
+        public byte[] Key { get; } = key;
+
+        public byte[] Value { get; } = value;
+
+        /// <summary>Whether <see cref="SortedRecords.RemoveByValues"/> is removing the record.</summary>
+        public bool IsRemoving { get; set; }
+    }
+
+    private sealed class BytesComparer : IEqualityComparer<byte[]>
+    {
+        public static BytesComparer Instance { get; } = new();
+
+        public bool Equals(byte[]? x, byte[]? y) => x.AsSpan().SequenceEqual(y);
+
+        public int GetHashCode(byte[] obj)
+        {
+            var hashCode = new HashCode();
+            hashCode.AddBytes(obj);
+            return hashCode.ToHashCode();
+        }
+    }
+
+    /// <summary>The content of a <see cref="SortedRecords"/> that was cleared.</summary>
+    private sealed record SortedRecordsContent(List<StoredRecord> Records, Dictionary<byte[], List<StoredRecord>>? ByValue, long ByteSize);
 
     // The records sorted by key (and by value for the index records, whose keys are not unique)
     private sealed class SortedRecords(bool compareValues)
     {
-        private readonly List<StoredRecord> _records = [];
+        // The number of records that are removed one by one rather than by copying the others: each removal moves the next records
+        private const int MaxSingleRemovals = 8;
+
+        private List<StoredRecord> _records = [];
 
         // The index records of each primary key, to remove them with the record of the object store
-        private readonly Dictionary<string, List<StoredRecord>>? _byValue = compareValues ? new(StringComparer.Ordinal) : null;
+        private Dictionary<byte[], List<StoredRecord>>? _byValue = compareValues ? new(BytesComparer.Instance) : null;
+
+        public int Count => _records.Count;
+
+        public StoredRecord this[int index] => _records[index];
 
         /// <summary>The number of bytes of the keys and of the values of the records.</summary>
         public long ByteSize { get; private set; }
@@ -548,17 +619,21 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
             var position = LowerBound(record.Key, record.Value);
             _records.Insert(position, record);
             ByteSize += record.Key.Length + record.Value.Length;
-            if (_byValue is not null)
-            {
-                var valueKey = Convert.ToHexString(record.Value);
-                if (!_byValue.TryGetValue(valueKey, out var list))
-                {
-                    list = [];
-                    _byValue.Add(valueKey, list);
-                }
+            AddByValue(record);
+        }
 
-                list.Add(record);
+        private void AddByValue(StoredRecord record)
+        {
+            if (_byValue is null)
+                return;
+
+            if (!_byValue.TryGetValue(record.Value, out var list))
+            {
+                list = new List<StoredRecord>(1);
+                _byValue.Add(record.Value, list);
             }
+
+            list.Add(record);
         }
 
         public void Remove(StoredRecord record)
@@ -574,10 +649,149 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
                 ByteSize -= record.Key.Length + record.Value.Length;
             }
 
-            if (_byValue is not null && _byValue.TryGetValue(Convert.ToHexString(record.Value), out var list))
+            if (_byValue is not null && _byValue.TryGetValue(record.Value, out var list) && list.Remove(record) && list.Count == 0)
             {
-                list.Remove(record);
+                _byValue.Remove(record.Value);
             }
+        }
+
+        /// <summary>Removes all the records, and returns the content for <see cref="Restore"/>.</summary>
+        public SortedRecordsContent Clear()
+        {
+            var content = new SortedRecordsContent(_records, _byValue, ByteSize);
+            _records = [];
+            _byValue = compareValues ? new(BytesComparer.Instance) : null;
+            ByteSize = 0;
+            return content;
+        }
+
+        /// <summary>Restores the content removed by <see cref="Clear"/>, when there is no record.</summary>
+        public void Restore(SortedRecordsContent content) => (_records, _byValue, ByteSize) = content;
+
+        /// <summary>The position and the number of the records of a range.</summary>
+        public (int Start, int Count) FindRange(IndexedDBKeyRange range)
+        {
+            var start = range.Lower is null ? 0 : range.LowerOpen ? UpperBound(range.Lower, value: null) : LowerBound(range.Lower, value: null);
+            var end = range.Upper is null ? _records.Count : range.UpperOpen ? LowerBound(range.Upper, value: null) : UpperBound(range.Upper, value: null);
+            return (start, Math.Max(0, end - start));
+        }
+
+        /// <summary>Removes the records of an object store at a position, and returns them for <see cref="InsertRange"/>.</summary>
+        public List<StoredRecord> RemoveRange(int start, int count)
+        {
+            var removed = _records.GetRange(start, count);
+            _records.RemoveRange(start, count);
+            ByteSize -= GetByteSize(removed);
+            return removed;
+        }
+
+        public void InsertRange(int start, List<StoredRecord> records)
+        {
+            _records.InsertRange(start, records);
+            ByteSize += GetByteSize(records);
+        }
+
+        /// <summary>
+        /// Removes the index records of some records of the object store (their values are the keys of these records), and returns
+        /// them in their order for <see cref="AddSorted"/>.
+        /// </summary>
+        public List<StoredRecord> RemoveByValues(List<StoredRecord> storeRecords)
+        {
+            var removed = new List<StoredRecord>();
+            foreach (var storeRecord in storeRecords)
+            {
+                if (_byValue!.Remove(storeRecord.Key, out var list))
+                {
+                    removed.AddRange(list);
+                }
+            }
+
+            if (removed.Count == 0)
+                return removed;
+
+            ByteSize -= GetByteSize(removed);
+            if (removed.Count <= MaxSingleRemovals)
+            {
+                removed.Sort((x, y) => Compare(x, y.Key, y.Value));
+                foreach (var record in removed)
+                {
+                    var position = LowerBound(record.Key, record.Value);
+                    while (!ReferenceEquals(_records[position], record))
+                    {
+                        position++;
+                    }
+
+                    _records.RemoveAt(position);
+                }
+
+                return removed;
+            }
+
+            foreach (var record in removed)
+            {
+                record.IsRemoving = true;
+            }
+
+            var count = removed.Count;
+            removed.Clear();
+            _records.RemoveAll(record =>
+            {
+                if (!record.IsRemoving)
+                    return false;
+
+                record.IsRemoving = false;
+                removed.Add(record);
+                return true;
+            });
+            Debug.Assert(removed.Count == count);
+            return removed;
+        }
+
+        /// <summary>Adds records that are in the order of the collection.</summary>
+        public void AddSorted(List<StoredRecord> records)
+        {
+            if (records.Count <= MaxSingleRemovals)
+            {
+                foreach (var record in records)
+                {
+                    Add(record);
+                }
+
+                return;
+            }
+
+            ByteSize += GetByteSize(records);
+            foreach (var record in records)
+            {
+                AddByValue(record);
+            }
+
+            var merged = new List<StoredRecord>(_records.Count + records.Count);
+            var index = 0;
+            foreach (var record in records)
+            {
+                while (index < _records.Count && Compare(_records[index], record.Key, record.Value) < 0)
+                {
+                    merged.Add(_records[index]);
+                    index++;
+                }
+
+                merged.Add(record);
+            }
+
+            merged.AddRange(CollectionsMarshal.AsSpan(_records)[index..]);
+            _records = merged;
+        }
+
+        private static long GetByteSize(List<StoredRecord> records)
+        {
+            long size = 0;
+            foreach (var record in records)
+            {
+                size += record.Key.Length + record.Value.Length;
+            }
+
+            return size;
         }
 
         public StoredRecord? Find(byte[] key)
@@ -587,7 +801,7 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
         }
 
         public IEnumerable<StoredRecord> FindByValue(byte[] value)
-            => _byValue is not null && _byValue.TryGetValue(Convert.ToHexString(value), out var list) ? [.. list] : [];
+            => _byValue is not null && _byValue.TryGetValue(value, out var list) ? [.. list] : [];
 
         public IEnumerable<StoredRecord> Enumerate(IndexedDBKeyRange range, bool reverse, IndexedDBIndexPosition? start)
         {

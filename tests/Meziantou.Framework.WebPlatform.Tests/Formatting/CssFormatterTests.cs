@@ -195,4 +195,18 @@ public sealed class CssFormatterTests
         minifiedSheet.ReplaceSync(minified);
         Assert.Equal(minified, minifiedSheet.ToCss(new CssMinifyFormatter()));
     }
+    [Theory]
+    [InlineData("closest-side ellipse ellipse")]
+    [InlineData("ellipse circle 10px")]
+    public void MinifyFormatter_SeveralShapesInAGradientThatIsNotValidated_IsStable(string prelude)
+    {
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync($"p {{ background-image: url('a.png' param(--x: radial-gradient({prelude}, red, blue))) }}");
+        var minified = sheet.ToCss(new CssMinifyFormatter());
+        Assert.Contains($"radial-gradient({prelude},", minified, StringComparison.Ordinal);
+
+        var minifiedSheet = new CssStyleSheet();
+        minifiedSheet.ReplaceSync(minified);
+        Assert.Equal(minified, minifiedSheet.ToCss(new CssMinifyFormatter()));
+    }
 }

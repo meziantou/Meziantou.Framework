@@ -32,6 +32,7 @@ public partial class MediaStreamTrack : EventTarget
     private string _contentHint = "";
     private bool _enabled = true;
     private Action? _stateChanged;
+    private Action? _enabledChanged;
 
     internal MediaStreamTrack(GlobalScope global, MediaStreamTrackSource source, MediaTrackConstraints? constraints = null, Dictionary<string, object>? settings = null)
     {
@@ -103,6 +104,7 @@ public partial class MediaStreamTrack : EventTarget
             {
                 OnStateChanging();
                 _enabled = value;
+                _enabledChanged?.Invoke();
             }
         }
     }
@@ -222,6 +224,11 @@ public partial class MediaStreamTrack : EventTarget
 
     /// <summary>Registers a callback invoked when the track ends or its muted state changes (for the sinks: the media elements, the Web Audio nodes...).</summary>
     internal void AddStateChangedCallback(Action callback) => _stateChanged += callback;
+
+    /// <summary>Registers a callback invoked when the track is enabled or disabled, which is not a change of the state of the track for its sinks.</summary>
+    internal void AddEnabledChangedCallback(Action callback) => _enabledChanged += callback;
+
+    internal void RemoveEnabledChangedCallback(Action callback) => _enabledChanged -= callback;
 
     internal void RemoveStateChangedCallback(Action callback) => _stateChanged -= callback;
 
@@ -440,7 +447,6 @@ public partial class MediaStreamTrack : EventTarget
         return frame is null ? null : MediaVideoFrames.Scale(frame, width, height);
     }
 
-    /// <summary>Reads the audio samples of the track (silence when it is disabled, muted or ended).</summary>
     /// <summary>The number of channels of the audio of the track: the one of its settings, else the one of its source.</summary>
     internal int AudioChannelCount => LiveSettings.GetValueOrDefault("channelCount") is double channels && channels >= 1 ? Math.Min((int)channels, 32) : Math.Clamp(Source.AudioChannelCount, 1, 32);
 

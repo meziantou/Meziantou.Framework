@@ -247,7 +247,10 @@ public abstract class SerialHostPort
     /// (the page gets a <c>NetworkError</c>).
     /// </summary>
     /// <param name="options">The connection parameters, validated by the library.</param>
-    /// <param name="cancellationToken">The token, canceled when the page forgets the port during the opening.</param>
+    /// <param name="cancellationToken">
+    /// The token, canceled when the page forgets the port, when its permission is revoked, or when the window or the worker
+    /// ends, during the opening. The connection that the port returns anyway is closed.
+    /// </param>
     public abstract Task<SerialConnection> OpenAsync(SerialConnectionOptions options, CancellationToken cancellationToken);
 }
 
@@ -271,7 +274,7 @@ public abstract class SerialConnection
     /// <see cref="SerialException"/> for an error of the port (a <see cref="SerialError.Disconnected"/> error, or a result of 0,
     /// makes the readable stream fail with a <c>NetworkError</c>, and the next one is null).
     /// </summary>
-    /// <param name="buffer">The buffer, of the buffer size of the port.</param>
+    /// <param name="buffer">The buffer, of the buffer size of the port. The next read can use the same buffer: do not write in it once the task completes.</param>
     /// <param name="cancellationToken">The token, canceled when the page cancels the readable stream or closes the port.</param>
     /// <returns>The number of bytes read.</returns>
     public abstract Task<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken);

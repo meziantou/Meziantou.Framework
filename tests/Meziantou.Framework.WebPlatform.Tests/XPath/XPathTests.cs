@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml.XPath;
 using System.Xml.Xsl;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.XPath;
 using Meziantou.Framework.WebPlatform.Xslt;
 
 namespace Meziantou.Framework.WebPlatform.Tests.XPath;
@@ -64,6 +65,9 @@ public sealed class XPathTests
         // A path from a value that is not a node-set (found by fuzzing): the error is reported when the nodes are collected
         Assert.Throws<TypeErrorException>(() => document.Evaluate("0/p", document));
         Assert.Throws<TypeErrorException>(() => document.Evaluate("string(.)/p", document, type: XPathResult.OrderedNodeSnapshotType));
+
+        // The error is the one of the expression, not the one of the function that replaces the last step
+        Assert.Equal("Expression must evaluate to a node-set.", Assert.Throws<TypeErrorException>(() => document.Evaluate("//p[z > translate('a','b','c')//b]/following-sibling::p[1]", document)).Message);
     }
 
     [Fact]
@@ -1034,6 +1038,192 @@ public sealed class XPathTests
         Assert.Equal("999", snapshot.SnapshotItem(499)!.TextContent);
     }
 
+    // The steps with a position and the string functions are replaced before System.Xml.XPath evaluates an expression: the
+    // results are the ones of the original expression
+    [Theory]
+    [InlineData("//b/following-sibling::a[1]")]
+    [InlineData("//b/following-sibling::a[2]")]
+    [InlineData("//b/following-sibling::a[0]")]
+    [InlineData("//b/following-sibling::a[1000]")]
+    [InlineData("//b/preceding-sibling::a[1]")]
+    [InlineData("//b/preceding-sibling::a[3]")]
+    [InlineData("//a/preceding-sibling::a[1]")]
+    [InlineData("//a/following-sibling::a[1]")]
+    [InlineData("//node()/following-sibling::node()[1]")]
+    [InlineData("//node()/preceding-sibling::node()[2]")]
+    [InlineData("//*/following-sibling::*[1][self::a]")]
+    [InlineData("//*/following-sibling::*[1][self::a][1]/@id")]
+    [InlineData("//*/preceding-sibling::*[2][position() = 1][last() = 1]")]
+    [InlineData("//text()/following-sibling::text()[1]")]
+    [InlineData("//*/following-sibling::comment()[1]")]
+    [InlineData("//*/preceding-sibling::processing-instruction()[1]")]
+    [InlineData("//@id/following-sibling::a[1]")]
+    [InlineData("/following-sibling::a[1]")]
+    [InlineData("//following-sibling::a[1]")]
+    [InlineData("//c//preceding-sibling::*[1]")]
+    [InlineData("//*[following-sibling::a[1]]")]
+    [InlineData("//*[following-sibling::*[1][self::b]/following-sibling::a[1]/@id = 'a4']")]
+    [InlineData("(//b)[2]/preceding-sibling::*[1]/following-sibling::*[2]/following-sibling::a[1]")]
+    [InlineData("//a[1] | //b/following-sibling::a[1] | //c")]
+    [InlineData("id('b2')/following-sibling::a[1]")]
+    [InlineData("(//b/following-sibling::a[1])[2]")]
+    [InlineData("//c/a[1]/following-sibling::a[1]/..")]
+    [InlineData("count(//b/following-sibling::a[1]) + count(//b/following-sibling::a)")]
+    [InlineData("string(//b/following-sibling::a[1])")]
+    [InlineData("//*[contains(concat(' ', @id, ' '), ' a4 ')]")]
+    [InlineData("//*[contains(@id, 'a')][2]")]
+    [InlineData("//*[contains(@id, 'a')][last()]")]
+    [InlineData("//*[contains(@id, '')]")]
+    [InlineData("//*[substring-before(@id, '4')]")]
+    [InlineData("//*[substring-after(@id, 'a') > 3]")]
+    [InlineData("//*[translate(@id, 'ab', '') = 2]")]
+    [InlineData("//*[concat(@id, '')]")]
+    [InlineData("concat(1 div 3, true(), //b, ' ', 0 div 0, 1000000 * 1000000 * 1000000 * 1000000)")]
+    [InlineData("concat(//none, .)")]
+    [InlineData("contains(//b, 'b')")]
+    [InlineData("contains('', '')")]
+    [InlineData("contains(12345, 34)")]
+    [InlineData("substring-before('a=b=c', '=')")]
+    [InlineData("substring-before('a=b=c', 'd')")]
+    [InlineData("substring-before('a=b=c', '')")]
+    [InlineData("substring-after('a=b=c', '=')")]
+    [InlineData("substring-after('a=b=c', 'd')")]
+    [InlineData("substring-after('a=b=c', '')")]
+    [InlineData("translate('bar', 'abc', 'AB')")]
+    [InlineData("translate('bar', 'aabr', 'xyz')")]
+    [InlineData("translate('The quick brown fox', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', 'abcdefghijklmnopqrstuvwxyz')")]
+    [InlineData("string-length(translate(//c, ' ', ''))")]
+    [InlineData("//b\0/following-sibling::a[1]")]
+    public void RewrittenExpressions_ReturnTheResultsOfTheOriginalOnes(string expression)
+    {
+        var document = XmlDocumentParser.ParseDocument("""
+            <root><b id="b0">b0</b><a id="a1">a1</a>text<b id="b2">b2</b><!--1--><c id="c"><a id="a2"/> <a id="a3"/><b/><?pi 1?><a id="a5"/></c><a id="a4"/><![CDATA[x]]>y<?pi 2?><b id="b5"/><a id="a6">a6</a><b id="b6"/>end<b/></root>
+            """);
+        var original = System.Xml.XPath.XPathExpression.Compile(expression);
+        original.SetContext(new DomXsltContext(resolver: null, htmlPrefix: null, functionPrefix: null));
+        foreach (var context in new Node[] { document, document.DocumentElement!, document.GetElementsByTagName("c")[0]! })
+        {
+            var expected = new DomXPathNavigator(context).Evaluate(original);
+            var actual = document.Evaluate(expression, context);
+            switch (expected)
+            {
+                case string text:
+                    Assert.Equal(text, actual.StringValue);
+                    break;
+                case double number:
+                    Assert.Equal(number, actual.NumberValue);
+                    break;
+                case bool boolean:
+                    Assert.Equal(boolean, actual.BooleanValue);
+                    break;
+                default:
+                    foreach (XPathNavigator node in (XPathNodeIterator)expected)
+                    {
+                        Assert.Same(node.UnderlyingObject, actual.IterateNext());
+                    }
+
+                    Assert.Null(actual.IterateNext());
+                    break;
+            }
+        }
+    }
+
+    // The siblings of a node are not visited for each node of the step
+    [Theory(DisableParallelization = true)]
+    [InlineData("//h2|//p", 160_000)]
+    [InlineData("//h2/following-sibling::p[1]", 80_000)]
+    [InlineData("//h2/preceding-sibling::p[1]", 79_999)]
+    [InlineData("//h2/following-sibling::*[2][self::h2]", 79_999)]
+    [InlineData("//h2/following-sibling::h3[1]", 0)]
+    public void Siblings_OfManyNodes_AreFoundInLinearTime(string expression, int expected)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>" + string.Concat(Enumerable.Repeat("<h2>a</h2><p>b</p>", 80_000)));
+        var result = CpuTimeBudget.Run("Evaluating " + expression, TimeSpan.FromSeconds(10), () => document.Evaluate(expression, document, type: XPathResult.OrderedNodeSnapshotType));
+        Assert.Equal((uint)expected, result.SnapshotLength);
+    }
+
+    // Two node-sets that are lists of nodes are compared without a move
+    [Fact]
+    public void Comparison_OfTwoNodeSets_ChecksTheLimits()
+    {
+        const int Count = 2_000;
+        var document = XmlDocumentParser.ParseDocument("<root>" + string.Concat(Enumerable.Repeat("<p/><q/>", Count)) + string.Concat(Enumerable.Repeat("<r/><s/>", Count)) + "</root>");
+        var checks = 0;
+        Assert.Equal(false, Evaluate(document, "//p/following-sibling::q[1] != //r/following-sibling::s[1]", new XPathNavigationCounter(() => checks++, static _ => { })));
+        Assert.InRange(checks, Count * Count / XPathNavigationCounter.Interval, int.MaxValue);
+    }
+
+    // The text nodes of a run are visited once, and they are counted
+    [Theory(DisableParallelization = true)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void AdjacentTextNodes_AreSkippedInLinearTime(string data)
+    {
+        const int Count = 50_000;
+        var document = XmlDocumentParser.ParseDocument("<root><a/><b/></root>");
+        var root = document.DocumentElement!;
+        var last = root.LastChild!;
+        for (var i = 0; i < Count; i++)
+        {
+            root.InsertBefore(document.CreateTextNode(data), last);
+        }
+
+        var checks = 0;
+        var counter = new XPathNavigationCounter(() => checks++, static _ => { });
+        var result = CpuTimeBudget.Run("Navigating many adjacent text nodes", TimeSpan.FromSeconds(2), () => (
+            Evaluate(document, "count(/root/node())", counter, new StripAllWhitespace()),
+            Evaluate(document, "string(/root/b/preceding-sibling::node())", counter, new StripAllWhitespace()),
+            Evaluate(document, "string(/root)", counter, new StripAllWhitespace())));
+        Assert.Equal((2d, "", ""), result);
+        Assert.InRange(checks, Count / XPathNavigationCounter.Interval, 20 * Count / XPathNavigationCounter.Interval);
+    }
+
+    private sealed class StripAllWhitespace : IXPathWhitespaceStripper
+    {
+        public bool IsStripped(Text firstOfRun)
+        {
+            for (Node? node = firstOfRun; node is Text text; node = node.NextSibling)
+            {
+                if (!string.IsNullOrWhiteSpace(text.Data))
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
+    private static object Evaluate(Document document, string expression, XPathNavigationCounter counter, IXPathWhitespaceStripper? stripper = null)
+    {
+        var rewritten = XPathExpressionRewriter.RewriteWithNamespaces(expression, isHtml: false);
+        var compiled = System.Xml.XPath.XPathExpression.Compile(rewritten.Expression);
+        compiled.SetContext(new DomXsltContext(resolver: null, rewritten.HtmlPrefix, rewritten.FunctionPrefix));
+        return new DomXPathNavigator(document, stripper, counter).Evaluate(compiled);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Translate_LongArguments_InLinearTime()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        var expression = "translate('" + new string('a', 2_000_000) + "c','" + new string('b', 2_000_000) + "ca','xy')";
+        Assert.Equal("", CpuTimeBudget.Run("Evaluating translate()", TimeSpan.FromSeconds(10), () => document.Evaluate(expression, document).StringValue));
+    }
+
+    // The cache of the compiled expressions is shared by all the documents
+    [Fact(DisableParallelization = true)]
+    public void LongExpressions_AreNotKeptInMemory()
+    {
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        for (var i = 0; i < 50; i++)
+        {
+            var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+            var expression = document.CreateExpression("string-length('" + i.ToString(CultureInfo.InvariantCulture) + new string('a', 1_000_000) + "')");
+            Assert.True(expression.Evaluate(document).NumberValue > 1_000_000);
+            Assert.Equal(expression.Evaluate(document).NumberValue, expression.Evaluate(document.Body!).NumberValue);
+        }
+
+        Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - before, long.MinValue, 40_000_000);
+    }
+
     private sealed class Resolver(params (string Prefix, string Namespace)[] namespaces) : IXPathNSResolver
     {
         public Dictionary<string, string> Namespaces { get; } = namespaces.ToDictionary(item => item.Prefix, item => item.Namespace, StringComparer.Ordinal);
@@ -1470,6 +1660,127 @@ public sealed class XPathTests
         Assert.Equal("OperationError", Assert.Throws<DomException>(() => parameterProcessor.TransformToFragment(XmlDocumentParser.ParseDocument("<root/>"), page)).Name);
     }
 
+    // The strings built inside an expression are not values of the transformation, but their length is limited too
+    [Theory]
+    [InlineData(500, 100_000_000, "")]
+    [InlineData(1500, 100_000_000, "")]
+    [InlineData(1500, long.MaxValue, "")]
+    [InlineData(1500, 100_000_000, "_html-xpath-fn")]
+    [InlineData(1500, 100_000_000, "_html-xpath-fn-1 _html-xpath-fn")]
+    public void Xslt_Limits_StopTheStringsBuiltInsideAnExpression(int count, long maxCharacters, string literal)
+    {
+        var stylesheet = Stylesheet($"""
+            <xsl:param name="a"/>
+            <xsl:template match="/"><xsl:value-of select="string-length(concat({string.Join(", ", Enumerable.Repeat("$a", count))}, '{literal}'))"/></xsl:template>
+            """);
+        var processor = new XsltProcessor { Limits = new XsltLimits { MaxCharacters = maxCharacters } };
+        processor.ImportStylesheet(XmlDocumentParser.ParseDocument(stylesheet));
+        var source = XmlDocumentParser.ParseDocument("<root/>");
+        var page = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        processor.SetParameter("", "a", "ab");
+        Assert.Equal((2 * count + literal.Length).ToString(CultureInfo.InvariantCulture), processor.TransformToFragment(source, page).TextContent);
+
+        processor.SetParameter("", "a", new string('a', 1_000_000));
+        Assert.Equal("OperationError", Assert.Throws<DomException>(() => processor.TransformToFragment(source, page)).Name);
+    }
+
+    // The prefix of the functions that replace the ones of an expression is not reserved: a stylesheet can use it
+    [Fact]
+    public void Xslt_PrefixOfTheRewrittenFunctions()
+    {
+        const string Templates = """
+            <xsl:output method="xml"/>
+            <xsl:template match="/"><r a="{concat('_html-xpath-fn', 'a')}{concat('b', 'c')}{contains('_html-xpath-fn-1 _html-xpath-fn', 'fn-1')}"><xsl:apply-templates select="//i"/></r></xsl:template>
+            <xsl:template match="i[contains(@c, '_html-xpath-fn')]|i[contains(@c, 'x')]|_html-xpath-fn:contains">!</xsl:template>
+            """;
+        var processor = CreateProcessor(Stylesheet(Templates, " xmlns:_html-xpath-fn='urn:a' exclude-result-prefixes='_html-xpath-fn'"));
+        var result = processor.TransformToDocument(XmlDocumentParser.ParseDocument("<root><i c='_html-xpath-fn'/><i c='x'/><i c='y'>?</i></root>")).DocumentElement!;
+        Assert.Equal("_html-xpath-fnabctrue", result.GetAttribute("a"));
+        Assert.Equal("!!?", result.TextContent);
+
+        // A function that the stylesheet calls with this prefix is unknown
+        foreach (var attributes in new[] { "", " xmlns:_html-xpath-fn='urn:a'" })
+        {
+            var unknown = CreateProcessor(Stylesheet("""<xsl:template match="/"><xsl:value-of select="_html-xpath-fn:contains('a', 'a')"/></xsl:template>""", attributes));
+            Assert.Equal("OperationError", Assert.Throws<DomException>(() => unknown.TransformToDocument(XmlDocumentParser.ParseDocument("<root/>"))).Name);
+        }
+    }
+
+    // The exception that interrupts the script is not an error of the pattern, which the script could catch
+    [Fact]
+    public void Xslt_Interruption_InAFunctionOfAPattern()
+    {
+        var stylesheet = XsltCompiler.Compile(XmlDocumentParser.ParseDocument(Stylesheet("<xsl:template match=\"root[contains(., '" + new string('a', 1000) + "b')]\"/>")), loader: null);
+        var source = XmlDocumentParser.ParseDocument("<root>" + new string('a', 1_000_000) + "</root>");
+        Assert.Throws<OperationCanceledException>(() => XsltExecution.Transform(stylesheet, source, new Dictionary<XsltQName, object>(), loader: null, documentFunctionEnabled: false, interrupt: static () => throw new OperationCanceledException()));
+    }
+
+    // Each element that adds a declaration or an exclusion copies the ones in scope
+    [Theory]
+    [InlineData("<a xmlns:z='urn:z'/>", "")]
+    [InlineData("<xsl:text xmlns:z='urn:z'/>", "")]
+    [InlineData("<a xsl:exclude-result-prefixes='p0'/>", "")]
+    [InlineData("<xsl:text/><a xsl:extension-element-prefixes='p0'/>", "all")]
+    public void Xslt_Limits_StopTheCopiesOfTheNamespaceDeclarations(string element, string excluded)
+    {
+        var result = Transform(namespaceCount: 100, elementCount: 1_000);
+        Assert.Equal(element.Contains("<a", StringComparison.Ordinal) ? 1_000u : 0u, result.DocumentElement!.ChildElementCount);
+        Assert.Equal("OperationError", Assert.Throws<DomException>(() => Transform(namespaceCount: 2_000, elementCount: 3_000)).Name);
+
+        Document Transform(int namespaceCount, int elementCount)
+        {
+            var prefixes = Enumerable.Range(0, namespaceCount).Select(static i => "p" + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+            var attributes = string.Concat(prefixes.Select(static prefix => " xmlns:" + prefix + "='urn:" + prefix + "'")) + (excluded == "all" ? " exclude-result-prefixes='" + string.Join(' ', prefixes) + "'" : "");
+            var processor = new XsltProcessor { Limits = new XsltLimits { Timeout = null } };
+            processor.ImportStylesheet(XmlDocumentParser.ParseDocument(Stylesheet("<xsl:output method='xml'/><xsl:template match='/'><r>" + string.Concat(Enumerable.Repeat(element, elementCount)) + "</r></xsl:template>", attributes)));
+            return processor.TransformToDocument(XmlDocumentParser.ParseDocument("<root/>"));
+        }
+    }
+
+    // The nodes of a key are added once, not once per node of the second argument that has its value
+    [Fact]
+    public void Xslt_Key_ManyNodesWithTheSameValue()
+    {
+        const int Count = 3_000;
+        var processor = CreateProcessor(Stylesheet("""
+            <xsl:output method="text"/>
+            <xsl:key name="k" match="i" use="@c"/>
+            <xsl:template match="/"><xsl:value-of select="count(key('k', //i/@c))"/></xsl:template>
+            """));
+        var source = XmlDocumentParser.ParseDocument("<root>" + string.Concat(Enumerable.Repeat("<i c='a'/><i c='b'/>", Count)) + "</root>");
+        var page = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal((2 * Count).ToString(CultureInfo.InvariantCulture), processor.TransformToFragment(source, page).TextContent);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 50_000_000);
+    }
+
+    // The name of the function that replaces the last step is not in the stylesheet
+    [Fact]
+    public void Xslt_ErrorOfARewrittenFunction()
+    {
+        var processor = CreateProcessor(Stylesheet("""<xsl:template match="/"><xsl:value-of select="//p[z > translate('a', 'b', 'c')//b]/following-sibling::p[1]"/></xsl:template>"""));
+        var exception = Assert.Throws<DomException>(() => processor.TransformToDocument(XmlDocumentParser.ParseDocument("<root><p><z/></p><p/></root>")));
+        Assert.EndsWith(": Expression must evaluate to a node-set.", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Xslt_SiblingPositionsAndStringFunctions()
+    {
+        var processor = CreateProcessor(Stylesheet("""
+            <xsl:output method="text"/>
+            <xsl:strip-space elements="*"/>
+            <xsl:key name="k" match="i[contains(@c, 'x')]" use="substring-before(@c, '-')"/>
+            <xsl:template match="/">
+              <xsl:for-each select="//i"><xsl:value-of select="concat(@c, ':', preceding-sibling::*[1]/@c, ':', following-sibling::node()[1]/@c, ';')"/></xsl:for-each>
+              <xsl:value-of select="count(key('k', 'b'))"/>
+              <xsl:apply-templates select="//i"/>
+            </xsl:template>
+            <xsl:template match="i[contains(@c, 'x')][preceding-sibling::i[1]/@c = 'a']">!<xsl:value-of select="translate(@c, 'b-', 'B')"/></xsl:template>
+            """));
+        var source = XmlDocumentParser.ParseDocument("<root> <i c='a'/> <i c='b-x'/> <i c='c-x'/> </root>");
+        Assert.Equal("a::b-x;b-x:a:c-x;c-x:b-x:;1!Bx", processor.TransformToFragment(source, HtmlDocumentParser.ParseDocument("<!DOCTYPE html>")).TextContent);
+    }
+
     [Fact]
     public void Xslt_InfiniteRecursion_IsAnError()
     {
@@ -1521,6 +1832,46 @@ public sealed class XPathTests
             </xsl:stylesheet>
             """;
         Assert.Equal("""<r class="c" id="a-{x}"><p:e xmlns:p="urn:e" a="1"/><item n="1">x</item><item>1</item><!--c--><?pi d?></r>""", TransformToXml(Stylesheet1, "<root id='a'><item n='1'>x</item></root>"));
+    }
+
+    [Fact]
+    public void Xslt_LiteralResultElements_NamespaceNodesOfEachScope()
+    {
+        const string Stylesheet = """
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:a="urn:a" xmlns:b="urn:b" xmlns:c="urn:c" xmlns:out="urn:out" exclude-result-prefixes="a">
+              <xsl:namespace-alias stylesheet-prefix="out" result-prefix="b"/>
+              <xsl:template match="/">
+                <r><x/><y xmlns:d="urn:d"><z/><x xsl:exclude-result-prefixes="d"/></y><xsl:call-template name="t"/><out:w/></r>
+              </xsl:template>
+              <xsl:template name="t"><t xsl:exclude-result-prefixes="b" xmlns:e="urn:e"><u/></t></xsl:template>
+            </xsl:stylesheet>
+            """;
+        Assert.Equal("""<r xmlns:b="urn:b" xmlns:c="urn:c"><x/><y xmlns:d="urn:d"><z/><x/></y><t xmlns:e="urn:e"><u/></t><b:w/></r>""", TransformToXml(Stylesheet, "<a/>"));
+    }
+
+    // The literal result elements that declare no namespace share the namespace nodes of their parent
+    [Theory]
+    [InlineData("<b/>")]
+    [InlineData("<b>\n</b>")]
+    public void Xslt_LiteralResultElements_UnderManyNamespaceDeclarations_ShareTheNamespaceNodes(string element)
+    {
+        const int Count = 5_000;
+        var stylesheet = new StringBuilder("""<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" """);
+        for (var i = 0; i < Count; i++)
+        {
+            stylesheet.Append(CultureInfo.InvariantCulture, $" xmlns:p{i}='urn:{i}'");
+        }
+
+        stylesheet.Append("""><xsl:template match="/"><r>""").Insert(stylesheet.Length, element, Count).Append("</r></xsl:template></xsl:stylesheet>");
+        var document = XmlDocumentParser.ParseDocument(stylesheet.ToString());
+        var processor = new XsltProcessor { Limits = new XsltLimits { Timeout = null } };
+        processor.ImportStylesheet(document);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var result = processor.TransformToDocument(XmlDocumentParser.ParseDocument("<a/>"));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 100_000_000);
+        Assert.Equal((uint)Count, result.DocumentElement!.ChildElementCount);
+        Assert.Equal((uint)Count, result.DocumentElement.Attributes.Length);
+        Assert.Equal(0u, result.DocumentElement.LastElementChild!.Attributes.Length);
     }
 
     [Fact]

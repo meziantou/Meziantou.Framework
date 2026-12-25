@@ -47,10 +47,8 @@ public partial class HtmlSelectElement
         var changed = !option.Selectedness;
         if (changed)
         {
-            foreach (var other in GetListOfOptions())
-            {
-                other.Selectedness = ReferenceEquals(other, option);
-            }
+            DeselectOptions(except: option);
+            option.Selectedness = true;
         }
 
         option.Dirtiness = true;
@@ -120,27 +118,167 @@ public partial class HtmlSelectElement
         });
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#concept-select-option-list</summary>
+    /// <summary>
+    /// Returns a list of the options of the element
+    /// (https://html.spec.whatwg.org/multipage/form-elements.html#concept-select-option-list), which does not change with the
+    /// tree. <see cref="EnumerateOptions"/> does not allocate the list.
+    /// </summary>
     internal List<HtmlOptionElement> GetListOfOptions()
     {
         var options = new List<HtmlOptionElement>();
-        var node = FirstChild;
-        while (node is not null)
+        foreach (var option in EnumerateOptions())
         {
-            if (node is HtmlOptionElement option)
-            {
-                options.Add(option);
-            }
-
-            // The options in a selectedcontent are not options of the select (see GetNearestAncestorSelect)
-            var skipDescendants = node is Element element && element.IsHtmlNamespace &&
-                (element.TagId is TagId.Select or TagId.Hr or TagId.Option or TagId.Datalist or TagId.Selectedcontent ||
-                 (element.TagId == TagId.Optgroup && HasOptgroupAncestorBetween(element)));
-
-            node = skipDescendants ? node.GetNextInTreeOrderSkippingChildren(this) : node.GetNextInTreeOrder(this);
+            options.Add(option);
         }
 
         return options;
+    }
+
+    /// <summary>
+    /// Enumerates the list of options (https://html.spec.whatwg.org/multipage/form-elements.html#concept-select-option-list),
+    /// without allocation. The tree must not change during the enumeration.
+    /// </summary>
+    internal OptionEnumerable EnumerateOptions() => new(this);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    internal readonly struct OptionEnumerable(HtmlSelectElement select)
+    {
+        public OptionEnumerator GetEnumerator() => new(select);
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    internal struct OptionEnumerator(HtmlSelectElement select)
+    {
+        private Node? _next = select.FirstChild;
+
+        public HtmlOptionElement Current { get; private set; } = null!;
+
+        public bool MoveNext()
+        {
+            while (_next is { } node)
+            {
+                // The options in a selectedcontent are not options of the select (see GetNearestAncestorSelect)
+                var skipDescendants = node is Element { IsHtmlNamespace: true } element &&
+                    (element.TagId is TagId.Select or TagId.Hr or TagId.Option or TagId.Datalist or TagId.Selectedcontent ||
+                     (element.TagId == TagId.Optgroup && select.HasOptgroupAncestorBetween(element)));
+
+                _next = skipDescendants ? node.GetNextInTreeOrderSkippingChildren(select) : node.GetNextInTreeOrder(select);
+                if (node is HtmlOptionElement option)
+                {
+                    Current = option;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // The options of the element whose selectedness is true. While nodes are inserted or removed, it has the options whose
+    // insertion, moving or removing steps ran: an option is added or removed by its own steps.
+    private SelectedOptionSet _selectedOptionSet;
+
+    /// <summary>Called when the selectedness of an option becomes true, or when a selected option is associated with the element.</summary>
+    internal void OnOptionSelected(HtmlOptionElement option) => _selectedOptionSet.Add(option);
+
+    /// <summary>Called when the selectedness of an option becomes false, or when a selected option is no longer associated with the element.</summary>
+    internal void OnOptionDeselected(HtmlOptionElement option) => _selectedOptionSet.Remove(option);
+
+    /// <summary>Whether the selectedness of an option is true.</summary>
+    internal bool HasSelectedOption => _selectedOptionSet.Count > 0;
+
+    /// <summary>Returns the first selected option of the list of options, or null.</summary>
+    internal HtmlOptionElement? GetSelectedOption()
+    {
+        if (_selectedOptionSet.Count == 0)
+            return null;
+
+        if (_selectedOptionSet.Single is { } selected && ReferenceEquals(HtmlOptionElement.GetNearestAncestorSelect(selected), this))
+            return selected;
+
+        foreach (var option in EnumerateOptions())
+        {
+            if (option.Selectedness)
+                return option;
+        }
+
+        return null;
+    }
+
+    /// <summary>Sets the selectedness of the options to false, except the one of an option, which does not change.</summary>
+    internal void DeselectOptions(HtmlOptionElement? except = null)
+    {
+        if (_selectedOptionSet.Count == 0)
+            return;
+
+        if (_selectedOptionSet.Single is { } selected)
+        {
+            if (!ReferenceEquals(selected, except))
+            {
+                selected.Selectedness = false;
+            }
+
+            return;
+        }
+
+        foreach (var option in _selectedOptionSet.ToArray())
+        {
+            if (!ReferenceEquals(option, except))
+            {
+                option.Selectedness = false;
+            }
+        }
+    }
+
+    /// <summary>A set of options that does not allocate for a single option, as most selects have.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private struct SelectedOptionSet
+    {
+        private HashSet<HtmlOptionElement>? _options;
+
+        /// <summary>The option of the set when there is only one, and it was not in a larger set.</summary>
+        public HtmlOptionElement? Single { get; private set; }
+
+        public readonly int Count => Single is not null ? 1 : _options?.Count ?? 0;
+
+        public void Add(HtmlOptionElement option)
+        {
+            if (Count == 0)
+            {
+                Single = option;
+                return;
+            }
+
+            _options ??= [];
+            if (Single is { } single)
+            {
+                _options.Add(single);
+                Single = null;
+            }
+
+            _options.Add(option);
+        }
+
+        public void Remove(HtmlOptionElement option)
+        {
+            if (ReferenceEquals(Single, option))
+            {
+                Single = null;
+                return;
+            }
+
+            if (_options is null || !_options.Remove(option) || _options.Count != 1)
+                return;
+
+            foreach (var last in _options)
+            {
+                Single = last;
+            }
+
+            _options.Clear();
+        }
+
+        public readonly HtmlOptionElement[] ToArray() => Single is { } single ? [single] : _options is null ? [] : [.. _options];
     }
 
     private bool HasOptgroupAncestorBetween(Element optgroup)
@@ -160,51 +298,74 @@ public partial class HtmlSelectElement
         if (IsMultiple)
             return false;
 
-        var hasChanged = false;
-        HtmlOptionElement? firstEnabledOption = null;
-        HtmlOptionElement? lastSelectedOption = null;
-        foreach (var option in GetListOfOptions())
+        // The common case does not visit the options (e.g. for each option that is appended to the select): one of them is
+        // selected. The options that are being removed can still be in the set.
+        var selectedCount = 0;
+        if (_selectedOptionSet.Single is { } selected)
         {
-            if (option.Selectedness)
+            selectedCount = ReferenceEquals(HtmlOptionElement.GetNearestAncestorSelect(selected), this) ? 1 : 0;
+        }
+        else if (_selectedOptionSet.Count > 0)
+        {
+            foreach (var option in _selectedOptionSet.ToArray())
             {
-                if (lastSelectedOption is not null)
+                if (ReferenceEquals(HtmlOptionElement.GetNearestAncestorSelect(option), this))
                 {
-                    lastSelectedOption.Selectedness = false;
-                    hasChanged = true;
+                    selectedCount++;
                 }
-
-                lastSelectedOption = option;
             }
+        }
 
-            if (firstEnabledOption is null && !option.IsDisabled)
+        if (selectedCount == 1)
+            return false;
+
+        if (selectedCount > 1)
+        {
+            HtmlOptionElement? lastSelectedOption = null;
+            foreach (var option in EnumerateOptions())
             {
-                firstEnabledOption = option;
+                if (option.Selectedness)
+                {
+                    lastSelectedOption?.Selectedness = false;
+                    lastSelectedOption = option;
+                }
             }
+
+            return true;
         }
 
         // As in the browsers, a display size of 0 (size=0) is a drop-down box too: the specification only selects the first
         // option when the display size is 1 (WPT html/rendering/widgets/the-select-element/select-size-002.html)
-        if (lastSelectedOption is null && firstEnabledOption is not null && DisplaySize <= 1)
+        if (_allOptionsAreDisabled || DisplaySize > 1)
+            return false;
+
+        foreach (var option in EnumerateOptions())
         {
-            firstEnabledOption.Selectedness = true;
-            lastSelectedOption = firstEnabledOption;
-            hasChanged = true;
+            if (!option.IsDisabled)
+            {
+                option.Selectedness = true;
+                return true;
+            }
         }
 
-        _lastSelectednessResult = lastSelectedOption;
-        return hasChanged;
+        _allOptionsAreDisabled = true;
+        return false;
     }
 
-    /// <summary>The selected option after the last run of the selectedness setting algorithm.</summary>
-    private HtmlOptionElement? _lastSelectednessResult;
+    // Whether the last search of an enabled option found none: the options are not visited again until one may be enabled
+    private bool _allOptionsAreDisabled;
 
-    /// <summary>
-    /// Whether inserting an option whose selectedness is false leaves the selectedness unchanged: the algorithm would keep
-    /// the selected option of its last run, which is still the selected option of this select. This makes appending n
-    /// options O(n) instead of O(n²) (e.g. a parsed select with many options).
-    /// </summary>
-    internal bool IsSelectednessUnchangedByUnselectedOption() =>
-        !IsMultiple && _lastSelectednessResult is { Selectedness: true } selected && ReferenceEquals(selected.CachedNearestAncestorSelect, this);
+    /// <summary>Called when an option may be enabled, because its disabled attribute or the one of its optgroup changed.</summary>
+    internal void OnOptionMayBeEnabled() => _allOptionsAreDisabled = false;
+
+    /// <summary>Called when an option is inserted into the list of options, or moved in it.</summary>
+    internal void OnOptionInserted(HtmlOptionElement option)
+    {
+        if (_allOptionsAreDisabled && !option.IsDisabled)
+        {
+            _allOptionsAreDisabled = false;
+        }
+    }
 
     private bool _isUpdatingOptionsInBatch;
     private bool _hasPendingSelectednessUpdate;
@@ -383,17 +544,23 @@ public partial class HtmlSelectElement
         }
     }
 
+    // The selectedcontent elements whose nearest select ancestor is the element, in no particular order
+    private List<HtmlSelectedContentElement>? _selectedContents;
+
+    /// <summary>Called when the element becomes the nearest select ancestor of a selectedcontent element.</summary>
+    internal void AddSelectedContent(HtmlSelectedContentElement selectedContent) => (_selectedContents ??= []).Add(selectedContent);
+
+    /// <summary>Called when the element is no longer the nearest select ancestor of a selectedcontent element.</summary>
+    internal void RemoveSelectedContent(HtmlSelectedContentElement selectedContent) => _selectedContents?.Remove(selectedContent);
+
     private List<HtmlSelectedContentElement> GetDescendantSelectedContentElements()
     {
-        var selectedContents = new List<HtmlSelectedContentElement>();
-        for (var node = FirstChild; node is not null; node = node.GetNextInTreeOrder(this))
-        {
-            if (node is HtmlSelectedContentElement { Disabled: false } selectedContent)
-            {
-                selectedContents.Add(selectedContent);
-            }
-        }
+        if (_selectedContents is not { Count: > 0 })
+            return [];
 
+        // An element that is being removed can still be in the list
+        var selectedContents = _selectedContents.FindAll(selectedContent => !selectedContent.Disabled && IsAncestorOf(selectedContent));
+        selectedContents.Sort(static (left, right) => ReferenceEquals(left, right) ? 0 : left.IsPreceding(right) ? -1 : 1);
         return selectedContents;
     }
 
@@ -427,7 +594,7 @@ public partial class HtmlSelectElement
     internal void RestoreFormControlState(List<(int Index, string Value)> state)
     {
         var options = GetListOfOptions();
-        var selectedOptions = new List<HtmlOptionElement>();
+        var selectedOptions = new HashSet<HtmlOptionElement>();
         foreach (var (index, value) in state)
         {
             var option = index < options.Count && options[index].Value == value ? options[index] : options.Find(option => option.Value == value && !selectedOptions.Contains(option));
@@ -456,7 +623,7 @@ public partial class HtmlSelectElement
     /// <summary>The reset algorithm (https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element:concept-form-reset-control).</summary>
     internal override void ResetFromParser()
     {
-        foreach (var option in GetListOfOptions())
+        foreach (var option in EnumerateOptions())
         {
             option.Selectedness = option.HasAttributeWithLocalName("selected");
             option.Dirtiness = false;
@@ -487,7 +654,7 @@ public partial class HtmlSelectElement
             {
                 // The multiple attribute was removed: keep only the first selected option
                 var first = true;
-                foreach (var option in GetListOfOptions())
+                foreach (var option in EnumerateOptions())
                 {
                     if (option.Selectedness)
                     {
@@ -522,6 +689,7 @@ public partial class HtmlOptGroupElement
         // Whenever the disabled attribute is added or removed, the selectedness of the nearest ancestor select is reset
         if (@namespace is null && localName == "disabled" && (oldValue is null) != (value is null) && HtmlOptionElement.GetNearestAncestorSelect(this) is { } select)
         {
+            select.OnOptionMayBeEnabled();
             select.ResetSelectedness(hasChanged: false);
         }
     }
@@ -542,6 +710,14 @@ public partial class HtmlOptionElement
                 return;
 
             _selectedness = value;
+            if (value)
+            {
+                CachedNearestAncestorSelect?.OnOptionSelected(this);
+            }
+            else
+            {
+                CachedNearestAncestorSelect?.OnOptionDeselected(this);
+            }
 
             // Live collections (selectedOptions) depend on the selectedness
             NodeDocument.IncrementDomVersion();
@@ -614,9 +790,16 @@ public partial class HtmlOptionElement
     {
         var oldSelect = CachedNearestAncestorSelect;
         var newSelect = GetNearestAncestorSelect();
-        CachedNearestAncestorSelect = newSelect;
+        newSelect?.OnOptionInserted(this);
         if (ReferenceEquals(oldSelect, newSelect))
             return [];
+
+        CachedNearestAncestorSelect = newSelect;
+        if (Selectedness)
+        {
+            oldSelect?.OnOptionDeselected(this);
+            newSelect?.OnOptionSelected(this);
+        }
 
         var result = new List<HtmlSelectElement>();
         foreach (var select in new[] { oldSelect, newSelect })
@@ -636,9 +819,6 @@ public partial class HtmlOptionElement
 
                 continue;
             }
-
-            if (ReferenceEquals(select, newSelect) && !Selectedness && select.IsSelectednessUnchangedByUnselectedOption())
-                continue;
 
             var hasChanged = select.RunSelectednessSettingAlgorithm();
             if (Selectedness || hasChanged || select.IsMultiple)
@@ -699,13 +879,7 @@ public partial class HtmlOptionElement
 
         // The options inserted or moved with this one (e.g. in the same optgroup) have not run their steps yet: the last one
         // of them that is selected wins
-        foreach (var option in select.GetListOfOptions())
-        {
-            if (!ReferenceEquals(option, this) && ReferenceEquals(option.CachedNearestAncestorSelect, select))
-            {
-                option.Selectedness = false;
-            }
-        }
+        select.DeselectOptions(except: this);
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element (moving steps)</summary>
@@ -777,6 +951,7 @@ public partial class HtmlOptionElement
         }
         else if (localName == "disabled")
         {
+            CachedNearestAncestorSelect?.OnOptionMayBeEnabled();
             CachedNearestAncestorSelect?.ResetSelectedness(hasChanged: false);
         }
     }
@@ -821,7 +996,13 @@ public partial class HtmlSelectedContentElement
             }
         }
 
-        _nearestSelectAncestor = nearestSelectAncestor;
+        if (!ReferenceEquals(_nearestSelectAncestor, nearestSelectAncestor))
+        {
+            _nearestSelectAncestor?.RemoveSelectedContent(this);
+            _nearestSelectAncestor = nearestSelectAncestor;
+            nearestSelectAncestor?.AddSelectedContent(this);
+        }
+
         return nearestSelectAncestor;
     }
 
@@ -902,15 +1083,7 @@ public partial class HtmlSelectedContentElement
         if (Disabled)
             return;
 
-        HtmlOptionElement? option = null;
-        foreach (var candidate in select.GetListOfOptions())
-        {
-            if (candidate.Selectedness)
-            {
-                option = candidate;
-                break;
-            }
-        }
+        var option = select.GetSelectedOption();
 
         // The update is not an operation with [CEReactions]: the reactions of the clones (their upgrade, enqueued when they are
         // cloned) and the ones of the removed and inserted nodes go to the same element queue, the current one or the backup

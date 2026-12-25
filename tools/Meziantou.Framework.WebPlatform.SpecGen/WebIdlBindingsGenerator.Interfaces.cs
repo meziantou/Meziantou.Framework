@@ -210,6 +210,12 @@ internal sealed partial class WebIdlBindingsGenerator
 
                 getterExpression = $"r.GetObservableArray(o, {Literal(member.Name)}, r => r.FromSequence({propertyExpression}, static (r, e) => {toJs}), (r, v) => {propertyExpression} = {coerce})";
             }
+            else if ((model.Name, member.Name) is ("HTMLInputElement", "valueAsDate"))
+            {
+                // The Date objects have years that the DateTime of the public property does not have
+                propertyExpression = "o.ValueAsTimeValue";
+                getterExpression = $"r.FromTimeValue({propertyExpression})";
+            }
             else if (type.Generic == "FrozenArray")
             {
                 var elementType = GetEnumerableElementType(attribute.Property.PropertyType) ?? typeof(object);
@@ -281,6 +287,10 @@ internal sealed partial class WebIdlBindingsGenerator
                     // https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-opener: null disowns the opener, the
                     // other values define an own data property
                     setterStatement = $"if (r.Adapter.IsNull(v)) {{ {propertyExpression} = null; }} else {{ r.CreateDataPropertyOrThrow(t, {Literal(member.Name)}, v); }}";
+                }
+                else if ((model.Name, member.Name) is ("HTMLInputElement", "valueAsDate"))
+                {
+                    setterStatement = $"{propertyExpression} = r.ToTimeValue(r.IsNullOrUndefined(v) ? (TValue?)null : r.ToObject(v));";
                 }
                 else
                 {
@@ -916,7 +926,7 @@ internal sealed partial class WebIdlBindingsGenerator
 
     /// <summary>Whether a conversion can create the JavaScript objects of platform objects nested in the result.</summary>
     private static bool HasNestedPlatformObjects(string toJs)
-        => toJs.Contains("r.Wrap(", StringComparison.Ordinal) || toJs.Contains("r.ToJs(", StringComparison.Ordinal) || toJs.Contains("FromDictionary_", StringComparison.Ordinal);
+        => toJs.Contains("r.FromTimeValue(", StringComparison.Ordinal) || toJs.Contains("r.Wrap(", StringComparison.Ordinal) || toJs.Contains("r.ToJs(", StringComparison.Ordinal) || toJs.Contains("FromDictionary_", StringComparison.Ordinal);
 
     /// <summary>
     /// Binds the natural values of the arguments to the parameters of a .NET method: <paramref name="condition"/> is the

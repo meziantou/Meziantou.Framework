@@ -77,6 +77,35 @@ internal sealed class LayoutContext
     /// </summary>
     internal int NestedFloatAvoiderRelayoutCount { get; set; }
 
+    /// <summary>The number of steps the line boxes were moved down along the float areas defined by <c>shape-outside</c> in the pass (see <see cref="ExclusionSpace.ShapeStep"/>).</summary>
+    internal int ShapeStepCount { get; set; }
+
+    /// <summary>
+    /// The largest number of vertices and rows of the float areas read in a layout pass (see <see cref="ShapeWork"/>): beyond it, the lines are
+    /// next to the margin boxes of the floats. A page of a few kilobytes can have thousands of lines next to float areas of thousands of
+    /// vertices, which each line reads at each step (see <see cref="ExclusionSpace.ShapeStep"/>).
+    /// </summary>
+    internal const long MaxShapeWork = 250_000_000;
+
+    /// <summary>The number of vertices and rows of the float areas defined by <c>shape-outside</c> read by the lines in the pass (see <see cref="FloatShape.ReadCount"/>).</summary>
+    internal long ShapeWork { get; private set; }
+
+    /// <summary>Returns the space available to a line next to the float areas of a block formatting context (see <see cref="ExclusionSpace.GetOpportunity"/>).</summary>
+    internal LayoutOpportunity GetLineOpportunity(ExclusionSpace exclusions, double blockStart, double blockSize, double lineLeft, double inlineSize, bool skipsConstantShape = false)
+    {
+        var usesFloatAreas = ShapeWork < MaxShapeWork;
+        ReachedRelayoutLimit |= !usesFloatAreas;
+        var readCount = exclusions.ShapeReadCount;
+        var opportunity = exclusions.GetOpportunity(blockStart, blockSize, lineLeft, inlineSize, usesFloatAreas, skipsConstantShape);
+        readCount = exclusions.ShapeReadCount - readCount;
+        ShapeWork += readCount;
+        Engine.ShapeReadCount += readCount;
+        return opportunity;
+    }
+
+    /// <summary>The number of lines laid out in the current layout of the viewport to balance the lines next to floats (<c>text-wrap-style: balance</c>).</summary>
+    internal int BalancedLineLayoutCount { get; set; }
+
     /// <summary>The number of boxes with position options being laid out with one of them (see <see cref="AnchorPositioning.Layout"/>).</summary>
     internal int AnchorPositionOptionDepth { get; set; }
 
@@ -113,6 +142,63 @@ internal sealed class LayoutContext
 
     /// <summary>The states of the nested multi-column containers laid out in the strip of the outermost one: they keep the layout pass until it is fragmented.</summary>
     internal List<MultiColumnState> NestedColumnStates { get; } = [];
+
+    private readonly Dictionary<ContainerBox, List<(ContentArea Content, SegmentResumes Resumes, int Depth, NestedColumnTrials Trials)>> _nestedColumnTrials = [];
+
+    /// <summary>
+    /// Returns the block sizes tried for the columns of a nested multi-column container (see <see cref="NestedColumnTrials"/>): the
+    /// ones of its other strips in the strip of the outermost fragmentation context, when their layouts have the same inputs.
+    /// </summary>
+    /// <param name="box">The container.</param>
+    /// <param name="content">The content box of the container.</param>
+    /// <param name="resumes">The content after the break of the strip of the outer fragmentation context.</param>
+    /// <param name="depth">The number of fragmentation contexts that the container is nested in.</param>
+    /// <param name="createFlow">Lays out the strip that the block sizes are tried on.</param>
+    internal NestedColumnTrials GetNestedColumnTrials(ContainerBox box, in ContentArea content, SegmentResumes resumes, int depth, Func<FragmentationFlow> createFlow)
+    {
+        // (an outside marker is placed by the first line box of a single layout)
+        if (content.OutsideMarker is not null)
+            return new NestedColumnTrials(createFlow);
+
+        // (the inputs of the layout of the strip, see MultiColumnFormattingContext.LayoutStrip)
+        var inputs = new ContentArea(content.WritingDirection, LogicalOffset.Zero, content.InlineSize, content.BlockSize)
+        {
+            TrimsBlockStartMargins = content.TrimsBlockStartMargins,
+            TrimsBlockEndMargins = content.TrimsBlockEndMargins,
+            IsBlockSizeIndefinite = content.IsBlockSizeIndefinite,
+            IsTableCellMeasure = content.IsTableCellMeasure,
+            QuirksPercentageBlockSize = content.QuirksPercentageBlockSize,
+            AnonymousPercentageBlockSize = content.PercentageBlockSize,
+        };
+
+        if (!_nestedColumnTrials.TryGetValue(box, out var list))
+        {
+            list = [];
+            _nestedColumnTrials.Add(box, list);
+        }
+
+        foreach (var item in list)
+        {
+            if (item.Depth == depth && item.Content == inputs && item.Resumes == resumes)
+                return item.Trials;
+        }
+
+        var trials = new NestedColumnTrials(createFlow);
+        list.Add((inputs, resumes, depth, trials));
+        return trials;
+    }
+
+    /// <summary>The nested multi-column containers of the strip are fragmented (or laid out again): their states no longer need the layout pass.</summary>
+    internal void ClearNestedColumnStates()
+    {
+        foreach (var nestedState in NestedColumnStates)
+        {
+            nestedState.Clear();
+        }
+
+        NestedColumnStates.Clear();
+        _nestedColumnTrials.Clear();
+    }
 
     /// <summary>
     /// The floats of the strip that is being laid out that the multi-column layout pushed to the start of a fragmentainer (see
@@ -152,10 +238,11 @@ internal sealed class LayoutContext
     internal Dictionary<ContainerBox, double>? AnchorPushes { get; set; }
 
     /// <summary>
-    /// The number of layouts of the strips of the pages (see <c>LayoutEngine.LayoutPageSegment</c>): each one has its own content
-    /// after a break (<see cref="InlineResumes"/>, <see cref="RowResumes"/>) and its own <see cref="AnchorPushes"/>, so the intrinsic
+    /// The identifier of the layout of the strip whose inputs change the sizes of its boxes, or 0: each layout of the strip of the pages
+    /// (see <c>LayoutEngine.LayoutPageSegment</c>) has its own content after a break (<see cref="InlineResumes"/>, <see cref="RowResumes"/>) and its own <see cref="AnchorPushes"/>, so the intrinsic
     /// block sizes measured in another one are not valid in it (e.g. the block size of a flex item of a column flex container
-    /// whose line boxes are moved down).
+    /// whose line boxes are moved down). The strip of a nested multi-column container, which is laid out again for the fragmentation of the
+    /// strip that contains it (see <see cref="MultiColumnState"/>), has the content after the break of that strip, and its identifier.
     /// </summary>
     internal int StripLayoutCount { get; set; }
 
@@ -168,25 +255,31 @@ internal sealed class LayoutContext
     internal HashSet<ContainerBox>? ResumedRowItems { get; set; }
 
     /// <summary>
-    /// The floats printed in the pages before the strip of a page of another inline size that is being laid out, which precede
-    /// its content in the tree order (see <c>LayoutEngine.LayoutPageSegment</c>): they are not placed in the strip, which would
-    /// print them again and place the content after the break beside them. Null otherwise.
+    /// The floats and the absolutely positioned boxes printed in the pages before the strip of a page of another inline size that
+    /// is being laid out (see <c>LayoutEngine.LayoutPageSegment</c>): they have no fragment in the strip, which would print them
+    /// again, and the content after the break is not placed beside these floats. Null otherwise.
     /// </summary>
-    internal HashSet<ContainerBox>? FinishedFloats { get; set; }
+    internal HashSet<ContainerBox>? FinishedBoxes { get; set; }
+
+    /// <summary>
+    /// The floats of the strip that is being laid out, and of its nested multi-column containers, that are fragmented apart from the
+    /// flow of their containing block (see <see cref="Layout.SeparatedFloats"/>). Null otherwise.
+    /// </summary>
+    internal SeparatedFloats? SeparatedFloats { get; set; }
 
     /// <summary>
     /// Returns the content after the break of the strip of a page of another inline size (<see cref="InlineResumes"/>,
-    /// <see cref="RowResumes"/>, <see cref="AnchorPushes"/>, <see cref="ResumedRowItems"/>, <see cref="FinishedFloats"/>): the
+    /// <see cref="RowResumes"/>, <see cref="AnchorPushes"/>, <see cref="ResumedRowItems"/>, <see cref="FinishedBoxes"/>) and the floats that are fragmented apart (<see cref="SeparatedFloats"/>): the
     /// nested multi-column containers of the strip lay out their content again with it, once the strip is laid out (see
     /// <see cref="MultiColumnState"/>).
     /// </summary>
-    internal SegmentResumes GetSegmentResumes() => new(InlineResumes, RowResumes, AnchorPushes, ResumedRowItems, FinishedFloats);
+    internal SegmentResumes GetSegmentResumes() => new(InlineResumes, RowResumes, AnchorPushes, ResumedRowItems, FinishedBoxes, SeparatedFloats);
 
     /// <summary>Sets the content after the break of the strip of a page of another inline size (see <see cref="GetSegmentResumes"/>) and returns the previous one.</summary>
     internal SegmentResumes SetSegmentResumes(SegmentResumes resumes)
     {
         var previous = GetSegmentResumes();
-        (InlineResumes, RowResumes, AnchorPushes, ResumedRowItems, FinishedFloats) = resumes;
+        (InlineResumes, RowResumes, AnchorPushes, ResumedRowItems, FinishedBoxes, SeparatedFloats) = resumes;
         return previous;
     }
 
@@ -282,10 +375,63 @@ internal sealed class LayoutContext
 
     /// <summary>
     /// Whether the pass uses the results of the previous passes (see <see cref="LayoutResultCache"/>), and the intrinsic sizes they
-    /// computed: false when the layout engine does not (e.g. a document with anchor-positioned boxes, the printing), and for the
-    /// layout that verifies the incremental layout (see <see cref="LayoutEngine.VerifyIncrementalLayout"/>).
+    /// computed: false when the layout engine does not (e.g. a document with scroll navigation controls, the printing), and for the
+    /// layout that verifies the incremental layout (see <see cref="LayoutEngine.VerifyIncrementalLayout"/>). The pass may still use its own
+    /// results again (see <see cref="ReusesLayoutsOfPass"/>).
     /// </summary>
     public bool UsesLayoutCache { get; init; }
+
+    /// <summary>
+    /// Whether the pass uses again its own results: the measures of the boxes, and the fragments of its discarded layouts (see
+    /// <see cref="BeginLayoutUse"/>). The time of the layout of nested boxes that are laid out twice by their parent (e.g. the grid
+    /// items, the cells of the tables) would be exponential otherwise. False for the layout that verifies the incremental layout, which
+    /// lays out all the boxes.
+    /// </summary>
+    public bool ReusesLayoutsOfPass { get; init; }
+
+    /// <summary>
+    /// Whether the results of the boxes being laid out are kept for the next passes: not in a fragmentation context, where the layout of
+    /// a box also depends on the fragmentainers. They are only used again in the layout of the same strip then (see <see cref="Strip"/>).
+    /// </summary>
+    internal bool KeepsLayoutsForNextPasses => UsesLayoutCache && MultiColumnDepth == 0 && FloatPushes is null && GridLanesBreaks is null;
+
+    /// <summary>
+    /// The identifier of the layout of the strip of a fragmentation context that is in progress, or 0 outside of the strips: each
+    /// layout of a strip has its own inputs (e.g. <see cref="FloatPushes"/>), and its fragments are fragmented once it is laid out.
+    /// </summary>
+    internal int Strip { get; private set; }
+
+    private int _lastStrip;
+
+    /// <summary>Starts the layout of a strip (see <see cref="Strip"/>), and returns the values to restore with <see cref="EndStrip"/>.</summary>
+    /// <param name="hasInputs">Whether the strip has inputs that change the sizes of its boxes: the measures made outside of it are not valid in it (see <see cref="StripLayoutCount"/>).</param>
+    internal (int Strip, int StripLayoutCount) BeginStrip(bool hasInputs)
+    {
+        var previous = (Strip, StripLayoutCount);
+        if (Strip == 0)
+        {
+            _stripRecords?.Clear();
+        }
+
+        Strip = ++_lastStrip;
+        if (hasInputs)
+        {
+            StripLayoutCount = _lastStrip;
+        }
+
+        return previous;
+    }
+
+    /// <summary>Ends the layout of a strip (see <see cref="BeginStrip"/>).</summary>
+    internal void EndStrip((int Strip, int StripLayoutCount) previous) => (Strip, StripLayoutCount) = previous;
+
+    private StripRecords? _stripRecords;
+
+    /// <summary>
+    /// The records of the strip being laid out by boxes whose layout may be used again (see <see cref="Layout.StripRecords"/>), or null
+    /// when no result can be used again.
+    /// </summary>
+    internal StripRecords? StripRecords => Strip != 0 && CurrentLayoutUse > 0 ? _stripRecords ??= new StripRecords() : null;
 
     /// <summary>
     /// The number of layouts whose effects outside of their fragments are needed by the next passes (see <see cref="PreventLayoutCaching"/>):
@@ -293,7 +439,7 @@ internal sealed class LayoutContext
     /// </summary>
     internal int LayoutCachingPreventionCount { get; private set; }
 
-    /// <summary>The number of results of the previous passes used by the pass (see <see cref="LayoutResultCache"/>).</summary>
+    /// <summary>The number of results of the previous passes, and of the discarded layouts of the pass, used by the pass (see <see cref="LayoutResultCache"/>).</summary>
     internal int LayoutCacheHitCount { get; set; }
 
     /// <summary>
@@ -315,11 +461,11 @@ internal sealed class LayoutContext
     /// anymore. The layout result cache returns again in the same pass only the fragments of discarded layouts (see <see cref="LayoutResultCache"/>).
     /// </summary>
     /// <param name="previous">The use to restore with <see cref="EndLayoutUse"/>.</param>
-    /// <returns>The identifier of the layout, or 0 when the pass does not use the layout result cache.</returns>
+    /// <returns>The identifier of the layout, or 0 when the pass does not use its own results again.</returns>
     internal int BeginLayoutUse(out int previous)
     {
         previous = CurrentLayoutUse;
-        if (!UsesLayoutCache)
+        if (!ReusesLayoutsOfPass)
             return 0;
 
         var uses = _layoutUses ??= [];
@@ -470,6 +616,7 @@ internal sealed class LayoutContext
         if (!StackGuard.HasSufficientStack)
             return LayoutBoxOnNewStack(box, space);
 
+        Engine.BoxLayoutCount++;
         var cacheState = LayoutResultCache.BeginLayout(this, box, space);
         var stateBeforeBox = space.BlockFormattingContext?.Save();
         var fragment = FormattingContext.For(box).Layout(this, box, space);
@@ -492,6 +639,12 @@ internal sealed class LayoutContext
             WrapRelayoutDepth++;
             fragment = FormattingContext.For(box).Layout(this, box, space);
             WrapRelayoutDepth--;
+        }
+
+        // The fragmentation of the strip reads the state of the last layout of the container
+        if (StripRecords is { } stripRecords && box.Display.Inside is DisplayInside.Flex or DisplayInside.WebkitBox or DisplayInside.Grid)
+        {
+            stripRecords.AddLayoutState(box);
         }
 
         // The anchor queries find the fragment of an anchor box from its box (the last layout of the box in the pass)
@@ -533,26 +686,91 @@ internal sealed class LayoutContext
     /// again with the same space (e.g. by the layouts of its parent with and without a definite size) is not laid out again,
     /// which keeps the cost of nested flex containers linear.
     /// </summary>
-    public double MeasureIntrinsicBlockSize(ContainerBox box, in ConstraintSpace space)
+    public double MeasureIntrinsicBlockSize(ContainerBox box, in ConstraintSpace space) => MeasureWithIntrinsicBlockSize(box, space).IntrinsicBlockSize;
+
+    /// <summary>
+    /// Returns the measure of a box laid out in a constraint space that measures its intrinsic block size (see
+    /// <see cref="MeasureIntrinsicBlockSize"/>): its size is the one it has when its preferred block size behaves as <c>auto</c>.
+    /// </summary>
+    public BoxMeasure MeasureWithIntrinsicBlockSize(ContainerBox box, in ConstraintSpace space)
     {
         Debug.Assert(space.MeasuresIntrinsicBlockSize, "The space must measure the intrinsic block size");
         var cache = box.IntrinsicBlockSizeCache;
         var subgrid = SubgridInput.Get(this, box);
         if (cache is not null && SubgridInput.HaveSameContent(cache.Subgrid, subgrid) && LayoutResultCache.IsSameSpace(this, box, cache.Space, space) && cache.StripLayout == StripLayoutCount && cache.InitialContainingBlockSize == InitialContainingBlockSize && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
-            return cache.Size;
+            return cache.Measure;
 
         subgrid = subgrid?.ToSnapshot();
         var preventionCount = LayoutCachingPreventionCount;
-        var size = LayoutBoxToMeasure(box, space).IntrinsicBlockSize;
+        var measure = LayoutBoxToMeasure(box, space);
         cache ??= box.IntrinsicBlockSizeCache = new IntrinsicBlockSizeCache();
         cache.Pass = Pass;
         cache.Space = space;
-        cache.Size = size;
+        cache.Measure = measure;
         cache.Subgrid = subgrid;
         cache.Generation = GetCacheGeneration(preventionCount);
         cache.StripLayout = StripLayoutCount;
         cache.InitialContainingBlockSize = InitialContainingBlockSize;
-        return size;
+        return measure;
+    }
+
+    /// <summary>
+    /// The number of measures of the automatic block size of a box nested in another one measured for the same reason, in a layout
+    /// pass (see <see cref="TryMeasureAutomaticBlockSize"/>).
+    /// </summary>
+    private const int MaxNestedAutomaticBlockSizeMeasures = 10_000;
+
+    /// <summary>The number of boxes being laid out to measure their automatic block size (see <see cref="TryMeasureAutomaticBlockSize"/>).</summary>
+    private int _automaticBlockSizeMeasureDepth;
+
+    /// <summary>The number of measures of the automatic block size of the boxes nested in another one being measured, in the pass (see <see cref="TryMeasureAutomaticBlockSize"/>).</summary>
+    private int _nestedAutomaticBlockSizeMeasureCount;
+
+    /// <summary>
+    /// Returns the automatic block size of a box laid out in its specified block size (see
+    /// <see cref="ConstraintSpace.MeasuresAutomaticBlockSize"/>), or null when it is not measured: a box nested in a box measured this
+    /// way is measured by each of the two layouts of its ancestor, so the time would be exponential in the number of the nested
+    /// boxes when their layouts are not cached (see <see cref="LayoutResultCache"/>). Once <see cref="MaxNestedAutomaticBlockSizeMeasures"/>
+    /// nested boxes were measured in the pass, the next ones are not. The measure is cached as the contribution of the box (see
+    /// <see cref="StoreContribution"/>): the layouts of a parent that lay out the box in the same space measure it once.
+    /// </summary>
+    internal double? TryMeasureAutomaticBlockSize(ContainerBox box, in ConstraintSpace space)
+    {
+        Debug.Assert(space.MeasuresAutomaticBlockSize, "The space must measure the automatic block size");
+
+        // (the automatic block size of a box with size containment does not depend on its contents, nor on its specified block size)
+        if (IntrinsicSizing.HasSizeContainment(box, inlineAxis: false))
+        {
+            var isOrthogonal = WritingDirection.FromStyle(box.Style.Layout).IsOrthogonalTo(space.WritingDirection);
+            return MeasureIntrinsicBlockSize(box, space with
+            {
+                FixedInlineSize = isOrthogonal ? null : space.FixedInlineSize,
+                FixedBlockSize = isOrthogonal ? space.FixedBlockSize : null,
+                MeasuresAutomaticBlockSize = false,
+                MeasuresIntrinsicBlockSize = true,
+            });
+        }
+
+        if (TryGetContribution(box, space, out var measure))
+            return measure.IntrinsicBlockSize;
+
+        if (_automaticBlockSizeMeasureDepth > 0)
+        {
+            if (_nestedAutomaticBlockSizeMeasureCount >= MaxNestedAutomaticBlockSizeMeasures)
+            {
+                ReachedRelayoutLimit = true;
+                return null;
+            }
+
+            _nestedAutomaticBlockSizeMeasureCount++;
+        }
+
+        _automaticBlockSizeMeasureDepth++;
+        var preventionCount = LayoutCachingPreventionCount;
+        measure = LayoutBoxToMeasure(box, space);
+        StoreContribution(box, space, measure, preventionCount);
+        _automaticBlockSizeMeasureDepth--;
+        return measure.IntrinsicBlockSize;
     }
 
     /// <summary>
@@ -594,7 +812,7 @@ internal sealed class LayoutContext
                 && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
             {
                 measure = cache.Measure;
-                if (cache.Generation < 0)
+                if (cache.PreventsLayoutCaching)
                 {
                     // As the layout of the box: a result computed from this measure is not kept for the next passes either
                     PreventLayoutCaching();
@@ -610,14 +828,17 @@ internal sealed class LayoutContext
     /// <summary>
     /// Keeps the measure of a box laid out in a constraint space, for the layout pass (and the next ones, see
     /// <see cref="IsCacheOfPreviousPassValid"/>): the last one, or the last <see cref="SubgridInput.MaxCachedMeasures"/> ones for
-    /// a grid container or a box whose layout is not kept by the layout result cache (e.g. it contains a subgrid).
+    /// a grid container, a box whose layout is not kept by the layout result cache (e.g. it contains a subgrid), or a box whose
+    /// automatic block size is also measured (see <see cref="TryMeasureAutomaticBlockSize"/>).
     /// </summary>
     /// <param name="preventionCount">The value of <see cref="LayoutCachingPreventionCount"/> before the layout.</param>
     internal void StoreContribution(ContainerBox box, in ConstraintSpace space, in BoxMeasure measure, int preventionCount)
     {
         var subgrid = SubgridInput.Get(this, box)?.ToSnapshot();
         var head = box.ContributionCache;
-        var maxCount = box.Display.Inside != DisplayInside.Grid && preventionCount == LayoutCachingPreventionCount ? 1 : SubgridInput.MaxCachedMeasures;
+        var isMeasuredOnce = box.Display.Inside != DisplayInside.Grid && preventionCount == LayoutCachingPreventionCount
+            && !space.MeasuresAutomaticBlockSize && head?.Space.MeasuresAutomaticBlockSize != true;
+        var maxCount = isMeasuredOnce ? 1 : SubgridInput.MaxCachedMeasures;
         ContributionCache? newer = null;
         var cache = head;
         for (var count = 1; cache is not null && count < maxCount; count++)
@@ -643,6 +864,7 @@ internal sealed class LayoutContext
         cache.Space = space;
         cache.Measure = measure;
         cache.Generation = GetCacheGeneration(preventionCount);
+        cache.PreventsLayoutCaching = preventionCount != LayoutCachingPreventionCount;
         cache.StripLayout = StripLayoutCount;
         cache.InitialContainingBlockSize = InitialContainingBlockSize;
     }
@@ -705,4 +927,4 @@ internal sealed class LayoutContext
 
 /// <summary>The content after the break of the strip of a page of another inline size (see <see cref="LayoutContext.GetSegmentResumes"/>).</summary>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct SegmentResumes(Dictionary<ContainerBox, InlineResume>? InlineResumes, Dictionary<ContainerBox, RowResume>? RowResumes, Dictionary<ContainerBox, double>? AnchorPushes, HashSet<ContainerBox>? ResumedRowItems, HashSet<ContainerBox>? FinishedFloats);
+internal readonly record struct SegmentResumes(Dictionary<ContainerBox, InlineResume>? InlineResumes, Dictionary<ContainerBox, RowResume>? RowResumes, Dictionary<ContainerBox, double>? AnchorPushes, HashSet<ContainerBox>? ResumedRowItems, HashSet<ContainerBox>? FinishedBoxes, SeparatedFloats? SeparatedFloats);

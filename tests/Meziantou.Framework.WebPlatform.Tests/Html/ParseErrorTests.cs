@@ -96,6 +96,13 @@ public sealed class ParseErrorTests
         }
     }
 
+    [Theory]
+    [InlineData("<!DOCTYPE html><svg><a\u00E9></a\u00E9></svg>")]
+    [InlineData("<!DOCTYPE html><svg><A\u00E9></a\u00E9></svg>")]
+    [InlineData("<!DOCTYPE html><svg><a\u00E9></a\u00C9></svg>", "(1,29): unexpected-end-tag", "(1,29): unexpected-end-tag", "(1,35): unexpected-end-tag")]
+    public void ForeignElement_NonAsciiName(string html, params string[] errors)
+        => Assert.Equal(errors, Parse(html));
+
     [Fact]
     public void Documentation_ParseErrors()
     {

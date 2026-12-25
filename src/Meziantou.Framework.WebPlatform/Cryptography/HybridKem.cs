@@ -12,11 +12,11 @@ namespace Meziantou.Framework.WebPlatform.Cryptography;
 /// section 5.5): ML-KEM combined with a nominal group, SHAKE256 as the PRG, and SHA3-256 over the C2PRI combiner as the KDF.
 /// </summary>
 /// <remarks>
-/// The decapsulation key is the 32-byte seed (draft-irtf-cfrg-hybrid-kems-12 section 5: Ndk = Nseed): the component keys
-/// are expanded from it on every operation. The scalar multiplications of the NIST curves on secret scalars use the base
-/// class library (constant time), or are blinded with a key pair of the base class library for the public point of a
-/// scalar (<see cref="EcCurve.MultiplyGeneratorBlinded"/>); the points received from the peer are validated here first.
-/// The private keys given to the base class library always include their public point: on macOS, a private key without
+/// The decapsulation key is the 32-byte seed (draft-irtf-cfrg-hybrid-kems-12 section 5: Ndk = Nseed). The component keys are
+/// expanded from it once: a CryptoKey keeps the result of <see cref="ExpandSeed"/> with its seed. The scalar multiplications of
+/// the NIST curves on secret scalars use the base class library, or are blinded with a key pair of the base class library for
+/// the public point of a scalar (<see cref="EcCurve.MultiplyGeneratorBlinded"/>); the points received from the peer are
+/// validated here first. The private keys given to the base class library always include their public point: on macOS, a private key without
 /// it goes through the legacy keychain, which costs 50-90 ms per key.
 /// </remarks>
 internal static class HybridKem
@@ -56,18 +56,36 @@ internal static class HybridKem
     internal static int GetRandomnessLength(string name) => MlKemRandomLength + GetInstance(name).Group.SeedLength;
 
     /// <summary>
-    /// The encapsulation key of DeriveKeyPair(seed) (generic draft sections 5.2 and 5.5, DecapsToEncaps):
-    /// concat(ek_PQ, ek_T).
+    /// DeriveKeyPair(seed) (generic draft sections 5.2 and 5.5): the encapsulation key concat(ek_PQ, ek_T), and the expanded
+    /// decapsulation key concat(dk_PQ, dk_T), which <see cref="Decapsulate"/> uses instead of the seed.
     /// </summary>
     /// <exception cref="ArgumentException">The seed is not 32 bytes long, or the name is not supported.</exception>
-    public static byte[] GetEncapsulationKey(string name, ReadOnlySpan<byte> seed)
+    public static (byte[] EncapsulationKey, byte[] ExpandedDecapsulationKey) ExpandSeed(string name, ReadOnlySpan<byte> seed)
     {
+        // expandDecapsKeyG(seed) (generic draft section 5.1.1): seed_full = SHAKE256(seed) of KEM_PQ.Nseed + Group_T.Nseed bytes,
+        // split into the 64-byte seed d || z of ML-KEM (KeyGen_internal, concrete draft section 3.2.1) and the seed of
+        // Group_T.RandomScalar
         var instance = GetInstance(name);
-        using var keys = ExpandDecapsulationKey(instance, seed);
-        var result = new byte[instance.EncapsulationKeyLength];
-        keys.EncapsulationKeyPq.CopyTo(result, 0);
-        keys.EncapsulationKeyT.CopyTo(result, keys.EncapsulationKeyPq.Length);
-        return result;
+        if (seed.Length != SeedLength)
+            throw new ArgumentException("The seed must be 32 bytes long.", nameof(seed));
+
+        Span<byte> fullSeed = stackalloc byte[MlKem.SeedLength + instance.Group.SeedLength];
+        Shake.HashData(256, seed, fullSeed);
+        byte[]? decapsulationKeyPq = null;
+        byte[]? decapsulationKeyT = null;
+        try
+        {
+            (var encapsulationKeyPq, decapsulationKeyPq) = MlKem.GenerateKeyFromSeed(instance.MlKemParameterSet, fullSeed[..MlKem.SeedLength]);
+            decapsulationKeyT = RandomScalar(instance.Group, fullSeed[MlKem.SeedLength..]);
+            var encapsulationKeyT = ExpBase(instance.Group, decapsulationKeyT);
+            return ([.. encapsulationKeyPq, .. encapsulationKeyT], [.. decapsulationKeyPq, .. decapsulationKeyT]);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(fullSeed);
+            CryptographicOperations.ZeroMemory(decapsulationKeyPq);
+            CryptographicOperations.ZeroMemory(decapsulationKeyT);
+        }
     }
 
     /// <summary>Encaps(ek) of the CG framework (generic draft section 5.5), with randomness from the system CSPRNG.</summary>
@@ -103,14 +121,17 @@ internal static class HybridKem
         return Encapsulate(instance, encapsulationKey, randomness);
     }
 
-    /// <summary>Decaps(dk, ct) of the CG framework (generic draft section 5.5), the decapsulation key being the seed.</summary>
-    /// <exception cref="ArgumentException">The seed is not 32 bytes long, or the name is not supported.</exception>
+    /// <summary>Decaps(dk, ct) of the CG framework (generic draft section 5.5), with the two keys that <see cref="ExpandSeed"/> returns.</summary>
+    /// <exception cref="ArgumentException">A key does not have the expected length, or the name is not supported.</exception>
     /// <exception cref="WebCryptoException">The ciphertext is invalid (an OperationError).</exception>
-    public static byte[] Decapsulate(string name, ReadOnlySpan<byte> seed, ReadOnlySpan<byte> ciphertext)
+    public static byte[] Decapsulate(string name, ReadOnlySpan<byte> encapsulationKey, ReadOnlySpan<byte> expandedDecapsulationKey, ReadOnlySpan<byte> ciphertext)
     {
         var instance = GetInstance(name);
-        if (seed.Length != SeedLength)
-            throw new ArgumentException("The seed must be 32 bytes long.", nameof(seed));
+        if (encapsulationKey.Length != instance.EncapsulationKeyLength)
+            throw new ArgumentException("The encapsulation key does not have the expected length.", nameof(encapsulationKey));
+
+        if (expandedDecapsulationKey.Length != instance.ExpandedDecapsulationKeyLength)
+            throw new ArgumentException("The expanded decapsulation key does not have the expected length.", nameof(expandedDecapsulationKey));
 
         // (ct_PQ, ct_T) = split(KEM_PQ.Nct, Group_T.Nelem, ct): the split fails when the length is not Nct
         if (ciphertext.Length != instance.CiphertextLength)
@@ -119,22 +140,25 @@ internal static class HybridKem
         var ciphertextPq = ciphertext[..instance.MlKemCiphertextLength];
         var ciphertextT = ciphertext[instance.MlKemCiphertextLength..];
 
-        // Validate the public input before expanding the key: Group_T.Exp returns an error for an invalid element, and the
-        // hybrid KEM is then explicitly rejecting (generic draft section 4.2). This only depends on the ciphertext.
+        // Validate the public input first: Group_T.Exp returns an error for an invalid element, and the hybrid KEM is then
+        // explicitly rejecting (generic draft section 4.2). This only depends on the ciphertext.
         ValidateElement(instance.Group, ciphertextT, "The ciphertext is invalid");
-
-        using var keys = ExpandDecapsulationKey(instance, seed);
 
         // prepareDecapsG (generic draft section 5.1.1). ML-KEM.Decaps cannot fail here: the expanded decapsulation key is
         // well-formed and the ciphertext has the expected length; an invalid ciphertext is implicitly rejected.
-        var sharedSecretPq = MlKem.Decapsulate(instance.MlKemParameterSet, keys.DecapsulationKeyPq, ciphertextPq);
-        var sharedSecretT = Exp(instance.Group, ciphertextT, keys.DecapsulationKeyT, keys.EncapsulationKeyT);
+        var encapsulationKeyT = encapsulationKey[instance.MlKemEncapsulationKeyLength..];
+        var decapsulationKeyT = expandedDecapsulationKey[^instance.Group.ScalarLength..].ToArray();
+        byte[]? sharedSecretPq = null;
+        byte[]? sharedSecretT = null;
         try
         {
-            return Combine(instance, sharedSecretPq, sharedSecretT, ciphertextT, keys.EncapsulationKeyT);
+            sharedSecretPq = MlKem.Decapsulate(instance.MlKemParameterSet, expandedDecapsulationKey[..^instance.Group.ScalarLength], ciphertextPq);
+            sharedSecretT = Exp(instance.Group, ciphertextT, decapsulationKeyT, encapsulationKeyT);
+            return Combine(instance, sharedSecretPq, sharedSecretT, ciphertextT, encapsulationKeyT);
         }
         finally
         {
+            CryptographicOperations.ZeroMemory(decapsulationKeyT);
             CryptographicOperations.ZeroMemory(sharedSecretPq);
             CryptographicOperations.ZeroMemory(sharedSecretT);
         }
@@ -182,31 +206,6 @@ internal static class HybridKem
             {
                 CryptographicOperations.ZeroMemory(sharedSecretT);
             }
-        }
-    }
-
-    /// <summary>
-    /// expandDecapsKeyG(seed) (generic draft section 5.1.1): seed_full = SHAKE256(seed) of KEM_PQ.Nseed + Group_T.Nseed
-    /// bytes, split into the 64-byte seed d || z of ML-KEM (KeyGen_internal, concrete draft section 3.2.1) and the seed of
-    /// Group_T.RandomScalar.
-    /// </summary>
-    private static ExpandedKeys ExpandDecapsulationKey(Instance instance, ReadOnlySpan<byte> seed)
-    {
-        if (seed.Length != SeedLength)
-            throw new ArgumentException("The seed must be 32 bytes long.", nameof(seed));
-
-        Span<byte> fullSeed = stackalloc byte[MlKem.SeedLength + instance.Group.SeedLength];
-        Shake.HashData(256, seed, fullSeed);
-        try
-        {
-            var (encapsulationKeyPq, decapsulationKeyPq) = MlKem.GenerateKeyFromSeed(instance.MlKemParameterSet, fullSeed[..MlKem.SeedLength]);
-            var decapsulationKeyT = RandomScalar(instance.Group, fullSeed[MlKem.SeedLength..]);
-            var encapsulationKeyT = ExpBase(instance.Group, decapsulationKeyT);
-            return new ExpandedKeys(encapsulationKeyPq, encapsulationKeyT, decapsulationKeyPq, decapsulationKeyT);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(fullSeed);
         }
     }
 
@@ -382,6 +381,8 @@ internal static class HybridKem
         public int EncapsulationKeyLength => MlKemEncapsulationKeyLength + Group.ElementLength;
 
         public int CiphertextLength => MlKemCiphertextLength + Group.ElementLength;
+
+        public int ExpandedDecapsulationKeyLength => MlKem.GetDecapsulationKeyLength(MlKemParameterSet) + Group.ScalarLength;
     }
 
     /// <summary>A nominal group (concrete draft section 3.1) with its constants Nseed, Nscalar and Nelem.</summary>
@@ -426,15 +427,5 @@ internal static class HybridKem
 
         /// <summary>Gets the big-endian order of the NIST curve (Nscalar bytes).</summary>
         public byte[] Order { get; }
-    }
-
-    /// <summary>The output of expandDecapsKeyG: the component keys, cleared when disposed.</summary>
-    private readonly record struct ExpandedKeys(byte[] EncapsulationKeyPq, byte[] EncapsulationKeyT, byte[] DecapsulationKeyPq, byte[] DecapsulationKeyT) : IDisposable
-    {
-        public void Dispose()
-        {
-            CryptographicOperations.ZeroMemory(DecapsulationKeyPq);
-            CryptographicOperations.ZeroMemory(DecapsulationKeyT);
-        }
     }
 }

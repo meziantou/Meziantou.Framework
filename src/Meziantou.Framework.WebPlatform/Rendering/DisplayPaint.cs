@@ -584,7 +584,39 @@ internal sealed record DisplayPaint
 /// A filter effect of a layer (https://drafts.fxtf.org/filter-effects/#FilterProperty): the CSS filter functions are blurs,
 /// drop shadows and color matrices; the filters of the SVG filter elements are graphs of primitives (#376, #377).
 /// </summary>
-internal abstract record DisplayFilter;
+internal abstract record DisplayFilter
+{
+    /// <summary>
+    /// Returns the area that filters can draw in from the drawings in a rectangle: the rectangle with the reach of the blurs and
+    /// of the offsets of the shadows, within the regions of the SVG filters; null when it is not known.
+    /// </summary>
+    public static PhysicalRect? GetReach(DisplayFilter[] filters, PhysicalRect bounds)
+    {
+        var rect = bounds;
+        foreach (var filter in filters)
+        {
+            switch (filter)
+            {
+                case BlurFilter blur:
+                    rect = rect.Expand(new Sides<double>(3 * Math.Abs(blur.DeviationY), 3 * Math.Abs(blur.DeviationX), 3 * Math.Abs(blur.DeviationY), 3 * Math.Abs(blur.DeviationX)));
+                    break;
+                case DropShadowFilter shadow:
+                    var reach = 3 * Math.Abs(shadow.Deviation);
+                    rect = rect.Union(rect.Translate(shadow.Offset).Expand(new Sides<double>(reach, reach, reach, reach)));
+                    break;
+                case FilterGraph graph:
+                    rect = graph.Region;
+                    break;
+                case ColorMatrixFilter or LuminanceToAlphaFilter:
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        return double.IsFinite(rect.Width) && double.IsFinite(rect.Height) && double.IsFinite(rect.X) && double.IsFinite(rect.Y) ? rect : null;
+    }
+}
 
 /// <summary>A Gaussian blur (https://drafts.fxtf.org/filter-effects/#funcdef-filter-blur), with a standard deviation per axis.</summary>
 internal sealed record BlurFilter(double DeviationX, double DeviationY) : DisplayFilter;

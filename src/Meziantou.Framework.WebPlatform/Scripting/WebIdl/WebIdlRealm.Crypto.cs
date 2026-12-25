@@ -53,21 +53,21 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             var script = s_webCryptoScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.WebCrypto.js");
             var adapter = Adapter;
-            var interfaces = CreateObject();
+            var interfaces = CreateInternalObject();
             foreach (var name in (ReadOnlySpan<string>)["DOMException", "QuotaExceededError"])
             {
-                Adapter.Set(interfaces, Key(name), GetInterfaceObject(name));
+                SetMember(interfaces, name, GetInterfaceObject(name));
             }
 
-            var hooks = CreateObject();
-            Adapter.Set(hooks, Key("interfaces"), interfaces);
-            Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
-            Adapter.Set(hooks, Key("internals"), Agent.CryptoInternals ??= CreateInternalSlotMap());
-            Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
-            Adapter.Set(hooks, Key("isSecureContext"), Adapter.FromBoolean(IsSecureContext));
+            var hooks = CreateInternalObject();
+            SetMember(hooks, "interfaces", interfaces);
+            SetMember(hooks, "intrinsics", BuiltInIntrinsics);
+            SetMember(hooks, "internals", Agent.CryptoInternals ??= CreateInternalSlotMap());
+            SetMember(hooks, "SharedArrayBuffer", SharedArrayBufferConstructor ?? Adapter.Undefined);
+            SetMember(hooks, "isSecureContext", Adapter.FromBoolean(IsSecureContext));
 
             // The .NET exceptions (e.g. the DataError of an invalid ASN.1 structure) are thrown as JavaScript exceptions
-            void Define(string name, int length, JsHostFunction<TValue> function) => Adapter.Set(hooks, Key(name), adapter.CreateFunction(name, length, (thisValue, arguments) =>
+            void Define(string name, int length, JsHostFunction<TValue> function) => SetMember(hooks, name, adapter.CreateFunction(name, length, (thisValue, arguments) =>
             {
                 try
                 {
@@ -92,7 +92,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 return adapter.Undefined;
             });
             Define("utf8Decode", 1, (_, args) => Adapter.FromString(System.Text.Encoding.UTF8.GetString(CryptoBytes(args[0]))));
-            Define("randomBytes", 1, (_, args) => CryptoResult(RandomNumberGenerator.GetBytes((int)Adapter.ToNumber(args[0]))));
+            Define("randomBytes", 1, (_, args) => CryptoResult(RandomNumberGenerator.GetBytes(ToOutputLength(args[0]))));
             Define("fillRandom", 1, (_, args) =>
             {
                 var view = TryToBufferSource(args[0], uint.MaxValue, allowShared: false) ?? throw CreateTypeError("The value is not an ArrayBufferView");
@@ -104,7 +104,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Define("digest", 2, (_, args) => CryptoResult(Hashes.Digest(Adapter.ToString(args[0]), CryptoBytes(args[1]))));
             Define("hmac", 3, (_, args) => CryptoResult(Hashes.Hmac(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]))));
             Define("hkdf", 5, (_, args) => CryptoResult(Hashes.Hkdf(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]), (int)Adapter.ToNumber(args[4]))));
-            Define("pbkdf2", 5, (_, args) => CryptoResult(Hashes.Pbkdf2(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), Adapter.ToNumber(args[3]), (int)Adapter.ToNumber(args[4]))));
+            Define("pbkdf2", 5, (_, args) => CryptoResult(Hashes.Pbkdf2(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), Adapter.ToNumber(args[3]), ToOutputLength(args[4]), GetCryptoInterruptCheck())));
 
             // AES
             Define("aesCbc", 4, (_, args) => CryptoResultOrNull(Adapter.ToBoolean(args[0])
@@ -119,7 +119,13 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 : AesKeyWrap.Unwrap(CryptoBytes(args[1]), CryptoBytes(args[2]))));
 
             // RSA (https://w3c.github.io/webcrypto/#rsassa-pkcs1): the handles are { n, e, d, p, q, dp, dq, qi }
-            Define("rsaGenerate", 2, (_, args) => FromRsaKey(RsaKey.Generate((int)Adapter.ToNumber(args[0]), RsaKey.Os2Ip(CryptoBytes(args[1])))));
+            Define("rsaGenerate", 2, (_, args) =>
+            {
+                var modulusLength = ToInt32(args[0]);
+                var publicExponent = RsaKey.Os2Ip(CryptoBytes(args[1]));
+                var nativeGenerator = GlobalScope.EventLoop.RsaKeyGenerator;
+                return FromRsaKey(RunningScript.RunInterruptible(token => RsaKey.Generate(modulusLength, publicExponent, nativeGenerator, token), GetCryptoInterruptCheck(), waitForCancellation: false));
+            });
             Define("rsaImport", 2, (_, args) => Adapter.ToString(args[0]) switch
             {
                 "spki" => FromRsaKey(ParseRsaSpki(CryptoBytes(args[1]))),
@@ -215,7 +221,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                     ? OkpKeys.EncodeSubjectPublicKeyInfo(algorithm, CryptoBytes(args[2]))
                     : OkpKeys.EncodePrivateKeyInfo(algorithm, CryptoBytes(args[2])));
             });
-            Define("okpSign", 4, (_, args) => CryptoResult(OkpKeys.Sign(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]))));
+            Define("okpSign", 4, (_, args) => CryptoResult(OkpKeys.Sign(Adapter.ToString(args[0]), CryptoBytes(Adapter.Get(args[1], Key("priv"))), CryptoBytes(Adapter.Get(args[1], Key("pub"))), CryptoBytes(args[2]), CryptoBytes(args[3]))));
             Define("okpVerify", 5, (_, args) => Adapter.FromBoolean(OkpKeys.Verify(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]), CryptoBytes(args[4]))));
             Define("okpDerive", 3, (_, args) => CryptoResult(OkpKeys.DeriveSharedSecret(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]))));
 
@@ -223,16 +229,16 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Define("aesOcb", 6, (_, args) => CryptoResultOrNull(Adapter.ToBoolean(args[0])
                 ? AesOcb.Encrypt(CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]), CryptoBytes(args[5]), (int)Adapter.ToNumber(args[4]))
                 : AesOcb.Decrypt(CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]), CryptoBytes(args[5]), (int)Adapter.ToNumber(args[4]))));
-            Define("argon2", 10, (_, args) => CryptoResult(Argon2.DeriveBytes(
+            Define("argon2", 10, (_, args) => CryptoResult(DeriveArgon2(
                 Adapter.ToString(args[0]) switch { "Argon2d" => Argon2Type.Argon2d, "Argon2i" => Argon2Type.Argon2i, _ => Argon2Type.Argon2id },
-                CryptoBytes(args[1]), CryptoBytes(args[2]), ToInt32(args[3]), ToInt32(args[4]), ToInt32(args[5]), outputLength: ToInt32(args[9]), CryptoBytes(args[7]), CryptoBytes(args[8]), (Argon2Version)ToInt32(args[6]))));
+                CryptoBytes(args[1]), CryptoBytes(args[2]), ToInt32(args[3]), ToInt32(args[4]), ToInt32(args[5]), ToOutputLength(args[9]), CryptoBytes(args[7]), CryptoBytes(args[8]), (Argon2Version)ToInt32(args[6]))));
 
             // SHA-3, cSHAKE, TurboSHAKE, KangarooTwelve, KMAC and ChaCha20-Poly1305 (https://wicg.github.io/webcrypto-modern-algos/)
-            Define("xof", 6, (_, args) => CryptoResult(Hashes.ExtendableOutput(Adapter.ToString(args[0]), CryptoBytes(args[1]), ToInt32(args[2]), CryptoBytes(args[3]), CryptoBytes(args[4]), (byte)Adapter.ToNumber(args[5]))));
+            Define("xof", 6, (_, args) => CryptoResult(Hashes.ExtendableOutput(Adapter.ToString(args[0]), CryptoBytes(args[1]), ToOutputLength(args[2]), CryptoBytes(args[3]), CryptoBytes(args[4]), (byte)Adapter.ToNumber(args[5]))));
             Define("kmac", 5, (_, args) =>
             {
                 // The specification does not reject an output length of 0, unlike Kmac
-                var outputLength = ToInt32(args[3]);
+                var outputLength = ToOutputLength(args[3]);
                 return CryptoResult(outputLength == 0 ? [] : Kmac.HashData(Adapter.ToString(args[0]) == "KMAC128" ? 128 : 256, CryptoBytes(args[1]), CryptoBytes(args[2]), outputLength, CryptoBytes(args[4])));
             });
             Define("chacha20Poly1305", 5, (_, args) =>
@@ -308,11 +314,14 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Define("pqSign", 4, (_, args) => CryptoResult(PostQuantumKeys.Sign(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]))));
             Define("pqVerify", 5, (_, args) => Adapter.FromBoolean(PostQuantumKeys.Verify(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]), CryptoBytes(args[3]), CryptoBytes(args[4]))));
 
-            // The hybrid KEMs (https://wicg.github.io/webcrypto-modern-algos/#hybrid-kems): the handles are { pub, seed }
+            // The hybrid KEMs (https://wicg.github.io/webcrypto-modern-algos/#hybrid-kems): the handles are { pub, seed, expanded }
             Define("hybridFromSeed", 2, (_, args) =>
             {
                 var seed = CryptoBytes(args[1]);
-                return FromSeedKey(HybridKem.GetEncapsulationKey(Adapter.ToString(args[0]), seed), seed);
+                var (encapsulationKey, expandedDecapsulationKey) = HybridKem.ExpandSeed(Adapter.ToString(args[0]), seed);
+                var handle = FromSeedKey(encapsulationKey, seed);
+                SetMember(handle, "expanded", CryptoResult(expandedDecapsulationKey));
+                return handle;
             });
             Define("hybridPublicKeyLength", 1, (_, args) => Adapter.FromNumber(HybridKem.GetEncapsulationKeyLength(Adapter.ToString(args[0]))));
             Define("hybridEncapsulate", 2, (_, args) =>
@@ -320,7 +329,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 var (sharedKey, ciphertext) = HybridKem.Encapsulate(Adapter.ToString(args[0]), CryptoBytes(args[1]));
                 return FromEncapsulation(sharedKey, ciphertext);
             });
-            Define("hybridDecapsulate", 3, (_, args) => CryptoResult(HybridKem.Decapsulate(Adapter.ToString(args[0]), CryptoBytes(args[1]), CryptoBytes(args[2]))));
+            Define("hybridDecapsulate", 3, (_, args) => CryptoResult(HybridKem.Decapsulate(Adapter.ToString(args[0]), CryptoBytes(Adapter.Get(args[1], Key("pub"))), CryptoBytes(Adapter.Get(args[1], Key("expanded"))), CryptoBytes(args[2]))));
 
             var result = Adapter.Call(EvaluateBuiltIn(script), Adapter.Undefined, [hooks]);
             _webCrypto = result;
@@ -356,6 +365,50 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             throw new WebCryptoException("OperationError", "The parameter is too large");
 
         return (int)number;
+    }
+
+    // The length of an output that the page chooses: the operation fails when it cannot be allocated within the memory limit of
+    // the scripts
+    private static void EnsureCanAllocateCrypto(long byteCount)
+    {
+        if (!RunningScript.CanAllocate(byteCount))
+            throw WebCryptoException.OperationError("The operation exceeds the memory limit of the script");
+    }
+
+    // The specification runs the operations in parallel: here, they run in a task of the event loop. The long ones check the
+    // limits of the script that runs this task, and fail when the event loop must stop.
+    private Action? GetCryptoInterruptCheck()
+    {
+        if (RunningScript.InterruptCheck is not { } checkInterrupt)
+            return null;
+
+        var eventLoop = GlobalScope.EventLoop;
+        return () =>
+        {
+            checkInterrupt();
+            if (eventLoop.IsStopping)
+                throw WebCryptoException.OperationError("The event loop stopped while the operation was running");
+        };
+    }
+
+    private int ToOutputLength(TValue value)
+    {
+        var length = ToInt32(value);
+        EnsureCanAllocateCrypto(length);
+        return length;
+    }
+
+    private byte[] DeriveArgon2(Argon2Type type, byte[] password, byte[] salt, int parallelism, int memorySizeInKiB, int passes, int outputLength, byte[] secret, byte[] associatedData, Argon2Version version)
+    {
+        // Below 64 MiB for one pass (some tens of milliseconds), the cost of the interruption is not worth it
+        const long MaxUninterruptibleCost = 64 * 1024;
+        EnsureCanAllocateCrypto(memorySizeInKiB * 1024L);
+        if ((long)memorySizeInKiB * passes <= MaxUninterruptibleCost)
+            return DeriveBytes(CancellationToken.None);
+
+        return RunningScript.RunInterruptible(DeriveBytes, GetCryptoInterruptCheck(), waitForCancellation: true);
+
+        byte[] DeriveBytes(CancellationToken cancellationToken) => Argon2.DeriveBytes(type, password, salt, parallelism, memorySizeInKiB, passes, outputLength, maxDegreeOfParallelism: 1, secret, associatedData, version, cancellationToken);
     }
 
     private static byte[] ExactLength(byte[] value, int length) => value.Length == length ? value : throw new WebCryptoException("DataError", "The key component does not have the expected length");

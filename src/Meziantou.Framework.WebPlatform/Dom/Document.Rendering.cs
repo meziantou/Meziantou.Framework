@@ -25,6 +25,41 @@ public partial class Document
     /// <summary>The view of the fragment of the URL of the document (see <see cref="Svg.SvgViewSpec.Get"/>), for a version of the DOM.</summary>
     internal (int Version, string Fragment, Svg.SvgViewSpec? Spec)? SvgViewSpecCache { get; set; }
 
+    /// <summary>The bounding boxes of the SVG elements of the document (see <see cref="Svg.SvgBoundingBoxCache.Get"/>), or null.</summary>
+    internal Svg.SvgBoundingBoxCache? SvgBoundingBoxCache { get; set; }
+
+    private HashSet<SvgForeignObjectElement>? _foreignObjects;
+    private (int Version, HashSet<Element> Elements)? _foreignObjectAncestors;
+
+    internal void AddForeignObject(SvgForeignObjectElement element) => (_foreignObjects ??= new(ReferenceEqualityComparer.Instance)).Add(element);
+
+    internal void RemoveForeignObject(SvgForeignObjectElement element) => _foreignObjects?.Remove(element);
+
+    /// <summary>
+    /// Whether an SVG element is a connected <c>foreignObject</c> element or contains one in its SVG content: only these elements
+    /// have an effect on the boxes of an <c>svg</c> element. The other elements of the document are not visited to find it.
+    /// </summary>
+    internal bool ContainsForeignObject(Element element)
+    {
+        if (_foreignObjects is null or { Count: 0 })
+            return false;
+
+        if (_foreignObjectAncestors is not { } ancestors || ancestors.Version != DomVersion)
+        {
+            var elements = new HashSet<Element>(ReferenceEqualityComparer.Instance);
+            foreach (var foreignObject in _foreignObjects)
+            {
+                for (Node? node = foreignObject; node is SvgElement svgElement && elements.Add(svgElement); node = node.ParentNode)
+                {
+                }
+            }
+
+            _foreignObjectAncestors = ancestors = (DomVersion, elements);
+        }
+
+        return ancestors.Elements.Contains(element);
+    }
+
     /// <summary>The number of resource documents between this document and the document that loaded them (0 for a document that is not a resource document).</summary>
     internal int SvgResourceDepth { get; set; }
 
@@ -41,9 +76,12 @@ public partial class Document
     /// drawn over the document (https://wicg.github.io/ink-enhancement/, see <see cref="DelegatedInkTrailPresenter"/>). Returns
     /// null when the document is not rendered.
     /// </summary>
-    internal DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage)
+    /// <param name="transparentCanvas">Whether the canvas is transparent.</param>
+    /// <param name="fullPage">Whether the whole document is painted from its origin.</param>
+    /// <param name="wholeDocument">Whether the content outside of the viewport is painted too, for a screenshot of an area that is not in the viewport.</param>
+    internal DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage, bool wholeDocument = false)
     {
-        var displayList = GetLayoutEngine().PaintScreenshot(transparentCanvas, fullPage);
+        var displayList = GetLayoutEngine().PaintScreenshot(transparentCanvas, fullPage, wholeDocument);
         if (displayList is null || RelevantWindow?.NavigatorOrNull?.InkOrNull is not { } ink)
             return displayList;
 

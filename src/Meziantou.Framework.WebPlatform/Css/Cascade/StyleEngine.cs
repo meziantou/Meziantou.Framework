@@ -128,6 +128,20 @@ internal sealed partial class StyleEngine
     /// </summary>
     internal ComputingPropertyStack ComputingProperties { get; } = new();
 
+    /// <summary>
+    /// The styles with values computed since a substitution was interrupted because the stack is nearly exhausted, or null (see
+    /// <see cref="OnSubstitutionInterrupted"/>).
+    /// </summary>
+    internal HashSet<ComputedStyle>? InterruptedStyles { get; private set; }
+
+    /// <summary>
+    /// Called when the substitution functions of a value cannot be substituted, because the stack is nearly exhausted and no thread
+    /// can continue the computation: the value is invalid, but only for this computation. The values computed from now on may
+    /// depend on it. They are kept until the next read of the styles, so the ancestors and the references of a value are not computed
+    /// again and again meanwhile, then they are discarded.
+    /// </summary>
+    internal void OnSubstitutionInterrupted() => InterruptedStyles ??= new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The styles whose computed value of a property is computed before the one of a descendant (see <see cref="ComputedStyle"/>).</summary>
     internal List<ComputedStyle> PendingAncestors { get; } = [];
 
@@ -158,6 +172,9 @@ internal sealed partial class StyleEngine
     /// </summary>
     internal string?[] InitialValues { get; } = new string?[CssPropertyRegistry.PropertyNameCount];
 
+    /// <summary>The matching transitions of the elements (see <see cref="CssTransitionUpdater"/>), cleared when the registered custom properties change.</summary>
+    internal Dictionary<CssTransitionUpdater.MatchingTransitionsKey, CssTransitionUpdater.MatchingTransitions> MatchingTransitions { get; } = [];
+
     private readonly Dictionary<ShadowRoot, PartElementMap> _partElementMaps = new(ReferenceEqualityComparer.Instance);
     private int _domVersion = -1;
     private int _elementStateVersion = -1;
@@ -176,6 +193,75 @@ internal sealed partial class StyleEngine
 
     /// <summary>Whether the before-change styles have the same computed values as the new styles when their cascaded values are the same.</summary>
     internal bool BeforeChangeComparableByCascade { get; private set; }
+
+    /// <summary>
+    /// Whether the style sheets changed since the before-change styles, but not the rules that the computed values depend on (see
+    /// <see cref="IsStyleSheetChangeComparable"/>): the before-change styles are also comparable by their cascaded values, except
+    /// for the values that depend on the style sheets (see <see cref="CssValueDependencies"/>).
+    /// </summary>
+    internal bool BeforeChangeComparableByCascadeAcrossStyleSheets
+    {
+        get
+        {
+            if (_styleSheetChange is { } change)
+            {
+                // (the comparison may compute the styles of the root and body elements: they are not comparable meanwhile)
+                _styleSheetChange = null;
+                _styleSheetChangeComparable = IsStyleSheetChangeComparable(change);
+            }
+
+            return _styleSheetChangeComparable;
+        }
+    }
+
+    /// <summary>The state before the last change of the style sheets, until it is compared with the current one.</summary>
+    private StyleSheetChange? _styleSheetChange;
+    private bool _styleSheetChangeComparable;
+
+    /// <summary>The last styles of two parents compared by <see cref="ComputedStyle.HasSameComputedValuesAs"/>, and the result: the children of an element are compared one after the other.</summary>
+    internal (ComputedStyle? Style, ComputedStyle? Other, bool Result) LastParentComparison { get; set; }
+
+    /// <param name="Tree">The rules of the style sheets of the document.</param>
+    /// <param name="RegisteredProperties">The registered custom properties, or null when no style used them.</param>
+    /// <param name="ViewportUnitGutters">The scrollbar gutters of the viewport units, or null when no style used them.</param>
+    private sealed record StyleSheetChange(TreeStyles Tree, Dictionary<string, CustomPropertyRegistration>? RegisteredProperties, (double Width, double Height)? ViewportUnitGutters);
+
+    /// <summary>
+    /// Whether the computed values of the same cascaded values are the same before and after a change of the style sheets: the
+    /// registered custom properties, the custom functions, the color profiles, the font faces (the font-relative units) and the
+    /// scrollbar gutters of the viewport units are the same.
+    /// </summary>
+    private bool IsStyleSheetChangeComparable(StyleSheetChange change)
+    {
+        var tree = GetTreeStyles(_document);
+        var previous = change.Tree;
+        if (tree.FunctionRules.Count > 0 || previous.FunctionRules.Count > 0 || tree.ColorProfileRules.Count > 0 || previous.ColorProfileRules.Count > 0
+            || tree.FontFaceLayers.Count != previous.FontFaceLayers.Count)
+        {
+            return false;
+        }
+
+        foreach (var (rule, layer) in tree.FontFaceLayers)
+        {
+            if (!previous.FontFaceLayers.TryGetValue(rule, out var previousLayer) || layer != previousLayer)
+                return false;
+        }
+
+        if (change.RegisteredProperties is { } previousProperties)
+        {
+            var properties = RegisteredProperties;
+            if (properties.Count != previousProperties.Count)
+                return false;
+
+            foreach (var (name, registration) in properties)
+            {
+                if (!previousProperties.TryGetValue(name, out var previousRegistration) || registration != previousRegistration)
+                    return false;
+            }
+        }
+
+        return change.ViewportUnitGutters is not { } gutters || gutters == Layout.ScrollContainers.GetViewportUnitGutters(this);
+    }
     private (int Dom, int ElementState, int Style, MediaEnvironment? Environment) _animationFlushVersion = (-1, -1, -1, null);
     private MediaEnvironment? _environment;
     private Dictionary<string, CustomPropertyRegistration>? _registeredProperties;
@@ -546,6 +632,7 @@ internal sealed partial class StyleEngine
         var blocks = _contentRuleBlocks ?? [];
         _contentRuleBlocks = null;
         var context = new SelectorContext(_document) { UseInstanceRoot = _useInstanceRoot, VisitedLink = _cascadeVisitedLink };
+        using var selectorCacheScope = SelectorMatchingCache.Use(GetSelectorMatchingCache());
         try
         {
             foreach (var rules in contentRules.GetCandidates(element))
@@ -1362,11 +1449,24 @@ internal sealed partial class StyleEngine
                 var replaced = style;
                 style = new ComputedStyle(this, element, pseudoElement, parent, cascaded, shared) { HighlightParent = highlightParent, IsCascadeOfRules = true, Generation = _version };
                 _styles[(element, pseudoElement)] = style;
-                if (pseudoElement is null)
+                if (pseudoElement is null && _replacedStyles?.ContainsKey(element) is not true)
                 {
                     DiscardStylesInheritingFrom(element, replaced);
                 }
             }
+        }
+
+        if (pseudoElement is null)
+        {
+            style.RecordEffectProperties();
+            if (_replacedStyles is not null && _replacedStyles.Remove(element, out var previous))
+            {
+                MoveStylesOfChildren(element, previous, style);
+            }
+        }
+        else
+        {
+            style.RecordEffectsUsingTreeCountingFunctions();
         }
 
         return style;
@@ -1382,7 +1482,7 @@ internal sealed partial class StyleEngine
         var found = false;
         if (_pseudoElementStyleNames.TryGetValue(element, out var names))
         {
-            foreach (var name in names)
+            foreach (var name in GetPseudoElementStyleNames(names))
             {
                 found |= _styles.TryGetValue((element, name), out var pseudoStyle) && ReferenceEquals(pseudoStyle.Parent, replaced);
             }
@@ -1395,8 +1495,8 @@ internal sealed partial class StyleEngine
 
         if (!found)
             return;
-
         AddBoxTreeChange(element);
+        ResourceChanges.Add(element, subtree: true);
         var node = (Node?)element;
         while (node is not null)
         {
@@ -1409,7 +1509,7 @@ internal sealed partial class StyleEngine
 
                 if (_pseudoElementStyleNames.Remove(current, out var pseudoNames))
                 {
-                    foreach (var name in pseudoNames)
+                    foreach (var name in GetPseudoElementStyleNames(pseudoNames))
                     {
                         DiscardStyleOfThisGeneration((current, name));
                     }
@@ -1645,6 +1745,15 @@ internal sealed partial class StyleEngine
         if (_updatesSuspended > 0)
             return;
 
+        if (InterruptedStyles is { } interruptedStyles && ComputingProperties.IsEmpty)
+        {
+            InterruptedStyles = null;
+            foreach (var style in interruptedStyles)
+            {
+                style.DiscardComputedValues();
+            }
+        }
+
         // The SMIL animations are sampled when something changed: their values are presentation attributes and properties
         _document.SmilOrNull?.Flush();
 
@@ -1696,7 +1805,13 @@ internal sealed partial class StyleEngine
 
         // The computed values only depend on the cascaded values (and the inherited values) when the style sheets and the
         // environment did not change (e.g. a viewport unit, a font, a registered property)
-        BeforeChangeComparableByCascade = styleVersion == _styleVersion && environment == _environment && fontVersion == _fontVersion;
+        var sameEnvironment = environment == _environment && fontVersion == _fontVersion;
+        BeforeChangeComparableByCascade = styleVersion == _styleVersion && sameEnvironment;
+        LastParentComparison = default;
+        _styleSheetChangeComparable = false;
+        _styleSheetChange = !BeforeChangeComparableByCascade && sameEnvironment && _environmentOverride is null && !_document.HasShadowRoots && _trees.TryGetValue(_document, out var previousTree) && previousTree.StyleVersion == _styleVersion
+            ? new StyleSheetChange(previousTree, _registeredProperties, _viewportUnitGutters)
+            : null;
 
         // https://html.spec.whatwg.org/multipage/images.html#img-environment-changes: the images that use srcset or picture
         // react to the changes of the environment (the size of the viewport, the device pixel ratio...)
@@ -1723,14 +1838,20 @@ internal sealed partial class StyleEngine
 
         FullInvalidationCount++;
         AddFullBoxTreeChange();
+        ResourceChanges.SetFull();
         var previousStyles = _styles;
         _styles = _spareStyles;
         _pseudoElementStyleNames.Clear();
         _hasWebVttStyles = false;
         _sharedCascades.Clear();
+        _replacedStyles?.Clear();
+        QueriesStandardPropertiesOfContainers = false;
+        _queriesAttributesOfContainers = false;
+        EffectsUseTreeCountingFunctions = false;
         _queriedContainerSizes?.Clear();
         _queriedAnchoredFallbacks?.Clear();
         _registeredProperties = null;
+        MatchingTransitions.Clear();
         _viewportUnitGutters = null;
 
         // The styles before the change are kept for the transitions (https://drafts.csswg.org/css-transitions-1/#before-change-style),
@@ -1974,6 +2095,7 @@ internal sealed partial class StyleEngine
     internal void InvalidateQueryContainerDescendants(Element container)
     {
         AddBoxTreeChange(container);
+        ResourceChanges.Add(container, subtree: true);
         FloatSiblings = null;
         var subtree = new Dictionary<Element, bool>(ReferenceEqualityComparer.Instance) { [container] = true };
         var keys = new List<(Element Element, string? PseudoElement)>();
@@ -2645,7 +2767,7 @@ internal sealed partial class StyleEngine
 
         // The environment is computed by each style lookup: the previous one is reused when it is the same
         var pageColorSchemes = document.PageColorSchemes;
-        var scriptingEnabled = browsingContext.Options.ScriptingEnabled;
+        var scriptingEnabled = browsingContext.ScriptingEnabled;
 
         // https://w3c.github.io/device-posture/#the-device-posture-media-feature: the navigables reflect the posture of their top-level traversable
         var devicePosture = DevicePosture.GetPosture(browsingContext) == DevicePostureType.Folded ? "folded" : "continuous";
@@ -3559,6 +3681,7 @@ internal sealed partial class StyleEngine
         // The subject of the conditions of the rules of the select element (a cascade can be nested in another one)
         var (previousElement, previousPseudoElement, previousParent, previousState, previousVisitedLink) = (_cascadeElement, _cascadePseudoElement, _cascadeParent, _cascadeSelectState, _cascadeVisitedLink);
         (_cascadeElement, _cascadePseudoElement, _cascadeParent, _cascadeSelectState, _cascadeVisitedLink) = (element, pseudoElement, parent, null, visitedLink);
+        using var selectorCacheScope = SelectorMatchingCache.Use(GetSelectorMatchingCache());
         try
         {
             return CascadeCore(element, pseudoElement, out shared);
@@ -3566,6 +3689,36 @@ internal sealed partial class StyleEngine
         finally
         {
             (_cascadeElement, _cascadePseudoElement, _cascadeParent, _cascadeSelectState, _cascadeVisitedLink) = (previousElement, previousPseudoElement, previousParent, previousState, previousVisitedLink);
+        }
+    }
+
+    /// <summary>The results of the selectors shared by the elements whose styles are computed (see <see cref="GetSelectorMatchingCache"/>).</summary>
+    private SelectorMatchingCache _selectorMatchingCache = new();
+
+    /// <summary>The versions of the document and of the styles that <see cref="_selectorMatchingCache"/> is valid for.</summary>
+    private (int DomVersion, int ElementStateVersion, int StyleVersion) _selectorMatchingCacheVersion;
+
+    /// <summary>
+    /// Returns the results of the selectors shared by the elements whose styles are computed since the last change of the
+    /// tree, of the states of the elements or of the other versions the styles depend on (see <see cref="EnsureUpToDate"/>).
+    /// </summary>
+    private SelectorMatchingCache GetSelectorMatchingCache()
+    {
+        var version = (_document.DomVersion, _document.ElementStateVersion, _version);
+        if (version != _selectorMatchingCacheVersion)
+        {
+            _selectorMatchingCacheVersion = version;
+            ClearSelectorMatchingCache();
+        }
+
+        return _selectorMatchingCache;
+    }
+
+    private void ClearSelectorMatchingCache()
+    {
+        if (!_selectorMatchingCache.IsEmpty)
+        {
+            _selectorMatchingCache = new SelectorMatchingCache();
         }
     }
 
@@ -3640,11 +3793,13 @@ internal sealed partial class StyleEngine
         }
         else if (pseudoElement is null && element.NamespaceUri == Namespaces.Svg && PresentationalHints.GetSvgDeclarations(element) is { Count: > 0 } svgHints)
         {
+            RecordTreeCountingFunctions(svgHints);
             blocks.Add(new MatchedBlock(svgHints, Important: false, CascadeOrigin.Author, depth, Attached: false, CascadeRule.PresentationalHints, default, NoProximity, int.MaxValue, Source: null));
             hasOwnDeclarations = true;
         }
         else if (pseudoElement is null && element.NamespaceUri == Namespaces.MathML && PresentationalHints.GetMathMLDeclarations(element) is { Count: > 0 } mathMLHints)
         {
+            RecordTreeCountingFunctions(mathMLHints);
             blocks.Add(new MatchedBlock(mathMLHints, Important: false, CascadeOrigin.Author, depth, Attached: false, CascadeRule.PresentationalHints, default, NoProximity, int.MaxValue, Source: null));
             hasOwnDeclarations = true;
         }
@@ -3693,7 +3848,7 @@ internal sealed partial class StyleEngine
         }
 
         // The style attribute (https://drafts.csswg.org/css-style-attr/)
-        if (pseudoElement is null && element.GetAttributeValue("style") is not null && !_userAgentOriginOnly)
+        if (pseudoElement is null && element.HasAttributeWithLocalName("style") && !_userAgentOriginOnly)
         {
             hasOwnDeclarations = true;
             var declarations = element.GetInlineStyle().Declarations;
@@ -3712,10 +3867,7 @@ internal sealed partial class StyleEngine
                 _inlineStylesDeclareTimelines = true;
             }
 
-            if (!_inlineStylesUseTreeCountingFunctions && StyleInvalidationFeatures.UsesTreeCountingFunction(declarations))
-            {
-                _inlineStylesUseTreeCountingFunctions = true;
-            }
+            RecordTreeCountingFunctions(declarations);
 
             var source = GetStyleAttributeSource(root);
             var currentBaseUrl = source?.BaseUrl;
@@ -3933,6 +4085,11 @@ internal sealed partial class StyleEngine
         {
             AddMatchingRules(blocks, rules, element, pseudoElement, context, depth);
         }
+
+        if (Layout.ViewTransitionPseudoTree.IsViewTransitionPseudoElement(pseudoElement) && GetPseudoElementArgument(pseudoElement) is { } viewTransitionName && ruleSet.GetViewTransitionRules(viewTransitionName) is { } viewTransitionRules)
+        {
+            AddMatchingRules(blocks, viewTransitionRules, element, pseudoElement, context, depth);
+        }
     }
 
     private void AddMatchingRules(List<MatchedBlock> blocks, List<CascadeRule> rules, Element element, string? pseudoElement, SelectorContext context, int depth)
@@ -3978,9 +4135,9 @@ internal sealed partial class StyleEngine
         for (var query = rule.Containers; query is not null; query = query.Parent)
         {
             var matches = false;
-            foreach (var condition in query.Conditions)
+            for (var i = 0; i < query.Conditions.Count; i++)
             {
-                if (ContainerQueries.Evaluate(condition, this, element, pseudoElement) == true)
+                if (ContainerQueries.Evaluate(query.Conditions[i], this, element, pseudoElement) == true)
                 {
                     matches = true;
                     break;
@@ -4025,7 +4182,7 @@ internal sealed partial class StyleEngine
         }
 
         if (name.StartsWith("view-transition-", StringComparison.Ordinal))
-            return MatchesViewTransitionPseudoElement(rule, element, pseudoElement!);
+            return MatchesViewTransitionPseudoElement(rule, element, pseudoElement!, argument);
 
         return string.Equals(rule.PseudoElementArgument, argument, StringComparison.Ordinal) || (name is "highlight" or "picker::highlight" && rule.PseudoElementArgument == "*");
     }
@@ -4035,9 +4192,10 @@ internal sealed partial class StyleEngine
     /// <c>*</c> or a name, followed by classes) matches a pseudo-element: its view transition name, the classes of its captured
     /// element (<c>view-transition-class</c>), and <c>:only-child</c> in the view transition tree.
     /// </summary>
-    private bool MatchesViewTransitionPseudoElement(CascadeRule rule, Element element, string pseudoElement)
+    /// <param name="name">The view transition name of the pseudo-element (its argument).</param>
+    private bool MatchesViewTransitionPseudoElement(CascadeRule rule, Element element, string pseudoElement, string? name)
     {
-        if (rule.PseudoElementArgument is not { } argument || GetPseudoElementArgument(pseudoElement) is not { } name)
+        if (rule.PseudoElementArgument is not { } argument || name is null)
             return false;
 
         var tree = _document.GetViewTransitionPseudoTree(element);
@@ -4072,23 +4230,24 @@ internal sealed partial class StyleEngine
             return false;
 
         return !rule.PseudoElementOnlyChild || tree?.IsOnlyChild(pseudoElement) == true;
+    }
 
-        static int FindUnescapedDot(string text, int start)
+    /// <summary>Returns the index of the next dot of the argument of a view transition pseudo-element selector that starts a class (the dots of the identifiers are escaped), or -1.</summary>
+    internal static int FindUnescapedDot(string text, int start)
+    {
+        for (var i = start; i < text.Length; i++)
         {
-            for (var i = start; i < text.Length; i++)
+            if (text[i] == '\\')
             {
-                if (text[i] == '\\')
-                {
-                    i++;
-                }
-                else if (text[i] == '.')
-                {
-                    return i;
-                }
+                i++;
             }
-
-            return -1;
+            else if (text[i] == '.')
+            {
+                return i;
+            }
         }
+
+        return -1;
     }
 
     /// <summary>The name of a pseudo-element as stored by the cascade: "picker(select)" → "picker".</summary>
@@ -4695,6 +4854,9 @@ internal readonly struct CascadedValue
     /// <summary>The precedence of the winning declaration (the higher the more important): it orders the logical and physical properties that map to each other.</summary>
     public long Rank { get; }
 
+    /// <summary>What the computed value depends on, other than the inherited values and the custom properties.</summary>
+    public CssValueDependencies Dependencies => _value?.Dependencies ?? CssValueDependencies.None;
+
     /// <summary>The base URL, the tree scope and the mixin of the declaration, or null when they are all null.</summary>
     public CascadedValueSource? Source { get; }
 
@@ -4796,6 +4958,9 @@ internal sealed class ComputingPropertyStack
 {
     private (ComputedStyle Style, string Property)[] _items = new (ComputedStyle, string)[16];
     private int _count;
+
+    /// <summary>Whether no property is being computed.</summary>
+    public bool IsEmpty => _count == 0;
 
     /// <summary>Adds the property of the style; returns false when it is already being computed.</summary>
     public bool Add(ComputedStyle style, string property)

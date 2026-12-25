@@ -380,6 +380,10 @@ public static partial class HtmlToMarkdownFuzzTargets
 
     private static IEnumerable<string> GetSeedInputs()
     {
+        // More containers than the maximum depth, directly in each other or in items
+        yield return string.Concat(Enumerable.Repeat("<ul>", 66)) + "<li>a</li>b<ol><li>c</li></ol><dl><dt>d</dt><dd>e</dd></dl><blockquote>f</blockquote>";
+        yield return string.Concat(Enumerable.Repeat("<ul><li>", 66)) + "a<ul><li>b</li></ul>c";
+
         // The inputs of the unit tests of the new features
         yield return "<p>H<sub>2</sub>O, E = mc<sup>2</sup>, <u>underlined</u>, press <kbd>Ctrl</kbd>+<kbd>C</kbd></p>";
         yield return "<p>a<sub>b<sub>c</sub></sub> <sub><code>b c</code></sub> <sub><a href=\"/x\">b c</a></sub> ~a~ 2^10 C++</p>";

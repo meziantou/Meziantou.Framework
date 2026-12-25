@@ -1,5 +1,6 @@
 using Meziantou.Framework.Pdf.Editing;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Structure;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -37,14 +38,14 @@ public sealed partial class PdfPage
     /// <exception cref="PdfException">The content of the page cannot be read.</exception>
     public int CompressScannedImages(PdfScanCompressionOptions? options = null)
     {
-        var taggedImages = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
-        var count = CompressScannedImages(new ScanLayerCache(options ?? PdfScanCompressionOptions.Default), taggedImages);
-        Document.RemoveUnpaintedImages(taggedImages);
+        var structureContent = new StructureContentBatch(Document);
+        var count = CompressScannedImages(new ScanLayerCache(options ?? PdfScanCompressionOptions.Default), structureContent);
+        structureContent.Complete();
         return count;
     }
 
-    /// <summary>Compresses the scans of the page, and adds those that are the content of a structure element to <paramref name="taggedImages"/> (see <see cref="ImageEditor.TaggedImages"/>).</summary>
-    internal int CompressScannedImages(ScanLayerCache cache, HashSet<PdfStream> taggedImages)
+    /// <summary>Compresses the scans of the page, and adds those it replaces to <paramref name="structureContent"/>, which the caller completes.</summary>
+    internal int CompressScannedImages(ScanLayerCache cache, StructureContentBatch structureContent)
     {
         var crop = CropBox;
         var replacements = new List<(PdfImageOccurrence Occurrence, PdfImage[] Layers)>();
@@ -60,9 +61,8 @@ public sealed partial class PdfPage
             return 0;
 
         // One edit for all the images: it changes the operators, which say where the images are
-        var editor = new ImageEditor(Document, replacements);
+        var editor = new ImageEditor(Document, replacements, structureContent);
         editor.EditPage(this);
-        taggedImages.UnionWith(editor.TaggedImages);
         return editor.Count;
     }
 

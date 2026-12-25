@@ -1,6 +1,7 @@
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Redaction;
 using Meziantou.Framework.Pdf.Rendering;
+using Meziantou.Framework.Pdf.Structure;
 using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf.Editing;
@@ -23,8 +24,8 @@ internal sealed class TextReplacer : ContentEditor, IDisposable
     private PaintedGlyphBounds? _glyphBounds;
     private bool _probing;
 
-    public TextReplacer(PdfDocument document, IEnumerable<(PdfTextMatch Match, string Replacement)> matches, PdfTextReplaceOptions options)
-        : base(document)
+    public TextReplacer(PdfDocument document, IEnumerable<(PdfTextMatch Match, string Replacement)> matches, PdfTextReplaceOptions options, StructureContentBatch structureContent)
+        : base(document, structureContent)
     {
         _options = options;
         _edits = [.. matches.Select(item => new MatchEdit(item.Match, item.Replacement))];

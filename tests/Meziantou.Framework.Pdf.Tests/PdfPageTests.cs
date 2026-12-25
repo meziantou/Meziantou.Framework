@@ -4135,6 +4135,72 @@ public sealed class PdfPageTests
         Assert.Same(read.Pages[isPaintedElsewhere ? 1 : 0].Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Select(entry => PdfReference.ResolveIfReference(entry.Value)).Single(), form);
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(0, true)]
+    [InlineData(3, true)]
+    public void TheStructureDoesNotKeepAnEditedForm(int operation, bool isPaintedElsewhere)
+    {
+        // The form 5 has a tagged text and an image, and the form 12 paints it
+        var second = isPaintedElsewhere ? " 8 0 R" : "";
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R" + second + "] /Count " + (isPaintedElsewhere ? "2" : "1") + " /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm2 12 0 R >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("/Fm2 Do"))
+            .Add(5, HandWrittenPdf.Stream("/P << /MCID 0 >> BDC BT /F1 10 Tf 10 100 Td (public) Tj 0 -50 Td (secret) Tj ET EMC q 9 0 0 9 0 0 cm /Im1 Do Q", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /StructParents 0 /Resources << /XObject << /Im1 10 0 R >> /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>"))
+            .Add(6, "<< /Type /StructTreeRoot /K 7 0 R /ParentTree << /Nums [0 [7 0 R]] >> /ParentTreeNextKey 1 >>")
+            .Add(7, "<< /Type /StructElem /S /P /P 6 0 R /K << /Type /MCR /Pg 3 0 R /Stm 5 0 R /MCID 0 >> >>")
+            .Add(8, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 5 0 R >> >> /Contents 9 0 R >>")
+            .Add(9, HandWrittenPdf.Stream("/Fm1 Do"))
+            .Add(10, HandWrittenPdf.Stream("X", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"))
+            .Add(12, HandWrittenPdf.Stream("/Fm1 Do", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /XObject << /Fm1 5 0 R >> >>"))
+            .ToArray());
+        var page = document.Pages[0];
+        var isText = operation < 3;
+        switch (operation)
+        {
+            case 0:
+                Assert.Single(page.ReplaceText("secret", "public").ReplacedMatches);
+                break;
+            case 1:
+                Assert.Single(page.DeleteText("secret").ReplacedMatches);
+                break;
+            case 2:
+                Assert.Single(document.ReplaceText("secret", "public").ReplacedMatches);
+                break;
+            case 3:
+                Assert.True(page.RemoveImage(page.GetImages()[0]));
+                break;
+            default:
+                Assert.Equal(1, document.RemoveImage(page.GetImages()[0].Reference!));
+                break;
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var streams = read.Objects.GetReferences().Select(reference => reference.Resolve()).OfType<PdfStream>().ToList();
+        var isInTheFile = isText
+            ? streams.Exists(stream => Encoding.Latin1.GetString(stream.GetDecodedData()).Contains("secret", StringComparison.Ordinal))
+            : streams.Exists(stream => stream.Dictionary.GetName(PdfNames.Subtype) == PdfNames.Image);
+        Assert.Equal(isPaintedElsewhere, isInTheFile);
+
+        // The element has the content of the form that a page paints
+        var form = Assert.Single(read.StructureTree.Elements).Dictionary.Get<PdfDictionary>(PdfNames.K)!.Get<PdfStream>(PdfName.Create("Stm"));
+        var resources = read.Pages[isPaintedElsewhere ? 1 : 0].Resources!;
+        if (!isPaintedElsewhere)
+        {
+            resources = GetForm(resources).Dictionary.Get<PdfDictionary>(PdfNames.Resources)!;
+        }
+
+        Assert.Same(GetForm(resources), form);
+
+        static PdfStream GetForm(PdfDictionary resources) => (PdfStream)PdfReference.ResolveIfReference(Assert.Single(resources.Get<PdfDictionary>(PdfNames.XObject)!).Value);
+    }
+
     [Fact]
     public void ReplaceImage_TheReplacementKeepsNoTraceOfTheGroupOfAnotherImage()
     {

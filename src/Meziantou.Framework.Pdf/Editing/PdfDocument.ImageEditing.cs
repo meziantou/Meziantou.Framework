@@ -1,6 +1,5 @@
 using Meziantou.Framework.Pdf.Editing;
 using Meziantou.Framework.Pdf.Objects;
-using Meziantou.Framework.Pdf.Structure;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -54,33 +53,23 @@ public sealed partial class PdfDocument
         var stream = GetImageStream(image);
         var editor = new ImageEditor(this, stream);
         var formsWithoutImage = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
-        foreach (var page in Pages)
+        try
         {
-            if (CanPaint(page, stream, formsWithoutImage))
+            foreach (var page in Pages)
             {
-                editor.EditPage(page);
+                if (CanPaint(page, stream, formsWithoutImage))
+                {
+                    editor.EditPage(page);
+                }
             }
         }
-
-        RemoveUnpaintedImages(editor.TaggedImages);
-        return editor.Count;
-    }
-
-    /// <summary>
-    /// Removes from the structure tree the images that the pages do not paint anymore: the content of an element is what the
-    /// document shows, and a reference would keep the image in the file.
-    /// </summary>
-    /// <param name="images">The images that were replaced or removed on a page. Those that are still painted are removed from the set.</param>
-    internal void RemoveUnpaintedImages(HashSet<PdfStream> images)
-    {
-        if (images.Count == 0)
-            return;
-
-        StructureContent.RemovePainted(this, images);
-        foreach (var image in images)
+        finally
         {
-            StructureTree.RemoveObject(image);
+            // The pages before one that throws are changed
+            editor.StructureContent.Complete();
         }
+
+        return editor.Count;
     }
 
     /// <summary>Indicates whether an image is in the resources of a page or of the forms it can paint.</summary>

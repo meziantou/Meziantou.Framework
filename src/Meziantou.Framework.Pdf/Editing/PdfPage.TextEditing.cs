@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Meziantou.Framework.Pdf.Editing;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Redaction;
+using Meziantou.Framework.Pdf.Structure;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -67,8 +68,9 @@ public sealed partial class PdfPage
     /// </para>
     /// <para>
     /// A match in a form XObject is replaced in a copy of the form on this page, so that the other pages that paint the form
-    /// keep it. The matches written vertically, the replacement texts (<c>/ActualText</c>) and the text of Type 3 glyphs and
-    /// annotations are left as they are, with the reason in <see cref="PdfTextReplaceResult.SkippedMatches"/>.
+    /// keep it; the elements of the structure tree refer to the copy once no page paints the original. The matches written
+    /// vertically, the replacement texts (<c>/ActualText</c>) and the text of Type 3 glyphs and annotations are left as they
+    /// are, with the reason in <see cref="PdfTextReplaceResult.SkippedMatches"/>.
     /// </para>
     /// <para>The document can still be saved incrementally: the original content stays in the earlier revision of the file.</para>
     /// </remarks>
@@ -76,6 +78,15 @@ public sealed partial class PdfPage
     /// <exception cref="ArgumentException">A match was found on another page.</exception>
     /// <exception cref="PdfException">The content of the page cannot be read.</exception>
     public PdfTextReplaceResult ReplaceText(IEnumerable<PdfTextMatch> matches, string replacement, PdfTextReplaceOptions? options = null)
+    {
+        var structureContent = new StructureContentBatch(Document);
+        var result = ReplaceText(matches, replacement, options, structureContent);
+        structureContent.Complete();
+        return result;
+    }
+
+    /// <summary>Replaces matches, and adds the forms it replaces by edited copies to <paramref name="structureContent"/>, which the caller completes.</summary>
+    internal PdfTextReplaceResult ReplaceText(IEnumerable<PdfTextMatch> matches, string replacement, PdfTextReplaceOptions? options, StructureContentBatch structureContent)
     {
         ArgumentNullException.ThrowIfNull(matches);
         ArgumentNullException.ThrowIfNull(replacement);
@@ -89,7 +100,7 @@ public sealed partial class PdfPage
         if (list.Count == 0)
             return new PdfTextReplaceResult([], []);
 
-        using var replacer = new TextReplacer(Document, list.Select(match => (match, match.RegexMatch is { } regexMatch ? regexMatch.Result(replacement) : replacement)), options ?? PdfTextReplaceOptions.Default);
+        using var replacer = new TextReplacer(Document, list.Select(match => (match, match.RegexMatch is { } regexMatch ? regexMatch.Result(replacement) : replacement)), options ?? PdfTextReplaceOptions.Default, structureContent);
         var (replaced, skipped) = replacer.Apply(this);
         return new PdfTextReplaceResult(replaced, skipped);
     }

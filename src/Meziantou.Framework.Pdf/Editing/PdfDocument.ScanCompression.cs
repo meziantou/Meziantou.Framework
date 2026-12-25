@@ -1,5 +1,5 @@
 using Meziantou.Framework.Pdf.Editing;
-using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Structure;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -14,13 +14,19 @@ public sealed partial class PdfDocument
     {
         var count = 0;
         var layers = new ScanLayerCache(options ?? PdfScanCompressionOptions.Default);
-        var taggedImages = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
-        foreach (var page in Pages)
+        var structureContent = new StructureContentBatch(this);
+        try
         {
-            count += page.CompressScannedImages(layers, taggedImages);
+            foreach (var page in Pages)
+            {
+                count += page.CompressScannedImages(layers, structureContent);
+            }
         }
-
-        RemoveUnpaintedImages(taggedImages);
+        finally
+        {
+            // The pages before one that throws are changed
+            structureContent.Complete();
+        }
 
         return count;
     }

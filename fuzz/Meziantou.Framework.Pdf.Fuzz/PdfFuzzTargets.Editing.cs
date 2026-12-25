@@ -94,7 +94,9 @@ public static partial class PdfFuzzTargets
 
     /// <summary>
     /// The input is the content of a page with an image, forms and fonts. The first image the page paints is replaced by an
-    /// image of one pixel, which the page then paints; the last one is removed, and the page paints fewer images.
+    /// image of one pixel, which the page then paints; the last one is removed, and the page paints fewer images. The text of
+    /// the forms can be deleted first. The images and the forms are the content of structure elements, which do not keep in the
+    /// file those that the page does not paint.
     /// </summary>
     [FuzzTarget("pdf-image-edit")]
     [FuzzSeedSource(nameof(GetRedactionSeeds))]
@@ -105,9 +107,16 @@ public static partial class PdfFuzzTargets
             return;
 
         var document = CreateRedactionDocument(data.ToArray());
+        AddStructure(document);
         try
         {
             var page = document.Pages[0];
+            if (data.Length % 2 == 0)
+            {
+                document.DeleteText("form");
+                CheckStructure();
+            }
+
             var images = page.GetImages();
             if (images.Count == 0)
                 return;
@@ -127,6 +136,8 @@ public static partial class PdfFuzzTargets
                 var read = PdfDocument.Open(document.ToByteArray(), ReadOptions).Pages[0];
                 FuzzAssert.True(read.GetImages().Count < count, "The page paints as many images after one is removed");
             }
+
+            CheckStructure();
         }
         catch (PdfException)
         {
@@ -137,6 +148,8 @@ public static partial class PdfFuzzTargets
         catch (ArgumentException ex) when (ex.ParamName == "value" && ex.Message.Contains("finite", StringComparison.Ordinal))
         {
         }
+
+        void CheckStructure() => FuzzAssert.Equal(CountXObjects(document, withStructure: false), CountXObjects(document, withStructure: true), "The structure keeps a form or an image that the page does not paint");
     }
 
     /// <summary>

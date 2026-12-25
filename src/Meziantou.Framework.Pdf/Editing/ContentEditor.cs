@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Redaction;
+using Meziantou.Framework.Pdf.Structure;
 using Meziantou.Framework.Pdf.Text;
 using Meziantou.Framework.Pdf.Writing;
 
@@ -31,12 +32,18 @@ internal abstract class ContentEditor
     /// <summary>Gets the index of the operator of the content of the page being run: the <c>Do</c> of the form that paints the current content (as <see cref="PdfImageOccurrence.OperationIndex"/> and <see cref="PdfTextGlyph.OperationIndex"/>), or -1 outside a page.</summary>
     protected int PageOperation => _pageOperation;
 
-    protected ContentEditor(PdfDocument document)
+    /// <param name="document">The document.</param>
+    /// <param name="structureContent">The forms and the images that the edit replaces, when several editors change the pages. The caller completes it once the pages are edited.</param>
+    protected ContentEditor(PdfDocument document, StructureContentBatch? structureContent = null)
     {
         Document = document;
+        StructureContent = structureContent ?? new StructureContentBatch(document);
     }
 
     public PdfDocument Document { get; }
+
+    /// <summary>Gets the forms and the images that the edit replaces, which the structure tree must not keep in the file.</summary>
+    public StructureContentBatch StructureContent { get; }
 
     /// <summary>Gets a value indicating whether the forms are changed in place rather than copied: the change applies to every place that paints them.</summary>
     protected virtual bool EditsFormsInPlace => false;
@@ -801,6 +808,7 @@ internal abstract class ContentEditor
                 copy.SetData(content.Data);
                 reference = _owner.Document.Objects.Add(copy);
                 _owner._formCopies.Add(form, formResources, content, reference);
+                _owner.StructureContent.AddReplacement(form, reference);
             }
 
             if (!_copyNames.TryGetValue(reference, out var newName))

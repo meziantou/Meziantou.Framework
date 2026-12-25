@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Structure;
 
 namespace Meziantou.Framework.Pdf.Editing;
 
@@ -43,8 +44,8 @@ internal sealed class ImageEditor : ContentEditor
     }
 
     /// <summary>Replaces occurrences of image XObjects of a page, each by images painted one over the other in its place, stretched.</summary>
-    public ImageEditor(PdfDocument document, IEnumerable<(PdfImageOccurrence Occurrence, PdfImage[] Layers)> occurrences)
-        : base(document)
+    public ImageEditor(PdfDocument document, IEnumerable<(PdfImageOccurrence Occurrence, PdfImage[] Layers)> occurrences, StructureContentBatch structureContent)
+        : base(document, structureContent)
     {
         _layers = occurrences.ToDictionary(item => (item.Occurrence.OperationIndex, item.Occurrence.Stream!, item.Occurrence.Ordinal));
         _fit = PdfImageFit.Stretch;
@@ -58,9 +59,6 @@ internal sealed class ImageEditor : ContentEditor
     }
 
     public int Count { get; private set; }
-
-    /// <summary>Gets the images replaced or removed that are the content of a structure element: once the pages are edited, <see cref="PdfDocument.RemoveUnpaintedImages"/> removes from the structure those that nothing paints.</summary>
-    public HashSet<PdfStream> TaggedImages { get; } = new(ReferenceEqualityComparer.Instance);
 
     protected override bool OnPaintImage(EditRun run, ImagePaint image)
     {
@@ -84,7 +82,7 @@ internal sealed class ImageEditor : ContentEditor
         var taggedImage = image.Stream is { } stream && Document.StructureTree.HasObject(stream) ? stream : null;
         if (taggedImage is not null)
         {
-            TaggedImages.Add(taggedImage);
+            StructureContent.AddImage(taggedImage);
         }
 
         if (images.Length == 0)

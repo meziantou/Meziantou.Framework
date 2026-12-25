@@ -51,7 +51,7 @@ public sealed partial class PdfPage
 
         var editor = new ImageEditor(occurrence, image, fit);
         editor.EditPage(this);
-        Document.RemoveUnpaintedImages(editor.TaggedImages);
+        editor.StructureContent.Complete();
         return editor.Count > 0;
     }
 }

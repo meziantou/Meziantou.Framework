@@ -36,7 +36,7 @@ document.ReplaceText(pattern, "${amount} USD");
   - [Compress](cref:Meziantou.Framework.Pdf.PdfTextReplacementFit.Compress) squeezes a wider replacement to the width of the text it replaces, down to half its width.
   - [MoveFollowingText](cref:Meziantou.Framework.Pdf.PdfTextReplacementFit.MoveFollowingText) moves the glyphs that follow in the same text operator; the other text stays in place.
 - The replacement uses the font of the replaced text when the font has a glyph for each of its characters. The fonts embedded as subsets often have only the glyphs the document used: set [FallbackFont](cref:Meziantou.Framework.Pdf.PdfTextReplaceOptions.FallbackFont) to show the characters they lack, otherwise these matches are left as they are.
-- A match inside a form that other pages also paint is replaced in a copy of the form, on this page only.
+- A match inside a form that other pages also paint is replaced in a copy of the form, on this page only. In a [tagged document](../08-AccessibilityAndArchiving/02-TaggedPdfAndPdfUA.md), the structure tree refers to the copy once no page paints the original, which is then not in the saved file.
 - When a text cuts what is painted after it to the shape of its letters (the rendering modes that clip) and it is deleted, what showed through the letters is no longer painted.
 - [SkippedMatches](cref:Meziantou.Framework.Pdf.PdfTextReplaceResult.SkippedMatches) lists the matches left as they are, with the reason ([PdfTextReplaceFailureKind](cref:Meziantou.Framework.Pdf.PdfTextReplaceFailureKind)): text written vertically, replacement texts (`/ActualText`), the glyphs of Type 3 fonts, and the characters no font can show.
 

@@ -171,7 +171,11 @@ public sealed partial class PdfPage
 
         Document.Catalog.Remove(PieceInfo);
         batch.Annotations.Remove(this, annotations);
-        batch.AddReplacements(replacements);
+        foreach (var (source, copy) in replacements)
+        {
+            batch.StructureContent.AddReplacement(source, copy);
+        }
+
         result.RemovedAnnotationCount = annotations.Count;
         Document.HasRedactions = true;
         return result;

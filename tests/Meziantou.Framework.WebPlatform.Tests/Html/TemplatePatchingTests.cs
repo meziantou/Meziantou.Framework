@@ -164,6 +164,18 @@ public sealed class TemplatePatchingTests : IDisposable
         Assert.Equal("e3 d2 a1 b4", string.Join(' ', document.QuerySelectorAll("p").Select(p => ((Element)p).Id + p.TextContent)));
     }
 
+    // The markers of the content of a template take the place of the marker that the template replaces
+    [Theory]
+    [InlineData("<?marker name=\"n\"><?marker name=\"n\"><template for=n>1<?marker name=\"n\">2<?marker name=\"n\">3</template><template for=n>a</template><template for=n>b</template><template for=n>c</template>", "1a2b3c")]
+    [InlineData("<?marker name=\"n\"><p><?marker name=\"n\"></p><template for=n><b><?marker name=\"n\"></b><?marker name=\"n\"></template><template for=n>a</template><template for=n>b</template><template for=n>c</template>", "<b>a</b>b<p>c</p>")]
+    [InlineData("<?marker name=\"n\">-<?marker name=\"m\">-<?marker name=\"n\"><template for=m><?marker name=\"n\">1<?marker name=\"m\"></template><template for=n>a</template><template for=n>b</template><template for=n>c</template><template for=m>d</template>", "a-b1d-c")]
+    [InlineData("<i><?marker name=\"n\"></i><?marker name=\"n\"><template for=n>1<?marker name=\"n\"></template><script>document.querySelector('main').append(document.querySelector('i')); document.currentScript.remove()</script><template for=n>a</template><template for=n>b</template>", "a<i>1b</i>")]
+    public void Markers_InTheContentOfATemplate_AreFoundInTreeOrder(string html, string expected)
+    {
+        var document = Load("<main>" + html);
+        Assert.Equal(expected, ((Element)document.QuerySelector("main")!).InnerHtml.Trim());
+    }
+
     [Fact]
     public void Src_StreamedBySafeMethod_SanitizesTheContentWithTheSanitizerOfTheStream()
     {

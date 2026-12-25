@@ -206,7 +206,7 @@ internal static partial class ColumnBreaker
         private readonly List<(double From, double Origin)> _pieces = [];
 
         /// <summary>The parallel flows that were advanced in the current fragmentainer and constrain its break: where they start, the appeal of their break, and whether they continue in the next fragmentainer.</summary>
-        private readonly List<(double Start, int Sequence, BreakAppeal Appeal, bool IsUnfinished)> _penalties = [];
+        private readonly List<(double Start, int Sequence, BreakAppeal Appeal, bool IsUnfinished, bool IsSliced)> _penalties = [];
 
         /// <summary>The possible breaks that fit in the current fragmentainer but are inside unbreakable content (see <see cref="SeparatedFloats"/>).</summary>
         private readonly List<double> _rejected = [];
@@ -696,7 +696,7 @@ internal static partial class ColumnBreaker
 
                 if (isItemUnfinished || itemAppeal != BreakAppeal.Perfect)
                 {
-                    _penalties.Add((item.Start, item.Group?.Sequence ?? int.MaxValue, itemAppeal, isItemUnfinished));
+                    _penalties.Add((item.Start, item.Group?.Sequence ?? int.MaxValue, itemAppeal, isItemUnfinished, item.IsMonolithicSlice && !item.IsFlowDone));
                 }
             }
 
@@ -727,7 +727,7 @@ internal static partial class ColumnBreaker
 
                 if (continuingRows.Contains((item.Group, item.EndTrack)))
                 {
-                    _penalties.Add((item.Start, item.Group.Sequence, BreakAppeal.Avoid, false));
+                    _penalties.Add((item.Start, item.Group.Sequence, BreakAppeal.Avoid, false, false));
                 }
             }
 
@@ -767,6 +767,7 @@ internal static partial class ColumnBreaker
             BreakCandidate? widows = null;
             BreakCandidate? avoid = null;
             BreakCandidate? lastResort = null;
+            var isLastResortSliced = false;
             var scannedAll = true;
 
             // The breaks after a forced break that does not fit are not considered: the fragmentainer must end before it
@@ -1033,7 +1034,10 @@ internal static partial class ColumnBreaker
                 // size at the end of the flow are before the break: the contents that overflow them continue from this fragmentainer)
                 if (isUnfinished && blockingGroup is null && GetOffset(_end) <= blockSize + Epsilon && !IsBesideOverflow(_end))
                 {
-                    Record(new BreakCandidate(_end, _end, BreakAppeal.Perfect) { Sequence = AfterContentSequence });
+                    // (a flow that starts again in a page of another inline size after its own end, with the contents that overflow its
+                    // boxes, does not go back)
+                    var end = Math.Max(_end, _position);
+                    Record(new BreakCandidate(end, end, BreakAppeal.Perfect) { Sequence = FlowMap.AfterContentSequence });
                 }
 
                 // The whole flow is pushed to the next fragmentainer (also the content that does not fit below the floats of
@@ -1126,7 +1130,7 @@ internal static partial class ColumnBreaker
             // A flow that is pushed to the next fragmentainer starts again there
             var isStartShifted = IsStartShifted() && Math.Abs(next.Position - _position) <= Epsilon;
             var isPushed = (_canBreakBefore || _shift > Epsilon) && next.Position <= _position + Epsilon;
-            Commit(next.Position, isPushed, isAfterContent: next.Sequence == AfterContentSequence, next.Sequence, isStartShifted);
+            Commit(next.Position, isPushed, isAfterContent: next.Sequence == FlowMap.AfterContentSequence, next.Sequence, isStartShifted);
 
             // https://drafts.csswg.org/css-gaps-1/#gaps: "the gap disappears when it coincides with a fragmentation break"
             // (also the block-end margin of the last child of a box: https://drafts.csswg.org/css-break-3/#break-margins)
@@ -1258,6 +1262,7 @@ internal static partial class ColumnBreaker
                     effective = BreakAppeal.Avoid;
                 }
 
+                var isSliced = false;
                 foreach (var penalty in _penalties)
                 {
                     // (an item that starts at the position of the break is broken by it when the break follows it in the content, e.g.
@@ -1265,6 +1270,7 @@ internal static partial class ColumnBreaker
                     if (penalty.Start < candidate.Position - Epsilon || (candidate.Sequence > penalty.Sequence && penalty.Start <= candidate.Position + Epsilon))
                     {
                         effective = Worst(effective, penalty.Appeal);
+                        isSliced |= penalty.IsSliced;
                     }
                 }
 
@@ -1288,6 +1294,13 @@ internal static partial class ColumnBreaker
                 else if (effective == BreakAppeal.LastResort)
                 {
                     best = ref lastResort;
+
+                    // (the pages slice the monolithic content of an item only when no break before the item fits, e.g. a row beside
+                    // a cell that spans it and that has no better break: the slice does not follow the header repeated by the table)
+                    if (best is not null && isSliced && !isLastResortSliced)
+                        return;
+
+                    isLastResortSliced = isSliced;
                 }
 
                 // (the breaks inside boxes with break-inside: avoid prefer the ones inside fewer of them, see BreakCandidate.AvoidDepth)
@@ -1667,7 +1680,7 @@ internal static partial class ColumnBreaker
                     // (an item without block size at the end of the fragmentainer is started: it is before the break when the break
                     // follows its group in the content, as the boxes without block size of the flow, see Commit and IsBeforeBreakAt)
                     var flowStartOffset = GetOffset(flowStart) - spillover;
-                    var isEmptyAtEnd = item.End - item.Start <= Epsilon && flowStartOffset <= blockSize + Epsilon && !isShiftedStart;
+                    var isEmptyAtEnd = item.End - item.Start <= Epsilon && flowStartOffset <= blockSize + Epsilon;
                     if (flowStartOffset >= blockSize - Epsilon && !isEmptyAtEnd && (flowStart > _position + Epsilon || isShiftedStart))
                     {
                         _hasShiftedItems |= isShiftedStart;
@@ -1680,6 +1693,7 @@ internal static partial class ColumnBreaker
                             continue;
                         }
 
+                        item.DeferredGeneration = _generation;
                         isAfterFragmentainer = true;
                         continue;
                     }
@@ -1693,6 +1707,14 @@ internal static partial class ColumnBreaker
                     {
                         // (the box of the item is displaced from the flow of its container: its block-end edge follows)
                         item.PushShift = origin - item.Start;
+                        origin = item.Start;
+                    }
+                    else if (item.BalanceResume is null && flowStart < _position - Epsilon && item.DeferredGeneration == _generation)
+                    {
+                        // (an item of a track without block size at the end of the previous fragmentainer, which does not start in it, e.g.
+                        // a cell that spans the next rows: the gap after the track is truncated at the break. The box of the item still
+                        // ends with its last track when it grows with its contents)
+                        item.PushShift = item.CanGrow ? 0 : origin - item.Start;
                         origin = item.Start;
                     }
 
@@ -1748,11 +1770,14 @@ internal static partial class ColumnBreaker
                     else
                     {
                         // (a new generation: the parallel flows of the item start again when the item does, after a break before it)
-                        var canBreakBefore = (item.CanBreakBefore && offset > Epsilon) || isResumedStart;
+                        // (the box of an item without block size at the end of the fragmentainer stays in it, but there is no room for the
+                        // contents that overflow it: they start the next fragmentainer, as in Blink)
+                        var isContentAfterEnd = isEmptyAtEnd && offset > Epsilon && flowStartOffset >= blockSize - Epsilon;
+                        var canBreakBefore = (item.CanBreakBefore && offset > Epsilon) || isResumedStart || isContentAfterEnd;
                         var cursor = new FlowCursor(item.Flow, item.Map, GetForcedBreakBefore(item.Flow, item.Start, breaksAtStart: offset > Epsilon), item.Flow.ContentEnd, _index, item.Flow.NextGeneration(), canBreakBefore, includesStart: true) { BreaksBeforeAsLastResort = item.BreaksBeforeAsLastResort };
                         cursor.SetOrigin(origin);
                         // (the pages slice the monolithic content that does not fit in the page instead: SlicesMonolithicContent)
-                        if (!item.CanGrow && !double.IsNaN(item.LeadingMonolithicEnd) && GetItemEndOffset(item) <= blockSize + Epsilon
+                        if (!isContentAfterEnd && !item.CanGrow && !double.IsNaN(item.LeadingMonolithicEnd) && GetItemEndOffset(item) <= blockSize + Epsilon
                             && !(_flow.SlicesMonolithicContent && GetOffset(item.LeadingMonolithicEnd) > blockSize + Epsilon))
                         {
                             cursor.SetLeadingEnd(item.LeadingMonolithicEnd);
@@ -2061,12 +2086,6 @@ internal static partial class ColumnBreaker
 
             return _lastPieces[0].Origin;
         }
-
-        /// <summary>
-        /// The order of the break after the content of a flow whose parallel flows continue (see <see cref="BreakCandidate.Sequence"/>):
-        /// the boxes without block size at its position are before it, with the start of the contents that overflow them.
-        /// </summary>
-        private const int AfterContentSequence = int.MaxValue;
 
         /// <summary>
         /// Ends the current fragmentainer with a break at a position: the parallel flows that start after the break have not

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Statement of work</title>
+<style>
+  /* A statement whose remarks are in a layer without height (height: 0), so that they do not move the content after them: a row of a table, then a line of a flex container, that contain only such a layer have no height either. The remarks start with their row, and continue on the next page, which is wider: they are printed once, and none of their lines is lost
+     (https://github.com/meziantou/Meziantou.Framework/pull/8984) */
+  @page { size: 520px 300px; margin: 20px }
+  @page :first { margin-right: 180px }
+  body { margin: 0; font-size: 12px; line-height: 20px; orphans: 1; widows: 1 }
+  p { margin: 0 }
+  table { border-spacing: 0 }
+  td { padding: 0; vertical-align: top; width: 150px }
+  .layer { height: 0 }
+  .sheet { break-before: page }
+  .flex { display: flex }
+  .flex > div { width: 150px }
+</style>
+</head>
+<body>
+<p>Statement of work</p><p>Site: mill lane</p><p>Client: town hall</p><p>Remarks of the foreman</p>
+<table><tr><td></td><td><div class="layer">Scaffold in place<br>Roof opened<br>Old slates removed<br>Beams checked<br>Two beams replaced<br>Felt laid<br>Battens nailed<br>Slates delivered<br>North side done<br>South side done<br>Gutters fixed<br>Chimney pointed<br>Waste removed<br>Scaffold taken down</div></td></tr></table>
+<div class="sheet"><p>Remarks of the client</p>
+<div class="flex"><div>Checked by the clerk</div><div><div class="layer">Fence repaired<br>Gate painted<br>Path cleared<br>Lawn sown<br>Benches cleaned<br>Lamps tested<br>Bins emptied<br>Signs replaced<br>Drains flushed<br>Pump serviced<br>Keys returned<br>Photos sent<br>Invoice received<br>Work accepted</div></div></div></div>
+</body>
+</html>

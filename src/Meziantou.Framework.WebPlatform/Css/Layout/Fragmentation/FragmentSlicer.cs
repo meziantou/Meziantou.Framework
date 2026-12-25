@@ -329,6 +329,45 @@ internal sealed class FragmentSlicer
         return false;
     }
 
+    /// <summary>
+    /// Returns the first fragmentainer of the parallel flows at the block-start edge of a box (the cells of its first row, the items
+    /// of its first line...), or <see cref="int.MaxValue"/> when it has none: the box does not start after them.
+    /// </summary>
+    private int GetFirstIndexOfItemsAtStart(BoxFragment box, double top)
+    {
+        var result = int.MaxValue;
+        var boxes = new Stack<(BoxFragment Box, double Top)>();
+        boxes.Push((box, top));
+        while (boxes.TryPop(out var current))
+        {
+            var group = _flow.GetGroup(current.Box);
+            var children = current.Box.ChildrenSpan;
+            for (var i = 0; i < current.Box.InFlowChildCount && i < children.Length; i++)
+            {
+                if (children[i] is not BoxFragment { Box.IsOutOfFlow: false } child)
+                    continue;
+
+                var childTop = FragmentationFlow.GetBlockRange(child, current.Box.Size, current.Box.WritingDirection, current.Top).Top;
+                if (Math.Abs(childTop - top) > 0.01)
+                    continue;
+
+                if (group is not null && group.ItemsByFragment.TryGetValue(child, out var item))
+                {
+                    if (item.Map is { Count: > 0 } itemMap)
+                    {
+                        result = Math.Min(result, itemMap.FirstIndex);
+                    }
+                }
+                else if (_flow.ContainsGroup(child))
+                {
+                    boxes.Push((child, childTop));
+                }
+            }
+        }
+
+        return result;
+    }
+
     private bool IsSplittable(Fragment fragment) => fragment is BoxFragment box && !_flow.IsMonolithic(box);
 
     private Slices SliceAllOnNewStack(Fragment fragment, double top, double bottom, FlowMap map, FlowMap outOfFlowMap, (int Index, double Offset)? end, int minFirst, int cap, double[] openOffsets, HashSet<ContainerBox>? spannerBoxes, (int Index, double Offset)? start, double[]? closeOffsets)
@@ -395,6 +434,13 @@ internal sealed class FragmentSlicer
         {
             place = map.MapEmpty(top, ordinal);
             end ??= (Math.Clamp(place.Index, minFirst, Math.Max(minFirst, cap)), map.GetOffsetIn(Math.Clamp(place.Index, minFirst, Math.Max(minFirst, cap)), top));
+        }
+
+        // (a box whose first content is before the break, e.g. a row group that starts with a row without block size, before a break
+        // at the position of the next row: the cells that span both rows started before the break)
+        if (fragment is BoxFragment startBox && place.Index > 0 && _flow.ContainsGroup(startBox) && parentMap.IsAfterBreakAt(top) && GetFirstIndexOfItemsAtStart(startBox, unclampedTop) is var itemIndex && itemIndex < place.Index)
+        {
+            place = (itemIndex, parentMap.GetOffsetIn(itemIndex, top));
         }
 
         if (_flow.GetForcedStart(fragment) is { } forcedStart)

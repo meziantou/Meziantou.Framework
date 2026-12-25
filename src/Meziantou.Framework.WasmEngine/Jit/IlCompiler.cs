@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -126,6 +127,9 @@ internal sealed partial class IlCompiler
     private static readonly MethodInfo TableSize = typeof(ManagedTable).GetProperty(nameof(ManagedTable.Size))!.GetMethod!;
     private static readonly MethodInfo TableElements = typeof(ManagedTable).GetProperty(nameof(ManagedTable.Elements))!.GetMethod!;
     private static readonly MethodInfo CodeFunctionInstance = typeof(CodeFunction).GetProperty(nameof(CodeFunction.Instance))!.GetMethod!;
+    private static readonly MethodInfo ObjectGetType = typeof(object).GetMethod(nameof(GetType))!;
+    private static readonly MethodInfo TypeFromHandle = typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!;
+    private static readonly MethodInfo TypeEquality = typeof(Type).GetMethod("op_Equality")!;
     private static readonly MethodInfo InstanceFunctions = typeof(ManagedInstance).GetProperty(nameof(ManagedInstance.Functions))!.GetMethod!;
     private static readonly MethodInfo InstanceMemories = typeof(ManagedInstance).GetProperty(nameof(ManagedInstance.Memories))!.GetMethod!;
     private static readonly MethodInfo InstanceGlobals = typeof(ManagedInstance).GetProperty(nameof(ManagedInstance.Globals))!.GetMethod!;
@@ -1707,9 +1711,9 @@ internal sealed partial class IlCompiler
                 EmitInt(_callees.Count);
                 _il.Emit(OpCodes.Ldelem_Ref);
                 _il.Emit(OpCodes.Ldfld, CodeTyped);
+                EmitIsInstance(invoke.DeclaringType!);
                 _il.Emit(OpCodes.Dup);
                 _il.Emit(OpCodes.Brfalse, notCompiled);
-                _il.Emit(OpCodes.Castclass, invoke.DeclaringType!);
                 _callees.Add(calleeCode);
                 EmitTypedArguments(bottom, callee.Parameters);
                 _il.Emit(OpCodes.Callvirt, invoke);
@@ -1929,11 +1933,35 @@ internal sealed partial class IlCompiler
     {
         _il.Emit(OpCodes.Ldloc, import.Function);
         _il.Emit(OpCodes.Ldfld, ThrowsExceptions ? FunctionTypedWithExceptions : FunctionTyped);
-        _il.Emit(OpCodes.Isinst, import.Typed.LocalType);
+        EmitIsInstance(import.Typed.LocalType);
         _il.Emit(OpCodes.Stloc, import.Typed);
         _il.Emit(OpCodes.Ldloc, import.Function);
         _il.Emit(OpCodes.Ldfld, FunctionTypedInstance);
         _il.Emit(OpCodes.Stloc, import.Instance);
+    }
+
+    /// <summary>
+    /// Replaces the object on the stack with null when its type is not <paramref name="type"/>, a sealed class: the same as
+    /// <c>isinst</c>, which must not be used. After a call, the JIT of .NET can consider that a loop without calls that
+    /// follows an <c>isinst</c> has a safe point (https://github.com/dotnet/runtime/issues/139885). The runtime cannot
+    /// suspend the thread that runs such a loop: the next garbage collection blocks the process, with the thread of the
+    /// interruptions.
+    /// </summary>
+    private void EmitIsInstance(Type type)
+    {
+        Debug.Assert(type.IsSealed, "The type of the object is compared to the type");
+        var done = _il.DefineLabel();
+        _il.Emit(OpCodes.Dup);
+        _il.Emit(OpCodes.Brfalse, done);
+        _il.Emit(OpCodes.Dup);
+        _il.Emit(OpCodes.Call, ObjectGetType);
+        _il.Emit(OpCodes.Ldtoken, type);
+        _il.Emit(OpCodes.Call, TypeFromHandle);
+        _il.Emit(OpCodes.Call, TypeEquality);
+        _il.Emit(OpCodes.Brtrue, done);
+        _il.Emit(OpCodes.Pop);
+        _il.Emit(OpCodes.Ldnull);
+        _il.MarkLabel(done);
     }
 
     /// <summary>Pushes the index of an indirect call in its table (an unsigned 64-bit number): the operand of a 32-bit table is the low bits of its slot.</summary>
@@ -1978,7 +2006,7 @@ internal sealed partial class IlCompiler
         _il.Emit(OpCodes.Ldloc, _address);
         _il.Emit(OpCodes.Conv_I4);
         _il.Emit(OpCodes.Ldelem_Ref);
-        _il.Emit(OpCodes.Isinst, typeof(CodeFunction));
+        EmitIsInstance(typeof(CodeFunction));
         _il.Emit(OpCodes.Stloc, _codeCallee);
         _il.Emit(OpCodes.Ldloc, _codeCallee);
         _il.Emit(OpCodes.Brfalse, general);
@@ -1988,7 +2016,7 @@ internal sealed partial class IlCompiler
         _il.Emit(OpCodes.Bne_Un, general);
         _il.Emit(OpCodes.Ldloc, _codeCallee);
         _il.Emit(OpCodes.Ldfld, ThrowsExceptions ? FunctionTypedWithExceptions : FunctionTyped);
-        _il.Emit(OpCodes.Isinst, invoke.DeclaringType!);
+        EmitIsInstance(invoke.DeclaringType!);
         _il.Emit(OpCodes.Dup);
         _il.Emit(OpCodes.Brfalse, generalPop);
         _il.Emit(OpCodes.Ldarg_1);
@@ -2018,7 +2046,7 @@ internal sealed partial class IlCompiler
         // A host function has no typed entry
         _il.Emit(OpCodes.Ldloc, _callee);
         _il.Emit(OpCodes.Ldfld, ThrowsExceptions ? FunctionTypedWithExceptions : FunctionTyped);
-        _il.Emit(OpCodes.Isinst, invoke.DeclaringType!);
+        EmitIsInstance(invoke.DeclaringType!);
         _il.Emit(OpCodes.Dup);
         _il.Emit(OpCodes.Brfalse, notTypedPop);
 

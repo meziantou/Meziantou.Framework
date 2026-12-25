@@ -35,9 +35,11 @@ internal static class BigIntAlgorithms
 #endif
 
     // BigInteger formats a number of at most this number of bits to decimal at once. Its algorithm is quadratic before
-    // .NET 11 and divide and conquer since (about 35 ms for 2^20 bits).
+    // .NET 11 and divide and conquer since: 2^19 bits take about 15 ms, but about 100 ms for the first calls of a process,
+    // whose code is not optimized yet (2^20 bits: 35 ms, and 250 to 300 ms). Smaller parts would not stop sooner: the first
+    // division of a number of 2^20 bits also takes about 100 ms, and it cannot be split.
 #if NET11_0_OR_GREATER
-    private const long LeafDecimalFormatBits = 1 << 20;
+    private const long LeafDecimalFormatBits = 1 << 19;
 #else
     private const long LeafDecimalFormatBits = 1 << 14;
 #endif
@@ -315,11 +317,11 @@ internal static class BigIntAlgorithms
             return FormatPowerOfTwoRadix(magnitude, bitLength, BitOperations.Log2((uint)radix), negative);
 
         if (radix == 10 && bitLength <= LeafDecimalFormatBits)
-            return value.ToString(CultureInfo.InvariantCulture);
+            return FormatDecimalPart(value);
 
 #if NET11_0_OR_GREATER
         if (radix == 10 && !JsEngine.CurrentWorkCanBeInterrupted)
-            return value.ToString(CultureInfo.InvariantCulture);
+            return FormatDecimalPart(value);
 #endif
 
         // An upper bound of the number of digits, and the sign
@@ -389,6 +391,9 @@ internal static class BigIntAlgorithms
         }
 
         var high = BigInteger.DivRem(value, powers[level], out var low);
+
+        // The division of a large value takes as long as a part
+        JsEngine.CountCurrentLongWork((long)value.GetBitLength() / 32);
         if (!padded && high.IsZero)
         {
             WriteDigits(low, level - 1, padded: false, buffer, ref position, radix, chunkDigits, powers);
@@ -402,7 +407,7 @@ internal static class BigIntAlgorithms
     /// <summary>Writes the decimal digits of a value formatted by BigInteger before position, padded with zeros to minimumLength digits.</summary>
     private static void WriteDecimalPart(BigInteger value, int minimumLength, char[] buffer, ref int position)
     {
-        var digits = value.ToString(CultureInfo.InvariantCulture);
+        var digits = FormatDecimalPart(value);
         digits.CopyTo(buffer.AsSpan(position - digits.Length));
         position -= digits.Length;
         if (digits.Length < minimumLength)
@@ -410,8 +415,14 @@ internal static class BigIntAlgorithms
             buffer.AsSpan(position - (minimumLength - digits.Length), minimumLength - digits.Length).Fill('0');
             position -= minimumLength - digits.Length;
         }
+    }
 
-        JsEngine.CountCurrentWork(digits.Length);
+    /// <summary>The decimal digits of a value formatted at once by BigInteger.</summary>
+    private static string FormatDecimalPart(BigInteger value)
+    {
+        var digits = value.ToString(CultureInfo.InvariantCulture);
+        JsEngine.CountCurrentLongWork(digits.Length);
+        return digits;
     }
 
     private static void WriteChunk(ulong value, int minimumLength, char[] buffer, ref int position, int radix)

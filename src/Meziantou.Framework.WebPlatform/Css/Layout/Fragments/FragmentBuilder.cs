@@ -35,6 +35,9 @@ internal sealed class FragmentBuilder
     /// <summary>The column boxes of a multi-column container (see <see cref="BoxFragment.ColumnRects"/>), or null.</summary>
     public LogicalRect[]? ColumnRects { get; set; }
 
+    /// <summary>The areas skipped by the clearance of the blocks split out of inline boxes (see <see cref="BoxFragment.ClearanceExtents"/>), or null.</summary>
+    public Dictionary<ContainerBox, double>? ClearanceExtents { get; set; }
+
     /// <summary>The state of the layout of a grid container (see <see cref="BoxFragment.GridState"/>), or null.</summary>
     public GridContainerState? GridState { get; set; }
 
@@ -124,6 +127,7 @@ internal sealed class FragmentBuilder
         _outOfFlow = null;
         _builtOutOfFlow = null;
         GapGeometry = null;
+        ClearanceExtents = null;
         ColumnRects = null;
         GridState = null;
     }

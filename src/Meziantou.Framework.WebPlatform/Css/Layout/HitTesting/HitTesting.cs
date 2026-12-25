@@ -384,7 +384,7 @@ internal static class HitTesting
     /// Hit tests the band of a block split out of inline boxes (see <see cref="PaintItem.IsSplitInlineBand"/>): the border box
     /// of the block in the block axis, with its margins next to an adjacent block of the same inline box (the border box of the
     /// anonymous block box that contains the blocks: as in the browsers, the margins that collapse through it belong to the block
-    /// container), across the content box of the block container in the inline axis. The relative positioning of the block does not
+    /// container), and the area skipped by its clearance, across the content box of the block container in the inline axis. The relative positioning of the block does not
     /// move the band, the one of the inline boxes does (https://drafts.csswg.org/css2/#anonymous-block-level). The inline boxes are
     /// hit from the innermost. Returns whether one was hit.
     /// </summary>
@@ -431,8 +431,14 @@ internal static class HitTesting
         bool IsInSameAnonymousBlock(LayoutBox? sibling)
             => sibling is ContainerBox { SplitInlineParent: { } parent, IsBlockLevel: true, IsInFlow: true } && ReferenceEquals(parent.FirstContinuation, fragment.Box.SplitInlineParent!.FirstContinuation);
 
+        // (the anonymous block box starts where the block would be without its clearance, below the margins before it)
         double GetMargin(PhysicalSide side, double value)
-            => (side == blockStart && isAfterBlock) || (side == blockEnd && isBeforeBlock) ? Math.Max(0, value) : 0;
+        {
+            if (side == blockStart && fragment.IsFirstFragment && container.ClearanceExtents is { } extents && extents.TryGetValue(fragment.Box, out var extent))
+                return Math.Max(0, extent);
+
+            return (side == blockStart && isAfterBlock) || (side == blockEnd && isBeforeBlock) ? Math.Max(0, value) : 0;
+        }
 
         PhysicalOffset GetRelativeOffset(ContainerBox box)
             => box is { IsAnonymous: false, Style.Layout: { Position: PositionKind.Relative } layout }

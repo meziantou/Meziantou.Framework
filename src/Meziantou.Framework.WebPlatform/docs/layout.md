@@ -5198,7 +5198,8 @@ read the fragment tree (a forced layout):
   not establish a stacking context are painted atomically as pseudo stacking contexts; the top layer is painted last (with
   the fixed boxes it contains, which are children of the root fragment). A `PaintItem` is a fragment, or the band of an
   inline box split around blocks (`IsSplitInlineBand`: the area of the anonymous block belongs to the inline box: the border
-  box of the block in the block axis, with its margins next to an adjacent block of the same inline box, across the block
+  box of the block in the block axis, with its margins next to an adjacent block of the same inline box and the area skipped by
+  its clearance (`BoxFragment.ClearanceExtents`, kept by the block container, which places the block), across the block
   container, moved by the relative positioning of the inline boxes but not by the one of the block). A block split out of an
   inline box that is a layer (a stacking context or a positioned box) is painted in the layer of the inline box, with its
   floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the `z-index`, the opacity and the filters of

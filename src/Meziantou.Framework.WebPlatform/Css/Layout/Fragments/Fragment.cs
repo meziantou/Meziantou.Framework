@@ -388,6 +388,7 @@ internal sealed class BoxFragment : Fragment
         public double StitchedOffset;
         public (BoxFragment Fragment, PhysicalOffset Offset)[]? DecorationParts;
         public GapGeometry? GapGeometry;
+        public Dictionary<ContainerBox, double>? ClearanceExtents;
         public LogicalRect[]? ColumnRects;
         public GridContainerState? GridState;
         public MathFragmentData? MathData;
@@ -547,6 +548,18 @@ internal sealed class BoxFragment : Fragment
     {
         get => _rareData?.GapGeometry;
         internal set => GetRareData(value is not null)?.GapGeometry = value;
+    }
+
+    /// <summary>
+    /// For the children split out of inline boxes (see <see cref="ContainerBox.SplitInlineParent"/>) that were moved down below
+    /// floats, the distance from the position they would have without their clearance and their block-start margin to their
+    /// border box, or null: the anonymous block box that contains them starts at that position. (They are kept by the parent,
+    /// which places the children: a child can be used again at another position, see <see cref="LayoutResultCache"/>.)
+    /// </summary>
+    internal Dictionary<ContainerBox, double>? ClearanceExtents
+    {
+        get => _rareData?.ClearanceExtents;
+        set => GetRareData(value is not null)?.ClearanceExtents = value;
     }
 
     /// <summary>

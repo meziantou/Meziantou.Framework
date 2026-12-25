@@ -724,6 +724,9 @@ internal static class LayoutResultCache
                 if (box.ResolvedInsets != fullBox.ResolvedInsets && box.Box.Style.Layout.Position != PositionKind.Sticky)
                     return $"{Describe(full)}: the insets are {box.ResolvedInsets} instead of {fullBox.ResolvedInsets}";
 
+                if (!HaveSameClearance(box.ClearanceExtents, fullBox.ClearanceExtents))
+                    return $"{Describe(full)}: the areas skipped by the clearance of the children are [{DescribeClearance(box)}] instead of [{DescribeClearance(fullBox)}]";
+
                 if (GridContainerState.GetTrackSizes(box) is { } tracks && GridContainerState.GetTrackSizes(fullBox) is { } fullTracks
                     && (tracks.Columns.Serialize(1) != fullTracks.Columns.Serialize(1) || tracks.Rows.Serialize(1) != fullTracks.Rows.Serialize(1)))
                 {
@@ -747,6 +750,12 @@ internal static class LayoutResultCache
                 (TextRun run, TextRun otherRun) => run.Kind == otherRun.Kind && ReferenceEquals(run.Node, otherRun.Node) && run.PseudoElement == otherRun.PseudoElement && run.Start == otherRun.Start && run.Data == otherRun.Data,
                 _ => false,
             };
+
+        // (the children are added in tree order)
+        static bool HaveSameClearance(Dictionary<ContainerBox, double>? extents, Dictionary<ContainerBox, double>? others)
+            => (extents?.Count ?? 0) == (others?.Count ?? 0) && (extents is null || others is null || extents.Values.Zip(others.Values).All(static pair => Equal(pair.First, pair.Second)));
+
+        static string DescribeClearance(BoxFragment box) => box.ClearanceExtents is { } extents ? string.Join(", ", extents.Values) : "";
 
         static bool Equal(double x, double y) => Math.Abs(x - y) <= Tolerance || (double.IsNaN(x) && double.IsNaN(y)) || x == y;
     }

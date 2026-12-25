@@ -859,6 +859,42 @@ public sealed class PositionedLayoutTests : IDisposable
         Assert.Contains(document.ElementsFromPoint(40, 5), element => element.Id == "negative");
     }
 
+    [Theory]
+    // (the area starts where the block would be without its clearance and its margin, below the margins before it)
+    [InlineData("", "clear: both; height: 20px", 0)]
+    [InlineData("", "clear: both; height: 20px; margin-top: 15px", 0)]
+    [InlineData("<div style='height: 10px; margin-bottom: 20px'></div>", "clear: both; height: 20px; margin-top: 10px", 30)]
+    [InlineData("<div style='height: 10px; margin-bottom: 10px'></div>", "clear: both; height: 20px; margin-top: 30px", 20)]
+    [InlineData("<div style='height: 10px; margin-bottom: 20px'></div>", "overflow: hidden; width: 780px; height: 20px; margin-top: 10px", 30)]
+    public void BlockInInline_BandContainsTheAreaSkippedByTheClearance(string before, string style, double top)
+    {
+        var document = Parse($"<div id=a>{before}<span id=s><div style='float: left; width: 50px; height: 50px'></div><div id=block style='{style}'></div></span></div>");
+        var block = document.GetElementById("block")!.GetBoundingClientRect();
+        Assert.Equal(top + 50, block.Top);
+        Assert.Equal("s", document.ElementFromPoint(100, top + 1)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(100, top + 49)!.Id);
+        Assert.Equal("block", document.ElementFromPoint(100, top + 51)!.Id);
+        if (top > 0)
+        {
+            Assert.Equal("a", document.ElementFromPoint(100, top - 1)!.Id);
+        }
+    }
+
+    [Fact]
+    public void BlockInInline_AreaSkippedByTheClearance_FollowsTheChangesOfTheLayout()
+    {
+        var document = Parse("<div id=a><span id=s><div id=float style='float: left; width: 50px; height: 50px'></div><div id=block style='overflow: hidden; width: 780px; height: 20px'></div></span></div>");
+        Assert.Equal("s", document.ElementFromPoint(100, 40)!.Id);
+
+        document.GetElementById("float")!.SetAttribute("style", "float: left; width: 50px; height: 30px");
+        Assert.Equal("s", document.ElementFromPoint(100, 20)!.Id);
+        Assert.Equal("block", document.ElementFromPoint(100, 40)!.Id);
+
+        document.GetElementById("float")!.SetAttribute("style", "float: left; width: 5px; height: 30px");
+        Assert.Equal("block", document.ElementFromPoint(100, 10)!.Id);
+        Assert.NotEqual("s", document.ElementFromPoint(100, 25)!.Id);
+    }
+
     [Fact]
     public void AspectRatio_TheAxisWithAnAutomaticSizeIsRatioDependent()
     {

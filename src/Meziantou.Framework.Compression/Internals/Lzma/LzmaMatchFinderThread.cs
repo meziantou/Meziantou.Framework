@@ -85,14 +85,7 @@ internal sealed class LzmaMatchFinderThread : IDisposable
     /// <param name="threadCount">The number of threads, which does not change the matches.</param>
     public void Start(SegmentedBuffer input, int dictionarySize, int threadCount)
     {
-        // A thread cannot write over the items of the tree that another one reads when the tree keeps all the positions
-        var treeSlack = threadCount is 1 || dictionarySize >= input.Length ? 0 : TreeSlack;
-        if (!LzmaMatchFinder.SupportsTreeSlack(dictionarySize, treeSlack))
-        {
-            treeSlack = 0;
-            threadCount = 1;
-        }
-
+        (threadCount, var treeSlack) = GetTreeSlack(input.Length, dictionarySize, threadCount);
         _threadCount = threadCount;
         _input = input;
         _segmentIndex = 0;
@@ -122,6 +115,19 @@ internal sealed class LzmaMatchFinderThread : IDisposable
             _workers[_startedCount].Start();
             _startedCount++;
         }
+    }
+
+    /// <summary>Gets the number of threads that can insert positions in the same tree, and the number of positions that it needs in addition to the dictionary.</summary>
+    internal static (int ThreadCount, int TreeSlack) GetTreeSlack(long inputLength, int dictionarySize, int threadCount)
+    {
+        // The dictionary of the match finder, which can be smaller than the one of the settings
+        dictionarySize = Math.Min(dictionarySize, LzmaMatchFinder.GetMaxDictionarySize(LzmaMatchFinderKind.BinaryTree4));
+
+        // A thread cannot write over the items of the tree that another one reads when the tree keeps all the positions
+        if (threadCount is 1 || dictionarySize >= inputLength)
+            return (threadCount, 0);
+
+        return LzmaMatchFinder.SupportsTreeSlack(dictionarySize, TreeSlack) ? (threadCount, TreeSlack) : (1, 0);
     }
 
     /// <summary>Stops the threads, before or after the end of their input.</summary>

@@ -747,6 +747,23 @@ public sealed class LzmaCodecTests
         }
     }
 
+    [Theory]
+    [InlineData(1L << 20, 1 << 20, 3, 3, false)]
+    [InlineData((1L << 20) + 1, 1 << 20, 3, 3, true)]
+    [InlineData((1L << 20) + 1, 1 << 20, 1, 1, false)]
+    [InlineData(1L << 31, 1 << 29, 3, 3, true)]
+    [InlineData(1000L << 20, LzmaEncoderSettings.MaxDictionarySize, 3, 3, false)]
+    [InlineData(1L << 30, 1 << 30, 3, 1, false)] // The largest dictionary of a tree is a bit smaller than 1 GiB
+    [InlineData(1200L << 20, 1200 << 20, 3, 1, false)]
+    [InlineData(1536L << 20, LzmaEncoderSettings.MaxDictionarySize, 2, 1, false)]
+    [InlineData(1L << 32, LzmaEncoderSettings.MaxDictionarySize, 3, 1, false)]
+    public void LzmaMatchFinderThread_TreeSlack(long inputLength, int dictionarySize, int threadCount, int expectedThreadCount, bool expectedSlack)
+    {
+        var (actualThreadCount, treeSlack) = LzmaMatchFinderThread.GetTreeSlack(inputLength, dictionarySize, threadCount);
+        Assert.Equal(expectedThreadCount, actualThreadCount);
+        Assert.Equal(expectedSlack, treeSlack > 0);
+    }
+
     [Fact]
     public void Lzma2Parallel_SmallData()
     {

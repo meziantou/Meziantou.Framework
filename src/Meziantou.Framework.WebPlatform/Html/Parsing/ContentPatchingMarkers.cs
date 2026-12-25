@@ -14,8 +14,9 @@ internal sealed class ContentPatchingMarkers
     private readonly Dictionary<Node, Tree> _trees = new(ReferenceEqualityComparer.Instance);
     private readonly WeakReference<ContentPatchingMarkers> _reference;
 
-    // The processing instructions added to the documents since the last search: their tree is not known yet
-    private readonly List<ProcessingInstruction> _added = [];
+    // The processing instructions added to the documents since the last search (their tree is not known yet), with the processing
+    // instruction that followed each of them at that time
+    private readonly List<(ProcessingInstruction Instruction, ProcessingInstruction? Next)> _added = [];
 
     public ContentPatchingMarkers() => _reference = new(this);
 
@@ -38,17 +39,26 @@ internal sealed class ContentPatchingMarkers
 
         /// <summary>The number of items at the start of the list that are in tree order.</summary>
         public int OrderedCount { get; set; }
+
+        /// <summary>
+        /// The markers that directly followed the items added since the last search when they were inserted, if they were not added too:
+        /// their position in the list is the one of the item.
+        /// </summary>
+        public Dictionary<ProcessingInstruction, ProcessingInstruction>? NextMarkers { get; set; }
     }
 
     /// <summary>Returns the first marker of the descendants of <paramref name="scope"/> with the name, in tree order.</summary>
     public ProcessingInstruction? Find(Node scope, string name)
     {
         var root = scope.GetRoot();
-        foreach (var instruction in _added)
+        HashSet<ProcessingInstruction>? added = null;
+        foreach (var (instruction, next) in _added)
         {
             if (instruction.ParentNode is not null && _trees.TryGetValue(instruction.GetRoot(), out var instructionTree))
             {
-                Add(instructionTree, instruction);
+                // (the position of a marker that was inserted or moved too is not known)
+                var isNextKnown = next is not null && !(added ??= CreateAddedSet()).Contains(next);
+                Add(instructionTree, instruction, isNextKnown ? next : null);
             }
         }
 
@@ -67,7 +77,7 @@ internal sealed class ContentPatchingMarkers
             {
                 if (node is ProcessingInstruction instruction)
                 {
-                    Add(tree, instruction);
+                    Add(tree, instruction, next: null);
                 }
             }
         }
@@ -83,6 +93,17 @@ internal sealed class ContentPatchingMarkers
         }
 
         return null;
+
+        HashSet<ProcessingInstruction> CreateAddedSet()
+        {
+            var result = new HashSet<ProcessingInstruction>(ReferenceEqualityComparer.Instance);
+            foreach (var (instruction, _) in _added)
+            {
+                result.Add(instruction);
+            }
+
+            return result;
+        }
     }
 
     /// <summary>Stops the updates: the parser has finished.</summary>
@@ -114,7 +135,7 @@ internal sealed class ContentPatchingMarkers
         {
             if (references[i].TryGetTarget(out var markers))
             {
-                markers._added.Add(instruction);
+                markers._added.Add((instruction, instruction.NextSibling as ProcessingInstruction));
             }
             else
             {
@@ -125,7 +146,7 @@ internal sealed class ContentPatchingMarkers
 
     private static bool IsMarker(ProcessingInstruction instruction, string name) => instruction.Target is "marker" or "start" && instruction.GetAttribute("name") == name;
 
-    private static void Add(Tree tree, ProcessingInstruction instruction)
+    private static void Add(Tree tree, ProcessingInstruction instruction, ProcessingInstruction? next)
     {
         if (instruction.Target is not ("marker" or "start") || instruction.GetAttribute("name") is not { } name)
             return;
@@ -143,6 +164,14 @@ internal sealed class ContentPatchingMarkers
         }
 
         list.Items.Add(instruction);
+        if (next is not null)
+        {
+            (list.NextMarkers ??= new(ReferenceEqualityComparer.Instance))[instruction] = next;
+        }
+        else
+        {
+            list.NextMarkers?.Remove(instruction);
+        }
     }
 
     /// <summary>
@@ -159,19 +188,42 @@ internal sealed class ContentPatchingMarkers
             removedCount++;
         }
 
-        items.RemoveRange(0, removedCount);
-        list.OrderedCount -= removedCount;
-        if (list.OrderedCount == items.Count)
-            return;
-
-        var added = items.GetRange(list.OrderedCount, items.Count - list.OrderedCount);
-        items.RemoveRange(list.OrderedCount, added.Count);
-        foreach (var instruction in added)
+        // A template replaces the first marker, so the markers of its content precede all the other ones. Comparing their positions
+        // in the tree would visit the content of the previous templates each time.
+        var nextMarkers = list.NextMarkers;
+        list.NextMarkers = null;
+        ProcessingInstruction? replacedMarker = null;
+        List<ProcessingInstruction>? first = null;
+        List<ProcessingInstruction>? others = null;
+        for (var i = list.OrderedCount; i < items.Count; i++)
         {
-            if (IsCandidate(instruction))
+            var instruction = items[i];
+            if (!IsCandidate(instruction))
+                continue;
+
+            if (nextMarkers is not null && nextMarkers.TryGetValue(instruction, out var next) &&
+                (replacedMarker is null ? items.IndexOf(next, 0, removedCount) >= 0 : ReferenceEquals(next, replacedMarker)))
             {
-                Insert(instruction);
+                // (each one is inserted just before the replaced marker: after the previous ones)
+                replacedMarker = next;
+                (first ??= []).Add(instruction);
             }
+            else
+            {
+                (others ??= []).Add(instruction);
+            }
+        }
+
+        items.RemoveRange(list.OrderedCount, items.Count - list.OrderedCount);
+        items.RemoveRange(0, removedCount);
+        if (first is not null)
+        {
+            items.InsertRange(0, first);
+        }
+
+        foreach (var instruction in others ?? [])
+        {
+            Insert(instruction);
         }
 
         list.OrderedCount = items.Count;

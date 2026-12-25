@@ -2001,7 +2001,7 @@ internal static class MarkdownDirectHtmlRenderer
                         var rawTitle = SpanOf(_elements[firstTitleIdx]);
                         if (_inTableCell && rawTitle.Contains("\\|", StringComparison.Ordinal))
                         {
-                            rawTitle = UnescapeTablePipes(rawTitle, Scratch);
+                            rawTitle = UnescapeTablePipes(rawTitle, UrlScratch);
                         }
 
                         if (rawTitle.Length >= 2)

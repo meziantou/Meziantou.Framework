@@ -104,8 +104,13 @@ internal sealed class MarkdownNode : GreenNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots)
     {
-        // The slot is the list of the children, or a single child that replaced it
+        // The slot is the list of the children, or a single child that replaced it.
+        // Keep the same canonical shape as the constructors: a single child is stored directly rather than in a 1-element list.
         var children = slots[0];
+        if (children is { IsList: true, SlotCount: 1 })
+        {
+            children = children.GetSlot(0);
+        }
 
         return new MarkdownNode((SyntaxKind)RawKind, children, GetDiagnostics(), GetAnnotations(), GetRareKinds(children));
     }

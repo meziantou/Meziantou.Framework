@@ -6095,4 +6095,109 @@ public sealed class MarkdownSyntaxTreeTests
             Assert.Equal(expected, result);
         }
     }
+
+    [Theory]
+    [InlineData("| a |\n|---|\n| [a](x\\|y \"t\\|u\") |\n", "<a href=\"x%7Cy\" title=\"t|u\">a</a>")]
+    [InlineData("| a |\n|---|\n| ![a](x\\|y \"t\\|u\") |\n", "<img src=\"x%7Cy\" alt=\"a\" title=\"t|u\" />")]
+    public void FastRenderers_TableCellLinkAndImageWithEscapedPipesInDestinationAndTitle(string markdown, string expectedFragment)
+    {
+        foreach (var parseOptions in new[] { MarkdownParseOptions.GitHubFlavored, new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced } })
+        {
+            var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
+            var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+            var green = MarkdownHtmlRenderer.ToHtml(tree);
+            var direct = MarkdownConverter.ToHtml(markdown, parseOptions);
+
+            Assert.Contains(expectedFragment, expectedRed, StringComparison.Ordinal);
+            Assert.Equal(expectedRed, green);
+            Assert.Equal(expectedRed, direct);
+        }
+    }
+
+    [Theory]
+    [InlineData("a | b\n--- | ---\n[ a ](x) b [ a ](y) c | d\n", "<a href=\"y\"> a </a>")]
+    [InlineData("a | b\n--- | ---\n[ a *b* a ](x) | d\n", "<a href=\"x\">a <em>b</em> a</a>")]
+    [InlineData("a | b\n--- | ---\n[ a ](x) b [ a ](y) | d\n", "<a href=\"x\">a </a> b <a href=\"y\"> a</a>")]
+    [InlineData(" | a | b | c | \n | --- | --- | --- | \n | 1 | 2 | 3 | \n", "<table>")]
+    public void FastRenderers_PipeTableWithRepeatedShortTokensMatchesRed(string markdown, string expectedFragment)
+    {
+        var parseOptions = new MarkdownParseOptions
+        {
+            Extensions = MarkdownExtensions.PipeTables,
+            PipeTableOptions = new MarkdownPipeTableOptions { InferColumnWidthsFromSeparator = true },
+        };
+        var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
+        var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+        var green = MarkdownHtmlRenderer.ToHtml(tree);
+        var direct = MarkdownConverter.ToHtml(markdown, parseOptions);
+
+        Assert.Contains(expectedFragment, expectedRed, StringComparison.Ordinal);
+        Assert.Equal(expectedRed, green);
+        Assert.Equal(expectedRed, direct);
+    }
+
+    [Fact]
+    public void FastRenderers_HeadingAutoLinkWithRepeatedTokensAndEditedDuplicateHeadingMatchesRed()
+    {
+        var parseOptions = new MarkdownParseOptions
+        {
+            Extensions = MarkdownExtensions.AutoIdentifiers,
+            AutoIdentifierOptions = MarkdownAutoIdentifierOptions.AutoLink,
+        };
+        var markdown = "# [ a ](x) [ a ](y)\n\nSee [[ a ](x) [ a ](y)].\n";
+        var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
+        var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+        Assert.Equal(expectedRed, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expectedRed, MarkdownConverter.ToHtml(markdown, parseOptions));
+
+        var headingTree = MarkdownSyntaxTree.ParseText("# Section\n\nLink to [Section].\n", parseOptions);
+        var root = headingTree.GetRoot();
+        var heading = root.ChildNodes().OfType<MarkdownHeadingSyntax>().First();
+        var editedRoot = root.InsertNodesAfter(heading, [heading]);
+        var editedTree = (MarkdownSyntaxTree)headingTree.WithRoot(editedRoot);
+        var editedRed = MarkdownHtmlRenderer.ToHtml(editedTree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+        var editedGreen = MarkdownHtmlRenderer.ToHtml(editedTree);
+
+        Assert.Contains("id=\"section\"", editedRed, StringComparison.Ordinal);
+        Assert.Contains("id=\"section-1\"", editedRed, StringComparison.Ordinal);
+        Assert.Equal(editedRed, editedGreen);
+    }
+
+    [Theory]
+    [InlineData(MarkdownExtensions.Tables)]
+    [InlineData(MarkdownExtensions.PipeTables)]
+    public void TableRows_ExcludesHeaderAndDelimiterAfterInsertBeforeHeader(MarkdownExtensions extensions)
+    {
+        var options = new MarkdownParseOptions { Extensions = extensions };
+        var tree = MarkdownSyntaxTree.ParseText("| a |\n|---|\n| b |\n", options);
+        var root = tree.GetRoot();
+        var table = root.ChildNodes().OfType<MarkdownTableSyntax>().First();
+        var editedRoot = root.InsertNodesBefore(table.HeaderRow!, [table.Rows[0]]);
+        var editedTable = editedRoot.ChildNodes().OfType<MarkdownTableSyntax>().First();
+
+        Assert.HasCount(2, editedTable.Rows);
+        Assert.All(editedTable.Rows, row =>
+        {
+            Assert.False(row.IsHeader);
+            Assert.False(row.IsDelimiter);
+        });
+
+        if (extensions == MarkdownExtensions.PipeTables)
+        {
+            var editedTree = (MarkdownSyntaxTree)tree.WithRoot(editedRoot);
+            var expectedRed = MarkdownHtmlRenderer.ToHtml(editedTree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+            Assert.Equal(expectedRed, MarkdownHtmlRenderer.ToHtml(editedTree));
+        }
+    }
+
+    [Fact]
+    public void RemoveNode_LeavesSingleTokenWithEquivalentShapeToParsedTree()
+    {
+        var root = MarkdownSyntaxTree.ParseText("b</a>?>").GetRoot();
+        var html = root.DescendantNodes().OfType<MarkdownRawHtmlSyntax>().First();
+        var edited = root.RemoveNode(html, SyntaxRemoveOptions.KeepNoTrivia)!;
+
+        Assert.Equal("b", edited.ToFullString());
+        Assert.True(edited.IsEquivalentTo(MarkdownSyntaxTree.ParseText("b").GetRoot()));
+    }
 }

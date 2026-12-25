@@ -38,11 +38,7 @@ public sealed class MarkdownTableSyntax : MarkdownBlockSyntax
                     start++;
                 }
 
-                if (start == 0)
-                {
-                    _rows = all;
-                }
-                else if (start == all.Length)
+                if (start == all.Length)
                 {
                     _rows = [];
                 }
@@ -57,7 +53,11 @@ public sealed class MarkdownTableSyntax : MarkdownBlockSyntax
                         }
                     }
 
-                    if (count == all.Length - start)
+                    if (start == 0 && count == all.Length)
+                    {
+                        _rows = all;
+                    }
+                    else if (count == all.Length - start)
                     {
                         _rows = all.Slice(start, count);
                     }

@@ -64,8 +64,8 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
     }
 
     internal sealed record HeadingCache(
-        Dictionary<Language.InternalSyntax.GreenNode, string> Ids,
-        Dictionary<string, Language.InternalSyntax.GreenNode>? ByLabel);
+        string[] Ids,
+        Dictionary<string, string>? ByLabel);
 
     private sealed record CellLabels(string[] References, string[] Footnotes);
 

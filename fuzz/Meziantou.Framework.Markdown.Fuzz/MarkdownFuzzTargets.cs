@@ -1003,8 +1003,11 @@ public static class MarkdownFuzzTargets
     // The tree of an edit is the one of its text
     private static void CheckReparse(MarkdownSyntaxTree tree, string text)
     {
+        var html = MarkdownHtmlRenderer.ToHtml(tree);
+        var redHtml = MarkdownHtmlRenderer.ToHtml(tree, DecliningRendererOptions);
+        FuzzAssert.True(html == redHtml, $"The green renderer output on an edited tree differs from the red renderer: {FuzzAssert.Format(text)}");
         var reparsed = MarkdownSyntaxTree.ParseText(tree.GetRoot().ToFullString(), tree.Options);
-        FuzzAssert.True(MarkdownHtmlRenderer.ToHtml(reparsed) == MarkdownHtmlRenderer.ToHtml(tree), $"The tree of an edit does not render as its text: {FuzzAssert.Format(text)}");
+        FuzzAssert.True(MarkdownHtmlRenderer.ToHtml(reparsed) == html, $"The tree of an edit does not render as its text: {FuzzAssert.Format(text)}");
     }
 
     // An alert is a block quote: an edit that splits a paragraph can make a quote an alert, or the reverse, as the paragraph that
@@ -1237,6 +1240,9 @@ public static class MarkdownFuzzTargets
         [
             FuzzSeed.FromText("pathological-markdig-autolinks", string.Concat(Enumerable.Repeat("(www.a <a> http://a.b~ ", 50)) + "\n"),
             FuzzSeed.FromText("pathological-abbreviations", string.Concat(Enumerable.Range(0, 50).Select(i => $"*[A{i}]: x\n")) + "\n" + string.Concat(Enumerable.Repeat("A A1 A12 ", 50)) + "\n"),
+            FuzzSeed.FromText("table-escaped-pipe-link-title", "| a |\n|---|\n| [a](x\\|y \"t\\|u\") ![a](x\\|y \"t\\|u\") |\n"),
+            FuzzSeed.FromText("pipe-table-repeated-link-tokens", "a | b\n--- | ---\n[ a ](x) b [ a ](y) c | d\n"),
+            FuzzSeed.FromText("pipe-table-repeated-delimiters", " | a | b | c | \n | --- | --- | --- | \n | 1 | 2 | 3 | \n"),
         ]);
     }
 

@@ -99,10 +99,22 @@ public static partial class HtmlToMarkdown
 
         /// <summary>
         /// Gets whether a sublist is read on the line that follows a text: a list interrupts a paragraph only when its first
-        /// item is not empty and, for an ordered list, when it starts with 1.
+        /// item is not empty and, for an ordered list, when it starts with 1. The marker before a table row without a text would
+        /// be read as the first cell of a table that starts in the text.
         /// </summary>
         private static bool CanFollowText(Block previous, ListBlock list)
-            => previous is Paragraph or Heading && list.Items[0].Children.Count > 0 && (!list.IsOrdered || list.Items[0].Number == 1);
+            => previous is Paragraph or Heading && list.Items[0].Children.Count > 0 && (!list.IsOrdered || list.Items[0].Number == 1) && !StartsWithEmptyTableRow(list);
+
+        private static bool StartsWithEmptyTableRow(ListBlock list)
+        {
+            while (list.Items[0].Children is [ListBlock child, ..])
+            {
+                list = child;
+            }
+
+            return list.Items[0].Children is [Table table, ..]
+                && table.RowGroups.SelectMany(group => group).First().Cells.TrueForAll(cell => cell.Children.Count == 0);
+        }
 
         /// <summary>
         /// Splits an ordered list where its numbers are not consecutive: Markdown only reads the number of the first item of
@@ -314,8 +326,9 @@ public static partial class HtmlToMarkdown
         /// <summary>
         /// Gets the lines of a code block. The indented lines of a code block after a list, or a definition, would continue
         /// its last item, as a paragraph or a code block, and the code would be read as Markdown or raw HTML; after an
-        /// indented code block, they would extend it. A blank line cannot start an indented code block. The code is fenced in
-        /// these cases.
+        /// indented code block, they would extend it. A blank line cannot start an indented code block. A first line made of the
+        /// marker of the list before it, such as <c>-     ---</c>, is a thematic break, and <c>+     ---</c>
+        /// starts a grid table, an extension of Markdown. The code is fenced in these cases.
         /// </summary>
         private string GetCodeBlock(CodeBlock block, Block? previous)
         {
@@ -327,7 +340,7 @@ public static partial class HtmlToMarkdown
             if (firstLine.IndexOf('\n') is >= 0 and var firstLineEnd)
                 firstLine = firstLine[..firstLineEnd];
 
-            if (previous is ListBlock or Definition or CodeBlock || firstLine.IsWhiteSpace())
+            if (previous is ListBlock or Definition or CodeBlock || firstLine.IsWhiteSpace() || (previous is null && IsReadWithLineMarkers(firstLine)))
                 return FencedCodeBlock(content, language: null, options.CodeBlockFenceCharacter);
 
             var sb = new StringBuilder();
@@ -341,6 +354,31 @@ public static partial class HtmlToMarkdown
             }
 
             return sb.ToString();
+        }
+
+        /// <summary>Gets whether an indented code and the list markers before it on the line are a thematic break, or the start of a grid table.</summary>
+        private bool IsReadWithLineMarkers(ReadOnlySpan<char> text)
+        {
+            if (_lineMarkers is not [.., var marker])
+                return false;
+
+            if (marker is '+')
+                return !text.ContainsAnyExcept("-=:+ \t");
+
+            var count = _lineMarkers.Length - _lineMarkers.AsSpan().TrimEnd(marker).Length;
+            foreach (var c in text)
+            {
+                if (c == marker)
+                {
+                    count++;
+                }
+                else if (c is not (' ' or '\t'))
+                {
+                    return false;
+                }
+            }
+
+            return count >= 3;
         }
 
         // =====================================================================

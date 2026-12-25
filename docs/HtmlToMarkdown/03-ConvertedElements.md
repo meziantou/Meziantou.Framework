@@ -211,7 +211,7 @@ A checkbox elsewhere is written with escaped brackets, `\[ \]` or `\[x\]`, which
 
 A list is tight (no empty line between the items), unless one of its items holds a block other than a nested list, such as a `p`: the items are then separated by an empty line. A `start` that is not a valid Markdown list number (negative, or more than nine digits) is replaced by 1. The other `input` elements are removed.
 
-Two lists that follow each other would be a single list in Markdown, so the second one gets another marker: `*` after `-`, or `1)` after `1.`. Markdown only reads the number of the first item, so a `value` attribute that changes the numbering of an `ol` starts another list, with the other marker. A nested list that Markdown would read as text of the item, because it does not start with 1 or starts with an empty item, follows an empty line.
+Two lists that follow each other would be a single list in Markdown, so the second one gets another marker: `*` after `-`, or `1)` after `1.`. Markdown only reads the number of the first item, so a `value` attribute that changes the numbering of an `ol` starts another list, with the other marker. A nested list that Markdown would read as text of the item, because it does not start with 1, or starts with an empty item or with a table whose first row is empty, follows an empty line.
 
 The content of a `ul` or an `ol` that is not in a `li` is kept: a list directly in a list, which some editors write, is nested in the previous item, and the other content gets its own item.
 
@@ -245,7 +245,7 @@ Assert.Equal("""
 
 - The content is the text of the block, as a browser displays it: the elements of a highlighted block (`<span class="keyword">`) are removed and their text is kept, a `br` is a line break, each `div` is on its own line, and the `script` and `style` elements are ignored. Nothing is escaped.
 - The fence is longer than any run of fence characters in the code, so the code cannot close it.
-- With [CodeBlockStyle.Indented](cref:Meziantou.Framework.CodeBlockStyle.Indented), a code block after a list, a definition list, or another indented code block, is fenced: its indented lines would continue the last item, where the code would be read as Markdown, or the other code block.
+- With [CodeBlockStyle.Indented](cref:Meziantou.Framework.CodeBlockStyle.Indented), a code block after a list, a definition list, or another indented code block, is fenced, and so is one that Markdown would read with the marker of its list item, such as `---`: its indented lines would continue the last item, where the code would be read as Markdown, or the other code block.
 - A language made of other characters than letters, digits, `-`, `+`, `_`, `.` and `#` is dropped, so that it cannot end the fence line.
 - A code block can only be written as a block where the Markdown of its parents is made of blocks: in the body, a block quote, a list item, or a `div`-like container. Elsewhere, such as in a heading, a table cell, a definition (`dd`), a link, an emphasis or an unknown element, each non-blank line of the code becomes a code span, and the lines are separated by line breaks (`<br>` in a table cell).
 
@@ -348,7 +348,7 @@ A table is complex when:
 - a cell holds a heading, a list, a code block, a block quote, a table, a horizontal rule, a definition list or several paragraphs;
 - a cell spans several columns or rows, and [TableSpanHandling](cref:Meziantou.Framework.TableSpanHandling) is [Ignore](cref:Meziantou.Framework.TableSpanHandling.Ignore). With the other values, the spans are written in the pipe table.
 
-The other tables stay pipe tables. The HTML is the one of the table, with its attributes, without its `script`, `style` and `noscript` elements, as for an [unknown element](05-UnknownElementsAndUntrustedHtml.md): sanitize untrusted HTML first. A blank line would end the HTML block, so a blank line of a text, such as an empty line of a `pre`, gets an empty comment (`<!---->`), which renders nothing. The blank lines of comments, attribute values and `textarea` elements are removed. The same applies to the unknown elements and the embedded content written as raw HTML.
+The other tables stay pipe tables. The HTML is the one of the table, with its attributes, without its `script`, `style` and `noscript` elements, as for an [unknown element](05-UnknownElementsAndUntrustedHtml.md): sanitize untrusted HTML first. A blank line would end the HTML block, so a blank line of a text, such as an empty line of a `pre`, gets an empty comment (`<!---->`), which renders nothing. The blank lines of comments and `textarea` elements are removed, and the line breaks of the attribute values are written as `&#10;`. The same applies to the unknown elements and the embedded content written as raw HTML.
 
 ## Definition lists
 

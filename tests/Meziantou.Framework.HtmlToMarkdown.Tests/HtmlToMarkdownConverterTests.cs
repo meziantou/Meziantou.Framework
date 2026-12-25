@@ -4953,11 +4953,11 @@ public sealed class HtmlToMarkdownConverterTests
     }
 
     [Fact]
-    public void RawHtml_BlankLinesInCommentsAndAttributesAreRemoved()
+    public void RawHtml_BlankLinesInCommentsAreRemoved()
     {
         AssertHtmlToMarkdown(
             "<p><mark title=\"a\n\nb\"><!--a\n\nsecret\n-->x</mark></p>",
-            "<mark title=\"a\nb\"><!--a\nsecret\n-->x</mark>");
+            "<mark title=\"a&#10;&#10;b\"><!--a\nsecret\n-->x</mark>");
     }
 
     [Fact]
@@ -4973,7 +4973,7 @@ public sealed class HtmlToMarkdownConverterTests
     {
         AssertHtmlToMarkdown(
             "<x-a><pre>a\n<script>x</script>\nb</pre></x-a>",
-            "<x-a><pre>a\n<!---->\nb</pre></x-a>");
+            "<x-a><pre>a\n&#32;<!---->\nb</pre></x-a>");
     }
 
     [Fact]
@@ -6259,6 +6259,53 @@ public sealed class HtmlToMarkdownConverterTests
         }
     }
 
+    // The marker of the list and an indented code made of the same character are a thematic break, and + followed by - starts a
+    // grid table: the code is fenced
+    [Theory]
+    [InlineData('-', "<ul><li><pre>---</pre></li></ul>", "- ```\n  ---\n  ```", "<ul><li><pre><code>---</code></pre></li></ul>")]
+    [InlineData('-', "<ul><li><pre>- -\n\nx</pre></li></ul>", "- ```\n  - -\n\n  x\n  ```", "<ul><li><pre><code>- -x</code></pre></li></ul>")]
+    [InlineData('*', "<ul><li><pre>**</pre></li></ul>", "* ```\n  **\n  ```", "<ul><li><pre><code>**</code></pre></li></ul>")]
+    [InlineData('-', "<ul><li><ul><li><pre>-</pre></li></ul></li></ul>", "- - ```\n    -\n    ```", "<ul><li><ul><li><pre><code>-</code></pre></li></ul></li></ul>")]
+    [InlineData('+', "<ul><li><pre>---</pre></li></ul>", "+ ```\n  ---\n  ```", "<ul><li><pre><code>---</code></pre></li></ul>")]
+    [InlineData('-', "<ul><li><pre>-</pre></li></ul>", "-     -", "<ul><li><pre><code>-</code></pre></li></ul>")]
+    [InlineData('-', "<ul><li><pre>***</pre></li></ul>", "-     ***", "<ul><li><pre><code>***</code></pre></li></ul>")]
+    [InlineData('-', "<ol><li><pre>---</pre></li></ol>", "1.     ---", "<ol><li><pre><code>---</code></pre></li></ol>")]
+    [InlineData('-', "<ul><li>a<pre>---</pre></li></ul>", "- a\n\n      ---", "<ul><li><p>a</p><pre><code>---</code></pre></li></ul>")]
+    public void IndentedCodeBlock_ThatWouldBeAThematicBreakIsFenced(char marker, string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering(html, expectedMarkdown, expectedRendering, new() { CodeBlockStyle = CodeBlockStyle.Indented, UnorderedListMarker = marker });
+    }
+
+    // The marker of the sublist and an empty row would be the header of a table that starts in the text
+    [Theory]
+    [InlineData("<ul><li>a<ul><li><table><tr><td></td></tr></table></li></ul></li></ul>", "- a\n\n  - |  |\n    | --- |", "<ul><li><p>a</p><ul><li><table><thead><tr><th></th></tr></thead></table></li></ul></li></ul>")]
+    [InlineData("<ul><li>a<ul><li><ul><li><table><tr><td></td></tr></table></li></ul></li></ul></li></ul>", "- a\n\n  - - |  |\n      | --- |", "<ul><li><p>a</p><ul><li><ul><li><table><thead><tr><th></th></tr></thead></table></li></ul></li></ul></li></ul>")]
+    public void NestedList_ThatStartsWithAnEmptyTableRow(string html, string expectedMarkdown, string expectedRendering)
+    {
+        AssertRendering(html, expectedMarkdown, expectedRendering);
+    }
+
+    // The lines of an attribute value are not lines of the Markdown, where they would be escaped or start a block
+    [Theory]
+    [InlineData("<p>a <x-a title=\"q\n- r\n\n# s\">c</x-a></p>", "a <x-a title=\"q&#10;- r&#10;&#10;# s\">c</x-a>")]
+    [InlineData("<ul><li><x-a title=\"q\n  - r\">c</x-a></li></ul>", "- <x-a title=\"q&#10;  - r\">c</x-a>")]
+    [InlineData("<center title=\"q\n\nr\">c</center>", "<center title=\"q&#10;&#10;r\">c</center>")]
+    public void RawHtml_LineBreaksOfAttributeValuesAreKept(string html, string expectedMarkdown)
+    {
+        AssertHtmlToMarkdown(html, expectedMarkdown);
+
+        var rendering = Markdown.MarkdownConverter.ToHtml(expectedMarkdown);
+        var expectedTitle = HtmlDocumentParser.ParseDocument(html).QuerySelector("[title]")!.GetAttribute("title");
+        Assert.Equal(expectedTitle, HtmlDocumentParser.ParseDocument(rendering).QuerySelector("[title]")!.GetAttribute("title"));
+    }
+
+    // The lines of an element written as inline HTML can start an HTML block, where the paragraph would end
+    [Fact]
+    public void RawHtml_LineOfAnInlineElementDoesNotStartAnHtmlBlock()
+    {
+        AssertRendering("<x-a>x\n<center>y\n- a</center></x-a>", "<x-a>x\n&#32;<center>y\n\\- a</center></x-a>", "<p><x-a>x <center>y- a</center></x-a></p>");
+    }
+
     // --- Nodes ---
 
     [Fact]
@@ -6278,6 +6325,13 @@ public sealed class HtmlToMarkdownConverterTests
         // The content of an element
         Assert.Equal("# Title\n\nText", HtmlToMarkdown.Convert(document.QuerySelector("main")!));
         #endregion
+    }
+
+    [Fact]
+    public void ConvertNode_DocumentElement()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<title>t</title><h1>a</h1>");
+        Assert.Equal("# a", HtmlToMarkdown.Convert(document.DocumentElement!));
     }
 
     [Fact]

@@ -102,6 +102,8 @@ The content of the page is rewritten, and so is the content of the forms it pain
 - **Replacement texts**: the `/ActualText`, `/Alt` and `/E` entries of the marked-content sequences that lose content, which could tell what was removed, and the files associated with them.
 - **Thumbnail and private data**: the thumbnail of the page (`/Thumb`), its metadata, and the private data of the application that made it (`/PieceInfo`), which can be an editable copy of the page. The redacted copy of a form has no private data, metadata, associated files, OPI information or reference to a page of another file. The private data of the document is removed too.
 
+- **References of the structure tree**: an element of a tagged document can have an image or a form as its content. Once no page paints the original anymore, the element gets the redacted copy, or loses the reference when nothing is left. The titles, the alternate descriptions and the replacement texts of the elements themselves are not changed: check them when they can tell what was removed.
+
 [PdfRedactionResult](cref:Meziantou.Framework.Pdf.PdfRedactionResult) counts what was removed. The areas are painted black; set [FillColor](cref:Meziantou.Framework.Pdf.PdfRedactionOptions.FillColor) to another color, or to `null` to paint nothing.
 
 ## What the result can tell

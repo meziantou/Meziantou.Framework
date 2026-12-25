@@ -31,13 +31,20 @@ public sealed partial class PdfPage
     /// the document when other placements paint it; otherwise <see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/> no
     /// longer writes it, and an incremental save keeps it in the earlier revision of the file. An image that is painted
     /// several times is compressed once. When it is in an optional content group (<c>/OC</c>), the new images are shown
-    /// and hidden with the group.
+    /// and hidden with the group. When it is the content of an element of the structure tree, the new images are too.
     /// </para>
     /// </remarks>
     /// <exception cref="PdfException">The content of the page cannot be read.</exception>
-    public int CompressScannedImages(PdfScanCompressionOptions? options = null) => CompressScannedImages(new ScanLayerCache(options ?? PdfScanCompressionOptions.Default));
+    public int CompressScannedImages(PdfScanCompressionOptions? options = null)
+    {
+        var taggedImages = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
+        var count = CompressScannedImages(new ScanLayerCache(options ?? PdfScanCompressionOptions.Default), taggedImages);
+        Document.RemoveUnpaintedImages(taggedImages);
+        return count;
+    }
 
-    internal int CompressScannedImages(ScanLayerCache cache)
+    /// <summary>Compresses the scans of the page, and adds those that are the content of a structure element to <paramref name="taggedImages"/> (see <see cref="ImageEditor.TaggedImages"/>).</summary>
+    internal int CompressScannedImages(ScanLayerCache cache, HashSet<PdfStream> taggedImages)
     {
         var crop = CropBox;
         var replacements = new List<(PdfImageOccurrence Occurrence, PdfImage[] Layers)>();
@@ -55,6 +62,7 @@ public sealed partial class PdfPage
         // One edit for all the images: it changes the operators, which say where the images are
         var editor = new ImageEditor(Document, replacements);
         editor.EditPage(this);
+        taggedImages.UnionWith(editor.TaggedImages);
         return editor.Count;
     }
 

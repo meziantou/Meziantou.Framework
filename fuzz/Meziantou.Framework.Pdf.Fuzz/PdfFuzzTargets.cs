@@ -2100,6 +2100,7 @@ public static partial class PdfFuzzTargets
 
         var content = data.ToArray();
         var document = CreateRedactionDocument(content);
+        AddStructure(document);
         try
         {
             var area = new PdfRectangle(20, 20, 60, 120);
@@ -2131,6 +2132,10 @@ public static partial class PdfFuzzTargets
             {
                 FuzzAssert.True(reference.Resolve() is PdfStream, "A retained resource is not a stream");
             }
+
+            var retained = result.FindRetainedResources().Count;
+            document.Catalog.Remove(PdfNames.StructTreeRoot);
+            FuzzAssert.Equal(result.FindRetainedResources().Count, retained, "The structure keeps content that is removed from the page");
         }
         catch (PdfException)
         {

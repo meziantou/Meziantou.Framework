@@ -228,6 +228,96 @@ public sealed class PdfStructureTree
         });
     }
 
+    /// <summary>Indicates whether an XObject is the content of an element (an object reference, 14.7.5.3).</summary>
+    internal bool HasObject(PdfStream stream) => FindObject(stream) is not null;
+
+    /// <summary>
+    /// Adds an XObject to the element whose content is another XObject, which it replaces on a page: its object reference
+    /// follows the one of the other XObject.
+    /// </summary>
+    /// <param name="original">The XObject replaced, which is the content of an element.</param>
+    /// <param name="replacement">The reference to the XObject that replaces it.</param>
+    /// <param name="page">The page that paints the replacement, or <see langword="null"/> when it is not known.</param>
+    internal void AddReplacementObject(PdfStream original, PdfReference replacement, PdfPage? page)
+    {
+        if (FindObject(original) is not { } content || replacement.Resolve() is not PdfStream stream)
+            return;
+
+        _modified = true;
+        var key = _nextKey++;
+        stream.Dictionary[StructParentName] = PdfInteger.Get(key);
+        _parentTree[key] = _parentTree[content.Key];
+        var kid = new PdfDictionary
+        {
+            [PdfNames.Type] = ObjrName,
+            [ObjName] = replacement,
+        };
+        if ((page?.Reference ?? content.Kid[PgName]) is { } pageReference)
+        {
+            kid[PgName] = pageReference;
+        }
+
+        if (content.Kids is { } kids)
+        {
+            kids.Insert(content.Index + 1, kid);
+        }
+        else
+        {
+            content.Element[PdfNames.K] = new PdfArray(content.Element[PdfNames.K]!, kid);
+        }
+    }
+
+    /// <summary>Removes an XObject that nothing paints anymore from the element whose content it is.</summary>
+    internal void RemoveObject(PdfStream stream)
+    {
+        if (FindObject(stream) is not { } content)
+            return;
+
+        _modified = true;
+        _parentTree.Remove(content.Key);
+        stream.Dictionary.Remove(StructParentName);
+        if (content.Kids is { } kids)
+        {
+            kids.RemoveAt(content.Index);
+        }
+        else
+        {
+            content.Element.Remove(PdfNames.K);
+        }
+    }
+
+    /// <summary>
+    /// Finds the object reference to an XObject: the element its <c>/StructParent</c> key gives, and the place of the
+    /// reference in the kids of the element, an array or a single kid.
+    /// </summary>
+    private (int Key, PdfDictionary Element, PdfArray? Kids, int Index, PdfDictionary Kid)? FindObject(PdfStream stream)
+    {
+        if (stream.Dictionary.GetResolved(StructParentName) is not PdfInteger { Value: >= 0 and < int.MaxValue } key
+            || !_parentTree.TryGetValue((int)key.Value, out var value)
+            || PdfReference.ResolveIfReference(value) is not PdfDictionary element)
+        {
+            return null;
+        }
+
+        switch (element.GetResolved(PdfNames.K))
+        {
+            case PdfDictionary single when IsReferenceTo(single):
+                return ((int)key.Value, element, null, 0, single);
+            case PdfArray kids:
+                for (var i = 0; i < kids.Count; i++)
+                {
+                    if (kids.GetResolved(i) is PdfDictionary kid && IsReferenceTo(kid))
+                        return ((int)key.Value, element, kids, i, kid);
+                }
+
+                break;
+        }
+
+        return null;
+
+        bool IsReferenceTo(PdfDictionary kid) => kid[ObjName] is PdfReference reference && ReferenceEquals(reference.Resolve(), stream);
+    }
+
     /// <summary>Writes the parent tree and the entries of the catalog that a tagged document has (14.7.5.4, 14.8.2.1).</summary>
     internal void Write()
     {

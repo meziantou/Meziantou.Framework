@@ -25,7 +25,8 @@ public sealed partial class PdfPage
     /// <para>
     /// The thumbnail of the page, its metadata and the private data of the application that made it (<c>/Thumb</c>,
     /// <c>/Metadata</c>, <c>/PieceInfo</c>) can show what is removed: the page loses them, as do the redacted copies of the
-    /// forms, and the catalog loses its <c>/PieceInfo</c>.
+    /// forms, and the catalog loses its <c>/PieceInfo</c>. The elements of the structure tree whose content is an image or a
+    /// form that no page paints anymore get the redacted copy.
     /// </para>
     /// <para>
     /// The removed content is no longer referenced by the page, so a full save (<see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>)
@@ -97,11 +98,13 @@ public sealed partial class PdfPage
         RedactedContent? content;
         byte[]? balancedData;
         int unclosedSaveCount;
+        IReadOnlyDictionary<PdfStream, PdfReference?> replacements;
         using (var redactor = new ContentRedactor(Document, list, graphicsList, world, result, batch.RenderCache))
         {
             content = redactor.Redact(GetContentData(), Resources, PdfMatrix.Identity, depth: 0);
             balancedData = redactor.BalancedData;
             unclosedSaveCount = redactor.UnclosedSaveCount;
+            replacements = redactor.Replacements;
         }
 
         var annotations = options.RemoveAnnotations ? FindAnnotations(list) : [];
@@ -168,6 +171,7 @@ public sealed partial class PdfPage
 
         Document.Catalog.Remove(PieceInfo);
         batch.Annotations.Remove(this, annotations);
+        batch.AddReplacements(replacements);
         result.RemovedAnnotationCount = annotations.Count;
         Document.HasRedactions = true;
         return result;

@@ -91,7 +91,7 @@ internal sealed partial class ContentRenderer
     /// <summary>Shows the glyphs of a string (9.4.4): each glyph is painted at the origin of the text space, then the text matrix moves by its width.</summary>
     private void ShowText(DrawingCanvas canvas, ReadOnlySpan<byte> bytes, PdfDictionary? resources)
     {
-        // A clipping mode clips to the glyphs shown, even when they have no outline (9.3.6)
+        // A clipping mode clips to the glyphs shown, even when they have no outline, as most viewers do
         if (_state.TextRenderingMode >= 4 && !bytes.IsEmpty)
         {
             _textClip ??= [];
@@ -244,7 +244,9 @@ internal sealed partial class ContentRenderer
         var state = _state.Clone();
         state.Ctm = glyphs.FontMatrix * rendering * _state.Ctm;
         state.Font = null;
-        var isPattern = _state.FillColorSpace is Colors.RenderColorSpace.PatternSpace;
+
+        // A text painted with a pattern keeps it, and the text of a stencil has the color of the stencil
+        var keepsColor = ForcedColor is not null || _state.FillColorSpace is Colors.RenderColorSpace.PatternSpace;
 
         // A color that leaves the plate rendered unchanged gives a glyph that takes it nothing to paint
         var paintsPlate = TryGetColor(_state.FillColorSpace, _state.FillColor, stroke: false, out var fill);
@@ -255,8 +257,8 @@ internal sealed partial class ContentRenderer
             Plate = Plate,
             BaseMatrix = BaseMatrix,
             DeviceSize = DeviceSize,
-            StencilColor = isPattern ? null : fill,
-            IsStencilUnpainted = !isPattern && !paintsPlate,
+            StencilColor = keepsColor ? null : fill,
+            IsStencilUnpainted = !keepsColor && !paintsPlate,
             PaintsNothing = PaintsNothing,
 
             // A glyph of a text-showing operator of a knockout group is drawn in the element of the operator

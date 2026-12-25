@@ -31,7 +31,8 @@ public static partial class PdfFuzzTargets
 
     /// <summary>
     /// The input is the content of a page that can have the marked content of a structure that the document lost. Once the
-    /// document is tagged, an identifier is in one sequence of the content, and the page shows the same.
+    /// document is tagged, an identifier is in one sequence of the content, the texts that a replacement text replaces are all
+    /// in the structure or all artifacts, and the page shows the same.
     /// </summary>
     [FuzzTarget("pdf-auto-tag-content")]
     [FuzzSeedSource(nameof(GetMarkedContentSeeds))]
@@ -53,12 +54,103 @@ public static partial class PdfFuzzTargets
             document.AutoTag();
             var read = PdfDocument.Open(document.ToByteArray(), ReadOptions);
             CheckMarkedContentIdentifiers(read.Pages[0]);
+            CheckReplacedTexts(read.Pages[0]);
             using var after = read.Pages[0].Render(TransparentRenderOptions);
             FuzzAssert.True(Pixels(after).AsSpan().SequenceEqual(Pixels(before)), "Tagging the document changed what its page shows");
         }
         catch (PdfException)
         {
         }
+    }
+
+    /// <summary>Checks that the operators whose text is replaced by the same <c>/ActualText</c> are all in the structure, or are all artifacts.</summary>
+    private static void CheckReplacedTexts(PdfPage page)
+    {
+        var properties = page.Resources?.Get<PdfDictionary>(PdfNames.Properties);
+        var reader = new ContentStreamReader(page.GetContentData());
+        var operands = new List<PdfObject>();
+        var sequences = new List<(bool IsReplaced, bool IsTagged)>();
+        bool? isTagged = null;
+        while (reader.TryRead(operands, out var name))
+        {
+            switch (name)
+            {
+                case "BMC":
+                    sequences.Add(default);
+                    break;
+                case "BDC":
+                    var list = operands.Count != 2 ? null : operands[1] as PdfDictionary ?? (operands[1] is PdfName key ? properties?.Get<PdfDictionary>(key) : null);
+                    sequences.Add((list?.GetResolved(PdfNames.ActualText) is PdfString, list?.ContainsKey(PdfNames.MCID) is true));
+                    break;
+                case "EMC" when sequences.Count > 0:
+                    sequences.RemoveAt(sequences.Count - 1);
+                    if (!sequences.Exists(sequence => sequence.IsReplaced))
+                    {
+                        isTagged = null;
+                    }
+
+                    break;
+                case "Tj" or "TJ" or "'" or "\"" when sequences.Exists(sequence => sequence.IsReplaced):
+                    var value = sequences.Exists(sequence => sequence.IsTagged);
+                    FuzzAssert.True(isTagged is null || isTagged == value, "Only a part of the text that a replacement text replaces is in the structure");
+                    isTagged = value;
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds a structure whose elements have the XObjects of the page as their content: the images with an object reference
+    /// (14.7.5.3), and the forms with a reference to their marked content (14.7.5.2).
+    /// </summary>
+    private static void AddStructure(PdfDocument document)
+    {
+        var page = document.Pages[0];
+        var root = new PdfDictionary { [PdfNames.Type] = PdfNames.StructTreeRoot };
+        var rootReference = document.Objects.Add(root);
+        var kids = new PdfArray();
+        var numbers = new PdfArray();
+        foreach (var (_, value) in page.Resources!.Get<PdfDictionary>(PdfNames.XObject)!)
+        {
+            var stream = (PdfStream)PdfReference.ResolveIfReference(value);
+            var isImage = stream.Dictionary.GetName(PdfNames.Subtype) == PdfNames.Image;
+            var content = new PdfDictionary { [PdfNames.Type] = PdfName.Create(isImage ? "OBJR" : "MCR"), [PdfName.Create(isImage ? "Obj" : "Stm")] = value, [PdfName.Create("Pg")] = page.Reference! };
+            if (!isImage)
+            {
+                content[PdfNames.MCID] = PdfInteger.Get(0);
+            }
+
+            var element = document.Objects.Add(new PdfDictionary
+            {
+                [PdfNames.Type] = PdfName.Create("StructElem"),
+                [PdfName.Create("S")] = PdfName.Create(isImage ? "Figure" : "P"),
+                [PdfName.Create("P")] = rootReference,
+                [PdfNames.K] = isImage ? new PdfArray(content) : content,
+            });
+            var key = PdfInteger.Get(kids.Count);
+            stream.Dictionary[PdfName.Create(isImage ? "StructParent" : "StructParents")] = key;
+            numbers.Add(key);
+            numbers.Add(isImage ? element : new PdfArray(element));
+            kids.Add(element);
+        }
+
+        root[PdfNames.K] = kids;
+        root[PdfName.Create("ParentTree")] = new PdfDictionary { [PdfName.Create("Nums")] = numbers };
+        root[PdfName.Create("ParentTreeNextKey")] = PdfInteger.Get(kids.Count);
+        document.Catalog[PdfNames.StructTreeRoot] = rootReference;
+    }
+
+    /// <summary>Gets the number of images and forms in the file of a document, with its structure or without it.</summary>
+    private static int CountXObjects(PdfDocument document, bool withStructure)
+    {
+        var read = PdfDocument.Open(document.ToByteArray(), ReadOptions);
+        if (!withStructure)
+        {
+            read.Catalog.Remove(PdfNames.StructTreeRoot);
+            read = PdfDocument.Open(read.ToByteArray(), ReadOptions);
+        }
+
+        return read.Objects.GetReferences().Count(reference => reference.Resolve() is PdfStream stream && stream.Dictionary.ContainsKey(PdfNames.Subtype));
     }
 
     /// <summary>Checks that each marked-content identifier of the content of a page is used once (14.7.5.1).</summary>
@@ -83,7 +175,8 @@ public static partial class PdfFuzzTargets
 
     /// <summary>
     /// The input is the content of the page of <c>pdf-redaction</c>, whose image is in an optional content group that is
-    /// hidden. The image is replaced, on the page or in the document, or removed: the page shows the same.
+    /// hidden, and is the content of a structure element. The image is replaced, on the page or in the document, or removed:
+    /// the page shows the same, and the structure does not keep an image that the page does not paint.
     /// </summary>
     [FuzzTarget("pdf-hidden-image-edit")]
     [FuzzSeedSource(nameof(GetRedactionSeeds))]
@@ -102,6 +195,13 @@ public static partial class PdfFuzzTargets
             [PdfName.Create("D")] = new PdfDictionary { [PdfName.Create("OFF")] = new PdfArray(group) },
         };
         document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Get<PdfStream>(PdfName.Create("Im1"))!.Dictionary[PdfName.Create("OC")] = group;
+
+        // The forms that the content does not paint would keep the image
+        var xobjects = document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.XObject)!;
+        xobjects.Remove(PdfName.Create("Fm1"));
+        xobjects.Remove(PdfName.Create("Fm2"));
+        xobjects.Remove(PdfName.Create("Fm3"));
+        AddStructure(document);
         try
         {
             var page = document.Pages[0];
@@ -130,6 +230,8 @@ public static partial class PdfFuzzTargets
                     page.ReplaceImage(occurrence, replacement, fit == PdfImageFit.Fill && ConstructsPath(page) ? PdfImageFit.Stretch : fit);
                     break;
             }
+
+            FuzzAssert.Equal(CountXObjects(document, withStructure: false), CountXObjects(document, withStructure: true), "The structure keeps an image that the page does not paint");
 
             using var after = PdfDocument.Open(document.ToByteArray(), ReadOptions).Pages[0].Render(TransparentRenderOptions);
             var pixelsBefore = Pixels(before);

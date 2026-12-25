@@ -743,6 +743,110 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 90, 90), 255, 255, 255);
     }
 
+    [Theory]
+    [InlineData("20 Tf 10 10 Td ( A) Tj")]
+    [InlineData("0 Tf 10 10 Td (A) Tj")] // An outline without area
+    [InlineData("1000000000 Tf 10 10 Td (A) Tj")] // An outline beyond the coordinates of the canvas
+    public void TextWithAGlyphOutlineClips(string operators)
+    {
+        using var image = RenderHandWritten("BT 7 Tr /F1 " + operators + " ET 1 0 0 rg 0 0 100 100 re f", "<< /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>");
+
+        AssertColor(Pixel(image, 90, 90), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("1000 0 0 0 1000 1000 d1", 255, 0, 0)] // A stencil: the color of the pattern
+    [InlineData("1000 0 d0 0 0 1 rg", 255, 0, 0)] // The colors of the content of an uncolored pattern are ignored
+    public void Type3GlyphsOfAnUncoloredPatternHaveTheColorOfThePattern(string glyph, int r, int g, int b)
+    {
+        using var image = RenderHandWritten(
+            "/CS0 cs 1 0 0 /P0 scn 0 0 100 100 re f",
+            "<< /Pattern << /P0 5 0 R >> /ColorSpace << /CS0 [/Pattern /DeviceRGB] >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream("BT /T3 10 Tf (A) Tj ET", " /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 20 20] /XStep 20 /YStep 20 /Resources << /Font << /T3 6 0 R >> >>"),
+                "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /square 7 0 R >> /Encoding << /Differences [65 /square] >> /FirstChar 65 /LastChar 65 /Widths [1000] >>",
+                HandWrittenPdf.Stream(glyph + " 0 0 1000 1000 re f"),
+            ]);
+
+        AssertColor(Pixel(image, 5, 5), r, g, b);
+        AssertColor(Pixel(image, 45, 65), r, g, b);
+        AssertColor(Pixel(image, 15, 15), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("/Pattern CS /P0 SCN")]
+    [InlineData("1 0 0 RG")]
+    public void TheThinnestLineOfAStretchedPageIsOnePixelWide(string color)
+    {
+        // The units are 50 pixels wide and 0.02 pixels high
+        using var image = RenderStretched(color + " 0 w 1.01 0 m 1.01 5000 l 0 1525 m 2 1525 l S");
+
+        AssertColor(Pixel(image, 50, 70), 255, 0, 0);
+        AssertColor(Pixel(image, 49, 70), 255, 255, 255);
+        AssertColor(Pixel(image, 51, 70), 255, 255, 255);
+        AssertColor(Pixel(image, 20, 30), 255, 0, 0);
+        AssertColor(Pixel(image, 20, 29), 255, 255, 255);
+        AssertColor(Pixel(image, 20, 31), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("/Pattern CS /P0 SCN")]
+    [InlineData("1 0 0 RG")]
+    public void ALineOfAStretchedPageHasItsWidth(string color)
+    {
+        // 5 pixels, then 50 pixels
+        using var image = RenderStretched(color + " 0.1 w 1 M 1.01 0 m 1.01 2000 l S 1 w 1 3000 m 1 5000 l S");
+
+        AssertColor(Pixel(image, 48, 20), 255, 0, 0);
+        AssertColor(Pixel(image, 52, 20), 255, 0, 0);
+        AssertColor(Pixel(image, 47, 20), 255, 255, 255);
+        AssertColor(Pixel(image, 53, 20), 255, 255, 255);
+        AssertColor(Pixel(image, 28, 80), 255, 0, 0);
+        AssertColor(Pixel(image, 72, 80), 255, 0, 0);
+        AssertColor(Pixel(image, 20, 80), 255, 255, 255);
+        AssertColor(Pixel(image, 80, 80), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("/Pattern CS /P0 SCN")]
+    [InlineData("1 0 0 RG")]
+    public void AThinDashedLineOfAStretchedPageKeepsItsDashes(string color)
+    {
+        // Dashes of 20 pixels, on a line of 2 pixels at most
+        using var image = RenderStretched(color + " 0 w [1000] 0 d 1 0 m 1 5000 l S");
+
+        AssertColor(Pixel(image, 49, 10), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 30), 255, 255, 255);
+        AssertColor(Pixel(image, 47, 10), 255, 255, 255);
+        AssertColor(Pixel(image, 52, 10), 255, 255, 255);
+    }
+
+    private static Image<Rgba32> RenderStretched(string content) => RenderHandWritten(
+        "50 0 0 0.02 0 0 cm " + content,
+        "<< /Pattern << /P0 5 0 R >> >>",
+        objects: ["<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >> >> >>"]);
+
+    [Theory]
+    [InlineData("/OFF [7 0 R]", false)]
+    [InlineData("", true)]
+    public void TheAppearanceOfAnAnnotationIsHiddenWithItsOptionalContentGroup(string configuration, bool isVisible)
+    {
+        using var image = RenderHandWritten(
+            "",
+            pageEntries: "/Annots [5 0 R]",
+            catalogEntries: "/OCProperties << /OCGs [7 0 R] /D << " + configuration + " >> >>",
+            objects:
+            [
+                "<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /AP << /N 6 0 R >> >>",
+                HandWrittenPdf.Stream("1 0 0 rg 0 0 10 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10] /OC 7 0 R"),
+                "<< /Type /OCG /Name (Layer) >>",
+            ]);
+
+        AssertColor(Pixel(image, 50, 50), 255, isVisible ? 0 : 255, isVisible ? 0 : 255);
+    }
+
     [Fact]
     public void TransferFunctionsOfTheGraphicsState()
     {

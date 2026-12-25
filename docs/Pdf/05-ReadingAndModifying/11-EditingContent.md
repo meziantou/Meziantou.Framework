@@ -71,6 +71,8 @@ document.ReplaceImage(reference, PdfImage.FromImage(blue));
 
 An image can be in an optional content group (a layer that the reader shows or hides). The image that replaces it is in the same group: the replacement of a hidden image is hidden too.
 
+In a [tagged document](../08-AccessibilityAndArchiving/02-TaggedPdfAndPdfUA.md), an image can be the content of an element of the structure tree. The image that replaces it is the content of the same element, with its alternate description. An image that is removed, and that no page paints anymore, is removed from its element: the element stays, and the saved file does not contain the image.
+
 ## Convert colors
 
 [ConvertColors](cref:Meziantou.Framework.Pdf.PdfDocument.ConvertColors) converts the colors of a document to gray, RGB or CMYK, for instance to print it in black and white or to send it to a printing service:
@@ -104,7 +106,7 @@ var count = document.CompressScannedImages();
 <!-- endref -->
 
 - An image is a scanned page when it covers most of the page ([MinPageCoverage](cref:Meziantou.Framework.Pdf.PdfScanCompressionOptions.MinPageCoverage), default 80% of the crop box), has no mask, and has 8 bits per component or is compressed with JPEG or JPEG 2000. It is replaced only when it has text and the new images are smaller. The images of a page that has several of them, such as a scan stored as strips, are compressed together when `MinPageCoverage` allows it.
-- An image that several pages paint, such as a background or a letterhead, is compressed once, and the pages share the new images. The new images of an image in an optional content group are in the same group.
+- An image that several pages paint, such as a background or a letterhead, is compressed once, and the pages share the new images. The new images of an image in an optional content group are in the same group, and those of an image of the structure tree are in the same element.
 - [BackgroundResolution](cref:Meziantou.Framework.Pdf.PdfScanCompressionOptions.BackgroundResolution) (default 100 dpi), [ForegroundResolution](cref:Meziantou.Framework.Pdf.PdfScanCompressionOptions.ForegroundResolution) (default 50 dpi) and [JpegQuality](cref:Meziantou.Framework.Pdf.PdfScanCompressionOptions.JpegQuality) (default 50) trade the size of the file for the quality of the paper, the pictures and the colors of the text. The shapes of the text keep the resolution of the scan.
 - The text that recognition added to the page (invisible text) does not change.
 - The method returns the number of images replaced; [PdfPage.CompressScannedImages](cref:Meziantou.Framework.Pdf.PdfPage.CompressScannedImages) compresses one page.

@@ -1805,6 +1805,33 @@ public sealed class PdfDocumentTests
         Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(read).Issues.Select(issue => issue.Kind));
     }
 
+    [Theory]
+    [InlineData("/Span << /ActualText (Caf\\351 au lait) >> BDC (Cafe) Tj ( au) Tj ( lait) Tj EMC", 3)]
+    [InlineData("/Span /MC0 BDC (Cafe) Tj [( au)] TJ EMC", 2)] // The property list is a resource
+    [InlineData("/Span << /ActualText (Caf\\351) >> BDC (Ca) Tj /Span << /ActualText (no) >> BDC (f) Tj EMC (e) Tj EMC", 3)] // A sequence inside the other one
+    [InlineData("/Span << /ActualText (Caf\\351) >> BDC (Ca) Tj (fe) Tj", 2)] // A sequence that the content does not end
+    [InlineData("/Span << /ActualText (Caf\\351) >> BDC () Tj (Cafe) Tj EMC", 2)] // The first operator shows no glyph
+    public void AutoTagTagsAllTheTextThatAReplacementTextReplaces(string operators, int count)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 800] /Resources << /Font << /F1 4 0 R >> /Properties << /MC0 << /ActualText (Caf\\351 au) >> >> >> >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+            .Add(5, HandWrittenPdf.Stream("BT /F1 10 Tf 20 600 Td " + operators + " ET"));
+        var document = PdfDocument.Open(file.ToArray());
+        var text = document.Pages[0].ExtractText();
+        Assert.StartsWith("Caf\u00E9", text, StringComparison.Ordinal);
+
+        document.AutoTag();
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        var content = Encoding.Latin1.GetString(page.GetContentData());
+        Assert.DoesNotContain("/Artifact", content, StringComparison.Ordinal);
+        Assert.Equal(count, Regex.Count(content, @"/P <<\s*/MCID \d+\s*>>\s*BDC\s+[^\n]*T[jJ]", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal(text, page.ExtractText());
+    }
+
     [Fact]
     public void AutoTagAPageCopiedFromATaggedDocument()
     {

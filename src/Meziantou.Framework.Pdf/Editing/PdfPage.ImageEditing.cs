@@ -15,7 +15,8 @@ public sealed partial class PdfPage
     /// <remarks>
     /// An image XObject that other placements, pages or forms paint stays for them: only this placement changes. To change
     /// every placement of an image XObject, replace the object itself (<see cref="PdfDocument.ReplaceImage"/>). When the old
-    /// image is in an optional content group (<c>/OC</c>), the new one is shown and hidden with the group.
+    /// image is in an optional content group (<c>/OC</c>), the new one is shown and hidden with the group. When it is the content of
+    /// an element of the structure tree, the new one is too.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="occurrence"/> or <paramref name="image"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The occurrence is on another page.</exception>
@@ -50,6 +51,7 @@ public sealed partial class PdfPage
 
         var editor = new ImageEditor(occurrence, image, fit);
         editor.EditPage(this);
+        Document.RemoveUnpaintedImages(editor.TaggedImages);
         return editor.Count > 0;
     }
 }

@@ -3984,6 +3984,157 @@ public sealed class PdfPageTests
         }
     }
 
+    /// <summary>A tagged document whose figure has an image as its content, with an object reference.</summary>
+    /// <param name="content">The content of each page, which paints the image /Im1.</param>
+    /// <param name="isSingleKid">Whether the kids of the figure are the reference, not an array.</param>
+    private static PdfDocument CreateDocumentWithATaggedImage(string[] content, bool isSingleKid)
+    {
+        // A page of dark dots, large enough to compress
+        var pixels = string.Create(400 * 400, 0, static (span, _) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                var isInk = i % 400 % 20 < 4 && i / 400 % 20 < 4;
+                span[i] = (char)(isInk ? 10 : 225 + (i * 7919 % 25));
+            }
+        });
+        var kid = "<< /Type /OBJR /Obj 5 0 R /Pg 10 0 R >>";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 6 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [" + string.Join(' ', content.Select((_, i) => FormattableString.Invariant($"{10 + (2 * i)} 0 R"))) + "] /Count " + content.Length.ToString(CultureInfo.InvariantCulture) + " /MediaBox [0 0 200 200] >>")
+            .Add(5, HandWrittenPdf.Stream(pixels, " /Type /XObject /Subtype /Image /Width 400 /Height 400 /ColorSpace /DeviceGray /BitsPerComponent 8 /StructParent 0"))
+            .Add(6, "<< /Type /StructTreeRoot /K [7 0 R] /ParentTree << /Nums [0 7 0 R] >> /ParentTreeNextKey 1 >>")
+            .Add(7, "<< /Type /StructElem /S /Figure /P 6 0 R /Alt (A scan) /K " + (isSingleKid ? kid : "[" + kid + "]") + " >>");
+        for (var i = 0; i < content.Length; i++)
+        {
+            file.Add(10 + (2 * i), FormattableString.Invariant($"<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 5 0 R >> >> /Contents {11 + (2 * i)} 0 R >>"));
+            file.Add(11 + (2 * i), HandWrittenPdf.Stream(content[i]));
+        }
+
+        return PdfDocument.Open(file.ToArray());
+    }
+
+    [Theory]
+    [InlineData(false, false, 1, 1)]
+    [InlineData(false, true, 1, 1)]
+    [InlineData(false, false, 2, 2)] // Another page paints the old image
+    [InlineData(true, false, 1, 1)]
+    [InlineData(true, true, 1, 1)]
+    [InlineData(true, false, 3, 3)] // Each page has its own content in the structure
+    public void AnImageThatReplacesATaggedImage_IsInTheStructure(bool compress, bool isSingleKid, int pageCount, int referenceCount)
+    {
+        var document = CreateDocumentWithATaggedImage([.. Enumerable.Repeat("q 200 0 0 200 0 0 cm /Im1 Do Q", pageCount)], isSingleKid);
+        using var red = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        if (compress)
+        {
+            Assert.Equal(pageCount, document.CompressScannedImages());
+        }
+        else
+        {
+            Assert.True(document.Pages[0].ReplaceImage(document.Pages[0].GetImages()[0], PdfImage.FromImage(red), PdfImageFit.Stretch));
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var figure = Assert.Single(read.StructureTree.Elements);
+        var parentTree = read.Catalog.Get<PdfDictionary>(PdfName.Create("StructTreeRoot"))!.Get<PdfDictionary>(PdfName.Create("ParentTree"))!.Get<PdfArray>(PdfName.Create("Nums"))!;
+        var kids = figure.Dictionary.Get<PdfArray>(PdfNames.K)!.Select(kid => Assert.IsType<PdfDictionary>(PdfReference.ResolveIfReference(kid))).ToList();
+        Assert.HasCount(referenceCount, kids);
+        var painted = read.Pages.SelectMany(page => page.Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Select(entry => PdfReference.ResolveIfReference(entry.Value))).ToList();
+        foreach (var kid in kids)
+        {
+            // The element has an object that a page paints, and the parent tree gives the element of this object
+            var stream = kid.Get<PdfStream>(PdfName.Create("Obj"))!;
+            Assert.Contains(stream, painted);
+            var key = stream.Dictionary.GetInteger(PdfName.Create("StructParent"), -1);
+            var index = Enumerable.Range(0, parentTree.Count / 2).Single(i => parentTree.GetNumber(2 * i) == key);
+            Assert.Same(figure.Dictionary, parentTree.GetResolved((2 * index) + 1));
+        }
+
+        Assert.HasCount(referenceCount, kids.Select(kid => kid.Get<PdfStream>(PdfName.Create("Obj"))).Distinct());
+        Assert.HasCount(referenceCount * 2, parentTree);
+
+        // The image replaced everywhere is not in the file anymore
+        var scans = read.Objects.GetReferences().Count(reference => reference.Resolve() is PdfStream stream && stream.Dictionary.GetInteger(PdfNames.Width, 0) == 400 && stream.Dictionary.GetName(PdfNames.ColorSpace) == PdfNames.DeviceGray && !stream.Dictionary.GetBoolean(PdfNames.ImageMask));
+        Assert.Equal(!compress && pageCount > 1 ? 1 : 0, scans);
+        if (!compress)
+        {
+            using var image = read.Pages[0].Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+            Assert.Equal(new Rgba32(255, 0, 0, 255), image.Frames[0][0, 0]);
+            Assert.Equal(new Rgba32(255, 0, 0, 255), image.Frames[0][199, 199]);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ATaggedImageThatIsRemoved_IsNotInTheFile(int operation)
+    {
+        var document = CreateDocumentWithATaggedImage(["q 100 0 0 100 0 0 cm /Im1 Do Q"], isSingleKid: false);
+        var page = document.Pages[0];
+        switch (operation)
+        {
+            case 0:
+                Assert.True(page.RemoveImage(page.GetImages()[0]));
+                break;
+            case 1:
+                Assert.Equal(1, document.RemoveImage(page.GetImages()[0].Reference!));
+                break;
+            case 2:
+                page.Redact([new PdfRectangle(0, 0, 200, 200)]);
+                break;
+            default:
+                // Half of the image: the pixels under the area must not be in the file
+                page.Redact([new PdfRectangle(0, 0, 50, 200)]);
+                break;
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var painted = read.Pages[0].GetImages().Select(image => image.Reference!.Resolve()).ToList();
+        Assert.HasCount(operation == 3 ? 1 : 0, painted);
+
+        // The images of the file are the one the page paints, and its soft mask
+        painted.AddRange([.. painted.Select(image => ((PdfStream)image!).Dictionary.GetResolved(PdfName.Create("SMask"))!)]);
+        var images = read.Objects.GetReferences().Select(reference => reference.Resolve()).Where(item => item is PdfStream stream && stream.Dictionary.GetName(PdfNames.Subtype) == PdfNames.Image).ToList();
+        Assert.HasCount(painted.Count, images);
+        foreach (var image in images)
+        {
+            Assert.Contains(image, painted);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Redact_TheStructureDoesNotKeepARedactedForm(bool isPaintedElsewhere)
+    {
+        var second = isPaintedElsewhere ? " 8 0 R" : "";
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R" + second + "] /Count " + (isPaintedElsewhere ? "2" : "1") + " /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 5 0 R >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("/Fm1 Do"))
+            .Add(5, HandWrittenPdf.Stream("/P << /MCID 0 >> BDC BT /F1 10 Tf 10 100 Td (public) Tj 0 -50 Td (secret) Tj ET EMC", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /StructParents 0 /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>"))
+            .Add(6, "<< /Type /StructTreeRoot /K 7 0 R /ParentTree << /Nums [0 [7 0 R]] >> /ParentTreeNextKey 1 >>")
+            .Add(7, "<< /Type /StructElem /S /P /P 6 0 R /K << /Type /MCR /Pg 3 0 R /Stm 5 0 R /MCID 0 >> >>")
+            .Add(8, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 5 0 R >> >> /Contents 9 0 R >>")
+            .Add(9, HandWrittenPdf.Stream("/Fm1 Do"))
+            .ToArray());
+
+        var result = document.Pages[0].Redact([new PdfRectangle(0, 40, 200, 70)]);
+
+        Assert.HasCount(isPaintedElsewhere ? 1 : 0, result.FindRetainedResources());
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal("public", read.Pages[0].ExtractText().Trim());
+        var contents = read.Objects.GetReferences().Select(reference => reference.Resolve()).OfType<PdfStream>().Select(stream => Encoding.Latin1.GetString(stream.GetDecodedData()));
+        Assert.Equal(isPaintedElsewhere, contents.Any(content => content.Contains("secret", StringComparison.Ordinal)));
+
+        // The element keeps the content of the form that a page paints
+        var form = Assert.Single(read.StructureTree.Elements).Dictionary.Get<PdfDictionary>(PdfNames.K)!.Get<PdfStream>(PdfName.Create("Stm"));
+        Assert.Same(read.Pages[isPaintedElsewhere ? 1 : 0].Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Select(entry => PdfReference.ResolveIfReference(entry.Value)).Single(), form);
+    }
+
     [Fact]
     public void ReplaceImage_TheReplacementKeepsNoTraceOfTheGroupOfAnotherImage()
     {

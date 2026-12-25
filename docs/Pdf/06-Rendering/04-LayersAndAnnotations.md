@@ -36,6 +36,7 @@ The configuration also has intents: a group whose intent is not one of them (a g
 With [RenderAnnotations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.RenderAnnotations), the normal appearance of each annotation is drawn over the page:
 
 - the appearance is fitted to the rectangle of the annotation, and drawn as a transparency group when it is one, its blend modes and soft masks isolated from the page as the group says;
+- the annotation is not drawn when the layer of its `/OC` entry, or the one of its appearance, is hidden;
 - the constant opacity of the annotation (`/CA`) does not apply to the appearance, which has its own opacity, as the specification says; it applies to a generated appearance, as a whole;
 - an annotation with the NoZoom flag keeps the size it has at 72 dpi, and one with the NoRotate flag is not turned with the page: both keep the upper-left corner of their rectangle in place.
 

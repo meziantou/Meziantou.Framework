@@ -10,7 +10,7 @@ internal sealed partial class ContentRenderer
     private const int MaxPathSegments = 1 << 20;
 
     // The largest magnitude of a coordinate the canvas draws
-    private const double MaxCoordinate = 1 << 24;
+    internal const double MaxCoordinate = 1 << 24;
 
     private VectorPathBuilder? _path;
     private int _pathSegments;
@@ -276,15 +276,26 @@ internal sealed partial class ContentRenderer
         if (!TryGetDeviceTransform(_state.Ctm, out var transform) || TransformPath(path, transform) is not { } devicePath)
             return;
 
+        // The path and the pen are in user space, or in the space of the pen of a thin line
         var pen = CreatePen(_state.LineWidth, transform, scalesWithTransform: true);
+        if (TryGetThinPenSpace(transform, out var space, out _) && space.TryInvert(out var inverse) && TransformPath(devicePath, inverse) is { } penPath)
+        {
+            pen = CreatePen(1, space, scalesWithTransform: true);
+            path = penPath;
+        }
+        else
+        {
+            space = transform;
+        }
+
         Paint(
             canvas,
             stroke: true,
             (target, brush) =>
             {
-                if (ToUserSpace(brush, transform) is { } userBrush)
+                if (ToUserSpace(brush, space) is { } userBrush)
                 {
-                    target.Transform(transform, c => c.Stroke(pen(userBrush), path));
+                    target.Transform(space, c => c.Stroke(pen(userBrush), path));
                 }
             },
             devicePath.Bounds,
@@ -294,7 +305,11 @@ internal sealed partial class ContentRenderer
     /// <summary>Gets the pixels a line paints around its path: its half width in device space, as far as the miters of its joins and the squares of its caps go.</summary>
     private double GetStrokeMargin(AffineTransform transform)
     {
-        var width = Math.Max(_state.LineWidth * (Math.Abs(transform.M11) + Math.Abs(transform.M12) + Math.Abs(transform.M21) + Math.Abs(transform.M22)), 1);
+        if (!TryGetThinPenSpace(transform, out _, out var width))
+        {
+            width = Math.Max(GetPenWidth(_state.LineWidth, transform) * (Math.Abs(transform.M11) + Math.Abs(transform.M12) + Math.Abs(transform.M21) + Math.Abs(transform.M22)), 1);
+        }
+
         var margin = width / 2 * Math.Max(_state.LineJoin == LineJoin.Miter ? _state.MiterLimit : 1, 1.5);
 
         // The numbers of a content can give an infinite margin. The path and the device are within MaxCoordinate: beyond
@@ -337,12 +352,53 @@ internal sealed partial class ContentRenderer
         }
     }
 
-    /// <summary>Creates the pen of the current line parameters: a width of 0 is the thinnest line the device can draw, one pixel (8.4.3.2); a width beyond the coordinates the canvas draws (2^24) is drawn as wide as they go.</summary>
+    /// <summary>
+    /// Gets the space of the pen of a line thinner than a pixel, when the matrix does not scale the axes equally and makes an
+    /// ellipse of the pen: a pen of user space as wide as a pixel in the mean would be many pixels wide in one direction. The
+    /// ellipse is one pixel wide in this direction, or the width of the line, and thinner than a pixel in the other one,
+    /// which antialiasing shows. A line of width 0 is one pixel wide in all the directions (8.4.3.2). A pen of width 1 in the
+    /// space is the ellipse in device space.
+    /// </summary>
+    /// <param name="transform">The transform from user space to device space.</param>
+    /// <param name="space">The transform from the space of the pen to device space.</param>
+    /// <param name="width">The largest width of the line, in pixels.</param>
+    /// <returns><see langword="false"/> when the pen of user space is right: the line is wide enough, the axes have the same scale, or the line is dashed, as the dashes are measured in user space.</returns>
+    private bool TryGetThinPenSpace(AffineTransform transform, out AffineTransform space, out double width)
+    {
+        space = default;
+        width = 0;
+        if (_state.DashArray.Length > 0)
+            return false;
+
+        // The axes of the ellipse that the unit circle becomes, and their half lengths
+        var xx = (transform.M11 * transform.M11) + (transform.M21 * transform.M21);
+        var yy = (transform.M12 * transform.M12) + (transform.M22 * transform.M22);
+        var xy = (transform.M11 * transform.M12) + (transform.M21 * transform.M22);
+        var large = Math.Sqrt(((xx + yy) / 2) + double.Hypot((xx - yy) / 2, xy));
+        var small = Math.Abs(transform.Determinant) / large;
+        if (!double.IsFinite(large) || !(large > small * 1.001) || _state.LineWidth * Math.Sqrt(large * small) >= 1)
+            return false;
+
+        width = Math.Clamp(_state.LineWidth * large, 1, MaxCoordinate);
+        var smallWidth = _state.LineWidth > 0 ? Math.Max(_state.LineWidth * small, Math.Sqrt(small / large)) : 1;
+        var (sin, cos) = Math.SinCos(Math.Atan2(2 * xy, xx - yy) / 2);
+        space = new AffineTransform(width * cos, width * sin, -smallWidth * sin, smallWidth * cos, 0, 0);
+        return true;
+    }
+
+    /// <summary>Gets the width of the pen of a line, in user space: a width of 0 is the thinnest line the device can draw, one pixel (8.4.3.2) for the mean scale of the axes; a width beyond the coordinates the canvas draws (2^24) is drawn as wide as they go.</summary>
+    private static double GetPenWidth(double width, AffineTransform transform)
+    {
+        var scale = (double.Hypot(transform.M11, transform.M12) + double.Hypot(transform.M21, transform.M22)) / 2;
+        var minimum = scale > 0 ? 1 / scale : 1;
+        return Math.Min(Math.Max(width, minimum), MaxCoordinate);
+    }
+
+    /// <summary>Creates the pen of the current line parameters.</summary>
     private Func<Brush, Pen> CreatePen(double width, AffineTransform transform, bool scalesWithTransform)
     {
         var scale = Math.Sqrt(Math.Abs(transform.Determinant));
-        var minimum = scale > 0 ? 1 / scale : 1;
-        var penWidth = Math.Min(Math.Max(width, minimum), MaxCoordinate);
+        var penWidth = GetPenWidth(width, transform);
         var dashes = _state.DashArray;
 
         // The pen measures the dashes in the units of the path, and uses a pattern of an odd number of lengths twice. A pattern

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
+using Meziantou.Framework.Pdf.Rendering.Graphics;
 using Meziantou.Framework.Pdf.Rendering.Images;
 using Meziantou.Framework.Pdf.Text;
 using Meziantou.Framework.Pdf.Writing;
@@ -62,6 +63,8 @@ internal sealed class ContentRedactor : IDisposable
     // The redacted images: an image painted again with the same matrix loses the same pixels. The color spaces an image names
     // are those of the resources
     private readonly Dictionary<(PdfStream Image, PdfMatrix Matrix, PdfDictionary? Resources), (ImageRedactionKind Kind, PdfReference? Image)> _images = [];
+    // The forms and the images that lost content, and one of the copies that replace each one: null when nothing replaces it
+    private readonly Dictionary<PdfStream, PdfReference?> _replacements = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PdfStream> _decodedImages = new(ReferenceEqualityComparer.Instance);
     // The operators that clip out each area, and the matrix they were written for: the paths of a content often have the same
     private readonly ContentOp[]?[] _exclusionClips;
@@ -90,7 +93,18 @@ internal sealed class ContentRedactor : IDisposable
         _result = result;
     }
 
+    /// <summary>Gets the forms and the images that lost content, and one of the copies that replace each one, or <see langword="null"/> when nothing replaces it.</summary>
+    public IReadOnlyDictionary<PdfStream, PdfReference?> Replacements => _replacements;
+
     public void Dispose() => _renderCache.EndPage();
+
+    private void AddReplacement(PdfStream source, PdfReference? copy)
+    {
+        if (!_replacements.TryGetValue(source, out var other) || other is null)
+        {
+            _replacements[source] = copy;
+        }
+    }
 
     /// <summary>Redacts a content stream.</summary>
     /// <param name="content">The content.</param>
@@ -292,7 +306,14 @@ internal sealed class ContentRedactor : IDisposable
         /// <summary>Gets or sets a value indicating whether the points of an operator cannot be read: readers may paint others.</summary>
         public bool HasUnknownPoints { get; set; }
 
-        public void AddPoint((double X, double Y) point)
+        /// <summary>Adds a point of user space. The readers do not agree on a point beyond the coordinates they draw: the renderer ignores its operator, so that a clipping path made of it does not clip.</summary>
+        public void AddPoint(PdfMatrix matrix, double x, double y)
+        {
+            HasUnknownPoints |= !(Math.Abs(x) <= ContentRenderer.MaxCoordinate && Math.Abs(y) <= ContentRenderer.MaxCoordinate);
+            AddPoint(matrix.Transform(x, y));
+        }
+
+        private void AddPoint((double X, double Y) point)
         {
             Left = Math.Min(Left, point.X);
             Right = Math.Max(Right, point.X);
@@ -602,7 +623,7 @@ internal sealed class ContentRedactor : IDisposable
                         _currentX = Number(operands, 0);
                         _currentY = Number(operands, 1);
                         _hasCurrentPoint = true;
-                        _current.AddPoint(ctm.Transform(_currentX, _currentY));
+                        _current.AddPoint(ctm, _currentX, _currentY);
                     }
 
                     return;
@@ -614,10 +635,10 @@ internal sealed class ContentRedactor : IDisposable
                     if (valid && operands.Count >= 4)
                     {
                         var (x, y, width, height) = (Number(operands, 0), Number(operands, 1), Number(operands, 2), Number(operands, 3));
-                        rectangle.AddPoint(ctm.Transform(x, y));
-                        rectangle.AddPoint(ctm.Transform(x + width, y));
-                        rectangle.AddPoint(ctm.Transform(x, y + height));
-                        rectangle.AddPoint(ctm.Transform(x + width, y + height));
+                        rectangle.AddPoint(ctm, x, y);
+                        rectangle.AddPoint(ctm, x + width, y);
+                        rectangle.AddPoint(ctm, x, y + height);
+                        rectangle.AddPoint(ctm, x + width, y + height);
                         _currentX = x;
                         _currentY = y;
                         _hasCurrentPoint = true;
@@ -631,7 +652,7 @@ internal sealed class ContentRedactor : IDisposable
             if (_current is null)
             {
                 _current = new Subpath { StartX = _currentX, StartY = _currentY, HasNoStart = !_hasCurrentPoint };
-                _current.AddPoint(ctm.Transform(_currentX, _currentY));
+                _current.AddPoint(ctm, _currentX, _currentY);
                 _subpaths.Add(_current);
             }
 
@@ -651,7 +672,7 @@ internal sealed class ContentRedactor : IDisposable
             // The control points of a curve contain it (its convex hull)
             for (var i = 0; i + 1 < operands.Count; i += 2)
             {
-                _current.AddPoint(ctm.Transform(Number(operands, i), Number(operands, i + 1)));
+                _current.AddPoint(ctm, Number(operands, i), Number(operands, i + 1));
             }
 
             if (operands.Count >= 2)
@@ -1396,6 +1417,7 @@ internal sealed class ContentRedactor : IDisposable
                 if (ReplaceImage(name, image, new ContentOp("Do", [.. operands])))
                 {
                     _owner._result.AddSource(stream);
+                    _owner.AddReplacement(stream, image.Image);
                     _owner._result.AddSource(stream.Dictionary.GetResolved(PdfNames.SMask) as PdfStream);
                 }
             }
@@ -1494,6 +1516,7 @@ internal sealed class ContentRedactor : IDisposable
             if (isRemoval)
             {
                 _owner._result.AddSource(form);
+                _owner.AddReplacement(form, reference);
                 MarkRemoval();
             }
             else

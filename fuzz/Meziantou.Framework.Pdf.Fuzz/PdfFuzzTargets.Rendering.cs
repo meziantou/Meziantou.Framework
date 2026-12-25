@@ -17,7 +17,7 @@ public static partial class PdfFuzzTargets
     private const int MaxExpressionDepth = 16;
 
     // The unit, a scale, a rotation, a non-uniform scale, a skew and a reflection
-    private static readonly string[] StrokeMatrices = ["1 0 0 1 0 0", "2 0 0 2 -30 -20", "0.8 0.6 -0.6 0.8 20 -10", "1.5 0 0 0.75 -10 10", "1 0 0.5 1 -10 0", "-1 0 0 1 64 0"];
+    private static readonly string[] StrokeMatrices = ["1 0 0 1 0 0", "2 0 0 2 -30 -20", "0.8 0.6 -0.6 0.8 20 -10", "1.5 0 0 0.75 -10 10", "1 0 0.5 1 -10 0", "-1 0 0 1 64 0", "8 0 0 0.125 -200 20", "0 16 -0.0625 0 40 -300"];
 
     private static readonly byte[][] RenderingBytes = FuzzDictionary.Binary("\0", "\u0001", "\u0002", "\u0004", "\u000f", "\u0010", "\u003f", "\u0040", "\u0080", "\u0081", "\u0080\u0081", "ÿ", "ÿÿÿÿ");
 
@@ -235,8 +235,9 @@ public static partial class PdfFuzzTargets
 
     /// <summary>
     /// The first byte is a pattern (a gradient, or a colored or uncolored tiling pattern), a line cap and a line join, the
-    /// second one the width of a line and the third one the current transformation matrix. The data is the points of the
-    /// line: stroked with the pattern, it paints the pixels that the outline of the stroke paints when it is filled.
+    /// second one the width of a line (0, one pixel, from 224) and the third one the current transformation matrix. The data is
+    /// the points of the line: stroked with the pattern, it paints the pixels that the outline of the stroke paints when it is
+    /// filled. A line thinner than a pixel paints those that it paints in black.
     /// </summary>
     [FuzzTarget("pdf-pattern-strokes", MaxLength = 32)]
     [FuzzSeedSource(nameof(GetPatternStrokeSeeds))]
@@ -250,7 +251,12 @@ public static partial class PdfFuzzTargets
         var (lineCap, cap) = (options & 4) != 0 ? (LineCap.Square, 2) : (LineCap.Butt, 0);
         var (lineJoin, join) = (options & 8) != 0 ? (LineJoin.Bevel, 2) : (LineJoin.Miter, 0);
         var isClosed = (options & 16) != 0;
-        var width = 2 + (widthByte % 32 / 2.0);
+        var width = widthByte >= 224 ? 0 : 2 + (widthByte % 32 / 2.0);
+        var matrix = FuzzReader.Pick(StrokeMatrices, matrixByte);
+        var numbers = matrix.Split(' ').Select(number => double.Parse(number, CultureInfo.InvariantCulture)).ToArray();
+
+        // The pen is not the one of user space when it is thinner than a pixel
+        var isThin = width * Math.Min(double.Hypot(numbers[0], numbers[1]), double.Hypot(numbers[2], numbers[3])) < 1;
         var line = new StringBuilder();
         var builder = new VectorPathBuilder();
         for (var i = 0; i + 1 < data.Length; i += 2)
@@ -268,7 +274,7 @@ public static partial class PdfFuzzTargets
 
         // The round caps and joins are left out: the renderer flattens their arcs after the transformation, the outline before
         var outline = new StringBuilder();
-        foreach (var segment in builder.Build().Widen(new Pen(new SolidBrush(new Rgba64(0, 0, 0)), width) { LineCap = lineCap, LineJoin = lineJoin, MiterLimit = 4 }).EnumerateSegments())
+        foreach (var segment in builder.Build().Widen(new Pen(new SolidBrush(new Rgba64(0, 0, 0)), isThin ? 1 : width) { LineCap = lineCap, LineJoin = lineJoin, MiterLimit = 4 }).EnumerateSegments())
         {
             switch (segment.Kind)
             {
@@ -287,15 +293,24 @@ public static partial class PdfFuzzTargets
             }
         }
 
-        var matrix = FuzzReader.Pick(StrokeMatrices, matrixByte);
         var (space, color) = pattern == 3 ? ("/Uncolored", "0 0.5 0 /P3") : ("/Pattern", "/P" + pattern.ToString(CultureInfo.InvariantCulture));
         var stroked = Render(string.Create(CultureInfo.InvariantCulture, $"{space} CS {color} SCN {matrix} cm {width} w {cap} J {join} j 4 M {line}S"));
-        var filled = Render($"{space} cs {color} scn {matrix} cm {outline}f");
+        var filled = isThin ? PaintThrough() : Render($"{space} cs {color} scn {matrix} cm {outline}f");
         for (var i = 0; i < stroked.Length; i++)
         {
             var difference = Math.Max(Math.Abs(stroked[i].R - filled[i].R), Math.Max(Math.Abs(stroked[i].G - filled[i].G), Math.Abs(stroked[i].B - filled[i].B)));
             FuzzAssert.True(difference <= 2, $"The pixel ({i % 64}, {i / 64}) of the stroke is {stroked[i]} instead of {filled[i]}");
         }
+
+        // The page painted with the pattern, seen through the line
+        Rgba32[] PaintThrough()
+        {
+            var painted = Render($"{space} cs {color} scn 0 0 64 64 re f");
+            var mask = Render(string.Create(CultureInfo.InvariantCulture, $"{matrix} cm {width} w {cap} J {join} j 4 M {line}S"));
+            return [.. painted.Zip(mask, (pixel, black) => new Rgba32(Blend(pixel.R, black.R), Blend(pixel.G, black.R), Blend(pixel.B, black.R), 255))];
+        }
+
+        static byte Blend(byte color, byte background) => (byte)(background + (((255 - background) * color) + 127) / 255);
 
         static Rgba32[] Render(string content)
         {
@@ -322,6 +337,9 @@ public static partial class PdfFuzzTargets
             yield return ("line-" + i.ToString(CultureInfo.InvariantCulture), [i, 16, i, 5, 40, 60, 40]);
         }
 
+        yield return ("thin", [0, 255, 0, 5, 40, 60, 42]);
+        yield return ("thin-wide", [3, 255, 6, 28, 10, 30, 60]);
+        yield return ("thin-high", [1, 255, 7, 10, 30, 60, 28]);
         yield return ("rectangle", [16, 10, 0, 15, 15, 50, 15, 50, 50, 15, 50]);
         yield return ("miter", [2, 6, 1, 10, 10, 50, 20, 10, 30]);
         yield return ("crossing", [9, 20, 4, 10, 10, 50, 50, 10, 50, 50, 10]);

@@ -19,7 +19,7 @@ var result = document.AutoTag(new PdfAutoTagOptions
 <!-- endref -->
 
 - The structure tree gets a `Document` element with the headings (`H1` to `H6`), the paragraphs (`P`), the lists (`L`, `LI`, `LBody`), the tables (`Table`, `TR`, `TH` for the first row, `TD`) and the figures, in reading order.
-- The content of the pages is rewritten: each operator that shows text or an image is in a marked-content sequence of its element. The headers, the footers, the rules and the shapes are artifacts. Only marked-content operators are added: the pages look the same.
+- The content of the pages is rewritten: each operator that shows text or an image is in a marked-content sequence of its element. The headers, the footers, the rules and the shapes are artifacts. Only marked-content operators are added: the pages look the same. All the text that a replacement text (`/ActualText`) replaces is in the element of the replacement text.
 - [FigureAlternateText](cref:Meziantou.Framework.Pdf.PdfAutoTagOptions.FigureAlternateText) gives the alternate description of each image, which PDF/UA requires; the result counts the figures without one ([FiguresWithoutAlternateText](cref:Meziantou.Framework.Pdf.PdfAutoTagResult.FiguresWithoutAlternateText)). The images a form paints are one figure, with the descriptions of all of them, and belong to the element of the text when the form also has text.
 - A document that is already tagged throws `InvalidOperationException`. A document can also have the remains of a structure that it no longer has, such as a page copied from a tagged document: the marked content and the artifacts of the old structure are removed from the pages, and the layers (optional content) and the replacement texts are kept.
 

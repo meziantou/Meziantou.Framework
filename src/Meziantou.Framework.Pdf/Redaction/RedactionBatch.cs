@@ -1,5 +1,6 @@
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
+using Meziantou.Framework.Pdf.Structure;
 
 namespace Meziantou.Framework.Pdf.Redaction;
 
@@ -14,6 +15,9 @@ internal sealed class RedactionBatch(PdfDocument document, bool hasSeveralPages)
     private Dictionary<PdfDictionary, HashSet<PdfDictionary>>? _inheritingPages;
     private HashSet<PdfDictionary>? _pages;
 
+    // The forms and the images that lost content on the pages, and a copy of each one
+    private readonly Dictionary<PdfStream, PdfReference?> _replacements = new(ReferenceEqualityComparer.Instance);
+
     public RenderCache RenderCache { get; } = new(new PdfRenderOptions { UseSystemFonts = false });
 
     /// <summary>Gets the annotations removed with the content they are over, and the values of their fields: the structure tree is read once for all the pages.</summary>
@@ -23,6 +27,20 @@ internal sealed class RedactionBatch(PdfDocument document, bool hasSeveralPages)
     {
         RenderCache.Dispose();
         Annotations.Dispose();
+        StructureContent.Replace(document, _replacements);
+        _replacements.Clear();
+    }
+
+    /// <summary>Adds the forms and the images that lost content on a page: once all the pages are redacted, the structure tree does not keep those that no page paints anymore.</summary>
+    public void AddReplacements(IReadOnlyDictionary<PdfStream, PdfReference?> replacements)
+    {
+        foreach (var (source, copy) in replacements)
+        {
+            if (!_replacements.TryGetValue(source, out var other) || other is null)
+            {
+                _replacements[source] = copy;
+            }
+        }
     }
 
     /// <summary>

@@ -236,6 +236,7 @@ internal static class AutoTagger
         var tree = document.StructureTree;
         var position = reader.Position;
         var properties = page.Resources?.Get<PdfDictionary>(PdfNames.Properties);
+        MapReplacedText(data, properties, elements, pagination);
 
         // Whether the end of each open marked-content sequence of the content is removed, as its start is
         var openSequences = new Stack<bool>();
@@ -353,6 +354,79 @@ internal static class AutoTagger
     }
 
     /// <summary>
+    /// Maps the operators of the sequences that have a replacement text (<c>/ActualText</c>, 14.9.4): the text extraction
+    /// gives one text for all of them, at one operator, so the others are in its element, or are pagination as it is.
+    /// </summary>
+    private static void MapReplacedText(byte[] data, PdfDictionary? properties, Dictionary<int, PdfStructureElement> elements, HashSet<int> pagination)
+    {
+        if (data.AsSpan().IndexOf("BDC"u8) < 0)
+            return;
+
+        var reader = new ContentStreamReader(data);
+        var operands = new List<PdfObject>();
+        var operations = new List<int>();
+        var index = -1;
+        var depth = 0;
+
+        // The depth of the sequence that has the replacement text: those inside it are replaced too
+        var replacedDepth = -1;
+        while (reader.TryRead(operands, out var name))
+        {
+            index++;
+            switch (name)
+            {
+                case "BMC":
+                    depth++;
+                    break;
+                case "BDC":
+                    depth++;
+                    if (replacedDepth < 0 && GetPropertyList(operands, properties)?.GetResolved(PdfNames.ActualText) is PdfString)
+                    {
+                        replacedDepth = depth;
+                        operations.Clear();
+                    }
+
+                    break;
+                case "EMC" when depth > 0:
+                    if (depth == replacedDepth)
+                    {
+                        MapOperations(index);
+                        replacedDepth = -1;
+                    }
+
+                    depth--;
+                    break;
+                case "Do" when replacedDepth >= 0:
+                    operations.Add(index);
+                    break;
+                case var _ when replacedDepth >= 0 && TextOperators.Contains(name):
+                    operations.Add(index);
+                    break;
+            }
+        }
+
+        // A sequence the content does not end ends with it
+        if (replacedDepth >= 0)
+        {
+            MapOperations(index);
+        }
+
+        void MapOperations(int end)
+        {
+            // The text of a sequence without glyphs is at its end; an image of the sequence can have its own figure
+            var element = operations.Append(end).Select(operation => elements.GetValueOrDefault(operation)).FirstOrDefault(element => element is not null && element.Type != "Figure");
+            if (element is not null)
+            {
+                Map(element, operations, elements);
+            }
+            else if (operations.Exists(pagination.Contains))
+            {
+                pagination.UnionWith(operations);
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets the operator that starts a marked-content sequence of the original content, or <see langword="null"/> to remove
     /// the sequence: those of a structure element and the artifacts. A sequence of an element that also gives a text for its
     /// content (such as /ActualText) keeps it, without its identifier.
@@ -362,12 +436,7 @@ internal static class AutoTagger
         if (operands is [PdfName tag, ..] && tag == PdfNames.Artifact)
             return null;
 
-        var list = operands is [_, var operand] ? operand switch
-        {
-            PdfDictionary dictionary => dictionary,
-            PdfName name => properties?.Get<PdfDictionary>(name),
-            _ => null,
-        } : null;
+        var list = GetPropertyList(operands, properties);
         if (list is null || !list.ContainsKey(PdfNames.MCID))
             return operation;
 
@@ -383,6 +452,14 @@ internal static class AutoTagger
 
         return descriptions.Count == 0 ? null : Segment.Operator("BDC", operands[0], descriptions);
     }
+
+    /// <summary>Gets the property list of a marked-content operator: inline, or a resource (14.6.2).</summary>
+    private static PdfDictionary? GetPropertyList(List<PdfObject> operands, PdfDictionary? properties) => operands is [_, var operand] ? operand switch
+    {
+        PdfDictionary dictionary => dictionary,
+        PdfName name => properties?.Get<PdfDictionary>(name),
+        _ => null,
+    } : null;
 
     /// <summary>A node to tag, and the figures it stands for when it is a figure: itself, and the other images of its form.</summary>
     private sealed record TagNode(PdfLayoutNode Node, IReadOnlyList<PdfLayoutNode> Figures);

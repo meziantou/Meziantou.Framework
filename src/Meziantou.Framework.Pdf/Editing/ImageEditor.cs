@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using Meziantou.Framework.Pdf.Objects;
 
 namespace Meziantou.Framework.Pdf.Editing;
@@ -20,6 +22,9 @@ internal sealed class ImageEditor : ContentEditor
 
     // The names of the images and of the optional content groups in each content
     private readonly Dictionary<(EditRun Run, object Value), PdfName> _names = [];
+
+    // The forms that paint the images in the place of an image that is the content of a structure element
+    private readonly Dictionary<(PdfStream Image, PdfImage First), PdfReference> _taggedForms = [];
 
     // The placements of each image found in the current operator of the page
     private readonly Dictionary<PdfStream, int> _placementCounts = new(ReferenceEqualityComparer.Instance);
@@ -54,6 +59,9 @@ internal sealed class ImageEditor : ContentEditor
 
     public int Count { get; private set; }
 
+    /// <summary>Gets the images replaced or removed that are the content of a structure element: once the pages are edited, <see cref="PdfDocument.RemoveUnpaintedImages"/> removes from the structure those that nothing paints.</summary>
+    public HashSet<PdfStream> TaggedImages { get; } = new(ReferenceEqualityComparer.Instance);
+
     protected override bool OnPaintImage(EditRun run, ImagePaint image)
     {
         PdfImage[] images;
@@ -73,6 +81,12 @@ internal sealed class ImageEditor : ContentEditor
         }
 
         Count++;
+        var taggedImage = image.Stream is { } stream && Document.StructureTree.HasObject(stream) ? stream : null;
+        if (taggedImage is not null)
+        {
+            TaggedImages.Add(taggedImage);
+        }
+
         if (images.Length == 0)
             return true;
 
@@ -97,9 +111,17 @@ internal sealed class ImageEditor : ContentEditor
             run.Emit("cm", PdfReal.Get(matrix.A), PdfReal.Get(matrix.B), PdfReal.Get(matrix.C), PdfReal.Get(matrix.D), PdfReal.Get(matrix.E), PdfReal.Get(matrix.F));
         }
 
-        foreach (var item in images)
+        if (taggedImage is not null)
         {
-            run.Emit("Do", GetName(run, PdfNames.XObject, item, item.GetReference(Document)));
+            var form = GetTaggedForm(taggedImage, images);
+            run.Emit("Do", GetName(run, PdfNames.XObject, form, form));
+        }
+        else
+        {
+            foreach (var item in images)
+            {
+                run.Emit("Do", GetName(run, PdfNames.XObject, item, item.GetReference(Document)));
+            }
         }
 
         run.Emit("Q");
@@ -109,6 +131,37 @@ internal sealed class ImageEditor : ContentEditor
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Gets the form that paints images in the place of an image that is the content of a structure element, and that is a
+    /// content of this element too (14.7.5.3): the new images can be used elsewhere, and there can be several.
+    /// </summary>
+    private PdfReference GetTaggedForm(PdfStream original, PdfImage[] images)
+    {
+        if (_taggedForms.TryGetValue((original, images[0]), out var reference))
+            return reference;
+
+        var xobjects = new PdfDictionary();
+        var content = new StringBuilder();
+        for (var i = 0; i < images.Length; i++)
+        {
+            var name = "Im" + i.ToString(CultureInfo.InvariantCulture);
+            xobjects[PdfName.Create(name)] = images[i].GetReference(Document);
+            content.Append('/').Append(name).Append(" Do\n");
+        }
+
+        var dictionary = new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.XObject,
+            [PdfNames.Subtype] = PdfNames.Form,
+            [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 1, 1),
+            [PdfNames.Resources] = new PdfDictionary { [PdfNames.XObject] = xobjects },
+        };
+        reference = Document.Objects.Add(new PdfStream(dictionary, Encoding.ASCII.GetBytes(content.ToString())));
+        Document.StructureTree.AddReplacementObject(original, reference, CurrentPage);
+        _taggedForms.Add((original, images[0]), reference);
+        return reference;
     }
 
     private PdfName GetName(EditRun run, PdfName category, object key, PdfObject value)

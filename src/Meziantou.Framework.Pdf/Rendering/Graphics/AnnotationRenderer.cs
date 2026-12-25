@@ -65,7 +65,8 @@ internal static class AnnotationRenderer
             appearance = AnnotationOpacity.Apply(document: null, annotation, generated);
         }
 
-        if (appearance is null || !PdfRectangle.TryRead(appearance.Dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox))
+        // The appearance can have an optional content group too: it is a form (8.10.2)
+        if (appearance is null || !optionalContent.IsVisibleGroup(appearance.Dictionary.Get<PdfDictionary>(PdfName.Create("OC"))) || !PdfRectangle.TryRead(appearance.Dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox))
             return;
 
         // The bounding box transformed by the matrix of the appearance is mapped to the rectangle of the annotation (12.5.5, algorithm)

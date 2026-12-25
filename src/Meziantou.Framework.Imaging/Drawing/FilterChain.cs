@@ -57,6 +57,21 @@ public sealed class FilterChain : Filter
         return (x, y);
     }
 
+    internal override (double Left, double Top, double Right, double Bottom) GetMargins()
+    {
+        double left = 0, top = 0, right = 0, bottom = 0;
+        foreach (var filter in _filters)
+        {
+            var margins = filter.GetMargins();
+            left += margins.Left;
+            top += margins.Top;
+            right += margins.Right;
+            bottom += margins.Bottom;
+        }
+
+        return (left, top, right, bottom);
+    }
+
     internal override int GetLocalSteps(bool isAfterReach)
     {
         var steps = 0;

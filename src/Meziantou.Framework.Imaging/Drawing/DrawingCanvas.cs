@@ -1698,8 +1698,8 @@ public readonly ref struct DrawingCanvas
     /// edges of the canvas is given by its edge mode: by default (<see cref="FilterEdgeMode.Transparent"/>), what the
     /// callback draws there, within the reach of the filter, and transparent pixels beyond it: a shape out of view casts
     /// its shadow on the canvas, and a shape that goes beyond an edge stays opaque there when it is blurred. The layer is
-    /// then an image of its own, of the bounds of the clip with a margin of that reach (at most the largest side of the
-    /// canvas, and while it has at most four times the pixels of the bounds of the clip and 65,536, within the limits of
+    /// then an image of its own, of the bounds of the clip with, on each side, a margin of what the filter reads there
+    /// (a shadow is only read from the side it is cast from; at most the largest side of the canvas, and while it has at most four times the pixels of the bounds of the clip and 65,536, within the limits of
     /// the image), and filling the whole canvas in it fills the canvas. The other edge modes extend the edges of the
     /// canvas instead.
     /// </para>

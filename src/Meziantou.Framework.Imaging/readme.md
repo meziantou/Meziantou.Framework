@@ -2950,7 +2950,8 @@ premultiplied texture), and a `FilterChain` of them, applied one after the other
 what the filter moves into it, then filters the layer and draws it. That includes what is drawn beyond the canvas
 within the reach of the filter (its blurs, three deviations, and its offsets): a shape out of view casts its shadow on
 the canvas, and a shape that goes beyond an edge stays opaque there when it is blurred, as the element of a page that
-is scrolled does. The layer is then an image of its own, of the bounds of the clip with a margin of that reach (at most
+is scrolled does. The layer is then an image of its own, of the bounds of the clip with, on each side, a margin of what
+the filter reads there (a shadow is only read from the side it is cast from; at most
 the largest side of the canvas, and while it has at most four times the pixels of the bounds of the clip and 65,536,
 within the limits of the image); filling the whole canvas in it fills the canvas, which fades at its edges.
 A `DropShadowFilter` whose offset goes further than that margin is cast from a window of its own: the pixels the clip

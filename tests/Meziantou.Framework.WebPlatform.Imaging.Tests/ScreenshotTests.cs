@@ -6,6 +6,7 @@ using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Media;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Tests;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.Imaging;
 
@@ -1394,6 +1395,33 @@ public sealed class ScreenshotTests : IDisposable
         actual.Frames[0].CopyPixelDataTo(actualPixels);
         var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
         Assert.True(index == expectedPixels.Length, index == expectedPixels.Length ? "" : $"The pixel ({index % 240}, {index / 240}) differs: {expectedPixels[index]}, {actualPixels[index]}");
+    }
+
+    [Theory]
+    [InlineData("0 -160px", "0 -160px")]
+    [InlineData("0 -600px", "0 -600px")]
+    [InlineData("0 160px", "0 -160px")]
+    [InlineData("-9000px 0", "9000px 0")]
+    [InlineData("70px 90px", "0 -160px")]
+    public void NestedDropShadows_TakeATimeAndAMemoryThatDoNotGrowWithTheDistanceOfTheShadows(string first, string second)
+    {
+        // The layer of each shadow would be larger than the one it is drawn on by the offset, or its content drawn twice
+        const int Depth = 24;
+        var boxes = string.Concat(Enumerable.Range(0, Depth).Select(i => $"<div style='position: absolute; width: 100px; height: 32px; margin: 2px; background: rgb(10 40 40 / 70%); filter: drop-shadow({(i % 2 == 0 ? first : second)} 2px red)'>"));
+        var context = _pages.Load("<!DOCTYPE html><style>body { margin: 0 }</style>" + boxes + string.Concat(Enumerable.Repeat("</div>", Depth)), width: 200, height: 180);
+        using var screenshot = CpuTimeBudget.Run("Drawing nested shadows", TimeSpan.FromSeconds(30), () => context.TakeScreenshot());
+        Assert.NotEqual(Colors.White, screenshot.GetPixel(50, 20));
+    }
+
+    [Fact]
+    public void Filter_TheShadowsOfTheFragmentsOfAnInlineBoxAreNotCut()
+    {
+        // The two lines of the inline box are filtered as one group: the shadow of the second one is within its bounds
+        var context = _pages.Load("<!DOCTYPE html><style>body { margin: 0; font: 20px/30px sans-serif } b { display: inline-block; width: 40px; height: 20px; background: blue }</style><span style='filter: drop-shadow(100px 0 0 lime)'><b></b><br><b></b></span>", width: 200, height: 80);
+        using var screenshot = context.TakeScreenshot();
+        var lines = Enumerable.Range(0, 80).Count(y => screenshot.GetPixel(120, y) == Colors.Lime);
+        Assert.Equal(lines, Enumerable.Range(0, 80).Count(y => screenshot.GetPixel(20, y) == Colors.Blue));
+        Assert.Equal(40, lines);
     }
 
     [Fact]

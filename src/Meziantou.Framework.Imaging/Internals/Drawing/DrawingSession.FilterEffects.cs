@@ -49,7 +49,7 @@ internal sealed partial class DrawingSession
         ArgumentNullException.ThrowIfNull(filter);
         _cancellationToken.ThrowIfCancellationRequested();
         var (reachX, reachY) = filter.GetReach();
-        if (_isProjective || (_hasTransform && (_transform.M12 != 0 || _transform.M21 != 0)))
+        if (HasFilterPlane)
         {
             // Filtered in the plane of the drawing, then drawn there
             var session = PushProjectedLayer(Math.Max(reachX, reachY) + 1);
@@ -68,7 +68,8 @@ internal sealed partial class DrawingSession
         var scaleY = _hasTransform ? Math.Abs(_transform.M22) : 1;
         var reach = Math.Ceiling(Math.Max(reachX * scaleX, reachY * scaleY));
         var margin = reach + 1;
-        if (reach > 0 && filter is DropShadowFilter or FilterChain { Filters: [DropShadowFilter, QuantizeFilter] } && IsFilterMarginTruncated(margin))
+        var margins = GetFilterMargins(filter);
+        if (reach > 0 && filter is DropShadowFilter or FilterChain { Filters: [DropShadowFilter, QuantizeFilter] } && AreFilterMarginsTruncated(margins))
         {
             // The layer cannot hold everything that casts a shadow on what the clip shows: the shadow is cast from a
             // window of its own, where the offset brings what the clip shows from (and then rounded, for a shadow followed by a quantization)
@@ -78,7 +79,7 @@ internal sealed partial class DrawingSession
         }
 
         LayerLevel level;
-        if (reach > 0 && TryGetFilterExtent(margin, out var extent))
+        if (reach > 0 && TryGetFilterExtent(margins, out var extent))
         {
             // What is drawn beyond the canvas, within the reach of the filter, is moved or blurred into it: the layer
             // is an image of its own, which holds those pixels too
@@ -99,56 +100,103 @@ internal sealed partial class DrawingSession
         return level.Bounded?.Session ?? this;
     }
 
+    /// <summary>Gets the margins of what a filter reads, on the canvas: the ones of the filter, scaled (and swapped by a transformation that mirrors the drawing), with a pixel for their rounding.</summary>
+    private FilterMargins GetFilterMargins(Filter filter)
+    {
+        var (left, top, right, bottom) = filter.GetMargins();
+        var scaleX = _hasTransform ? _transform.M11 : 1;
+        var scaleY = _hasTransform ? _transform.M22 : 1;
+        if (scaleX < 0)
+        {
+            (left, right) = (right, left);
+        }
+
+        if (scaleY < 0)
+        {
+            (top, bottom) = (bottom, top);
+        }
+
+        return new FilterMargins(ToPixels(left, scaleX), ToPixels(top, scaleY), ToPixels(right, scaleX), ToPixels(bottom, scaleY));
+
+        static double ToPixels(double length, double scale) => Math.Ceiling(length * Math.Abs(scale)) + 1;
+    }
+
+    /// <summary>Gets the largest margin of a filtered layer: the largest side of the canvas, or of the layer that is drawn on when it is larger.</summary>
+    private int LargestFilterMargin => Math.Max(Math.Max(Width, Height), Math.Max(_canvasBounds.Width, _canvasBounds.Height));
+
     /// <summary>
-    /// Gets the pixels a filtered layer holds when they go beyond the canvas: the bounds of the clip with a margin
-    /// around them, of at most the largest side of the canvas, and as long as the layer has at most four times the
-    /// pixels of the bounds of the clip (and at least <see cref="MinFilterLayerPixels"/>) and fits in the limits of the image.
+    /// Gets the pixels a filtered layer holds when they go beyond the canvas: the bounds of the clip with the margins of
+    /// the filter around them, each of at most the largest side of the canvas, and as long as the layer has at most four times
+    /// the pixels of the bounds of the clip (and at least <see cref="MinFilterLayerPixels"/>) and fits in the limits of the image.
     /// </summary>
-    /// <returns><see langword="false"/> when the layer of the canvas holds them all: the margin stays on the canvas, or the clip shows nothing.</returns>
-    private bool TryGetFilterExtent(double margin, out Rectangle extent)
+    /// <returns><see langword="false"/> when the layer of the canvas holds them all: the margins stay on the canvas, or the clip shows nothing.</returns>
+    private bool TryGetFilterExtent(in FilterMargins margins, out Rectangle extent)
     {
         extent = default;
         GetClipBounds(out var left, out var top, out var right, out var bottom, out _);
         if (!(right > left && bottom > top))
             return false;
 
-        var extension = GetFilterExtension(right - left, bottom - top, Math.Min(margin, Math.Max(Width, Height)));
-        if (extension <= 0 || (left - extension >= 0 && top - extension >= 0 && right + extension <= Width && bottom + extension <= Height))
+        var largest = GetLargestFilterMargin(right - left, bottom - top, margins, LargestFilterMargin);
+        if (largest <= 0)
             return false;
 
-        extent = Rectangle.FromLTRB(left - (int)extension, top - (int)extension, right + (int)extension, bottom + (int)extension);
+        var (marginLeft, marginTop, marginRight, marginBottom) = margins.Limit(largest);
+        if (left - marginLeft >= 0 && top - marginTop >= 0 && right + marginRight <= Width && bottom + marginBottom <= Height)
+            return false;
+
+        extent = Rectangle.FromLTRB(left - (int)marginLeft, top - (int)marginTop, right + (int)marginRight, bottom + (int)marginBottom);
         return true;
     }
 
     /// <summary>
-    /// Gets the largest margin, up to <paramref name="wanted"/>, around a rectangle of pixels of the canvas such that the
-    /// rectangle and its margin have at most four times its pixels (and <see cref="MinFilterLayerPixels"/>) and fit in the limits of the image.
+    /// Gets the largest margin, up to <paramref name="most"/>, such that a rectangle of pixels of the canvas and margins
+    /// limited to it around the rectangle have at most four times the pixels of the rectangle (and
+    /// <see cref="MinFilterLayerPixels"/>) and fit in the limits of the image.
     /// </summary>
     /// <returns>The margin; negative when the rectangle alone does not fit in the limits.</returns>
-    private long GetFilterExtension(long width, long height, double wanted)
+    private long GetLargestFilterMargin(long width, long height, in FilterMargins margins, long most)
     {
-        // The largest margin e with (w + 2e) (h + 2e) <= the most pixels: 4e^2 + 2(w + h)e + wh - pixels <= 0
         var limits = _image.Configuration.Limits;
         var pixels = Math.Min(limits.MaxFramePixels, (4 * width * height) + MinFilterLayerPixels);
-        var extension = (long)Math.Min(wanted, Math.Min((limits.MaxWidth - width) / 2, (limits.MaxHeight - height) / 2));
-        if (extension > 0 && (width + (2 * extension)) * (height + (2 * extension)) > pixels)
+        long fitting = -1;
+        for (var next = (long)Math.Min(margins.Largest, most); fitting < most && next > fitting;)
         {
-            double sum = width + height;
-            extension = (long)Math.Floor((Math.Sqrt((sum * sum) - (4 * ((width * (double)height) - pixels))) - sum) / 4);
-            while (extension > 0 && (width + (2 * extension)) * (height + (2 * extension)) > pixels)
+            // The first margin is the wanted one, then the next ones are those of a binary search
+            var (left, top, right, bottom) = margins.Limit(next);
+            var totalWidth = width + left + right;
+            var totalHeight = height + top + bottom;
+            if (totalWidth <= limits.MaxWidth && totalHeight <= limits.MaxHeight && totalWidth * totalHeight <= pixels)
             {
-                extension--;
+                fitting = next;
             }
+            else
+            {
+                most = next - 1;
+            }
+
+            next = fitting + ((most - fitting + 1) / 2);
         }
 
-        return extension;
+        return fitting;
     }
 
-    /// <summary>Gets a value indicating whether the clip shows pixels and a layer of them cannot hold the whole margin a filter needs around them (<see cref="TryGetFilterExtent"/>).</summary>
-    private bool IsFilterMarginTruncated(double margin)
+    /// <summary>Gets a value indicating whether the clip shows pixels and a layer of them cannot hold the whole margins a filter needs around them (<see cref="TryGetFilterExtent"/>).</summary>
+    private bool AreFilterMarginsTruncated(in FilterMargins margins)
     {
         GetClipBounds(out var left, out var top, out var right, out var bottom, out _);
-        return right > left && bottom > top && GetFilterExtension(right - left, bottom - top, Math.Min(margin, Math.Max(Width, Height))) < margin;
+        return right > left && bottom > top && GetLargestFilterMargin(right - left, bottom - top, margins, LargestFilterMargin) < margins.Largest;
+    }
+
+    /// <summary>The margins, in whole pixels, of what a filter reads around what the clip shows.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct FilterMargins(double Left, double Top, double Right, double Bottom)
+    {
+        public double Largest => Math.Max(Math.Max(Left, Right), Math.Max(Top, Bottom));
+
+        /// <summary>Gets the margins, each limited to a number of pixels.</summary>
+        public (long Left, long Top, long Right, long Bottom) Limit(long largest)
+            => ((long)Math.Min(Left, largest), (long)Math.Min(Top, largest), (long)Math.Min(Right, largest), (long)Math.Min(Bottom, largest));
     }
 
     /// <summary>
@@ -177,7 +225,7 @@ internal sealed partial class DrawingSession
         // The window keeps the reach of the blur and one pixel of interpolation, within the pixels a filter may use
         var radiusX = GaussianKernel.GetRadius(Math.Min(filter.Sigma * scaleX, GaussianKernel.MaxSigma)) + 2L;
         var radiusY = GaussianKernel.GetRadius(Math.Min(filter.Sigma * scaleY, GaussianKernel.MaxSigma)) + 2L;
-        var extension = Math.Max(GetFilterExtension(right - left, bottom - top, Math.Max(radiusX, radiusY)), 0);
+        var extension = Math.Max(GetLargestFilterMargin(right - left, bottom - top, new FilterMargins(radiusX, radiusY, radiusX, radiusY), Math.Max(radiusX, radiusY)), 0);
         radiusX = Math.Min(radiusX, extension);
         radiusY = Math.Min(radiusY, extension);
 

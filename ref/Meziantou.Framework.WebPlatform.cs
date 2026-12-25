@@ -62,7 +62,9 @@ namespace Meziantou.Framework.WebPlatform
         public Meziantou.Framework.WebPlatform.Dom.CustomElementRegistry? CustomElementRegistry { get => throw null; init { } }
         public string DefaultEncoding { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.EncodingDetector? EncodingDetector { get => throw null; init { } }
+        public int? MaxDepth { get => throw null; init { } }
         public int? MaxElementCount { get => throw null; init { } }
+        public int? MaxTotalAttributeLength { get => throw null; init { } }
         public System.Action<Meziantou.Framework.WebPlatform.HtmlParseError>? ParseErrorHandler { get => throw null; init { } }
         public bool ScriptingEnabled { get => throw null; init { } }
         public string? TransportEncoding { get => throw null; init { } }

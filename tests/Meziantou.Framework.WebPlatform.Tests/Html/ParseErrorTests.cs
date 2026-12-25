@@ -36,6 +36,63 @@ public sealed class ParseErrorTests
     }
 
     [Fact]
+    public void MaxDepth_LimitsTheOpenElements()
+    {
+        #region WebPlatform_MaxDepth
+        var options = new HtmlParserOptions { MaxDepth = 100 };
+
+        // The elements that are not closed are nested in one another
+        var html = string.Concat(Enumerable.Repeat("<div>", 101));
+        Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument(html, options));
+
+        // The elements that are closed are not
+        var siblings = string.Concat(Enumerable.Repeat("<div></div>", 101));
+        Assert.Equal(siblings, HtmlDocumentParser.ParseDocument(siblings, options).Body!.InnerHtml);
+        #endregion
+    }
+
+    [Fact]
+    public void MaxDepth_AtTheLimit()
+    {
+        // The root html element is not counted: body and p are open in the document, and only p in the fragment
+        Assert.Equal("<p>a</p>", HtmlDocumentParser.ParseDocument("<p>a", new HtmlParserOptions { MaxDepth = 2 }).Body!.InnerHtml);
+        Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument("<p>a", new HtmlParserOptions { MaxDepth = 1 }));
+
+        var body = HtmlDocumentParser.ParseDocument("").Body!;
+        Assert.Equal("<p>a</p>", new HtmlDocumentParser(new HtmlParserOptions { MaxDepth = 1 }).ParseFragment("<p>a", body).ToHtml());
+        Assert.Throws<HtmlParserLimitExceededException>(() => new HtmlDocumentParser(new HtmlParserOptions { MaxDepth = 1 }).ParseFragment("<p><b>a", body));
+        Assert.Equal("a", new HtmlDocumentParser(new HtmlParserOptions { MaxDepth = 0 }).ParseFragment("a", body).ToHtml());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HtmlParserOptions { MaxDepth = -1 });
+    }
+
+    [Fact]
+    public void MaxTotalAttributeLength_LimitsTheAttributesOfTheElements()
+    {
+        #region WebPlatform_MaxTotalAttributeLength
+        var options = new HtmlParserOptions { MaxTotalAttributeLength = 10_000 };
+
+        // Each paragraph recreates the b element with its title: 100 copies of 1,000 characters
+        var html = "<p><b title='" + new string('x', 1_000) + "'>" + string.Concat(Enumerable.Repeat("<p>x", 100));
+        Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument(html, options));
+        #endregion
+    }
+
+    [Fact]
+    public void MaxTotalAttributeLength_AtTheLimit()
+    {
+        // The names and the values of the attributes of the two b elements: 2 x (5 + 3)
+        const string Html = "<p><b title=abc>x<p>y";
+        const string Expected = "<p><b title=\"abc\">x</b></p><p><b title=\"abc\">y</b></p>";
+        Assert.Equal(Expected, HtmlDocumentParser.ParseDocument(Html, new HtmlParserOptions { MaxTotalAttributeLength = 16 }).Body!.InnerHtml);
+        Assert.Throws<HtmlParserLimitExceededException>(() => HtmlDocumentParser.ParseDocument(Html, new HtmlParserOptions { MaxTotalAttributeLength = 15 }));
+
+        var body = HtmlDocumentParser.ParseDocument("").Body!;
+        Assert.Equal(Expected, new HtmlDocumentParser(new HtmlParserOptions { MaxTotalAttributeLength = 16 }).ParseFragment(Html, body).ToHtml());
+        Assert.Throws<HtmlParserLimitExceededException>(() => new HtmlDocumentParser(new HtmlParserOptions { MaxTotalAttributeLength = 15 }).ParseFragment(Html, body));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HtmlParserOptions { MaxTotalAttributeLength = -1 });
+    }
+
+    [Fact]
     public void TreeBuilderErrors_AreReportedAtTheEndOfTheToken()
     {
         // The errors of the tree construction are at the last character of the token, the end-of-file errors at the end of the input

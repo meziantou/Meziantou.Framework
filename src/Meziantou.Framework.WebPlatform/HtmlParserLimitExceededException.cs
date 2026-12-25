@@ -19,4 +19,7 @@ public sealed class HtmlParserLimitExceededException : Exception
         : base(message, innerException)
     {
     }
+
+    /// <summary>Gets the name of the property of the <see cref="HtmlParserOptions"/> whose limit is exceeded.</summary>
+    internal string? LimitName { get; init; }
 }

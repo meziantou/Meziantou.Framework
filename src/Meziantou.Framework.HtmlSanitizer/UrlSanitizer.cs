@@ -43,13 +43,13 @@ public static partial class UrlSanitizer
     private static partial Regex SafeUrlRegex();
 
     /** A pattern that matches safe data URLs. Only matches image, video and audio types. */
-    [GeneratedRegex("^data:(?:image/(?:bmp|gif|jpeg|jpg|png|tiff|webp)|video/(?:mpeg|mp4|ogg|webm)|audio/(?:mp3|oga|ogg|opus));base64,[a-z0-9+/]+=*$", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 10000)]
+    [GeneratedRegex("^data:(?:image/(?:avif|bmp|gif|jpeg|jpg|png|tiff|webp)|video/(?:mpeg|mp4|ogg|webm)|audio/(?:mp3|mpeg|oga|ogg|opus));base64,[a-z0-9+/]+=*$", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 10000)]
     private static partial Regex DataUrlPattern();
 
     private static readonly char[] Whitespaces = ['\t', '\r', '\n', ' ', '\f'];
     private static readonly char[] SrcsetCandidateSeparators = ['\t', '\r', '\n', ' ', '\f', ','];
 
-    /// <summary>Determines whether a URL is safe by checking if it uses an allowed protocol (http, https, mailto, ftp, tel, file) or is a relative URL, or a safe data URL.</summary>
+    /// <summary>Determines whether a URL is safe by checking if it uses an allowed protocol (http, https, mailto, ftp, tel, file) or is a relative URL, or a safe data URL. The ASCII whitespace around the URL is ignored, as a browser does.</summary>
     /// <param name="url">The URL to validate.</param>
     /// <returns><see langword="true"/> if the URL is safe; otherwise, <see langword="false"/>.</returns>
     [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings", Justification = "Breaking change")]
@@ -129,6 +129,10 @@ public static partial class UrlSanitizer
 
     private static bool IsSafeUrl(ReadOnlySpan<char> url)
     {
+        // https://html.spec.whatwg.org/multipage/urls-and-fetching.html#valid-url-potentially-surrounded-by-spaces
+        // A browser also removes the other control characters around the URL, and the tabs and line breaks inside it: they
+        // are not in a valid URL, and hiding a scheme is their only use, so they make a URL that has a scheme unsafe
+        url = url.Trim(Whitespaces);
         return SafeUrlRegex().IsMatch(url) || DataUrlPattern().IsMatch(url);
     }
 }

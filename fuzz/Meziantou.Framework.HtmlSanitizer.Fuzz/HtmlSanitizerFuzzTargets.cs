@@ -76,11 +76,11 @@ public static class HtmlSanitizerFuzzTargets
 
     private static readonly string[] UrlTokens =
     [
-        "javascript:", "vbscript:", "data:", "data:text/html;base64,", "data:image/png;base64,", "data:image/svg+xml;base64,", "data:video/mp4;base64,", "data:audio/mp3;base64,", "http:", "https://", "mailto:", "ftp:", "tel:", "file:",
+        "javascript:", "vbscript:", "data:", "data:text/html;base64,", "data:image/png;base64,", "data:image/svg+xml;base64,", "data:image/avif;base64,", "data:video/mp4;base64,", "data:audio/mp3;base64,", "data:audio/mpeg;base64,", "http:", "https://", "mailto:", "ftp:", "tel:", "file:",
         ":", "/", "//", "?", "#", "&", "&#", "&#x", ";", "&colon;", "&Tab;", "&#58;", "&#106;", ",", " ", "\t", "\n", "\r", "\f", "\0", "\u0001", "\u00A0", "\u3000", " 1x", " 2x", " 100w", "(", ")", "=", "+", "iVBORw0KGgo=",
     ];
 
-    private static readonly string[] SanitizeWithLimitsTokens = ["<b class=1>", "<i>", "<a href=x>", "<p>x"];
+    private static readonly string[] SanitizeWithLimitsTokens = ["<b class=1>", "<i>", "<a href=x>", "<p>x", "<li><nobr><dd>", "<b title='xxxxxxxxxxxxxxxx'>", "<div>"];
 
     /// <summary>The input is a byte of options (<c>AllowComments</c>), then the HTML fragment.</summary>
     [FuzzTarget("html-sanitizer")]
@@ -189,7 +189,7 @@ public static class HtmlSanitizerFuzzTargets
         }
         catch (ArgumentException ex) when (ex.InnerException is HtmlParserLimitExceededException)
         {
-            // A few kilobytes can create more elements than MaxElementCount (html-sanitizer-limits checks the limits)
+            // A few kilobytes can exceed the default limits of the parser (html-sanitizer-limits checks the limits)
             return;
         }
 
@@ -203,25 +203,32 @@ public static class HtmlSanitizerFuzzTargets
             throw new FuzzAssertionException($"{ex.Message}{Environment.NewLine}Output: {FuzzAssert.Format(sanitized)}", ex);
         }
 
+        // These limits apply to the work of the parser for the fragment, not to its output, which can exceed them: for
+        // instance, the rel attributes that the sanitizer adds count in the length of the attributes of the output
+        sanitizer.MaxDepth = int.MaxValue;
+        sanitizer.MaxTotalAttributeLength = int.MaxValue;
         var twice = sanitizer.SanitizeHtmlFragment(sanitized);
         FuzzAssert.Equal(sanitized, twice, "Sanitizing the output again changes it");
     }
 
     /// <summary>
-    /// Byte 0 is <c>MaxElementCount</c>, byte 1 is <c>MaxInputLength</c> divided by 16, then the HTML fragment. A
-    /// fragment longer than <c>MaxInputLength</c> is rejected before it is parsed. A shorter one either gives the output
-    /// of the default limits, with no more elements than <c>MaxElementCount</c>, or is rejected because the parser
-    /// creates more elements, which the parser reports with the same limit, and with any lower one.
+    /// Byte 0 is <c>MaxElementCount</c>, byte 1 is <c>MaxInputLength</c> divided by 16, byte 2 is <c>MaxDepth</c>, byte 3
+    /// is <c>MaxTotalAttributeLength</c> divided by 16, then the HTML fragment. A fragment longer than
+    /// <c>MaxInputLength</c> is rejected before it is parsed. A shorter one either gives the output of the default limits,
+    /// whose elements, attributes and length are bounded by the limits, or is rejected because the parser exceeds a limit,
+    /// which the parser reports with the same limits, and with a lower value of the exceeded one.
     /// </summary>
     [FuzzTarget("html-sanitizer-limits")]
     [FuzzSeedSource(nameof(GetLimitSeeds))]
     [FuzzDictionary(nameof(HtmlTokens))]
     [FuzzDictionary(nameof(SanitizeWithLimitsTokens))]
-    internal static void SanitizeWithLimits(byte maxElementCountByte, byte maxInputLengthByte, string html)
+    internal static void SanitizeWithLimits(byte maxElementCountByte, byte maxInputLengthByte, byte maxDepthByte, byte maxTotalAttributeLengthByte, string html)
     {
         var maxElementCount = (int)maxElementCountByte;
         var maxInputLength = maxInputLengthByte * 16;
-        var sanitizer = new HtmlSanitizer { MaxElementCount = maxElementCount, MaxInputLength = maxInputLength };
+        var maxDepth = (int)maxDepthByte;
+        var maxTotalAttributeLength = maxTotalAttributeLengthByte * 16;
+        var sanitizer = new HtmlSanitizer { MaxElementCount = maxElementCount, MaxInputLength = maxInputLength, MaxDepth = maxDepth, MaxTotalAttributeLength = maxTotalAttributeLength };
 
         string sanitized;
         try
@@ -238,39 +245,59 @@ public static class HtmlSanitizerFuzzTargets
             }
 
             FuzzAssert.True(ex.InnerException is HtmlParserLimitExceededException, $"A fragment within MaxInputLength is rejected: {ex.Message}");
-            FuzzAssert.True(ExceedsElementCount(html, maxElementCount), "The parser accepts with MaxElementCount the fragment that the sanitizer rejects");
-            if (maxElementCount > 0)
+
+            // The limit that the message names is the one that the fragment exceeds on its own
+            var isElementCount = ex.Message.Contains(nameof(HtmlSanitizer.MaxElementCount), StringComparison.Ordinal);
+            var isDepth = ex.Message.Contains(nameof(HtmlSanitizer.MaxDepth), StringComparison.Ordinal);
+            var isAttributeLength = ex.Message.Contains(nameof(HtmlSanitizer.MaxTotalAttributeLength), StringComparison.Ordinal);
+            FuzzAssert.Equal(1, (isElementCount ? 1 : 0) + (isDepth ? 1 : 0) + (isAttributeLength ? 1 : 0), $"The message does not name one limit: {ex.Message}");
+            var limit = isElementCount ? maxElementCount : isDepth ? maxDepth : maxTotalAttributeLength;
+            FuzzAssert.True(ExceedsLimit(html, limit), $"The parser accepts the fragment that the sanitizer rejects: {ex.Message}");
+            if (limit > 0)
             {
-                FuzzAssert.True(ExceedsElementCount(html, maxElementCount - 1), "The parser accepts with a lower MaxElementCount a fragment that it rejects");
+                FuzzAssert.True(ExceedsLimit(html, limit - 1), $"The parser accepts with a lower limit a fragment that it rejects: {ex.Message}");
             }
 
             return;
+
+            bool ExceedsLimit(string html, int value)
+            {
+                var body = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>").Body!;
+                try
+                {
+                    new HtmlDocumentParser(new HtmlParserOptions
+                    {
+                        MaxElementCount = isElementCount ? value : null,
+                        MaxDepth = isDepth ? value : null,
+                        MaxTotalAttributeLength = isAttributeLength ? value : null,
+                    }).ParseFragment(html, body);
+                    return false;
+                }
+                catch (HtmlParserLimitExceededException)
+                {
+                    return true;
+                }
+            }
         }
 
         FuzzAssert.True(html.Length <= maxInputLength, "A fragment longer than MaxInputLength is sanitized");
         FuzzAssert.Equal(new HtmlSanitizer().SanitizeHtmlFragment(html), sanitized, "The limits change the output");
 
         var fragment = new HtmlDocumentParser().ParseFragment(html, HtmlDocumentParser.ParseDocument("<!DOCTYPE html>").Body!);
-        var elementCount = CountElements(fragment);
+        var (elementCount, attributeLength) = Measure(fragment);
         FuzzAssert.True(elementCount <= maxElementCount, $"The fragment has {elementCount.ToString(CultureInfo.InvariantCulture)} elements, more than MaxElementCount");
+        FuzzAssert.True(attributeLength <= maxTotalAttributeLength, $"The attributes of the fragment have {attributeLength.ToString(CultureInfo.InvariantCulture)} characters, more than MaxTotalAttributeLength");
 
-        static bool ExceedsElementCount(string html, int maxElementCount)
-        {
-            var body = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>").Body!;
-            try
-            {
-                new HtmlDocumentParser(new HtmlParserOptions { MaxElementCount = maxElementCount }).ParseFragment(html, body);
-                return false;
-            }
-            catch (HtmlParserLimitExceededException)
-            {
-                return true;
-            }
-        }
+        // A character is written as at most 6 characters ("&nbsp;" or "&quot;"), an attribute adds 4 characters (a space, an
+        // equals sign and the quotes) to its name, which is not empty, and to its value, and an element adds less than 64
+        // characters (its tags, whose name has at most 10 characters, a line feed and a rel attribute)
+        var maxOutputLength = (6 * (html.Length + maxTotalAttributeLength)) + (4 * maxTotalAttributeLength) + (64 * maxElementCount);
+        FuzzAssert.True(sanitized.Length <= maxOutputLength, $"The output has {sanitized.Length.ToString(CultureInfo.InvariantCulture)} characters, more than the limits allow ({maxOutputLength.ToString(CultureInfo.InvariantCulture)})");
 
-        static int CountElements(Node root)
+        static (int ElementCount, int AttributeLength) Measure(Node root)
         {
             var count = 0;
+            var attributeLength = 0;
             var pending = new Stack<Node>();
             pending.Push(root);
             while (pending.TryPop(out var node))
@@ -280,6 +307,11 @@ public static class HtmlSanitizerFuzzTargets
                     if (child is Element element)
                     {
                         count++;
+                        foreach (var attribute in element.Attributes)
+                        {
+                            attributeLength += attribute.Name.Length + attribute.Value.Length;
+                        }
+
                         if (element is HtmlTemplateElement template)
                         {
                             pending.Push(template.Content);
@@ -290,7 +322,7 @@ public static class HtmlSanitizerFuzzTargets
                 }
             }
 
-            return count;
+            return (count, attributeLength);
         }
     }
 
@@ -298,7 +330,8 @@ public static class HtmlSanitizerFuzzTargets
     /// A URL with a script scheme, once the browser has removed the leading and trailing control characters and spaces
     /// and the tabs and newlines, is unsafe, also when it is written with character references (the sanitizer validates
     /// the raw text of the attribute, which the browser decodes). Every candidate of a srcset value is checked the same
-    /// way, and a srcset value that is a single URL (no white space, no comma) is safe exactly when the URL is.
+    /// way, and a srcset value that is a single URL (no white space, no comma) is safe exactly when the URL is. The ASCII
+    /// white space around a URL does not change the result.
     /// </summary>
     [FuzzTarget("url-sanitizer")]
     [FuzzSeedSource(nameof(GetUrlSeeds))]
@@ -311,6 +344,8 @@ public static class HtmlSanitizerFuzzTargets
             FuzzAssert.False(IsDangerousUrl(url, out var scheme), $"IsSafeUrl accepts a URL with the scheme '{scheme}'");
             FuzzAssert.False(IsDangerousUrl(DecodeCharacterReferences(url), out scheme), $"IsSafeUrl accepts a URL whose character references decode to the scheme '{scheme}'");
         }
+
+        FuzzAssert.Equal(UrlSanitizer.IsSafeUrl(url.Trim('\t', '\n', '\f', '\r', ' ')), isSafe, "The white space around the URL changes the result of IsSafeUrl");
 
         var isSafeSrcset = UrlSanitizer.IsSafeSrcset(url);
         if (isSafeSrcset)
@@ -901,10 +936,12 @@ public static class HtmlSanitizerFuzzTargets
         [
             .. GetHtmlFragments(),
             "<p>" + string.Concat(Enumerable.Range(0, 20).Select(i => $"<b class={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 20)),
-            "<p><b><i><u><s><a href=x>" + string.Concat(Enumerable.Repeat("<p>x", 30)), "<p><b>ab</b>", "<p><b>abc</b>", "<p><b><i>",
+            "<p><b><i><u><s><a href=x>" + string.Concat(Enumerable.Repeat("<p>x", 30)),
+            string.Concat(Enumerable.Repeat("<li><nobr><dd>", 40)), "<p><b title='" + new string('x', 200) + "'>" + string.Concat(Enumerable.Repeat("<p>y", 20)), "<p><b aria-a aria-b aria-c>" + string.Concat(Enumerable.Repeat("<p>y", 20)),
+            "<p title='" + new string('"', 100) + "'>" + new string('\u00A0', 100), "<p><b>ab</b>", "<p><b>abc</b>", "<p><b><i>",
         ];
 
-        byte[][] limits = [[255, 255], [2, 1], [0, 255], [40, 64]];
+        byte[][] limits = [[255, 255, 255, 255], [2, 1, 255, 255], [0, 255, 255, 255], [40, 64, 255, 255], [255, 255, 2, 255], [255, 255, 255, 1], [255, 255, 40, 64]];
         for (var i = 0; i < fragments.Length; i++)
         {
             yield return FuzzSeed.FromText(i.ToString("D3", CultureInfo.InvariantCulture), limits[i % limits.Length], fragments[i]);
@@ -917,7 +954,8 @@ public static class HtmlSanitizerFuzzTargets
         [
             "", "https://example.com", "HTTP://example.com", "http://example.com/?a=1&b=2", "ftp://example.com", "mailto:user@example.com", "tel:+33123456789", "file:///tmp/test.txt",
             "//example.com", "/path/to/page", "relative/path", "#fragment", "?query=1", "#javascript:alert(1)", "?javascript:alert(1)", "/javascript:alert(1)",
-            "data:image/png;base64,iVBORw0KGgo=", "data:image/gif;base64,R0lGOD==", "data:video/mp4;base64,AAAA", "data:audio/mp3;base64,AAAA",
+            "data:image/png;base64,iVBORw0KGgo=", "data:image/gif;base64,R0lGOD==", "data:video/mp4;base64,AAAA", "data:audio/mp3;base64,AAAA", "data:audio/mpeg;base64,AAAA", "data:image/avif;base64,AAAA",
+            " https://example.com/b.png ", " mailto:a@example.com", " data:image/png;base64,AAAA\n", "\t\f\r\n page.html ", "java\nscript:alert(1)", " \u0001javascript:alert(1)",
             "javascript:alert(1)", "JaVaScRiPt:alert(1)", " javascript:alert(1)", "\tjavascript:alert(1)", "\njavascript:alert(1)", "java\tscript:alert(1)", "java\0script:alert(1)", "vbscript:msgbox(1)",
             "&#106;avascript:alert(1)", "&#x6a;avascript:alert(1)", "java&#9;script:alert(1)", "&Tab;javascript:alert(1)", "javascript&colon;alert(1)",
             "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==", "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", "data:image/png,<svg onload=alert(1)>", "data:application/javascript;base64,YWxlcnQoMSk=",

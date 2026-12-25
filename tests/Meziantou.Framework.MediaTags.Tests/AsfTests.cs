@@ -440,6 +440,51 @@ public sealed class AsfTests
     }
 
     [Fact]
+    public void WriteTags_RepeatedAttributesOfAnotherNameOfTheProperty_AreKeptUnlessTheFieldChanges()
+    {
+        // The year and the MusicBrainz identifiers are read from several names. The dates that do not parse are a custom field.
+        var file = AddAttributes(
+            Write(ReadTestFile("basic.wma"), new MediaTagInfo { Year = 2024 }),
+            ("Date", "2023"), ("Date", "unknown"), ("WM/Year", "2025"), ("date", "2022"),
+            ("MUSICBRAINZ_ARTISTID", "A1"), ("MUSICBRAINZ_ARTISTID", "A2"), ("MusicBrainz/Artist Id", "A3"));
+        var tags = Read(file);
+        CheckTags(tags);
+
+        tags.Title = "New title";
+        for (var i = 0; i < 2; i++)
+        {
+            file = Write(file, tags);
+            tags = Read(file);
+            CheckTags(tags);
+            Assert.Equal(["2023"], ReadAttributeValues(file, "Date"));
+            Assert.Equal(["2022"], ReadAttributeValues(file, "date"));
+            Assert.Equal(["2025"], ReadAttributeValues(file, "WM/Year"));
+            Assert.Equal(["A2"], ReadAttributeValues(file, "MUSICBRAINZ_ARTISTID"));
+            Assert.Equal(["A3"], ReadAttributeValues(file, "MusicBrainz/Artist Id"));
+        }
+
+        tags.Year = null;
+        tags.MusicBrainzArtistId = "A4";
+        file = Write(file, tags);
+        Assert.Empty(ReadAttributeValues(file, "Date"));
+        Assert.Empty(ReadAttributeValues(file, "date"));
+        Assert.Empty(ReadAttributeValues(file, "WM/Year"));
+        Assert.Empty(ReadAttributeValues(file, "MUSICBRAINZ_ARTISTID"));
+        Assert.Empty(ReadAttributeValues(file, "MusicBrainz/Artist Id"));
+        tags = Read(file);
+        Assert.Null(tags.Year);
+        Assert.Equal("unknown", tags.CustomFields["Date"]);
+        Assert.Equal("A4", tags.MusicBrainzArtistId);
+
+        static void CheckTags(MediaTagInfo tags)
+        {
+            Assert.Equal(2024, tags.Year);
+            Assert.Equal("unknown", tags.CustomFields["Date"]);
+            Assert.Equal("A1", tags.MusicBrainzArtistId);
+        }
+    }
+
+    [Fact]
     public void ReadTags_TheFirstValueIsTheOneOfTheContentDescriptionObjects()
     {
         // The header extension object, which holds the metadata library, comes first

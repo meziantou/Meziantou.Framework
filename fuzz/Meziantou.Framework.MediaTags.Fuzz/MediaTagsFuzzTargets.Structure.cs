@@ -77,6 +77,9 @@ public static partial class MediaTagsFuzzTargets
             FuzzAssert.Equal(Format(GetValues(values, name)), Format(GetValues(writtenValues, name)), $"Changing the title changes the values of {name}");
         }
 
+        // The year is read from both names and written to the first one, with the most detailed date, so only the number of values is the same
+        FuzzAssert.Equal(CountDates(values), CountDates(writtenValues), "Changing the title removes a date");
+
         var readBack = Read(written);
         FuzzAssert.Equal(Describe(tags), Describe(readBack), "Changing the title changes the other tags");
 
@@ -110,6 +113,8 @@ public static partial class MediaTagsFuzzTargets
 
         static List<string> GetValues(List<(string Name, string Value)> values, string name)
             => [.. values.Where(value => string.Equals(value.Name, name, StringComparison.OrdinalIgnoreCase)).Select(value => value.Value)];
+
+        static int CountDates(List<(string Name, string Value)> values) => GetValues(values, "WM/Year").Count + GetValues(values, "Date").Count;
 
         static string Format(IEnumerable<string> values) => string.Join('\n', values.Select(FuzzAssert.Format));
 

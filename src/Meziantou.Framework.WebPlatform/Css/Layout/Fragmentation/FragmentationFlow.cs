@@ -2932,6 +2932,14 @@ internal sealed class FragmentationFlow
                         var includesStart = lastInFlowEnd > childTop + childEdges.BlockStart + Epsilon;
                         flow.AddCandidate(new BreakCandidate(lastInFlowEnd, lastInFlowEnd, item.Avoid ? BreakAppeal.Avoid : BreakAppeal.Perfect) { RangeEnd = contentEnd, IncludesRangeStart = includesStart }, context);
                     }
+
+                    // The contents of the item fit in the fragmentainer, but not its block-end border and padding: as for the other
+                    // boxes, the break is before them when there is no better one (else the contents would be unbreakable content that
+                    // overflows, and the row would be sliced under the footer that its table repeats)
+                    if ((item.CanGrow || item.IsRowSubgrid) && childEdges.BlockEnd > Epsilon && contentEnd > childTop + childEdges.BlockStart + Epsilon && contentEnd < context.ClipEnd)
+                    {
+                        flow.AddCandidate(new BreakCandidate(contentEnd, Math.Min(lastInFlowEnd, contentEnd), BreakAppeal.LastResort) { IsBeforeEndEdges = true }, context);
+                    }
                 }
 
                 flow.Sort();
@@ -4458,6 +4466,9 @@ internal sealed class ParallelItem(FragmentationFlow flow)
 
     /// <inheritdoc cref="PushedGeneration"/>
     public int PushedIndex { get; set; }
+
+    /// <summary>The generation of the breaker that found the item after the end of a fragmentainer, and left it to a next one.</summary>
+    public int DeferredGeneration { get; set; }
 
     /// <summary>
     /// The distance between the position of the flow of the container where the box of the item starts and its position in the

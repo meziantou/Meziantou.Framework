@@ -261,6 +261,12 @@ internal sealed class FlowMap
         return (start, double.PositiveInfinity);
     }
 
+    /// <summary>The first fragmentainer of the flow.</summary>
+    public int FirstIndex => _pieces[0].Index;
+
+    /// <summary>Returns whether the content that starts at a position is after a break at this position.</summary>
+    public bool IsAfterBreakAt(double position) => _pieces.Count > 1 && Find(position) is > 0 and var index && _pieces[index].IsBreak && _pieces[index].From >= position - Epsilon;
+
     /// <summary>Returns whether a fragmentainer is the first one of the flow.</summary>
     public bool IsFirst(int index) => _pieces.Count > 0 && _pieces[0].Index == index;
 

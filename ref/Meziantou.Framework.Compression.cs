@@ -61,12 +61,16 @@ namespace Meziantou.Framework.Compression
         public static Meziantou.Framework.Compression.ArchiveFormatInfo DetectFormat(string path) => throw null;
         public static Meziantou.Framework.Compression.ArchiveFormatInfo DetectFormat(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options) => throw null;
         public static Meziantou.Framework.Compression.ArchiveFormatInfo DetectFormat(string path, Meziantou.Framework.Compression.ArchiveReaderOptions? options) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ArchiveFormatInfo> DetectFormatAsync(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ArchiveFormatInfo> DetectFormatAsync(string path, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static void ExtractToDirectory(string sourceArchiveFileName, string destinationDirectoryName, Meziantou.Framework.Compression.ArchiveExtractionOptions extractionOptions, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null) { }
         public static void ExtractToDirectory(string sourceArchiveFileName, string destinationDirectoryName, bool overwriteFiles = false, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null) { }
         public static System.Threading.Tasks.Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, Meziantou.Framework.Compression.ArchiveExtractionOptions extractionOptions, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, bool overwriteFiles = false, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.Compression.Archive Open(string path, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null) => throw null;
         public static Meziantou.Framework.Compression.Archive Open(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, bool leaveOpen = false) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.Archive> OpenAsync(string path, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.Archive> OpenAsync(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, bool leaveOpen = false, System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
 
     public enum ArchiveFormat
@@ -291,6 +295,7 @@ namespace Meziantou.Framework.Compression
         public bool IsSolid { get => throw null; }
         public int VolumeCount { get => throw null; }
         public RarArchive(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, bool leaveOpen = false) { }
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.RarArchive> CreateAsync(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, bool leaveOpen = false, System.Threading.CancellationToken cancellationToken = default) => throw null;
         protected override void Dispose(bool disposing) { }
         public new Meziantou.Framework.Compression.RarArchiveEntry? GetEntry(string entryName) => throw null;
     }
@@ -330,6 +335,7 @@ namespace Meziantou.Framework.Compression
         public static System.Threading.Tasks.Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, Meziantou.Framework.Compression.ArchiveExtractionOptions extractionOptions, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, bool overwriteFiles = false, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.Compression.RarArchive OpenRead(string path, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.RarArchive> OpenReadAsync(string path, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
 
     public enum RarFormatVersion
@@ -358,6 +364,7 @@ namespace Meziantou.Framework.Compression
         public SevenZipArchive(System.IO.Stream stream, Meziantou.Framework.Compression.SevenZipArchiveMode mode, bool leaveOpen = false) { }
         public SevenZipArchive(System.IO.Stream stream, Meziantou.Framework.Compression.SevenZipArchiveMode mode, bool leaveOpen, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions, Meziantou.Framework.Compression.SevenZipCompressionOptions? compressionOptions) { }
         public void Abort() { }
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.SevenZipArchive> CreateAsync(System.IO.Stream stream, Meziantou.Framework.Compression.SevenZipArchiveMode mode = Meziantou.Framework.Compression.SevenZipArchiveMode.Read, bool leaveOpen = false, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions = null, Meziantou.Framework.Compression.SevenZipCompressionOptions? compressionOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public Meziantou.Framework.Compression.SevenZipArchiveEntry CreateEntry(string entryName) => throw null;
         public Meziantou.Framework.Compression.SevenZipArchiveEntry CreateEntryFromFile(string sourceFileName, string entryName) => throw null;
         public System.Threading.Tasks.Task<Meziantou.Framework.Compression.SevenZipArchiveEntry> CreateEntryFromFileAsync(string sourceFileName, string entryName, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -407,6 +414,7 @@ namespace Meziantou.Framework.Compression
         Deflate = 3,
         Ppmd = 4,
         Copy = 5,
+        Deflate64 = 6,
     }
 
     public sealed class SevenZipCompressionOptions
@@ -440,7 +448,9 @@ namespace Meziantou.Framework.Compression
         public static System.Threading.Tasks.Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, Meziantou.Framework.Compression.ArchiveExtractionOptions extractionOptions, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, bool overwriteFiles = false, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.Compression.SevenZipArchive Open(string archiveFileName, Meziantou.Framework.Compression.SevenZipArchiveMode mode, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions = null, Meziantou.Framework.Compression.SevenZipCompressionOptions? compressionOptions = null) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.SevenZipArchive> OpenAsync(string archiveFileName, Meziantou.Framework.Compression.SevenZipArchiveMode mode, Meziantou.Framework.Compression.ArchiveReaderOptions? readerOptions = null, Meziantou.Framework.Compression.SevenZipCompressionOptions? compressionOptions = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.Compression.SevenZipArchive OpenRead(string archiveFileName, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.SevenZipArchive> OpenReadAsync(string archiveFileName, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
 
     public enum SevenZipFilter
@@ -456,6 +466,7 @@ namespace Meziantou.Framework.Compression
         Sparc = 8,
         RiscV = 9,
         Delta = 10,
+        Bcj2 = 11,
     }
 
     public sealed class UnixCompressStream : System.IO.Stream

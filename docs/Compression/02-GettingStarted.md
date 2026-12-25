@@ -97,7 +97,23 @@ while (await reader.MoveToNextEntryAsync(cancellationToken))
 ```
 <!-- endref -->
 
-There is no asynchronous version of [ArchiveFile.Open](cref:Meziantou.Framework.Compression.ArchiveFile.Open): the archives opened for random access read their index synchronously, from a seekable stream. Only zip has one: [ZipArchive.CreateAsync](cref:Meziantou.Framework.Compression.ZipArchive.CreateAsync).
+To open an archive for random access, from a seekable stream or a file, use [ArchiveFile.OpenAsync](cref:Meziantou.Framework.Compression.ArchiveFile.OpenAsync). It reads the index of the archive asynchronously:
+
+<!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs;region=ArchiveFile_OpenAsync;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The stream is seekable, but it may refuse synchronous reads
+await using var archive = await ArchiveFile.OpenAsync(stream, cancellationToken: cancellationToken);
+foreach (var entry in archive.Entries.Where(entry => !entry.IsDirectory))
+{
+    await using var content = await entry.OpenAsync(cancellationToken);
+    using var copy = new MemoryStream();
+    await content.CopyToAsync(copy, cancellationToken);
+    names.Add(entry.FullName);
+}
+```
+<!-- endref -->
+
+The archive types have their own methods: [SevenZipArchive.CreateAsync](cref:Meziantou.Framework.Compression.SevenZipArchive.CreateAsync), [RarArchive.CreateAsync](cref:Meziantou.Framework.Compression.RarArchive.CreateAsync) and [ZipArchive.CreateAsync](cref:Meziantou.Framework.Compression.ZipArchive.CreateAsync).
 
 ## Errors
 

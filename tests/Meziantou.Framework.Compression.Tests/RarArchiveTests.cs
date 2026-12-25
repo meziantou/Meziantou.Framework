@@ -753,6 +753,27 @@ public sealed class RarArchiveTests
     }
 
     [Fact]
+    public async Task CreateAsync_Example()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var stream = new ScriptedReadStream(await File.ReadAllBytesAsync(GetPath("libarchive-rar5-multiple-files-solid.rar"), cancellationToken)) { Seekable = true, AsyncOnly = true };
+
+        #region RarArchive_CreateAsync
+        // The stream may refuse synchronous reads
+        await using var archive = await RarArchive.CreateAsync(stream, cancellationToken: cancellationToken);
+        foreach (var entry in archive.Entries)
+        {
+            await using var content = await entry.OpenAsync(cancellationToken);
+            using var buffer = new MemoryStream();
+            await content.CopyToAsync(buffer, cancellationToken);
+            Assert.Equal(entry.Length, buffer.Length);
+        }
+        #endregion
+
+        Assert.NotEmpty(archive.Entries);
+    }
+
+    [Fact]
     public void MaxEntryCount()
     {
         var path = GetPath("rarfile-rar5-subdirs.rar");

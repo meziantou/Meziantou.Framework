@@ -220,6 +220,55 @@ public static partial class CompressionFuzzTargets
         }
     }
 
+    /// <summary>
+    /// <c>part, data</c>: x86 code encoded with BCJ2. The decoder returns it, the encoder writes the same streams when the input
+    /// is written by parts of <c>1 + part</c> bytes, and it only moves the addresses between the streams.
+    /// </summary>
+    [FuzzTarget("bcj2-roundtrip")]
+    [FuzzSeedSource(nameof(GetBcj2RoundTripSeeds))]
+    [FuzzDictionary(nameof(LzmaTokens))]
+    internal static void Bcj2RoundTripTarget(byte part, ReadOnlySpan<byte> data)
+    {
+        var input = data.ToArray();
+        var expected = Encode(input.Length);
+        var actual = Encode(1 + part);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            FuzzAssert.True(expected[i].AsSpan().SequenceEqual(actual[i]), "Bcj2EncoderStream does not write the same data when the input is written in parts");
+        }
+
+        FuzzAssert.Equal(input.Length, expected[0].Length + expected[1].Length + expected[2].Length, "Bcj2EncoderStream does not keep the length of the data");
+        using var decoder = new Bcj2DecoderStream(new MemoryStream(expected[0]), new MemoryStream(expected[1]), new MemoryStream(expected[2]), new MemoryStream(expected[3]), input.Length, leaveOpen: false);
+        using var output = new MemoryStream();
+        decoder.CopyTo(output);
+        FuzzAssert.True(input.AsSpan().SequenceEqual(output.ToArray()), "Bcj2DecoderStream does not return the data of the encoder");
+
+        // The main stream, the calls, the jumps, and the range-coded bits
+        byte[][] Encode(int partLength)
+        {
+            MemoryStream[] streams = [new(), new(), new(), new()];
+            using (var encoder = new Bcj2EncoderStream(streams[0], streams[1], streams[2], streams[3]))
+            {
+                for (var i = 0; i < input.Length; i += partLength)
+                {
+                    encoder.Write(input.AsSpan(i, Math.Min(partLength, input.Length - i)));
+                }
+            }
+
+            return [.. streams.Select(stream => stream.ToArray())];
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetBcj2RoundTripSeeds()
+    {
+        yield return ("empty", [0]);
+        yield return ("instructions", [2, 0xE8, 0x00, 0x01, 0x00, 0x00, 0xE9, 0xFB, 0xFF, 0xFF, 0xFF, 0x0F, 0x84, 0x00, 0x20, 0x00, 0x00, 0x90]);
+        yield return ("limits", [0, 0xE8, 0x00, 0x00, 0x00, 0x04, 0xE8, 0xFF, 0xFF, 0xFF, 0x03, 0xE9, 0x00, 0x00, 0x00, 0xFC, 0xE9, 0xFF, 0xFF, 0xFF, 0xFB]);
+        yield return ("nested", [7, 0x0F, 0xE8, 0x0F, 0x80, 0x0F, 0x00, 0x0F, 0x8F, 0xE8, 0xE8, 0xE8, 0x00, 0x00, 0x00, 0x00]);
+        yield return ("truncated-call", [1, 0x90, 0xE8, 0x00, 0x00, 0x00]);
+        yield return ("last-byte", [0, 0x90, 0x90, 0xE8]);
+    }
+
     /// <summary><c>preset, options, data</c>: XZ compression with a check and a block size from <c>options</c>.</summary>
     [FuzzTarget("xz-roundtrip", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetRoundTripSeeds))]

@@ -197,6 +197,21 @@ public sealed class RarFileTests
         }
     }
 
+    [Theory]
+    [InlineData("libarchive-rar5-multiarchive-solid.part01.rar")]
+    [InlineData("rarfile-rar5-hpsw.rar")]
+    public async Task OpenReadAsync(string fileName)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var archive = await RarFile.OpenReadAsync(GetPath(fileName), new ArchiveReaderOptions { Password = Password }, cancellationToken);
+        Assert.Equal(GetExpected(fileName).Entries.Select(entry => entry.Name), archive.Entries.Select(entry => entry.FullName));
+        foreach (var (entry, expected) in archive.Entries.Zip(GetExpected(fileName).Entries))
+        {
+            await using var content = await entry.OpenAsync(cancellationToken);
+            Assert.Equal(expected.Sha256, Convert.ToHexStringLower(await SHA256.HashDataAsync(content, cancellationToken)));
+        }
+    }
+
     [Fact]
     public async Task ExtractToDirectoryAsync_MultiVolume()
     {

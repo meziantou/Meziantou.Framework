@@ -18,11 +18,12 @@ internal sealed record DeflateEncoderSettings
     /// <summary>Gets the maximum number of times the matches of a block are chosen, with the Huffman codes of the previous pass.</summary>
     public required int BlockPasses { get; init; }
 
-    /// <summary>Gets the parameters of a level of 7-Zip, from 5, which give at most about its size in about its time or less.</summary>
+    /// <summary>Gets the parameters of a level of 7-Zip, from 1, which give at most about its size in about its time or less.</summary>
     public static DeflateEncoderSettings FromSevenZipLevel(int level) => level switch
     {
         >= 9 => new() { NiceLength = 258, Depth = 128, SplitPasses = 2, SplitUnitLength = 1 << 10, BlockPasses = 8 },
         >= 7 => new() { NiceLength = 64, Depth = 48, SplitPasses = 1, SplitUnitLength = 1 << 11, BlockPasses = 3 },
-        _ => new() { NiceLength = 48, Depth = 24, SplitPasses = 0, SplitUnitLength = 1 << 12, BlockPasses = 1 },
+        >= 5 => new() { NiceLength = 48, Depth = 24, SplitPasses = 0, SplitUnitLength = 1 << 12, BlockPasses = 1 },
+        _ => new() { NiceLength = 32, Depth = 8, SplitPasses = 0, SplitUnitLength = 1 << 12, BlockPasses = 1 },
     };
 }

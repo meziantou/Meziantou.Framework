@@ -56,6 +56,13 @@ internal sealed class SevenZipWriterSettings
                     throw new ArgumentException($"The filter {filter} cannot be one of the {nameof(SevenZipCompressionOptions.Filters)}.", nameof(options));
             }
 
+            // It has several outputs
+            for (var i = 0; i < filters.Count - 1; i++)
+            {
+                if (filters[i] is SevenZipFilter.Bcj2)
+                    throw new ArgumentException($"The filter {SevenZipFilter.Bcj2} must be the last one of the {nameof(SevenZipCompressionOptions.Filters)}.", nameof(options));
+            }
+
             return [.. filters];
         }
 
@@ -117,24 +124,30 @@ internal sealed class SevenZipWriterSettings
     /// <summary>Gets the method: level 0 stores the data, as 7-Zip does.</summary>
     public SevenZipCompressionMethod GetMethod() => Options.Level is 0 ? SevenZipCompressionMethod.Copy : Options.Method;
 
-    /// <summary>Gets the coders of a folder of content: the filters, the compression, and the encryption.</summary>
+    /// <summary>Creates the encoder of a folder of content: the filters, the compression, and the encryption.</summary>
+    /// <param name="output">The archive.</param>
     /// <param name="filters">The filters, in the order they are applied to the content.</param>
     /// <param name="contentLength">The maximum length of the content of the folder when it is known.</param>
-    public List<SevenZipEncoderSpec> GetContentSpecs(SevenZipFilter[] filters, long? contentLength)
+    public ISevenZipFolderEncoder CreateFolderEncoder(Stream output, SevenZipFilter[] filters, long? contentLength)
     {
-        var specs = new List<SevenZipEncoderSpec>();
+        var method = GetMethod();
+        var filterSpecs = new List<SevenZipEncoderSpec>();
         foreach (var filter in filters)
         {
-            specs.Add(SevenZipCoders.CreateFilterEncoderSpec(filter, Options.DeltaDistance));
+            if (filter is not SevenZipFilter.Bcj2)
+            {
+                filterSpecs.Add(SevenZipCoders.CreateFilterEncoderSpec(filter, Options.DeltaDistance));
+            }
         }
 
-        specs.Add(GetMethodSpec(GetMethod(), contentLength));
-        if (IsEncrypted)
-        {
-            specs.Add(GetAesSpec());
-        }
+        // Each packed stream is encrypted with its own IV: GetAesSpec creates it with the encoder
+        SevenZipEncoderSpec[] encryption = IsEncrypted ? [GetAesSpec()] : [];
+        var methodSpec = GetMethodSpec(method, contentLength);
+        if (filters is not [.., SevenZipFilter.Bcj2])
+            return new SevenZipEncoderChain(output, [.. filterSpecs, methodSpec, .. encryption]);
 
-        return specs;
+        var addressSpec = method is SevenZipCompressionMethod.Copy ? SevenZipEncoderSpec.Copy : SevenZipCoders.CreateBcj2AddressEncoderSpec(Options.Level, contentLength);
+        return new SevenZipBcj2FolderEncoder(output, filterSpecs, [methodSpec, .. encryption], [addressSpec, .. encryption], encryption);
     }
 
     /// <summary>Gets the coders of an encoded header: LZMA (as 7-Zip), or Copy, then the encryption.</summary>
@@ -165,6 +178,7 @@ internal sealed class SevenZipWriterSettings
         {
             SevenZipCompressionMethod.Copy => SevenZipEncoderSpec.Copy,
             SevenZipCompressionMethod.Deflate => GetDeflateSpec(Options.Level),
+            SevenZipCompressionMethod.Deflate64 => new SevenZipEncoderSpec(SevenZipMethodId.Deflate64, output => (new DeflateEncoderStream(output, DeflateEncoderSettings.FromSevenZipLevel(Options.Level), leaveOpen: false, deflate64: true), () => [])),
             _ => SevenZipCoders.CreateMethodEncoderSpec(method, Options, contentLength, _ppmdMemoryPool),
         };
     }

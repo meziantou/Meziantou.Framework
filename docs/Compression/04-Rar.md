@@ -41,7 +41,21 @@ Assert.True(File.Exists(Path.Combine(destination, "sub/dir1/file1.txt")));
 
 [ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) reads the entries one after the other from a stream that does not need to be seekable. [ArchiveReader.MoveToNextEntryAsync](cref:Meziantou.Framework.Compression.ArchiveReader.MoveToNextEntryAsync) and the asynchronous methods of the content streams read the stream asynchronously. When `MoveToNextEntryAsync` is canceled, the position in the archive is unknown, and the reader cannot be used anymore.
 
-The constructor of `RarArchive` reads all the headers synchronously. The `OpenAsync` method of its entries reads the content asynchronously.
+The constructor of `RarArchive` reads all the headers synchronously. [RarArchive.CreateAsync](cref:Meziantou.Framework.Compression.RarArchive.CreateAsync) and [RarFile.OpenReadAsync](cref:Meziantou.Framework.Compression.RarFile.OpenReadAsync) read them asynchronously, and the `OpenAsync` method of the entries reads the content asynchronously:
+
+<!-- ref:../../tests/Meziantou.Framework.Compression.Tests/RarArchiveTests.cs;region=RarArchive_CreateAsync;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The stream may refuse synchronous reads
+await using var archive = await RarArchive.CreateAsync(stream, cancellationToken: cancellationToken);
+foreach (var entry in archive.Entries)
+{
+    await using var content = await entry.OpenAsync(cancellationToken);
+    using var buffer = new MemoryStream();
+    await content.CopyToAsync(buffer, cancellationToken);
+    Assert.Equal(entry.Length, buffer.Length);
+}
+```
+<!-- endref -->
 
 ## Multi-volume archives
 

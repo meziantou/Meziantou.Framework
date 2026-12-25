@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quote for the kitchen</title>
+<style>
+  /* A quote whose descriptions take many lines, beside a quantity and a price in one line. The cells are centered (vertical-align: middle, the default of the table cells), except the price, at the bottom, but the contents of a cell that a page breaks are not aligned: the quantity and the price of the second item are on the page where its description starts, not on the next one. The discount spans the last two rows, and the page ends between them: it is beside the first one. The cells of the first item, which the page contains whole, are aligned */
+  @page { size: 520px 320px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 20px; orphans: 1; widows: 1 }
+  h1 { font-size: 18px; line-height: 40px; margin: 0 }
+  table { border-spacing: 0; width: 480px }
+  td { padding: 4px 0 }
+  .price { vertical-align: bottom }
+</style>
+</head>
+<body>
+<h1>Quote for the kitchen</h1>
+<table>
+<tr><td>Base units in oak<br>Six units, 60 cm wide<br>Soft-close drawers<br>Steel handles</td><td>6 units</td><td class="price">1,840.00</td></tr>
+<tr><td>Worktop in grey stone<br>Length: 3.20 m<br>Depth: 65 cm<br>Polished edges<br>Cut-out for the sink<br>Cut-out for the hob<br>Joint in the corner<br>Delivery on site<br>Fitting included<br>Ten year warranty</td><td>1 worktop</td><td class="price">2,150.00</td></tr>
+<tr><td>Wall tiles, white<br>Glue and joints<br>Eight square metres<br>Fitting included<br>Skirting board<br>Silicone joints<br>Protection of the floor<br>Two coats of varnish<br>Cleaning after work<br>Spare tiles, one box</td><td>8 metres</td><td class="price" rowspan="2">Discount: 5%</td></tr>
+<tr><td>Removal of the old kitchen<br>Transport to the tip</td><td>1 day</td></tr>
+</table>
+<p>This quote is valid for two months.</p>
+</body>
+</html>

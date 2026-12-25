@@ -2170,8 +2170,8 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
-    [InlineData("<table style='width: 100%; border-spacing: 0; table-layout: fixed'><tr>", "<td id={0} style='padding: 0'>{1}</td>", "</tr></table>", 114)]
-    [InlineData("<table style='width: 100%; border-spacing: 0; table-layout: fixed'><tr>", "<td id={0} style='padding: 0; vertical-align: bottom'>{1}</td>", "</tr></table>", 110)]
+    [InlineData("<table style='width: 100%; border-spacing: 0; table-layout: fixed'><tr>", "<td id={0} style='padding: 0'>{1}</td>", "</tr></table>", 120)]
+    [InlineData("<table style='width: 100%; border-spacing: 0; table-layout: fixed'><tr>", "<td id={0} style='padding: 0; vertical-align: bottom'>{1}</td>", "</tr></table>", 120)]
     [InlineData("<div style='display: grid; grid-template-columns: 1fr 1fr'>", "<div id={0}>{1}</div>", "</div>", 120)]
     [InlineData("<div style='display: flex'>", "<div id={0} style='flex: 1 1 0'>{1}</div>", "</div>", 120)]
     [InlineData("<div style='display: flex; flex-wrap: wrap'>", "<div id={0} style='width: 50%'>{1}</div>", "</div>", 120)]
@@ -2180,9 +2180,8 @@ public sealed class PagedMediaTests : IDisposable
         // The first page is 200px wide (2 words of 40px per line in each item), the next ones 400px wide (4 words per line): the
         // break crosses the row, and the line boxes of each item after the break start again from the first word that is not on
         // the first page, at the same position. The first item has 80 words (60 on the first page, 5 lines of 4 words after
-        // it), the second one 70 (10 words after it, in 3 lines). The cells of a table are aligned in the first page (the
-        // second cell, 50px shorter than the row, starts 25px lower with vertical-align: middle, 50px lower with bottom, and its
-        // own break is before its line that crosses the break), not in the second one
+        // it), the second one 70 (10 words after it, in 3 lines). The cells of a table are broken: they are not aligned
+        // (vertical-align: middle or bottom), in the first page nor in the second one
         var document = Parse($$"""
             <style>@page { size: 400px 300px; margin: 0 } @page :first { size: 200px 300px }</style>
             {{start}}{{string.Format(CultureInfo.InvariantCulture, item, "a", Words(80))}}{{string.Format(CultureInfo.InvariantCulture, item, "b", Words(70))}}{{end}}
@@ -3845,6 +3844,28 @@ public sealed class PagedMediaTests : IDisposable
             using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
             Assert.Equal(lineCount == 2 ? afterTwoLines : afterFiveLines, GetLineRanges(session.GetPages()));
         }
+    }
+
+    [Theory]
+    [InlineData("<tr><td>f0-7</td><td>t0-1</td><td>u0-0</td></tr>", "f0-2@0:0,20 f3-7@1:0,0 t0-1@0:50,20 u0-0@0:100,20")]
+    [InlineData("<tr class=b><td>f0-7</td><td>t0-1</td><td>u0-0</td></tr>", "f0-2@0:0,20 f3-7@1:0,0 t0-1@0:50,20 u0-0@0:100,20")]
+    [InlineData("<tr><td>f0-7</td><td style='align-content: end'>t0-1</td><td style='align-content: center'>u0-0</td></tr>", "f0-2@0:0,20 f3-7@1:0,0 t0-1@0:50,20 u0-0@0:100,20")]
+    [InlineData("<tr class=l><td><div style='padding-top: 10px'>f0-5</div></td><td>t0-1</td></tr>", "f0-1@0:0,30 f2-5@1:0,0 t0-1@0:50,20")]
+    [InlineData("<tr class=b><td>f0-2</td><td rowspan=2>t0-1</td></tr><tr><td>u0-1</td></tr>", "f0-2@0:0,20 t0-1@0:50,20 u0-1@1:0,0")]
+    [InlineData("<tr><td rowspan=3></td><td>u0-0</td><td rowspan=2></td></tr><tr><td rowspan=2>t0-0</td></tr><tr style='break-inside: avoid'><td>f0-3</td></tr>", "f0-3@1:100,0 t0-0@0:50,30 u0-0@0:50,20")]
+    [InlineData("<tr><td><div style='height: 5px'></div></td></tr></table><table style='border-spacing: 0 4px'><tr><td rowspan=2>t0-1</td><td><div style='height: 19px'></div></td></tr><tr></tr>", "t0-1@0:0,29")]
+    [InlineData("<tr class=b><td>f0-2</td><td>t0-0</td></tr>", "f0-2@0:0,20 t0-0@0:50,40")]
+    [InlineData("<tr class=b><td><div style='height: 40px'></div></td><td>t0-0</td></tr>", "t0-0@0:50,20")]
+    public void Pages_BrokenCellsAreNotAligned(string rows, string expected)
+    {
+        // The table starts at 20px in a page of 50px: the contents of the cells that the end of the page breaks fill their first
+        // fragment, as in Chromium, whatever their alignment (middle by default). The cells that fit in the page are aligned
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } table { border-spacing: 0 } td { padding: 0; width: 50px } .b { vertical-align: bottom } .l { vertical-align: baseline }</style>
+            <div style='height: 20px'></div><table>{{ExpandLineRanges(rows)}}</table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
     }
 
     /// <summary>Replaces the ranges of lines of an HTML fragment with the lines: <c>f0-2</c> with the lines <c>f0</c>, <c>f1</c> and <c>f2</c> (see <see cref="GetLineRanges"/>).</summary>

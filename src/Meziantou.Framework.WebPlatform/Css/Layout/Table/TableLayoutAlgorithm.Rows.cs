@@ -790,6 +790,17 @@ internal sealed partial class TableLayoutAlgorithm
 
         if (offset > 0 || (offset < 0 && layout.IsUnsafeAlignment && alignment != TableCellAlignment.Baseline))
         {
+            if (!isOrthogonal && _context.StripRelayout is { } stripRelayout)
+            {
+                // https://drafts.csswg.org/css-tables-3/#breaking-rules: "fit as much content as it can in each of the
+                // cells independently, then break to the next fragment". As in Blink, the contents of a cell that is broken start at its
+                // block-start edge, see StripRelayout
+                if (stripRelayout.IsUnaligned(fragment.Box))
+                    return;
+
+                stripRelayout.RecordAlignedBox(fragment.Box);
+            }
+
             var physical = alignmentDirection.BlockStart switch
             {
                 PhysicalSide.Top => new PhysicalOffset(0, offset),

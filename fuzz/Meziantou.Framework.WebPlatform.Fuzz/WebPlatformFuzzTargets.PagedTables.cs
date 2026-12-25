@@ -10,6 +10,7 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// The target of the tables broken by the pages: the input is decoded to the height of the pages, the options of the table (the
 /// borders, a repeated header and footer, the contents of the cells in columns), and its rows (a style, then the number of rows each cell spans, its alignment, its padding and its
 /// number of words). A page is taller than any line of the table, with its padding: no line is sliced by a break, so each word is in one page.
+/// A cell broken by a page is not aligned: its first word, when it is in the page where the cell starts, is at the start of its content.
 /// In each page, the footer and its repeated copy follow the rows of the body, and the words of the body follow the header and its repeated copy.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
@@ -107,6 +108,11 @@ public static partial class WebPlatformFuzzTargets
                     case BoxFragment { Box: { Element.LocalName: "tr", PseudoElement: null } } when isInBody:
                         rowsEnd = Math.Max(rowsEnd, top + fragment.Size.Height);
                         break;
+                    case BoxFragment { Box: { Element.LocalName: "td", PseudoElement: null }, IsFirstFragment: true, IsLastFragment: false } cell when isInBody && top >= -0.01 && FindFirstWord(cell, 0) is { } firstWord:
+                        // (a cell broken by the page: its contents are not aligned; the box of a cell of a row without height that is moved
+                        // to the next page may start above that page, which is not what this property checks)
+                        FuzzAssert.True(firstWord <= cell.Border.Top + cell.Padding.Top + 0.01, string.Create(CultureInfo.InvariantCulture, $"The contents of a broken cell start at {firstWord} in the page {page.Index}: {html}"));
+                        break;
                     case BoxFragment { Box: { Element.LocalName: "thead", PseudoElement: null } }:
                         headerEnd = Math.Max(headerEnd, top + fragment.Size.Height);
                         break;
@@ -128,6 +134,20 @@ public static partial class WebPlatformFuzzTargets
         for (var i = 0; i < counts.Length; i++)
         {
             FuzzAssert.True(counts[i] == 1, $"The word w{i} is displayed {counts[i]} times: {html}");
+        }
+
+        // Returns the position of the first line of a cell
+        static double? FindFirstWord(Fragment fragment, double top)
+        {
+            double? result = null;
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                var childTop = top + child.Offset.Y;
+                var position = child is BoxFragment ? FindFirstWord(child, childTop) : childTop;
+                result = result < position ? result : position ?? result;
+            }
+
+            return result;
         }
 
         void CountWords(Fragment fragment)
@@ -169,6 +189,9 @@ public static partial class WebPlatformFuzzTargets
 
         // Cells of 60 words in two columns, with a repeated header and footer: the columns continue between them in the next pages
         yield return ("paged-tables-columns", [60, 0xD1, .. Enumerable.Repeat<byte[]>([0, 0x08, 3, 0, 0, 0x10, 2], 6).SelectMany(row => row)]);
+
+        // Cells of one word, aligned in the middle and at the bottom, beside cells of 12 words that the pages break
+        yield return ("paged-tables-broken-aligned-cells", [30, 1, .. Enumerable.Repeat<byte[]>([0, 0x08, 3, 0, 0, 0x10, 0], 10).SelectMany(row => row)]);
 
         // Rows without a cell of their own: all the cells span the next rows
         yield return ("paged-tables-empty-rows", [70, 1, .. Enumerable.Repeat<byte[]>([1, 0, 3, 0, 0, 0, 0, 0, 0x15, 0, 0x0D, 2, 5, 0, 0, 0], 6).SelectMany(row => row)]);

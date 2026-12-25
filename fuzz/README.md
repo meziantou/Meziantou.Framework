@@ -106,6 +106,11 @@ private static readonly string[] Tokens = [":", "- ", "---"];
   input, or the campaign runs out of memory, on an input that has nothing to do with it. The runtime keeps every culture
   created from a name, for instance: give `CultureInfo.GetCultureInfo` and `new CultureInfo` the names of a fixed list, not
   the input.
+- The memory limit of an execution also counts what the hooks of the comparisons allocate: they copy the whole text of both
+  sides of a comparison of spans. `text.AsSpan(i).StartsWith("//")` in a loop then copies the rest of the text each time, and
+  a linear parser fails with `large-alloc`, which `dotnet fuzz repro` does not reproduce because it does not enable these
+  hooks. To check it, fuzz with the input as the only seed, with and without `--no-cmplog`. Compare only the characters that
+  matter (`text.AsSpan(i) is ['/', '/', ..]`, or a slice of the length of the prefix).
 - A process-wide setting of the application (such as the default timeout of the regular expressions) goes in a
   `[ModuleInitializer]`: `dotnet fuzz` and the test runner load the assembly, and call no entry point.
 

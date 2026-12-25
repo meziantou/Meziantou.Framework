@@ -2429,6 +2429,9 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("((www.a.b) www.c.d)) <a>http://e.f</a> http://g.h <a href=\"x\"> http://i.j", "<p>((<a href=\"http://www.a.b\">www.a.b</a>) <a href=\"http://www.c.d\">www.c.d</a>)) <a>http://e.f</a> <a href=\"http://g.h\">http://g.h</a> <a href=\"x\"> http://i.j</p>\n")]
     [InlineData("*a ~b http://c.d* http://e.f~ http://g.h~", "<p><em>a ~b <a href=\"http://c.d\">http://c.d</a></em> <a href=\"http://e.f\">http://e.f</a>~ <a href=\"http://g.h\">http://g.h</a>~</p>\n")]
     [InlineData("xhttp://a.com http://localhost ftp:// mailto:@a.com", "<p>xhttp://a.com http://localhost ftp:// mailto:@a.com</p>\n")]
+    [InlineData("ftp://a.b https://a.b tel:1", "<p><a href=\"ftp://a.b\">ftp://a.b</a> <a href=\"https://a.b\">https://a.b</a> <a href=\"tel:1\">1</a></p>\n")]
+    [InlineData("https:/ www tel:", "<p>https:/ www tel:</p>\n")]
+    [InlineData("tel: https://", "<p>tel: https://</p>\n")]
     public void RendersMarkdigAutolinks(string text, string expected)
     {
         Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.MarkdigAutolinks })));

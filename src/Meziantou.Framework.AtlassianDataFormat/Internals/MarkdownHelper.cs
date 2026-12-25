@@ -713,7 +713,7 @@ internal static class MarkdownHelper
         if (letters is "mailto" or "tel")
             return true;
 
-        return markdown.AsSpan(index + 1).StartsWith("//", StringComparison.Ordinal)
+        return markdown.AsSpan(index + 1) is ['/', '/', ..]
             && (letters.EndsWith("http", StringComparison.OrdinalIgnoreCase) || letters.EndsWith("https", StringComparison.OrdinalIgnoreCase) || letters.EndsWith("ftp", StringComparison.OrdinalIgnoreCase));
     }
 

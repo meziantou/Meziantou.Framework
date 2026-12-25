@@ -1398,6 +1398,44 @@ public sealed class SevenZipArchiveTests
     }
 
     [Theory]
+    [InlineData(SevenZipCompressionMethod.Lzma2, 1, false)]
+    [InlineData(SevenZipCompressionMethod.Lzma2, 5, false)]
+    [InlineData(SevenZipCompressionMethod.Lzma2, 7, false)]
+    [InlineData(SevenZipCompressionMethod.Lzma2, 8, true)]
+    [InlineData(SevenZipCompressionMethod.Lzma2, 9, true)]
+    [InlineData(SevenZipCompressionMethod.Lzma, 9, true)]
+    [InlineData(SevenZipCompressionMethod.Ppmd, 9, true)]
+    [InlineData(SevenZipCompressionMethod.BZip2, 9, true)]
+    [InlineData(SevenZipCompressionMethod.Deflate, 9, true)]
+    [InlineData(SevenZipCompressionMethod.Deflate64, 9, true)]
+    public void Create_AutoFilter(SevenZipCompressionMethod method, int level, bool usesBcj2)
+    {
+        ulong[] filters = [SevenZipMethodId.X86, SevenZipMethodId.Bcj2];
+        var options = new SevenZipCompressionOptions { Method = method, Level = level };
+        var data = CreateArchive(options, ("a.txt", DataContent), ("b.exe", ExecutableContent), ("c.DLL", ExecutableContent));
+        using var archive = OpenRaw(data);
+        Assert.Equal(DataContent, ReadAll(archive.GetEntry("a.txt")!));
+        Assert.Equal(ExecutableContent, ReadAll(archive.GetEntry("b.exe")!));
+        Assert.Equal(ExecutableContent, ReadAll(archive.GetEntry("c.DLL")!));
+
+        var folder = archive.GetEntry("b.exe")!.Item.Folder!;
+        Assert.Same(folder, archive.GetEntry("c.DLL")!.Item.Folder);
+        Assert.Equal<ulong>([usesBcj2 ? SevenZipMethodId.Bcj2 : SevenZipMethodId.X86], folder.Coders.Select(coder => coder.MethodId).Where(id => filters.Contains(id)).ToArray());
+        Assert.DoesNotContain(archive.GetEntry("a.txt")!.Item.Folder!.Coders, coder => filters.Contains(coder.MethodId));
+    }
+
+    [Theory]
+    [InlineData(0, SevenZipCompressionMethod.Lzma2)]
+    [InlineData(9, SevenZipCompressionMethod.Copy)]
+    public void Create_AutoFilter_StoredContentHasNoFilter(int level, SevenZipCompressionMethod method)
+    {
+        var data = CreateArchive(new SevenZipCompressionOptions { Method = method, Level = level }, ("a.exe", ExecutableContent));
+        using var archive = OpenRaw(data);
+        Assert.Equal(ExecutableContent, ReadAll(archive.GetEntry("a.exe")!));
+        Assert.Equal<ulong>([SevenZipMethodId.Copy], archive.GetEntry("a.exe")!.Item.Folder!.Coders.Select(coder => coder.MethodId).ToArray());
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

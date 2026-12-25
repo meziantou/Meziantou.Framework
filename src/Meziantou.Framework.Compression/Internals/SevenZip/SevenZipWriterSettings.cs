@@ -16,6 +16,7 @@ internal sealed class SevenZipWriterSettings
 
     private static readonly SevenZipFilter[] NoFilters = [];
     private static readonly SevenZipFilter[] ExecutableFilters = [SevenZipFilter.X86];
+    private static readonly SevenZipFilter[] HighLevelExecutableFilters = [SevenZipFilter.Bcj2];
 
     private readonly PpmdMemoryPool _ppmdMemoryPool = new();
 
@@ -115,7 +116,7 @@ internal sealed class SevenZipWriterSettings
         foreach (var extension in ExecutableExtensions)
         {
             if (entryName.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-                return ExecutableFilters;
+                return Options.Level >= 8 ? HighLevelExecutableFilters : ExecutableFilters;
         }
 
         return NoFilters;

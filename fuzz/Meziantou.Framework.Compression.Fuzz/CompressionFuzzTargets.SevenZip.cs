@@ -437,6 +437,7 @@ public static partial class CompressionFuzzTargets
         {
             yield return ($"{methods[i]}-solid", [(byte)i, 0x01, 0, 5, .. entries]);
             yield return ($"{methods[i]}-encrypted", [(byte)i, 0x02 | 0x04, 0, 1, .. entries]);
+            yield return ($"{methods[i]}-max-level", [(byte)i, 0x01, 0, 9, .. entries]);
         }
 
         yield return ("filter-x86-uncompressed-headers", [0, 0x01 | 0x08 | 0x20, 2, 5, .. entries]);

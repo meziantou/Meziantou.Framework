@@ -75,8 +75,9 @@ public sealed class SevenZipCompressionOptions
     }
 
     /// <summary>
-    /// Gets or sets the filter applied before the compression. The default, <see cref="SevenZipFilter.Auto"/>, applies the x86
-    /// filter to the executables (by their extension), and writes them to their own folders.
+    /// Gets or sets the filter applied before the compression. The default, <see cref="SevenZipFilter.Auto"/>, applies an x86
+    /// filter to the executables (by their extension), and writes them to their own folders: <see cref="SevenZipFilter.Bcj2"/>
+    /// at the levels 8 and 9, and <see cref="SevenZipFilter.X86"/> at the other levels.
     /// </summary>
     public SevenZipFilter Filter { get; set; } = SevenZipFilter.Auto;
 

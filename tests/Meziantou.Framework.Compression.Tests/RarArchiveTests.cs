@@ -1025,6 +1025,41 @@ public sealed class RarArchiveTests
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(expected)), ComputeSha256(archive.Entries[0]));
     }
 
+    [Theory]
+    [InlineData(1L << 18, false)]
+    [InlineData(1L << 23, true)]
+    [InlineData(2L << 30, true)]
+    public void Rar5_LargestFilter(long dictionarySize, bool isValid)
+    {
+        // The dictionary of 2 GiB is not a single array: its window must have the whole block of the filter
+        const int FilterLength = 1 << 22;
+        var data = new Rar5CraftedData();
+        data.Filter(0, FilterLength, type: 0, channels: 1);
+        data.Literal(0xFF);
+        for (var remaining = FilterLength - 1; remaining > 0;)
+        {
+            var length = Math.Min(remaining, 4095);
+            data.Match(1, length);
+            remaining -= length;
+        }
+
+        var expected = new byte[FilterLength];
+        for (var i = 0; i < expected.Length; i++)
+        {
+            expected[i] = (byte)(i + 1);
+        }
+
+        using var archive = new RarArchive(new MemoryStream(RarCraftedArchive.CreateRar5(new RarCraftedEntry("data", data.ToArray(), expected.Length, dictionarySize) { Content = expected })));
+        if (isValid)
+        {
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(expected)), ComputeSha256(archive.Entries[0]));
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => ComputeSha256(archive.Entries[0]));
+        }
+    }
+
     [Fact]
     public void Rar5_ManyFiltersAheadOfTheData_Throws()
     {

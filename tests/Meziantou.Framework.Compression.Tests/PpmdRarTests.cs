@@ -105,6 +105,26 @@ public sealed class PpmdRarTests
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 110L * Megabyte);
     }
 
+    [Theory]
+    [InlineData(16, "ab")]
+    [InlineData(17, null)]
+    public void Comment_LargerModelThanThePreviousBlock(int megabytes, string? expected)
+    {
+        // The decoder of the comment of the main header has at most 16 MiB: the limit applies to each model, not to their total
+        var data = new Rar29CraftedData();
+        data.PpmdBlock(4, 9, EncodeBlock(4, 9, [(byte)'a', 2, 0]));
+        data.PpmdBlock(4, megabytes, EncodeBlock(4, megabytes, [(byte)'b', 2, 2]));
+        var crc = System.IO.Hashing.Crc32.HashToUInt32("ab"u8);
+        var comment = RarBuilder.Rar4Block(0x75, 0, [2, 0, 29, 0x33, (byte)crc, (byte)(crc >> 8), .. data.ToArray()]);
+        var bytes = RarBuilder.CreateRar4(RarBuilder.Rar4Block(RarBuilder.Rar4MainType, 0x0002, [0, 0, 0, 0, 0, 0, .. comment]));
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        using var archive = new RarArchive(new MemoryStream(bytes));
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.Equal(expected, archive.Comment);
+        Assert.True(allocated < 27L << 20, $"{allocated} bytes");
+    }
+
     [Fact]
     public void Blocks_AlternateTheMemorySize()
     {

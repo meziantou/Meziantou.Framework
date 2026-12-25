@@ -1,11 +1,14 @@
 using System.Text.Json;
 using Google.Protobuf;
+using Google.Rpc;
 using Meziantou.Framework.OpenTelemetryCollector.Abstractions.Grpc;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+using Microsoft.Net.Http.Headers;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
@@ -80,7 +83,17 @@ public static class OpenTelemetryEndpointRouteBuilderExtensions
     {
         if (!OpenTelemetryHttpPayload.TryGetPayloadFormat(request.ContentType, out var format))
         {
-            return TypedResults.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+            return CreateError(StatusCodes.Status415UnsupportedMediaType, $"The content type '{request.ContentType}' is not supported. Use '{OpenTelemetryHttpPayload.ProtobufContentType}' or '{OpenTelemetryHttpPayload.JsonContentType}'.", format);
+        }
+
+        // The request decompression middleware removes the header when it supports the encoding
+        if (IsEncoded(request.Headers.ContentEncoding))
+        {
+            request.HttpContext.Response.Headers[HeaderNames.AcceptEncoding] = "identity";
+            return CreateError(
+                StatusCodes.Status415UnsupportedMediaType,
+                $"The content encoding '{request.Headers.ContentEncoding}' is not supported. To accept it, add the request decompression middleware to the receiver (services.AddRequestDecompression() and app.UseRequestDecompression()), with a provider that supports this encoding. Otherwise, disable the compression in the exporter.",
+                format);
         }
 
         TRequest message;
@@ -89,10 +102,19 @@ public static class OpenTelemetryEndpointRouteBuilderExtensions
             using var payload = await OpenTelemetryHttpPayload.ReadPayloadAsync(request, cancellationToken);
             message = OpenTelemetryHttpPayload.Parse(parser, format, payload.Span);
         }
-        catch (Exception exception) when (exception is InvalidProtocolBufferException or InvalidJsonException or JsonException or InvalidDataException)
+        catch (Exception exception) when (exception is InvalidProtocolBufferException or InvalidJsonException or JsonException)
         {
-            // The payload is malformed, or the request decompression middleware could not decompress it
-            return TypedResults.BadRequest();
+            return CreateError(StatusCodes.Status400BadRequest, "The request body is not a valid OTLP message: " + exception.Message, format);
+        }
+        catch (InvalidDataException exception)
+        {
+            // Thrown by the request decompression middleware
+            return CreateError(StatusCodes.Status400BadRequest, "The request body cannot be decompressed: " + exception.Message, format);
+        }
+        catch (BadHttpRequestException exception)
+        {
+            // Thrown by the server, for instance when the body is larger than its limit
+            return CreateError(exception.StatusCode, "The request body cannot be read: " + exception.Message, format);
         }
 
         var partialSuccess = new OpenTelemetryPartialSuccess();
@@ -101,5 +123,27 @@ public static class OpenTelemetryEndpointRouteBuilderExtensions
         await handler(context, message, cancellationToken);
 
         return new OpenTelemetryProtoResult<TResponse>(responseFactory(partialSuccess), format);
+    }
+
+    private static OpenTelemetryProtoResult<Status> CreateError(int statusCode, string message, OpenTelemetryPayloadFormat format)
+    {
+        return new OpenTelemetryProtoResult<Status>(OpenTelemetryResponseFactory.CreateErrorStatus(message), format, statusCode);
+    }
+
+    private static bool IsEncoded(StringValues contentEncoding)
+    {
+        foreach (var value in contentEncoding)
+        {
+            foreach (var range in value.AsSpan().Split(','))
+            {
+                var encoding = value.AsSpan()[range].Trim();
+                if (!encoding.IsEmpty && !encoding.Equals("identity", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

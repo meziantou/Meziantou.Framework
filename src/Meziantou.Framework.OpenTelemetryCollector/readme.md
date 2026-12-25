@@ -87,8 +87,9 @@ builder.Services.AddOpenTelemetryReceiver<MyReceiver>(options =>
 
 Use tail sampling for traces when child spans can arrive before the root span. The collector buffers spans per trace id and evaluates the sampler when:
 
-- the root span is observed
+- the root span is observed, or `DecisionDelay` after it
 - or `MaxTraceDuration` is reached
+- or the application stops
 
 <!-- ref:../../tests/Meziantou.Framework.OpenTelemetry.Tests/OpenTelemetryReceiverTests.cs;region=OpenTelemetryCollector_TailSampling;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -108,7 +109,13 @@ builder.Services.AddOpenTelemetryReceiver<MyReceiver>(options =>
 <!-- endref -->
 
 Traces that never receive their root span are evaluated by a background sweep, so they are released even when no other
-trace is received. The sweep runs every `SweepInterval`, which defaults to a quarter of `MaxTraceDuration`.
+trace is received. The sweep runs every `SweepInterval`, which defaults to a quarter of `MaxTraceDuration`, or of
+`DecisionDelay` when it is set and shorter, and to one hour at most.
+
+The decision about a trace is remembered for `MaxTraceDuration` after its last span. The spans received after the
+evaluation follow it, without another call to `ShouldSample`: they are dispatched when the trace was kept, and dropped
+otherwise. Set `DecisionDelay` to wait for the spans of the other services after the root span, so that `ShouldSample`
+sees them.
 
 Once spans left the buffer they are dispatched to the handlers without a cancellation token: the originating request has
 already been answered, so aborting the dispatch would silently discard buffered data belonging to other requests.
@@ -116,20 +123,22 @@ already been answered, so aborting the dispatch would silently discard buffered 
 `OpenTelemetryTailBufferOverflowPolicy` configures what happens to a trace that grows beyond `MaxBufferedSpansPerTrace`:
 
 - `DropWholeTrace`: drop the whole buffered trace
-- `DropOldestSpans`: keep newest spans
-- `DropNewestSpans`: keep oldest spans
+- `DropOldestSpans`: keep the root span and the newest spans
+- `DropNewestSpans`: keep the root span and the oldest spans
 
-`MaxBufferedSpans` is a separate limit, over all buffered traces. Reaching it evicts whole traces, largest first, so a
-trace that is within `MaxBufferedSpansPerTrace` is never truncated because of unrelated traffic, and new traces keep
-being accepted once the buffer is full.
+`MaxBufferedSpans` and `MaxBufferedBytes` (the size of the spans serialized in Protobuf) are separate limits, over all
+buffered traces. Exceeding one evicts whole traces, largest first, until the buffer is at 90% of the limit, so a trace that
+is within `MaxBufferedSpansPerTrace` is never truncated because of unrelated traffic, and new traces keep being accepted
+once the buffer is full.
 
 A trace dropped as a whole — because it exceeded `MaxBufferedSpansPerTrace` under `DropWholeTrace`, or because it was
 evicted to free global capacity — is remembered for `MaxTraceDuration`, so the spans of the same trace received later
 are dropped too instead of being emitted as a fragment of the original trace.
 
-Spans dropped because a trace exceeded its own limit are reported to the client that sent them (see below). Spans lost
-to a global eviction are only logged: they belong to traces buffered by earlier requests, so reporting them in the
-response of whichever request happened to trigger the eviction would describe records that request never sent.
+Spans dropped because a trace exceeded its own limit are reported to the client that sent them (see below). A global
+eviction reports the evicted spans that the current request sent. The other ones are only logged: they belong to traces
+buffered by earlier requests, so reporting them in the response of whichever request happened to trigger the eviction
+would describe records that request never sent.
 
 A handler that throws while a buffered trace is dispatched is logged and skipped. Buffered traces are dispatched outside
 of the request that produced them, so the failure never fails the request that happened to trigger the flush, and never
@@ -173,4 +182,5 @@ public sealed class DropOversizedLogsHandler : OpenTelemetryHandler
 ```
 <!-- endref -->
 
-Spans dropped by `OpenTelemetryTailSampler` because a buffer limit is reached are reported the same way.
+Spans dropped by `OpenTelemetryTailSampler` because a buffer limit is reached, or because they have no trace id, are
+reported the same way.

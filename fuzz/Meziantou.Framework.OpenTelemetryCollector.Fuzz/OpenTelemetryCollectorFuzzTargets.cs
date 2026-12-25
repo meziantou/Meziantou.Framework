@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
@@ -15,9 +16,10 @@ namespace Meziantou.Framework.OpenTelemetryCollector.Fuzz;
 
 /// <summary>
 /// The conversion of the identifiers of an OTLP/JSON payload in one pass gives the result, or the exception, of the
-/// conversion through a <see cref="System.Text.Json.Nodes.JsonNode"/>. The tail sampler gives the same results when it
-/// skips the search for expired traces using its lower bounds as when it searches on every call, and it groups the spans by
-/// resource and scope as a search among all the groups does. The body of a request is read entirely, however it is split.
+/// conversion through a <see cref="System.Text.Json.Nodes.JsonNode"/>. The tail sampler never takes two decisions about a
+/// trace, applies the decision to all its spans, and keeps its buffer within its limits. It groups the spans by resource and
+/// scope as a search among all the groups does. The body of a request is read entirely, however it is split. The errors are
+/// written in both encodings, whatever their message is.
 /// </summary>
 public static class OpenTelemetryCollectorFuzzTargets
 {
@@ -92,50 +94,107 @@ public static class OpenTelemetryCollectorFuzzTargets
     }
 
     /// <summary>
-    /// <c>duration, span limit, buffer limit, overflow policy, trace count, operations</c>: each operation moves the clock
-    /// (forward or backward), flushes the expired traces, or exports spans. Both handlers sample, dispatch and reject the
-    /// same spans.
+    /// <c>duration, decision delay, span limit, buffer limit, buffer limit in bytes, overflow policy, trace count,
+    /// operations</c>: each operation moves the clock (forward or backward), flushes the expired traces, or exports spans. The
+    /// first bit of a span is set when it has a parent, the other ones select its trace.
     /// </summary>
     [FuzzTarget("opentelemetry-tail-sampler")]
     [FuzzSeedSource(nameof(GetTailSamplerSeeds))]
     internal static void TailSampler(ReadOnlySpan<byte> data)
     {
-        var expected = RunTailSampler(data, disableExpirationLowerBounds: true);
-        var actual = RunTailSampler(data, disableExpirationLowerBounds: false);
-        FuzzAssert.Equal(expected.Count, actual.Count, "The handlers do not log the same number of events");
-        for (var i = 0; i < expected.Count; i++)
-        {
-            FuzzAssert.True(string.Equals(expected[i], actual[i], StringComparison.Ordinal), $"Event {i} differs\nExpected: {expected[i]}\nActual: {actual[i]}");
-        }
-    }
-
-    private static List<string> RunTailSampler(ReadOnlySpan<byte> data, bool disableExpirationLowerBounds)
-    {
         var timeProvider = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
-        var handler = new OpenTelemetryTraceTailSamplerHandler(timeProvider, NullLogger<OpenTelemetryTraceTailSamplerHandler>.Instance)
-        {
-            DisableExpirationLowerBounds = disableExpirationLowerBounds,
-        };
+        var handler = new OpenTelemetryTraceTailSamplerHandler(timeProvider, NullLogger<OpenTelemetryTraceTailSamplerHandler>.Instance);
 
-        var log = new List<string>();
+        var decisions = new Dictionary<string, KnownDecision>(StringComparer.Ordinal);
+        var requestSpans = new Dictionary<string, List<Span>>(StringComparer.Ordinal);
+        var dispatchedSpans = new HashSet<ByteString>();
+        var spansReceivedDuringTheEvaluation = new List<(ByteString SpanId, bool IsKept)>();
+        var spanCountDuringTheEvaluation = 0;
         var tailSampler = new OpenTelemetryTailSampler
         {
             MaxTraceDuration = TimeSpan.FromSeconds(1 + (FuzzReader.ReadByte(ref data) % 60)),
+            DecisionDelay = TimeSpan.FromSeconds(FuzzReader.ReadByte(ref data) % 8),
             MaxBufferedSpansPerTrace = 1 + (FuzzReader.ReadByte(ref data) % 8),
             MaxBufferedSpans = 1 + FuzzReader.ReadByte(ref data),
+            MaxBufferedBytes = 1 + (FuzzReader.ReadByte(ref data) * 64),
             OverflowPolicy = (OpenTelemetryTailBufferOverflowPolicy)(FuzzReader.ReadByte(ref data) % 3),
-            ShouldSample = (context, _) =>
-            {
-                log.Add($"sample {context.TraceId} {context.HandlerContext.Method} timedOut={context.TimedOut} spans={context.Spans.Count} root={context.IsRootSpanObserved} first={context.FirstSpanReceivedAt:O} at={context.EvaluationTime:O}");
-                // The trace ids differ in their first byte: its low nibble keeps 15 traces out of 16
-                return ValueTask.FromResult(context.TraceId[1] is not '0');
-            },
         };
+        tailSampler.ShouldSample = (context, _) =>
+        {
+            FuzzAssert.True(!decisions.TryGetValue(context.TraceId, out var previous) || previous.CanBeForgotten, $"The trace {context.TraceId} has two decisions");
+            FuzzAssert.True(context.Spans.Count is > 0 && context.Spans.Count <= tailSampler.MaxBufferedSpansPerTrace, $"The trace has {context.Spans.Count} spans");
+            FuzzAssert.Equal(context.RootSpan is null, context.TimedOut, "A trace with a root span is timed out, or the opposite");
+            if (requestSpans.TryGetValue(context.TraceId, out var spans) && spans.Any(span => span.ParentSpanId.IsEmpty))
+            {
+                // The spans received after the deadline of their trace can be late: they are dispatched after its evaluation
+                FuzzAssert.True(context.RootSpan is not null || context.EvaluationTime - context.FirstSpanReceivedAt >= tailSampler.MaxTraceDuration, "The root span of the request is lost");
+            }
+
+            // The trace ids differ in their first byte
+            var isKept = context.TraceId[1] is not ('0' or '1');
+            decisions[context.TraceId] = new KnownDecision { IsKept = isKept, LastSpanReceivedAt = timeProvider.UtcNow };
+            if (context.TraceId[1] is '0' or '1' or '2')
+            {
+                SendSpanDuringTheEvaluation(context.TraceId, isKept);
+            }
+
+            return context.TraceId[1] is '1' ? throw new InvalidOperationException("Cannot decide") : ValueTask.FromResult(isKept);
+        };
+
+        // Another request must not wait for the decision, and its span follows it
+        void SendSpanDuringTheEvaluation(string traceId, bool isKept)
+        {
+            var spanId = new byte[8];
+            BinaryPrimitives.WriteInt32LittleEndian(spanId, ++spanCountDuringTheEvaluation);
+            spanId[^1] = 1;
+            var span = new Span { TraceId = ByteString.CopyFrom(Convert.FromHexString(traceId)), SpanId = ByteString.CopyFrom(spanId), ParentSpanId = ByteString.CopyFrom(spanId) };
+            var request = new ExportTraceServiceRequest { ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { span } } } } } };
+            var partialSuccess = new OpenTelemetryPartialSuccess();
+            var task = handler.HandleAsync(OpenTelemetryHandlerContext.CreateHttp("evaluation", partialSuccess), request, tailSampler, Dispatch, CancellationToken.None);
+            FuzzAssert.True(task.IsCompletedSuccessfully, "A request waits for the decision of another one");
+            if (partialSuccess.RejectedCount is 0)
+            {
+                spansReceivedDuringTheEvaluation.Add((span.SpanId, isKept));
+            }
+        }
+
+        void AssertSpansReceivedDuringTheEvaluation()
+        {
+            foreach (var (spanId, isKept) in spansReceivedDuringTheEvaluation)
+            {
+                FuzzAssert.Equal(isKept, dispatchedSpans.Contains(spanId), "A span received during the evaluation of its trace does not follow the decision");
+            }
+
+            spansReceivedDuringTheEvaluation.Clear();
+        }
 
         ValueTask Dispatch(OpenTelemetryHandlerContext context, ExportTraceServiceRequest request, CancellationToken cancellationToken)
         {
-            log.Add($"dispatch {context.Method} {Convert.ToHexString(request.ToByteArray())}");
+            foreach (var span in request.ResourceSpans.SelectMany(resourceSpans => resourceSpans.ScopeSpans).SelectMany(scopeSpans => scopeSpans.Spans))
+            {
+                var traceId = Convert.ToHexString(span.TraceId.Span);
+                FuzzAssert.True(dispatchedSpans.Add(span.SpanId), $"A span of the trace {traceId} is dispatched twice");
+                FuzzAssert.True(decisions.TryGetValue(traceId, out var decision) && decision.IsKept, $"The trace {traceId} is dispatched without being kept");
+            }
+
             return ValueTask.CompletedTask;
+        }
+
+        void AssertBuffer()
+        {
+            var (spanCount, size) = handler.BufferUsage;
+            FuzzAssert.True(spanCount >= 0 && spanCount <= tailSampler.MaxBufferedSpans, $"The buffer has {spanCount} spans");
+            FuzzAssert.True(size >= 0 && size <= tailSampler.MaxBufferedBytes, $"The buffer has {size} bytes");
+            FuzzAssert.Equal(spanCount is 0, size is 0, "The number of spans and their size do not match");
+        }
+
+        // A decision that expired can be forgotten at any time: it is only certain when the trace is received again
+        void UpdateExpiredDecisions()
+        {
+            foreach (var decision in decisions.Values)
+            {
+                decision.CanBeForgotten |= timeProvider.UtcNow - decision.LastSpanReceivedAt >= tailSampler.MaxTraceDuration;
+            }
         }
 
         var traceCount = 1 + FuzzReader.ReadByte(ref data);
@@ -143,6 +202,7 @@ public static class OpenTelemetryCollectorFuzzTargets
         while (!data.IsEmpty)
         {
             operation++;
+            requestSpans.Clear();
             var code = FuzzReader.ReadByte(ref data);
             switch (code % 8)
             {
@@ -154,40 +214,90 @@ public static class OpenTelemetryCollectorFuzzTargets
                     break;
 
                 case 1:
+                    UpdateExpiredDecisions();
                     handler.FlushTimedOutTracesAsync(tailSampler, Dispatch, CancellationToken.None).AsTask().GetAwaiter().GetResult();
-                    log.Add($"flush {operation} at {timeProvider.UtcNow:O}");
+                    AssertBuffer();
                     break;
 
                 default:
+                    UpdateExpiredDecisions();
                     var scopeSpans = new ScopeSpans();
                     var spanCount = 1 + (code >> 6);
+                    var spanCountWithoutTraceId = 0;
                     for (var i = 0; i < spanCount && !data.IsEmpty; i++)
                     {
                         var spanCode = FuzzReader.ReadByte(ref data);
                         var traceId = new byte[16];
                         BinaryPrimitives.WriteInt32LittleEndian(traceId, (spanCode >> 1) % traceCount);
                         var spanId = new byte[8];
-                        BinaryPrimitives.WriteInt32LittleEndian(spanId, operation * 4 + i);
-                        scopeSpans.Spans.Add(new Span
+                        BinaryPrimitives.WriteInt32LittleEndian(spanId, (operation * 4) + i);
+                        var span = new Span
                         {
-                            TraceId = ByteString.CopyFrom(traceId),
+                            TraceId = spanCode is byte.MaxValue ? ByteString.Empty : ByteString.CopyFrom(traceId),
                             SpanId = ByteString.CopyFrom(spanId),
                             ParentSpanId = (spanCode & 1) is 0 ? ByteString.Empty : ByteString.CopyFrom(spanId),
-                            Name = "span",
-                        });
+                            Name = new string('a', spanCode),
+                        };
+                        scopeSpans.Spans.Add(span);
+
+                        if (span.TraceId.IsEmpty)
+                        {
+                            spanCountWithoutTraceId++;
+                            continue;
+                        }
+
+                        var key = Convert.ToHexString(traceId);
+                        if (!requestSpans.TryGetValue(key, out var spans))
+                        {
+                            requestSpans.Add(key, spans = []);
+                        }
+
+                        spans.Add(span);
+                    }
+
+                    var lateTraces = requestSpans.Where(pair => decisions.TryGetValue(pair.Key, out var decision) && !decision.CanBeForgotten).ToArray();
+                    foreach (var (traceId, _) in lateTraces)
+                    {
+                        decisions[traceId].LastSpanReceivedAt = timeProvider.UtcNow;
                     }
 
                     var request = new ExportTraceServiceRequest();
                     request.ResourceSpans.Add(new ResourceSpans { ScopeSpans = { scopeSpans } });
                     var partialSuccess = new OpenTelemetryPartialSuccess();
-                    var context = OpenTelemetryHandlerContext.CreateHttp("request-" + operation.ToString(CultureInfo.InvariantCulture), partialSuccess);
-                    handler.HandleAsync(context, request, tailSampler, Dispatch, CancellationToken.None).AsTask().GetAwaiter().GetResult();
-                    log.Add($"request {operation} at {timeProvider.UtcNow:O} rejected={partialSuccess.RejectedCount} {partialSuccess.ErrorMessage}");
+                    handler.HandleAsync(OpenTelemetryHandlerContext.CreateHttp("request", partialSuccess), request, tailSampler, Dispatch, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+                    AssertBuffer();
+                    FuzzAssert.True(partialSuccess.RejectedCount >= spanCountWithoutTraceId, "The spans without trace id are not reported");
+                    foreach (var (traceId, spans) in lateTraces)
+                    {
+                        FuzzAssert.True(spans.All(span => dispatchedSpans.Contains(span.SpanId) == decisions[traceId].IsKept), $"The late spans of the trace {traceId} do not follow its decision");
+                    }
+
+                    // The other spans of the request were dispatched, or dropped by the decision about their trace
+                    var missingSpanCount = requestSpans
+                        .Where(pair => !decisions.TryGetValue(pair.Key, out var decision) || decision.IsKept)
+                        .Sum(pair => pair.Value.Count(span => !dispatchedSpans.Contains(span.SpanId)));
+                    FuzzAssert.True(missingSpanCount <= handler.BufferUsage.SpanCount + partialSuccess.RejectedCount - spanCountWithoutTraceId, $"The client is not told that some of its spans were dropped: {missingSpanCount} spans are missing, and {partialSuccess.RejectedCount} are reported");
                     break;
             }
+
+            AssertSpansReceivedDuringTheEvaluation();
         }
 
-        return log;
+        UpdateExpiredDecisions();
+        requestSpans.Clear();
+        handler.StopAsync(tailSampler, Dispatch, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        AssertSpansReceivedDuringTheEvaluation();
+        FuzzAssert.Equal((0, 0L), handler.BufferUsage, "The buffer is not empty after it is stopped");
+    }
+
+    private sealed class KnownDecision
+    {
+        public bool IsKept { get; init; }
+
+        public DateTimeOffset LastSpanReceivedAt { get; set; }
+
+        public bool CanBeForgotten { get; set; }
     }
 
     /// <summary>
@@ -361,6 +471,52 @@ public static class OpenTelemetryCollectorFuzzTargets
         }
     }
 
+    /// <summary><c>message</c>, as UTF-16 code units: an error is written in both encodings, with the same message.</summary>
+    [FuzzTarget("opentelemetry-error-status")]
+    [FuzzSeedSource(nameof(GetErrorStatusSeeds))]
+    internal static void ErrorStatus(ReadOnlySpan<byte> data)
+    {
+        var characters = new char[data.Length / 2];
+        for (var i = 0; i < characters.Length; i++)
+        {
+            characters[i] = (char)BinaryPrimitives.ReadUInt16LittleEndian(data[(i * 2)..]);
+        }
+
+        var message = new string(characters);
+        var status = OpenTelemetryResponseFactory.CreateErrorStatus(message);
+        FuzzAssert.True(status.Message.Length <= 1024 + 3, "The message is not truncated");
+        if (message.Length <= 1024 && IsValidUtf16(message))
+        {
+            FuzzAssert.Equal(message, status.Message, "The message differs");
+        }
+
+        var protobuf = new OpenTelemetryProtoResult<Google.Rpc.Status>(status, OpenTelemetryPayloadFormat.Protobuf).GetBody();
+        FuzzAssert.Equal(status, Google.Rpc.Status.Parser.ParseFrom(protobuf), "The Protobuf status differs");
+        var json = new OpenTelemetryProtoResult<Google.Rpc.Status>(status, OpenTelemetryPayloadFormat.Json).GetBody();
+        FuzzAssert.Equal(status, JsonParser.Default.Parse<Google.Rpc.Status>(Encoding.UTF8.GetString(json)), "The JSON status differs");
+    }
+
+    private static bool IsValidUtf16(ReadOnlySpan<char> text)
+    {
+        while (!text.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(text, out _, out var charsConsumed) is not OperationStatus.Done)
+                return false;
+
+            text = text[charsConsumed..];
+        }
+
+        return true;
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetErrorStatusSeeds()
+    {
+        yield return ("error-status-empty", []);
+        yield return ("error-status-text", Encoding.Unicode.GetBytes("The content encoding 'gzip' is not supported. \"é\" \uD83D\uDE00"));
+        yield return ("error-status-unpaired-surrogates", [0x00, 0xDC, 0x41, 0x00, 0x00, 0xD8]);
+        yield return ("error-status-long", Encoding.Unicode.GetBytes(new string('a', 1023) + "\uD83D\uDE00"));
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetJsonSeeds()
     {
         for (var i = 0; i < JsonSeeds.Length; i++)
@@ -374,8 +530,9 @@ public static class OpenTelemetryCollectorFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetTailSamplerSeeds()
     {
-        // duration, span limit, buffer limit, policy, trace count, then operations: spans of traces without their root
-        // span, a clock that moves forward past the duration, backward, then forward again, and flushes
+        // duration, decision delay, span limit, buffer limit, buffer limit in bytes, policy, trace count, then operations:
+        // spans of traces without their root span, a clock that moves forward past the duration, backward, then forward
+        // again, and flushes
         for (byte policy = 0; policy < 3; policy++)
         {
             byte[] operations =
@@ -389,8 +546,16 @@ public static class OpenTelemetryCollectorFuzzTargets
                 2, 0x0F, 1, 2, 0x06,
             ];
 
-            yield return ("tail-sampler-policy-" + policy.ToString(CultureInfo.InvariantCulture), [10, 2, 6, policy, 16, .. operations]);
+            yield return ("tail-sampler-policy-" + policy.ToString(CultureInfo.InvariantCulture), [10, 0, 2, 6, 255, policy, 16, .. operations]);
+            yield return ("tail-sampler-delay-policy-" + policy.ToString(CultureInfo.InvariantCulture), [10, 3, 2, 6, 255, policy, 16, .. operations]);
         }
+
+        // The first bytes limit the buffer to 1 span or 65 bytes, then the traces 2 (kept), 0 (refused) and 1 (error) receive
+        // their root span, spans after it, and a span without trace id
+        byte[] lateSpans = [0xC2, 0x05, 0x04, 0x05, 0x04, 0x42, 0x00, 0x01, 0x02, 0x01, 0x42, 0x02, 0x03, 0x02, 0x03, 0xC2, 0xFF, 0x05, 0x01, 0x03];
+        yield return ("tail-sampler-late-spans", [10, 0, 7, 255, 255, 0, 255, .. lateSpans]);
+        yield return ("tail-sampler-one-span", [10, 2, 7, 0, 255, 0, 255, .. lateSpans, 0, 0x32, 0x00, 1, .. lateSpans]);
+        yield return ("tail-sampler-small-buffer", [10, 2, 7, 255, 1, 0, 255, .. lateSpans, 0, 0x32, 0x00, 1, .. lateSpans]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetTailSamplerGroupingSeeds()

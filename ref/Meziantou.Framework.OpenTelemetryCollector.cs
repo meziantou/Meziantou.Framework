@@ -73,6 +73,8 @@ namespace Meziantou.Framework.OpenTelemetryCollector
 
     public sealed class OpenTelemetryTailSampler : Meziantou.Framework.OpenTelemetryCollector.OpenTelemetrySampler
     {
+        public System.TimeSpan DecisionDelay { get => throw null; set { } }
+        public long MaxBufferedBytes { get => throw null; set { } }
         public int MaxBufferedSpans { get => throw null; set { } }
         public int MaxBufferedSpansPerTrace { get => throw null; set { } }
         public System.TimeSpan MaxTraceDuration { get => throw null; set { } }

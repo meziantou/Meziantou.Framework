@@ -833,6 +833,21 @@ public sealed class PositionedLayoutTests : IDisposable
         Assert.Equal("block", document.ElementFromPoint(300, 150)!.Id);
     }
 
+    [Theory]
+    [InlineData("position: relative")]
+    [InlineData("opacity: 0.5")]
+    public void SplitInlineLayer_IsPaintedBelowItsPositionedDescendants(string style)
+    {
+        // The content of the inline box after the block is in the layer of the inline box, which precedes its positioned descendants
+        // in tree order
+        var document = Parse($"""
+            <span style='{style}'><div id=block style='position: relative; width: 60px; height: 20px'></div><b id=after style='display: inline-block; vertical-align: top; width: 40px; height: 20px; margin-top: -15px'></b></span>
+            """);
+        Assert.Equal("block", document.ElementFromPoint(10, 15)!.Id);
+        Assert.Contains(document.ElementsFromPoint(10, 15), element => element.Id == "after");
+        Assert.Equal("after", document.ElementFromPoint(10, 22)!.Id);
+    }
+
     [Fact]
     public void InlineStackingContext_IsPaintedAboveItsNegativeLayers()
     {

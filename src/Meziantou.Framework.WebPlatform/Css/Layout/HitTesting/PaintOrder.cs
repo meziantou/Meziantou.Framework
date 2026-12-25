@@ -1124,13 +1124,14 @@ internal static class PaintOrder
         // The layers with the same z-index are painted in tree order (https://drafts.csswg.org/css2/#elaborate-stacking-contexts,
         // step 8: "in tree order"): the order of the boxes, not of the fragments (an absolutely positioned box is a child of the
         // fragment of its containing block); the flex and grid items are in order-modified document order (the order of their
-        // fragments): the tree indexes of the items of a container are assigned in the order of their fragments
+        // fragments): the tree indexes of the items of a container are assigned in the order of their fragments. The parts of an
+        // inline box split around blocks are one element, below its positioned descendants: they have the order of the first part
         var keys = new int[layers.Count];
         Dictionary<Fragment, List<int>>? itemGroups = null;
         for (var i = 0; i < keys.Length; i++)
         {
             var fragment = layers[i].Fragment;
-            keys[i] = treeOrder.Get(fragment.Box);
+            keys[i] = treeOrder.Get(fragment.Box.IsInlineBox ? fragment.Box.FirstContinuation : fragment.Box);
             if (fragment.Parent is { } parent && PaintsChildrenAtomically(parent))
             {
                 itemGroups ??= new(ReferenceEqualityComparer.Instance);

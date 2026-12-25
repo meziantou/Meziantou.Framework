@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <Compile Include="../../common/QuicTestHelpers.cs" Link="QuicTestHelpers.cs" />
+    <Compile Include="../../common/UdpRelay.cs" Link="UdpRelay.cs" />
   </ItemGroup>
 
   <ItemGroup>

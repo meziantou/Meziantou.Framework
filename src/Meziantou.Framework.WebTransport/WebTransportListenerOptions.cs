@@ -22,7 +22,7 @@ public sealed class WebTransportListenerOptions
     /// <summary>Gets or sets the number of received datagrams kept per session until <see cref="WebTransportSession.ReceiveDatagramAsync"/> reads them. The default is 1024.</summary>
     public int ReceivedDatagramQueueCapacity { get; set; } = 1024;
 
-    /// <summary>Gets or sets the number of streams a client can open at the same time, of each type. The default is 100.</summary>
+    /// <summary>Gets or sets the number of streams a client can open at the same time, of each type, from 0 to 65535. The default is 100.</summary>
     public int MaxIncomingStreams { get; set; } = 100;
 
     /// <summary>

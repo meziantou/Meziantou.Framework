@@ -46,7 +46,7 @@ internal readonly record struct Capsule(long Type, ReadOnlyMemory<byte> Value)
         }
         catch (DecoderFallbackException ex)
         {
-            throw new Http3ProtocolException("The reason of the CLOSE_WEBTRANSPORT_SESSION capsule is not valid UTF-8.", ex);
+            throw new Http3ProtocolException(Http3ErrorCode.MessageError, "The reason of the CLOSE_WEBTRANSPORT_SESSION capsule is not valid UTF-8.", ex);
         }
 
         return (BinaryPrimitives.ReadUInt32BigEndian(value), reason);

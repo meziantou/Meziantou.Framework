@@ -23,7 +23,7 @@ public sealed class MsQuicListener : IAsyncDisposable
     // returns a new instance for each connection does not keep a configuration per connection until the listener is
     // disposed. MsQuic keeps its own reference on the configuration of each connection, so the handle can be closed (by
     // its finalizer, once the instance is collected) while connections use it.
-    private readonly ConditionalWeakTable<MsQuicServerConnectionOptions, MsQuicSafeHandle> _configurations = new();
+    private readonly ConditionalWeakTable<MsQuicServerConnectionOptions, Lazy<MsQuicSafeHandle>> _configurations = new();
 
     // The connections whose handshake completed and that wait for AcceptConnectionAsync
     private int _queuedConnections;
@@ -114,7 +114,16 @@ public sealed class MsQuicListener : IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) == 1)
             return;
 
-        await _disposeCancellation.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await _disposeCancellation.CancelAsync().ConfigureAwait(false);
+        }
+        catch (AggregateException)
+        {
+            // A callback the application registered on the token of ConnectionOptionsCallback failed: the listener must still
+            // stop, as a second call does nothing
+        }
+
         unsafe
         {
             _api.Table->ListenerStop(_handle.DangerousGetHandle());
@@ -124,17 +133,26 @@ public sealed class MsQuicListener : IAsyncDisposable
         _handle.Dispose();
 
         _acceptedConnections.Writer.TryComplete();
+
+        // At the same time: each one can wait for a client that does not answer
+        var disposals = new List<Task>();
         while (_acceptedConnections.Reader.TryRead(out var connection))
         {
-            await connection.DisposeAsync().ConfigureAwait(false);
+            disposals.Add(connection.DisposeAsync().AsTask());
         }
+
+        await Task.WhenAll(disposals).ConfigureAwait(false);
 
         lock (_configurationsLock)
         {
-            // MsQuic keeps a reference on the configuration of each connection
+            // MsQuic keeps a reference on the configuration of each connection. GetConfiguration disposes the ones that are
+            // still being created.
             foreach (var (_, configuration) in _configurations)
             {
-                configuration.Dispose();
+                if (configuration.IsValueCreated)
+                {
+                    configuration.Value.Dispose();
+                }
             }
 
             _configurations.Clear();
@@ -195,14 +213,16 @@ public sealed class MsQuicListener : IAsyncDisposable
 
     private async Task HandshakeAsync(MsQuicConnection connection, string serverName)
     {
+        // Leaves the thread of MsQuic, which indicates the events of the other connections: the options can be available
+        // immediately, and creating their configuration takes several milliseconds
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         try
         {
             // The work started for a connection stops when the connection closes (the client left), when the listener is
             // disposed and when the handshake takes too long. The handshake timeout of MsQuic is not enough: it is an idle
             // timeout, which a client that keeps sending packets extends. So the callback, then the end of the handshake
             // once the options are known, have an absolute time limit. The connection does not wait for a callback that
-            // ignores the token, nor for one that blocks before it returns its task: it runs on the thread pool, not on
-            // the thread of MsQuic, which indicates the events of the connection.
+            // ignores the token, nor for one that blocks before it returns its task: it has its own work item.
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_disposeCancellation.Token, connection.ClosedToken);
             cancellation.CancelAfter(_options.ConnectionOptionsCallbackTimeout);
             var cancellationToken = cancellation.Token;
@@ -243,19 +263,51 @@ public sealed class MsQuicListener : IAsyncDisposable
         return options.HandshakeTimeout < maximum ? options.HandshakeTimeout : maximum;
     }
 
+    // Loading the certificate takes several milliseconds, so the configuration is created outside of the lock: only the
+    // connections with the same options wait for it
     private MsQuicSafeHandle GetConfiguration(MsQuicServerConnectionOptions options)
     {
+        Lazy<MsQuicSafeHandle>? lazyConfiguration;
         lock (_configurationsLock)
         {
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
-            if (!_configurations.TryGetValue(options, out var configuration))
+            if (!_configurations.TryGetValue(options, out lazyConfiguration))
             {
-                configuration = MsQuicConfiguration.CreateServer(_api, options, _options.ApplicationProtocols);
-                _configurations.Add(options, configuration);
+                lazyConfiguration = new Lazy<MsQuicSafeHandle>(() => MsQuicConfiguration.CreateServer(_api, options, _options.ApplicationProtocols));
+                _configurations.Add(options, lazyConfiguration);
+            }
+        }
+
+        MsQuicSafeHandle configuration;
+        try
+        {
+            configuration = lazyConfiguration.Value;
+        }
+        catch
+        {
+            // Lazy keeps the exception: the next connection tries again
+            lock (_configurationsLock)
+            {
+                if (_configurations.TryGetValue(options, out var current) && ReferenceEquals(current, lazyConfiguration))
+                {
+                    _configurations.Remove(options);
+                }
             }
 
-            return configuration;
+            throw;
         }
+
+        lock (_configurationsLock)
+        {
+            if (_disposed != 0)
+            {
+                // The listener was disposed during the creation, maybe before the configuration was there to dispose
+                configuration.Dispose();
+                throw new ObjectDisposedException(GetType().FullName);
+            }
+        }
+
+        return configuration;
     }
 
     internal int CachedConfigurationCount

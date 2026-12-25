@@ -209,6 +209,113 @@ public sealed class MsQuicHandleTests
         }
     }
 
+    // The token is canceled between the end of the write and the continuation of WriteAsync
+    [Fact]
+    public async Task Stream_TokenCanceledAfterTheWriteCompleted()
+    {
+        using var quic = new FakeMsQuic();
+        var (connection, _) = await quic.CreateConnectionAsync();
+        await using var connectionScope = connection;
+        var (stream, handle) = await quic.CreateStreamAsync(connection);
+        await using var streamScope = stream;
+
+        using var cancellation = new CancellationTokenSource();
+        quic.OnCall = name =>
+        {
+            if (name is "StreamSend")
+            {
+                cancellation.Cancel();
+            }
+        };
+        await stream.WriteAsync(new byte[10], cancellation.Token);
+        Assert.True(cancellation.IsCancellationRequested);
+        Assert.Equal(10, stream.BytesWritten);
+        Assert.False(stream.WritesClosed.IsCompleted);
+        Assert.DoesNotContain("StreamShutdown", quic.Calls);
+
+        await stream.WriteAsync(new byte[10], CancellationToken.None);
+        Assert.Equal(20, stream.BytesWritten);
+        handle.IndicateShutdownComplete();
+    }
+
+    // The peer aborts the stream, then the token is canceled before WriteAsync returns: the error of the peer is not hidden
+    [Fact]
+    public async Task Stream_TokenCanceledAfterTheWriteFailed()
+    {
+        using var quic = new FakeMsQuic { CompleteSends = false };
+        var (connection, _) = await quic.CreateConnectionAsync();
+        await using var connectionScope = connection;
+        var (stream, handle) = await quic.CreateStreamAsync(connection);
+        await using var streamScope = stream;
+
+        using var cancellation = new CancellationTokenSource();
+        var writeTask = stream.WriteAsync(new byte[10], cancellation.Token).AsTask();
+        handle.IndicateStreamEvent(QuicStreamEvent.PeerReceiveAborted);
+        await cancellation.CancelAsync();
+        handle.IndicateStreamEvent(QuicStreamEvent.SendComplete);
+
+        var exception = await Assert.ThrowsAsync<MsQuicException>(() => writeTask.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(MsQuicError.StreamAborted, exception.Error);
+        Assert.Equal(0, stream.BytesWritten);
+        handle.IndicateShutdownComplete();
+    }
+
+    // The write waits for SEND_COMPLETE, as MsQuic reads the buffer until then
+    [Fact]
+    public async Task Stream_CanceledWriteWaitsForMsQuic()
+    {
+        using var quic = new FakeMsQuic { CompleteSends = false };
+        var (connection, _) = await quic.CreateConnectionAsync();
+        await using var connectionScope = connection;
+        var (stream, handle) = await quic.CreateStreamAsync(connection);
+        await using var streamScope = stream;
+
+        using var cancellation = new CancellationTokenSource();
+        var writeTask = stream.WriteAsync(new byte[10], cancellation.Token).AsTask();
+        await cancellation.CancelAsync();
+        await Task.Delay(50);
+        Assert.False(writeTask.IsCompleted);
+
+        handle.IndicateStreamEvent(QuicStreamEvent.SendComplete);
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writeTask.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.Equal(0, stream.BytesWritten);
+        handle.IndicateShutdownComplete();
+    }
+
+    // MsQuic returns INVALID_STATE for a connection that is closing, before the event that gives the reason
+    [Fact]
+    public async Task Connection_OpenStreamWhileTheConnectionIsClosing()
+    {
+        using var quic = new FakeMsQuic { StreamOpenStatus = MsQuicStatus.InvalidState };
+        var (connection, _) = await quic.CreateConnectionAsync();
+        await using var connectionScope = connection;
+
+        var exception = await Assert.ThrowsAsync<MsQuicException>(async () => await connection.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional));
+        Assert.Equal(MsQuicError.OperationAborted, exception.Error);
+        Assert.False(connection.Closed.IsCompleted);
+    }
+
+    [Fact]
+    public async Task Connection_BothSidesCloseAtTheSameTime()
+    {
+        using var quic = new FakeMsQuic();
+        var (connection, handle) = await quic.CreateConnectionAsync();
+        await using var connectionScope = connection;
+        quic.OnCall = name =>
+        {
+            if (name is "ConnectionShutdown")
+            {
+                handle.IndicateConnectionEvent(QuicConnectionEvent.ShutdownInitiatedByPeer);
+            }
+        };
+
+        await connection.CloseAsync(42);
+        var reason = await connection.Closed.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(MsQuicError.ConnectionAborted, reason.Error);
+        Assert.Equal(0, reason.ApplicationErrorCode);
+    }
+
     private static async Task IgnoreExceptionsAsync(Func<Task> action)
     {
         try

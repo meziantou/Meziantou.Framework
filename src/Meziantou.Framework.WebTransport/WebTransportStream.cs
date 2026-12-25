@@ -117,11 +117,13 @@ public sealed class WebTransportStream : Stream
     public void Abort(MsQuicAbortDirection abortDirection, uint errorCode) => _stream.Abort(abortDirection, Http3ErrorCode.FromWebTransportErrorCode(errorCode));
 
     // When the session ends, its streams are reset with WT_SESSION_GONE
-    internal void AbortSessionGone()
+    internal void AbortSessionGone() => AbortWithHttp3ErrorCode(Http3ErrorCode.WebTransportSessionGone);
+
+    internal void AbortWithHttp3ErrorCode(long errorCode)
     {
         if (_disposed == 0)
         {
-            _stream.Abort(MsQuicAbortDirection.Both, Http3ErrorCode.WebTransportSessionGone);
+            _stream.Abort(MsQuicAbortDirection.Both, errorCode);
         }
     }
 

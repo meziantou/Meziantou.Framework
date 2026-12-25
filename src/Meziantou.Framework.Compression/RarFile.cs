@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression;
 
@@ -18,11 +19,31 @@ public static class RarFile
     /// <exception cref="ArchivePasswordException">The headers are encrypted and the password is missing or wrong.</exception>
     public static RarArchive OpenRead(string path, ArchiveReaderOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(path);
-        var fullPath = Path.GetFullPath(path);
-        var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return new RarArchive(stream, options, leaveOpen: false, (index, newVolumeNaming) => OpenVolume(fullPath, index, newVolumeNaming));
+        return OpenReadAsync(async: false, path, options, CancellationToken.None).GetCompletedResult();
     }
+
+    /// <summary>Opens a RAR archive, as <see cref="OpenRead"/> does, and reads its headers asynchronously.</summary>
+    /// <param name="path">The path of the archive, the first volume of a multi-volume archive.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The archive, which owns the files it opens.</returns>
+    /// <exception cref="InvalidDataException">The file is not a RAR archive, or the archive is corrupted.</exception>
+    /// <exception cref="ArchivePasswordException">The headers are encrypted and the password is missing or wrong.</exception>
+    public static Task<RarArchive> OpenReadAsync(string path, ArchiveReaderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        return OpenReadAsync(async: true, path, options, cancellationToken).AsTask();
+    }
+
+    private static ValueTask<RarArchive> OpenReadAsync(bool async, string path, ArchiveReaderOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        var fullPath = Path.GetFullPath(path);
+        var stream = OpenFile(fullPath, async);
+        return RarArchive.CreateAsync(async, stream, options, leaveOpen: false, (index, newVolumeNaming) => OpenVolume(fullPath, index, newVolumeNaming, async), cancellationToken);
+    }
+
+    private static FileStream OpenFile(string path, bool async) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: async);
 
     /// <summary>
     /// Extracts the entries of a RAR archive to a directory. An entry whose path leaves the directory (<c>..</c>, a rooted
@@ -78,7 +99,7 @@ public static class RarFile
     {
         ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
-        var archive = OpenRead(sourceArchiveFileName, options);
+        var archive = await OpenReadAsync(sourceArchiveFileName, options, cancellationToken).ConfigureAwait(false);
         await using (archive.ConfigureAwait(false))
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, overwriteFiles, cancellationToken).ConfigureAwait(false);
@@ -101,7 +122,7 @@ public static class RarFile
         ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
         ArgumentNullException.ThrowIfNull(extractionOptions);
-        var archive = OpenRead(sourceArchiveFileName, options);
+        var archive = await OpenReadAsync(sourceArchiveFileName, options, cancellationToken).ConfigureAwait(false);
         await using (archive.ConfigureAwait(false))
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, extractionOptions, cancellationToken).ConfigureAwait(false);
@@ -185,14 +206,11 @@ public static class RarFile
         }
     }
 
-    private static FileStream? OpenVolume(string path, int index, bool newVolumeNaming)
+    private static FileStream? OpenVolume(string path, int index, bool newVolumeNaming, bool async)
     {
         // The archive tells how RAR named its volumes, but they may have been renamed
         return OpenIfExists(GetVolumePath(path, index, newVolumeNaming)) ?? OpenIfExists(GetVolumePath(path, index, !newVolumeNaming));
 
-        static FileStream? OpenIfExists(string? path)
-        {
-            return File.Exists(path) ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
-        }
+        FileStream? OpenIfExists(string? path) => File.Exists(path) ? OpenFile(path, async) : null;
     }
 }

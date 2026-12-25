@@ -1,9 +1,6 @@
 namespace Meziantou.Framework.Compression;
 
-/// <summary>
-/// A filter that makes data easier to compress, applied before the compression method. The BCJ2 filter of 7-Zip can only be
-/// read.
-/// </summary>
+/// <summary>A filter that makes data easier to compress, applied before the compression method.</summary>
 public enum SevenZipFilter
 {
     /// <summary>The x86 filter for the executables (by their extension: .exe, .dll, .sys, ...), and no filter for the other files.</summary>
@@ -41,4 +38,11 @@ public enum SevenZipFilter
     /// tables of numbers, uncompressed images and sounds.
     /// </summary>
     Delta,
+
+    /// <summary>
+    /// The x86 branch converter with 4 outputs (BCJ2): the addresses of the calls and of the jumps are compressed separately
+    /// from the code. x86 executables are smaller than with <see cref="X86"/>, and slower to read. It is the last filter when
+    /// there are several. The addresses are kept in memory, once compressed, until their folder is complete.
+    /// </summary>
+    Bcj2,
 }

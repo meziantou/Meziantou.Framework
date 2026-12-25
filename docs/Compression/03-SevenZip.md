@@ -34,7 +34,24 @@ Assert.True(File.Exists(Path.Combine(destinationDirectory, "hello.txt")));
 
 The reader supports the methods and the filters of 7-Zip: LZMA, LZMA2, PPMd, BZip2, Deflate, Deflate64, BCJ, BCJ2, Delta, Swap2, Swap4, the branch filters of the other processors, and AES-256.
 
-[OpenAsync](cref:Meziantou.Framework.Compression.ArchiveEntry.OpenAsync), the asynchronous methods of the stream it returns, and [ExtractToDirectoryAsync](cref:Meziantou.Framework.Compression.Archive.ExtractToDirectoryAsync) read the archive asynchronously only. The headers are read synchronously when the archive is opened.
+[OpenAsync](cref:Meziantou.Framework.Compression.ArchiveEntry.OpenAsync), the asynchronous methods of the stream it returns, and [ExtractToDirectoryAsync](cref:Meziantou.Framework.Compression.Archive.ExtractToDirectoryAsync) read the archive asynchronously only. The constructor of `SevenZipArchive` reads the headers synchronously: open the archive with [CreateAsync](cref:Meziantou.Framework.Compression.SevenZipArchive.CreateAsync), [SevenZipFile.OpenReadAsync](cref:Meziantou.Framework.Compression.SevenZipFile.OpenReadAsync) or [SevenZipFile.OpenAsync](cref:Meziantou.Framework.Compression.SevenZipFile.OpenAsync) to read them asynchronously too:
+
+<!-- ref:../../tests/Meziantou.Framework.Compression.Tests/SevenZipArchiveTests.cs;region=SevenZipArchive_CreateAsync;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The stream may refuse synchronous reads and writes
+await using (var archive = await SevenZipArchive.CreateAsync(stream, SevenZipArchiveMode.Create, leaveOpen: true, cancellationToken: cancellationToken))
+{
+    await using var content = archive.CreateEntry("hello.txt").Open();
+    await content.WriteAsync("Hello from 7z"u8.ToArray(), cancellationToken);
+}
+
+await using (var archive = await SevenZipArchive.CreateAsync(stream, leaveOpen: true, cancellationToken: cancellationToken))
+{
+    using var reader = new StreamReader(await archive.GetEntry("hello.txt")!.OpenAsync(cancellationToken));
+    Assert.Equal("Hello from 7z", await reader.ReadToEndAsync(cancellationToken));
+}
+```
+<!-- endref -->
 
 ### Names and links
 
@@ -102,13 +119,13 @@ The directories come first in the archive. The files of solid blocks are then so
 
 [SevenZipCompressionOptions](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions) sets how the entries are compressed:
 
-- [Method](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Method): LZMA2 (the default), LZMA, PPMd (often the best for text), BZip2, Deflate, or Copy to store the files.
-- [Level](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Level): 0 to 9, as the `-mx` option of 7-Zip; 0 stores the files. LZMA and LZMA2 use the parameters of 7-Zip: a dictionary of 256 KiB at level 1, 4 MiB at level 3, 32 MiB at level 5, 128 MiB at level 7 and 256 MiB at levels 8 and 9. Compressing uses about 10 times the size of the dictionary from level 5, or of the data when it is smaller, so lower the level or the dictionary size when the memory is limited. PPMd also uses the parameters of 7-Zip. BZip2 makes 2 passes from level 7 and 7 passes at level 9, which compresses a bit better but takes much longer. Deflate has four settings: use a level from 1 to 4 for speed, or levels 5, 7 or 9 for smaller archives. Above level 5, the files are only slightly smaller and take longer to compress. These three levels use about 16 MB of memory. [DictionarySize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DictionarySize) replaces the size the level chooses.
+- [Method](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Method): LZMA2 (the default), LZMA, PPMd (often the best for text), BZip2, Deflate, Deflate64 (Deflate with a larger window, which compresses a bit better), or Copy to store the files.
+- [Level](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Level): 0 to 9, as the `-mx` option of 7-Zip; 0 stores the files. LZMA and LZMA2 use the parameters of 7-Zip: a dictionary of 256 KiB at level 1, 4 MiB at level 3, 32 MiB at level 5, 128 MiB at level 7 and 256 MiB at levels 8 and 9. Compressing uses about 10 times the size of the dictionary from level 5, or of the data when it is smaller, so lower the level or the dictionary size when the memory is limited. PPMd also uses the parameters of 7-Zip. BZip2 makes 2 passes from level 7 and 7 passes at level 9, which compresses a bit better but takes much longer. Deflate and Deflate64 have four settings: use a level from 1 to 4 for speed, or levels 5, 7 or 9 for smaller archives. Above level 5, the files are only slightly smaller and take longer to compress. These three levels use about 16 MB of memory. [DictionarySize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DictionarySize) replaces the size the level chooses.
 - [Solid](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Solid): compress the files together, which compresses better but makes reading one file slower. [SolidBlockSize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.SolidBlockSize) and [SolidFileCount](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.SolidFileCount) limit the blocks.
-- [Filter](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Filter): the default, [SevenZipFilter.Auto](cref:Meziantou.Framework.Compression.SevenZipFilter.Auto), applies the x86 BCJ filter to the executables (`.exe`, `.dll`, ...), by their extension. Choose the filter of another processor, or [None](cref:Meziantou.Framework.Compression.SevenZipFilter.None).
-- [Filters](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Filters): up to 3 filters, applied in order to all the entries, instead of `Filter`. [SevenZipFilter.Delta](cref:Meziantou.Framework.Compression.SevenZipFilter.Delta) suits tables of numbers, uncompressed images and audio: it stores the difference between each byte and the one [DeltaDistance](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DeltaDistance) bytes before it. For example, set the distance to 4 for 16-bit stereo samples.
+- [Filter](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Filter): the default, [SevenZipFilter.Auto](cref:Meziantou.Framework.Compression.SevenZipFilter.Auto), applies the x86 BCJ filter to the executables (`.exe`, `.dll`, ...), by their extension. [SevenZipFilter.Bcj2](cref:Meziantou.Framework.Compression.SevenZipFilter.Bcj2) usually compresses large x86 executables better than [SevenZipFilter.X86](cref:Meziantou.Framework.Compression.SevenZipFilter.X86), but it is slower to decompress, and the addresses it extracts from the code stay in memory, compressed, until the solid block is complete. Choose the filter of another processor, or [None](cref:Meziantou.Framework.Compression.SevenZipFilter.None).
+- [Filters](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Filters): up to 3 filters, applied in order to all the entries, instead of `Filter`. [SevenZipFilter.Delta](cref:Meziantou.Framework.Compression.SevenZipFilter.Delta) suits tables of numbers, uncompressed images and audio: it stores the difference between each byte and the one [DeltaDistance](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DeltaDistance) bytes before it. For example, set the distance to 4 for 16-bit stereo samples. `Bcj2` can only be the last filter.
 
-The Deflate64 method and the BCJ2, Swap2 and Swap4 filters are read-only: the library reads the archives that use them, but does not write them.
+The Swap2 and Swap4 filters are read-only: the library reads the archives that use them, but does not write them.
 
 ### Files and failures
 

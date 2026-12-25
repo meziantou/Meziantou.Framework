@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
 
@@ -16,9 +17,8 @@ internal static class SevenZipSignatureScanner
     /// contain the signature too, in their code, so the CRC of the header is also checked.
     /// </summary>
     /// <returns>The position of the archive in <paramref name="stream"/>, or -1.</returns>
-    public static long Find(Stream stream, long start)
+    public static async ValueTask<long> FindAsync(Stream stream, long start, bool async, CancellationToken cancellationToken)
     {
-        const int HeaderSize = SevenZipConstants.SignatureHeaderSize;
         var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
         try
         {
@@ -27,32 +27,18 @@ internal static class SevenZipSignatureScanner
             var length = 0;
             while (true)
             {
-                var read = stream.ReadAtLeast(buffer.AsSpan(length, BufferSize - length), BufferSize - length, throwOnEndOfStream: false);
+                var read = await stream.ReadUpToAsync(buffer.AsMemory(length, BufferSize - length), BufferSize - length, async, cancellationToken).ConfigureAwait(false);
                 length += read;
-                var data = buffer.AsSpan(0, length);
-                var index = 0;
-                while (true)
-                {
-                    var next = data[index..].IndexOf(SevenZipConstants.Signature);
-                    if (next < 0 || index + next + HeaderSize > length)
-                        break;
-
-                    index += next;
-                    if (bufferPosition + index - start > MaxOffset)
-                        return -1;
-
-                    if (IsSignatureHeader(data.Slice(index, HeaderSize)))
-                        return bufferPosition + index;
-
-                    index++;
-                }
+                var index = IndexOfSignatureHeader(buffer.AsSpan(0, length));
+                if (index >= 0)
+                    return bufferPosition + index - start > MaxOffset ? -1 : bufferPosition + index;
 
                 // A header can start in the last bytes of the buffer
-                var kept = Math.Min(length, HeaderSize - 1);
+                var kept = Math.Min(length, SevenZipConstants.SignatureHeaderSize - 1);
                 if (read is 0 || bufferPosition + length - kept - start > MaxOffset)
                     return -1;
 
-                data[^kept..].CopyTo(buffer);
+                buffer.AsSpan(length - kept, kept).CopyTo(buffer);
                 bufferPosition += length - kept;
                 length = kept;
             }
@@ -60,6 +46,24 @@ internal static class SevenZipSignatureScanner
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static int IndexOfSignatureHeader(ReadOnlySpan<byte> data)
+    {
+        const int HeaderSize = SevenZipConstants.SignatureHeaderSize;
+        var index = 0;
+        while (true)
+        {
+            var next = data[index..].IndexOf(SevenZipConstants.Signature);
+            if (next < 0 || index + next + HeaderSize > data.Length)
+                return -1;
+
+            index += next;
+            if (IsSignatureHeader(data.Slice(index, HeaderSize)))
+                return index;
+
+            index++;
         }
     }
 

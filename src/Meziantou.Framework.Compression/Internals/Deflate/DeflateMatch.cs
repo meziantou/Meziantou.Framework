@@ -5,8 +5,8 @@ namespace Meziantou.Framework.Compression.Internals.Deflate;
 /// <summary>A match (a length and a distance), or a literal (the length 1), on 32 bits.</summary>
 internal readonly struct DeflateMatch
 {
-    private const int LengthShift = 20;
-    private const int DistanceSlotShift = 15;
+    private const int LengthShift = 21;
+    private const int DistanceSlotShift = 16;
     private const uint DistanceMask = (1u << DistanceSlotShift) - 1;
 
     private readonly uint _value;

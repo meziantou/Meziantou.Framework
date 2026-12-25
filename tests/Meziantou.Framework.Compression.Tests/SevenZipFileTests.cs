@@ -102,6 +102,45 @@ public sealed class SevenZipFileTests
     }
 
     [Fact]
+    public async Task OpenAsync_AllModes()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var destination = CreateTemporaryDirectory();
+        var archivePath = Path.Combine(destination, "archive.7z");
+        try
+        {
+            // Update creates the archive, then appends to it, and Create replaces it
+            foreach (var (mode, name, expected) in new (SevenZipArchiveMode, string, string[])[]
+            {
+                (SevenZipArchiveMode.Update, "a.txt", ["a.txt"]),
+                (SevenZipArchiveMode.Update, "b.txt", ["a.txt", "b.txt"]),
+                (SevenZipArchiveMode.Create, "c.txt", ["c.txt"]),
+            })
+            {
+                await using (var archive = await SevenZipFile.OpenAsync(archivePath, mode, cancellationToken: cancellationToken))
+                {
+                    await using var stream = archive.CreateEntry(name).Open();
+                    await stream.WriteAsync(SevenZipArchiveTests.HelloContent, cancellationToken);
+                }
+
+                Assert.Equal([archivePath], Directory.GetFiles(destination));
+                await using var result = await SevenZipFile.OpenReadAsync(archivePath, cancellationToken: cancellationToken);
+                Assert.Equal(expected, result.Entries.Select(entry => entry.FullName).ToArray());
+            }
+
+            // Invalid options leave the file unchanged
+            var data = await File.ReadAllBytesAsync(archivePath, cancellationToken);
+            await Assert.ThrowsAnyAsync<ArgumentException>(() => SevenZipFile.OpenAsync(archivePath, SevenZipArchiveMode.Create, compressionOptions: new SevenZipCompressionOptions { Filters = [SevenZipFilter.Auto, SevenZipFilter.X86] }, cancellationToken: cancellationToken));
+            Assert.Equal(data, await File.ReadAllBytesAsync(archivePath, cancellationToken));
+            Assert.Equal([archivePath], Directory.GetFiles(destination));
+        }
+        finally
+        {
+            DeleteDirectory(destination);
+        }
+    }
+
+    [Fact]
     public void Open_Update_CreatesTheArchive()
     {
         var destination = CreateTemporaryDirectory();

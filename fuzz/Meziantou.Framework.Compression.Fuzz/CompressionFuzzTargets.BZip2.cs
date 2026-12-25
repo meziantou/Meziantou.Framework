@@ -231,8 +231,8 @@ public static partial class CompressionFuzzTargets
 
     /// <summary>
     /// <c>options, nice length, depth, repeat, unit, data</c>: Deflate compression with the parameters of a level of 7-Zip (bits 0-1
-    /// of <c>options</c>: 1 to 3), or with the ones of the input. The data is repeated, so that it can be larger than the window.
-    /// <see cref="DeflateStream"/> and the decoder of the library return the data. The encoder writes the same data whether the
+    /// of <c>options</c>: 1 to 3), or with the ones of the input, and Deflate64 compression (bit 5). The data is repeated, so that it can be larger than the window.
+    /// <see cref="DeflateStream"/> (for Deflate) and the decoder of the library return the data. The encoder writes the same data whether the
     /// input is written at once or in parts, and it is never much larger than the input.
     /// </summary>
     [FuzzTarget("deflate-roundtrip", MaxLength = 8 * 1024)]
@@ -240,6 +240,7 @@ public static partial class CompressionFuzzTargets
     [FuzzDictionary(nameof(DeflateTokens))]
     internal static void DeflateRoundTripTarget(byte options, byte niceLength, byte depth, byte repeatByte, byte splitUnit, ReadOnlySpan<byte> data)
     {
+        var deflate64 = (options & 0x20) is not 0;
         var repeat = 1 + (repeatByte % 64);
         var settings = (options & 3) is not 0 and var level
             ? DeflateEncoderSettings.FromSevenZipLevel(3 + (2 * level))
@@ -261,13 +262,13 @@ public static partial class CompressionFuzzTargets
         }
 
         using var compressed = new MemoryStream();
-        using (var encoder = new DeflateEncoderStream(compressed, settings, leaveOpen: true))
+        using (var encoder = new DeflateEncoderStream(compressed, settings, leaveOpen: true, deflate64))
         {
             encoder.Write(input);
         }
 
         using var compressedInParts = new MemoryStream();
-        using (var encoder = new DeflateEncoderStream(compressedInParts, settings, leaveOpen: true))
+        using (var encoder = new DeflateEncoderStream(compressedInParts, settings, leaveOpen: true, deflate64))
         {
             var part = input.Length / 3;
             encoder.Write(input, 0, part);
@@ -281,13 +282,14 @@ public static partial class CompressionFuzzTargets
         // At worst, a stored block (5 bytes) per 65,535 bytes of each block, whose length is at least the one of a part of the split
         FuzzAssert.True(encoded.Length <= input.Length + 16 + (input.Length / 100), "The Deflate data is too large");
 
-        using (var decoder = new DeflateStream(new MemoryStream(encoded), CompressionMode.Decompress))
+        if (!deflate64)
         {
+            using var decoder = new DeflateStream(new MemoryStream(encoded), CompressionMode.Decompress);
             var output = ReadAll(decoder, 81920, int.MaxValue, out var error);
             FuzzAssert.True(error is null && input.AsSpan().SequenceEqual(output), "DeflateStream does not return the data of the encoder");
         }
 
-        using (var decoder = new Deflate64DecoderStream(new MemoryStream(encoded), deflate64: false, leaveOpen: false))
+        using (var decoder = new Deflate64DecoderStream(new MemoryStream(encoded), deflate64, leaveOpen: false))
         {
             var output = ReadAll(decoder, 81920, int.MaxValue, out var error);
             FuzzAssert.True(error is null && input.AsSpan().SequenceEqual(output), "The Deflate decoder does not return the data of the encoder");
@@ -427,6 +429,8 @@ public static partial class CompressionFuzzTargets
             yield return ("text-" + name, [level, 0, 0, 0, 0, .. "hello hello hello, Deflate, Deflate64, Deflate."u8]);
             yield return ("repeat-" + name, [level, 0, 0, 63, 0, .. Enumerable.Range(0, 5000).Select(i => (byte)(i * i >> 5))]);
             yield return ("zeros-" + name, [level, 0, 0, 40, 0, .. new byte[1000]]);
+            yield return ("deflate64-repeat-" + name, [(byte)(level | 0x20), 0, 0, 63, 0, .. Enumerable.Range(0, 5000).Select(i => (byte)(i * i >> 5))]);
+            yield return ("deflate64-zeros-" + name, [(byte)(level | 0x20), 0, 0, 40, 0, .. new byte[1000]]);
         }
 
         // Compressed data, which is stored, then the same data with the shortest and the longest searches
@@ -435,6 +439,7 @@ public static partial class CompressionFuzzTargets
             yield return (name, [1, 0, 0, 0, 0, .. data]);
             yield return (name + "-fast", [0, 0, 1, 9, 0, .. data]);
             yield return (name + "-slow", [0x1C, 255, 255, 9, 7, .. data]);
+            yield return (name + "-deflate64", [0x3C, 255, 255, 9, 7, .. data]);
         }
     }
 

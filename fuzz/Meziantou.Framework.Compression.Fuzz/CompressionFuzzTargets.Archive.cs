@@ -37,7 +37,8 @@ public static partial class CompressionFuzzTargets
     /// <c>data</c>: any data. <see cref="ArchiveFile.DetectFormat(Stream)"/> never throws and restores the position of the
     /// stream; <see cref="ArchiveFile.Open(Stream, ArchiveReaderOptions?, bool)"/> opens the formats it reports, or rejects
     /// invalid data with an <see cref="InvalidDataException"/> (an <see cref="ArchivePasswordException"/> for a wrong password,
-    /// a <see cref="NotSupportedException"/> for a method it does not support), and never throws anything else.
+    /// a <see cref="NotSupportedException"/> for a method it does not support), and never throws anything else. The asynchronous
+    /// methods give the same results, without any synchronous read.
     /// </summary>
     [FuzzTarget("archive-detect", MaxLength = 32 * 1024)]
     [FuzzSeedSource(nameof(GetArchiveDetectSeeds))]
@@ -49,6 +50,16 @@ public static partial class CompressionFuzzTargets
         var info = ArchiveFile.DetectFormat(stream);
         FuzzAssert.Equal(0L, stream.Position, "DetectFormat does not restore the position of the stream");
         FuzzAssert.Equal(info, ArchiveFile.DetectFormat(stream), "DetectFormat returns another format the second time");
+        using var asyncStream = new SeekableAsyncOnlyFuzzStream(bytes);
+        FuzzAssert.Equal(info, ArchiveFile.DetectFormatAsync(asyncStream).GetAwaiter().GetResult(), "DetectFormatAsync returns another format than DetectFormat");
+        FuzzAssert.Equal(0L, asyncStream.Position, "DetectFormatAsync does not restore the position of the stream");
+        FuzzAssert.Equal(
+            DescribeArchive(() => ArchiveFile.Open(stream, CreateArchiveOptions(), leaveOpen: true)),
+            DescribeArchive(() => ArchiveFile.OpenAsync(asyncStream, CreateArchiveOptions(), leaveOpen: true).GetAwaiter().GetResult()),
+            "ArchiveFile.OpenAsync does not open the same archive as ArchiveFile.Open");
+
+        // An archive that is open moves the position of the stream
+        stream.Position = 0;
 
         try
         {
@@ -62,6 +73,20 @@ public static partial class CompressionFuzzTargets
         }
         catch (Exception ex) when (IsArchiveFuzzException(ex))
         {
+        }
+    }
+
+    /// <summary>Opens an archive, and gets the names and the lengths of its entries, or the exception.</summary>
+    private static string DescribeArchive(Func<Archive> open)
+    {
+        try
+        {
+            using var archive = open();
+            return string.Join('\n', archive.Entries.Select(entry => FormattableString.Invariant($"{entry.FullName}: {entry.Length}")).Prepend(archive.Format.ToString()));
+        }
+        catch (Exception ex) when (IsArchiveFuzzException(ex))
+        {
+            return $"{ex.GetType()}: {ex.Message}";
         }
     }
 
@@ -463,5 +488,25 @@ public static partial class CompressionFuzzTargets
         public override void SetLength(long value) => throw new NotSupportedException();
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>A seekable stream that refuses the synchronous reads, and returns at most 1,000 bytes per read.</summary>
+    private sealed class SeekableAsyncOnlyFuzzStream(byte[] data) : MemoryStream(data, index: 0, data.Length, writable: false, publiclyVisible: true)
+    {
+        public override int Read(byte[] buffer, int offset, int count) => throw new InvalidOperationException("Synchronous reads are not allowed");
+
+        public override int Read(Span<byte> buffer) => throw new InvalidOperationException("Synchronous reads are not allowed");
+
+        public override int ReadByte() => throw new InvalidOperationException("Synchronous reads are not allowed");
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var count = (int)Math.Clamp(Length - Position, 0, Math.Min(buffer.Length, 1000));
+            GetBuffer().AsMemory((int)Math.Min(Position, Length), count).CopyTo(buffer);
+            Position += count;
+            return new ValueTask<int>(count);
+        }
     }
 }

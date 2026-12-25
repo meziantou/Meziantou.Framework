@@ -88,7 +88,7 @@ Convert files from one format to another: images (PNG, JPEG, WebP, AVIF, HEIC, J
 | `--zip-compression-method <BZip2\|Deflate\|Lzma\|Ppmd\|Stored\|Xz\|Zstandard>` | The compression method of the entries of a zip output. Default: Deflate. Zstandard needs .NET 11 |  |
 | `--zip-password <zip-password>` | Encrypt the entries of a zip output with this password |  |
 | `--zip-encryption <Aes128\|Aes192\|Aes256\|ZipCrypto>` | The encryption of the entries of a zip output, with --zip-password. ZipCrypto is weak, but older tools read only this one | `Aes256` |
-| `--7z-compression-method <BZip2\|Copy\|Deflate\|Lzma\|Lzma2\|Ppmd>` | The compression method of a 7z output. Default: Lzma2 |  |
+| `--7z-compression-method <BZip2\|Copy\|Deflate\|Deflate64\|Lzma\|Lzma2\|Ppmd>` | The compression method of a 7z output. Default: Lzma2 |  |
 | `--7z-solid` | Compress the files of a 7z output together, which makes it smaller. Use '--7z-solid false' to compress each file on its own | `true` |
 | `--7z-password <7z-password>` | Encrypt the content of a 7z output with this password (AES-256) |  |
 | `--7z-encrypt-headers` | Also encrypt the names of the files of a 7z output, with --7z-password |  |

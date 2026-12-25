@@ -183,4 +183,45 @@ public sealed class DefaultHttpRequestMatcherTests
 
         Assert.Equal("POST https://example.com/?a=1&b=1 body:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", _matcher.ComputeFingerprint(entry));
     }
+
+    [Theory]
+    [InlineData("multipart/form-data; boundary=abc", "abc", "multipart/form-data; boundary=\"xyz-123\"", "xyz-123", true)]
+    [InlineData("Multipart/Mixed;BOUNDARY=abc", "abc", "multipart/mixed; charset=utf-8; boundary=xyz", "xyz", true)]
+    [InlineData("text/plain; boundary=abc", "abc", "text/plain; boundary=xyz", "xyz", false)]
+    [InlineData("multipart/form-data", "abc", "multipart/form-data", "xyz", false)]
+    public void Fingerprint_IgnoresTheMultipartBoundary(string contentType1, string boundary1, string contentType2, string boundary2, bool expected)
+    {
+        var fingerprint1 = _matcher.ComputeFingerprint(CreateEntry("Content-Type", contentType1, boundary1, "value"));
+
+        // The names of the headers loaded from a JSON file are case-sensitive
+        var fingerprint2 = _matcher.ComputeFingerprint(CreateEntry("content-type", contentType2, boundary2, "value"));
+        var otherFingerprint = _matcher.ComputeFingerprint(CreateEntry("Content-Type", contentType1, boundary1, "other"));
+
+        Assert.Equal(expected, fingerprint1 == fingerprint2);
+        Assert.NotEqual(fingerprint1, otherFingerprint);
+
+        static HttpRecordingEntry CreateEntry(string headerName, string contentType, string boundary, string value) => new()
+        {
+            Method = "POST",
+            RequestUri = "https://example.com/",
+            StatusCode = 200,
+            RequestHeaders = new(StringComparer.Ordinal) { [headerName] = [contentType] },
+            RequestBody = Encoding.UTF8.GetBytes($"--{boundary}\r\nContent-Disposition: form-data; name=a\r\n\r\n{value}\r\n--{boundary}\r\n\r\n\r\n--{boundary}--\r\n"),
+        };
+    }
+
+    [Fact]
+    public void Fingerprint_KeepsTheTextOfTheBoundaryInsideALine()
+    {
+        Assert.NotEqual(_matcher.ComputeFingerprint(CreateEntry("ab")), _matcher.ComputeFingerprint(CreateEntry("cd")));
+
+        static HttpRecordingEntry CreateEntry(string boundary) => new()
+        {
+            Method = "POST",
+            RequestUri = "https://example.com/",
+            StatusCode = 200,
+            RequestHeaders = new(StringComparer.Ordinal) { ["Content-Type"] = ["multipart/mixed; boundary=" + boundary] },
+            RequestBody = Encoding.UTF8.GetBytes($"--{boundary}\r\n\r\ntext --{boundary}\r\n--{boundary}--"),
+        };
+    }
 }

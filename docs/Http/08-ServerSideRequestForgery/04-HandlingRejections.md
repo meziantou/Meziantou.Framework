@@ -5,7 +5,7 @@ description: The exceptions a rejected request throws, the warnings it logs and 
 
 ## Exceptions
 
-A request rejected when its connection is opened throws an `HttpRequestException` whose `InnerException` is a [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException):
+A request rejected because of its scheme or of its address throws an `HttpRequestException` whose `InnerException` is a [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException):
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryConnectPipelineTests.cs;region=ServerSideRequestForgery_CatchRejection;format=md-fenced-code-block;dedent=true -->
 ```csharp

@@ -6,6 +6,7 @@ public enum HttpRecordingMode
     /// <summary>
     /// Execute real HTTP calls, record request/response pairs, and persist to storage.
     /// Existing recordings are not loaded, so saving replaces the previous content of the store rather than appending to it.
+    /// The store is left unchanged when no request was recorded.
     /// </summary>
     Record,
 

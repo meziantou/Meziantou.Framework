@@ -18,9 +18,11 @@ var options = new HttpRecordingOptions
 ```
 <!-- endref -->
 
-- [HeaderRemovalSanitizer](cref:Meziantou.Framework.Http.Recording.HeaderRemovalSanitizer) removes the named headers, compared case-insensitively, from the request and the response. It does not touch the URI or the bodies.
-- [UriQueryParameterSanitizer](cref:Meziantou.Framework.Http.Recording.UriQueryParameterSanitizer) replaces the value of the named query string parameters with `***`.
-- Credentials in the URI (`https://user:password@host/`) are always removed, without a sanitizer.
+- [HeaderRemovalSanitizer](cref:Meziantou.Framework.Http.Recording.HeaderRemovalSanitizer) removes the named headers, compared case-insensitively, from the request and the response, trailing headers included. It does not touch the URI or the bodies.
+- [UriQueryParameterSanitizer](cref:Meziantou.Framework.Http.Recording.UriQueryParameterSanitizer) replaces the value of the named query string parameters with `***`. The names are compared case-insensitively, once decoded. A `+` in the URI matches a `+` or a space in the name.
+- The credentials (`https://user:password@host/`) and the fragment (`#access_token=...`) of the URI are always removed, without a sanitizer.
+
+When a redirect was followed, the recording also holds the last URI, in [FinalRequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry.FinalRequestUri). [UriQueryParameterSanitizer](cref:Meziantou.Framework.Http.Recording.UriQueryParameterSanitizer) masks it too. A sanitizer of yours that rewrites [RequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry.RequestUri) must also rewrite [FinalRequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry.FinalRequestUri), and one that rewrites [ResponseHeaders](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry.ResponseHeaders) must also rewrite [ResponseTrailingHeaders](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry.ResponseTrailingHeaders).
 
 The sanitizers run in the order of the [Sanitizers](cref:Meziantou.Framework.Http.Recording.HttpRecordingOptions.Sanitizers) list. There are none by default.
 
@@ -53,6 +55,8 @@ var options = new HttpRecordingOptions
 };
 ```
 <!-- endref -->
+
+A sanitizer receives the decoded body of a response compressed with `gzip`, `deflate`, `br` or, on .NET 11, `zstd`, without its `Content-Encoding` and `Content-Length` headers. When it changes the body, the recording holds the decoded body and the replayed response does not have these headers either. A response body with another encoding, one larger than 100 MB once decoded, and a compressed request body reach the sanitizer as they were sent.
 
 A sanitizer changes the recording, not the response: while recording, the code under test receives the real response; when replaying, it receives the sanitized one. A test that replays must therefore not depend on a value a sanitizer removed.
 

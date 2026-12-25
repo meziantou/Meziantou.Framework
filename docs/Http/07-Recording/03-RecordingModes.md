@@ -11,6 +11,8 @@ description: Always call the service, never call it, or call it only for the req
 | [Record](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Record) | No | For every request | Replaces the content of the store with the new recordings |
 | [Replay](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Replay) | Yes | Never, by default | Adds nothing: there is no new recording |
 
+In every mode, a session that recorded no response writes nothing: the store keeps its content.
+
 What happens to a request that has no recording depends on [MissBehavior](cref:Meziantou.Framework.Http.Recording.HttpRecordingOptions.MissBehavior); the defaults above are [Passthrough](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Passthrough) in [Auto](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Auto) mode and [Throw](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Throw) in [Replay](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Replay) mode. See [When no recording matches](05-MissBehavior.md).
 
 ## Auto: record what is missing
@@ -21,7 +23,7 @@ A response recorded during a session is not replayed in the same session. Two id
 
 ## Record: refresh the recordings
 
-[Record](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Record) sends every request to the service and does not load the existing recordings. Saving replaces the content of the store with the recordings of the session. Use it to refresh the recordings after the service changed.
+[Record](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Record) sends every request to the service and does not load the existing recordings. Saving replaces the content of the store with the recordings of the session. When no response was recorded, because the service is down for instance, the store keeps the existing recordings. Use it to refresh the recordings after the service changed.
 
 ## Replay: never call the service
 

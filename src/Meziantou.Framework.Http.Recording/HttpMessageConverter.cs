@@ -20,39 +20,34 @@ internal static class HttpMessageConverter
         "Allow",
     };
 
-    public static async Task<HttpRecordingEntry> CreateFromRequestResponseAsync(
-        HttpRequestMessage request, HttpResponseMessage response, CancellationToken cancellationToken)
+    /// <summary>Adds the response to an entry created by <see cref="CreateFromRequestAsync"/>.</summary>
+    /// <remarks>The caller must have buffered <see cref="HttpResponseMessage.Content"/> so the caller of the handler can still read it.</remarks>
+    public static async Task SetResponseAsync(HttpRecordingEntry entry, HttpRequestMessage request, HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        var entry = new HttpRecordingEntry
-        {
-            Method = request.Method.Method,
-            RequestUri = GetRequestUri(request),
-            StatusCode = (int)response.StatusCode,
-            ReasonPhrase = response.ReasonPhrase,
-            HttpVersion = response.Version.ToString(),
-            RecordedAt = DateTimeOffset.UtcNow,
-        };
-
-        // Capture request headers
-        entry.RequestHeaders = CaptureHeaders(request.Headers, request.Content?.Headers);
-
-        // Capture request body
-        if (request.Content is not null)
-        {
-            entry.RequestBody = await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        // Capture response headers
+        entry.StatusCode = (int)response.StatusCode;
+        entry.ReasonPhrase = response.ReasonPhrase;
+        entry.HttpVersion = response.Version.ToString();
+        entry.RecordedAt = DateTimeOffset.UtcNow;
         entry.ResponseHeaders = CaptureHeaders(response.Headers, response.Content.Headers);
-
-        // Capture response body
         entry.ResponseBody = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
 
-        return entry;
+        // The trailing headers are only available once the body is read
+        var trailingHeaders = CaptureHeaders(response.TrailingHeaders, contentHeaders: null);
+        entry.ResponseTrailingHeaders = trailingHeaders.Count is 0 ? null : trailingHeaders;
+
+        var lastRequest = response.RequestMessage ?? request;
+        if (lastRequest.RequestUri is { IsAbsoluteUri: true } && GetRequestUri(lastRequest) is var finalRequestUri && !string.Equals(finalRequestUri, entry.RequestUri, StringComparison.Ordinal))
+        {
+            entry.FinalRequestUri = finalRequestUri;
+        }
     }
 
-    /// <summary>Builds the entry used to look up a recording. It carries everything a matcher may read: method, URI, headers and body.</summary>
-    /// <remarks>The caller must have buffered <see cref="HttpRequestMessage.Content"/> so the body can be read without consuming it.</remarks>
+    /// <summary>Builds the request part of an entry. It carries everything a matcher may read: method, URI, headers and body.</summary>
+    /// <remarks>
+    /// The caller must have buffered <see cref="HttpRequestMessage.Content"/> so the body can be read without consuming it.
+    /// It must also call this method before it sends the request: a handler that follows redirects changes the URI, the
+    /// method, the headers and the content of the message.
+    /// </remarks>
     public static async Task<HttpRecordingEntry> CreateFromRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var entry = new HttpRecordingEntry
@@ -76,6 +71,17 @@ internal static class HttpMessageConverter
         if (entry.StatusCode is < 0 or > 999)
         {
             throw new InvalidOperationException($"The recorded entry for {entry.Method} {HttpRecordingUri.Redact(entry.RequestUri)} has an out-of-range status code ({entry.StatusCode}). Valid values are between 0 and 999.");
+        }
+
+        if (entry.ReasonPhrase.AsSpan().ContainsAny('\r', '\n'))
+        {
+            throw new InvalidOperationException($"The recorded entry for {entry.Method} {HttpRecordingUri.Redact(entry.RequestUri)} has a reason phrase that contains a new line.");
+        }
+
+        // A handler that follows redirects changes the URI of the request message
+        if (entry.FinalRequestUri is not null && Uri.TryCreate(entry.FinalRequestUri, UriKind.Absolute, out var finalRequestUri))
+        {
+            request.RequestUri = finalRequestUri;
         }
 
         var response = new HttpResponseMessage((HttpStatusCode)entry.StatusCode)
@@ -107,25 +113,36 @@ internal static class HttpMessageConverter
                     continue;
                 }
 
-                if (ContentHeaderNames.Contains(name))
-                {
-                    content.Headers.TryAddWithoutValidation(name, values);
-                }
-                else
-                {
-                    response.Headers.TryAddWithoutValidation(name, values);
-                }
+                AddHeader(ContentHeaderNames.Contains(name) ? content.Headers : response.Headers, name, values);
+            }
+        }
+
+        if (entry.ResponseTrailingHeaders is not null)
+        {
+            foreach (var (name, values) in entry.ResponseTrailingHeaders)
+            {
+                AddHeader(response.TrailingHeaders, name, values);
             }
         }
 
         return response;
     }
 
+    private static void AddHeader(HttpHeaders headers, string name, string[]? values)
+    {
+        // The values can be null despite their annotation: the JSON store loads "name": null
+        if (values is not null)
+        {
+            headers.TryAddWithoutValidation(name, values);
+        }
+    }
+
     private static string GetRequestUri(HttpRequestMessage request)
     {
-        // Credentials in the userinfo component would otherwise be written to a recording file that is meant to be
-        // committed. Stripping them on both the record and the lookup path keeps matching symmetric.
-        return HttpRecordingUri.RemoveUserInfo(request.RequestUri?.AbsoluteUri ?? "");
+        // Credentials in the userinfo component, and the fragment, which is never sent to the server and can hold a token,
+        // would otherwise be written to a recording file that is meant to be committed. Stripping them on both the record
+        // and the lookup path keeps matching symmetric.
+        return HttpRecordingUri.RemoveUserInfoAndFragment(request.RequestUri?.AbsoluteUri ?? "");
     }
 
     private static Dictionary<string, string[]> CaptureHeaders(

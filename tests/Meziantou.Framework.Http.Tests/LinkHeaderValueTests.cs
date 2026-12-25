@@ -270,6 +270,23 @@ public sealed class LinkHeaderValueTests
         Assert.Empty(link.GetParameterValue("abc")!);
     }
 
+    [Fact]
+    public void GetLink_IgnoresTheLinksOfAnotherResource()
+    {
+        // https://www.rfc-editor.org/rfc/rfc8288.html#section-3.2
+        // The anchor parameter gives the resource that the link describes, instead of the response
+        using var response = new HttpResponseMessage();
+        response.Headers.Add("Link", "</other/2>; rel=\"next\"; anchor=\"/other\", </page2>; rel=\"next\", <c>; rel=prev; ANCHOR=\"\"");
+
+        var links = response.Headers.EnumerateLinkHeaders().ToArray();
+
+        Assert.Equal(["/other/2", "/page2", "c"], links.Select(link => link.Url));
+        Assert.Equal("/page2", links.GetLink("next")?.Url);
+        Assert.Equal("/page2", links.GetLinkUrl("next"));
+        Assert.Null(links.GetLink("prev"));
+        Assert.Null(links.GetLinkUrl("prev"));
+    }
+
     private sealed class CustomHttpHeaders : HttpHeaders
     {
     }

@@ -910,6 +910,7 @@
     <Project Path="fuzz/Meziantou.Framework.Http.Fuzz/Meziantou.Framework.Http.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Http.Recording.Fuzz/Meziantou.Framework.Http.Recording.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Http.ServerSideRequestForgery.Fuzz/Meziantou.Framework.Http.ServerSideRequestForgery.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HttpArchive.Fuzz/Meziantou.Framework.HttpArchive.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HttpClientMock.Fuzz/Meziantou.Framework.HttpClientMock.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz.csproj" />

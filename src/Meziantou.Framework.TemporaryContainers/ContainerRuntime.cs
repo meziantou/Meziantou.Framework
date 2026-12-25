@@ -45,6 +45,15 @@ public abstract partial class ContainerRuntime
     /// <summary>Whether every log entry carries the timestamp the runtime recorded it at, which is how the logs of an earlier run of a container are told apart from the current one.</summary>
     internal virtual bool LogsIncludeTimestamps => false;
 
+    /// <summary>Whether the times of the log entries and the times the container started and exited come from the same clock, so they can be compared.</summary>
+    internal virtual bool LogTimesMatchContainerTimes => false;
+
+    /// <summary>Whether a container that is started again keeps the logs of its earlier runs. Otherwise, its logs only hold the entries of the current run.</summary>
+    internal virtual bool LogsIncludeEarlierRuns => true;
+
+    /// <summary>Whether the runtime records which stream a log entry was written to. Otherwise, every entry is reported as written to the standard output.</summary>
+    internal virtual bool LogsSeparateStreams => true;
+
     internal virtual Task<string> EnsureCreatedAsync(ContainerDefinition definition, CancellationToken cancellationToken)
         => throw CreateNotSupportedException();
 

@@ -45,6 +45,11 @@ public static class PdfOptimizer
     private static readonly PdfName SMaskInDataName = PdfName.Create("SMaskInData");
     private static readonly PdfName IntentName = PdfName.Create("Intent");
     private static readonly PdfName FieldNameKey = PdfName.Create("T");
+    private static readonly PdfName ScriptName = PdfName.Create("JS");
+    private static readonly PdfName MatteName = PdfName.Create("Matte");
+
+    /// <summary>The lists of fields of the form: its fields, and those it calculates.</summary>
+    private static readonly PdfName[] FieldListNames = [FieldsName, PdfName.Create("CO")];
 
     /// <summary>The markup annotations (12.5.6.2, table 171) and the pop-ups that show their text.</summary>
     private static readonly HashSet<string> CommentSubtypes = new(StringComparer.Ordinal)
@@ -111,7 +116,7 @@ public static class PdfOptimizer
 
         if (options.RemoveFormFields && catalog.ContainsKey(AcroFormName))
         {
-            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveFormFields, "Remove the interactive form and the widgets of its fields", () => RemoveFormFields(document)));
+            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveFormFields, "Remove the interactive form and the widgets of its fields", removals => RemoveFormFields(document, removals)));
         }
 
         if (options.RemoveBookmarks && catalog.ContainsKey(OutlinesName))
@@ -132,12 +137,12 @@ public static class PdfOptimizer
         {
             var flattener = new OptionalContentFlattener(document);
             var pageActions = new List<PdfOptimizationAction>();
-            ForEachPage(document, (page, index) => pageActions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.FlattenOptionalContent, $"Flatten the optional content of the page {index + 1}", () => flattener.FlattenPage(page), index)));
+            ForEachPage(document, (page, index) => pageActions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.FlattenOptionalContent, $"Flatten the optional content of the page {index + 1}", removals => flattener.FlattenPage(page, removals), index)));
             actions.AddRange(pageActions);
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveOptionalContentProperties, "Remove the optional content properties (layers) of the document, when the optional content of every page was flattened", () =>
             {
                 // A page left unflattened still refers to its groups: without the properties, its hidden content would show
-                if (flattener.IsIncomplete || !pageActions.TrueForAll(action => action.IsEnabled))
+                if (flattener.IsIncomplete || !pageActions.TrueForAll(action => action.IsEnabled) || OptionalContentFlattener.IsUsed(document))
                     return false;
 
                 OptionalContentFlattener.RemoveProperties(document);
@@ -152,9 +157,9 @@ public static class PdfOptimizer
             PlanUnusedResources(document, graph, actions);
         }
 
-        if (options.MaxImageResolution is { } resolution)
+        if (options.MaxImageResolution is not null || options.MaxMaskResolution is not null)
         {
-            PlanImages(document, resolution, actions);
+            PlanImages(document, options.MaxImageResolution, options.MaxMaskResolution ?? options.MaxImageResolution!.Value, actions);
         }
 
         if (options.CompressStreams)
@@ -184,9 +189,10 @@ public static class PdfOptimizer
             throw new InvalidOperationException("The document is signed, and the plan changes it: the signatures would no longer be valid. Set AllowSignatureInvalidation to apply it anyway.");
 
         var applied = new List<PdfOptimizationAction>();
+        using var removals = new AnnotationRemovalBatch(plan.Document);
         foreach (var action in plan.Actions)
         {
-            if (action.IsEnabled && action.Apply())
+            if (action.IsEnabled && action.Apply(removals))
             {
                 applied.Add(action);
             }
@@ -251,32 +257,49 @@ public static class PdfOptimizer
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the JavaScript open action of the document", () => catalog.Remove(OpenActionName)));
         }
 
+        var annotations = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         ForEachPage(document, (page, index) =>
         {
             PlanActions(page.Dictionary, $"the page {index + 1}", index, actions);
             foreach (var annotation in page.Annotations)
             {
-                PlanActions(annotation.Dictionary, $"a {annotation.Subtype} annotation of the page {index + 1}", index, actions);
+                // An annotation can be on several pages
+                if (annotations.Add(annotation.Dictionary))
+                {
+                    PlanActions(annotation.Dictionary, $"a {annotation.Subtype} annotation of the page {index + 1}", index, actions);
+                }
             }
         });
 
-        // The fields that are not merged with their widget
-        if (catalog.GetResolved(AcroFormName) is PdfDictionary form && form.GetResolved(FieldsName) is PdfArray fields)
+        // The fields, except those merged with a widget that is on a page. A field that is on no page still belongs to the
+        // form, which runs its scripts, such as those that calculate its value (/CO, 12.7.3).
+        if (catalog.GetResolved(AcroFormName) is PdfDictionary form)
         {
             var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-            var pending = new Stack<(PdfArray Fields, int Depth)>();
-            pending.Push((fields, 0));
-            while (pending.TryPop(out var item))
+            var pending = new Stack<PdfArray>();
+            foreach (var key in FieldListNames)
             {
-                for (var i = 0; i < item.Fields.Count; i++)
+                if (form.GetResolved(key) is PdfArray fields)
                 {
-                    if (!item.Fields.TryGetResolved<PdfDictionary>(i, out var field) || !visited.Add(field) || field.IsType(PdfNames.Annot) || field.ContainsKey(PdfNames.Subtype))
+                    pending.Push(fields);
+                }
+            }
+
+            while (pending.TryPop(out var items))
+            {
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (!items.TryGetResolved<PdfDictionary>(i, out var field) || !visited.Add(field))
                         continue;
 
-                    PlanActions(field, $"the field {field.GetText(FieldNameKey)}", pageIndex: null, actions);
-                    if (item.Depth < MaxActionDepth && field.GetResolved(PdfNames.Kids) is PdfArray kids)
+                    if (!annotations.Contains(field))
                     {
-                        pending.Push((kids, item.Depth + 1));
+                        PlanActions(field, field.GetText(FieldNameKey) is { } name ? $"the field {name}" : "a widget that is on no page", pageIndex: null, actions);
+                    }
+
+                    if (field.GetResolved(PdfNames.Kids) is PdfArray kids)
+                    {
+                        pending.Push(kids);
                     }
                 }
             }
@@ -369,7 +392,7 @@ public static class PdfOptimizer
     /// <summary>Gets an action without the actions that follow it when one of them runs JavaScript, or <see langword="null"/> when the action itself runs JavaScript.</summary>
     private static PdfDictionary? RemoveJavaScriptActions(PdfDictionary? action)
     {
-        if (action is null || action.GetName(PdfNames.S)?.Value == "JavaScript")
+        if (action is null || IsScript(action))
             return null;
 
         var result = action.CloneShallow();
@@ -422,6 +445,9 @@ public static class PdfOptimizer
         }
     }
 
+    /// <summary>Gets a value indicating whether an action itself runs JavaScript: a JavaScript action (12.6.4.17), or an action that has a script, such as a rendition action (12.6.4.14).</summary>
+    private static bool IsScript(PdfDictionary action) => action.GetName(PdfNames.S)?.Value == "JavaScript" || action.ContainsKey(ScriptName);
+
     /// <summary>Gets a value indicating whether an action runs JavaScript, itself or in the actions that follow it (<c>/Next</c>, 12.6.2).</summary>
     /// <remarks>
     /// The actions that follow an action form a graph in a broken file (an array that contains itself, through a
@@ -445,7 +471,7 @@ public static class PdfOptimizer
             switch (item.Value)
             {
                 case PdfDictionary action:
-                    if (action.GetName(PdfNames.S)?.Value == "JavaScript")
+                    if (IsScript(action))
                         return true;
 
                     pending.Enqueue((action.GetResolved(NextName), item.Depth + 1));
@@ -628,12 +654,12 @@ public static class PdfOptimizer
                     continue;
 
                 var text = annotation.Subtype == "Popup" ? "pop-up" : $"{description} ({annotation.Subtype})";
-                actions.Add(new PdfOptimizationAction(kind, $"Remove a {text} annotation of the page {index + 1}", () => page.Annotations.Remove(annotation), index, annotation.Reference?.ObjectNumber));
+                actions.Add(new PdfOptimizationAction(kind, $"Remove a {text} annotation of the page {index + 1}", removals => removals.Remove(page, annotation), index, annotation.Reference?.ObjectNumber));
             }
         });
     }
 
-    private static bool RemoveFormFields(PdfDocument document)
+    private static bool RemoveFormFields(PdfDocument document, AnnotationRemovalBatch removals)
     {
         if (!document.Catalog.Remove(AcroFormName))
             return false;
@@ -642,7 +668,7 @@ public static class PdfOptimizer
         {
             foreach (var annotation in page.Annotations.Where(annotation => annotation.Subtype == "Widget").ToList())
             {
-                page.Annotations.Remove(annotation);
+                removals.Remove(page, annotation);
             }
         }
 
@@ -731,11 +757,14 @@ public static class PdfOptimizer
         return true;
     }
 
-    private static void PlanImages(PdfDocument document, double maxResolution, List<PdfOptimizationAction> actions)
+    private static void PlanImages(PdfDocument document, double? maxResolution, double maxMaskResolution, List<PdfOptimizationAction> actions)
     {
         // The lowest resolution of each axis among the placements, the one of the largest placement: an image resampled
         // for a smaller one would be below the requested resolution in the larger one
         var images = new Dictionary<PdfReference, (PdfImageOccurrence Occurrence, double Horizontal, double Vertical)>();
+
+        // The soft masks have their own resolution: a mask with the shape of a text is often sharper than its image
+        var masks = new Dictionary<PdfReference, (PdfStream Mask, double Horizontal, double Vertical)>();
         var unmeasured = new UnmeasuredImages();
         foreach (var page in document.Pages)
         {
@@ -764,49 +793,103 @@ public static class PdfOptimizer
                 if (width <= 0 || height <= 0 || !double.IsFinite(width) || !double.IsFinite(height))
                     continue;
 
-                var horizontal = occurrence.Width * 72 / width;
-                var vertical = occurrence.Height * 72 / height;
-                images[reference] = images.TryGetValue(reference, out var current)
-                    ? (current.Occurrence, Math.Min(current.Horizontal, horizontal), Math.Min(current.Vertical, vertical))
-                    : (occurrence, horizontal, vertical);
+                Add(images, reference, occurrence, occurrence.Width, occurrence.Height);
+                if (GetSoftMask(occurrence) is var (maskReference, mask))
+                {
+                    Add(masks, maskReference, mask, GetLength(mask, PdfNames.Width), GetLength(mask, PdfNames.Height));
+                }
+
+                void Add<T>(Dictionary<PdfReference, (T Image, double Horizontal, double Vertical)> list, PdfReference key, T image, int pixelWidth, int pixelHeight)
+                {
+                    var horizontal = pixelWidth * 72 / width;
+                    var vertical = pixelHeight * 72 / height;
+                    list[key] = list.TryGetValue(key, out var current)
+                        ? (current.Image, Math.Min(current.Horizontal, horizontal), Math.Min(current.Vertical, vertical))
+                        : (image, horizontal, vertical);
+                }
             }
         }
 
         foreach (var (reference, (occurrence, horizontal, vertical)) in images.OrderBy(item => item.Key.ObjectNumber))
         {
-            if (!CanResample(occurrence) || unmeasured.Contains(occurrence.Dictionary))
+            if (unmeasured.Contains(occurrence.Dictionary))
                 continue;
 
-            var newWidth = GetLength(occurrence.Width, horizontal);
-            var newHeight = GetLength(occurrence.Height, vertical);
-            if (newWidth >= occurrence.Width && newHeight >= occurrence.Height)
-                continue;
+            var pageIndex = document.Pages.IndexOf(occurrence.Page);
+            var softMask = GetSoftMask(occurrence);
 
-            var resolution = Math.Max(horizontal, vertical);
-            var description = string.Create(CultureInfo.InvariantCulture, $"Resample the image {reference.ObjectNumber} from {resolution:0} to {maxResolution:0} ppi ({occurrence.Width} x {occurrence.Height} to {newWidth} x {newHeight} pixels)");
-            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.DownsampleImage, description, () => Resample(document, reference, occurrence, newWidth, newHeight), document.Pages.IndexOf(occurrence.Page), reference.ObjectNumber));
+            // The samples of an image whose mask has a matte color were blended with it (11.6.5.3): they need each other
+            var hasMatte = softMask is var (_, matteMask) && matteMask.Dictionary.ContainsKey(MatteName);
+            if (maxResolution is { } resolution && !masks.ContainsKey(reference) && CanResample(occurrence))
+            {
+                var name = hasMatte ? $"image {reference.ObjectNumber} and its soft mask {softMask!.Value.Reference.ObjectNumber}" : $"image {reference.ObjectNumber}";
+                Plan(name, occurrence.Width, occurrence.Height, horizontal, vertical, resolution, reference, pageIndex, (width, height) => Resample(document, reference, occurrence, keepSoftMask: !hasMatte, width, height));
+            }
+
+            // A mask that several images share is planned once
+            if (softMask is var (maskReference, mask) && !hasMatte && !images.ContainsKey(maskReference) && !unmeasured.Contains(mask.Dictionary) && CanResampleMask(mask) && masks.Remove(maskReference, out var placement))
+            {
+                Plan($"soft mask {maskReference.ObjectNumber} of the image {reference.ObjectNumber}", GetLength(mask, PdfNames.Width), GetLength(mask, PdfNames.Height), placement.Horizontal, placement.Vertical, maxMaskResolution, maskReference, pageIndex, (width, height) => ResampleMask(document, maskReference, mask, width, height));
+            }
         }
 
-        int GetLength(int length, double resolution)
+        void Plan(string name, int width, int height, double horizontal, double vertical, double resolution, PdfReference reference, int pageIndex, Func<int, int, bool> resample)
+        {
+            var newWidth = GetNewLength(width, horizontal, resolution);
+            var newHeight = GetNewLength(height, vertical, resolution);
+            if (newWidth >= width && newHeight >= height)
+                return;
+
+            var description = string.Create(CultureInfo.InvariantCulture, $"Resample the {name} from {Math.Max(horizontal, vertical):0} to {resolution:0} ppi ({width} x {height} to {newWidth} x {newHeight} pixels)");
+            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.DownsampleImage, description, () => resample(newWidth, newHeight), pageIndex, reference.ObjectNumber));
+        }
+
+        static int GetNewLength(int length, double resolution, double maxResolution)
         {
             if (resolution <= maxResolution * 1.01)
                 return length;
 
             return Math.Max(1, (int)Math.Round(length * maxResolution / resolution, MidpointRounding.AwayFromZero));
         }
+
+        static int GetLength(PdfStream image, PdfName key) => (int)Math.Clamp(image.Dictionary.GetInteger(key, 0), 0, int.MaxValue);
+    }
+
+    /// <summary>Gets the soft mask of an image (11.6.5.3), or <see langword="null"/> when it has none.</summary>
+    private static (PdfReference Reference, PdfStream Mask)? GetSoftMask(PdfImageOccurrence occurrence)
+    {
+        // The mask that is in the data of a JPEG 2000 image replaces the one of the dictionary
+        if (occurrence.IsImageMask || occurrence.Dictionary.GetInteger(SMaskInDataName) != 0)
+            return null;
+
+        return occurrence.Dictionary[PdfNames.SMask] is PdfReference reference && occurrence.SoftMask is { } mask ? (reference, mask) : null;
+    }
+
+    private static bool CanResampleMask(PdfStream mask)
+    {
+        var dictionary = mask.Dictionary;
+        return dictionary.GetInteger(PdfNames.BitsPerComponent, 0) == 8
+            && dictionary.GetResolved(PdfNames.ColorSpace) is PdfName { Value: "DeviceGray" or "G" }
+            && !dictionary.ContainsKey(MaskName) && !dictionary.ContainsKey(PdfNames.SMask) && !dictionary.ContainsKey(DecodeName) && !dictionary.ContainsKey(ImageMaskName) && !dictionary.ContainsKey(MatteName)
+            && CanDecode(mask.Filters);
+    }
+
+    private static bool CanDecode(IReadOnlyList<PdfName> filters)
+    {
+        foreach (var filter in filters)
+        {
+            if (filter.Value is not ("FlateDecode" or "Fl" or "DCTDecode" or "DCT" or "LZWDecode" or "LZW"))
+                return false;
+        }
+
+        return true;
     }
 
     private static bool CanResample(PdfImageOccurrence occurrence)
     {
         var dictionary = occurrence.Dictionary;
-        if (occurrence.BitsPerComponent != 8 || occurrence.IsImageMask || dictionary.ContainsKey(MaskName) || dictionary.ContainsKey(DecodeName) || dictionary.ContainsKey(ImageMaskName) || dictionary.GetInteger(SMaskInDataName) != 0)
+        if (occurrence.BitsPerComponent != 8 || occurrence.IsImageMask || dictionary.ContainsKey(MaskName) || dictionary.ContainsKey(DecodeName) || dictionary.ContainsKey(ImageMaskName) || dictionary.GetInteger(SMaskInDataName) != 0 || !CanDecode(occurrence.Filters))
             return false;
-
-        foreach (var filter in occurrence.Filters)
-        {
-            if (filter.Value is not ("FlateDecode" or "Fl" or "DCTDecode" or "DCT" or "LZWDecode" or "LZW"))
-                return false;
-        }
 
         return occurrence.ColorSpace switch
         {
@@ -816,15 +899,26 @@ public static class PdfOptimizer
         };
     }
 
-    private static bool Resample(PdfDocument document, PdfReference reference, PdfImageOccurrence occurrence, int width, int height)
+    /// <summary>Resamples an image: without its soft mask, which it keeps, or with it.</summary>
+    private static bool Resample(PdfDocument document, PdfReference reference, PdfImageOccurrence occurrence, bool keepSoftMask, int width, int height)
     {
-        if (document.Objects.Resolve(reference) is not PdfStream original || !ReferenceEquals(original.Dictionary, occurrence.Dictionary))
+        var isGray = occurrence.ColorSpace is PdfName { Value: "DeviceGray" or "G" } || (occurrence.ColorSpace is PdfArray array && array.TryGetResolved<PdfStream>(1, out var profile) && profile.Dictionary.GetInteger(PdfNames.N) == 1);
+        return Resample(document, reference, occurrence.Dictionary, () => keepSoftMask ? occurrence.DecodeWithoutSoftMask() : occurrence.Decode(), isGray, keepSoftMask, width, height);
+    }
+
+    private static bool ResampleMask(PdfDocument document, PdfReference reference, PdfStream mask, int width, int height)
+        => Resample(document, reference, mask.Dictionary, () => PdfImageOccurrence.DecodeStream(mask, resources: null), isGray: true, keepSoftMask: false, width, height);
+
+    private static bool Resample(PdfDocument document, PdfReference reference, PdfDictionary dictionary, Func<Image<Rgba32>?> decode, bool isGray, bool keepSoftMask, int width, int height)
+    {
+        // The image can have been replaced since the plan was created
+        if (document.Objects.Resolve(reference) is not PdfStream original || !ReferenceEquals(original.Dictionary, dictionary))
             return false;
 
         Image<Rgba32>? decoded;
         try
         {
-            decoded = occurrence.Decode();
+            decoded = decode();
         }
         catch (PdfException)
         {
@@ -837,10 +931,9 @@ public static class PdfOptimizer
         using (decoded)
         {
             decoded.Resize(new ResizeOptions(width, height) { Mode = ResizeMode.Stretch });
-            var isGray = occurrence.ColorSpace is PdfName { Value: "DeviceGray" or "G" } || (occurrence.ColorSpace is PdfArray array && array.TryGetResolved<PdfStream>(1, out var profile) && profile.Dictionary.GetInteger(PdfNames.N) == 1);
             using var gray = isGray && !HasTransparency(decoded) ? decoded.CloneAs<Gray8>() : null;
             Image source = gray ?? (Image)decoded;
-            var isJpeg = occurrence.Filters.Any(filter => filter.Value is "DCTDecode" or "DCT");
+            var isJpeg = original.Filters.Any(filter => filter.Value is "DCTDecode" or "DCT");
             var image = isJpeg ? PdfImage.FromImageAsJpeg(source) : PdfImage.FromImage(source);
             var created = image.GetReference(document);
             var stream = (PdfStream)document.Objects.Resolve(created);
@@ -850,6 +943,11 @@ public static class PdfOptimizer
                 {
                     stream.Dictionary[key] = value;
                 }
+            }
+
+            if (keepSoftMask && original.Dictionary[PdfNames.SMask] is { } softMask)
+            {
+                stream.Dictionary[PdfNames.SMask] = softMask;
             }
 
             document.Objects.Remove(created);

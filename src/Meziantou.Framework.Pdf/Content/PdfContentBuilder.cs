@@ -1,5 +1,7 @@
 using System.Buffers;
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Writing;
@@ -18,8 +20,9 @@ namespace Meziantou.Framework.Pdf;
 /// <para>
 /// The builder checks the structure of the content: text operators are only allowed between <see cref="BeginText"/>
 /// and <see cref="EndText"/>, <see cref="RestoreGraphicsState"/> and <see cref="EndMarkedContent"/> need a matching
-/// call before them, and a text is only shown once a font is set. An operator whose arguments are not valid throws
-/// before it writes anything, so the content stays valid. <see cref="Complete"/> checks that the content is balanced:
+/// call before them, and a text is only shown once a font is set. An operator whose arguments are not valid, such as
+/// a number that is not finite, throws before it writes anything: the content and the state of the builder are unchanged.
+/// <see cref="Complete"/> checks that the content is balanced:
 /// every <see cref="SaveGraphicsState"/>, <see cref="BeginText"/> and <c>BeginMarkedContent</c> call matched.
 /// </para>
 /// </remarks>
@@ -92,6 +95,7 @@ public sealed class PdfContentBuilder
     /// <returns>The builder.</returns>
     public PdfContentBuilder SaveGraphicsState()
     {
+        EnsureNotCompleted();
         EnsureNotInText();
         _graphicsStateDepth++;
         _savedTextStates.Push((_font, _fontSize, _textRise));
@@ -106,6 +110,8 @@ public sealed class PdfContentBuilder
         EnsureNotInText();
         if (_graphicsStateDepth == 0)
             throw new InvalidOperationException("No graphics state is saved");
+
+        EnsureNotCompleted();
 
         _graphicsStateDepth--;
         (_font, _fontSize, _textRise) = _savedTextStates.Pop();
@@ -177,8 +183,11 @@ public sealed class PdfContentBuilder
         {
             if (!(length >= 0))
                 throw new ArgumentOutOfRangeException(nameof(dashArray), "The lengths of a dash pattern must not be negative");
+
+            ThrowIfNotFinite(length, nameof(dashArray));
         }
 
+        ThrowIfNotFinite(phase);
         _buffer.WriteByte((byte)'[');
         for (var i = 0; i < dashArray.Length; i++)
         {
@@ -277,6 +286,12 @@ public sealed class PdfContentBuilder
     /// <returns>The builder.</returns>
     public PdfContentBuilder Ellipse(double centerX, double centerY, double radiusX, double radiusY)
     {
+        // Check first the extreme coordinates, the others are between them: an ellipse that is not valid leaves the path
+        // unchanged
+        ThrowIfNotFinite(centerX + radiusX, nameof(radiusX));
+        ThrowIfNotFinite(centerX - radiusX, nameof(radiusX));
+        ThrowIfNotFinite(centerY + radiusY, nameof(radiusY));
+        ThrowIfNotFinite(centerY - radiusY, nameof(radiusY));
         var kx = radiusX * Kappa;
         var ky = radiusY * Kappa;
         MoveTo(centerX + radiusX, centerY);
@@ -414,6 +429,8 @@ public sealed class PdfContentBuilder
         if (_inText)
             throw new InvalidOperationException("A text object is already open: text objects cannot be nested");
 
+        EnsureNotCompleted();
+
         _inText = true;
         return Operator("BT");
     }
@@ -423,6 +440,7 @@ public sealed class PdfContentBuilder
     /// <exception cref="InvalidOperationException">No text object is open.</exception>
     public PdfContentBuilder EndText()
     {
+        EnsureNotCompleted();
         EnsureInText();
         _inText = false;
         return Operator("ET");
@@ -435,6 +453,8 @@ public sealed class PdfContentBuilder
     public PdfContentBuilder SetFont(PdfFont font, double size)
     {
         ArgumentNullException.ThrowIfNull(font);
+        ThrowIfNotFinite(size);
+        EnsureNotCompleted();
         var name = AddResource(PdfNames.Font, "F", font.GetReference(_document));
         _font = font;
         _fontSize = size;
@@ -472,6 +492,8 @@ public sealed class PdfContentBuilder
     /// <returns>The builder.</returns>
     public PdfContentBuilder SetTextRise(double rise)
     {
+        ThrowIfNotFinite(rise);
+        EnsureNotCompleted();
         _textRise = rise;
         return Operator("Ts", rise);
     }
@@ -559,6 +581,7 @@ public sealed class PdfContentBuilder
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
         ArgumentNullException.ThrowIfNull(fallbackFonts);
+        ThrowIfNotFinite(fontSize);
         EnsureInText();
         var parts = FontFallback.Split(text, font, fallbackFonts);
 
@@ -727,6 +750,8 @@ public sealed class PdfContentBuilder
         if (glyphs.IsEmpty)
             return this;
 
+        EnsureFinite(CollectionsMarshal.AsSpan(shaped), trailingAdjustment: 0);
+
         var needsActualText = false;
         (int Glyph, string Text)[] mappings = [];
         if (text is not null)
@@ -737,7 +762,7 @@ public sealed class PdfContentBuilder
 
         var consistent = RecordGlyphs(font, new ShapedText([.. shaped], 0, mappings, needsActualText));
         needsActualText |= text is not null && !consistent;
-        return WriteGlyphs(shaped, 0, needsActualText ? text : null, nextLine: false);
+        return WriteGlyphs(CollectionsMarshal.AsSpan(shaped), 0, needsActualText ? text : null, nextLine: false);
     }
 
     /// <summary>
@@ -777,6 +802,17 @@ public sealed class PdfContentBuilder
         if (parts.Count == 0)
             return this;
 
+        // The blank glyph is as wide as the em: the matrix gives it the width of the cluster, which cannot be 0 as the matrix
+        // would not be invertible
+        var matrices = new PdfMatrix[parts.Count];
+        for (var i = 0; i < matrices.Length; i++)
+        {
+            var part = parts[i];
+            var matrix = new PdfMatrix(Math.Max(part.Width / fontSize, 0.001), 0, 0, 1, part.X, part.Y) * textMatrix;
+            ThrowIfNotFinite([matrix.A, matrix.B, matrix.C, matrix.D, matrix.E, matrix.F], nameof(textMatrix));
+            matrices[i] = matrix;
+        }
+
         SaveGraphicsState().BeginText();
         SetTextRenderingMode(PdfTextRenderingMode.Invisible).SetCharacterSpacing(0).SetWordSpacing(0).SetHorizontalScaling(100).SetTextRise(0);
         var font = _document.InvisibleTextFont ??= new GlyphlessFont();
@@ -784,8 +820,9 @@ public sealed class PdfContentBuilder
 
         // The brackets of a left-to-right text are not read as their mirror
         var isLeftToRight = parts.Exists(part => HasDirection(part.Text, rightToLeft: false)) && !parts.Exists(part => HasDirection(part.Text, rightToLeft: true));
-        foreach (var part in parts)
+        for (var i = 0; i < matrices.Length; i++)
         {
+            var part = parts[i];
             var (reference, cid) = font.GetCid(_document, part.Text);
             if (!reference.Equals(current))
             {
@@ -794,9 +831,7 @@ public sealed class PdfContentBuilder
                 Operator("Tf", fontSize);
             }
 
-            // The blank glyph is as wide as the em: the matrix gives it the width of the cluster, which cannot be 0 as
-            // the matrix would not be invertible
-            SetTextMatrix(new PdfMatrix(Math.Max(part.Width / fontSize, 0.001), 0, 0, 1, part.X, part.Y) * textMatrix);
+            SetTextMatrix(matrices[i]);
 
             // The characters of the private use areas have no meaning outside their font: PDF/A needs a replacement
             // text for them (ISO 19005-2, 6.2.11.7.3). A glyph of a mirrored character, such as a bracket, is read as
@@ -884,8 +919,11 @@ public sealed class PdfContentBuilder
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
 
-        // Check first: a character the font does not have leaves the content unchanged
+        // Check first: a character the font does not have, or a number that is not finite, leaves the content unchanged
         font.ValidateText(text);
+        ThrowIfNotFinite(fontSize);
+        ThrowIfNotFinite(x);
+        ThrowIfNotFinite(y);
         return BeginText().SetFont(font, fontSize).MoveTextPosition(x, y).ShowText(text).EndText();
     }
 
@@ -902,9 +940,13 @@ public sealed class PdfContentBuilder
     /// <param name="options">The alignment, the line height and the hyphenation, or <see langword="null"/> for the defaults.</param>
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentException">A character of the text has no glyph in the font. Nothing is drawn.</exception>
-    public PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options = null) => DrawTextBox(text, font, fontSize, rectangle, options, out _);
+    public PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options = null) => DrawTextBox(text, startIndex: 0, font, fontSize, rectangle, options, out _);
 
-    /// <summary>Draws a text in a rectangle, broken into lines, and returns the text that does not fit, to draw it in another rectangle (the next column or page).</summary>
+    /// <summary>
+    /// Draws a text in a rectangle, broken into lines, and returns the text that does not fit, to draw it in another
+    /// rectangle (the next column or page). For a text of many pages, <see cref="DrawTextBox(string, int, PdfFont, double, PdfRectangle, PdfTextBoxOptions?, out int)"/>
+    /// does not copy the text that does not fit.
+    /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="font">The font.</param>
     /// <param name="fontSize">The font size, more than 0.</param>
@@ -913,35 +955,74 @@ public sealed class PdfContentBuilder
     /// <param name="remainingText">The text of the lines that do not fit in the height of the rectangle, from the start of the first of them; empty when the whole text is drawn.</param>
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentException">A character of the text has no glyph in the font. Nothing is drawn.</exception>
-    public PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, out string remainingText) => DrawTextBox(text, font, fontSize, rectangle, options, visibleTextOnly: false, out remainingText);
+    public PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, out string remainingText)
+    {
+        DrawTextBox(text, startIndex: 0, font, fontSize, rectangle, options, out var nextIndex);
+        remainingText = text[nextIndex..];
+        return this;
+    }
 
     /// <summary>
-    /// Draws the lines of a text that fit in a rectangle, when the text after them is not used: it is not laid out when the
-    /// font shapes the text, unless it may have a character the font does not have.
+    /// Draws a text in a rectangle, broken into lines, from a position of the text, and returns the position of the first
+    /// line that does not fit, to continue in another rectangle (the next column or page) without copying the rest of the
+    /// text. The lines are those of the text from <paramref name="startIndex"/>: the text before it is not read.
     /// </summary>
-    internal PdfContentBuilder DrawVisibleTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions options) => DrawTextBox(text, font, fontSize, rectangle, options, visibleTextOnly: !font.HasCharacterWidths && font.CanEncode(text), out _);
-
-    private PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, bool visibleTextOnly, out string remainingText)
+    /// <param name="text">The text.</param>
+    /// <param name="startIndex">The position where the first line starts: 0, then the value of <paramref name="nextIndex"/> of the previous call.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="fontSize">The font size, more than 0.</param>
+    /// <param name="rectangle">The rectangle: the first baseline is below its top by the ascent of the font.</param>
+    /// <param name="options">The alignment, the line height and the hyphenation, or <see langword="null"/> for the defaults.</param>
+    /// <param name="nextIndex">
+    /// The position of the first line that does not fit in the height of the rectangle, or the length of the text when the
+    /// text is drawn to its end. It is <paramref name="startIndex"/> when the rectangle has no room for a line: a larger
+    /// rectangle is needed to continue.
+    /// </param>
+    /// <returns>The builder.</returns>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs" ref:region="Pdf_TextBoxPages" ref:dedent="true">
+    /// var document = new PdfDocument();
+    /// var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+    ///
+    /// // Each page starts at the first line that did not fit the previous one
+    /// var index = 0;
+    /// while (index &lt; text.Length)
+    /// {
+    ///     var builder = document.Pages.Add(PdfSize.A4).CreateContentBuilder();
+    ///     builder.DrawTextBox(text, index, font, 11, new PdfRectangle(50, 50, 545, 792), options: null, out index);
+    /// }
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentException">A character of the text, from <paramref name="startIndex"/>, has no glyph in the font. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="startIndex"/> is negative or greater than the length of the text.</exception>
+    public PdfContentBuilder DrawTextBox(string text, int startIndex, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, out int nextIndex)
     {
         ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfNegative(startIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(startIndex, text.Length);
         ArgumentNullException.ThrowIfNull(font);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fontSize);
+        ThrowIfNotFinite(fontSize);
         options ??= new PdfTextBoxOptions();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.LineHeight, nameof(options));
+        ThrowIfNotFinite(options.LineHeight, nameof(options));
         EnsureNotInText();
 
-        // Lay out first: a character the font does not have leaves the content unchanged. All the text is laid out when the
-        // rectangle has room for more lines than the text has characters: lines can be empty.
+        // Lay out first: a character the font does not have leaves the content unchanged. The text after the lines that fit
+        // is not laid out, unless it may have such a character, which is an error wherever it is: laying out the rest of a
+        // long text for each page it continues on would be quadratic. All the text is laid out when the rectangle has room
+        // for more lines than the text has characters: lines can be empty.
         var maxLines = int.MaxValue;
-        if (visibleTextOnly && GetFittingLineCount(text.Length, font, fontSize, options.LineHeight, rectangle.Height) is var fittingLines && fittingLines < text.Length)
+        var length = text.Length - startIndex;
+        if (GetFittingLineCount(length, font, fontSize, options.LineHeight, rectangle.Height) is var fittingLines && fittingLines < length && PdfTextWrapper.CanShow(text, startIndex, font))
         {
             maxLines = fittingLines;
         }
 
-        var lines = PdfTextWrapper.Wrap(text, font, fontSize, rectangle.Width, options.Hyphenator, useCharacterWidths: true, usePrefixes: true, maxLines);
+        var lines = PdfTextWrapper.Wrap(text, font, fontSize, rectangle.Width, options.Hyphenator, useCharacterWidths: true, usePrefixes: true, maxLines, startIndex, canShowText: maxLines != int.MaxValue);
         var count = GetFittingLineCount(lines.Count, font, fontSize, options.LineHeight, rectangle.Height);
-        remainingText = count < lines.Count ? text[lines[count].Start..] : "";
-        return DrawLines(lines, 0, count, font, fontSize, rectangle.Left, rectangle.Width, rectangle.Top, options.Alignment, options.LineHeight);
+        nextIndex = count < lines.Count ? lines[count].Start : text.Length;
+        return DrawLines(lines, PlaceLines(lines, count, font, fontSize, rectangle.Left, rectangle.Width, rectangle.Top, options.Alignment, options.LineHeight), font, fontSize);
     }
 
     /// <summary>
@@ -982,40 +1063,58 @@ public sealed class PdfContentBuilder
         return count;
     }
 
-    internal PdfContentBuilder DrawLines(List<PdfTextWrapper.Line> lines, int first, int count, PdfFont font, double fontSize, double left, double width, double top, PdfTextAlignment alignment, double lineHeightFactor)
+    /// <summary>
+    /// Places the first lines of a text before anything is written: coordinates that are not finite, or too large, throw.
+    /// The adjustment is the one of the spaces of a justified line, in thousandths of the font size, or 0.
+    /// </summary>
+    internal static (double X, double Y, double Adjustment)[] PlaceLines(List<PdfTextWrapper.Line> lines, int count, PdfFont font, double fontSize, double left, double width, double top, PdfTextAlignment alignment, double lineHeightFactor)
     {
-        if (count == 0)
-            return this;
-
         var ascent = font.Ascent * fontSize / 1000;
         var lineHeight = lineHeightFactor * fontSize;
-        var widths = new double[count];
+        var positions = new (double X, double Y, double Adjustment)[count];
         for (var i = 0; i < count; i++)
         {
-            widths[i] = font.GetTextWidth(lines[first + i].Text, fontSize);
-        }
-
-        BeginText().SetFont(font, fontSize);
-        for (var i = 0; i < count; i++)
-        {
-            var line = lines[first + i];
+            var line = lines[i];
             if (line.Text.Length == 0)
                 continue;
 
-            var free = width - widths[i];
+            var free = width - font.GetTextWidth(line.Text, fontSize);
             var x = alignment switch
             {
                 PdfTextAlignment.Center => left + (free / 2),
                 PdfTextAlignment.Right => left + free,
                 _ => left,
             };
-            SetTextMatrix(PdfMatrix.CreateTranslation(x, top - ascent - (i * lineHeight)));
+            var y = top - ascent - (i * lineHeight);
 
-            var words = line.Text.Split(' ');
-            if (alignment == PdfTextAlignment.Justify && !line.EndsParagraph && words.Length > 1 && free > 0)
+            // The space left is shared by the gaps between the words: TJ moves the text by minus the adjustment
+            var gaps = alignment == PdfTextAlignment.Justify && !line.EndsParagraph && free > 0 ? line.Text.AsSpan().Count(' ') : 0;
+            var adjustment = gaps > 0 ? -free / gaps * 1000 / fontSize : 0;
+            ThrowIfNotFinite([x, y, adjustment], "rectangle");
+            positions[i] = (x, y, adjustment);
+        }
+
+        return positions;
+    }
+
+    /// <summary>Draws the first lines of a text at their positions (<see cref="PlaceLines"/>), in one text object.</summary>
+    internal PdfContentBuilder DrawLines(List<PdfTextWrapper.Line> lines, (double X, double Y, double Adjustment)[] positions, PdfFont font, double fontSize)
+    {
+        if (positions.Length == 0)
+            return this;
+
+        BeginText().SetFont(font, fontSize);
+        for (var i = 0; i < positions.Length; i++)
+        {
+            var text = lines[i].Text;
+            if (text.Length == 0)
+                continue;
+
+            var (x, y, adjustment) = positions[i];
+            SetTextMatrix(PdfMatrix.CreateTranslation(x, y));
+            if (adjustment != 0)
             {
-                // The space left is shared by the gaps between the words: TJ moves the text by minus the adjustment, in thousandths of the font size
-                var adjustment = -free / (words.Length - 1) * 1000 / fontSize;
+                var words = text.Split(' ');
                 var segments = new List<PdfTextSegment>(words.Length * 2);
                 for (var w = 0; w < words.Length; w++)
                 {
@@ -1030,7 +1129,7 @@ public sealed class PdfContentBuilder
             }
             else
             {
-                ShowText(line.Text);
+                ShowText(text);
             }
         }
 
@@ -1047,6 +1146,12 @@ public sealed class PdfContentBuilder
     public PdfContentBuilder DrawImage(PdfImage image, double x, double y, double width, double height)
     {
         ArgumentNullException.ThrowIfNull(image);
+        ThrowIfNotFinite(x);
+        ThrowIfNotFinite(y);
+        ThrowIfNotFinite(width);
+        ThrowIfNotFinite(height);
+        EnsureNotCompleted();
+        EnsureNotInText();
         var name = AddResource(PdfNames.XObject, "Im", image.GetReference(_document));
         SaveGraphicsState();
         Transform(new PdfMatrix(width, 0, 0, height, x, y));
@@ -1134,6 +1239,7 @@ public sealed class PdfContentBuilder
     public PdfContentBuilder BeginMarkedContent(string tag)
     {
         ArgumentException.ThrowIfNullOrEmpty(tag);
+        EnsureNotCompleted();
         _markedContentDepth++;
         WriteName(tag);
         return Operator("BMC");
@@ -1147,10 +1253,9 @@ public sealed class PdfContentBuilder
     {
         ArgumentException.ThrowIfNullOrEmpty(tag);
         ArgumentNullException.ThrowIfNull(properties);
+        EnsureNotCompleted();
+        WriteTagAndProperties(tag, properties);
         _markedContentDepth++;
-        WriteName(tag);
-        PdfObjectSerializer.Write(_buffer, properties, ReferenceWriter.Identity);
-        _buffer.WriteSpace();
         return Operator("BDC");
     }
 
@@ -1197,6 +1302,8 @@ public sealed class PdfContentBuilder
         if (element.Tree != _document.StructureTree)
             throw new ArgumentException("The element is in the structure tree of another document", nameof(element));
 
+        EnsureNotCompleted();
+
         var mcid = element.Tree.AddMarkedContent(element, _page, _form);
         return BeginMarkedContent(element.Type, new PdfDictionary { [PdfName.Create("MCID")] = PdfInteger.Get(mcid) });
     }
@@ -1231,6 +1338,8 @@ public sealed class PdfContentBuilder
         if (_markedContentDepth == 0)
             throw new InvalidOperationException("No marked-content sequence is open");
 
+        EnsureNotCompleted();
+
         _markedContentDepth--;
         return Operator("EMC");
     }
@@ -1253,9 +1362,7 @@ public sealed class PdfContentBuilder
     {
         ArgumentException.ThrowIfNullOrEmpty(tag);
         ArgumentNullException.ThrowIfNull(properties);
-        WriteName(tag);
-        PdfObjectSerializer.Write(_buffer, properties, ReferenceWriter.Identity);
-        _buffer.WriteSpace();
+        WriteTagAndProperties(tag, properties);
         return Operator("DP");
     }
 
@@ -1326,6 +1433,9 @@ public sealed class PdfContentBuilder
         var font = (EmbeddedPdfFont)_font!;
 
         // Shape first: a character the font does not have leaves the content unchanged
+        if (segments is [{ Text: { } singleText }])
+            return ShowShapedText(singleText, font.Shape(singleText), font, nextLine);
+
         var glyphs = new List<ShapedGlyph>();
         var pendingAdjustment = 0d;
         var needsActualText = false;
@@ -1351,6 +1461,7 @@ public sealed class PdfContentBuilder
             pendingAdjustment += shaped.TrailingAdjustment;
         }
 
+        EnsureFinite(CollectionsMarshal.AsSpan(glyphs), pendingAdjustment);
         foreach (var shaped in shapedTexts)
         {
             needsActualText |= !RecordGlyphs(font, shaped);
@@ -1369,7 +1480,39 @@ public sealed class PdfContentBuilder
             actualText = text.ToString();
         }
 
-        return WriteGlyphs(glyphs, pendingAdjustment, actualText, nextLine);
+        return WriteGlyphs(CollectionsMarshal.AsSpan(glyphs), pendingAdjustment, actualText, nextLine);
+    }
+
+    private PdfContentBuilder ShowShapedText(string text, ShapedText shaped, EmbeddedPdfFont font, bool nextLine)
+    {
+        EnsureFinite(shaped.Glyphs, shaped.TrailingAdjustment);
+        var needsActualText = !RecordGlyphs(font, shaped) || shaped.NeedsActualText;
+        return WriteGlyphs(shaped.Glyphs, shaped.TrailingAdjustment, needsActualText ? text : null, nextLine);
+    }
+
+    /// <summary>Shows a line of text at a position as <see cref="DrawText"/> does, with the glyphs of the text when it was already shaped to measure it.</summary>
+    internal PdfContentBuilder DrawShapedText(string text, ShapedText shaped, EmbeddedPdfFont font, double fontSize, double x, double y)
+    {
+        font.ValidateText(text);
+        ThrowIfNotFinite(fontSize);
+        ThrowIfNotFinite(x);
+        ThrowIfNotFinite(y);
+        return BeginText().SetFont(font, fontSize).MoveTextPosition(x, y).ShowShapedText(text, shaped, font, nextLine: false).EndText();
+    }
+
+    // The adjustments and the heights of the glyphs, which are sums and products of the numbers of the caller, before any of them
+    // is written
+    private void EnsureFinite(ReadOnlySpan<ShapedGlyph> glyphs, double trailingAdjustment)
+    {
+        ThrowIfNotFinite(trailingAdjustment, nameof(glyphs));
+        foreach (ref readonly var glyph in glyphs)
+        {
+            ThrowIfNotFinite(glyph.Adjustment, nameof(glyphs));
+            if (glyph.Rise != 0)
+            {
+                ThrowIfNotFinite(_textRise + (glyph.Rise * _fontSize / 1000), nameof(glyphs));
+            }
+        }
     }
 
     /// <summary>
@@ -1424,7 +1567,7 @@ public sealed class PdfContentBuilder
     /// The glyphs a font draws with their colors are shown with its Type 3 fonts: the font changes (<c>Tf</c>) in the
     /// middle of the text, then the font of the outlines is set again.
     /// </summary>
-    private PdfContentBuilder WriteGlyphs(List<ShapedGlyph> glyphs, double pendingAdjustment, string? actualText, bool nextLine)
+    private PdfContentBuilder WriteGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, double pendingAdjustment, string? actualText, bool nextLine)
     {
         // The identifiers of the glyphs are formatted in place: a string for each glyph was most of what the text of a page allocated
         Span<char> hex = stackalloc char[8];
@@ -1451,7 +1594,7 @@ public sealed class PdfContentBuilder
         {
             // The glyphs at one height: one TJ array
             var end = start;
-            while (end < glyphs.Count && glyphs[end].Rise == glyphs[start].Rise)
+            while (end < glyphs.Length && glyphs[end].Rise == glyphs[start].Rise)
             {
                 end++;
             }
@@ -1515,7 +1658,7 @@ public sealed class PdfContentBuilder
                 isEmpty = false;
             }
 
-            if (end == glyphs.Count && pendingAdjustment != 0)
+            if (end == glyphs.Length && pendingAdjustment != 0)
             {
                 if (inString)
                 {
@@ -1530,7 +1673,7 @@ public sealed class PdfContentBuilder
             EndGlyphArray(ref inString, isEmpty: isEmpty && mixedFont is not null);
             start = end;
         }
-        while (start < glyphs.Count);
+        while (start < glyphs.Length);
 
         if (baseFont is not null && !baseFont.Equals(currentFont))
         {
@@ -1633,6 +1776,23 @@ public sealed class PdfContentBuilder
         _buffer.WriteSpace();
     }
 
+    private void WriteTagAndProperties(string tag, PdfDictionary properties)
+    {
+        WriteName(tag);
+        try
+        {
+            PdfObjectSerializer.Write(_buffer, properties, ReferenceWriter.Identity);
+        }
+        catch
+        {
+            // An object that cannot be written leaves the content unchanged
+            _buffer.Clear();
+            throw;
+        }
+
+        _buffer.WriteSpace();
+    }
+
     private void WriteName(string name)
     {
         PdfObjectSerializer.WriteName(_buffer, PdfName.Create(name));
@@ -1664,6 +1824,16 @@ public sealed class PdfContentBuilder
             EnsureNotCompleted();
         }
 
+        // Check first: the operands written before one that is not finite would be read as the ones of the next operator
+        foreach (var operand in operands)
+        {
+            if (!double.IsFinite(operand))
+            {
+                _buffer.Clear();
+                ThrowIfNotFinite(operand, nameof(operands));
+            }
+        }
+
         foreach (var operand in operands)
         {
             _buffer.WriteNumber(operand);
@@ -1675,6 +1845,21 @@ public sealed class PdfContentBuilder
         _stream.AppendData(_buffer.WrittenSpan);
         _buffer.Clear();
         return this;
+    }
+
+    /// <summary>Checks a number before anything is written or changed: PDF has no infinity and no NaN (7.3.3).</summary>
+    internal static void ThrowIfNotFinite(double value, [CallerArgumentExpression(nameof(value))] string? paramName = null)
+    {
+        if (!double.IsFinite(value))
+            throw new ArgumentOutOfRangeException(paramName, value, "A PDF number must be finite");
+    }
+
+    private static void ThrowIfNotFinite(ReadOnlySpan<double> values, string paramName)
+    {
+        foreach (var value in values)
+        {
+            ThrowIfNotFinite(value, paramName);
+        }
     }
 
     private void EnsureNotCompleted()

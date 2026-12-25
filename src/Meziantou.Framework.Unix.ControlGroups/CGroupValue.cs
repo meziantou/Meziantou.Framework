@@ -8,6 +8,10 @@ namespace Meziantou.Framework.Unix.ControlGroups;
 /// A cgroup getter has four possible outcomes, and reporting them all as <see langword="null"/> makes them
 /// indistinguishable: a caller cannot tell "the memory controller is not enabled" from "memory is unlimited".
 /// <see cref="State"/> keeps them apart. The default value of this type is <see cref="CGroupValueState.Unavailable"/>.
+/// <para>
+/// Two values are equal when they have the same <see cref="State"/> and the same <see cref="RawValue"/>, so comparing two
+/// readings of an interface file tells whether its content changed, including for the lists and the statistics.
+/// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Auto)]
 public readonly struct CGroupValue<T> : IEquatable<CGroupValue<T>>
@@ -75,16 +79,16 @@ public readonly struct CGroupValue<T> : IEquatable<CGroupValue<T>>
     /// <inheritdoc />
     public bool Equals(CGroupValue<T> other)
     {
+        // The parsed value depends only on the raw one, and arrays and statistics only have a reference equality
         return State == other.State
-            && string.Equals(RawValue, other.RawValue, StringComparison.Ordinal)
-            && EqualityComparer<T?>.Default.Equals(_value, other._value);
+            && string.Equals(RawValue, other.RawValue, StringComparison.Ordinal);
     }
 
     /// <inheritdoc />
     public override bool Equals([NotNullWhen(returnValue: true)] object? obj) => obj is CGroupValue<T> other && Equals(other);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(State, RawValue, _value);
+    public override int GetHashCode() => HashCode.Combine(State, RawValue);
 
     /// <summary>Determines whether two values are equal.</summary>
     /// <param name="left">The first value to compare.</param>

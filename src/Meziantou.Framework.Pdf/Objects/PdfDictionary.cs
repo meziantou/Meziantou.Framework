@@ -11,6 +11,9 @@ namespace Meziantou.Framework.Pdf.Objects;
 public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName, PdfObject>>
 {
     private readonly OrderedDictionary<PdfName, PdfObject> _entries;
+    private bool _isTracked;
+    private bool _isFieldTracked;
+    private byte _changeScope;
 
     /// <summary>Initializes a new instance of the <see cref="PdfDictionary"/> class.</summary>
     public PdfDictionary()
@@ -40,8 +43,27 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     /// <summary>Gets a number that changes when the entries change, so that the caches of the library can tell they are stale.</summary>
     internal int Version { get; private set; }
 
-    /// <summary>Gets or sets a value indicating whether a change of the dictionary is reported to <see cref="PdfObjectChangeTracker"/>: a cache depends on it.</summary>
-    internal bool IsTracked { get; set; }
+    /// <summary>Reports the next changes of the dictionary to <see cref="PdfObjectChangeTracker"/>: a cache of a document depends on it.</summary>
+    /// <param name="scope">The scope of the document (<see cref="PdfIndirectObjectCollection.ChangeScope"/>).</param>
+    internal void Track(byte scope)
+    {
+        SetChangeScope(scope);
+        _isTracked = true;
+    }
+
+    /// <summary>
+    /// Reports the next changes of the entries that give the place and the name of a form field (<c>/T</c>, <c>/Kids</c>, and
+    /// the entries that make a kid a widget) to <see cref="PdfObjectChangeTracker"/>: the index of the fields depends on them,
+    /// and not on the values, which are set in a loop.
+    /// </summary>
+    /// <param name="scope">The scope of the document (<see cref="PdfIndirectObjectCollection.ChangeScope"/>).</param>
+    internal void TrackField(byte scope)
+    {
+        SetChangeScope(scope);
+        _isFieldTracked = true;
+    }
+
+    private void SetChangeScope(byte scope) => _changeScope = PdfObjectChangeTracker.Combine(scope, _isTracked || _isFieldTracked ? _changeScope : null);
 
     /// <summary>Gets or sets the value of an entry, as it is stored: it may be a <see cref="PdfReference"/>.</summary>
     /// <param name="key">The key.</param>
@@ -57,7 +79,7 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
         set
         {
             ArgumentNullException.ThrowIfNull(key);
-            OnChanged();
+            OnChanged(key);
             if (value is null)
             {
                 IsModified |= _entries.Remove(key);
@@ -89,7 +111,7 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     public bool Remove(PdfName key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        OnChanged();
+        OnChanged(key);
         var removed = _entries.Remove(key);
         IsModified |= removed;
         return removed;
@@ -98,7 +120,7 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     /// <summary>Removes every entry.</summary>
     public void Clear()
     {
-        OnChanged();
+        OnChanged(key: null);
         IsModified |= _entries.Count > 0;
         _entries.Clear();
     }
@@ -221,16 +243,17 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     /// <summary>Adds an entry while parsing: the last of duplicate keys wins.</summary>
     internal void SetParsed(PdfName key, PdfObject value)
     {
-        OnChanged();
+        OnChanged(key);
         _entries[key] = value;
     }
 
-    private void OnChanged()
+    /// <summary>Records the change of an entry, or of all of them when <paramref name="key"/> is <see langword="null"/>.</summary>
+    private void OnChanged(PdfName? key)
     {
         Version++;
-        if (IsTracked)
+        if (_isTracked || (_isFieldTracked && (key is null || PdfFormField.IsHierarchyKey(key))))
         {
-            PdfObjectChangeTracker.ReportChange();
+            PdfObjectChangeTracker.ReportChange(_changeScope);
         }
     }
 }

@@ -10,11 +10,19 @@ namespace Meziantou.Framework.Unix.ControlGroups;
 /// or the kernel does not support the feature), the file holds no limit (<c>max</c>), or the file holds content this
 /// library does not understand. Reading a cgroup that no longer exists throws <see cref="DirectoryNotFoundException"/>,
 /// so a stale instance does not look like a cgroup without controllers.
+/// <para>
+/// The methods that write an interface file never create it: they throw <see cref="FileNotFoundException"/> when it does
+/// not exist (the controller is not enabled on the parent cgroup, the kernel does not support the feature, or cgroups v2
+/// is not mounted at <c>/sys/fs/cgroup</c>), and <see cref="DirectoryNotFoundException"/> when the cgroup does not exist.
+/// </para>
 /// </remarks>
 [SupportedOSPlatform("linux")]
 public sealed partial class CGroup2
 {
     private const string CGroupV2MountPoint = "/sys/fs/cgroup";
+
+    // Every cgroup of a cgroups v2 hierarchy has this file, the root included, and no cgroup of cgroups v1 has it
+    private const string ControllersFileName = "cgroup.controllers";
 
     private readonly string _path;
 
@@ -30,7 +38,7 @@ public sealed partial class CGroup2
     /// <summary>Creates a new cgroup instance at the specified path.</summary>
     /// <param name="name">The name of the cgroup (relative to parent, or absolute path from /sys/fs/cgroup).</param>
     /// <param name="parent">The parent cgroup, or null for root-level cgroups.</param>
-    private CGroup2(string name, CGroup2? parent)
+    internal CGroup2(string name, CGroup2? parent)
     {
         Name = name;
         Parent = parent;
@@ -65,12 +73,17 @@ public sealed partial class CGroup2
     /// <summary>Creates or gets a child cgroup.</summary>
     /// <param name="name">The name of the child cgroup.</param>
     /// <returns>The child cgroup.</returns>
+    /// <exception cref="DirectoryNotFoundException">This cgroup does not exist. It is not created again, because it would not have its limits.</exception>
+    /// <exception cref="PlatformNotSupportedException">This cgroup is not part of a cgroups v2 file system, for instance because the machine uses cgroups v1.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process is not allowed to create a child of this cgroup.</exception>
+    /// <exception cref="IOException">The kernel refuses to create the child cgroup.</exception>
     public CGroup2 CreateOrGetChild(string name)
     {
         ValidateSegment(name, nameof(name));
+        EnsureIsCGroupV2();
 
         var child = new CGroup2(name, this);
-        Directory.CreateDirectory(child._path);
+        CreateDirectory(child._path);
         return child;
     }
 
@@ -110,34 +123,12 @@ public sealed partial class CGroup2
 
     /// <summary>Gets all process IDs in this cgroup.</summary>
     /// <exception cref="DirectoryNotFoundException">The cgroup does not exist.</exception>
-    public IEnumerable<int> GetProcesses()
-    {
-        var content = ReadFile("cgroup.procs");
-
-        foreach (var line in content.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid))
-            {
-                yield return pid;
-            }
-        }
-    }
+    public IEnumerable<int> GetProcesses() => ParseIds(ReadFile("cgroup.procs"));
 
     /// <summary>Gets all thread IDs in this cgroup.</summary>
     /// <exception cref="FileNotFoundException">The running kernel does not support thread mode (Linux 4.14+).</exception>
     /// <exception cref="DirectoryNotFoundException">The cgroup does not exist.</exception>
-    public IEnumerable<int> GetThreads()
-    {
-        var content = ReadFile("cgroup.threads");
-
-        foreach (var line in content.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out var tid))
-            {
-                yield return tid;
-            }
-        }
-    }
+    public IEnumerable<int> GetThreads() => ParseIds(ReadFile("cgroup.threads"));
 
     #endregion
 
@@ -279,8 +270,11 @@ public sealed partial class CGroup2
     }
 
     /// <summary>Gets the memory low limit in bytes.</summary>
-    /// <returns>The protection level. <c>memory.low</c> uses <c>0</c> rather than <c>max</c> for no protection, so the value is never <see cref="CGroupValueState.NotConfigured"/>.</returns>
-    public CGroupValue<long> GetMemoryLow() => ReadLimit("memory.low");
+    /// <returns>
+    /// The protection level: <c>0</c> when there is no protection, and <see cref="long.MaxValue"/> when all the memory is
+    /// protected (<c>max</c>). The value is never <see cref="CGroupValueState.NotConfigured"/>.
+    /// </returns>
+    public CGroupValue<long> GetMemoryLow() => ParseMemoryProtection(ReadFileOrNull("memory.low"));
 
     /// <summary>Sets the memory min limit (hard protection).</summary>
     /// <param name="bytes">Min memory limit in bytes, or null for no protection.</param>
@@ -296,8 +290,11 @@ public sealed partial class CGroup2
     }
 
     /// <summary>Gets the memory min limit in bytes.</summary>
-    /// <returns>The protection level. <c>memory.min</c> uses <c>0</c> rather than <c>max</c> for no protection, so the value is never <see cref="CGroupValueState.NotConfigured"/>.</returns>
-    public CGroupValue<long> GetMemoryMin() => ReadLimit("memory.min");
+    /// <returns>
+    /// The protection level: <c>0</c> when there is no protection, and <see cref="long.MaxValue"/> when all the memory is
+    /// protected (<c>max</c>). The value is never <see cref="CGroupValueState.NotConfigured"/>.
+    /// </returns>
+    public CGroupValue<long> GetMemoryMin() => ParseMemoryProtection(ReadFileOrNull("memory.min"));
 
     /// <summary>Gets the current memory usage in bytes.</summary>
     /// <returns>The usage. The value is never <see cref="CGroupValueState.NotConfigured"/>: a cgroup with the memory controller enabled always reports a usage.</returns>
@@ -483,6 +480,19 @@ public sealed partial class CGroup2
             throw new ArgumentException($"'{value}' must be a single path segment and cannot be '.', '..', or contain '/'", paramName);
     }
 
+    /// <summary>Checks that this cgroup is a folder of a cgroups v2 file system, so an ordinary folder is not used as a cgroup that has no effect.</summary>
+    private void EnsureIsCGroupV2()
+    {
+        try
+        {
+            _ = File.GetAttributes(System.IO.Path.Combine(_path, ControllersFileName));
+        }
+        catch (FileNotFoundException ex)
+        {
+            throw new PlatformNotSupportedException($"'{_path}' is not a cgroups v2 control group: it has no '{ControllersFileName}' file. The cgroups v2 file system must be mounted at '{CGroupV2MountPoint}'; cgroups v1 is not supported.", ex);
+        }
+    }
+
     /// <summary>Reads an interface file that must exist.</summary>
     /// <param name="fileName">The name of the interface file.</param>
     /// <exception cref="FileNotFoundException">The interface file does not exist.</exception>
@@ -531,6 +541,33 @@ public sealed partial class CGroup2
             return CGroupValue<long>.Configured(value, content);
 
         return CGroupValue<long>.Invalid(content);
+    }
+
+    /// <summary>Parses the content of an interface file holding a memory protection, where "max" means that all the memory is protected.</summary>
+    /// <param name="content">The content of the interface file, or <see langword="null"/> when it does not exist.</param>
+    internal static CGroupValue<long> ParseMemoryProtection(string? content)
+    {
+        var value = ParseLimit(content);
+        if (value.State is CGroupValueState.NotConfigured)
+            return CGroupValue<long>.Configured(long.MaxValue, value.RawValue!);
+
+        return value;
+    }
+
+    /// <summary>Parses the content of an interface file holding one process or thread ID per line.</summary>
+    /// <param name="content">The content of the interface file.</param>
+    internal static List<int> ParseIds(string content)
+    {
+        var result = new List<int>();
+        foreach (var line in content.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
+            {
+                result.Add(id);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Parses the content of an interface file holding a single number.</summary>
@@ -582,14 +619,20 @@ public sealed partial class CGroup2
         return CGroupValue<CpuMax>.Invalid(content);
     }
 
+    /// <summary>Writes an interface file, which must exist.</summary>
+    /// <param name="fileName">The name of the interface file.</param>
+    /// <param name="content">The content to write.</param>
+    /// <exception cref="FileNotFoundException">The interface file does not exist.</exception>
+    /// <exception cref="DirectoryNotFoundException">The cgroup does not exist.</exception>
     private void WriteFile(string fileName, string content)
     {
-        var filePath = System.IO.Path.Combine(_path, fileName);
+        // The kernel creates the interface files. FileMode.Open never does, contrary to File.WriteAllText: outside of a
+        // cgroups v2 file system, writing a limit to a new regular file would succeed and limit nothing.
+        using var handle = File.OpenHandle(System.IO.Path.Combine(_path, fileName), FileMode.Open, FileAccess.Write, FileShare.Read);
 
-        // cgroup interface files are only updated by a write(2). File.WriteAllText issues no write at all when
-        // content is empty, and the O_TRUNC implied by FileMode.Create does not clear the value held by kernfs.
-        // Appending a newline (what 'echo' does) keeps clearing a setting from silently doing nothing.
-        File.WriteAllText(filePath, content + "\n");
+        // cgroup interface files are only updated by a write(2), and an empty content would issue none. Appending a
+        // newline (what 'echo' does) keeps clearing a setting from silently doing nothing.
+        RandomAccess.Write(handle, Encoding.UTF8.GetBytes(content + "\n"), fileOffset: 0);
     }
 
     #endregion

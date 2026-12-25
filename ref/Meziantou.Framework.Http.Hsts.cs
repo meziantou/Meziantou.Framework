@@ -11,6 +11,7 @@ namespace Meziantou.Framework.Http
         public HstsClientHandler(System.Net.Http.HttpMessageHandler innerHandler) { }
         public HstsClientHandler(System.Net.Http.HttpMessageHandler? innerHandler, Meziantou.Framework.Http.HstsDomainPolicyCollection configuration) { }
         public HstsClientHandler(System.Net.Http.HttpMessageHandler? innerHandler, Meziantou.Framework.Http.HstsDomainPolicyCollection configuration, int maxAutomaticRedirections) { }
+        protected override System.Net.Http.HttpResponseMessage Send(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken) => throw null;
         protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken) => throw null;
     }
 

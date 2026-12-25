@@ -1,3 +1,3 @@
 namespace Meziantou.Framework.DiffEngine;
 
-internal delegate string BuildArguments(string tempFile, string targetFile);
+internal delegate LaunchArgument[] BuildArguments(string tempFile, string targetFile);

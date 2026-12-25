@@ -11,6 +11,9 @@ internal sealed class DockerMultiplexedStreamReader : IDisposable
     private const int HeaderLength = 8;
     private const int InitialPayloadCapacity = 4096;
 
+    // An error is a message: more than this is not one
+    private const int MaxErrorLength = 64 * 1024;
+
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The caller owns the stream.")]
     private readonly Stream _stream;
     private readonly byte[] _header = new byte[HeaderLength];
@@ -31,6 +34,7 @@ internal sealed class DockerMultiplexedStreamReader : IDisposable
     /// <summary>Reads the next frame that has a payload.</summary>
     /// <returns><see langword="false"/> when the stream ended between two frames.</returns>
     /// <exception cref="EndOfStreamException">The stream ended in the middle of a frame.</exception>
+    /// <exception cref="ContainerRuntimeException">The stream is not multiplexed, or the daemon reported an error in it.</exception>
     public async ValueTask<bool> ReadFrameAsync(CancellationToken cancellationToken)
     {
         while (true)
@@ -39,8 +43,18 @@ internal sealed class DockerMultiplexedStreamReader : IDisposable
                 return false;
 
             var payloadLength = BinaryPrimitives.ReadInt32BigEndian(_header.AsSpan(4));
-            if (payloadLength <= 0)
+            if (_header[0] > 3 || _header[1] != 0 || _header[2] != 0 || _header[3] != 0 || payloadLength < 0)
+                throw new ContainerRuntimeException("The response of the Docker API is not valid: the header of a frame was expected.");
+
+            if (payloadLength is 0)
                 continue;
+
+            // This stream does not come from the container: the daemon uses it to report why it cannot go on
+            if (_header[0] is 3)
+            {
+                await ReadPayloadAsync(Math.Min(payloadLength, MaxErrorLength), cancellationToken).ConfigureAwait(false);
+                throw new ContainerRuntimeException("The Docker daemon reported an error: " + Encoding.UTF8.GetString(CurrentPayload).Trim());
+            }
 
             CurrentStream = _header[0] switch
             {
@@ -48,15 +62,7 @@ internal sealed class DockerMultiplexedStreamReader : IDisposable
                 _ => LogStream.Stdout,
             };
 
-            if (_payload.Length < payloadLength)
-            {
-                ArrayPool<byte>.Shared.Return(_payload);
-                _payload = ArrayPool<byte>.Shared.Rent(payloadLength);
-            }
-
-            _payloadLength = 0;
-            await ReadPayloadAsync(_payload.AsMemory(0, payloadLength), cancellationToken).ConfigureAwait(false);
-            _payloadLength = payloadLength;
+            await ReadPayloadAsync(payloadLength, cancellationToken).ConfigureAwait(false);
             return true;
         }
     }
@@ -76,16 +82,26 @@ internal sealed class DockerMultiplexedStreamReader : IDisposable
         return true;
     }
 
-    private async ValueTask ReadPayloadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+    private async ValueTask ReadPayloadAsync(int length, CancellationToken cancellationToken)
     {
-        var offset = 0;
-        while (offset < buffer.Length)
+        _payloadLength = 0;
+        while (_payloadLength < length)
         {
-            var read = await _stream.ReadAsync(buffer[offset..], cancellationToken).ConfigureAwait(false);
+            // The buffer grows with what is received, not with what the header announces
+            if (_payloadLength == _payload.Length)
+            {
+                var payload = ArrayPool<byte>.Shared.Rent((int)Math.Min(length, _payload.Length * 2L));
+                CurrentPayload.CopyTo(payload);
+                ArrayPool<byte>.Shared.Return(_payload);
+                _payload = payload;
+            }
+
+            var capacity = Math.Min(length, _payload.Length) - _payloadLength;
+            var read = await _stream.ReadAsync(_payload.AsMemory(_payloadLength, capacity), cancellationToken).ConfigureAwait(false);
             if (read == 0)
                 throw new EndOfStreamException("Unexpected end of stream while reading Docker API payload.");
 
-            offset += read;
+            _payloadLength += read;
         }
     }
 

@@ -261,6 +261,13 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
         _length += PdfNumberFormatter.Format(value, _buffer.AsSpan(_length));
     }
 
+    /// <summary>Writes a number with the digits that keep its value.</summary>
+    public void WriteExactNumber(double value)
+    {
+        EnsureCapacity(PdfNumberFormatter.MaxLength);
+        _length += PdfNumberFormatter.FormatExact(value, _buffer.AsSpan(_length));
+    }
+
     public void WriteNewLine() => WriteByte((byte)'\n');
 
     public void WriteSpace() => WriteByte((byte)' ');

@@ -10,19 +10,31 @@ namespace Meziantou.Framework.Http
     {
         public bool AllowPlaintextPasswords { get => throw null; }
         public int Count { get => throw null; }
+        public int MaxBcryptWorkFactor { get => throw null; }
         public System.Collections.Generic.ICollection<string> Usernames { get => throw null; }
         internal HtpasswdFile() { }
         public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(System.IO.TextReader file) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(string file) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(System.IO.TextReader file, System.Threading.CancellationToken cancellationToken) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(string file, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(System.IO.TextReader file, Meziantou.Framework.Http.HtpasswdFileOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(System.IO.TextReader file, bool allowPlaintextPasswords, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(string file, Meziantou.Framework.Http.HtpasswdFileOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(string file, bool allowPlaintextPasswords, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.Http.HtpasswdFile Parse(System.ReadOnlySpan<char> content) => throw null;
         public static Meziantou.Framework.Http.HtpasswdFile Parse(string content) => throw null;
+        public static Meziantou.Framework.Http.HtpasswdFile Parse(System.ReadOnlySpan<char> content, Meziantou.Framework.Http.HtpasswdFileOptions options) => throw null;
         public static Meziantou.Framework.Http.HtpasswdFile Parse(System.ReadOnlySpan<char> content, bool allowPlaintextPasswords) => throw null;
+        public static Meziantou.Framework.Http.HtpasswdFile Parse(string content, Meziantou.Framework.Http.HtpasswdFileOptions options) => throw null;
         public static Meziantou.Framework.Http.HtpasswdFile Parse(string content, bool allowPlaintextPasswords) => throw null;
         public bool VerifyCredentials(System.ReadOnlySpan<char> username, System.ReadOnlySpan<char> password) => throw null;
         public bool VerifyCredentials(string username, string password) => throw null;
+    }
+
+    public sealed class HtpasswdFileOptions
+    {
+        public const int DefaultMaxBcryptWorkFactor = 17;
+        public bool AllowPlaintextPasswords { get => throw null; set { } }
+        public int MaxBcryptWorkFactor { get => throw null; set { } }
     }
 }

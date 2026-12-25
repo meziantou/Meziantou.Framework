@@ -147,6 +147,7 @@
     <Project Path="../tests/Meziantou.Framework.Templating.Tool.Tests/Meziantou.Framework.Templating.Tool.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.TemporaryContainers.Tests/Meziantou.Framework.TemporaryContainers.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.TemporaryDirectory.Tests/Meziantou.Framework.TemporaryDirectory.Tests.csproj" />
+    <Project Path="../tests/Meziantou.Framework.Unix.ControlGroups.Tests/Meziantou.Framework.Unix.ControlGroups.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.WasmEngine.SpecTests/Meziantou.Framework.WasmEngine.SpecTests.csproj" />
     <Project Path="../tests/Meziantou.Framework.WasmEngine.Tests/Meziantou.Framework.WasmEngine.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.WasmEngine.Wasi.Tests/Meziantou.Framework.WasmEngine.Wasi.Tests.csproj" />

@@ -53,7 +53,7 @@ The OTLP/HTTP endpoints accept both encodings of OTLP, chosen by the `Content-Ty
 | `application/json` | OTLP/JSON |
 | Anything else | Rejected with `415 Unsupported Media Type` |
 
-The response uses the encoding of the request. A body that cannot be parsed is rejected with `400 Bad Request`. In OTLP/JSON, trace and span ids are hexadecimal strings, and unknown fields are ignored:
+The response uses the encoding of the request. A body that cannot be parsed is rejected with `400 Bad Request`. The body of these error responses is a [Status](https://opentelemetry.io/docs/specs/otlp/#failures) message that describes the problem, in Protobuf when the content type is not supported. In OTLP/JSON, trace and span ids are hexadecimal strings, and unknown fields are ignored:
 
 <!-- ref:../../tests/Meziantou.Framework.OpenTelemetry.Tests/OpenTelemetryReceiverTests.cs;region=OpenTelemetryCollector_OtlpJson;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -130,7 +130,7 @@ app.MapOpenTelemetryReceiverEndpoints();
 ```
 <!-- endref -->
 
-A body that cannot be decompressed is rejected with `400 Bad Request`. The size limits of the request are the ones of the server, such as the maximum request body size of Kestrel.
+Without the middleware, or when it does not support the encoding, a compressed request is rejected with `415 Unsupported Media Type`. A body that cannot be decompressed is rejected with `400 Bad Request`. The size limits of the request are the ones of the server, such as the maximum request body size of Kestrel.
 
 ## Secure the endpoints
 

@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Protobuf Include="Otlp/Protos/google/rpc/status.proto" ProtoRoot="Otlp/Protos" GrpcServices="None" Access="Internal" />
     <Protobuf Include="Otlp/Protos/opentelemetry/proto/common/v1/common.proto" ProtoRoot="Otlp/Protos" GrpcServices="None" />
     <Protobuf Include="Otlp/Protos/opentelemetry/proto/resource/v1/resource.proto" ProtoRoot="Otlp/Protos" GrpcServices="None" />
     <Protobuf Include="Otlp/Protos/opentelemetry/proto/logs/v1/logs.proto" ProtoRoot="Otlp/Protos" GrpcServices="None" />

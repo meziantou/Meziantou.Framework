@@ -96,6 +96,23 @@ internal static class ContainerConfigurationHash
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())));
     }
 
+    /// <summary>Computes the hash of the content of the Dockerfile of a definition. Returns <see langword="null"/> when there is none, or when it cannot be read, which the build reports.</summary>
+    public static string? ComputeDockerfileHash(ContainerDefinition definition)
+    {
+        if (definition.Image is not DockerfileImage dockerfile)
+            return null;
+
+        try
+        {
+            using var stream = File.OpenRead(dockerfile.DockerfilePath);
+            return Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private static void AppendIfSet(StringBuilder builder, string name, string? value)
     {
         if (value is not null)

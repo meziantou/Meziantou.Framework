@@ -2,6 +2,10 @@ namespace Meziantou.Framework.Unix.ControlGroups;
 
 public sealed partial class CGroup2
 {
+    // A new cgroup holds long.MaxValue rounded down to a page rather than "max". The largest page of Linux is 64 KiB.
+    // A limit that is set cannot be in this range: the kernel rounds it down to a huge page, and then shows "max".
+    private const long HugeTlbUnlimitedThreshold = long.MaxValue - 65535;
+
     /// <summary>Sets the HugeTLB usage limit for a specific page size.</summary>
     /// <param name="pageSize">The huge page size (e.g., "2MB", "1GB").</param>
     /// <param name="bytes">Maximum usage in bytes, or null for no limit.</param>
@@ -28,7 +32,7 @@ public sealed partial class CGroup2
     {
         ValidateSegment(pageSize, nameof(pageSize));
 
-        return ReadLimit($"hugetlb.{pageSize}.max");
+        return ParseHugeTlbMax(ReadFileOrNull($"hugetlb.{pageSize}.max"));
     }
 
     /// <summary>Gets the current HugeTLB usage for a specific page size.</summary>
@@ -49,6 +53,17 @@ public sealed partial class CGroup2
         ValidateSegment(pageSize, nameof(pageSize));
 
         return ParseHugeTlbEventsMax(ReadFileOrNull($"hugetlb.{pageSize}.events"));
+    }
+
+    /// <summary>Parses the content of a <c>hugetlb.&lt;size&gt;.max</c> interface file.</summary>
+    /// <param name="content">The content of the interface file, or <see langword="null"/> when it does not exist.</param>
+    internal static CGroupValue<long> ParseHugeTlbMax(string? content)
+    {
+        var value = ParseLimit(content);
+        if (value.IsConfigured && value.Value >= HugeTlbUnlimitedThreshold)
+            return CGroupValue<long>.NotConfigured(value.RawValue);
+
+        return value;
     }
 
     /// <summary>Parses the content of a <c>hugetlb.&lt;size&gt;.events</c> interface file.</summary>

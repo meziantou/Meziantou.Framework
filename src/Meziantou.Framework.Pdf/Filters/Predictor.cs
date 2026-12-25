@@ -94,11 +94,14 @@ internal static class Predictor
     /// writes the rows to a stream: the filtered data is never held as a whole, which a large image would double.
     /// </summary>
     public static void EncodePng(ReadOnlySpan<byte> data, int rowLength, int bytesPerPixel, Stream output)
+        => EncodePng(data, 0, (int)((data.Length + (long)rowLength - 1) / rowLength), rowLength, bytesPerPixel, output);
+
+    /// <summary>Applies a PNG filter to some rows of the data, and writes them to a stream.</summary>
+    public static void EncodePng(ReadOnlySpan<byte> data, int firstRow, int rowCount, int rowLength, int bytesPerPixel, Stream output)
     {
-        var rows = (int)((data.Length + (long)rowLength - 1) / rowLength);
         var target = new byte[rowLength + 1];
         var candidate = new byte[rowLength];
-        for (var row = 0; row < rows; row++)
+        for (var row = firstRow; row < firstRow + rowCount; row++)
         {
             var length = Math.Min(rowLength, data.Length - (row * rowLength)) + 1;
             EncodePngRow(data, row, rowLength, bytesPerPixel, target.AsSpan(0, length), candidate);

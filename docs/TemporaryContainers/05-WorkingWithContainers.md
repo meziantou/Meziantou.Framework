@@ -91,7 +91,7 @@ await container.ExecAsync(options =>
 <!-- endref -->
 
 - [Detach](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Detach) starts the command and returns at once, with an exit code of 0 and no output. A detached command cannot have a standard input, an output stream or a timeout. `wslc` does not support it.
-- [Tty](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Tty) runs the command in a pseudo-terminal, for the commands that only print colors or progress, or only behave interactively, in one. A terminal merges the standard error into the standard output and ends lines with `\r\n`.
+- [Tty](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Tty) runs the command in a pseudo-terminal, for the commands that only print colors or progress, or only behave interactively, in one. A terminal merges the standard error into the standard output and ends lines with `\r\n`. The Docker Engine API runtime can also send it a [StandardInput](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.StandardInput), which the terminal echoes to the output. The `docker` runtime throws a `NotSupportedException` for this combination, which its command line refuses.
 - [Privileged](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Privileged) runs the command with every capability. Apple's `container` does not support it.
 
 ## Copy files
@@ -126,6 +126,10 @@ Files are streamed, never loaded in memory, so copying a database dump or a larg
 The temporary files are only readable by the current user, since a file can hold secrets.
 
 With the Docker Engine API, [CopyFromContainerAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.CopyFromContainerAsync) treats the content of the container as untrusted, like `docker cp` does. When the source is a symbolic link, the file or directory it points to in the container is copied. Inside a copied directory, a symbolic link is copied as a link, never followed, even when it points outside the destination: a hard link to a symbolic link becomes the same link. An entry whose path climbs out of the destination, or goes through a link, fails with an `InvalidOperationException`.
+
+[WriteFileAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.WriteFileAsync) creates a file that everyone can read and that its owner can write (`0644`). The copied files keep their permissions, in both directions, except the special bits (`setuid`, `setgid`, sticky), which are dropped when a file is copied to the host. When the destination is a symbolic link in the container, the file it points to is written. With Apple's `container`, copying a file runs `chmod` in the container to [set its permissions](06-Runtimes.md#runtime-differences).
+
+The runtimes copy the files of the image and of the volumes, not the ones of a file system that only exists while the container runs: a [tmpfs mount](04-Configuration/05-VolumesAndMounts.md), `/proc`, `/sys` and `/dev`. There, the four methods run commands in the container instead (`cat`, `sh`), so the container must be running and its image must have them, and only files can be copied: a directory throws a `NotSupportedException`. A kernel setting (`/proc/sys`) and a device (`/dev`) can be written, and keep their permissions.
 
 To give files to the container before it starts, a [bind mount](04-Configuration/05-VolumesAndMounts.md) is often simpler.
 
@@ -172,7 +176,7 @@ await foreach (var entry in container.GetLogsAsync(options))
 | [Follow](cref:Meziantou.Framework.TemporaryContainers.ContainerLogsOptions.Follow) | Keep returning the new entries (the default), or end with the entries written so far. |
 | [IncludeStandardOutput](cref:Meziantou.Framework.TemporaryContainers.ContainerLogsOptions.IncludeStandardOutput), [IncludeStandardError](cref:Meziantou.Framework.TemporaryContainers.ContainerLogsOptions.IncludeStandardError) | Select the streams. At least one must be included. |
 
-The times are compared with the timestamps the runtime records, which come from the clock of the runtime: `wslc` reports the time of its virtual machine, which can differ from the time of the host. Apple's `container` records no timestamps, so it does not support `Since` and `Until` and throws a `NotSupportedException`.
+The times are compared with the timestamps the runtime records, which come from the clock of the runtime: `wslc` reports the time of its virtual machine, which can differ from the time of the host. Apple's `container` records neither the timestamps nor the streams: every entry is reported as standard output, and `Since`, `Until` and the selection of a single stream throw a `NotSupportedException`.
 
 ## Forward the logs to a logger
 
@@ -186,7 +190,7 @@ definition.Logging.CaptureStandardOutput = false; // forward standard error only
 ```
 <!-- endref -->
 
-The lines are forwarded while the container runs, from [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) until it stops or is disposed: standard output at the `Information` level, standard error at the `Error` level. A logger that throws stops the forwarding, but never fails the container. A container started again, or restarted, keeps the logs of its earlier runs: only the entries of the current run are forwarded, and the [log wait strategy](04-Configuration/06-WaitStrategies.md) only looks for its message there. When the runtime ends the log stream while the container runs, the forwarding attaches again from the last entry it forwarded. To write them to the output of an xUnit test, see [Using containers in tests and CI](09-TestFrameworksAndCI.md#see-the-container-logs-in-the-test-output).
+The lines are forwarded while the container runs, from [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) until it stops or is disposed, the last lines it writes while it stops included: standard output at the `Information` level, standard error at the `Error` level. A logger that throws stops the forwarding, but never fails the container. A container started again, or restarted, keeps the logs of its earlier runs: only the entries of the current run are forwarded, and the [log wait strategy](04-Configuration/06-WaitStrategies.md) only looks for its message there. For a container that another process already started again (a [reused](08-ReusingContainers.md) container), the Docker Engine API, `docker` and `podman` find the current run by its start time; the other runtimes report no comparable time, so the entries of the earlier runs are read too. When the runtime ends the log stream while the container runs, the forwarding attaches again from the last entry it forwarded. Apple's `container` clears the logs when a container starts, so they only hold the current run, and it does not record the streams: the standard error is logged as standard output there. To write them to the output of an xUnit test, see [Using containers in tests and CI](09-TestFrameworksAndCI.md#see-the-container-logs-in-the-test-output).
 
 ## Stop, restart and inspect
 
@@ -221,6 +225,14 @@ await container.DeleteAsync(); // removes it now; a later StartAsync creates a n
 | [DeleteAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.DeleteAsync) | Removes the container, and the image built for it, right away. A later [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) creates a new container. |
 
 Apple's `container` has no pause: [PauseAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.PauseAsync) and [UnpauseAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.UnpauseAsync) throw a `NotSupportedException` there. It has no restart either, nor has `wslc`: [RestartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.RestartAsync) stops then starts the container.
+
+[StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) resumes a container that is paused.
+
+## Concurrent calls
+
+[EnsureCreatedAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.EnsureCreatedAsync), [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync), [RestartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.RestartAsync) and [DeleteAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.DeleteAsync) can be called concurrently: a call waits for the previous one, so the tests that share a container can all call [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync), and a single container is created. The members that read the container, or run something in it, can be called at any time once it is started.
+
+[DisposeAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.DisposeAsync) can be called while the container is created or started: the pending call throws an `ObjectDisposedException`, and the container is removed.
 
 ## Create a container without starting it
 

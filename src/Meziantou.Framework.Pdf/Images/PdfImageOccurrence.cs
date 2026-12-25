@@ -113,8 +113,50 @@ public sealed class PdfImageOccurrence
         return decoded?.Image.CloneAs<Rgba32>();
     }
 
+    /// <summary>Decodes the image as <see cref="Decode"/> does, without applying its soft mask. The image is not an inline image, which has none.</summary>
+    internal Image<Rgba32>? DecodeWithoutSoftMask()
+    {
+        if (_stream is null || !Dictionary.ContainsKey(PdfNames.SMask))
+            return Decode();
+
+        var dictionary = Dictionary.CloneShallow();
+        dictionary.Remove(PdfNames.SMask);
+        var stream = new PdfStream(dictionary) { DecodeLimits = _stream.DecodeLimits };
+        stream.SetEncodedData(EncodedData);
+        return DecodeStream(stream, _resources);
+    }
+
+    /// <summary>Decodes an image XObject to RGBA pixels. The caller disposes the image.</summary>
+    internal static Image<Rgba32>? DecodeStream(PdfStream stream, PdfDictionary? resources)
+    {
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        return PdfImageDecoder.Decode(stream, resources, cache)?.Image.CloneAs<Rgba32>();
+    }
+
     /// <summary>Gets the limits of the decoding of the data.</summary>
     internal PdfDecodeLimits DecodeLimits => _stream?.DecodeLimits ?? Page.Document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default;
+
+    /// <summary>
+    /// Gets the color space that the resources of the content that paints the image give to the name of its color space: the
+    /// named one, or the default one of a device color space (8.6.5.6). It is <see langword="null"/> when the pixels do not
+    /// depend on the resources.
+    /// </summary>
+    internal PdfObject? InheritedColorSpace
+    {
+        get
+        {
+            if (Dictionary.GetResolved(PdfNames.ColorSpace) is not PdfName name || _resources?.Get<PdfDictionary>(PdfNames.ColorSpace) is not { } spaces)
+                return null;
+
+            return spaces.GetResolved(name.Value switch
+            {
+                "DeviceGray" => PdfName.Create("DefaultGray"),
+                "DeviceRGB" => PdfName.Create("DefaultRGB"),
+                "DeviceCMYK" => PdfName.Create("DefaultCMYK"),
+                _ => name,
+            });
+        }
+    }
 
     /// <summary>Gets the stream of the image XObject, or <see langword="null"/> for an inline image.</summary>
     internal PdfStream? Stream => _stream;

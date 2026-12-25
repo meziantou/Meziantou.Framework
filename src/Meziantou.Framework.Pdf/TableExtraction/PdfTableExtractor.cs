@@ -26,32 +26,34 @@ public static class PdfTableExtractor
     public static PdfTableExtractionResult Extract(PdfPage page, PdfRectangle region, PdfTableExtractionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(page);
-        options ??= PdfTableExtractionOptions.Default;
-        var tolerance = options.Tolerance;
+        return Extract(new PdfTableSource(page, options ?? PdfTableExtractionOptions.Default), region);
+    }
+
+    /// <summary>Rebuilds the table of a region of a page whose content is read once for several regions.</summary>
+    internal static PdfTableExtractionResult Extract(PdfTableSource source, PdfRectangle region)
+    {
+        var tolerance = source.Options.Tolerance;
 
         // The words of the region; a word that is not horizontal cannot be put in a row
         var words = new List<PdfTextWord>();
-        foreach (var line in page.ExtractTextLayout().Lines)
+        foreach (var (word, x, y) in source.Words)
         {
-            foreach (var word in line.Words)
-            {
-                if (!Contains(region, Center(word.Bounds)))
-                    continue;
+            if (!Contains(region, (x, y)))
+                continue;
 
-                if (word.Glyphs.Any(glyph => glyph.IsVertical || Math.Abs(glyph.Angle) > 1))
-                    return Fail(PdfTableExtractionFailureKind.NonHorizontalText, $"The word '{word.Text}' at {word.Bounds} is not horizontal");
+            if (word.Glyphs.Any(glyph => glyph.IsVertical || Math.Abs(glyph.Angle) > 1))
+                return Fail(PdfTableExtractionFailureKind.NonHorizontalText, $"The word '{word.Text}' at {word.Bounds} is not horizontal");
 
-                words.Add(word);
-            }
+            words.Add(word);
         }
 
-        if (words.Count == 0 && page.GetImages().Any(image => Intersects(region, image.Bounds)))
+        if (words.Count == 0 && source.Images.Any(image => Intersects(region, image.Bounds)))
             return Fail(PdfTableExtractionFailureKind.ImageOnly, "The region has images but no text");
 
         // The rules: horizontal and vertical segments, clipped to the region
         var horizontal = new List<(double Position, double Start, double End)>();
         var vertical = new List<(double Position, double Start, double End)>();
-        foreach (var (x1, y1, x2, y2) in PdfPageElements.GetRules(page, options.MaxRuleThickness))
+        foreach (var (x1, y1, x2, y2) in source.Rules)
         {
             if (Math.Abs(y1 - y2) <= tolerance && Math.Abs(x1 - x2) > tolerance)
             {
@@ -163,21 +165,23 @@ public static class PdfTableExtractor
         return result;
     }
 
-    /// <summary>Gets a value indicating whether rules at a position cover an interval, but for the tolerance at its ends.</summary>
+    /// <summary>Gets a value indicating whether rules at a position cover an interval, but for twice the tolerance at its ends: the sides of a border with rounded corners stop before the corners.</summary>
     private static bool IsCovered(List<(double Position, double Start, double End)> rules, double position, double start, double end, double tolerance)
     {
         var covered = start + tolerance;
+        var hasRule = false;
         foreach (var rule in rules.Where(rule => Math.Abs(rule.Position - position) <= tolerance).OrderBy(rule => rule.Start))
         {
             if (rule.Start - tolerance > covered)
                 return false;
 
+            hasRule = true;
             covered = Math.Max(covered, rule.End);
             if (covered >= end - tolerance)
                 return true;
         }
 
-        return covered >= end - tolerance;
+        return covered >= end - (hasRule ? 2 * tolerance : tolerance);
     }
 
     /// <summary>Joins the words of a cell: the words of a line by spaces, the lines from top to bottom by line feeds.</summary>

@@ -49,6 +49,10 @@ namespace Meziantou.Framework.DiffEngine
         public bool SupportsText { get => throw null; }
         public Meziantou.Framework.DiffEngine.DiffTool Tool { get => throw null; }
         internal ResolvedTool() { }
+        [System.Runtime.Versioning.UnsupportedOSPlatform("browser")]
+        public System.Diagnostics.ProcessStartInfo CreateStartInfo(string tempFile, string targetFile) => throw null;
+        [System.Runtime.Versioning.UnsupportedOSPlatform("browser")]
+        public System.Diagnostics.ProcessStartInfo CreateStartInfo(string tempFile, string targetFile, System.Collections.Generic.IEnumerable<string> additionalArguments) => throw null;
         public string GetArguments(string tempFile, string targetFile) => throw null;
     }
 }

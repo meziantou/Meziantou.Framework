@@ -89,6 +89,7 @@ internal static class Jbig2SymbolDictionary
         var emptyHeightClasses = 0L;
         while (decoded < newCount)
         {
+            CheckNotPastEnd(bits);
             var deltaHeight = huffman ? deltaHeightTable!.DecodeValue(bits!) : decoder!.DecodeInteger(deltaHeightContexts) ?? throw OutOfBand();
             height += deltaHeight;
             if (height < 0)
@@ -179,26 +180,39 @@ internal static class Jbig2SymbolDictionary
             }
         }
 
-        // The exported symbols: runs that alternate between not exported and exported (6.5.10)
+        // The exported symbols: runs that alternate between not exported and exported (6.5.10). The first run can be 0, and
+        // two runs of 0 in a row do nothing: past the end of the data, they would go on forever
         var exported = new List<Jbig2Bitmap>((int)exportedCount);
         var index = 0;
         var export = false;
+        int? previousRun = null;
         while (index < symbols.Count)
         {
             var run = huffman ? Jbig2HuffmanTable.StandardTables[1].DecodeValue(bits!) : decoder!.DecodeInteger(exportContexts) ?? throw OutOfBand();
-            if (run < 0 || index + (long)run > symbols.Count)
+            CheckNotPastEnd(bits);
+            budget.ChargeWork(1);
+            if (run < 0 || index + (long)run > symbols.Count || (run == 0 && previousRun == 0))
                 throw new InvalidPdfContentException("The export flags of a JBIG2 symbol dictionary are invalid");
 
             if (export)
             {
+                budget.ChargeSymbols(run);
                 exported.AddRange(symbols.GetRange(index, run));
             }
 
             index += run;
+            previousRun = run;
             export = !export;
         }
 
         return (exported, contexts);
+    }
+
+    /// <summary>Checks that the Huffman codes were in the data: the bits past its end are 0, which codes can be made of.</summary>
+    private static void CheckNotPastEnd(Jbig2BitReader? bits)
+    {
+        if (bits is { IsPastEnd: true })
+            throw new InvalidPdfContentException("A JBIG2 symbol dictionary is truncated");
     }
 
     /// <summary>Decodes a symbol that refines or aggregates other symbols (6.5.8.2).</summary>

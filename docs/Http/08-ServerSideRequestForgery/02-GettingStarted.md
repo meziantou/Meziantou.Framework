@@ -63,7 +63,10 @@ handler.ConfigureSsrf(options);
 ```
 <!-- endref -->
 
-Prefer [ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler): [ConfigureSsrf](cref:Meziantou.Framework.Http.ServerSideRequestForgery.SocketHttpHandlerServerSideRequestForgeryExtensions.ConfigureSsrf) alone does not reject the requests that may use HTTP/3, which are not validated at all. See [Proxies and HTTP/3](05-ProxiesAndHttp3.md).
+Prefer [ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler), because [ConfigureSsrf](cref:Meziantou.Framework.Http.ServerSideRequestForgery.SocketHttpHandlerServerSideRequestForgeryExtensions.ConfigureSsrf) alone:
+
+- does not reject the requests that may use HTTP/3, which are not validated at all. See [Proxies and HTTP/3](05-ProxiesAndHttp3.md);
+- only checks the scheme of the requests that open a connection. A `ws` request can reuse the connection of an `http` one, and a `wss` request the connection of an `https` one, and it is not checked then.
 
 Both work by setting `SocketsHttpHandler.ConnectCallback`. A handler that already has a `ConnectCallback` throws an `InvalidOperationException`, rather than losing the callback silently.
 

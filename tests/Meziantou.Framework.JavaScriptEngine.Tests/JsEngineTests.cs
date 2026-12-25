@@ -1608,6 +1608,37 @@ public sealed class JsEngineTests
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"Elapsed: {stopwatch.Elapsed}");
     }
 
+    // BigInteger formats a number of 2^20 bits at once when no limit applies. The timeout elapses during the formatting, and
+    // the work counted before the script stops shows that the rest of the number was not formatted: it does not depend on
+    // the speed of the machine.
+    [Theory]
+    [InlineData("x.toString()")]
+    [InlineData("`${x}`")]
+    [InlineData("x.toString(36)")]
+    [InlineData("new Intl.NumberFormat('en', { useGrouping: false }).format(x)")]
+    public void ExecutionLimits_TimeoutStopsBigIntFormattingBetweenItsParts(string code)
+    {
+        var script = JsPreparedScript.Parse(code);
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMinutes(5) });
+        var realm = engine.CreateRealm();
+        Assert.Equal(1 << 20, realm.Execute("var x = -(1n << 1048576n) + 1n; (-x).toString(2).length").AsNumber());
+
+        var start = engine.WorkCounter;
+        var text = realm.Execute(script).AsString();
+        var work = engine.WorkCounter - start;
+        if (!code.Contains("36", StringComparison.Ordinal))
+        {
+            Assert.Equal((-(BigInteger.One << (1 << 20)) + 1).ToString(CultureInfo.InvariantCulture), text);
+        }
+
+        engine.Options.Timeout = TimeSpan.FromMilliseconds(1);
+        start = engine.WorkCounter;
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(script));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        var workBeforeStop = engine.WorkCounter - start;
+        Assert.True(workBeforeStop < work, $"Work: {workBeforeStop} of {work}");
+    }
+
     [Fact]
     public void ExecutionLimits_TimeoutStopsBuiltins()
     {
@@ -2154,6 +2185,8 @@ public sealed class JsEngineTests
     [InlineData(LongBuiltins_Big, "BigInt.asUintN(5000000, y)")]
     [InlineData(LongBuiltins_Big, "Number(x)")]
     [InlineData(LongBuiltins_Big, "new BigInt64Array(1).fill(x)")]
+    [InlineData(LongBuiltins_Big, "String(1n << 300000n)")]
+    [InlineData(LongBuiltins_Big, "(1n << 1048575n).toString()")]
     [InlineData(LongBuiltins_Big, "new Intl.NumberFormat('fr').format(1n << 200000n)")]
     [InlineData(LongBuiltins_Chain, "p.missing")]
     [InlineData(LongBuiltins_Chain, "'missing' in p")]

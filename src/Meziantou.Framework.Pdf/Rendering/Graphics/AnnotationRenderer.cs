@@ -1,4 +1,3 @@
-using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.Pdf.Objects;
 
@@ -59,8 +58,15 @@ internal static class AnnotationRenderer
             PdfDictionary states when annotation.GetName(PdfName.Create("AS")) is { } appearanceState => states.Get<PdfStream>(appearanceState),
             _ => null,
         };
-        appearance ??= AppearanceGenerator.Generate(page, annotation, rectangle);
-        if (appearance is null || !PdfRectangle.TryRead(appearance.Dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox))
+
+        // The constant opacity of the annotation does not apply to the appearance it has, only to a generated one (12.5.2, table 166)
+        if (appearance is null && AppearanceGenerator.Generate(page, annotation, rectangle) is { } generated)
+        {
+            appearance = AnnotationOpacity.Apply(document: null, annotation, generated);
+        }
+
+        // The appearance can have an optional content group too: it is a form (8.10.2)
+        if (appearance is null || !optionalContent.IsVisibleGroup(appearance.Dictionary.Get<PdfDictionary>(PdfName.Create("OC"))) || !PdfRectangle.TryRead(appearance.Dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox))
             return;
 
         // The bounding box transformed by the matrix of the appearance is mapped to the rectangle of the annotation (12.5.5, algorithm)
@@ -79,46 +85,14 @@ internal static class AnnotationRenderer
         var placement = GetPlacement(page, flags, rectangle, pageMatrix);
         var ctm = toRectangle * placement;
 
-        // The constant opacity of the annotation (12.5.2): the appearance is a group of that opacity; the opacity of the
-        // non-stroking operations of PDF 2.0 (ca), when it differs, is the alpha of what they paint
-        var strokeAlpha = ReadAlpha(annotation, "CA") ?? 1;
-        var fillAlpha = ReadAlpha(annotation, "ca") ?? strokeAlpha;
-        var groupAlpha = strokeAlpha == fillAlpha ? strokeAlpha : 1;
-        var state = new RenderGraphicsState { Ctm = ctm };
-        if (groupAlpha == 1)
-        {
-            state.StrokeAlpha = strokeAlpha;
-            state.FillAlpha = fillAlpha;
-        }
-
-        var renderer = new ContentRenderer(cache, page.Document, state, depth: 0, optionalContent)
+        var renderer = new ContentRenderer(cache, page.Document, new RenderGraphicsState { Ctm = ctm }, depth: 0, optionalContent)
         {
             Plate = cache.Plate,
             BaseMatrix = ctm,
             DeviceSize = deviceSize,
         };
-        if (groupAlpha >= 1)
-        {
-            renderer.PaintAppearance(canvas, appearance);
-            return;
-        }
-
-        // The group is as large as the pixels of the rectangle of the annotation
-        if (!ContentRenderer.TryGetDeviceTransform(placement, out var transform) || ContentRenderer.CreateRectanglePath(rectangle) is not { } rectanglePath || ContentRenderer.TransformPath(rectanglePath, transform) is not { } devicePath)
-            return;
-
-        var bounds = devicePath.Bounds;
-        var x0 = Math.Max(0, (int)Math.Floor(bounds.X) - 1);
-        var y0 = Math.Max(0, (int)Math.Floor(bounds.Y) - 1);
-        var x1 = Math.Min(deviceSize.Width, (int)Math.Ceiling(bounds.X + bounds.Width) + 1);
-        var y1 = Math.Min(deviceSize.Height, (int)Math.Ceiling(bounds.Y + bounds.Height) + 1);
-        if (x1 <= x0 || y1 <= y0)
-            return;
-
-        canvas.Clip(new Rectangle(x0, y0, x1 - x0, y1 - y0), clipped => clipped.Group(new GroupOptions { Opacity = groupAlpha, IsIsolated = true }, content => renderer.PaintAppearance(content, appearance)));
+        renderer.PaintAppearance(canvas, appearance, page.Resources);
     }
-
-    private static double? ReadAlpha(PdfDictionary annotation, string key) => annotation.GetResolved(PdfName.Create(key)) is PdfNumber number && double.IsFinite(number.DoubleValue) ? Math.Clamp(number.DoubleValue, 0, 1) : null;
 
     /// <summary>
     /// Gets the matrix from the default user space of the page to device space for an annotation: the matrix of the page,

@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Meziantou.Framework;
@@ -55,32 +56,38 @@ internal static class DockerApiTransport
         public TlsSettings? Tls { get; private set; }
         public string DisplayName { get; private set; } = "";
 
-        public static Endpoint ForHttp(Uri baseAddress, TlsSettings? tls = null, string source = "DOCKER_HOST")
+        /// <summary>The address of the daemon as the docker CLI writes it, such as <c>tcp://host:2376</c>. It is the name of the settings of the daemon in <c>config.json</c>.</summary>
+        public string DockerHost { get; private set; } = "";
+
+        public static Endpoint ForHttp(Uri baseAddress, TlsSettings? tls = null, string source = "DOCKER_HOST", string? dockerHost = null)
         {
             return new Endpoint(baseAddress, baseAddress, source)
             {
                 Tls = tls,
                 DisplayName = baseAddress.ToString(),
+                DockerHost = dockerHost ?? baseAddress.ToString(),
             };
         }
 
-        public static Endpoint ForUnixSocket(FullPath socketPath, string source = "DOCKER_HOST")
+        public static Endpoint ForUnixSocket(FullPath socketPath, string source = "DOCKER_HOST", string? dockerHost = null)
         {
             var displayName = "unix://" + socketPath.Value;
             return new Endpoint(new Uri("http://localhost"), new Uri("unix:///" + socketPath.Value.Replace('\\', '/').TrimStart('/')), source)
             {
                 UnixSocketPath = socketPath,
                 DisplayName = displayName,
+                DockerHost = dockerHost ?? displayName,
             };
         }
 
-        public static Endpoint ForNamedPipe(string server, string name, string source = "DOCKER_HOST")
+        public static Endpoint ForNamedPipe(string server, string name, string source = "DOCKER_HOST", string? dockerHost = null)
         {
             return new Endpoint(new Uri("http://localhost"), new Uri("npipe://" + server + "/pipe/" + name.Replace('\\', '/')), source)
             {
                 NamedPipeServer = server,
                 NamedPipeName = name,
                 DisplayName = @"npipe://\\" + server + @"\pipe\" + name,
+                DockerHost = dockerHost ?? "npipe:////" + server + "/pipe/" + name.Replace('\\', '/'),
             };
         }
 
@@ -95,16 +102,29 @@ internal static class DockerApiTransport
     /// <summary>The client certificate and the certificate authorities of a <see cref="TlsSettings"/>, loaded once and shared by every connection to the daemon.</summary>
     internal sealed class TlsCredentials : IDisposable
     {
-        private TlsCredentials(bool verifyServerCertificate, X509Certificate2? clientCertificate, X509Certificate2Collection authorities)
+        /// <summary>The purpose of the certificate of a server, in the extended key usage of a certificate.</summary>
+        private const string ServerAuthenticationOid = "1.3.6.1.5.5.7.3.1";
+
+        private readonly SslStreamCertificateContext? _clientCertificateContext;
+
+        private TlsCredentials(bool verifyServerCertificate, X509Certificate2? clientCertificate, X509Certificate2Collection intermediates, X509Certificate2Collection authorities)
         {
             VerifyServerCertificate = verifyServerCertificate;
             ClientCertificate = clientCertificate;
+            Intermediates = intermediates;
             Authorities = authorities;
+
+            // The context is what makes the client send the intermediate certificates along with its own.
+            if (clientCertificate is not null)
+                _clientCertificateContext = SslStreamCertificateContext.Create(clientCertificate, intermediates, offline: true);
         }
 
         public bool VerifyServerCertificate { get; }
 
         public X509Certificate2? ClientCertificate { get; }
+
+        /// <summary>The certificates that follow the one of the client in <c>cert.pem</c>, which a daemon that only knows the root authority needs.</summary>
+        public X509Certificate2Collection Intermediates { get; }
 
         /// <summary>Every certificate of <c>ca.pem</c>: a bundle can hold an intermediate authority along with the root.</summary>
         public X509Certificate2Collection Authorities { get; }
@@ -112,6 +132,7 @@ internal static class DockerApiTransport
         public static TlsCredentials Load(TlsSettings settings)
         {
             X509Certificate2? clientCertificate = null;
+            var intermediates = new X509Certificate2Collection();
             var authorities = new X509Certificate2Collection();
             try
             {
@@ -123,6 +144,13 @@ internal static class DockerApiTransport
 
                     // SChannel cannot use the ephemeral key of a certificate loaded from PEM files, so it goes through PKCS#12.
                     clientCertificate = X509CertificateLoader.LoadPkcs12(pemCertificate.Export(X509ContentType.Pkcs12), password: null);
+
+                    intermediates.ImportFromPemFile(certificatePath);
+                    if (intermediates.Count > 0)
+                    {
+                        intermediates[0].Dispose();
+                        intermediates.RemoveAt(0);
+                    }
                 }
 
                 // The daemon certificate is signed by the certificate authority of the directory, which the machine does
@@ -131,14 +159,16 @@ internal static class DockerApiTransport
                 if (settings.VerifyServerCertificate && File.Exists(authorityPath))
                     authorities.ImportFromPemFile(authorityPath);
 
-                var credentials = new TlsCredentials(settings.VerifyServerCertificate, clientCertificate, authorities);
+                var credentials = new TlsCredentials(settings.VerifyServerCertificate, clientCertificate, intermediates, authorities);
                 clientCertificate = null;
+                intermediates = null;
                 authorities = null;
                 return credentials;
             }
             finally
             {
                 clientCertificate?.Dispose();
+                DisposeAll(intermediates);
                 DisposeAll(authorities);
             }
         }
@@ -148,10 +178,8 @@ internal static class DockerApiTransport
             var options = new SslClientAuthenticationOptions
             {
                 TargetHost = host,
+                ClientCertificateContext = _clientCertificateContext,
             };
-
-            if (ClientCertificate is not null)
-                options.ClientCertificates = [ClientCertificate];
 
             if (!VerifyServerCertificate || Authorities.Count > 0)
                 options.RemoteCertificateValidationCallback = (_, certificate, chain, errors) => IsTrusted(certificate, chain, errors);
@@ -176,6 +204,9 @@ internal static class DockerApiTransport
                 customChain.ChainPolicy.ExtraStore.AddRange(chain.ChainPolicy.ExtraStore);
 
             customChain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+
+            // The authority also signs the certificates of the clients, which must not be able to act as the daemon.
+            customChain.ChainPolicy.ApplicationPolicy.Add(new Oid(ServerAuthenticationOid));
             using var serverCertificate = new X509Certificate2(certificate);
             return customChain.Build(serverCertificate);
         }
@@ -183,6 +214,7 @@ internal static class DockerApiTransport
         public void Dispose()
         {
             ClientCertificate?.Dispose();
+            DisposeAll(Intermediates);
             DisposeAll(Authorities);
         }
 
@@ -201,7 +233,11 @@ internal static class DockerApiTransport
         SocketsHttpHandler? handler = null;
         try
         {
-            handler = new SocketsHttpHandler();
+            handler = new SocketsHttpHandler
+            {
+                UseProxy = UsesProxy(endpoint),
+            };
+
             if (endpoint.UnixSocketPath is { } unixSocketPath)
             {
                 handler.ConnectCallback = async (context, cancellationToken) => await ConnectUnixSocketAsync(unixSocketPath, cancellationToken).ConfigureAwait(false);
@@ -235,6 +271,10 @@ internal static class DockerApiTransport
             handler?.Dispose();
         }
     }
+
+    /// <summary>Determines whether a daemon is reached through the proxy of the environment. A daemon of this machine never is, like in the docker CLI.</summary>
+    /// <remarks>With a proxy, the callback that opens a socket would even connect to the daemon and speak to it as to the proxy.</remarks>
+    internal static bool UsesProxy(Endpoint endpoint) => endpoint.TcpHost is not null && HostAddress.GetRemoteHost(endpoint) is not null;
 
     private static async Task<NetworkStream> ConnectUnixSocketAsync(FullPath path, CancellationToken cancellationToken)
     {
@@ -306,7 +346,12 @@ internal static class DockerApiTransport
             }
 
             var networkStream = new NetworkStream(socket, ownsSocket: true);
-            if (tls is null)
+
+            // Without credentials, the certificate of an https:// address is verified with the authorities of the machine,
+            // like the other requests do.
+            var isHttps = endpoint.UnixSocketPath is null && string.Equals(endpoint.BaseAddress.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+            var sslOptions = tls?.CreateSslOptions(endpoint.BaseAddress.Host) ?? (isHttps ? new SslClientAuthenticationOptions { TargetHost = endpoint.BaseAddress.Host } : null);
+            if (sslOptions is null)
             {
                 var plain = new UpgradedConnection(socket, networkStream, sslStream: null);
                 socket = null;
@@ -316,7 +361,7 @@ internal static class DockerApiTransport
             var sslStream = new SslStream(networkStream, leaveInnerStreamOpen: false);
             try
             {
-                await sslStream.AuthenticateAsClientAsync(tls.CreateSslOptions(endpoint.BaseAddress.Host), cancellationToken).ConfigureAwait(false);
+                await sslStream.AuthenticateAsClientAsync(sslOptions, cancellationToken).ConfigureAwait(false);
             }
             catch
             {
@@ -396,7 +441,7 @@ internal static class DockerApiTransport
             var path = dockerHost["unix://".Length..];
             if (!string.IsNullOrWhiteSpace(path))
             {
-                endpoint = Endpoint.ForUnixSocket(FullPath.FromPath(Uri.UnescapeDataString(path)), source);
+                endpoint = Endpoint.ForUnixSocket(FullPath.FromPath(Uri.UnescapeDataString(path)), source, dockerHost);
                 return true;
             }
         }
@@ -410,7 +455,7 @@ internal static class DockerApiTransport
 
             if (!string.IsNullOrEmpty(pipePath))
             {
-                endpoint = Endpoint.ForNamedPipe(server, pipePath.Replace('/', '\\'), source);
+                endpoint = Endpoint.ForNamedPipe(server, pipePath.Replace('/', '\\'), source, dockerHost);
                 return true;
             }
         }
@@ -424,14 +469,14 @@ internal static class DockerApiTransport
 
             if (TryCreateHttpUri(scheme + address, out var tcpUri))
             {
-                endpoint = Endpoint.ForHttp(tcpUri, tls, source);
+                endpoint = Endpoint.ForHttp(tcpUri, tls, source, "tcp://" + address);
                 return true;
             }
         }
         else if (TryCreateHttpUri(dockerHost, out var uri) &&
                  (uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) || uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)))
         {
-            endpoint = Endpoint.ForHttp(uri, uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ? tls : null, source);
+            endpoint = Endpoint.ForHttp(uri, uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ? tls : null, source, dockerHost);
             return true;
         }
 

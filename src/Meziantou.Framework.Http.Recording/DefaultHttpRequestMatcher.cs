@@ -1,12 +1,17 @@
 using System.Buffers;
+using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
 namespace Meziantou.Framework.Http.Recording;
 
 /// <summary>Matches requests based on HTTP method, URL with sorted query parameters, and request body.</summary>
+/// <remarks>The boundary of a <c>multipart/*</c> body is ignored: <see cref="MultipartContent"/> generates a random one for each instance.</remarks>
 public sealed class DefaultHttpRequestMatcher : IHttpRequestMatcher
 {
+    /// <summary>Replaces the boundary of the multipart bodies. A boundary cannot contain a NUL character.</summary>
+    private static ReadOnlySpan<byte> BoundaryPlaceholder => "--\0"u8;
+
     /// <summary>Gets the default instance, which includes the request body in the fingerprint.</summary>
     public static DefaultHttpRequestMatcher Instance { get; } = new();
 
@@ -70,17 +75,79 @@ public sealed class DefaultHttpRequestMatcher : IHttpRequestMatcher
         {
             // Hash rather than embed: bodies can be large, and the fingerprint is used as a dictionary key.
             sb.Append(" body:");
-            AppendSha256(sb, body);
+            Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+            if (GetMultipartBoundary(entry.RequestHeaders) is { } boundary)
+            {
+                HashMultipartBody(body, boundary, hash);
+            }
+            else
+            {
+                SHA256.HashData(body, hash);
+            }
+
+            AppendHexString(sb, hash);
         }
 
         return sb.ToString();
     }
 
-    private static void AppendSha256(StringBuilder sb, byte[] data)
+    /// <summary>Gets the boundary of a multipart body, or <see langword="null"/> when the body is not a multipart one.</summary>
+    private static string? GetMultipartBoundary(Dictionary<string, string[]>? headers)
     {
-        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
-        SHA256.HashData(data, hash);
+        if (headers is null)
+            return null;
 
+        // The names of the headers loaded from a JSON file are not compared case-insensitively
+        foreach (var (name, values) in headers)
+        {
+            if (!string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase) || values is not [{ } value, ..])
+                continue;
+
+            if (!value.AsSpan().TrimStart().StartsWith("multipart/", StringComparison.OrdinalIgnoreCase) || !MediaTypeHeaderValue.TryParse(value, out var contentType))
+                return null;
+
+            foreach (var parameter in contentType.Parameters)
+            {
+                if (string.Equals(parameter.Name, "boundary", StringComparison.OrdinalIgnoreCase) && parameter.Value?.Trim('"') is { Length: > 0 } boundary)
+                    return boundary;
+            }
+
+            return null;
+        }
+
+        return null;
+    }
+
+    /// <summary>Hashes a multipart body as if its boundary was a constant, so that the same parts always have the same hash.</summary>
+    private static void HashMultipartBody(ReadOnlySpan<byte> body, string boundary, Span<byte> destination)
+    {
+        var delimiter = Encoding.UTF8.GetBytes("--" + boundary);
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var hashedLength = 0;
+        var searchStart = 0;
+        while (body[searchStart..].IndexOf(delimiter) is >= 0 and var index)
+        {
+            // A delimiter is at the start of a line
+            var delimiterStart = searchStart + index;
+            if (delimiterStart is 0 || body[delimiterStart - 1] is (byte)'\n')
+            {
+                hasher.AppendData(body[hashedLength..delimiterStart]);
+                hasher.AppendData(BoundaryPlaceholder);
+                hashedLength = delimiterStart + delimiter.Length;
+                searchStart = hashedLength;
+            }
+            else
+            {
+                searchStart = delimiterStart + 1;
+            }
+        }
+
+        hasher.AppendData(body[hashedLength..]);
+        hasher.GetHashAndReset(destination);
+    }
+
+    private static void AppendHexString(StringBuilder sb, ReadOnlySpan<byte> hash)
+    {
         Span<char> hex = stackalloc char[SHA256.HashSizeInBytes * 2];
         Convert.TryToHexString(hash, hex, out var charsWritten);
         sb.Append(hex[..charsWritten]);

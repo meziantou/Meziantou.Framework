@@ -30,7 +30,7 @@ definition.Labels.Add("com.example.suite", "integration");
 
 Each argument is passed as is, without a shell: to use shell syntax (`&&`, variables), run a shell as in the example.
 
-The values of the environment variables are passed to the command lines through a file only the current user can read, not on their command line, which every user of the machine can read. `wslc` is the exception, and so is a value that spans several lines, which stays on the command line.
+The values of the environment variables are passed to the command lines through a file only the current user can read, not on their command line, which every user of the machine can read. A value that a file cannot hold (several lines, 64 KB or more) is passed through the environment of the command line. `wslc` is the exception, and so is such a value when the name of the variable already exists in the environment of your process, or could change what the command line does (`DOCKER_HOST`, `HTTP_PROXY`): it stays on the command line.
 
 ## Resource limits
 

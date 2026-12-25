@@ -44,9 +44,11 @@ public sealed class ContainerLogsOptions
     public bool Follow { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether the entries written to the standard output are returned. The default value is <see langword="true"/>.</summary>
+    /// <remarks>Selecting a single stream is not supported by the Apple <c>container</c> runtime, which does not record the streams.</remarks>
     public bool IncludeStandardOutput { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether the entries written to the standard error are returned. The default value is <see langword="true"/>.</summary>
+    /// <remarks>Selecting a single stream is not supported by the Apple <c>container</c> runtime, which does not record the streams.</remarks>
     public bool IncludeStandardError { get; set; } = true;
 
     internal bool Includes(LogStream stream) => stream is LogStream.Stderr ? IncludeStandardError : IncludeStandardOutput;

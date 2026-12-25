@@ -39,4 +39,7 @@ public enum PdfPageChangeKinds
 
     /// <summary>The region of the page that is shown (the crop box, clipped to the media box) moved: it shows other parts of the content.</summary>
     VisibleBox = 1 << 10,
+
+    /// <summary>A page has more paths or shadings than the comparison reads (<see cref="PdfPageElements.IsTruncated"/>): the others are not compared, so the pages are not known to be equivalent.</summary>
+    Truncated = 1 << 11,
 }

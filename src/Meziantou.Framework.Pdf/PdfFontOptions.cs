@@ -9,6 +9,7 @@ public sealed record PdfFontOptions
     /// <summary>
     /// Gets a value indicating whether a font whose embedding permissions (<c>fsType</c> in the <c>OS/2</c> table) do not
     /// allow embedding its outlines is embedded anyway. The default is <see langword="false"/>: loading such a font throws.
+    /// It also embeds a subset of a font whose permissions forbid subsetting, which is embedded with all its glyphs by default.
     /// </summary>
     /// <remarks>The permissions are those the font declares. The caller is responsible for having the right to embed the font.</remarks>
     public bool IgnoreEmbeddingRestrictions { get; init; }

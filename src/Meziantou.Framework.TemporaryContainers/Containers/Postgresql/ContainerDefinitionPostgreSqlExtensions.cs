@@ -1,3 +1,5 @@
+using Meziantou.Framework.TemporaryContainers.Strategies;
+
 namespace Meziantou.Framework.TemporaryContainers;
 
 /// <summary>
@@ -30,7 +32,9 @@ public static class ContainerDefinitionPostgreSqlExtensions
             // server does not listen on TCP, and pg_isready only succeeds once a server accepts connections, so a
             // pg_isready over TCP only succeeds against the real server.
             definition.WaitStrategies.Add(Wait.ForCommand("pg_isready", "--host", "127.0.0.1", "--port", "5432"));
-            definition.WaitStrategies.Add(Wait.ForPort(5432));
+
+            // The command shows that the server listens, so only the port forwarder can still be missing
+            definition.WaitStrategies.Add(new PortWaitStrategy(5432, PortWaitStrategy.ShortProbeDuration));
             return definition;
         }
     }

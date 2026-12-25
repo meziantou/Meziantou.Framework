@@ -272,6 +272,58 @@ public sealed class DockerRegistryAuthProviderTests
         Assert.Null(await provider.GetRegistryConfigHeaderValueAsync(["redis:8"], CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("MYREGISTRY/app:1", "MYREGISTRY")]
+    [InlineData("docker.io/library/redis:8", "index.docker.io")]
+    [InlineData("registry-1.docker.io/library/redis:8", "index.docker.io")]
+    [InlineData("team/app:1", "index.docker.io")]
+    public void GetRegistryFromImageName_ReadsTheFirstSegmentLikeTheDockerCli(string imageName, string expected)
+    {
+        Assert.Equal(expected, DockerRegistryAuthProvider.GetRegistryFromImageName(imageName));
+    }
+
+    [Fact]
+    public async Task GetRegistryAuthHeaderValueAsync_DoesNotGiveTheDockerHubCredentialsToAnotherRegistry()
+    {
+        var provider = new DockerRegistryAuthProvider(new DockerApiModels.AuthConfigFile
+        {
+            Auths = new(StringComparer.Ordinal) { ["https://index.docker.io/v1/"] = new() { Username = "hubuser", Password = "secret" } },
+        });
+
+        Assert.Null(await provider.GetRegistryAuthHeaderValueAsync("MYREGISTRY/app:1", XunitCancellationToken));
+        Assert.NotNull(await provider.GetRegistryAuthHeaderValueAsync("app:1", XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("""{ "auths": """)]
+    [InlineData("""{ "auths": { "r.example.com": { "auth": 5 } } }""")]
+    public void LoadConfiguration_NamesTheFileThatIsNotValid(string content)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateTextFile("config.json", content);
+
+        var exception = Assert.Throws<ContainerRuntimeException>(() => DockerRegistryAuthProvider.LoadConfiguration(directory.FullPath));
+
+        Assert.Contains(path.Value, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LoadConfiguration_ReadsTheProxies()
+    {
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("config.json", """
+            { "proxies": {
+                "default": { "httpProxy": "http://proxy.example.com:3128", "noProxy": "localhost" },
+                "tcp://docker.example.com:2376": { "httpsProxy": "http://other.example.com:3128" } } }
+            """);
+        var provider = new DockerRegistryAuthProvider(DockerRegistryAuthProvider.LoadConfiguration(directory.FullPath));
+
+        Assert.Equal(["HTTP_PROXY=http://proxy.example.com:3128", "http_proxy=http://proxy.example.com:3128", "NO_PROXY=localhost", "no_proxy=localhost"], Format("unix:///var/run/docker.sock"));
+        Assert.Equal(["HTTPS_PROXY=http://other.example.com:3128", "https_proxy=http://other.example.com:3128"], Format("tcp://docker.example.com:2376"));
+
+        IEnumerable<string> Format(string daemon) => provider.GetProxyVariables(daemon).Select(variable => variable.Key + "=" + variable.Value);
+    }
+
     private static DockerApiModels.RegistryAuthHeader DecodeHeader(string value)
     {
         var json = Encoding.UTF8.GetString(Base64Url.DecodeFromChars(value));

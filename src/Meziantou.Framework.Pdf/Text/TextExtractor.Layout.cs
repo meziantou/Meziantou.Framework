@@ -108,23 +108,22 @@ internal sealed partial class TextExtractor
         // gutter, so a group that has one is smaller than the region.
         var groups = new List<List<LayoutItem>>();
         List<LayoutItem>? group = null;
-        List<Interval>? groupIntervals = null;
+        IntervalSet? groupIntervals = null;
         foreach (var piece in pieces)
         {
-            var intervals = GetIntervals(piece);
             if (group is not null)
             {
-                var union = Union(groupIntervals!, intervals);
-                if (HasGap(union, columnGap))
+                AddIntervals(groupIntervals!, piece);
+                if (groupIntervals!.HasGap)
                 {
                     group.AddRange(piece);
-                    groupIntervals = union;
                     continue;
                 }
             }
 
             group = [.. piece];
-            groupIntervals = intervals;
+            groupIntervals = new IntervalSet(columnGap);
+            AddIntervals(groupIntervals, piece);
             groups.Add(group);
         }
 
@@ -200,52 +199,13 @@ internal sealed partial class TextExtractor
         return result;
     }
 
-    /// <summary>Gets the projection of the lines on the x axis: the sorted intervals that do not overlap.</summary>
-    private static List<Interval> GetIntervals(List<LayoutItem> items)
+    /// <summary>Adds the projection of lines on the x axis.</summary>
+    private static void AddIntervals(IntervalSet intervals, List<LayoutItem> items)
     {
-        var intervals = items.Select(item => new Interval(item.Box.Left, item.Box.Right)).OrderBy(interval => interval.Start).ToList();
-        return Merge(intervals);
-    }
-
-    private static List<Interval> Union(List<Interval> first, List<Interval> second)
-    {
-        var all = new List<Interval>(first.Count + second.Count);
-        int i = 0, j = 0;
-        while (i < first.Count || j < second.Count)
+        foreach (var item in items)
         {
-            all.Add(j >= second.Count || (i < first.Count && first[i].Start <= second[j].Start) ? first[i++] : second[j++]);
+            intervals.Add(item.Box.Left, item.Box.Right);
         }
-
-        return Merge(all);
-    }
-
-    private static List<Interval> Merge(List<Interval> sorted)
-    {
-        var result = new List<Interval>(sorted.Count);
-        foreach (var interval in sorted)
-        {
-            if (result.Count > 0 && interval.Start <= result[^1].End)
-            {
-                result[^1] = result[^1] with { End = Math.Max(result[^1].End, interval.End) };
-            }
-            else
-            {
-                result.Add(interval);
-            }
-        }
-
-        return result;
-    }
-
-    private static bool HasGap(List<Interval> intervals, double gap)
-    {
-        for (var i = 1; i < intervals.Count; i++)
-        {
-            if (intervals[i].Start - intervals[i - 1].End >= gap)
-                return true;
-        }
-
-        return false;
     }
 
     /// <summary>
@@ -317,7 +277,4 @@ internal sealed partial class TextExtractor
     /// <summary>A line of the content in the coordinates of the page as it is displayed.</summary>
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct LayoutItem(int Index, PdfTextLine Line, PdfRectangle Box, double BaselineX, double BaselineY, double Size, bool IsHorizontal);
-
-    [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Interval(double Start, double End);
 }

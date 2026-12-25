@@ -18,6 +18,7 @@ internal static class HtmlNormalizer
         var document = HtmlDocumentParser.ParseDocument("<body>" + html + "</body>");
         Assert.NotNull(document.Body);
         var body = document.Body;
+        UnwrapNestedEmphasis(body);
         NormalizeNode(body);
 
         var formatter = new HtmlPrettyFormatter();
@@ -28,6 +29,17 @@ internal static class HtmlNormalizer
         }
 
         return sw.ToString().Trim();
+    }
+
+    // An element in an element of the same kind changes nothing: the converter ignores it
+    private static void UnwrapNestedEmphasis(Element body)
+    {
+        foreach (var element in body.QuerySelectorAll("em em, strong strong, del del").OfType<Element>().ToList())
+        {
+            element.ReplaceWith([.. element.ChildNodes.Select(child => (NodeOrString)child)]);
+        }
+
+        body.Normalize();
     }
 
     private static void NormalizeNode(Node node)

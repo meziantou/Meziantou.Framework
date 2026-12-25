@@ -29,19 +29,28 @@ internal static class ResourceOwnership
         return IsLabel(labels, ResourceLabels.Host, current.Host) &&
                IsLabel(labels, ResourceLabels.ProcessId, current.ProcessId) &&
                IsLabel(labels, ResourceLabels.ProcessStartTime, current.ProcessStartTime) &&
-               IsSameMachine(labels);
+               IsSameMachine(labels, isRemoteDaemon: false);
     }
 
     /// <summary>Determines whether the process that created a resource is still running.</summary>
     /// <param name="labels">The labels of the resource.</param>
+    /// <param name="isRemoteDaemon">Whether the daemon runs on another machine, so it can hold the resources of several machines.</param>
     /// <returns><see langword="true"/> when the owner is known to be gone; <see langword="false"/> when it is still running, or when the labels do not identify it well enough to tell.</returns>
-    public static bool IsOwnerGone(IReadOnlyDictionary<string, string> labels)
+    public static bool IsOwnerGone(IReadOnlyDictionary<string, string> labels, bool isRemoteDaemon)
     {
         // A daemon can be shared between machines, and a process id only means something on the machine that recorded
         // it. A resource created elsewhere is therefore never reported as orphaned. The host name is not enough on its
         // own: a container that runs with the network of its host has the host name of the machine and process ids of
         // its own, and so does WSL next to the Windows it runs on.
-        if (!labels.TryGetValue(ResourceLabels.Host, out var host) || !string.Equals(host, SessionIdentity.Current.Host, StringComparison.Ordinal) || !IsSameMachine(labels))
+        if (!labels.TryGetValue(ResourceLabels.Host, out var host) || !string.Equals(host, SessionIdentity.Current.Host, StringComparison.Ordinal))
+            return false;
+
+        // The processes of this machine do not survive its reboot. Two machines cloned from the same image can have the
+        // same identifier, so it proves nothing on a daemon that several machines use.
+        if (!isRemoteDaemon && IsFromAnEarlierBoot(labels))
+            return true;
+
+        if (!IsSameMachine(labels, isRemoteDaemon))
             return false;
 
         if (!labels.TryGetValue(ResourceLabels.ProcessId, out var processIdText) ||
@@ -53,7 +62,14 @@ internal static class ResourceOwnership
         // On Linux, the kernel records the start of a process in ticks since boot, a value that does not move when the
         // wall clock is adjusted, unlike the start time the other labels are derived from.
         if (labels.TryGetValue(ResourceLabels.ProcessStartTicks, out var ownerStartTicks) && ownerStartTicks.Length > 0 && SessionIdentity.Current.ProcessStartTicks.Length > 0)
-            return !string.Equals(SessionIdentity.GetProcessStartTicks(processId), ownerStartTicks, StringComparison.Ordinal);
+        {
+            if (SessionIdentity.TryReadProcessStartTicks(processId, out var startTicks))
+                return !string.Equals(startTicks, ownerStartTicks, StringComparison.Ordinal);
+
+            // The processes of the other users are hidden when /proc is mounted with hidepid, but they can still be
+            // told apart from the ones that do not exist. The id may have been reused, which cannot be known here.
+            return GetOwnerStatus(processId, out _) is OwnerStatus.Gone;
+        }
 
         var status = GetOwnerStatus(processId, out var startTime);
         if (status is OwnerStatus.Gone)
@@ -74,9 +90,18 @@ internal static class ResourceOwnership
         return (startTime - ownerStartTime).Duration() > StartTimeTolerance;
     }
 
-    /// <summary>A resource created before the machine was recorded is compared by host name only, as it always was.</summary>
-    private static bool IsSameMachine(IReadOnlyDictionary<string, string> labels)
-        => !labels.TryGetValue(ResourceLabels.Machine, out var machine) || string.Equals(machine, SessionIdentity.Current.MachineId, StringComparison.Ordinal);
+    /// <summary>A resource whose machine was not recorded is compared by host name only, which is not enough when several machines can use the daemon.</summary>
+    private static bool IsSameMachine(IReadOnlyDictionary<string, string> labels, bool isRemoteDaemon)
+        => labels.TryGetValue(ResourceLabels.Machine, out var machine) ? string.Equals(machine, SessionIdentity.Current.MachineId, StringComparison.Ordinal) : !isRemoteDaemon;
+
+    private static bool IsFromAnEarlierBoot(IReadOnlyDictionary<string, string> labels)
+        => IsFromAnEarlierBoot(labels, SessionIdentity.Current);
+
+    /// <summary>Determines whether a resource was created by this machine before it was restarted: the identifier of the machine is the same, and the one that changes at each boot is not.</summary>
+    internal static bool IsFromAnEarlierBoot(IReadOnlyDictionary<string, string> labels, SessionIdentity current)
+        => current.StableMachineId.Length > 0 && current.MachineId.Length > 0 &&
+           IsLabel(labels, ResourceLabels.StableMachine, current.StableMachineId) &&
+           labels.TryGetValue(ResourceLabels.Machine, out var machine) && !string.Equals(machine, current.MachineId, StringComparison.Ordinal);
 
     private static bool IsLabel(IReadOnlyDictionary<string, string> labels, string name, string expected)
         => labels.TryGetValue(name, out var value) && string.Equals(value, expected, StringComparison.Ordinal);

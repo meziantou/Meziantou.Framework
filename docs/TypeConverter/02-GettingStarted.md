@@ -57,7 +57,7 @@ Assert.Equal(1234.56m, number);
 ```
 <!-- endref -->
 
-Pass `CultureInfo.InvariantCulture` for text written by programs, such as configuration files, URLs or JSON, and the user's culture for text typed by a user. The overloads without a provider pass `null`, so the parsing methods use the current culture: the same text can then give different values on machines with different regional settings.
+Pass `CultureInfo.InvariantCulture` for text written by programs, such as configuration files, URLs or JSON, and the user's culture for text typed by a user. A provider that is not a `CultureInfo`, such as a `NumberFormatInfo`, only has some of the formats: the current culture gives the other ones. The overloads without a provider pass `null`, so the conversions use the current culture: the same text can then give different values on machines with different regional settings.
 
 ## Read values from a dictionary
 

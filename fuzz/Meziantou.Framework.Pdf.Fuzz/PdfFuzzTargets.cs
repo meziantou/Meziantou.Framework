@@ -51,6 +51,19 @@ public static partial class PdfFuzzTargets
         "/CIDSet", "/CharSet", "/Version", "/ICCBased", "/JPXDecode", "/LZWDecode",
     ];
 
+    private static readonly string[] OptimizerRenderingTokens =
+    [
+        .. PdfTokens,
+        "/ExtGState", "/gs", "/SMask", "/S /Luminosity", "/S /Alpha", "/G", "/Group", "/S /Transparency", "/Pattern", "/PatternType 1", "/scn", "/Properties", "/OCG", "/OCMD", "/VE", "/Not", "/And", "/Or",
+        "/P /AllOn", "/P /AllOff", "/BaseState", "/ON", "/AS", "/Event /View", "/Usage", "/ViewState", "/Intent", "/Type3", "/CharProcs", "/Encoding", "/Differences", "/AP", "/N", "/Subtype /Form", "/Do", "BDC", "EMC", "BI", "ID", "EI",
+    ];
+
+    private static readonly string[] RemovePagesTokens =
+    [
+        .. PdfTokens,
+        "/Threads", "/B", "/V", "/N", "/T", "/P", "/F", "/Next", "/A", "/S /GoTo", "/S /URI", "/Dest", "/Dests", "/StructTreeRoot", "/StructElem", "/K", "/Pg", "/MCR", "/MCID", "/OBJR", "/Obj", "/ParentTree", "/Nums", "/StructParents", "/Annot", "/Widget", "/Fields",
+    ];
+
     private static readonly string[] AppearanceTokens =
     [
         "<body>", "</body>", "<p>", "</p>", "<b>", "</b>", "<i>", "</i>", "<span style=\"", "</span>", "<br/>", "<div>", "</div>",
@@ -61,7 +74,7 @@ public static partial class PdfFuzzTargets
 
     private static readonly string[] LineEndings = ["None", "Square", "Circle", "Diamond", "OpenArrow", "ClosedArrow", "Butt", "ROpenArrow", "RClosedArrow", "Slash"];
 
-    private static readonly string[] FlowLayoutTokens = ["\n", "# ", "## ", "- ", "|", "---", " ", "W", "tion", "ation", "\u00AD", "\n@"];
+    private static readonly string[] FlowLayoutTokens = ["\n", "# ", "## ", "- ", "|", "---", " ", "W", "tion", "ation", "\u00AD", "\n@", "\n!", "|@", "|!"];
 
     // A media box can be thousands of inches wide: the limit of the image rejects the pages larger than 2000 x 2000 pixels at 18 dpi,
     // as the renderer would spend most of the time of an input painting their background
@@ -85,6 +98,8 @@ public static partial class PdfFuzzTargets
         "AFSimple_Calculate(\"SUM\", \"A, B\");", "AFNumber_Format(2, 0, 0, 0, \"$\", true);", "AFNumber_Keystroke(2, 0, 0, 0, \"\", true);", "AFPercent_Format(1, 0);",
         "AFDate_FormatEx(\"yyyy-mm-dd\");", "AFDate_KeystrokeEx(\"mm/dd/yyyy\");", "AFTime_Format(1);", "AFSpecial_Format(2);", "AFRange_Validate(true, 0, true, 10);",
         "util.printf(\"%,0.2f\", 1)", "util.printd(\"mmmm d\", new Date())", "util.scand(\"yyyy\", \"2026\")", "app.alert(\"x\")", "app.launchURL(\"u\")", "this.submitForm()",
+        "this.getField(\"Check\").checkThisBox(0, true);", ".isBoxChecked(0)", "this.getField(\"Radio\").checkThisBox(1);", "this.getField(\"Group\").getArray()", "this.getField(\"Combo\").value", "this.getField(\"List\")", "\"Group.X\"",
+        "AFSimple_Calculate(\"AVG\", new Array(\"Group\"));", "AFSpecial_KeystrokeEx(\"AA99\");", "util.printd(0, new Date())",
         "while (true) {}", "function f() { f(); } f();", "new Array(1e9)", "throw 1;", "\u0000", "\n",
     ];
 
@@ -200,7 +215,7 @@ public static partial class PdfFuzzTargets
     /// nodes, found by their paths, are the text of the elements; a value set reads back (with the characters XML cannot
     /// hold replaced), changes no other value, and stays after a save of the document.
     /// </summary>
-    [FuzzTarget("pdf-xfa-datasets")]
+    [FuzzTarget("pdf-xfa-datasets", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetXfaDatasetsSeeds))]
     [FuzzDictionary(nameof(XfaTokens))]
     internal static void XfaDatasets(byte options, string text)
@@ -279,7 +294,7 @@ public static partial class PdfFuzzTargets
     /// written or skipped, leaves the template unchanged, writes the value of the last field written, and its data stays
     /// after a save of the document.
     /// </summary>
-    [FuzzTarget("pdf-xfa-synchronization")]
+    [FuzzTarget("pdf-xfa-synchronization", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetXfaSynchronizationSeeds))]
     [FuzzDictionary(nameof(XfaTokens))]
     [FuzzDictionary(nameof(XfaTemplateTokens))]
@@ -404,6 +419,11 @@ public static partial class PdfFuzzTargets
 
         const string Names = """<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1"><field name="bad name"/><subform name="bad group"><field name="Inner"/></subform><field name="Good"/></subform></template>""";
         yield return FuzzSeed.FromText("names", [0], string.Join('\f', Names, "", "T form1[0].bad name[0]=x\nT form1[0].bad group[0].Inner[0]=z\nT form1[0].Good[0]=y"));
+
+        // More levels than the library reads, in the template then in the data
+        const string Good = """<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1"><field name="Good"/></subform></template>""";
+        yield return FuzzSeed.FromText("too-deep-template", [0], string.Join('\f', "<template>" + CreateNestedElements("area", 550) + "</template>", "", "T form1[0].Good[0]=y"));
+        yield return FuzzSeed.FromText("too-deep-datasets", [1], string.Join('\f', Good, "<datasets><data>" + CreateNestedElements("a", 550) + "</data></datasets>", "T form1[0].Good[0]=y"));
     }
 
     private static readonly string[] XfaTemplateTokens =
@@ -447,7 +467,16 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("namespaced", [3], "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\">\n  <xfa:data>\n    <o:order xmlns:o=\"urn:order\"><o:line>1</o:line><o:line>2</o:line></o:order>\n  </xfa:data>\n</xfa:datasets>");
         yield return FuzzSeed.FromText("dtd", [0], "<!DOCTYPE x [<!ENTITY e \"e\">]><x>&e;</x>");
         yield return FuzzSeed.FromText("nil-and-groups", [4], "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form1 xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Name xsi:nil=\"true\"/><Lines xfa:dataNode=\"dataGroup\"/><Note xfa:dataNode=\"dataValue\">x</Note></form1></xfa:data></xfa:datasets>");
+
+        // Below and above the depth the library reads
+        foreach (var (name, options) in new[] { ("deep-array", (byte)0), ("deep-single-stream", (byte)1) })
+        {
+            yield return FuzzSeed.FromText(name, [options], "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data>" + CreateNestedElements("a", 450) + "</xfa:data></xfa:datasets>");
+            yield return FuzzSeed.FromText("too-" + name, [options], "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data>" + CreateNestedElements("a", 550) + "</xfa:data></xfa:datasets>");
+        }
     }
+
+    private static string CreateNestedElements(string name, int depth) => string.Concat(Enumerable.Repeat("<" + name + ">", depth)) + string.Concat(Enumerable.Repeat("</" + name + ">", depth));
 
     private static readonly System.Xml.Linq.XNamespace XfaDataNamespace = "http://www.xfa.org/schema/xfa-data/1.0/";
 
@@ -570,6 +599,7 @@ public static partial class PdfFuzzTargets
                 PruneUnreachableObjects = true,
                 CompressStreams = true,
                 MaxImageResolution = 36,
+                MaxMaskResolution = 48,
                 AllowSignatureInvalidation = true,
             });
             using (System.Text.Json.JsonDocument.Parse(plan.ToJson()))
@@ -1169,16 +1199,19 @@ public static partial class PdfFuzzTargets
         try
         {
             var self = PdfDocumentComparer.Compare(document, document);
-            FuzzAssert.True(self.AreEquivalent, "A document differs from itself: " + self);
+            FuzzAssert.True(AreSame(self), "A document differs from itself: " + self);
             var rewritten = PdfDocumentComparer.Compare(document, PdfDocument.Open(written, ReadOptions));
             var uncompressed = PdfDocumentComparer.Compare(document, PdfDocument.Open(document.ToByteArray(new PdfSaveOptions { CompressStreams = false }), ReadOptions));
-            FuzzAssert.True(uncompressed.AreEquivalent, "A document differs from the document written without compression: " + uncompressed);
-            FuzzAssert.True(rewritten.AreEquivalent, "A document differs from the document written: " + rewritten);
-            FuzzAssert.Equal("", rewritten.ToString(), "The diff of equivalent documents is not empty");
+            FuzzAssert.True(AreSame(uncompressed), "A document differs from the document written without compression: " + uncompressed);
+            FuzzAssert.True(AreSame(rewritten), "A document differs from the document written: " + rewritten);
+            FuzzAssert.Equal(rewritten.AreEquivalent, rewritten.ToString().Length == 0, "The diff of equivalent documents is not empty, or the diff of other ones is");
         }
         catch (PdfException)
         {
         }
+
+        // The pages compared in part are not known to be equivalent
+        static bool AreSame(PdfComparisonResult result) => result.Pages.All(page => page.Changes is PdfPageChangeKinds.None or PdfPageChangeKinds.Truncated);
     }
 
     /// <summary>
@@ -1716,25 +1749,54 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>
-    /// The input is an option byte (the page size, the alignment, the columns, the hyphenation), then a text whose lines are blocks: a
-    /// heading (<c>#</c>), a list item (<c>-</c>), a table row (<c>|</c>), a rule (<c>---</c>), a drawing (<c>@</c>), or a paragraph. The text is
-    /// laid out without an exception, every line of every page is inside the margins, and the document reads back with
-    /// its tags.
+    /// The input is an option byte (the page size, the alignment, the columns, the hyphenation, the font), then a text whose lines
+    /// are blocks: a heading (<c>#</c>), a list item (<c>-</c>), a table row (<c>|</c>), a rule (<c>---</c>), a drawing (<c>@</c>), an image
+    /// (<c>!</c>), or a paragraph; a cell can also be a drawing or an image. The text is laid out without an exception, the lines, the
+    /// images and the drawings are inside the margins, each of them is drawn once, and the document reads back with its tags.
     /// </summary>
     [FuzzTarget("pdf-flow-layout")]
     [FuzzSeedSource(nameof(GetFlowLayoutSeeds))]
     [FuzzDictionary(nameof(FlowLayoutTokens))]
     internal static void FlowLayout(byte options, string input)
     {
-        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var font = (options & 128) == 0 ? PdfFont.GetStandardFont(PdfStandardFont.Helvetica) : TextWrappingFonts.Value[^2];
 
-        // The characters of the standard font: the others are an argument error of the caller
+        // The characters of the font: the others are an argument error of the caller
         var text = new string([.. input.Take(4000).Where(c => c is '\n' || (c >= ' ' && font.CanEncode(c.ToString())))]);
         var size = (options & 1) == 0 ? new PdfSize(200, 220) : PdfSize.A5;
         var alignment = (PdfTextAlignment)((options >> 1) & 3);
         // The words that do not fit are hyphenated with the dictionary of English
-        var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = size, MarginLeft = 20, MarginRight = 20, MarginTop = 20, MarginBottom = 20, Footer = (page, count) => $"{page}/{count}", Language = "en-US", Hyphenate = (options & 64) != 0 });
+        var flow = new PdfFlowDocument(new PdfFlowOptions { Font = font, PageSize = size, MarginLeft = 20, MarginRight = 20, MarginTop = 20, MarginBottom = 20, Footer = (page, count) => $"{page}/{count}", Language = "en-US", Hyphenate = (options & 64) != 0 });
         var style = new PdfParagraphStyle { Alignment = alignment };
+        var image = PdfImage.FromBilevel([0x50, 0xA0], 4, 2);
+        var expected = new FlowContent();
+        var drawingCount = 0;
+
+        // A drawing whose size comes from the line: it is scaled down to its column and to a page
+        void AddDrawing(PdfFlowContainer container, string line, bool isRepeated)
+        {
+            var drawingWidth = 1 + (line.Length * 37 % 500);
+            var drawingHeight = 1 + (line.Length * 53 % 900);
+            expected.Drawings += isRepeated ? 0 : 1;
+            container.Drawing(drawingWidth, drawingHeight, context =>
+            {
+                var bounds = context.Bounds;
+                CheckIsInsideMargins(bounds, "A drawing");
+                FuzzAssert.True(context.Scale is > 0 and <= 1 && Math.Abs((bounds.Width / context.Scale) - drawingWidth) < 1e-6, $"The scale of a drawing is not the one of its box: {context.Scale} {bounds}");
+                context.Content.Rectangle(bounds).Fill();
+                drawingCount += isRepeated ? 0 : 1;
+            }, line.Length % 2 == 0 ? line : null);
+        }
+
+        void AddImage(PdfFlowContainer container, string line)
+        {
+            expected.Images++;
+            container.Image(image, "An image", 1 + (line.Length * 97 % 1200));
+        }
+
+        void CheckIsInsideMargins(PdfRectangle bounds, string name)
+            => FuzzAssert.True(bounds.Left >= 19.99 && bounds.Right <= size.Width - 19.99 && bounds.Bottom >= 19.99 && bounds.Top <= size.Height - 19.99, $"{name} is outside of the margins: {bounds}");
+
         void AddBlocks(PdfFlowContainer container, IEnumerable<string> lines)
         {
             var items = new List<string>();
@@ -1744,6 +1806,12 @@ public static partial class PdfFuzzTargets
                 if (items.Count > 0)
                 {
                     container.List([.. items], ordered: (options & 8) != 0);
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        expected.Add((options & 8) != 0 ? $"{i + 1}." : "•");
+                        expected.Add(items[i]);
+                    }
+
                     items.Clear();
                 }
 
@@ -1752,16 +1820,32 @@ public static partial class PdfFuzzTargets
                     container.Table(table =>
                     {
                         // The first row gives the columns; the cells of a longer row do not fit
-                        table.HeaderRow(rows[0]);
+                        table.HeaderRow(cells => AddCells(cells, rows[0], isHeader: true));
                         foreach (var row in rows.Skip(1))
                         {
-                            table.Row(cells =>
+                            table.Row(cells => AddCells(cells, row, isHeader: false));
+                        }
+
+                        void AddCells(PdfFlowRowBuilder cells, string[] row, bool isHeader)
+                        {
+                            for (var i = 0; i < row.Length; i++)
                             {
-                                for (var i = 0; i < row.Length; i++)
+                                var cell = row[i];
+                                var rowSpan = !isHeader && i == 0 && row.Length < rows[0].Length ? 2 : 1;
+                                if (cell.StartsWith('@', StringComparison.Ordinal))
                                 {
-                                    cells.Cell(row[i], rowSpan: i == 0 && row.Length < rows[0].Length ? 2 : 1);
+                                    cells.Cell(content => AddDrawing(content, cell, isHeader), rowSpan: rowSpan);
                                 }
-                            });
+                                else if (cell.StartsWith('!', StringComparison.Ordinal))
+                                {
+                                    cells.Cell(content => AddImage(content, cell), rowSpan: rowSpan);
+                                }
+                                else
+                                {
+                                    expected.Add(cell);
+                                    cells.Cell(cell, rowSpan: rowSpan);
+                                }
+                            }
                         }
                     });
                     rows.Clear();
@@ -1789,23 +1873,20 @@ public static partial class PdfFuzzTargets
                 }
                 else if (line.StartsWith('@', StringComparison.Ordinal))
                 {
-                    // A drawing whose size comes from the line: it is scaled down to its column and to a page
-                    var drawingWidth = 1 + (line.Length * 37 % 500);
-                    var drawingHeight = 1 + (line.Length * 53 % 900);
-                    container.Drawing(drawingWidth, drawingHeight, context =>
-                    {
-                        var bounds = context.Bounds;
-                        FuzzAssert.True(bounds.Left >= 19.99 && bounds.Right <= size.Width - 19.99 && bounds.Bottom >= 19.99 && bounds.Top <= size.Height - 19.99, $"A drawing is outside of the margins: {bounds}");
-                        FuzzAssert.True(context.Scale is > 0 and <= 1 && Math.Abs((bounds.Width / context.Scale) - drawingWidth) < 1e-6, $"The scale of a drawing is not the one of its box: {context.Scale} {bounds}");
-                        context.Content.Rectangle(bounds).Fill();
-                    }, line.Length % 2 == 0 ? line : null);
+                    AddDrawing(container, line, isRepeated: false);
+                }
+                else if (line.StartsWith('!', StringComparison.Ordinal))
+                {
+                    AddImage(container, line);
                 }
                 else if (line.StartsWith('#', StringComparison.Ordinal))
                 {
+                    expected.Add(line.TrimStart('#'));
                     container.Heading(Math.Clamp(line.TakeWhile(c => c == '#').Count(), 1, 6), line.TrimStart('#'));
                 }
                 else
                 {
+                    expected.Add(line);
                     container.Paragraph(line, style);
                 }
             }
@@ -1854,7 +1935,9 @@ public static partial class PdfFuzzTargets
                 // word is split where a glyph does not start at the end of the previous one.
                 foreach (var word in line.Words)
                 {
-                    foreach (var part in SplitOverlappingGlyphs(word.Glyphs))
+                    // The invisible characters, such as the marks of the directions, have a glyph without advance: its box is not one
+                    // of the text
+                    foreach (var part in SplitOverlappingGlyphs([.. word.Glyphs.Where(glyph => !glyph.Text.All(c => char.GetUnicodeCategory(c) is UnicodeCategory.Format))]))
                     {
                         var left = part.Min(glyph => glyph.Bounds.Left);
                         var right = part.Max(glyph => glyph.Bounds.Right);
@@ -1865,6 +1948,18 @@ public static partial class PdfFuzzTargets
 
                 FuzzAssert.True(line.Bounds.Bottom >= 0 && line.Bounds.Top <= size.Height, $"A line is outside of the page: {line.Text} {line.Bounds}");
             }
+
+            foreach (var occurrence in page.GetImages())
+            {
+                CheckIsInsideMargins(occurrence.Bounds, "An image");
+            }
+        }
+
+        // Each text, image and drawing is drawn once. The table of contents has the text of the headings again
+        FuzzAssert.Equal(expected.Drawings, drawingCount, "The drawings are not drawn once");
+        if ((options & 16) == 0)
+        {
+            expected.CheckIsDrawnOnce(read);
         }
     }
 
@@ -1966,6 +2061,11 @@ public static partial class PdfFuzzTargets
         }
 
         FuzzAssert.Equal(result.Figures, figureCount, "The figures of the structure tree are not those of the result");
+        foreach (var page in read.Pages)
+        {
+            CheckMarkedContentIdentifiers(page);
+        }
+
         using (var image = Rendering.PdfRenderer.RenderPage(read.Pages[0], RenderOptions))
         {
             FuzzAssert.True(Pixels(image).AsSpan().SequenceEqual(before), "Tagging the document changed what its first page shows");
@@ -2000,6 +2100,7 @@ public static partial class PdfFuzzTargets
 
         var content = data.ToArray();
         var document = CreateRedactionDocument(content);
+        AddStructure(document);
         try
         {
             var area = new PdfRectangle(20, 20, 60, 120);
@@ -2031,6 +2132,10 @@ public static partial class PdfFuzzTargets
             {
                 FuzzAssert.True(reference.Resolve() is PdfStream, "A retained resource is not a stream");
             }
+
+            var retained = result.FindRetainedResources().Count;
+            document.Catalog.Remove(PdfNames.StructTreeRoot);
+            FuzzAssert.Equal(result.FindRetainedResources().Count, retained, "The structure keeps content that is removed from the page");
         }
         catch (PdfException)
         {
@@ -2130,6 +2235,11 @@ public static partial class PdfFuzzTargets
             "2 0 0 2 0 0 cm q /Fm3 Do Q Q 100 0 0 100 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 /F /AHx ID 00> EI q",
             "q 50 0 0 50 0 0 cm /Im1 Do Q 20 20 20 20 re f 0 0 m 200 200 l S",
             "q 30 30 10 10 re W n /Sh1 sh Q q 100 0 50 50 re W n /Sh1 sh Q /Sh1 sh",
+            "q BT 7 Tr /F1 24 Tf 20 100 Td (SEC) Tj [(RE) 10 (T)] TJ ( ) Tj ET 0 0 200 200 re f Q",
+            "q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj 0 40 Td (KEPT) Tj ET /Sh1 sh Q",
+            "BT /F1 10 Tf 10 100 Td (ab) Tj (secret) Tj [(re) 100 (t)] TJ (z) Tj 0 -14 Td (next) Tj ET",
+            "/Fm3 Do /Fm3 Do /Fm2 Do /Fm2 Do q 50 0 0 50 20 20 cm /Im1 Do /Im1 Do Q",
+            "0 0 200 200 re 40 40 100 100 re f* 0 1 -1 0 200 0 cm 30 30 100 100 re f",
         ];
         return seeds.Select((seed, index) => FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"redaction-{index}"), seed));
     }
@@ -2578,6 +2688,7 @@ public static partial class PdfFuzzTargets
             "begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <61> <64> <05D0> endbfrange endcmap",
             "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0001> <0048> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end",
             "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0010> <0012> [<0041> <0042> (C)] endbfrange 1 beginbfchar <0001> /fi endbfchar 1 begincidrange <0100> <01FF> 5 endcidrange (lit\\(eral\\)) /Identity-H usecmap endcmap",
+            "begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <00> <FF> <" + string.Concat(Enumerable.Repeat("0061", 300)) + "> endbfrange endcmap",
         ];
         for (var i = 0; i < cmaps.Length; i++)
         {
@@ -2769,6 +2880,10 @@ public static partial class PdfFuzzTargets
         {
             yield return ("content-" + i.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(contents[i]));
         }
+
+        // The values that are not closed in the dictionaries of the inline images, one in the other
+        yield return FuzzSeed.FromText("inline-image-nested", "BI " + string.Concat(Enumerable.Repeat("/K [ ", 400)) + " ID x EI Q");
+        yield return FuzzSeed.FromText("inline-images-nested", string.Concat(Enumerable.Repeat("BI /K [ /D << /K 1 ID x EI ", 80)) + "Q");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFlowLayoutSeeds()
@@ -2777,6 +2892,8 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("columns", [0x26], "# Columns\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\n- item");
         yield return FuzzSeed.FromText("long-word", [0x00], new string('W', 200));
         yield return FuzzSeed.FromText("drawings", [0x20], "@ a drawing\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nText\n|a|@\n- item");
+        yield return FuzzSeed.FromText("images", [0xA0], "Office AVATAR\n!!!!\n!!!\n|a|!!!!!|@@\n|b|c|!\n- To\n## Title\n!!!!!!!!!!!!!");
+        yield return FuzzSeed.FromText("headings", [0x00], string.Concat(Enumerable.Repeat("text\n", 7)) + "# Chapter\n## Section\n|a|b\n|@@@@|c\n# Chapter\n!!!");
         yield return FuzzSeed.FromText("hyphenation", [0x40], "Hyphenation of the internationalization documentation is straightforward.\nincomprehensibilities\n- characteristically\n|responsibilities|b");
 
         // The rows taller than a page or a column, split between them (PdfFlowDocumentTests)
@@ -2963,8 +3080,8 @@ public static partial class PdfFuzzTargets
 
     /// <summary>
     /// The input is three scripts (the keystroke script of A, the calculation script of B, a document-level script),
-    /// separated by NUL characters. A session with tight limits runs them on a form of two fields: no exception of the
-    /// host escapes, the failures of the scripts are diagnostics, and each field that changed is one change, which gives its
+    /// separated by NUL characters. A session with tight limits runs them on a form with each type of field, some under a
+    /// parent: no exception of the host escapes, the failures of the scripts are diagnostics, and each field that changed is one change, which gives its
     /// last value.
     /// </summary>
     [FuzzTarget("pdf-form-scripts")]
@@ -2978,7 +3095,15 @@ public static partial class PdfFuzzTargets
         var a = document.Form.AddTextField(page, "A", new PdfRectangle(10, 10, 100, 30));
         var b = document.Form.AddTextField(page, "B", new PdfRectangle(10, 40, 100, 60), new PdfTextFieldOptions { IsReadOnly = true });
         static Objects.PdfDictionary Script(string text) => new() { [Objects.PdfName.Create("S")] = Objects.PdfName.Create("JavaScript"), [Objects.PdfName.Create("JS")] = Objects.PdfString.FromText(text) };
+        document.Form.AddCheckBox(page, "Check", new PdfRectangle(10, 70, 20, 80), new PdfCheckBoxOptions { OnValue = "On" });
+        document.Form.AddRadioButtons("Radio", [new PdfRadioButton(page, new PdfRectangle(10, 90, 20, 100), "first"), new PdfRadioButton(page, new PdfRectangle(30, 90, 40, 100), "2")]);
+        var combo = document.Form.AddComboBox(page, "Combo", new PdfRectangle(10, 110, 100, 130), [new PdfChoiceOption("1", "One"), new PdfChoiceOption("2", "Two")]);
+        document.Form.AddListBox(page, "List", new PdfRectangle(10, 140, 100, 180), [new PdfChoiceOption("a", "A"), new PdfChoiceOption("b", "B")], new PdfChoiceFieldOptions { IsMultiSelect = true });
+        document.Form.AddTextField(page, "Group.X", new PdfRectangle(10, 190, 100, 210)).Value = "0.1";
+        document.Form.AddTextField(page, "Group.Nested.Y", new PdfRectangle(10, 220, 100, 240)).Value = "0.2";
+        var fieldNames = document.Form.GetFields().Select(field => field.FullName).ToList();
         a.Dictionary[Objects.PdfName.Create("AA")] = new Objects.PdfDictionary { [Objects.PdfName.Create("K")] = Script(parts[0]), [Objects.PdfName.Create("F")] = Script(parts[0]) };
+        combo.Dictionary[Objects.PdfName.Create("AA")] = new Objects.PdfDictionary { [Objects.PdfName.Create("V")] = Script(parts[0]) };
         b.Dictionary[Objects.PdfName.Create("AA")] = new Objects.PdfDictionary { [Objects.PdfName.Create("C")] = Script(parts.Length > 1 ? parts[1] : "AFSimple_Calculate(\"SUM\", \"A\");") };
         document.Form.Dictionary![Objects.PdfName.Create("CO")] = new Objects.PdfArray(b.Reference!);
         if (parts.Length > 2)
@@ -2995,8 +3120,9 @@ public static partial class PdfFuzzTargets
         FuzzAssert.True(result.IsAccepted || result.Changes.All(change => change.Field.FullName != "A"), "A rejected value changed the field");
         CheckChanges(result);
         CheckChanges(session.SetValues([new("A", "1,5"), new("B", "x"), new("A", "2")]));
+        CheckChanges(session.SetValues([new("Check", "On"), new("Radio", "2"), new("Combo", "2"), new("List", "b"), new("Group.X", "3"), new("Radio", null), new("Combo", "missing")]));
         CheckChanges(session.Recalculate());
-        FuzzAssert.Equal(2, PdfDocument.Open(document.ToByteArray()).Form.GetFields().Count, "The form lost fields");
+        FuzzAssert.Equal(string.Join(",", fieldNames), string.Join(",", PdfDocument.Open(document.ToByteArray()).Form.GetFields().Select(field => field.FullName)), "The form lost fields");
 
         static void CheckChanges(JavaScript.PdfFormScriptResult result)
         {
@@ -3004,9 +3130,17 @@ public static partial class PdfFuzzTargets
             foreach (var change in result.Changes)
             {
                 FuzzAssert.True(dictionaries.Add(change.Field.Dictionary), "A field is twice in the changes");
-                FuzzAssert.Equal(change.Field.Value ?? "", change.NewValue ?? "", "The new value of a change is not the value of its field");
+                FuzzAssert.Equal(GetValue(change.Field), change.NewValue ?? "", "The new value of a change is not the value of its field");
             }
         }
+
+        // The value of a button that is off is null for a group of radio buttons, and the scripts see Off
+        static string GetValue(PdfFormField field) => field switch
+        {
+            PdfCheckBoxField or PdfRadioButtonField => field.Value ?? "Off",
+            PdfChoiceField { IsMultiSelect: true } choice => string.Join(',', choice.SelectedValues),
+            _ => field.Value ?? "",
+        };
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFormScriptSeeds()
@@ -3017,6 +3151,9 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("limits", "while (true) {}\0function f() { return f(); } f();\0throw new Error('x');");
         yield return FuzzSeed.FromText("assignments", "for (var i = 0; i < 5; i++) { this.getField('B').value = i; }\0for (var i = 0; i < 5; i++) { this.getField('A').value = i; this.getField('B').value = 'b' + i; } event.value = 'x';");
         yield return FuzzSeed.FromText("dates", "AFDate_KeystrokeEx('yyyy-mm-dd');\0event.value = util.printd('mmmm d, yyyy', util.scand('yyyy-mm-dd', '2026-03-01')) + util.printf('%,0.2f', 1234.5);");
+        yield return FuzzSeed.FromText("buttons", "this.getField('Check').checkThisBox(0, event.value === '12'); this.getField('Radio').checkThisBox(1, true);\0event.value = this.getField('Check').isBoxChecked(0) + ',' + this.getField('Radio').value;");
+        yield return FuzzSeed.FromText("choices", "this.getField('Combo').value = '1'; this.getField('List').value = 'a';\0event.value = this.getField('Combo').value + this.getField('List').value + this.getField('List').type;");
+        yield return FuzzSeed.FromText("parent", "AFSpecial_KeystrokeEx('99');\0AFSimple_Calculate('SUM', new Array('Group')); event.value += '/' + this.getField('Group').getArray().length;");
     }
 
     /// <summary>
@@ -3086,6 +3223,19 @@ public static partial class PdfFuzzTargets
         var maxLines = text.Length % 5;
         var (firstLines, _) = Wrap(text, font, size, width, hyphenation, measureWholeTexts: false, maxLines);
         FuzzAssert.True(lines.Count is 0 || lines.Take(maxLines).SequenceEqual(firstLines.Take(maxLines)), "The first lines depend on the number of lines");
+
+        // A text continued from one of its lines, as in the next text box, has the lines of the text left; the characters are
+        // checked before
+        FuzzAssert.True(!PdfTextWrapper.CanShow(text, 0, font) || lines.Count > 0 || log.Contains("The hyphenator", StringComparison.Ordinal), "A text the font can show is not accepted");
+        if (lines.Count > 0 && text.Length > 0)
+        {
+            var start = lines[text.Length % lines.Count].Start;
+            var (restLines, restLog) = Wrap(text[start..], font, size, width, hyphenation, measureWholeTexts: false);
+            var (continuedLines, continuedLog) = Wrap(text, font, size, width, hyphenation, measureWholeTexts: false, start: start);
+            FuzzAssert.Equal(restLog, continuedLog, "The hyphenated words or the errors depend on the text before the start");
+            FuzzAssert.True(restLines.Select(line => line with { Start = line.Start + start }).SequenceEqual(continuedLines), "The lines depend on the text before the start");
+        }
+
         for (var i = 0; i < lines.Count; i++)
         {
             FuzzAssert.True(lines[i].Start >= 0 && lines[i].Start <= text.Length, "A line starts outside of the text");
@@ -3117,13 +3267,13 @@ public static partial class PdfFuzzTargets
             return false;
         }
 
-        static (List<PdfTextWrapper.Line> Lines, string Log) Wrap(string text, PdfFont font, double size, double width, byte hyphenation, bool measureWholeTexts, int maxLines = int.MaxValue)
+        static (List<PdfTextWrapper.Line> Lines, string Log) Wrap(string text, PdfFont font, double size, double width, byte hyphenation, bool measureWholeTexts, int maxLines = int.MaxValue, int start = 0)
         {
             var log = new StringBuilder();
             var hyphenator = hyphenation == 0 ? null : new FuzzHyphenator(hyphenation, log);
             try
             {
-                return (PdfTextWrapper.Wrap(text, font, size, width, hyphenator, useCharacterWidths: !measureWholeTexts, usePrefixes: !measureWholeTexts, maxLines), log.ToString());
+                return (PdfTextWrapper.Wrap(text, font, size, width, hyphenator, useCharacterWidths: !measureWholeTexts, usePrefixes: !measureWholeTexts, maxLines, start, canShowText: PdfTextWrapper.CanShow(text, start, font)), log.ToString());
             }
             catch (ArgumentException ex)
             {

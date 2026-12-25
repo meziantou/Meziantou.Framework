@@ -1,4 +1,7 @@
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Redaction;
+using Meziantou.Framework.Pdf.Rendering;
+using Meziantou.Framework.Pdf.Structure;
 using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf.Editing;
@@ -8,19 +11,21 @@ namespace Meziantou.Framework.Pdf.Editing;
 /// the replacement is shown where the first glyph of the match was, in the same font when it can show it, and the other
 /// glyphs of the match are removed, their displacement kept as a number of a <c>TJ</c> array.
 /// </summary>
-internal sealed class TextReplacer : ContentEditor
+internal sealed class TextReplacer : ContentEditor, IDisposable
 {
     // Two origins closer than this, in points, are the same glyph: the content is read again with the same arithmetic
     private const double OriginTolerance = 0.01;
 
     private readonly PdfTextReplaceOptions _options;
     private readonly List<MatchEdit> _edits;
-    private readonly Dictionary<(long X, long Y), List<(MatchEdit Edit, int Index)>> _targets = [];
+    private readonly Dictionary<(long X, long Y), TargetList> _targets = [];
     private readonly Dictionary<EditRun, PdfName> _fallbackNames = new(ReferenceEqualityComparer.Instance);
+    private RenderCache? _renderCache;
+    private PaintedGlyphBounds? _glyphBounds;
     private bool _probing;
 
-    public TextReplacer(PdfDocument document, IEnumerable<(PdfTextMatch Match, string Replacement)> matches, PdfTextReplaceOptions options)
-        : base(document)
+    public TextReplacer(PdfDocument document, IEnumerable<(PdfTextMatch Match, string Replacement)> matches, PdfTextReplaceOptions options, StructureContentBatch structureContent)
+        : base(document, structureContent)
     {
         _options = options;
         _edits = [.. matches.Select(item => new MatchEdit(item.Match, item.Replacement))];
@@ -38,14 +43,16 @@ internal sealed class TextReplacer : ContentEditor
                 var key = GetKey(origin.X, origin.Y);
                 if (!_targets.TryGetValue(key, out var list))
                 {
-                    list = [];
+                    list = new TargetList();
                     _targets.Add(key, list);
                 }
 
-                list.Add((edit, i));
+                list.Items.Add((edit, i));
             }
         }
     }
+
+    public void Dispose() => _renderCache?.Dispose();
 
     /// <summary>Replaces the matches of the page.</summary>
     /// <returns>The matches replaced and those left as they are.</returns>
@@ -53,12 +60,21 @@ internal sealed class TextReplacer : ContentEditor
     {
         // A first pass finds the glyphs of each match without changing anything: a match whose glyphs are not all found is
         // left as it is, rather than replaced in part
-        _probing = true;
-        EditPage(page);
-        _probing = false;
+        if (_edits.Exists(edit => edit.Failure is null))
+        {
+            _probing = true;
+            EditPage(page);
+            _probing = false;
+        }
+
         foreach (var edit in _edits)
         {
             Array.Clear(edit.Claimed);
+        }
+
+        foreach (var list in _targets.Values)
+        {
+            list.ClaimedCount = 0;
         }
 
         foreach (var edit in _edits)
@@ -112,8 +128,17 @@ internal sealed class TextReplacer : ContentEditor
                 if (!_targets.TryGetValue((keyX + dx, keyY + dy), out var list))
                     continue;
 
-                foreach (var target in list)
+                // The glyphs are found in the order of the matches: those at the start of the list are not looked at again
+                var items = list.Items;
+                while (list.ClaimedCount < items.Count && items[list.ClaimedCount] is var claimed && claimed.Edit.Claimed[claimed.Index])
                 {
+                    list.ClaimedCount++;
+                }
+
+                for (var i = list.ClaimedCount; i < items.Count; i++)
+                {
+                    Charge(1);
+                    var target = items[i];
                     var glyph = target.Edit.Match.Glyphs[target.Index];
                     // The glyph of the match is shown by the same operator of the page: the Do of a form for its text
                     if (target.Edit.Claimed[target.Index] || (glyph.OperationIndex >= 0 && glyph.OperationIndex != PageOperation) || !string.Equals(ExpandLigatures(glyph.Text), text, StringComparison.Ordinal))
@@ -162,7 +187,7 @@ internal sealed class TextReplacer : ContentEditor
         var font = state.Font!;
         var matrix = state.TextMatrix * state.Ctm;
         var (upX, upY) = matrix.TransformVector(0, state.FontSize);
-        var fontSize = Math.Sqrt((upX * upX) + (upY * upY));
+        var fontSize = Math.Sqrt((upX * upX) + (upY * upY)) * font.EmSize;
 
         // The glyph of a match each glyph of the operator is, if any
         var targets = new (MatchEdit Edit, int Index)?[show.Glyphs.Count];
@@ -204,8 +229,49 @@ internal sealed class TextReplacer : ContentEditor
         if (_probing || !any)
             return false;
 
+        TrackTextClip(run, show, targets);
         Write(run, show, targets);
         return true;
+    }
+
+    /// <summary>Indicates whether a glyph has an outline: the glyphs without one do not clip.</summary>
+    protected override bool HasOutline(EditState state, uint code)
+    {
+        if (_probing || state.FontDictionary is not { } font)
+            return true;
+
+        _renderCache ??= new RenderCache(new PdfRenderOptions());
+        _glyphBounds ??= new PaintedGlyphBounds(_renderCache, Charge);
+        return !_glyphBounds.TryGet(font, code, lineWidth: 1, miterLimit: 10, out var bounds) || bounds is not null;
+    }
+
+    /// <summary>Tells the content which glyphs of an operator that clips are left, and whether some are removed.</summary>
+    private static void TrackTextClip(EditRun run, TextShow show, (MatchEdit Edit, int Index)?[] targets)
+    {
+        var state = show.Before;
+        if (state.TextRenderingMode < 4)
+            return;
+
+        for (var i = 0; i < targets.Length; i++)
+        {
+            run.AddClippingGlyph(state, show.Glyphs[i].Code, isRemoved: targets[i] is not null);
+            if (targets[i] is not { Index: 0, Edit: { Written: false, Codes: { } codes } edit })
+                continue;
+
+            if (edit.UsesFallback)
+            {
+                run.HasClippingGlyph |= !string.IsNullOrWhiteSpace(edit.Replacement);
+                continue;
+            }
+
+            var bytes = codes.AsSpan();
+            while (bytes.Length > 0 && !run.HasClippingGlyph)
+            {
+                var (code, length) = state.Font!.ReadCode(bytes);
+                run.AddClippingGlyph(state, code, isRemoved: false);
+                bytes = bytes[Math.Clamp(length, 1, bytes.Length)..];
+            }
+        }
     }
 
     /// <summary>Encodes the replacement of a match with the font of its first glyph, or the fallback font.</summary>
@@ -427,6 +493,15 @@ internal sealed class TextReplacer : ContentEditor
         }
 
         return width;
+    }
+
+    /// <summary>The glyphs of the matches with an origin.</summary>
+    private sealed class TargetList
+    {
+        public List<(MatchEdit Edit, int Index)> Items { get; } = [];
+
+        /// <summary>Gets or sets the number of glyphs at the start of the list found in the current pass.</summary>
+        public int ClaimedCount { get; set; }
     }
 
     private sealed class MatchEdit(PdfTextMatch match, string replacement)

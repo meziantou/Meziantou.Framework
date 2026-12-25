@@ -2,7 +2,7 @@ using System.Net;
 
 namespace Meziantou.Framework.Http;
 
-/// <summary>An HTTP message handler that automatically upgrades HTTP requests to HTTPS based on HSTS (HTTP Strict Transport Security) policies.</summary>
+/// <summary>An HTTP message handler that automatically upgrades HTTP requests to HTTPS, and WS requests to WSS, based on HSTS (HTTP Strict Transport Security) policies.</summary>
 /// <remarks>
 /// <para>
 /// The handler follows redirects itself so that every hop is checked against the HSTS policies. Redirects the
@@ -42,7 +42,6 @@ namespace Meziantou.Framework.Http;
 public sealed class HstsClientHandler : DelegatingHandler
 {
     private const long MaxMaxAgeInSeconds = 100L * 365 * 24 * 60 * 60;
-    private const string HttpPrefix = "http://";
 
     // The redirect budget is resolved on the first send, so a sentinel is needed for "not resolved yet".
     // 0 means this handler does not follow redirects.
@@ -118,41 +117,72 @@ public sealed class HstsClientHandler : DelegatingHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var remainingRedirections = GetMaxAutomaticRedirections();
-
-        // Each hop is upgraded once, before its origin is checked, so a policy learned concurrently by another
-        // request cannot change the destination after the check
-        if (request.RequestUri is { } requestUri)
-        {
-            // Sent unchanged, the request would reach a Known HSTS Host in cleartext
-            request.RequestUri = GetUpgradedUri(requestUri) ?? throw new HttpRequestException($"The request to '{requestUri}' must be sent over HTTPS because of an HSTS policy, but its URI cannot be rewritten with the https scheme.");
-        }
+        UpgradeRequest(request);
 
         while (true)
         {
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            ProcessStrictTransportSecurityHeader(request, response);
-
-            if (remainingRedirections <= 0)
+            if (!TryPrepareNextHop(request, response, ref remainingRedirections))
                 return response;
-
-            // The URI the next hop is sent to: it is not upgraded again
-            var location = GetNextHopUri(request, response);
-            if (location is null)
-                return response;
-
-            // A SocketsHttpHandler that follows redirects itself does not authenticate the redirected requests,
-            // unless its credentials are a CredentialCache, whose credentials are tied to URIs. The inner handler
-            // cannot be told to skip authentication for one request, so a hop to another origin would get the
-            // credentials as soon as the target asks for them: hand the redirect back to the caller instead.
-            if (!IsSameOrigin(request.RequestUri!, location) && HasCredentialsNotScopedToAUri(InnerHandler))
-                return response;
-
-            remainingRedirections--;
-            PrepareRedirect(request, response, location);
-
-            // Release the connection before issuing the next request
-            response.Dispose();
         }
+    }
+
+    /// <summary>Sends an HTTP request, upgrading to HTTPS if required by HSTS policy, and processes the Strict-Transport-Security response header.</summary>
+    /// <param name="request">The HTTP request message to send.</param>
+    /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
+    /// <returns>The HTTP response message.</returns>
+    /// <exception cref="HttpRequestException">The request must be upgraded to HTTPS, but <see cref="Uri"/> cannot represent its URI with the <c>https</c> scheme.</exception>
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var remainingRedirections = GetMaxAutomaticRedirections();
+        UpgradeRequest(request);
+
+        while (true)
+        {
+            var response = base.Send(request, cancellationToken);
+            if (!TryPrepareNextHop(request, response, ref remainingRedirections))
+                return response;
+        }
+    }
+
+    // Each hop is upgraded once, before its origin is checked, so a policy learned concurrently by another
+    // request cannot change the destination after the check
+    private void UpgradeRequest(HttpRequestMessage request)
+    {
+        if (request.RequestUri is { } requestUri)
+        {
+            // Sent unchanged, the request would reach a Known HSTS Host in cleartext
+            request.RequestUri = GetUpgradedUri(requestUri) ?? throw new HttpRequestException($"The request to '{requestUri}' must be sent over HTTPS because of an HSTS policy, but its URI cannot be rewritten with the {requestUri.Scheme}s scheme.");
+        }
+    }
+
+    /// <summary>Processes a response, and changes the request to follow its redirect.</summary>
+    /// <returns><see langword="true"/> when the request must be sent again, in which case the response is disposed; otherwise, <see langword="false"/>.</returns>
+    private bool TryPrepareNextHop(HttpRequestMessage request, HttpResponseMessage response, ref int remainingRedirections)
+    {
+        ProcessStrictTransportSecurityHeader(request, response);
+
+        if (remainingRedirections <= 0)
+            return false;
+
+        // The URI the next hop is sent to: it is not upgraded again
+        var location = GetNextHopUri(request, response);
+        if (location is null)
+            return false;
+
+        // A SocketsHttpHandler that follows redirects itself does not authenticate the redirected requests,
+        // unless its credentials are a CredentialCache, whose credentials are tied to URIs. The inner handler
+        // cannot be told to skip authentication for one request, so a hop to another origin would get the
+        // credentials as soon as the target asks for them: hand the redirect back to the caller instead.
+        if (!IsSameOrigin(request.RequestUri!, location) && HasCredentialsNotScopedToAUri(InnerHandler))
+            return false;
+
+        remainingRedirections--;
+        PrepareRedirect(request, response, location);
+
+        // Release the connection before issuing the next request
+        response.Dispose();
+        return true;
     }
 
     // Resolved on the first send rather than in the constructor: a handler factory sets InnerHandler after
@@ -285,18 +315,19 @@ public sealed class HstsClientHandler : DelegatingHandler
     {
         // Use IdnHost: the preload list stores internationalized domains in their Punycode form. A host that IDNA
         // cannot convert matches no policy: the policies are stored in ASCII, and the host cannot be resolved either.
-        if (uri.Scheme != Uri.UriSchemeHttp || GetIdnHost(uri) is not { } host || !_configuration.MustUpgradeRequest(host))
+        if ((uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeWs) || GetIdnHost(uri) is not { } host || !_configuration.MustUpgradeRequest(host))
             return uri;
 
         // https://datatracker.ietf.org/doc/html/rfc6797#section-8.3
-        // The default port becomes 443; an explicit port is kept as is. AbsoluteUri leaves out the default
-        // HTTP port, so swapping the scheme covers both cases.
+        // https://fetch.spec.whatwg.org/#fetching
+        // http becomes https, and ws becomes wss. The default port becomes 443; an explicit port is kept as is.
+        // AbsoluteUri leaves out the default port, so swapping the scheme covers both cases.
         // A textual edit rather than UriBuilder, which cannot rebuild every URI System.Uri accepts: an empty
         // user name in the userinfo component, as in http://:password@host/, makes it throw.
         // System.Uri does not parse every AbsoluteUri it writes: it drops a bidirectional control character from the
         // host, so http://\u202E.hsts.example/ is written http://.hsts.example/, which it rejects.
         var absoluteUri = uri.AbsoluteUri;
-        return Uri.TryCreate(string.Concat("https://", absoluteUri.AsSpan(HttpPrefix.Length)), UriKind.Absolute, out var upgradedUri) ? upgradedUri : null;
+        return Uri.TryCreate(string.Concat(uri.Scheme, "s", absoluteUri.AsSpan(uri.Scheme.Length)), UriKind.Absolute, out var upgradedUri) ? upgradedUri : null;
     }
 
     private void ProcessStrictTransportSecurityHeader(HttpRequestMessage request, HttpResponseMessage response)
@@ -310,7 +341,7 @@ public sealed class HstsClientHandler : DelegatingHandler
         var responseUri = response.RequestMessage?.RequestUri ?? request.RequestUri;
 
         // A host that IDNA cannot convert cannot be noted: the policies are stored in ASCII
-        if (responseUri?.Scheme == Uri.UriSchemeHttps && !IsIPAddress(responseUri) && GetIdnHost(responseUri) is { } host && response.Headers.TryGetValues("Strict-Transport-Security", out var headers))
+        if (responseUri is not null && IsSecureScheme(responseUri) && !IsIPAddress(responseUri) && GetIdnHost(responseUri) is { } host && response.Headers.TryGetValues("Strict-Transport-Security", out var headers))
         {
             // https://datatracker.ietf.org/doc/html/rfc6797#section-8.1
             // Only the first header field is processed when the response contains more than one
@@ -372,7 +403,7 @@ public sealed class HstsClientHandler : DelegatingHandler
             return null;
 
         // An established secure connection is never downgraded, matching SocketsHttpHandler
-        if (requestUri.Scheme == Uri.UriSchemeHttps && location.Scheme != Uri.UriSchemeHttps)
+        if (IsSecureScheme(requestUri) && !IsSecureScheme(location))
             return null;
 
         // https://www.rfc-editor.org/rfc/rfc9110#section-4.2.1
@@ -428,6 +459,8 @@ public sealed class HstsClientHandler : DelegatingHandler
 
         request.RequestUri = location;
     }
+
+    private static bool IsSecureScheme(Uri uri) => uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeWss;
 
     // https://datatracker.ietf.org/doc/html/rfc6797#section-8.1
     // An IP address must not be noted as a Known HSTS Host

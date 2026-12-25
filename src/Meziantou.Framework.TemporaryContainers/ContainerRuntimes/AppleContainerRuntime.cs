@@ -26,6 +26,13 @@ internal sealed class AppleContainerRuntime : ExecutableContainerRuntime
 
     internal override bool SupportsImageCleanup => true;
 
+    internal override bool LogsIncludeEarlierRuns => false;
+
+    internal override bool LogsSeparateStreams => false;
+
+    // 'container logs --follow' keeps running once the container exited
+    internal override bool FollowedLogsEndWithTheContainer => false;
+
     internal override void PrepareDefinitionForCreate(ContainerDefinition definition)
     {
         // Apple's container runtime does not support random-port assignment, so a free host port has to be picked
@@ -60,6 +67,9 @@ internal sealed class AppleContainerRuntime : ExecutableContainerRuntime
 
     internal override async Task<string> PrepareImageAsync(ContainerDefinition definition, CancellationToken cancellationToken)
     {
+        // Checked before the image is downloaded or built, which can take minutes
+        await EnsureAliasesSupportedAsync(definition, cancellationToken).ConfigureAwait(false);
+
         switch (definition.Image)
         {
             case RegistryImage registry:
@@ -68,11 +78,7 @@ internal sealed class AppleContainerRuntime : ExecutableContainerRuntime
                 return registry.Name;
 
             case DockerfileImage dockerfile:
-                // The labels are what the cleanup finds a built image by.
-                var tag = ImageBuild.GetTag(dockerfile);
-                var args = ImageBuild.BuildCliArguments(definition, dockerfile, tag, includeLibraryLabels: true);
-                await Cli.RunBufferedAsync(args, cancellationToken, onOutput: ImageBuild.CreateOutputCallback(definition, dockerfile)).ConfigureAwait(false);
-                return tag;
+                return await BuildImageAsync(definition, dockerfile, cancellationToken).ConfigureAwait(false);
 
             case ArchiveImage archive:
                 var loadResult = await Cli.RunBufferedAsync(["image", "load", "-i", archive.ArchivePath], cancellationToken).ConfigureAwait(false);
@@ -86,6 +92,90 @@ internal sealed class AppleContainerRuntime : ExecutableContainerRuntime
 
             default:
                 throw new NotSupportedException($"Image source '{definition.Image.GetType()}' is not supported.");
+        }
+    }
+
+    private async Task<string> BuildImageAsync(ContainerDefinition definition, DockerfileImage dockerfile, CancellationToken cancellationToken)
+    {
+        string? temporaryDirectory = null;
+        string? dockerfilePath = null;
+        string? contextDirectory = null;
+        try
+        {
+            // The build fails with "changes out of order" when an exception of the ignore file brings back a path below an
+            // excluded directory (https://github.com/apple/container/issues/1800), so such a context is filtered here.
+            var originalContextDirectory = Path.GetFullPath(dockerfile.ContextDirectory);
+            var dockerfileName = Path.GetRelativePath(originalContextDirectory, Path.GetFullPath(dockerfile.DockerfilePath)).Replace('\\', '/');
+            var ignore = await DockerIgnore.LoadAsync(originalContextDirectory, dockerfile.DockerfilePath, dockerfileName, cancellationToken).ConfigureAwait(false);
+            if (ignore is { HasExceptions: true })
+            {
+                temporaryDirectory = PrivateTemporaryFile.CreateDirectory();
+                contextDirectory = Path.Combine(temporaryDirectory, "context");
+                Directory.CreateDirectory(contextDirectory);
+
+                Action<string>? onSocketSkipped = definition.Logging.Logger is { } logger ? path => Log.SocketSkipped(logger, dockerfile.DockerfilePath, path) : null;
+                await DockerApiTarArchive.CopyBuildContextAsync(originalContextDirectory, contextDirectory, ignore, onSocketSkipped, cancellationToken).ConfigureAwait(false);
+
+                // The CLI reads the ignore file next to the Dockerfile instead of the one of the context. An empty one keeps
+                // the ignore file in the context, where the Dockerfile can copy it, without applying its rules again.
+                dockerfilePath = Path.Combine(temporaryDirectory, "Dockerfile");
+                File.Copy(dockerfile.DockerfilePath, dockerfilePath);
+                await File.WriteAllTextAsync(dockerfilePath + ".dockerignore", "", cancellationToken).ConfigureAwait(false);
+            }
+
+            // The labels are what the cleanup finds a built image by.
+            var tag = ImageBuild.GetTag(definition, dockerfile);
+            var args = ImageBuild.BuildCliArguments(definition, dockerfile, tag, includeLibraryLabels: true, dockerfilePath, contextDirectory);
+            await Cli.RunBufferedAsync(args, cancellationToken, onOutput: ImageBuild.CreateOutputCallback(definition, dockerfile)).ConfigureAwait(false);
+            return tag;
+        }
+        finally
+        {
+            if (temporaryDirectory is not null)
+                PrivateTemporaryFile.DeleteDirectory(temporaryDirectory);
+        }
+    }
+
+    /// <summary>Rejects an alias the CLI refuses: it must have a domain, its own or the default one of the CLI, which has none unless the user configures it.</summary>
+    private async Task EnsureAliasesSupportedAsync(ContainerDefinition definition, CancellationToken cancellationToken)
+    {
+        var (primary, additional) = definition.Network.GetNetworkPlan();
+        IEnumerable<string> aliases = [.. primary?.Aliases ?? [], .. additional.SelectMany(static attachment => attachment.Aliases)];
+        if (aliases.FirstOrDefault(static alias => !alias.Contains('.', StringComparison.Ordinal)) is not { } alias)
+            return;
+
+        // When the CLI does not tell its default domain, it is left to accept or refuse the alias
+        var (isKnown, domain) = await GetDefaultDnsDomainAsync(cancellationToken).ConfigureAwait(false);
+        if (!isKnown || domain is not null)
+            return;
+
+        throw new NotSupportedException($"Apple's container runtime does not support the network alias '{alias}' without a DNS domain. Set the default domain ('domain' in the '[dns]' section of '~/.config/container/config.toml'), register it with 'sudo container system dns create <domain>', then restart the service with 'container system stop' and 'container system start'.");
+    }
+
+    /// <summary>Gets the domain the CLI adds to the names that have none. It is not known when the CLI does not report its properties.</summary>
+    internal async Task<(bool IsKnown, string? Domain)> GetDefaultDnsDomainAsync(CancellationToken cancellationToken)
+    {
+        var result = await Cli.RunBufferedAsync(["system", "property", "list", "--format", "json"], cancellationToken, allowNonZero: true).ConfigureAwait(false);
+        return result.ExitCode == 0 && TryParseDefaultDnsDomain(result.StandardOutput, out var domain) ? (true, domain) : (false, null);
+    }
+
+    /// <summary>Reads the default DNS domain out of the system properties. The domain is <see langword="null"/> when none is configured.</summary>
+    /// <returns><see langword="false"/> when the output is not the one of the system properties.</returns>
+    internal static bool TryParseDefaultDnsDomain(string output, out string? domain)
+    {
+        domain = null;
+        try
+        {
+            if (JsonSerializer.Deserialize(output, AppleInspectJsonContext.Default.AppleSystemPropertiesDto) is not { } properties)
+                return false;
+
+            domain = string.IsNullOrWhiteSpace(properties.Dns?.Domain) ? null : properties.Dns.Domain;
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        {
+            // The serializer throws an ArgumentException for a text that is not valid UTF-16
+            return false;
         }
     }
 
@@ -463,6 +553,34 @@ internal sealed class AppleContainerRuntime : ExecutableContainerRuntime
 
     internal override IReadOnlyList<string> BuildCopyFromContainerArguments(string id, string source, string destination)
         => ["copy", $"{id}:{source}", destination];
+
+    /// <remarks>The CLI keeps the permissions of the files of a directory, but not the ones of a file that is copied on its own.</remarks>
+    internal override async Task CopyToContainerAsync(string id, string source, string destination, CancellationToken cancellationToken)
+    {
+        await base.CopyToContainerAsync(id, source, destination, cancellationToken).ConfigureAwait(false);
+        if (!File.Exists(source))
+            return;
+
+        // The CLI creates a file with the regular permissions, so an image without a shell only matters for the other ones
+        var mode = DockerApiTarArchive.GetFileMode(source);
+        var result = await ContainerFileCommands.SetFileModeAsync(this, id, destination, Path.GetFileName(source), mode, cancellationToken).ConfigureAwait(false);
+        if (result.ExitCode != 0 && mode != DockerApiTarArchive.RegularFileMode)
+            throw new ContainerRuntimeException($"'{source}' was copied to '{destination}', but its permissions could not be set: Apple's container runtime does not copy them, and the 'chmod' command that sets them in the container exited with code {result.ExitCode.ToString(CultureInfo.InvariantCulture)}. {result.StandardError.Trim()}".TrimEnd(), this, statusCode: null);
+    }
+
+    /// <inheritdoc cref="CopyToContainerAsync"/>
+    internal override async Task CopyFromContainerAsync(string id, string source, string destination, CancellationToken cancellationToken)
+    {
+        var target = Directory.Exists(destination) ? Path.Combine(destination, source[(source.LastIndexOf('/', StringComparison.Ordinal) + 1)..]) : destination;
+        await base.CopyFromContainerAsync(id, source, destination, cancellationToken).ConfigureAwait(false);
+
+        // A link is not followed: it can point to any file of the host
+        if (OperatingSystem.IsWindows() || new FileInfo(target) is not { Exists: true, LinkTarget: null })
+            return;
+
+        var mode = await ContainerFileCommands.GetFileModeAsync(this, id, source, cancellationToken).ConfigureAwait(false);
+        File.SetUnixFileMode(target, mode & DockerApiTarArchive.PermissionsMask);
+    }
 
     internal override ContainerInfo ParseInspect(string output)
     {

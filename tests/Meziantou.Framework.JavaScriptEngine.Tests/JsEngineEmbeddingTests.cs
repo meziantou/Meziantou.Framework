@@ -2468,11 +2468,11 @@ public sealed class JsEngineEmbeddingTests
     public void UntrustedCodeConfiguration()
     {
         #region JavaScriptEngine_UntrustedCode
-        // The budget of the whole work (the script and its jobs): the limits of the options apply to each entry
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        // The limits of the options apply to each entry (a script, a call, a job): the token stops the whole work
+        using var cancellation = new CancellationTokenSource();
         using var engine = new JsEngine(new JsEngineOptions
         {
-            Timeout = TimeSpan.FromMilliseconds(500),
+            Timeout = TimeSpan.FromSeconds(5),
             MaxStatements = 10_000_000,
             MemoryLimit = 64 * 1024 * 1024,
             RegExpTimeout = TimeSpan.FromMilliseconds(100),
@@ -2486,9 +2486,14 @@ public sealed class JsEngineEmbeddingTests
         var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("/^(a+)+$/.test('a'.repeat(40) + '!')"));
         Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
 
-        // Each job is short, but the chain of jobs never ends: only the cancellation of the whole work stops it
-        realm.Execute("(function spin() { Promise.resolve().then(spin); })()");
-        exception = Assert.Throws<JsTerminationException>(engine.RunJobs);
+        // Each job is short, but the chain of jobs never ends: only the budget of the whole work (the script and its jobs)
+        // stops it. The budget starts with the work, so the creation of the engine does not count.
+        cancellation.CancelAfter(TimeSpan.FromSeconds(1));
+        exception = Assert.Throws<JsTerminationException>(() =>
+        {
+            realm.Execute("(function spin() { Promise.resolve().then(spin); })()");
+            engine.RunJobs();
+        });
         Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
         #endregion
     }

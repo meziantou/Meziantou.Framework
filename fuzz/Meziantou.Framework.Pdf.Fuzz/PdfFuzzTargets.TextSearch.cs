@@ -51,7 +51,9 @@ public static partial class PdfFuzzTargets
                 try
                 {
                     var page = document.Pages[i];
-                    foreach (var (needle, isWord) in GetNeedles(TextSearchIndex.Create(page, i, options).Text))
+                    using var index = TextSearchIndex.Create(page, i, options);
+                    CheckSearchedText(page, index.Text, options);
+                    foreach (var (needle, isWord) in GetNeedles(index.Text))
                     {
                         CheckSearch(page, i, needle, isWord, options);
                     }
@@ -61,6 +63,23 @@ public static partial class PdfFuzzTargets
                 }
             }
         }
+    }
+
+    /// <summary>The text searched, read from the glyphs, is the text of the layout once normalized.</summary>
+    private static void CheckSearchedText(PdfPage page, string text, PdfTextSearchOptions options)
+    {
+        // The hyphens of the lines are left out, and a diacritic can be cut between two glyphs
+        if (options.JoinHyphenatedWords || options.IgnoreDiacritics)
+            return;
+
+        var layout = page.ExtractTextLayout(new PdfTextExtractionOptions { ExpandLigatures = options.ExpandLigatures, ReadingOrder = options.ReadingOrder });
+        if (layout.Lines.All(line => line.Glyphs.All(IsFinite)))
+        {
+            FuzzAssert.Equal(TextSearchIndex.Normalize(layout.Text, options).Trim(), text.Trim(), "The text searched is not the text of the page");
+        }
+
+        static bool IsFinite(PdfTextGlyph glyph) => double.IsFinite(glyph.Origin.X) && double.IsFinite(glyph.Origin.Y) && double.IsFinite(glyph.End.X) && double.IsFinite(glyph.End.Y)
+            && double.IsFinite(glyph.Bounds.Width) && double.IsFinite(glyph.Bounds.Height) && double.IsFinite(glyph.Angle);
     }
 
     private static void CheckSearch(PdfPage page, int pageIndex, string needle, bool isWord, PdfTextSearchOptions options)
@@ -113,7 +132,8 @@ public static partial class PdfFuzzTargets
             document = PdfDocument.Open(data.ToArray(), ReadOptions);
             for (var i = 0; i < Math.Min(document.Pages.Count, MaxSearchedPages) && needle is null; i++)
             {
-                needle = GetNeedles(TextSearchIndex.Create(document.Pages[i], i, options).Text).Select(item => item.Value).FirstOrDefault();
+                using var index = TextSearchIndex.Create(document.Pages[i], i, options);
+                needle = GetNeedles(index.Text).Select(item => item.Value).FirstOrDefault();
             }
         }
         catch (PdfException)
@@ -271,5 +291,31 @@ public static partial class PdfFuzzTargets
             new PdfDictionary(),
             "BT /F1 12 Tf 20 250 Td (of\\001ce secret) Tj 0 -20 Td [(se) -200 (cret)] TJ 0 -20 Td 5 Ts (secret) Tj 0 Ts 0 -20 Td 2 Tc (sec-) Tj 0 Tc 0 -14 Td (ret) Tj ET /Span << /ActualText (secret) >> BDC BT /F1 12 Tf 20 100 Td (xyz) Tj ET EMC"u8));
         yield return ("text-search-content.pdf", file.ToByteArray());
+
+        // The fonts of the text: one of a graphics state, and one of a character collection without a ToUnicode CMap
+        var cidFont = new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfNames.CIDFontType0,
+            [PdfNames.BaseFont] = PdfName.Create("Custom"),
+            [PdfNames.CIDSystemInfo] = new PdfDictionary { [PdfNames.Registry] = new PdfString("Adobe"u8.ToArray(), isHexadecimal: false), [PdfNames.Ordering] = new PdfString("Japan1"u8.ToArray(), isHexadecimal: false) },
+        };
+        var compositeFont = file.Objects.Add(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfNames.Type0,
+            [PdfNames.BaseFont] = PdfName.Create("Custom"),
+            [PdfNames.Encoding] = PdfName.Create("Identity-H"),
+            [PdfNames.DescendantFonts] = new PdfArray(file.Objects.Add(cidFont)),
+        });
+        page.Dictionary[PdfNames.Resources] = new PdfDictionary
+        {
+            [PdfNames.Font] = new PdfDictionary { [PdfName.Create("F1")] = font },
+            [PdfNames.ExtGState] = new PdfDictionary { [PdfName.Create("G1")] = new PdfDictionary { [PdfNames.Font] = new PdfArray(compositeFont, PdfInteger.Get(12)) } },
+        };
+        page.Dictionary[PdfNames.Contents] = file.Objects.Add(new PdfStream(
+            new PdfDictionary(),
+            "BT /F1 -12 Tf -1 0 0 -1 20 250 Tm (secret) Tj 50 Tz [(se) -20 (cret) -300 (text)] TJ 100 Tz q /G1 gs 1 0 0 1 20 200 Tm <0022002300240CD4> Tj Q ( after) Tj ET"u8));
+        yield return ("text-search-fonts.pdf", file.ToByteArray());
     }
 }

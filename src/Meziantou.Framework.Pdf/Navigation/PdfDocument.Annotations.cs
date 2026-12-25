@@ -11,9 +11,10 @@ public sealed partial class PdfDocument
     public int FlattenAnnotations(PdfAnnotationFlattenOptions? options = null)
     {
         var count = 0;
+        using var batch = new AnnotationRemovalBatch(this);
         foreach (var page in Pages)
         {
-            count += page.FlattenAnnotations(options);
+            count += page.FlattenAnnotations(options ?? PdfAnnotationFlattenOptions.Default, batch);
         }
 
         return count;
@@ -47,7 +48,7 @@ public sealed partial class PdfDocument
 
             // The page is not changed when the redaction throws: the redaction annotations stay, so that it can be applied again
             page.RedactCore(overlays.SelectMany(overlay => overlay.Regions), new PdfRedactionOptions { FillColor = null, RemoveAnnotations = options.RemoveAnnotations }, batch);
-            AnnotationRemover.Remove(page, annotations.Select(annotation => ((PdfObject?)annotation.Reference ?? annotation.Dictionary, annotation.Dictionary)));
+            batch.Annotations.Remove(page, annotations.Select(annotation => ((PdfObject?)annotation.Reference ?? annotation.Dictionary, annotation.Dictionary)));
 
             var builder = page.CreateContentBuilder();
             foreach (var (regions, fill, text, repeat) in overlays)

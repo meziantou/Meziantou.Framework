@@ -23,12 +23,14 @@ internal sealed class FlowLayout
 
     private readonly PdfFlowOptions _options;
     private readonly IReadOnlyList<PlacedHeading> _previousHeadings;
+    private readonly ParagraphLines _paragraphLines;
     private IPdfHyphenator? _defaultHyphenator;
 
-    private FlowLayout(PdfFlowOptions options, IReadOnlyList<PlacedHeading> previousHeadings)
+    private FlowLayout(PdfFlowOptions options, IReadOnlyList<PlacedHeading> previousHeadings, ParagraphLines paragraphLines)
     {
         _options = options;
         _previousHeadings = previousHeadings;
+        _paragraphLines = paragraphLines;
         Root = new StructNode("Document", parent: null);
         Pages = new PageArea(options);
     }
@@ -44,11 +46,12 @@ internal sealed class FlowLayout
         var options = flow.Options;
         var hasTableOfContents = flow.Blocks.Any(block => block is TableOfContentsBlock);
         IReadOnlyList<PlacedHeading> headings = [];
+        var paragraphLines = new ParagraphLines();
         FlowLayout layout;
         var pass = 0;
         while (true)
         {
-            layout = new FlowLayout(options, headings);
+            layout = new FlowLayout(options, headings, paragraphLines);
             layout.LayoutBlocks(layout.Pages, flow.Blocks, layout.Root, depth: 0);
             pass++;
             if (!hasTableOfContents || pass >= MaxPasses || layout.Headings.SequenceEqual(headings))
@@ -72,11 +75,10 @@ internal sealed class FlowLayout
 
         for (var i = 0; i < blocks.Count; i++)
         {
-            var next = i + 1 < blocks.Count ? blocks[i + 1] : null;
             switch (blocks[i])
             {
                 case ParagraphBlock paragraph:
-                    LayoutParagraph(area, paragraph, parent, next);
+                    LayoutParagraph(area, paragraph, parent, paragraph.HeadingLevel > 0 && area.CanBreak ? GetKeptHeight(area, blocks, i, depth) : 0);
                     break;
                 case ListBlock list:
                     LayoutList(area, list, parent, depth);
@@ -91,7 +93,7 @@ internal sealed class FlowLayout
                     LayoutTable(area, table, parent, depth);
                     break;
                 case RuleBlock rule:
-                    area.EnsureSpace(rule.Width + 8);
+                    area.EnsureSpace(GetHeight(rule));
                     area.Advance(4);
                     area.Add(new LineCommand(null, area.Left, area.Y, area.Left + area.Width, area.Y, rule.Width, rule.Color));
                     area.Advance(rule.Width + 4);
@@ -142,6 +144,9 @@ internal sealed class FlowLayout
             if (fallbackFonts is { Count: > 0 })
             {
                 var font = Resolve(run, style, headingLevel).Font;
+
+                // A tab is shown as a space, which the font of the run has
+                run = run with { Text = run.Text.Replace('\t', ' ') };
                 var parts = FontFallback.Split(run.Text, font, fallbackFonts);
                 if (parts.Count > 1 || (parts.Count == 1 && !ReferenceEquals(parts[0].Font, font)))
                 {
@@ -170,30 +175,32 @@ internal sealed class FlowLayout
         return (font, size, color);
     }
 
-    private void LayoutParagraph(FlowArea area, ParagraphBlock paragraph, StructNode parent, FlowBlock? next)
+    /// <summary>Lays out a paragraph or a heading.</summary>
+    /// <param name="area">The area.</param>
+    /// <param name="paragraph">The paragraph.</param>
+    /// <param name="parent">The structure element that contains it.</param>
+    /// <param name="keptHeight">The height of a heading and of what stays with it (<see cref="GetKeptHeight"/>), or 0.</param>
+    private void LayoutParagraph(FlowArea area, ParagraphBlock paragraph, StructNode parent, double keptHeight)
     {
         var level = paragraph.HeadingLevel;
         var style = paragraph.Style;
         var node = parent.Add(level > 0 ? "H" + level.ToString(CultureInfo.InvariantCulture) : "P");
-        var size = Resolve(default, style, level).Size;
-        var spaceBefore = style?.SpaceBefore ?? (level > 0 ? size * 0.6 : 0);
-        var spaceAfter = style?.SpaceAfter ?? (level > 0 ? size * 0.3 : _options.ParagraphSpacing);
-        var indent = Math.Clamp(style?.Indent ?? 0, 0, area.Width * 0.9);
-        var hyphenator = level == 0 && (style?.Hyphenate ?? _options.Hyphenate) ? style?.Hyphenator ?? DefaultHyphenator : null;
-        var lines = FlowText.Break(ApplyFallbackFonts(paragraph.Runs, style, level), run => Resolve(run, style, level), area.Width - indent, _options.LineHeight, hyphenator);
+        var (spaceBefore, spaceAfter) = GetSpaces(paragraph);
+        var indent = GetIndent(paragraph, area.Width);
+        var lines = GetLines(paragraph, area.Width - indent);
         if (!area.AtTop)
         {
             area.Y -= spaceBefore;
         }
 
-        // A heading stays with the first lines of the block that follows it
-        if (level > 0 && next is not null)
+        // A heading stays with the start of the block that follows it
+        if (keptHeight > 0)
         {
-            area.EnsureSpace(lines.Sum(line => line.Height) + (_options.FontSize * _options.LineHeight * 3));
+            area.EnsureSpace(keptHeight);
         }
 
         var text = string.Concat(paragraph.Runs.Select(run => run.Text));
-        var rightToLeft = UnicodeBidi.MayRequireBidi(text) && UnicodeBidi.GetParagraphLevel(text) % 2 == 1;
+        var rightToLeft = FlowText.IsRightToLeft(text);
         var alignment = style?.Alignment ?? (rightToLeft ? PdfTextAlignment.Right : PdfTextAlignment.Left);
         var links = new Dictionary<int, StructNode>();
         var first = true;
@@ -207,33 +214,199 @@ internal sealed class FlowLayout
 
             first = false;
             var baseline = area.Y - line.Ascent;
-            PlaceLine(area, line, node, links, baseline, area.Left + (rightToLeft ? 0 : indent), area.Width - indent, alignment, rightToLeft);
+            PlaceLine(area, line, node, links, baseline, area.Left + (rightToLeft ? 0 : indent), area.Width - indent, alignment);
             area.Advance(line.Height);
         }
 
         area.Y -= Math.Min(spaceAfter, Math.Max(0, area.Available));
     }
 
-    /// <summary>Places the fragments of a line: aligned, in visual order (the runs of a right-to-left paragraph from the right), the words of a justified line spread.</summary>
-    private static void PlaceLine(FlowArea area, FlowLine line, StructNode node, Dictionary<int, StructNode> links, double baseline, double left, double width, PdfTextAlignment alignment, bool rightToLeft)
+    private (double Before, double After) GetSpaces(ParagraphBlock paragraph)
     {
-        var fragments = line.Fragments;
-        if (alignment == PdfTextAlignment.Justify && !line.EndsParagraph)
+        var level = paragraph.HeadingLevel;
+        var size = Resolve(default, paragraph.Style, level).Size;
+        return (paragraph.Style?.SpaceBefore ?? (level > 0 ? size * 0.6 : 0), paragraph.Style?.SpaceAfter ?? (level > 0 ? size * 0.3 : _options.ParagraphSpacing));
+    }
+
+    private static double GetIndent(ParagraphBlock paragraph, double width) => Math.Clamp(paragraph.Style?.Indent ?? 0, 0, width * 0.9);
+
+    /// <summary>
+    /// Gets the height of a heading and of what stays on its page: the headings that follow it, and the start of the first
+    /// block after them (at least three lines of the body), or 0 for the last block. What does not fit a page is left out:
+    /// the heading is then on the page of the headings that follow it, or of the next lines.
+    /// </summary>
+    private double GetKeptHeight(FlowArea area, List<FlowBlock> blocks, int index, int depth)
+    {
+        if (index + 1 >= blocks.Count)
+            return 0;
+
+        // The space before the heading is already there. The height is a sum of the heights the blocks are placed with one
+        // by one: the tolerance keeps the last one on the page when they fill it
+        const double Tolerance = 1e-6;
+        var before = GetSpaces((ParagraphBlock)blocks[index]).Before;
+        var height = MeasureStart(blocks, index, area.Width, area.FullHeight, depth, headingsOnly: false) - before + Tolerance;
+        if (height > area.FullHeight)
         {
-            fragments = [.. fragments.SelectMany(SplitWords)];
+            height = MeasureStart(blocks, index, area.Width, area.FullHeight, depth, headingsOnly: true) - before + Tolerance;
         }
 
-        var gaps = alignment == PdfTextAlignment.Justify && !line.EndsParagraph ? fragments.Count(fragment => fragment.Text == " ") : 0;
+        if (height > area.FullHeight)
+        {
+            height = GetHeight(GetLines((ParagraphBlock)blocks[index], area.Width - GetIndent((ParagraphBlock)blocks[index], area.Width))) + BodyLinesHeight;
+        }
+
+        return height;
+    }
+
+    // The lines of the body a heading is never left without
+    private double BodyLinesHeight => _options.FontSize * _options.LineHeight * 3;
+
+    private static double GetHeight(List<FlowLine> lines) => lines.Sum(line => line.Height);
+
+    /// <summary>
+    /// Gets the height of what the start of some blocks needs to be on one page: the headings and the spaces, then the first
+    /// block after them, or its first part when it can be split. It is more than <paramref name="fullHeight"/>, whatever the
+    /// number of headings, when they do not fit a page.
+    /// </summary>
+    private double MeasureStart(List<FlowBlock> blocks, int index, double width, double fullHeight, int depth, bool headingsOnly)
+    {
+        // The headings and the spaces before the block, and their height
+        var end = index;
+        var height = 0d;
+        while (end < blocks.Count && height <= fullHeight)
+        {
+            if (blocks[end] is ParagraphBlock { HeadingLevel: > 0 } heading)
+            {
+                var (before, after) = GetSpaces(heading);
+                height += before + GetHeight(GetLines(heading, width - GetIndent(heading, width))) + after;
+            }
+            else if (blocks[end] is SpacerBlock spacer)
+            {
+                height += spacer.Height;
+            }
+            else
+            {
+                break;
+            }
+
+            end++;
+        }
+
+        if (height > fullHeight)
+            return height;
+
+        var result = end < blocks.Count && !headingsOnly && depth <= MaxDepth ? MeasureFirstPart(blocks[end], width, fullHeight, depth) : 0;
+        for (var i = end - 1; i >= index; i--)
+        {
+            if (blocks[i] is ParagraphBlock heading)
+            {
+                var (before, after) = GetSpaces(heading);
+                result = before + GetHeight(GetLines(heading, width - GetIndent(heading, width))) + (i + 1 < blocks.Count ? Math.Max(BodyLinesHeight, after + result) : 0);
+            }
+            else
+            {
+                result += ((SpacerBlock)blocks[i]).Height;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Gets the height of the part of a block that is not split: its first line, an image, the first rows of a table.</summary>
+    private double MeasureFirstPart(FlowBlock block, double width, double fullHeight, int depth)
+    {
+        switch (block)
+        {
+            case ParagraphBlock paragraph:
+                return GetSpaces(paragraph).Before + GetLines(paragraph, width - GetIndent(paragraph, width))[0].Height;
+
+            case ImageBlock image:
+                return GetSize(image, width, fullHeight).Height;
+
+            case DrawingBlock drawing:
+                return drawing.Height * GetScale(drawing, width, fullHeight);
+
+            case RuleBlock rule:
+                return GetHeight(rule);
+
+            case ListBlock { Items: [var firstItem, ..] } list:
+                return Math.Max(_options.FontSize * _options.LineHeight, MeasureStart(firstItem, 0, Math.Max(1, width - GetLabelWidth(list)), fullHeight, depth + 1, headingsOnly: false));
+
+            case ColumnsBlock columns:
+                return MeasureStart(columns.Blocks, 0, PageArea.GetColumnWidth(width, columns.Count, columns.Gap), fullHeight, depth + 1, headingsOnly: false);
+
+            case TableBlock table:
+                return MeasureFirstRows(table, width, fullHeight, depth);
+
+            default:
+                return 0;
+        }
+    }
+
+    private static double GetHeight(RuleBlock rule) => rule.Width + 8;
+
+    private static (double Width, double Height) GetSize(ImageBlock block, double availableWidth, double fullHeight)
+    {
+        var image = block.Image;
+        var width = Math.Min(block.Width ?? Math.Min(image.Width, availableWidth), availableWidth);
+        var height = width * image.Height / Math.Max(1, image.Width);
+        if (height > fullHeight)
+        {
+            width *= fullHeight / height;
+            height = fullHeight;
+        }
+
+        return (width, height);
+    }
+
+    // A drawing is scaled down to the width of the column, and to the height of a page
+    private static double GetScale(DrawingBlock block, double availableWidth, double fullHeight)
+    {
+        var scale = Math.Min(1, availableWidth / block.Width);
+        return block.Height * scale > fullHeight ? fullHeight / block.Height : scale;
+    }
+
+    private List<FlowLine> GetLines(ParagraphBlock paragraph, double width)
+    {
+        return _paragraphLines.GetLines(paragraph, width, () =>
+        {
+            var level = paragraph.HeadingLevel;
+            var style = paragraph.Style;
+            var hyphenator = level == 0 && (style?.Hyphenate ?? _options.Hyphenate) ? style?.Hyphenator ?? DefaultHyphenator : null;
+            return FlowText.Break(ApplyFallbackFonts(paragraph.Runs, style, level), run => Resolve(run, style, level), width, _options.LineHeight, hyphenator);
+        });
+    }
+
+    /// <summary>Lays out a text of the document that is not a paragraph (the label of a list item, a page number, the header or the footer) on one line, in the fonts of the options.</summary>
+    private FlowLine CreateLine(string text, double size)
+    {
+        return FlowText.CreateLine(ApplyFallbackFonts([new FlowRun(text, null, null)], null, 0), run => Resolve(run, null, 0) with { Size = size }, _options.LineHeight);
+    }
+
+    /// <summary>
+    /// Places the fragments of a line: aligned, each one where the order of the directions of the text puts it (UAX #9),
+    /// the words of a justified line spread. The commands are in the reading order.
+    /// </summary>
+    private static void PlaceLine(FlowArea area, FlowLine line, StructNode node, Dictionary<int, StructNode> links, double baseline, double left, double width, PdfTextAlignment alignment)
+    {
+        var isJustified = alignment == PdfTextAlignment.Justify && !line.EndsParagraph;
+        var fragments = isJustified ? line.GetWords() : line.Fragments;
+        var gaps = isJustified ? fragments.Count(fragment => fragment.Text == " ") : 0;
         var extra = gaps > 0 ? Math.Max(0, width - line.Width) / gaps : 0;
         var x = alignment switch
         {
             PdfTextAlignment.Center => left + ((width - line.Width) / 2),
             PdfTextAlignment.Right => left + width - line.Width,
+
+            // A line that is not spread starts at the start of a right-to-left paragraph: its right
+            PdfTextAlignment.Justify when line.RightToLeft => left + width - fragments.Sum(fragment => FlowLine.GetPlacedWidth(fragment, extra)),
             _ => left,
         };
-        var ordered = rightToLeft ? Enumerable.Reverse(fragments) : fragments;
-        foreach (var fragment in ordered)
+
+        var positions = FlowLine.GetPositions(fragments, x, extra);
+        for (var i = 0; i < fragments.Count; i++)
         {
+            var fragment = fragments[i];
             if (fragment.Text != " " || extra == 0)
             {
                 var target = node;
@@ -247,29 +420,10 @@ internal sealed class FlowLayout
 
                     target = link;
                     var descent = fragment.Size * 0.25;
-                    area.Add(new LinkCommand(link, new PdfRectangle(x, baseline - descent, x + fragment.Width, baseline + fragment.Size), uri, -1, fragment.Text));
+                    area.Add(new LinkCommand(link, new PdfRectangle(positions[i], baseline - descent, positions[i] + fragment.Width, baseline + fragment.Size), uri, -1, fragment.Text));
                 }
 
-                area.Add(new TextCommand(target, fragment.Text, fragment.Font, fragment.Size, fragment.Color, x, baseline));
-            }
-
-            x += fragment.Width + (fragment.Text == " " ? extra : 0);
-        }
-    }
-
-    private static IEnumerable<FlowFragment> SplitWords(FlowFragment fragment)
-    {
-        var parts = fragment.Text.Split(' ');
-        for (var i = 0; i < parts.Length; i++)
-        {
-            if (parts[i].Length > 0)
-            {
-                yield return fragment with { Text = parts[i], Width = fragment.Font.GetTextWidth(parts[i], fragment.Size) };
-            }
-
-            if (i + 1 < parts.Length)
-            {
-                yield return fragment with { Text = " ", Width = fragment.Font.GetTextWidth(" ", fragment.Size) };
+                area.Add(new TextCommand(target, fragment.ShownText, fragment.Font, fragment.Size, fragment.Color, positions[i], baseline, fragment.Shaped));
             }
         }
     }
@@ -286,8 +440,7 @@ internal sealed class FlowLayout
             node.Attributes.Add(("List", "ListNumbering", PdfName.Create("Disc")));
         }
 
-        var font = _options.Font;
-        var labelWidth = font.GetTextWidth(list.Ordered ? list.Items.Count.ToString(CultureInfo.InvariantCulture) + ". " : "•  ", _options.FontSize) + 4;
+        var labelWidth = GetLabelWidth(list);
         for (var i = 0; i < list.Items.Count; i++)
         {
             var item = node.Add("LI");
@@ -296,7 +449,7 @@ internal sealed class FlowLayout
             var top = area.Y;
             var labelNode = item.Add("Lbl");
             var body = item.Add("LBody");
-            var line = FlowText.Break(ApplyFallbackFonts([new FlowRun(label, null, null)], null, 0), run => Resolve(run, null, 0), labelWidth, _options.LineHeight)[0];
+            var line = CreateLine(label, _options.FontSize);
 
             // The body is laid out in the space after the label, also in the columns it continues in
             var labelLeft = area.Left;
@@ -309,11 +462,18 @@ internal sealed class FlowLayout
 
             // The label is on the first line of the body, which can be in the next column, before it in reading order
             var (bodyPage, bodyIndex, bodyTop, bodyLeft) = FindFirstText(area, body, labelPage, commandsBefore) ?? (labelPage, commandsBefore, top, labelLeft + labelWidth);
-            Insert(area, new TextCommand(labelNode, label, line.Fragments[0].Font, line.Fragments[0].Size, _options.TextColor, bodyLeft - labelWidth, bodyTop - line.Ascent), bodyPage, bodyIndex);
+            var positions = FlowLine.GetPositions(line.Fragments, bodyLeft - labelWidth, spaceExtra: 0);
+            for (var j = 0; j < positions.Length; j++)
+            {
+                var fragment = line.Fragments[j];
+                Insert(area, new TextCommand(labelNode, fragment.ShownText, fragment.Font, fragment.Size, fragment.Color, positions[j], bodyTop - line.Ascent, fragment.Shaped), bodyPage, bodyIndex + j);
+            }
         }
 
         area.Y -= Math.Min(_options.ParagraphSpacing, Math.Max(0, area.Available));
     }
+
+    private double GetLabelWidth(ListBlock list) => CreateLine(list.Ordered ? list.Items.Count.ToString(CultureInfo.InvariantCulture) + ". " : "•  ", _options.FontSize).Width + 4;
 
     /// <summary>
     /// Gets where the first line of the body of a list item is, from its first text command: the page, the index of the
@@ -337,10 +497,28 @@ internal sealed class FlowLayout
             for (var i = from; i < commands.Count; i++)
             {
                 if (commands[i] is TextCommand text && text.Node is { } node && IsDescendant(node, body))
-                    return (pageIndex, i, text.Y + (text.Font.Ascent * text.Size / 1000), text.X);
+                    return (pageIndex, i, text.Y + (text.Font.Ascent * text.Size / 1000), GetLineLeft(commands, i, text));
             }
 
             return null;
+        }
+
+        // The first text in reading order is not the leftmost one of a line with right-to-left text
+        static double GetLineLeft(List<DrawCommand> commands, int index, TextCommand first)
+        {
+            var left = first.X;
+            for (var i = index + 1; i < commands.Count; i++)
+            {
+                if (commands[i] is LinkCommand)
+                    continue;
+
+                if (commands[i] is not TextCommand text || text.Y != first.Y)
+                    break;
+
+                left = Math.Min(left, text.X);
+            }
+
+            return left;
         }
     }
 
@@ -378,37 +556,30 @@ internal sealed class FlowLayout
 
     private void LayoutImage(FlowArea area, ImageBlock block, StructNode parent)
     {
-        var image = block.Image;
-        var width = Math.Min(block.Width ?? Math.Min(image.Width, area.Width), area.Width);
-        var height = width * image.Height / Math.Max(1, image.Width);
-        if (height > area.FullHeight)
+        var (width, height) = GetSize(block, area.Width, area.FullHeight);
+        area.EnsureSpace(height);
+
+        // The parts of a table row split between pages can all be lower than a page
+        if (height > area.Available && area.Available > 0)
         {
-            width *= area.FullHeight / height;
-            height = area.FullHeight;
+            width *= area.Available / height;
+            height = area.Available;
         }
 
-        area.EnsureSpace(height);
         var node = parent.Add("Figure");
         node.AlternateDescription = block.AlternateDescription;
         var rectangle = new PdfRectangle(area.Left, area.Y - height, area.Left + width, area.Y);
-        area.Add(new ImageCommand(node, image, rectangle));
+        area.Add(new ImageCommand(node, block.Image, rectangle));
         area.Advance(height);
         area.Y -= Math.Min(_options.ParagraphSpacing, Math.Max(0, area.Available));
     }
 
     private void LayoutDrawing(FlowArea area, DrawingBlock block, StructNode parent)
     {
-        // The drawing is scaled down to the width of the column, and to the height of a page
-        var scale = Math.Min(1, area.Width / block.Width);
-        if (block.Height * scale > area.FullHeight)
-        {
-            scale = area.FullHeight / block.Height;
-        }
-
+        var scale = GetScale(block, area.Width, area.FullHeight);
         area.EnsureSpace(block.Height * scale);
 
-        // At the top of a column that starts below other blocks (columns after a paragraph), the drawing is scaled down to
-        // the rest of the column
+        // The parts of a table row split between pages can all be lower than a page
         if (block.Height * scale > area.Available && area.Available > 0)
         {
             scale = area.Available / block.Height;
@@ -432,7 +603,7 @@ internal sealed class FlowLayout
     {
         var node = parent.Add("TOC");
         var titleStyle = new PdfParagraphStyle { TextStyle = new PdfTextStyle { Font = HeadingFont, FontSize = _options.FontSize * HeadingScales[1] }, SpaceAfter = _options.FontSize };
-        LayoutParagraph(area, new ParagraphBlock([new FlowRun(block.Title, null, null)], titleStyle, HeadingLevel: 0), node, next: null);
+        LayoutParagraph(area, new ParagraphBlock([new FlowRun(block.Title, null, null)], titleStyle, HeadingLevel: 0), node, keptHeight: 0);
         node.Children[^1].Children.Clear();
         for (var i = 0; i < _previousHeadings.Count; i++)
         {
@@ -450,17 +621,10 @@ internal sealed class FlowLayout
                 var line = lines[j];
                 area.EnsureSpace(line.Height);
                 var baseline = area.Y - line.Ascent;
-                var x = area.Left + indent;
-                foreach (var fragment in line.Fragments)
-                {
-                    area.Add(new TextCommand(link, fragment.Text, fragment.Font, fragment.Size, fragment.Color, x, baseline));
-                    x += fragment.Width;
-                }
-
+                PlaceLine(area, line, link, [], baseline, area.Left + indent, area.Width - indent, PdfTextAlignment.Left);
                 if (j == lines.Count - 1)
                 {
-                    var numberWidth = _options.Font.GetTextWidth(number, _options.FontSize);
-                    area.Add(new TextCommand(link, number, _options.Font, _options.FontSize, _options.TextColor, area.Left + area.Width - numberWidth, baseline));
+                    PlaceLine(area, CreateLine(number, _options.FontSize), link, [], baseline, area.Left, area.Width, PdfTextAlignment.Right);
                 }
 
                 area.Add(new LinkCommand(link, new PdfRectangle(area.Left + indent, area.Y - line.Height, area.Left + area.Width, area.Y), null, i, heading.Text));
@@ -482,13 +646,7 @@ internal sealed class FlowLayout
             rows[r] = (r < table.HeaderRowCount ? head! : body!).Add("TR");
         }
 
-        // The columns, in proportion to their weights
-        var total = table.Weights.Sum();
-        var columnLeft = new double[table.Weights.Length + 1];
-        for (var c = 0; c < table.Weights.Length; c++)
-        {
-            columnLeft[c + 1] = columnLeft[c] + (area.Width * table.Weights[c] / total);
-        }
+        var columnLeft = GetColumns(table, area.Width);
 
         // The content of each cell, laid out in its width
         var padding = table.CellPadding;
@@ -511,91 +669,52 @@ internal sealed class FlowLayout
                 cellNode.Attributes.Add(("Table", "ColSpan", PdfInteger.Get(cell.ColumnSpan)));
             }
 
-            var width = columnLeft[cell.Column + cell.ColumnSpan] - columnLeft[cell.Column] - (2 * padding);
-            var content = new CellArea(width, area.FullHeight);
-            LayoutBlocks(content, cell.Blocks, cellNode, depth + 1);
-            contents.Add((cell, cellNode, content));
+            contents.Add((cell, cellNode, LayoutCell(table, cell, cellNode, columnLeft, area.FullHeight, depth)));
         }
 
-        // The heights of the rows: the cells of one row, then the cells that span rows grow the last of them
-        var heights = new double[table.RowCount];
-        foreach (var (cell, _, content) in contents.Where(c => c.Cell.RowSpan == 1))
-        {
-            heights[cell.Row] = Math.Max(heights[cell.Row], -content.Y + (2 * padding));
-        }
-
-        foreach (var (cell, _, content) in contents.Where(c => c.Cell.RowSpan > 1))
-        {
-            var spanned = heights.AsSpan(cell.Row, cell.RowSpan);
-            var needed = -content.Y + (2 * padding);
-            var sum = 0d;
-            foreach (var height in spanned)
-            {
-                sum += height;
-            }
-
-            if (needed > sum)
-            {
-                spanned[^1] += needed - sum;
-            }
-        }
-
-        // The cells by row, so that each row is read once
-        var cellsByRow = new List<(TableCell Cell, StructNode Node, CellArea Content)>[table.RowCount];
-        foreach (var item in contents)
-        {
-            (cellsByRow[item.Cell.Row] ??= []).Add(item);
-        }
-
-        // The groups of rows that stay on one page when they fit a column: a row and the rows its cells span
-        var groups = new List<(int Start, int End)>();
-        for (var r = 0; r < table.RowCount;)
-        {
-            var end = r + 1;
-            for (var i = r; i < end; i++)
-            {
-                foreach (var (cell, _, _) in cellsByRow[i] ?? [])
-                {
-                    end = Math.Max(end, cell.Row + cell.RowSpan);
-                }
-            }
-
-            groups.Add((r, end));
-            r = end;
-        }
+        var heights = GetRowHeights(contents, table.RowCount, padding);
+        var cellsByRow = GetCellsByRow(contents, table.RowCount);
+        var groups = GetRowGroups(table, table.RowCount);
 
         var headerHeight = Sum(heights, 0, table.HeaderRowCount);
         var page = -1;
+        if (area.CanBreak && table.HeaderRowCount > 0)
+        {
+            // The header rows are not left alone at the bottom of a page: they stay with the first row, or with its first line
+            // when it is split
+            var startHeight = GetFirstRowsHeight(table, groups, cellsByRow, heights);
+            if (startHeight > area.Available && area.FindBreaks(startHeight) == 0)
+            {
+                startHeight = headerHeight + (2 * padding) + (_options.FontSize * _options.LineHeight);
+            }
+
+            if (startHeight <= area.Available || area.FindBreaks(startHeight) > 0)
+            {
+                area.EnsureSpace(startHeight);
+            }
+        }
+
         foreach (var (start, end) in groups)
         {
             var groupHeight = Sum(heights, start, end);
 
-            // The height of the group without the space after the content of the cells of its last row, which the bottom
-            // of a column can leave out
-            var contentHeight = Sum(heights, start, end - 1);
-            var rowOffset = 0d;
-            for (var row = start; row < end; row++)
-            {
-                foreach (var (cell, _, content) in cellsByRow[row] ?? [])
-                {
-                    if (cell.Row + cell.RowSpan == end)
-                    {
-                        contentHeight = Math.Max(contentHeight, rowOffset + (2 * padding) - content.ContentBottom);
-                    }
-                }
+            // The bottom of a column can leave out the space after the content of the cells
+            var contentHeight = GetContentHeight(cellsByRow, heights, start, end, padding);
 
-                rowOffset += heights[row];
-            }
-
-            // A group taller than the next column, or than the column it is at the top of, is split between columns
-            if (area.CanBreak && contentHeight > area.Available && (area.AtTop || contentHeight > area.PeekBreaks(1).Height))
+            // A group taller than the rest of the column and than the next ones is split between them
+            if (area.CanBreak && contentHeight > area.Available && area.FindBreaks(contentHeight) == 0)
             {
                 LayoutSplitRows(area, table, cellsByRow, heights, columnLeft, start, end, depth);
                 page = area.PageIndex;
                 continue;
             }
 
-            area.EnsureSpace(groupHeight);
+            // The first row stays below the header rows, or below the heading of the table, when its content fits
+            var isFirstRow = start == table.HeaderRowCount && contentHeight <= area.Available;
+            if (!isFirstRow)
+            {
+                area.EnsureSpace(groupHeight, contentHeight);
+            }
 
             // The header rows again, at the top of the next page, as an artifact, when the group fits below them: a group
             // that fits a page but not below the header is drawn alone, rather than beyond the margin
@@ -620,6 +739,147 @@ internal sealed class FlowLayout
         }
 
         area.Y -= Math.Min(_options.ParagraphSpacing, Math.Max(0, area.Available));
+    }
+
+    // The left of each column, in proportion to their weights, then the right of the last one
+    private static double[] GetColumns(TableBlock table, double width)
+    {
+        var total = table.Weights.Sum();
+        var columnLeft = new double[table.Weights.Length + 1];
+        for (var c = 0; c < table.Weights.Length; c++)
+        {
+            columnLeft[c + 1] = columnLeft[c] + (width * table.Weights[c] / total);
+        }
+
+        return columnLeft;
+    }
+
+    // Lays out the content of a cell in its width, without breaks
+    private CellArea LayoutCell(TableBlock table, TableCell cell, StructNode node, double[] columnLeft, double fullHeight, int depth)
+    {
+        var content = new CellArea(columnLeft[cell.Column + cell.ColumnSpan] - columnLeft[cell.Column] - (2 * table.CellPadding), fullHeight);
+        LayoutBlocks(content, cell.Blocks, node, depth + 1);
+        return content;
+    }
+
+    // The heights of the rows: the cells of one row, then the cells that span rows grow the last of them
+    private static double[] GetRowHeights(List<(TableCell Cell, StructNode Node, CellArea Content)> contents, int rowCount, double padding)
+    {
+        var heights = new double[rowCount];
+        foreach (var (cell, _, content) in contents.Where(c => c.Cell.RowSpan == 1))
+        {
+            heights[cell.Row] = Math.Max(heights[cell.Row], -content.Y + (2 * padding));
+        }
+
+        foreach (var (cell, _, content) in contents.Where(c => c.Cell.RowSpan > 1))
+        {
+            var spanned = heights.AsSpan(cell.Row, cell.RowSpan);
+            var needed = -content.Y + (2 * padding);
+            var sum = 0d;
+            foreach (var height in spanned)
+            {
+                sum += height;
+            }
+
+            if (needed > sum)
+            {
+                spanned[^1] += needed - sum;
+            }
+        }
+
+        return heights;
+    }
+
+    // The cells by row, so that each row is read once
+    private static List<(TableCell Cell, StructNode Node, CellArea Content)>?[] GetCellsByRow(List<(TableCell Cell, StructNode Node, CellArea Content)> contents, int rowCount)
+    {
+        var result = new List<(TableCell Cell, StructNode Node, CellArea Content)>?[rowCount];
+        foreach (var item in contents)
+        {
+            (result[item.Cell.Row] ??= []).Add(item);
+        }
+
+        return result;
+    }
+
+    // The groups of rows that stay on one page when they fit a column: a row and the rows its cells span. The groups that
+    // start after a number of rows are left out
+    private static List<(int Start, int End)> GetRowGroups(TableBlock table, int rowCount)
+    {
+        // The end of the rows spanned by the cells of each row
+        var ends = new int[table.RowCount];
+        foreach (var cell in table.Cells)
+        {
+            ends[cell.Row] = Math.Max(ends[cell.Row], cell.Row + cell.RowSpan);
+        }
+
+        var groups = new List<(int Start, int End)>();
+        for (var r = 0; r < rowCount;)
+        {
+            var end = r + 1;
+            for (var i = r; i < end; i++)
+            {
+                end = Math.Max(end, ends[i]);
+            }
+
+            groups.Add((r, end));
+            r = end;
+        }
+
+        return groups;
+    }
+
+    // The height of a group of rows without the space after the content of the cells of its last row
+    private static double GetContentHeight(List<(TableCell Cell, StructNode Node, CellArea Content)>?[] cellsByRow, double[] heights, int start, int end, double padding)
+    {
+        var contentHeight = Sum(heights, start, end - 1);
+        var rowOffset = 0d;
+        for (var row = start; row < end; row++)
+        {
+            foreach (var (cell, _, content) in cellsByRow[row] ?? [])
+            {
+                if (cell.Row + cell.RowSpan == end)
+                {
+                    contentHeight = Math.Max(contentHeight, rowOffset + (2 * padding) - content.ContentBottom);
+                }
+            }
+
+            rowOffset += heights[row];
+        }
+
+        return contentHeight;
+    }
+
+    // The height of the header rows and of the first group of rows after them
+    private static double GetFirstRowsHeight(TableBlock table, List<(int Start, int End)> groups, List<(TableCell Cell, StructNode Node, CellArea Content)>?[] cellsByRow, double[] heights)
+    {
+        // The height is compared before the rows are placed one by one: the tolerance keeps them together when they fill a page
+        const double Tolerance = 1e-6;
+        var (start, end) = groups.Find(group => group.End > table.HeaderRowCount || group.End == table.RowCount);
+        return Sum(heights, 0, start) + GetContentHeight(cellsByRow, heights, start, end, table.CellPadding) + Tolerance;
+    }
+
+    /// <summary>Gets the height of the rows a table starts with: its header rows and the first row after them, or its first line when they do not fit a page.</summary>
+    private double MeasureFirstRows(TableBlock table, double width, double fullHeight, int depth)
+    {
+        var columnLeft = GetColumns(table, width);
+        var groups = GetRowGroups(table, Math.Min(table.HeaderRowCount + 1, table.RowCount));
+        var rowCount = groups[^1].End;
+
+        // The content is laid out for its height only: its structure elements are not those of the document
+        var node = new StructNode("Table", parent: null);
+        var contents = new List<(TableCell Cell, StructNode Node, CellArea Content)>();
+        foreach (var cell in table.Cells)
+        {
+            if (cell.Row < rowCount)
+            {
+                contents.Add((cell, node, LayoutCell(table, cell, node, columnLeft, fullHeight, depth)));
+            }
+        }
+
+        var heights = GetRowHeights(contents, rowCount, table.CellPadding);
+        var height = GetFirstRowsHeight(table, groups, GetCellsByRow(contents, rowCount), heights);
+        return height <= fullHeight ? height : Sum(heights, 0, Math.Min(table.HeaderRowCount, rowCount)) + (2 * table.CellPadding) + (_options.FontSize * _options.LineHeight);
     }
 
     private static double Sum(double[] values, int start, int end)
@@ -808,6 +1068,11 @@ internal sealed class FlowLayout
         {
             foreach (var command in content.Parts[part])
             {
+                // An artifact has no structure element, which the annotation of a link needs in a tagged document (ISO 14289-1,
+                // 7.18.5): the links of the header rows are those of the first page of the table
+                if (asArtifact && _options.Tagged && command is LinkCommand)
+                    continue;
+
                 var placed = command.Translate(rectangle.Left + table.CellPadding, rectangle.Top - table.CellPadding);
                 area.Add(asArtifact ? placed with { Node = null } : placed);
             }
@@ -953,7 +1218,8 @@ internal sealed class FlowLayout
             switch (command)
             {
                 case TextCommand text:
-                    builder.SetFillColor(text.Color).DrawText(text.Text, text.Font, text.Size, text.X, text.Y);
+                    builder.SetFillColor(text.Color);
+                    TextCommand.Draw(builder, text.Text, text.Font, text.Size, text.X, text.Y, text.Shaped);
                     break;
                 case LineCommand line:
                     builder.SetStrokeColor(line.Color).SetLineWidth(line.Width).MoveTo(line.X1, line.Y1).LineTo(line.X2, line.Y2).Stroke();
@@ -996,15 +1262,23 @@ internal sealed class FlowLayout
             if (format?.Invoke(index + 1, count) is not { Length: > 0 } text)
                 continue;
 
-            var width = _options.Font.GetTextWidth(text, _options.FontSize * 0.9);
-            var x = (_options.PageSize.Width - width) / 2;
+            var line = CreateLine(text, _options.FontSize * 0.9);
+            if (line.Fragments.Count == 0)
+                continue;
+
+            var positions = FlowLine.GetPositions(line.Fragments, (_options.PageSize.Width - line.Width) / 2, spaceExtra: 0);
             var y = isHeader ? _options.PageSize.Height - (_options.MarginTop / 2) : _options.MarginBottom / 2;
             if (tagged)
             {
                 builder.BeginArtifact(PdfArtifactType.Pagination);
             }
 
-            builder.SetFillColor(_options.TextColor).DrawText(text, _options.Font, _options.FontSize * 0.9, x, y);
+            builder.SetFillColor(_options.TextColor);
+            for (var i = 0; i < positions.Length; i++)
+            {
+                var fragment = line.Fragments[i];
+                TextCommand.Draw(builder, fragment.ShownText, fragment.Font, fragment.Size, positions[i], y, fragment.Shaped);
+            }
             if (tagged)
             {
                 builder.EndMarkedContent();

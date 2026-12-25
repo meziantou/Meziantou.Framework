@@ -193,6 +193,66 @@ public sealed class VolumeDefinitionTests
     }
 
     [Fact]
+    public async Task DisposeAsync_KeepsAVolumeWithoutLabelsThatWasCreatedInTheMeantime()
+    {
+        // `docker volume create` run by somebody else between the probe and the creation
+        var runtime = new RecordingRuntime { CreatedConcurrently = true, ConcurrentInstanceId = null };
+        var volume = new VolumeDefinition { Runtime = runtime }.CreateVolume();
+
+        await volume.EnsureCreatedAsync(XunitCancellationToken);
+        await volume.DisposeAsync();
+
+        Assert.Empty(runtime.Deleted);
+        Assert.Contains(volume.Name, runtime.Volumes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisposeAsync_RemovesTheVolumeWhoseCreationWasCanceled(bool createAgain)
+    {
+        var runtime = new RecordingRuntime { CreationDelay = TimeSpan.FromMilliseconds(200) };
+        var volume = new VolumeDefinition { Runtime = runtime }.CreateVolume();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => volume.EnsureCreatedAsync(cts.Token));
+        if (createAgain)
+            await volume.EnsureCreatedAsync(XunitCancellationToken);
+
+        await volume.DisposeAsync();
+
+        Assert.Equal([volume.Name], runtime.Created);
+        Assert.Empty(runtime.Volumes);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_DoesNotWaitForAVolumeTheRuntimeRefused()
+    {
+        var runtime = new RecordingRuntime { RefuseCreation = true };
+        var volume = new VolumeDefinition { Runtime = runtime }.CreateVolume();
+        await Assert.ThrowsAsync<ContainerRuntimeException>(() => volume.EnsureCreatedAsync(XunitCancellationToken));
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        await volume.DisposeAsync();
+
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"The disposal took {stopwatch.Elapsed}.");
+    }
+
+    [Fact]
+    public async Task DisposeAsync_RemovesTheVolumeThatIsBeingCreated()
+    {
+        var runtime = new RecordingRuntime { CreationDelay = TimeSpan.FromMilliseconds(200) };
+        var volume = new VolumeDefinition { Runtime = runtime }.CreateVolume();
+
+        var creation = volume.EnsureCreatedAsync(XunitCancellationToken);
+        await volume.DisposeAsync();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => creation);
+        Assert.Equal([volume.Name], runtime.Created);
+        Assert.Empty(runtime.Volumes);
+    }
+
+    [Fact]
     public async Task DeleteAsync_ReportsAVolumeThatSurvived()
     {
         var runtime = new RecordingRuntime { IgnoreDeletions = true };
@@ -239,15 +299,21 @@ public sealed class VolumeDefinitionTests
         {
         }
 
-        public ConcurrentDictionary<string, string> Volumes { get; } = new(StringComparer.Ordinal);
+        public ConcurrentDictionary<string, string?> Volumes { get; } = new(StringComparer.Ordinal);
 
         public TimeSpan CreationDelay { get; init; }
 
         /// <summary>Mimics another process that creates the volume between the probe and the creation.</summary>
         public bool CreatedConcurrently { get; init; }
 
+        /// <summary>The instance label of the volume the other process creates.</summary>
+        public string? ConcurrentInstanceId { get; init; } = "another-instance";
+
         /// <summary>Mimics a runtime that fails the creation of a volume whose name exists, as podman does.</summary>
         public bool RejectExistingNames { get; init; }
+
+        /// <summary>Mimics a runtime that does not know the driver of the volume.</summary>
+        public bool RefuseCreation { get; init; }
 
         public ConcurrentQueue<string> Created { get; } = new();
 
@@ -261,8 +327,11 @@ public sealed class VolumeDefinitionTests
         internal override async Task CreateVolumeAsync(VolumeDefinition definition, string name, string instanceId, CancellationToken cancellationToken)
         {
             await Task.Delay(CreationDelay, cancellationToken);
+            if (RefuseCreation)
+                throw new ContainerRuntimeException("unknown driver");
+
             if (CreatedConcurrently)
-                Volumes.TryAdd(name, "another-instance");
+                Volumes.TryAdd(name, ConcurrentInstanceId);
 
             if (!Volumes.TryAdd(name, instanceId) && RejectExistingNames)
                 throw new ContainerRuntimeException("volume already exists");
@@ -272,11 +341,15 @@ public sealed class VolumeDefinitionTests
 
         internal override Task<IReadOnlyDictionary<string, string>?> GetVolumeLabelsAsync(string name, CancellationToken cancellationToken)
         {
-            IReadOnlyDictionary<string, string>? labels = Volumes.TryGetValue(name, out var instanceId)
-                ? new Dictionary<string, string>(StringComparer.Ordinal) { [ResourceLabels.Instance] = instanceId }
-                : null;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Volumes.TryGetValue(name, out var instanceId))
+                return Task.FromResult<IReadOnlyDictionary<string, string>?>(null);
 
-            return Task.FromResult(labels);
+            var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (instanceId is not null)
+                labels[ResourceLabels.Instance] = instanceId;
+
+            return Task.FromResult<IReadOnlyDictionary<string, string>?>(labels);
         }
 
         internal override Task DeleteVolumeAsync(string name, CancellationToken cancellationToken)

@@ -130,6 +130,9 @@ public abstract class PdfFont
     /// <returns><see langword="true"/> when the font can show the whole text.</returns>
     public abstract bool CanEncode(string text);
 
+    /// <summary>Indicates whether every character of a text has a glyph in the font, without a string for a part of a text.</summary>
+    internal abstract bool CanEncode(ReadOnlySpan<char> text);
+
     /// <summary>Gets the width of a text shown with the font, in user space units, without character or word spacing.</summary>
     /// <param name="text">The text.</param>
     /// <param name="fontSize">The font size.</param>

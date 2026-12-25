@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Meziantou.Framework.Pdf.Structure;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -21,7 +22,7 @@ public sealed partial class PdfDocument
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(replacement);
-        return ReplaceText(page => page.ReplaceText(text, replacement, searchOptions, options));
+        return ReplaceText(page => page.FindText(text, searchOptions), replacement, options);
     }
 
     /// <summary>
@@ -41,7 +42,7 @@ public sealed partial class PdfDocument
     {
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(replacement);
-        return ReplaceText(page => page.ReplaceText(pattern, replacement, searchOptions, options));
+        return ReplaceText(page => page.FindText(pattern, searchOptions), replacement, options);
     }
 
     /// <summary>Deletes the occurrences of a string from every page (see <see cref="PdfPage.DeleteText(string, PdfTextSearchOptions?, PdfTextReplaceOptions?)"/>).</summary>
@@ -55,7 +56,7 @@ public sealed partial class PdfDocument
     public PdfTextReplaceResult DeleteText(string text, PdfTextSearchOptions? searchOptions = null, PdfTextReplaceOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return ReplaceText(page => page.DeleteText(text, searchOptions, options));
+        return ReplaceText(page => page.FindText(text, searchOptions), "", options);
     }
 
     /// <summary>Deletes the matches of a regular expression from every page (see <see cref="PdfPage.DeleteText(Regex, PdfTextSearchOptions?, PdfTextReplaceOptions?)"/>).</summary>
@@ -70,18 +71,27 @@ public sealed partial class PdfDocument
     public PdfTextReplaceResult DeleteText(Regex pattern, PdfTextSearchOptions? searchOptions = null, PdfTextReplaceOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(pattern);
-        return ReplaceText(page => page.DeleteText(pattern, searchOptions, options));
+        return ReplaceText(page => page.FindText(pattern, searchOptions), "", options);
     }
 
-    private PdfTextReplaceResult ReplaceText(Func<PdfPage, PdfTextReplaceResult> replace)
+    private PdfTextReplaceResult ReplaceText(Func<PdfPage, IEnumerable<PdfTextMatch>> find, string replacement, PdfTextReplaceOptions? options)
     {
+        var structureContent = new StructureContentBatch(this);
         var replaced = new List<PdfTextMatch>();
         var skipped = new List<PdfSkippedTextMatch>();
-        foreach (var page in Pages)
+        try
         {
-            var result = replace(page);
-            replaced.AddRange(result.ReplacedMatches);
-            skipped.AddRange(result.SkippedMatches);
+            foreach (var page in Pages)
+            {
+                var result = page.ReplaceText(find(page).ToList(), replacement, options, structureContent);
+                replaced.AddRange(result.ReplacedMatches);
+                skipped.AddRange(result.SkippedMatches);
+            }
+        }
+        finally
+        {
+            // The pages before one that throws are changed
+            structureContent.Complete();
         }
 
         return new PdfTextReplaceResult(replaced, skipped);

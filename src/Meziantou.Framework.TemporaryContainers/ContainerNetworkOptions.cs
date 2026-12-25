@@ -33,6 +33,7 @@ public sealed class ContainerNetworkOptions
     }
 
     /// <summary>Gets or sets a network alias for the container on <see cref="Network"/>, or on the default network when <see cref="Network"/> is not set.</summary>
+    /// <remarks>Apple's container runtime needs a DNS domain to resolve an alias.</remarks>
     public string? Alias
     {
         get;

@@ -11,7 +11,7 @@ public sealed class PdfRadioButtonField : PdfFormField
     }
 
     /// <summary>Gets the options: the on states of the widgets, in their order.</summary>
-    public IReadOnlyList<string> Options => [.. PdfFieldAppearance.GetOnStates(this).Distinct(StringComparer.Ordinal)];
+    public IReadOnlyList<string> Options => [.. PdfFieldAppearance.GetOnStates(this).Select(state => state.Value).Distinct(StringComparer.Ordinal)];
 
     /// <summary>Gets or sets the option that is on, or <see langword="null"/> when none is. Setting it sets the value (<c>/V</c>) and the appearance states of the widgets (<c>/AS</c>).</summary>
     /// <exception cref="ArgumentException">The value is not an option of the field.</exception>
@@ -24,15 +24,11 @@ public sealed class PdfRadioButtonField : PdfFormField
             if (IsReadOnly)
                 throw new InvalidOperationException($"The field '{FullName}' is read-only");
 
-            if (value is not null && !Options.Contains(value, StringComparer.Ordinal))
+            var state = value is null ? OffName : PdfFieldAppearance.FindOnState(this, value);
+            if (state is null)
                 throw new ArgumentException($"'{value}' is not an option of the field '{FullName}'", nameof(value));
 
-            var state = value is null ? OffName : PdfName.Create(value);
-            Dictionary[VName] = state;
-            foreach (var (widget, _) in GetWidgetDictionaries())
-            {
-                widget[ASName] = PdfFieldAppearance.HasState(widget, state) ? state : OffName;
-            }
+            PdfFieldAppearance.SetState(this, state);
         }
     }
 }

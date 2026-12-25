@@ -238,10 +238,11 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
         // because the socket would be the one of the next instance.
         lock (_lock)
         {
-            if (_servers.Remove(server))
-            {
-                server.Dispose();
-            }
+            _servers.Remove(server);
+
+            // Also when Dispose already closed the server. On Unix, a connection that is accepted at the same time is attached
+            // to the closed server, and stays open until the server is closed again. This does not delete the socket again.
+            server.Dispose();
         }
     }
 

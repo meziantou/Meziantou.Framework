@@ -28,7 +28,8 @@ public sealed partial class PdfPage
 
         static IEnumerable<PdfTextMatch> Find(PdfPage page, int pageIndex, string text, PdfTextSearchOptions options)
         {
-            foreach (var match in TextSearchIndex.Create(page, pageIndex, options).Find(text))
+            using var index = TextSearchIndex.Create(page, pageIndex, options);
+            foreach (var match in index.Find(text))
             {
                 yield return match;
             }
@@ -58,7 +59,8 @@ public sealed partial class PdfPage
 
         static IEnumerable<PdfTextMatch> Find(PdfPage page, int pageIndex, Regex pattern, PdfTextSearchOptions options)
         {
-            foreach (var match in TextSearchIndex.Create(page, pageIndex, options).Find(pattern))
+            using var index = TextSearchIndex.Create(page, pageIndex, options);
+            foreach (var match in index.Find(pattern))
             {
                 yield return match;
             }
@@ -111,8 +113,11 @@ public sealed partial class PdfPage
     /// extracted is removed with the match.
     /// </para>
     /// <para>
-    /// Everything else in the areas is redacted too: paths, images and annotations (see <see cref="Redact(IEnumerable{PdfRectangle}, PdfRedactionOptions?)"/>,
-    /// whose remarks apply). The areas are painted with <see cref="PdfRedactionOptions.FillColor"/>.
+    /// The paths, the shadings and the pixels of the images are redacted in the whole boxes of the matches, not only in the
+    /// smaller areas: on a scanned page, the visible word is an image. They can lose a part of a neighbor line that overlaps
+    /// the boxes. The annotations that touch the areas are removed (see <see cref="Redact(IEnumerable{PdfRectangle}, PdfRedactionOptions?)"/>,
+    /// whose remarks apply). The areas are painted with <see cref="PdfRedactionOptions.FillColor"/>: their size, tight to the
+    /// matches, shows the width of the text removed.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="matches"/> is <see langword="null"/>.</exception>
@@ -141,7 +146,7 @@ public sealed partial class PdfPage
 
     internal PdfRedactionResult RedactTextCore(List<PdfTextMatch> matches, PdfRedactionOptions options, RedactionBatch batch)
     {
-        var areas = matches[0].Index.GetRedactionAreas(matches);
-        return RedactCore(areas, options, batch);
+        var (areas, boxes) = matches[0].Index.GetRedactionAreas(matches);
+        return RedactCore(areas, options, batch, boxes);
     }
 }

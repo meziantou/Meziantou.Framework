@@ -8,8 +8,8 @@ public partial class TemporaryContainer
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         var id = RequireId();
-        await StopForwardingLogsAsync().ConfigureAwait(false);
         await Runtime.StopAsync(id, cancellationToken).ConfigureAwait(false);
+        await DrainForwardingLogsAsync().ConfigureAwait(false);
     }
 
     /// <summary>Restarts the container and refreshes the published-port mapping.</summary>
@@ -17,12 +17,16 @@ public partial class TemporaryContainer
     /// <returns>A task that completes once the container has restarted.</returns>
     public async Task RestartAsync(CancellationToken cancellationToken = default)
     {
-        var id = RequireId();
-        await StopForwardingLogsAsync().ConfigureAwait(false);
-        await PrepareLogsForStartAsync(restarting: true, cancellationToken).ConfigureAwait(false);
-        await Runtime.RestartAsync(id, cancellationToken).ConfigureAwait(false);
-        await RefreshStateAsync(cancellationToken).ConfigureAwait(false);
-        StartForwardingLogs();
+        _ = RequireId();
+        await RunExclusiveAsync(async ct =>
+        {
+            var id = RequireId();
+            await StopForwardingLogsAsync().ConfigureAwait(false);
+            await PrepareLogsForStartAsync(restarting: true, ct).ConfigureAwait(false);
+            await Runtime.RestartAsync(id, ct).ConfigureAwait(false);
+            await RefreshStateAsync(ct).ConfigureAwait(false);
+            StartForwardingLogs();
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Pauses the container.</summary>
@@ -51,8 +55,8 @@ public partial class TemporaryContainer
     public async Task KillAsync(CancellationToken cancellationToken = default)
     {
         var id = RequireId();
-        await StopForwardingLogsAsync().ConfigureAwait(false);
         await Runtime.KillAsync(id, cancellationToken).ConfigureAwait(false);
+        await DrainForwardingLogsAsync().ConfigureAwait(false);
     }
 
     /// <summary>Removes the container, and the image built for it. A later <see cref="StartAsync"/> or <see cref="EnsureCreatedAsync"/> creates a new container.</summary>
@@ -64,14 +68,18 @@ public partial class TemporaryContainer
         if (_id is null)
             return;
 
-        await DeleteCoreAsync(cancellationToken).ConfigureAwait(false);
+        await RunExclusiveAsync(async ct =>
+        {
+            if (_id is not null)
+                await DeleteCoreAsync(ct).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task DeleteCoreAsync(CancellationToken cancellationToken)
     {
-        await StopForwardingLogsAsync().ConfigureAwait(false);
+        await StopForwardingLogsBeforeRemovalAsync(_id).ConfigureAwait(false);
         await Runtime.DeleteAsync(Id, cancellationToken).ConfigureAwait(false);
-        await DeleteBuiltImageAsync(cancellationToken).ConfigureAwait(false);
+        await DeleteBuiltImagesAsync(cancellationToken).ConfigureAwait(false);
 
         // The container is gone, so nothing about it is kept: the next start creates a new one instead of trying to start
         // an id that no longer exists.

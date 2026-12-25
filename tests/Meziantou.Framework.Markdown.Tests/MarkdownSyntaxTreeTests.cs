@@ -2895,8 +2895,8 @@ public sealed class MarkdownSyntaxTreeTests
     [Fact]
     public void AFormFeedAfterATableIsNotABlankLine()
     {
-        Assert.Contains("<li>b</li>", MarkdownConverter.ToHtml("- | a |\n  |---|\f\n- b\n", MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
-        Assert.Contains("<li>\n<p>b</p>\n</li>", MarkdownConverter.ToHtml("- | a |\n  |---|\n\n- b\n", MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
+        Assert.Contains("<li>b</li>", MarkdownConverter.ToHtml("- | a |\n  |---|\n  | c |\f\n- b\n", MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
+        Assert.Contains("<li>\n<p>b</p>\n</li>", MarkdownConverter.ToHtml("- | a |\n  |---|\n  | c |\n\n- b\n", MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -5019,6 +5019,43 @@ public sealed class MarkdownSyntaxTreeTests
         var lists = MarkdownSyntaxTree.ParseText(text).GetRoot().DescendantNodes().OfType<MarkdownListSyntax>();
 
         Assert.Equal(expected, string.Join(',', lists.Select(list => list.IsTight ? "T" : "L")));
+    }
+
+    // The expected values are the ones of GitHub
+    [Theory]
+    [InlineData("- |a|\n  |-|\n- b\n", "L")]
+    [InlineData("- |a|\n  |-|\f\n- b\n", "L")]
+    [InlineData("- |a|\r\n  |-|\r\n- b\r\n", "L")]
+    [InlineData("- b\n- |a|\n  |-|\n", "T")]
+    [InlineData("- b\n- |a|\n  |-|\n- c\n", "L")]
+    [InlineData("- b\n- x\n  |a|\n  |-|\n- c\n", "L")]
+    [InlineData("- b\n- |a|\n  |-|\n  # h\n", "L")]
+    [InlineData("- |a|\n  |-|\n  |c|\n- b\n", "T")]
+    [InlineData("> - |a|\n>   |-|\n> - b\n", "L")]
+    [InlineData("- > |a|\n  > |-|\n- b\n", "T")]
+    [InlineData("- - |a|\n    |-|\n- b\n", "L,T")]
+    [InlineData("- - - |a|\n      |-|\n- b\n", "L,T,T")]
+    [InlineData("- - |a|\n    |-|\n  - c\n- b\n", "T,L")]
+    [InlineData("- b\n  - |a|\n    |-|\n", "T,T")]
+    [InlineData("- b\n  - c\n    - |a|\n      |-|\n- d\n", "L,T,T")]
+    public void ATableWithOnlyAHeaderMakesTheListLoose(string text, string expected)
+    {
+        var tree = MarkdownSyntaxTree.ParseText(text, MarkdownParseOptions.GitHubFlavored);
+        var formatted = MarkdownFormatter.FormatText(tree, options: null);
+
+        Assert.Equal(expected, GetTightness(tree));
+        Assert.Equal(expected, GetTightness(MarkdownSyntaxTree.ParseText(formatted, MarkdownParseOptions.GitHubFlavored)));
+        Assert.Equal(formatted, MarkdownFormatter.FormatText(MarkdownSyntaxTree.ParseText(formatted, MarkdownParseOptions.GitHubFlavored), options: null));
+
+        static string GetTightness(MarkdownSyntaxTree tree) => string.Join(',', tree.GetRoot().DescendantNodes().OfType<MarkdownListSyntax>().Select(list => list.IsTight ? "T" : "L"));
+    }
+
+    [Fact]
+    public void APipeTableWithOnlyAHeaderKeepsTheListTight()
+    {
+        var html = MarkdownConverter.ToHtml("- |a|\n  |-|\n- b\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables });
+
+        Assert.Contains("<li>b</li>", html, StringComparison.Ordinal);
     }
 
     [Fact]

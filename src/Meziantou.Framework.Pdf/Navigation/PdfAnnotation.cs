@@ -126,8 +126,8 @@ public class PdfAnnotation
 
     /// <summary>
     /// Replaces the appearance of the annotation (<c>/AP</c>, 12.5.5) with one drawn from its properties: its geometry,
-    /// its colors, its border and its text. Call it after changing the properties of an annotation, since the viewers draw
-    /// the appearance, not the properties.
+    /// its colors, its border, its text and its opacity. Call it after changing the properties of an annotation, since the
+    /// viewers draw the appearance, not the properties.
     /// </summary>
     /// <returns>
     /// <see langword="true"/> when the appearance was replaced; <see langword="false"/> when the library does not draw
@@ -159,8 +159,7 @@ public class PdfAnnotation
         if (stream is null)
             return false;
 
-        var reference = Page.Document.Objects.Add(stream);
-        Dictionary[AnnotationNames.AP] = new PdfDictionary { [PdfNames.N] = reference };
+        AnnotationOpacity.SetAppearance(Page.Document, Dictionary, Page.Document.Objects.Add(stream));
         return true;
     }
 

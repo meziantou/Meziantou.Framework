@@ -725,6 +725,160 @@ public sealed class ContainerDefinitionTests
         Assert.Equal([container.Definition.Name], runtime.Deleted);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EnsureCreatedAsync_RemovesAContainerCreatedAfterTheCancellation(bool named)
+    {
+        using var cts = new CancellationTokenSource();
+        var runtime = new InMemoryRuntime { State = ContainerState.Removed };
+        runtime.OnCreate = async _ =>
+        {
+            await cts.CancelAsync();
+            await Task.Yield();
+        };
+        var definition = new ContainerDefinition(ImageSource.FromExisting("sha256:test")) { Runtime = runtime, Name = named ? "my-container" : null };
+
+        await using var container = definition.CreateContainer();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => container.EnsureCreatedAsync(cts.Token));
+
+        Assert.Equal(1, runtime.CreateCount);
+        Assert.Equal([container.Definition.Name], runtime.Deleted);
+        Assert.Equal(ContainerState.Removed, runtime.State);
+    }
+
+    [Fact]
+    public async Task EnsureCreatedAsync_KeepsTheContainerOfSomebodyElseThatHasTheSameName()
+    {
+        var runtime = new InMemoryRuntime { State = ContainerState.Running, ConflictOnCreate = true };
+        runtime.Labels[ResourceLabels.Instance] = "another-instance";
+        var definition = new ContainerDefinition(ImageSource.FromExisting("sha256:test")) { Runtime = runtime, Name = "my-container" };
+
+        await using (var container = definition.CreateContainer())
+            await Assert.ThrowsAsync<ContainerRuntimeException>(() => container.EnsureCreatedAsync(XunitCancellationToken));
+
+        Assert.Empty(runtime.Deleted);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_RemovesTheContainerThatIsBeingCreated()
+    {
+        var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new InMemoryRuntime
+        {
+            State = ContainerState.Removed,
+            OnCreate = _ =>
+            {
+                requested.SetResult();
+                return answer.Task;
+            },
+        };
+        var container = new ContainerDefinition(ImageSource.FromExisting("sha256:test")) { Runtime = runtime }.CreateContainer();
+
+        var start = container.StartAsync(XunitCancellationToken);
+        await requested.Task;
+        var dispose = container.DisposeAsync();
+        answer.SetResult();
+
+        await dispose;
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => start);
+        Assert.Equal(ContainerState.Removed, runtime.State);
+        Assert.Single(runtime.Deleted);
+    }
+
+    [Fact]
+    public async Task StartAsync_ConcurrentCallsCreateOneContainer()
+    {
+        var runtime = new InMemoryRuntime { OnCreate = static _ => Task.Delay(20) };
+        await using var container = new ContainerDefinition(ImageSource.FromExisting("sha256:test")) { Runtime = runtime }.CreateContainer();
+
+        await Task.WhenAll(container.StartAsync(XunitCancellationToken), container.StartAsync(XunitCancellationToken), container.EnsureCreatedAsync(XunitCancellationToken));
+
+        Assert.Equal(1, runtime.CreateCount);
+        Assert.Empty(runtime.Deleted);
+    }
+
+    [Fact]
+    public async Task StartAsync_ResumesAPausedContainer()
+    {
+        var runtime = new InMemoryRuntime { State = ContainerState.Paused };
+        await using var container = new ContainerDefinition(ImageSource.FromExisting("sha256:test")) { Runtime = runtime, ReuseId = "shared" }.CreateContainer();
+
+        await container.StartAsync(XunitCancellationToken);
+
+        Assert.Equal(1, runtime.UnpauseCount);
+        Assert.Equal(ContainerState.Running, runtime.State);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task StartAsync_SkipsTheEarlierRunsOfARunningContainerWhenTheTimesCanBeCompared(bool timesMatch, int expectedCount)
+    {
+        var runtime = new InMemoryRuntime { LogsHaveTimestamps = true, LogTimesMatch = timesMatch };
+        runtime.Emit(LogStream.Stdout, "run 1");
+        runtime.FinishedAt = DateTimeOffset.UnixEpoch.AddTicks(1);
+        runtime.AdvanceClock();
+        await runtime.StartAsync("id", XunitCancellationToken);
+        runtime.Emit(LogStream.Stdout, "run 2");
+
+        var logger = new ListLogger();
+        var definition = new ContainerDefinition(ImageSource.FromExisting("sha256:test")) { Runtime = runtime, ReuseId = "shared" };
+        definition.Logging.Logger = logger;
+        await using var container = definition.CreateContainer();
+        await container.StartAsync(XunitCancellationToken);
+        await logger.WaitForMessageAsync("run 2");
+
+        Assert.HasCount(expectedCount, logger.Messages);
+    }
+
+    [Fact]
+    public async Task EnsureCreatedAsync_RefusesAReusedContainerThatUsesResourcesOfTheRun()
+    {
+        var runtime = new InMemoryRuntime();
+        await using var volume = new VolumeDefinition { Runtime = runtime }.CreateVolume();
+        await using var network = new NetworkDefinition { Runtime = runtime }.CreateNetwork();
+
+        var withVolume = new ContainerDefinition(ImageSource.FromExisting("sha256:test")) { Runtime = runtime, ReuseId = "shared" };
+        withVolume.Mounts.AddVolume(volume, "/data");
+        var withNetwork = new ContainerDefinition(ImageSource.FromExisting("sha256:test")) { Runtime = runtime, ReuseId = "shared" };
+        withNetwork.Network.Add(network);
+
+        foreach (var definition in new[] { withVolume, withNetwork })
+        {
+            await using var container = definition.CreateContainer();
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => container.EnsureCreatedAsync(XunitCancellationToken));
+            Assert.Contains("ReuseId", exception.Message);
+        }
+
+        Assert.Equal(0, runtime.CreateCount);
+    }
+
+    [Fact]
+    public async Task EnsureCreatedAsync_RefusesAReusedContainerWhoseDockerfileChanged()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var dockerfile = directory.FullPath / "Dockerfile";
+        await File.WriteAllTextAsync(dockerfile, "FROM busybox\nCMD echo version 1", XunitCancellationToken);
+        var runtime = new InMemoryRuntime();
+
+        await using (var container = Create())
+            await container.EnsureCreatedAsync(XunitCancellationToken);
+
+        await using (var container = Create())
+            await container.EnsureCreatedAsync(XunitCancellationToken);
+
+        await File.WriteAllTextAsync(dockerfile, "FROM busybox\nCMD echo version 2", XunitCancellationToken);
+        await using (var container = Create())
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => container.EnsureCreatedAsync(XunitCancellationToken));
+            Assert.Contains("different definition", exception.Message);
+        }
+
+        TemporaryContainer Create() => new ContainerDefinition(ImageSource.FromDockerfile(dockerfile, directory.FullPath)) { Runtime = runtime, ReuseId = "shared" }.CreateContainer();
+    }
+
     [Fact]
     public async Task EnsureCreatedAsync_RefusesAReusedContainerCreatedFromAnotherDefinition()
     {
@@ -746,6 +900,26 @@ public sealed class ContainerDefinitionTests
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => changedContainer.EnsureCreatedAsync(XunitCancellationToken));
         Assert.Contains("different definition", exception.Message);
         Assert.Throws<InvalidOperationException>(() => changedContainer.Id);
+    }
+
+    [Fact]
+    public async Task EnsureCreatedAsync_UsesTheReusedContainerWhenTheUnusedImageCannotBeDeleted()
+    {
+        var runtime = new InMemoryRuntime
+        {
+            FailImageDeletion = true,
+            OnCreate = definition =>
+            {
+                definition.Creation!.BuiltImages.Add("built-by-this-process:1");
+                return Task.CompletedTask;
+            },
+        };
+        await using var container = new ContainerDefinition(ImageSource.FromExisting("sha256:test")) { Runtime = runtime, ReuseId = "reuse" }.CreateContainer();
+
+        await container.EnsureCreatedAsync(XunitCancellationToken);
+
+        Assert.Equal("id", container.Id);
+        Assert.Equal(["built-by-this-process:1"], runtime.DeletedImages);
     }
 
     [Fact]
@@ -851,6 +1025,27 @@ public sealed class ContainerDefinitionTests
 
         public bool FailCreate { get; set; }
 
+        /// <summary>Mimics a daemon that finishes a creation after its client left: called once the request is sent, before the container exists.</summary>
+        public Func<ContainerDefinition, Task>? OnCreate { get; set; }
+
+        /// <summary>Mimics a creation refused because another container has the name.</summary>
+        public bool ConflictOnCreate { get; set; }
+
+        /// <summary>Mimics a daemon that refuses to delete an image that is in use.</summary>
+        public bool FailImageDeletion { get; init; }
+
+        public List<string> DeletedImages { get; } = [];
+
+        internal override bool SupportsImageCleanup => true;
+
+        public int UnpauseCount { get; private set; }
+
+        public bool LogTimesMatch { get; init; }
+
+        public DateTimeOffset? FinishedAt { get; set; }
+
+        internal override bool LogTimesMatchContainerTimes => LogTimesMatch;
+
         public int CreateCount { get; private set; }
 
         public List<string> Deleted { get; } = [];
@@ -871,20 +1066,53 @@ public sealed class ContainerDefinitionTests
 
         internal override bool LogsIncludeTimestamps => LogsHaveTimestamps;
 
-        internal override Task<string> EnsureCreatedAsync(ContainerDefinition definition, CancellationToken cancellationToken)
+        internal override Task DeleteImageAsync(string image, CancellationToken cancellationToken)
+        {
+            DeletedImages.Add(image);
+            return FailImageDeletion ? Task.FromException(new ContainerRuntimeException("The image is in use.")) : Task.CompletedTask;
+        }
+
+        internal override Task UnpauseAsync(string id, CancellationToken cancellationToken)
+        {
+            UnpauseCount++;
+            State = ContainerState.Running;
+            return Task.CompletedTask;
+        }
+
+        internal override async Task<string> EnsureCreatedAsync(ContainerDefinition definition, CancellationToken cancellationToken)
         {
             if (FailCreate)
                 throw new InvalidOperationException("The daemon did not answer.");
+
+            if (OnCreate is { } onCreate)
+            {
+                definition.Creation!.IsRequested = true;
+                await PendingCreation.RunAsync(async ct =>
+                {
+                    await onCreate(definition).WaitAsync(ct);
+                    return true;
+                }, cancellationToken);
+            }
+
+            if (ConflictOnCreate)
+                throw new ContainerRuntimeException("The container name is already in use.");
+
+            foreach (var (name, value) in ResourceLabels.Build(definition))
+                Labels.TryAdd(name, value);
 
             if (State is ContainerState.Removed)
                 State = ContainerState.Created;
 
             CreateCount++;
-            return Task.FromResult("id");
+            return "id";
         }
 
         internal override Task StartAsync(string id, CancellationToken cancellationToken)
         {
+            // Starting a container that runs changes nothing
+            if (State is ContainerState.Running)
+                return Task.CompletedTask;
+
             State = ContainerState.Running;
 
             // The timestamps of the entries and the start time come from the same clock, and a start happens after every
@@ -930,6 +1158,7 @@ public sealed class ContainerDefinitionTests
                 Name = "name",
                 State = State,
                 StartedAt = StartedAt,
+                FinishedAt = FinishedAt,
                 Labels = Labels,
                 Environment = Environment,
             };
@@ -1014,6 +1243,8 @@ public sealed class ContainerDefinitionTests
             }
         }
 
+        public void AdvanceClock() => _ = NextTimestamp();
+
         public void Emit(LogStream stream, string message)
         {
             lock (_logs)
@@ -1037,7 +1268,7 @@ public sealed class ContainerDefinitionTests
     {
         private readonly ConcurrentQueue<string> _messages = new();
 
-        public IReadOnlyCollection<string> Messages => _messages.ToArray();
+        public string[] Messages => _messages.ToArray();
 
         public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
 
@@ -1053,6 +1284,26 @@ public sealed class ContainerDefinitionTests
         {
             while (!_messages.Any(value => string.Equals(value, message, StringComparison.Ordinal)))
                 await Task.Delay(20, XunitCancellationToken);
+        }
+    }
+
+    [Fact]
+    public void Documentation_ListsTheDefaultImages()
+    {
+        using var stream = typeof(ContainerDefinitionTests).Assembly.GetManifestResourceStream("03-Databases.md");
+        using var reader = new StreamReader(stream!);
+        var documentation = reader.ReadToEnd();
+
+        AssertIsDocumented("CreateRedis", 6379, ContainerDefinition.CreateRedis());
+        AssertIsDocumented("CreatePostgreSql", 5432, ContainerDefinition.CreatePostgreSql());
+        AssertIsDocumented("CreateMongoDb", 27017, ContainerDefinition.CreateMongoDb());
+        AssertIsDocumented("CreateSqlServer", 1433, ContainerDefinition.CreateSqlServer());
+
+        void AssertIsDocumented(string method, int port, ContainerDefinition definition)
+        {
+            var image = Assert.IsType<RegistryImage>(definition.Image);
+            Assert.Contains($"| `ContainerDefinition.{method}()` | `{image.Name}` | {port} |", documentation, StringComparison.Ordinal);
+            Assert.Equal(port, Assert.Single(definition.Ports).Port);
         }
     }
 

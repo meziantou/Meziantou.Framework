@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <title>Notice of the library</title>
 <style>
-  /* A notice of a library in balanced columns: the name of the subject beside its text, which is in a nested grid, lower than the name. The text continues on the second page, which is wider: the lines that did not fit at the end of the columns of the first page are there too, so that the columns are taller than the rest of the text in the first page. The paragraph after the columns, laid out in the width of the second page, follows them (it does not overlap their last line). The columns have a fixed width, as the browsers do not lay out the rest of a nested grid in the width of the page in the same way */
+  /* A notice of a library in balanced columns: the name of the subject beside its text, which is in a nested grid, lower than the name. The text continues on the second page, which is wider: the lines that did not fit at the end of the columns of the first page are there too, so that the columns are taller than the rest of the text in the first page. The paragraph after the columns, laid out in the width of the second page, follows them (it does not overlap their last line). The columns have a fixed width, as the browsers do not lay out the rest of a nested grid in the width of the page in the same way
+     (https://github.com/meziantou/Meziantou.Framework/pull/8978) */
   @page { size: 640px 345px; margin: 20px }
   @page :first { margin-right: 60px }
   body { margin: 0; font-size: 12px; line-height: 22px; orphans: 1; widows: 1 }

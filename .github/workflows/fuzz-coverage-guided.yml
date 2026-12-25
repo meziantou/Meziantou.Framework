@@ -38,6 +38,7 @@ on:
           - dependency-scanning
           - diagnostics
           - diagrams
+          - diff-engine
           - dns
           - email
           - embedded-constants-generator
@@ -54,6 +55,7 @@ on:
           - globbing
           - graphviz
           - hashing
+          - html
           - html-sanitizer
           - html-to-markdown
           - http-caching
@@ -100,6 +102,7 @@ on:
           - type-converter
           - undo-redo
           - unicode
+          - unix-control-groups
           - uri
           - value-string-builder
           - vector-graphics

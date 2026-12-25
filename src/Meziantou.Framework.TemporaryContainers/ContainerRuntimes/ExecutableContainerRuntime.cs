@@ -42,6 +42,12 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
     /// <summary>Whether the logs command selects the entries by time and keeps the last ones itself. A CLI that cannot is given neither option, and the entries it returns are selected here instead.</summary>
     internal virtual bool SupportsLogsSelection => true;
 
+    /// <summary>Whether the command that follows the logs ends when the container exits. Otherwise, the state of the container is watched while its logs are followed.</summary>
+    internal virtual bool FollowedLogsEndWithTheContainer => true;
+
+    /// <summary>Whether the parts a long log line is recorded in have any length, rather than the fixed one of docker.</summary>
+    internal virtual bool LogPartsVaryInLength => false;
+
     /// <summary>Whether the CLI reads environment variables from a file, which keeps their values off the command line.</summary>
     internal virtual bool SupportsEnvironmentFile => true;
 
@@ -301,7 +307,8 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
         string id;
         try
         {
-            var createResult = await Cli.RunBufferedAsync(args, cancellationToken).ConfigureAwait(false);
+            definition.Creation?.IsRequested = true;
+            var createResult = await PendingCreation.RunAsync(ct => Cli.RunBufferedAsync(args, ct, environmentVariables: environmentFile?.ProcessVariables), cancellationToken).ConfigureAwait(false);
             id = createResult.StandardOutput.Trim();
         }
         catch (ContainerRuntimeException) when (definition.ReuseId is not null)
@@ -334,7 +341,7 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
             // The caller never learns the id of a container whose creation failed, so nobody else would remove it.
             try
             {
-                using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+                using var cts = new CancellationTokenSource(PendingCreation.GetCleanupTimeout(cancellationToken));
                 await Cli.RunBufferedAsync(BuildRemoveArguments(id), cts.Token, allowNonZero: true).ConfigureAwait(false);
             }
             catch
@@ -480,6 +487,9 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
         if (!LogsIncludeTimestamps && (options.Since is not null || options.Until is not null))
             throw new NotSupportedException($"The '{this}' runtime does not record the time of the log entries, so it cannot select them by time.");
 
+        if (!LogsSeparateStreams && !(options.IncludeStandardOutput && options.IncludeStandardError))
+            throw new NotSupportedException($"The '{this}' runtime does not record the stream the log entries are written to, so it cannot select the standard output or the standard error.");
+
         // Keeping the last entries of a log that is still being written needs to know where the existing entries end,
         // which only the runtime does.
         var selectHere = !SupportsLogsSelection;
@@ -492,21 +502,26 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
             SingleWriter = false,
         });
 
+        var follower = options.Follow && !FollowedLogsEndWithTheContainer ? new LogFollower() : null;
         var instance = Cli.ExecuteStreaming(
             BuildLogsArguments(id, options),
             line =>
             {
+                follower?.OnEntry();
                 if (options.IncludeStandardOutput)
-                    channel.Writer.TryWrite(ParseLog(line, LogStream.Stdout, LogsIncludeTimestamps));
+                    channel.Writer.TryWrite(ParseLog(line, LogStream.Stdout));
             },
             line =>
             {
                 if (options.IncludeStandardError)
-                    channel.Writer.TryWrite(ParseLog(line, LogStream.Stderr, LogsIncludeTimestamps));
+                    channel.Writer.TryWrite(ParseLog(line, LogStream.Stderr));
             },
             cancellationToken);
 
-        var completion = CompleteChannelWhenDoneAsync(instance, channel.Writer);
+        using var followCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var completion = follower is null
+            ? CompleteChannelWhenDoneAsync(instance, channel.Writer)
+            : CompleteChannelWhenContainerExitsAsync(id, options, instance, follower, channel.Writer, followCancellationTokenSource.Token);
         try
         {
             var tail = selectHere && options.Tail is not null ? new List<LogEntry>() : null;
@@ -535,14 +550,8 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
         }
         finally
         {
-            try
-            {
-                instance.Kill();
-            }
-            catch
-            {
-            }
-
+            await followCancellationTokenSource.CancelAsync().ConfigureAwait(false);
+            TryKill(instance);
             await completion.ConfigureAwait(false);
         }
     }
@@ -551,9 +560,7 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
     {
         using var environmentFile = SupportsEnvironmentFile ? EnvironmentFile.Create(options.Environment) : null;
         var args = BuildExecArguments(id, options, environmentFile);
-        var result = options.StandardOutput is null && options.StandardError is null
-            ? await Cli.RunBufferedAsync(args, cancellationToken, allowNonZero: true, input: options.StandardInput).ConfigureAwait(false)
-            : await Cli.RunToStreamsAsync(args, options.StandardOutput, options.StandardError, options.StandardInput, cancellationToken).ConfigureAwait(false);
+        var result = await Cli.RunToStreamsAsync(args, options.StandardOutput, options.StandardError, options.StandardInput, cancellationToken, environmentFile?.ProcessVariables).ConfigureAwait(false);
 
         return options.Detach ? new ExecResult(result.ExitCode, "", "") : new ExecResult(result.ExitCode, result.StandardOutput, result.StandardError);
     }
@@ -649,52 +656,172 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
 
     internal override async Task WriteFileAsync(string id, string path, Stream content, CancellationToken cancellationToken)
     {
-        var tempFile = PrivateTemporaryFile.CreatePath();
+        // The runtimes keep the permissions of the file, and any user of the container must be able to read it. The other
+        // users of the host cannot: the file is in a directory only the current user can enter.
+        var directory = PrivateTemporaryFile.CreateDirectory();
         try
         {
+            var tempFile = Path.Combine(directory, "content");
             await using (var fileStream = PrivateTemporaryFile.Create(tempFile))
                 await content.CopyToAsync(fileStream, cancellationToken).ConfigureAwait(false);
+
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(tempFile, DockerApiTarArchive.RegularFileMode);
 
             await CopyToContainerAsync(id, tempFile, path, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            File.Delete(tempFile);
+            PrivateTemporaryFile.DeleteDirectory(directory);
         }
     }
 
     internal override async Task CopyToContainerAsync(string id, string source, string destination, CancellationToken cancellationToken)
     {
-        await Cli.RunBufferedAsync(BuildCopyToContainerArguments(id, source, destination), cancellationToken).ConfigureAwait(false);
+        await Cli.RunBufferedAsync(BuildCopyToContainerArguments(id, GetAbsoluteHostPath(source), destination), cancellationToken).ConfigureAwait(false);
     }
 
     internal override async Task CopyFromContainerAsync(string id, string source, string destination, CancellationToken cancellationToken)
     {
-        await Cli.RunBufferedAsync(BuildCopyFromContainerArguments(id, source, destination), cancellationToken).ConfigureAwait(false);
+        await Cli.RunBufferedAsync(BuildCopyFromContainerArguments(id, source, GetAbsoluteHostPath(destination)), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Makes a path of the host absolute. The runtimes read a relative path that contains a colon as the path of a container.</summary>
+    internal static string GetAbsoluteHostPath(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+
+        // A path that is '.' or ends with '/.' is the content of the directory rather than the directory itself, which is lost when
+        // the path is normalized
+        if (path is "." or [.., '/', '.'] || path is [.., '\\', '.'] && OperatingSystem.IsWindows())
+            return Path.TrimEndingDirectorySeparator(fullPath) + Path.DirectorySeparatorChar + ".";
+
+        return fullPath;
     }
 
     private static async Task CompleteChannelWhenDoneAsync(ProcessInstance instance, ChannelWriter<LogEntry> writer)
     {
+        writer.TryComplete(await WaitForExitAsync(instance).ConfigureAwait(false));
+    }
+
+    /// <summary>Waits for a command to end, and returns the error that prevented it from running.</summary>
+    private static async Task<Exception?> WaitForExitAsync(ProcessInstance instance)
+    {
         try
         {
             await instance.ConfigureAwait(false);
-            writer.TryComplete();
+            return null;
         }
         catch (Exception ex)
         {
-            writer.TryComplete(ex);
+            return ex;
         }
     }
 
-    private static LogEntry ParseLog(string line, LogStream stream, bool includeTimestamps)
+    /// <summary>Completes the channel once the container exited and its last entries are read, for a CLI that keeps following the logs of a container that exited.</summary>
+    private async Task CompleteChannelWhenContainerExitsAsync(string id, ContainerLogsOptions options, ProcessInstance instance, LogFollower follower, ChannelWriter<LogEntry> writer, CancellationToken cancellationToken)
     {
-        if (includeTimestamps)
+        var instanceCompletion = WaitForExitAsync(instance);
+        Exception? error = null;
+        try
+        {
+            using var exitCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var exit = WaitForLogsEndAsync(id, follower, exitCancellationTokenSource.Token);
+            if (await Task.WhenAny(instanceCompletion, exit).ConfigureAwait(false) == instanceCompletion)
+            {
+                // The CLI ended on its own, or it could not run
+                await exitCancellationTokenSource.CancelAsync().ConfigureAwait(false);
+                await exit.ConfigureAwait(false);
+                error = await instanceCompletion.ConfigureAwait(false);
+                return;
+            }
+
+            // The CLI only ends because it is killed, so how it ended does not matter
+            TryKill(instance);
+            await instanceCompletion.ConfigureAwait(false);
+
+            // The wait also ends when it is cancelled, which must not look like the end of the logs
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // The CLI may have been too slow to print anything before the container exited
+            if (!follower.HasEntries)
+            {
+                var result = await Cli.RunBufferedAsync(BuildLogsArguments(id, new ContainerLogsOptions(options) { Follow = false }), cancellationToken, allowNonZero: true).ConfigureAwait(false);
+                if (result.ExitCode == 0 && result.StandardOutput.Length > 0)
+                {
+                    foreach (var line in result.StandardOutput.Split('\n'))
+                        writer.TryWrite(ParseLog(line, LogStream.Stdout));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex;
+        }
+        finally
+        {
+            writer.TryComplete(error);
+        }
+    }
+
+    /// <summary>Waits until the container no longer runs and the CLI stopped printing its entries. Returns early, without throwing, when it is cancelled.</summary>
+    private async Task WaitForLogsEndAsync(string id, LogFollower follower, CancellationToken cancellationToken)
+    {
+        // A runtime that does not answer says nothing about the container, but a container that was removed never answers
+        const int MaxFailedInspections = 3;
+        var failedInspections = 0;
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    var info = await InspectAsync(id, cancellationToken).ConfigureAwait(false);
+                    failedInspections = 0;
+                    if (info.State is ContainerState.Created or ContainerState.Exited)
+                        break;
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    failedInspections++;
+                    if (failedInspections >= MaxFailedInspections)
+                        break;
+                }
+
+                await Task.Delay(LogFollower.InspectInterval, cancellationToken).ConfigureAwait(false);
+            }
+
+            // The CLI reads the last entries shortly after the container wrote them
+            follower.OnContainerExited();
+            while (follower.GetRemainingQuietPeriod() is { Ticks: > 0 } remaining)
+                await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private static void TryKill(ProcessInstance instance)
+    {
+        try
+        {
+            instance.Kill();
+        }
+        catch
+        {
+        }
+    }
+
+    private LogEntry ParseLog(string line, LogStream stream)
+    {
+        if (LogsIncludeTimestamps)
         {
             var spaceIndex = line.IndexOf(' ', StringComparison.Ordinal);
             if (spaceIndex > 0 &&
                 DateTimeOffset.TryParse(line[..spaceIndex], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp))
             {
-                return new LogEntry(stream, line[(spaceIndex + 1)..], timestamp);
+                var text = line.AsSpan(spaceIndex + 1);
+                return new LogEntry(stream, LogPartsVaryInLength ? LogParts.RemoveTimestamps(text, timestamp) : LogParts.RemoveTimestamps(text), timestamp);
             }
         }
 

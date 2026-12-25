@@ -12,6 +12,8 @@
   - `JsonHttpRecordingStore` (JSON file)
   - `HarHttpRecordingStore` (HAR 1.2 file)
 
+Only the asynchronous methods of `HttpClient` are supported: the synchronous `Send` throws a `NotSupportedException`.
+
 ## Installation
 
 ```bash
@@ -70,7 +72,8 @@ than `Passthrough`: there is nothing to forward a request to. Any other combinat
 
 A recording is matched by a fingerprint. `DefaultHttpRequestMatcher` uses the HTTP method, the URL with its query
 parameters sorted, and **the request body**. Two `POST`s to the same URL carrying different payloads therefore do not
-match each other, which matters for GraphQL, JSON-RPC, SOAP and batch endpoints.
+match each other, which matters for GraphQL, JSON-RPC, SOAP and batch endpoints. The boundary of a multipart body, which
+is random by default, is ignored.
 
 If the body varies between runs in a way that should not affect matching (a nonce, a timestamp), match on the URL only:
 
@@ -115,11 +118,11 @@ var options = new HttpRecordingOptions
 ## Recording modes and the store
 
 - `Record` does not load the existing recordings, so saving **replaces** the content of the store. Use it to refresh
-  recordings against the live API.
+  recordings against the live API. When no response was recorded, saving leaves the store as it is.
 - `Auto` loads the existing recordings and saves them together with whatever was recorded during the session, so the
   store grows as new interactions are encountered. Entries recorded during a session are not replayed within that same
   session.
-- `Replay` never writes.
+- `Replay` records nothing, so it never writes.
 
 Nothing is written until `SaveAsync` is called. Set `AutoSave = true` and dispose the handler with `await using` to
 save automatically:
@@ -133,6 +136,17 @@ await using var recordingHandler = new HttpRecordingHandler(innerHandler, store,
 
 Saving is atomic: the file is written next to the destination and moved into place, so an interrupted save cannot
 destroy an existing recording.
+
+## HTTP Archive files
+
+`HarHttpRecordingStore` replays the files saved by the browsers and the other tools. When it saves such a file, it keeps
+the data of these tools: pages, comments, timings and custom fields. As HAR expects, it saves the decoded bodies: the
+replayed response has neither the `Content-Encoding` header nor the `Content-Length` of the encoded body.
+
+## Redirects
+
+The request is recorded as the handler received it. When the inner handler follows a redirect, `FinalRequestUri` holds the
+URI of the last request, and replaying the response sets the `RequestUri` of its request to it.
 
 ## Sanitizing secrets
 
@@ -151,11 +165,13 @@ var options = new HttpRecordingOptions
 ```
 <!-- endref -->
 
-- `HeaderRemovalSanitizer` removes headers. It does **not** touch the URL or the bodies.
+- `HeaderRemovalSanitizer` removes headers, trailing headers included. It does **not** touch the URL or the bodies.
 - `UriQueryParameterSanitizer` masks the value of the named query string parameters.
-- Credentials in the userinfo component (`https://user:password@host/`) are removed unconditionally when a request is
-  captured.
-- To redact a body, implement `IHttpRecordingSanitizer` and rewrite `entry.RequestBody` / `entry.ResponseBody`.
+- Credentials in the userinfo component (`https://user:password@host/`) and the fragment (`#access_token=...`) are removed
+  unconditionally when a request is captured.
+- To redact a body, implement `IHttpRecordingSanitizer` and rewrite `entry.RequestBody` / `entry.ResponseBody`. A
+  compressed response body is decoded first, when its `Content-Encoding` is known.
+- A sanitizer that rewrites `entry.RequestUri` must also rewrite `entry.FinalRequestUri`.
 
 Sanitizers run on entries before they are persisted **and** on incoming requests before matching, so redacting a value
 the matcher reads (such as a query parameter) does not prevent replay. A sanitizer must therefore be deterministic.

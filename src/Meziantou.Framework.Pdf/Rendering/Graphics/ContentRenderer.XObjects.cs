@@ -27,15 +27,21 @@ internal sealed partial class ContentRenderer
                 DrawImage(canvas, stream, resources);
                 break;
             case "Form":
-                PaintForm(canvas, stream);
+                PaintForm(canvas, stream, resources);
                 break;
         }
     }
 
     /// <summary>Paints the appearance of an annotation (12.5.5): a form, painted as a transparency group when it is one.</summary>
-    public void PaintAppearance(DrawingCanvas canvas, PdfStream appearance) => PaintForm(canvas, appearance);
+    /// <param name="canvas">The canvas.</param>
+    /// <param name="appearance">The appearance.</param>
+    /// <param name="resources">The resources of the page, for an appearance without resources.</param>
+    public void PaintAppearance(DrawingCanvas canvas, PdfStream appearance, PdfDictionary? resources) => PaintForm(canvas, appearance, resources);
 
-    private void PaintForm(DrawingCanvas canvas, PdfStream form)
+    /// <summary>Gets the resources of a form: its own, or the ones of the content that paints it when it has none, as in the files of PDF 1.1 and before (7.8.3).</summary>
+    private static PdfDictionary? GetFormResources(PdfStream form, PdfDictionary? contentResources) => form.Dictionary.Get<PdfDictionary>(PdfNames.Resources) ?? contentResources;
+
+    private void PaintForm(DrawingCanvas canvas, PdfStream form, PdfDictionary? contentResources)
     {
         if (_depth >= MaxDepth || !_activeForms.Add(form))
             return;
@@ -45,6 +51,7 @@ internal sealed partial class ContentRenderer
             var dictionary = form.Dictionary;
             PdfRectangle.TryRead(dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox);
             var formMatrix = ReadMatrix(dictionary.Get<PdfArray>(PdfNames.Matrix));
+            var resources = GetFormResources(form, contentResources);
             var group = dictionary.Get<PdfDictionary>(PdfNames.Group);
             if (group?.GetName(PdfNames.S)?.Value != "Transparency")
             {
@@ -54,12 +61,12 @@ internal sealed partial class ContentRenderer
                 state.Ctm = formMatrix * _state.Ctm;
                 var renderer = CreateChild(state, isKnockout: IsKnockoutContext, element: _element);
                 renderer.ClipToRectangle(bbox);
-                renderer.Run(canvas, form.GetDecodedData(), dictionary.Get<PdfDictionary>(PdfNames.Resources));
+                renderer.Run(canvas, form, resources);
                 return;
             }
 
             // A transparency group is one element of a knockout group
-            PaintElement(canvas, _state.FillAlpha, element => PaintGroup(element, form, group, bbox, formMatrix));
+            PaintElement(canvas, _state.FillAlpha, element => PaintGroup(element, form, resources, group, bbox, formMatrix));
         }
         finally
         {
@@ -71,10 +78,8 @@ internal sealed partial class ContentRenderer
     /// Paints a transparency group (11.4.8, 11.6.6): its content composited as one object with the alpha, the blend mode
     /// and the soft mask of the graphics state, isolated or not (<c>/I</c>), knockout or not (<c>/K</c>).
     /// </summary>
-    private void PaintGroup(DrawingCanvas canvas, PdfStream form, PdfDictionary group, PdfRectangle bbox, PdfMatrix formMatrix)
+    private void PaintGroup(DrawingCanvas canvas, PdfStream form, PdfDictionary? resources, PdfDictionary group, PdfRectangle bbox, PdfMatrix formMatrix)
     {
-        var dictionary = form.Dictionary;
-        var resources = dictionary.Get<PdfDictionary>(PdfNames.Resources);
         var isIsolated = group.Get<PdfBoolean>(PdfNames.I)?.Value is true;
         var isKnockout = group.Get<PdfBoolean>(PdfNames.K)?.Value is true;
 
@@ -100,7 +105,7 @@ internal sealed partial class ContentRenderer
         {
             var direct = CreateChild(state, isKnockout: false, element: null);
             direct.ClipToRectangle(bbox);
-            direct.Run(canvas, form.GetDecodedData(), resources);
+            direct.Run(canvas, form, resources);
             return;
         }
 
@@ -117,28 +122,27 @@ internal sealed partial class ContentRenderer
         _cache.Charge(((long)pixelBounds.Width * pixelBounds.Height * (isIsolated ? 1 : 2) / 1024) + 1);
         state.Clip = null;
         state.Transfer = null;
-        var isLuminosity = softMask?.Mask.GetName(PdfNames.S)?.Value != "Alpha";
         var options = new GroupOptions
         {
             Opacity = alpha,
             BlendMode = blend,
             IsIsolated = isIsolated,
             IsKnockout = isKnockout,
-            MaskMode = isLuminosity ? MaskMode.Luminance : MaskMode.Alpha,
+            MaskMode = softMask?.Mode ?? MaskMode.Luminance,
         };
         void Content(DrawingCanvas target)
         {
             // The objects of a group painted with an alpha, a blend mode or a soft mask are not opaque (11.7.5.2)
             var renderer = CreateChild(state, isKnockout, element: null, suppressHalftones: alpha < 1 || blend != BlendMode.Normal || softMask is not null);
             renderer.ClipToRectangle(bbox);
-            renderer.Run(target, form.GetDecodedData(), resources);
+            renderer.Run(target, form, resources);
         }
 
         void Draw(DrawingCanvas target)
         {
             if (softMask is { } mask)
             {
-                target.Group(options, content => Content(content), maskCanvas => RenderSoftMask(maskCanvas, mask.Mask, mask.Matrix, isLuminosity));
+                target.Group(options, content => Content(content), maskCanvas => RenderSoftMask(maskCanvas, mask));
             }
             else
             {
@@ -168,6 +172,7 @@ internal sealed partial class ContentRenderer
         {
             SuppressHalftones = SuppressHalftones || suppressHalftones,
             ForcedColor = ForcedColor,
+            PaintsNothing = PaintsNothing,
             Plate = Plate,
             BaseMatrix = state.Ctm,
             DeviceSize = DeviceSize,
@@ -192,7 +197,7 @@ internal sealed partial class ContentRenderer
         if (rasterized is null)
             return;
 
-        var image = ToPlate(rasterized, out var isCopy);
+        var image = ToPlate(rasterized, stroke: false, out var isCopy);
         if (isCopy || image is null)
         {
             rasterized.Dispose();
@@ -240,11 +245,11 @@ internal sealed partial class ContentRenderer
     private void DrawImage(DrawingCanvas canvas, PdfStream stream, PdfDictionary? resources)
     {
         // The color space of the image may be a default color space of the resources (8.6.5.6)
-        var image = _cache.GetOrCreate(stream, resources, () => PdfImageDecoder.Decode(stream, resources, _cache));
+        using var image = _cache.RentImage(stream, resources, () => PdfImageDecoder.Decode(stream, resources, _cache));
 
         // An image with a soft mask is not opaque, for the halftones (11.7.5.2)
         var hasSoftMask = stream.Dictionary.GetResolved(PdfNames.SMask) is PdfStream || stream.Dictionary.GetInteger(PdfName.Create("SMaskInData"), 0) != 0;
-        DrawDecodedImage(canvas, image, hasSoftMask);
+        DrawDecodedImage(canvas, image.Value, hasSoftMask);
     }
 
     private void DrawInlineImage(DrawingCanvas canvas, PdfDictionary dictionary, ReadOnlyMemory<byte> data, PdfDictionary? resources)
@@ -252,7 +257,8 @@ internal sealed partial class ContentRenderer
         if (!_optionalContent.IsVisible)
             return;
 
-        DrawDecodedImage(canvas, PdfImageDecoder.DecodeInline(dictionary, data, resources, _document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default, _cache));
+        using var image = _cache.RentInlineImage(() => PdfImageDecoder.DecodeInline(dictionary, data, resources, _document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default, _cache));
+        DrawDecodedImage(canvas, image.Value);
     }
 
     /// <summary>Draws an image in the unit square of user space (8.9.4); a stencil mask is painted with the fill color.</summary>
@@ -302,7 +308,7 @@ internal sealed partial class ContentRenderer
 
         var alpha = ElementAlpha(_state.FillAlpha);
         var blend = _state.BlendMode;
-        var plateImage = ToPlate(image.Image, out var isCopy);
+        var plateImage = ToPlate(image.Image, stroke: false, out var isCopy);
         if (plateImage is null)
             return;
 

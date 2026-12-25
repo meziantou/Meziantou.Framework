@@ -14,7 +14,10 @@ public sealed class PdfTrustService
 
     private const string StatusPrefix = "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/";
     private const string QualifierPrefix = "http://uri.etsi.org/TrstSvc/TrustedList/SvcInfoExt/";
-    private const string ForElectronicSignatures = "http://uri.etsi.org/TrstSvc/TrustedList/SvcInfoExt/ForeSignatures";
+    private const string ForElectronicSignatures = QualifierPrefix + "ForeSignatures";
+
+    // The time the trust services of Regulation (EU) No 910/2014 apply from: July 1, 2016 in Brussels
+    private static readonly DateTimeOffset RegulationStart = new(2016, 6, 30, 22, 0, 0, TimeSpan.Zero);
 
     private readonly TrustServiceState _current;
     private readonly List<TrustServiceState> _history;
@@ -62,23 +65,57 @@ public sealed class PdfTrustService
     /// <summary>Gets the certificates of the service, now or in its history.</summary>
     internal IReadOnlyList<X509Certificate2> AllCertificates { get; }
 
-    /// <summary>Gets the previous statuses of the service, the most recent first.</summary>
+    /// <summary>Gets the previous statuses of the service, in the order of the list: the most recent first.</summary>
     public IReadOnlyList<PdfTrustServiceHistory> History { get; }
 
     /// <summary>
     /// Gets the status of the service at a time for a certificate it issued: whether it was granted, the qualifiers of
-    /// the service that apply to the certificate, and whether the certificate is a qualified certificate for electronic
-    /// signatures; <see langword="null"/> when the service did not exist at that time.
+    /// the service that apply to the certificate, and whether the certificate is qualified; <see langword="null"/> when
+    /// the service did not exist at that time.
     /// </summary>
     /// <param name="certificate">The certificate the service issued: its policies and key usages select the qualifiers.</param>
     /// <param name="time">The time.</param>
-    /// <param name="trustAnchor">The certificate of the service the chain of the certificate is built to: it must identify the service at that time.</param>
+    /// <param name="trustAnchor">The certificate of the service the chain of the certificate is built to: it must identify the service at that time, with its name and its key, or with its key identifier.</param>
     /// <returns>The status, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// The certificate of a signer is qualified when the service was a granted qualified certificate authority both at the
+    /// time and when the certificate was issued (ETSI TS 119 615, 4.4.4). The certificate of a time stamp authority (it has
+    /// the <c>id-kp-timeStamping</c> extended key usage) is qualified when the service is a granted qualified time stamp
+    /// authority at the time.
+    /// </remarks>
     public PdfTrustServiceStatus? GetStatus(X509Certificate2 certificate, DateTimeOffset time, X509Certificate2 trustAnchor)
     {
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(trustAnchor);
 
+        var isTimestampAuthority = CertificateHelpers.IsTimestampAuthority(certificate);
+        if (Evaluate(certificate, time, trustAnchor, isTimestampAuthority) is not { } evaluation)
+            return null;
+
+        var isQualified = evaluation.IsQualified && (isTimestampAuthority || Evaluate(certificate, GetIssueTime(certificate), trustAnchor, isTimestampAuthority) is { IsQualified: true });
+        return CreateStatus(evaluation, trustAnchor, isQualified);
+    }
+
+    /// <summary>The time a certificate was issued.</summary>
+    internal static DateTimeOffset GetIssueTime(X509Certificate2 certificate) => new(certificate.NotBefore.ToUniversalTime());
+
+    internal PdfTrustServiceStatus CreateStatus(TrustServiceEvaluation evaluation, X509Certificate2 trustAnchor, bool isQualified) => new()
+    {
+        TrustAnchors = [trustAnchor],
+        IsGranted = evaluation.IsGranted,
+        IsQualified = isQualified,
+        ServiceType = evaluation.State.ServiceType,
+        Status = evaluation.State.Status,
+        StatusStartingTime = evaluation.State.StatusStartingTime,
+        ServiceName = evaluation.State.ServiceName,
+        ProviderName = ProviderName,
+        Territory = Territory,
+        Qualifiers = evaluation.Qualifiers,
+    };
+
+    /// <summary>What the service says of a certificate at a time, or <see langword="null"/> when the service did not exist then or when the anchor did not identify it.</summary>
+    internal TrustServiceEvaluation? Evaluate(X509Certificate2 certificate, DateTimeOffset time, X509Certificate2 trustAnchor, bool isTimestampAuthority)
+    {
         // The current status applies from its starting time, and each instance of the history until the next one
         TrustServiceState? state = null;
         foreach (var candidate in _history.Prepend(_current))
@@ -94,7 +131,7 @@ public sealed class PdfTrustService
 
         // The anchor identifies the service at that time: a certificate of a previous status does not identify it after
         // the service changed its keys, and the reverse
-        if (state is null || !state.Certificates.Exists(item => item.RawData.AsSpan().SequenceEqual(trustAnchor.RawData)))
+        if (state is null || !state.IsIdentifiedBy(trustAnchor))
             return null;
 
         // A qualification whose criteria cannot be evaluated withholds the qualification of the certificate
@@ -114,43 +151,40 @@ public sealed class PdfTrustService
         }
 
         var isGranted = IsGranted(state.Status);
-        return new PdfTrustServiceStatus
-        {
-            TrustAnchors = [trustAnchor],
-            IsGranted = isGranted,
-            IsQualified = isGranted && !isUndetermined && IsQualified(state, qualifiers),
-            ServiceType = state.ServiceType,
-            Status = state.Status,
-            StatusStartingTime = state.StatusStartingTime,
-            ServiceName = state.ServiceName,
-            ProviderName = ProviderName,
-            Territory = Territory,
-            Qualifiers = qualifiers,
-        };
+        var canQualify = CanQualify(state, qualifiers, time, isTimestampAuthority);
+        return new TrustServiceEvaluation(state, qualifiers, isGranted, canQualify, canQualify && isGranted && !isUndetermined && (isTimestampAuthority || !HasExcludingQualifier(qualifiers)));
     }
 
     /// <summary>The statuses of a service that is trusted: granted, and the statuses of before Regulation (EU) No 910/2014.</summary>
     private static bool IsGranted(string status) => status.StartsWith(StatusPrefix, StringComparison.Ordinal) && status[StatusPrefix.Length..] is "granted" or "recognisedatnationallevel" or "undersupervision" or "supervisionincessation" or "accredited" or "setbynationallaw";
 
     /// <summary>
-    /// Whether a certificate of a service is qualified for electronic signatures: a qualified certificate authority, for
-    /// electronic signatures (the <c>QCForESig</c> qualifier, or the <c>ForeSignatures</c> usage, or no usage), and not
-    /// marked <c>NotQualified</c>; or a qualified time stamp authority.
+    /// Whether a service of this type can qualify the certificate: a qualified time stamp authority for the certificate of
+    /// a time stamp authority; for the certificate of a signer, a qualified certificate authority for electronic
+    /// signatures (the <c>QCForESig</c> qualifier, or the <c>ForeSignatures</c> usage, or no additional information).
     /// </summary>
-    private static bool IsQualified(TrustServiceState state, List<string> qualifiers)
+    private static bool CanQualify(TrustServiceState state, List<string> qualifiers, DateTimeOffset time, bool isTimestampAuthority)
     {
-        if (state.ServiceType == QualifiedTimestampAuthorityType)
-            return true;
+        if (isTimestampAuthority)
+            return state.ServiceType == QualifiedTimestampAuthorityType;
 
-        if (state.ServiceType != QualifiedCertificateAuthorityType || qualifiers.Contains(QualifierPrefix + "NotQualified", StringComparer.Ordinal))
+        if (state.ServiceType != QualifiedCertificateAuthorityType)
             return false;
 
-        if (qualifiers.Contains(QualifierPrefix + "QCForESig", StringComparer.Ordinal))
+        // Before the Regulation, the services had no usage to check (ETSI TS 119 615, PRO-4.4.4-33)
+        return time < RegulationStart
+            || state.AdditionalInformation.Count == 0
+            || state.AdditionalInformation.Contains(ForElectronicSignatures, StringComparer.Ordinal)
+            || qualifiers.Contains(QualifierPrefix + "QCForESig", StringComparer.Ordinal);
+    }
+
+    /// <summary>Whether the qualifiers say that the certificate is not qualified, or is qualified for something else than electronic signatures.</summary>
+    private static bool HasExcludingQualifier(List<string> qualifiers)
+    {
+        if (qualifiers.Contains(QualifierPrefix + "NotQualified", StringComparer.Ordinal))
             return true;
 
-        if (qualifiers.Contains(QualifierPrefix + "QCForESeal", StringComparer.Ordinal) || qualifiers.Contains(QualifierPrefix + "QCForWSA", StringComparer.Ordinal))
-            return false;
-
-        return state.AdditionalInformation.Count == 0 || state.AdditionalInformation.Contains(ForElectronicSignatures, StringComparer.Ordinal);
+        return !qualifiers.Contains(QualifierPrefix + "QCForESig", StringComparer.Ordinal)
+            && (qualifiers.Contains(QualifierPrefix + "QCForESeal", StringComparer.Ordinal) || qualifiers.Contains(QualifierPrefix + "QCForWSA", StringComparer.Ordinal));
     }
 }

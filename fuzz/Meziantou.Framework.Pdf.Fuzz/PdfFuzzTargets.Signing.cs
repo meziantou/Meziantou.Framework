@@ -45,6 +45,11 @@ public static partial class PdfFuzzTargets
             FuzzAssert.True(crl.SignedData.Length > 0 && crl.SignedData.Length < input.Length, "The signed part of a revocation list is not inside it");
             FuzzAssert.True(crl.Issuer.Length > 0, "A revocation list has no issuer");
             FuzzAssert.True(crl.RevokedCertificates.TrueForAll(entry => entry.SerialNumber.Length > 0), "A revoked certificate has no serial number");
+            if (crl.RevokedCertificates is [var (serialNumber, revocationDate), ..] && revocationDate > DateTimeOffset.MinValue.AddDays(1))
+            {
+                FuzzAssert.True(crl.GetStatus(serialNumber, revocationDate) == PdfRevocationStatus.Revoked, "A certificate is not revoked at the time of its revocation");
+                FuzzAssert.True(crl.GetStatus(serialNumber, revocationDate.AddSeconds(-1)) == PdfRevocationStatus.Good, "A certificate is revoked before its revocation");
+            }
         }
 
         if (OcspResponseData.TryRead(input) is { } ocsp)
@@ -53,6 +58,8 @@ public static partial class PdfFuzzTargets
             FuzzAssert.True((ocsp.ResponderName is null) != (ocsp.ResponderKeyHash is null), "An OCSP response does not identify its responder by its name or by its key");
             FuzzAssert.True(ocsp.Responses.TrueForAll(response => response.SerialNumber.Length > 0), "A single response has no serial number");
             FuzzAssert.True(ocsp.Responses.TrueForAll(response => (response.Status == OcspCertificateStatus.Revoked) == response.RevocationTime.HasValue), "Only a revoked certificate has a revocation time");
+            FuzzAssert.True(ocsp.Responses.TrueForAll(response => response.RevocationTime is not { } time || response.GetStatus(time) == PdfRevocationStatus.Revoked), "A certificate is not revoked at the time of its revocation");
+            FuzzAssert.True(ocsp.Responses.TrueForAll(response => response.Status != OcspCertificateStatus.Unknown || response.GetStatus(response.ThisUpdate) == PdfRevocationStatus.Unknown), "The responder does not know the certificate, and its status is known");
         }
     }
 

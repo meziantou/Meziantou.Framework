@@ -47,7 +47,9 @@ namespace Meziantou.Framework
 
     public static class HtmlToMarkdown
     {
+        public static string Convert(Meziantou.Framework.WebPlatform.Dom.Node node) => throw null;
         public static string Convert(string html) => throw null;
+        public static string Convert(Meziantou.Framework.WebPlatform.Dom.Node node, Meziantou.Framework.HtmlToMarkdownOptions options) => throw null;
         public static string Convert(string html, Meziantou.Framework.HtmlToMarkdownOptions options) => throw null;
     }
 
@@ -62,6 +64,8 @@ namespace Meziantou.Framework
         public Meziantou.Framework.HeadingStyle HeadingStyle { get => throw null; set { } }
         public Meziantou.Framework.KeyboardStyle KeyboardStyle { get => throw null; set { } }
         public Meziantou.Framework.LineBreakStyle LineBreakStyle { get => throw null; set { } }
+        public int MaxElementCount { get => throw null; set { } }
+        public int MaxInputLength { get => throw null; set { } }
         public Meziantou.Framework.SubscriptStyle SubscriptStyle { get => throw null; set { } }
         public Meziantou.Framework.SuperscriptStyle SuperscriptStyle { get => throw null; set { } }
         public Meziantou.Framework.TableSpanHandling TableSpanHandling { get => throw null; set { } }

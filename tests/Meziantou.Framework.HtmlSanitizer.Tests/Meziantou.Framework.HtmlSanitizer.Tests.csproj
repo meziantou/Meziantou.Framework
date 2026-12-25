@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.HtmlSanitizer/Meziantou.Framework.HtmlSanitizer.csproj" />
     <Compile Include="../../common/ThreadCpuStopwatch.cs" Link="ThreadCpuStopwatch.cs" />
+    <Compile Include="../Meziantou.Framework.WebPlatform.Tests/CpuTimeBudget.cs" Link="CpuTimeBudget.cs" />
   </ItemGroup>
 
 </Project>

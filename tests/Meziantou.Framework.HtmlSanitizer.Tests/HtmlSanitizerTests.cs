@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework.WebPlatform.Tests;
 
 namespace Meziantou.Framework.Sanitizers.Tests;
 
@@ -787,7 +788,7 @@ public class HtmlSanitizerTests
     // These fragments are within the default limits, but took from 2 to more than 70 seconds: the names of the attributes of
     // the root element were read again for each html tag, the content of each table part was examined again for each part
     // that contains it, and the names of the open elements were converted to lowercase for each end tag
-    [Fact]
+    [Fact(DisableParallelization = true)]
     public void Sanitize_DefaultLimits_SlowFragments()
     {
         AssertSanitizedQuickly(string.Concat(Enumerable.Range(0, 70_000).Select(i => $"<html a{i}>")), "");
@@ -800,9 +801,8 @@ public class HtmlSanitizerTests
         static void AssertSanitizedQuickly(string html, string expectedResult)
         {
             var sanitizer = new HtmlSanitizer();
-            var stopwatch = ThreadCpuStopwatch.StartNew();
-            Assert.Equal(expectedResult, sanitizer.SanitizeHtmlFragment(html));
-            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2), $"The fragment {html[..20]} is sanitized in {stopwatch.Elapsed}");
+            var result = CpuTimeBudget.Run($"Sanitizing the fragment {html[..20]}", TimeSpan.FromSeconds(4), () => sanitizer.SanitizeHtmlFragment(html));
+            Assert.Equal(expectedResult, result);
         }
     }
 

@@ -36,7 +36,10 @@ For each file, the tool writes the number of nodes it changed:
 Updated 3 nodes in 'wwwroot/index.html'
 ```
 
-It exits with code 0 when it succeeds. A missing required option, an invalid glob pattern or a file that cannot be read gives a message on the standard error and a non-zero exit code.
+It exits with code 0 when it succeeds. An error gives a message on the standard error and a non-zero exit code:
+
+- The options are checked first: when a required option is missing, or when the file, the root directory, the glob pattern or the XPath expression is not valid, no file is updated.
+- An error on a file, such as a file that cannot be read, leaves this file unchanged, and the command continues with the next ones.
 
 `meziantou.html --help` lists the commands, and `meziantou.html <command> --help` the options of a command.
 

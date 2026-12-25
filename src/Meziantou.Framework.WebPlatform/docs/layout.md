@@ -5970,7 +5970,8 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   (`auto`, `auto-start-reverse`, angles), `markerUnits` (with a non-scaling stroke, the stroke width is divided by the scale
   of the transform to the host coordinates, as in the browsers), `markerWidth`/`markerHeight`, `viewBox`, `refX`/`refY` (also the
   keywords), the clip of the viewport when the content overflows it; the content is painted with the marker as context
-  element. The `marker` shorthand sets the three properties.
+  element. The `marker` shorthand sets the three properties. A marker referenced from its own content is not painted there (a
+  reference cycle, `IsPaintedMarker`), as in Chromium: the properties are inherited by the content of the marker.
 - **Texts** (`PaintSvgText`): the glyphs of the characters of `SvgTextLayout` (`SvgTextCharacter.Shaped`/`GlyphStart`/
   `GlyphCount`/`IsUpright`/`BaselineOffset`), in runs of the characters of an element with the same axes and font
   (`BuildSvgGlyphRuns`: a frame whose x axis is the direction of the line for the sideways glyphs, the physical x axis of the upright

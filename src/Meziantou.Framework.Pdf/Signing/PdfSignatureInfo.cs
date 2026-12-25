@@ -81,14 +81,16 @@ public sealed class PdfSignatureInfo
 
     /// <summary>
     /// Gets the objects the revisions appended after the signature added or changed; empty when the signature covers the
-    /// whole document. It is a summary of the changes for the application to review, built from the structure of the
-    /// document, not a proof that the document shows the same content.
+    /// whole document, or is not intact or not cryptographically valid: the changes are not compared then. It is a summary
+    /// of the changes for the application to review, built from the structure of the document, not a proof that the
+    /// document shows the same content.
     /// </summary>
     public IReadOnlyList<PdfModification> Modifications { get; internal set; } = [];
 
     /// <summary>
     /// Gets a value indicating whether the <see cref="Modifications"/> are allowed by the certification level and the
     /// field lock of the signature. Without certification and lock, every change is allowed: check <see cref="CoversWholeDocument"/>.
+    /// The changes made after a signature that is not intact or not cryptographically valid are not permitted.
     /// </summary>
     public bool AreModificationsPermitted { get; internal set; } = true;
 

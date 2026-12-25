@@ -1,3 +1,5 @@
+using System.Xml.Linq;
+using Meziantou.Framework.Pdf.Metadata;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Text;
 
@@ -11,6 +13,9 @@ namespace Meziantou.Framework.Pdf;
 public sealed class PdfDocumentInformation
 {
     private readonly PdfDocument _document;
+
+    // The entries set to null: the saves that keep the values that only the XMP metadata has must not keep these
+    private HashSet<PdfName>? _removed;
 
     internal PdfDocumentInformation(PdfDocument document)
     {
@@ -124,16 +129,61 @@ public sealed class PdfDocumentInformation
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, "The value is not a member of PdfTrapped"),
     };
 
+    /// <summary>
+    /// Copies to the information dictionary the values that only the XMP metadata has, except those that were removed and
+    /// those the dictionary cannot hold: a list of several authors and an incomplete date.
+    /// </summary>
+    internal void AddMissingValues(XmpInformation metadata)
+    {
+        AddText(PdfNames.Title, metadata.Title);
+        AddText(PdfNames.Author, metadata.Author);
+        AddText(PdfNames.Subject, metadata.Subject);
+        AddText(PdfNames.Keywords, metadata.Keywords);
+        AddText(PdfNames.Creator, metadata.Creator);
+        AddText(PdfNames.Producer, metadata.Producer);
+        AddDate(PdfNames.CreationDate, metadata.CreationDate);
+        AddDate(PdfNames.ModDate, metadata.ModificationDate);
+
+        void AddText(PdfName key, XElement? property)
+        {
+            if (GetText(key) is null && !IsRemoved(key) && XmpInformation.GetText(property) is { } value)
+            {
+                SetText(key, value);
+            }
+        }
+
+        void AddDate(PdfName key, XElement? property)
+        {
+            if (GetDate(key) is null && !IsRemoved(key) && XmpInformation.GetDate(property) is { } value)
+            {
+                SetDate(key, value);
+            }
+        }
+    }
+
+    /// <summary>Gets a value indicating whether an entry was set to <see langword="null"/> since the XMP metadata was written.</summary>
+    internal bool IsRemoved(PdfName key) => _removed?.Contains(key) is true;
+
+    /// <summary>Forgets the entries that were set to <see langword="null"/>: the XMP metadata was written without them, or replaced.</summary>
+    internal void ClearRemoved() => _removed = null;
+
     private string? GetText(PdfName key) => Dictionary?.GetText(key);
+
+    private void Remove(PdfName key)
+    {
+        Dictionary?.Remove(key);
+        (_removed ??= []).Add(key);
+    }
 
     private void SetText(PdfName key, string? value)
     {
         if (value is null)
         {
-            Dictionary?.Remove(key);
+            Remove(key);
             return;
         }
 
+        _removed?.Remove(key);
         GetOrCreateDictionary()[key] = PdfString.FromText(value);
     }
 
@@ -143,10 +193,11 @@ public sealed class PdfDocumentInformation
     {
         if (value is null)
         {
-            Dictionary?.Remove(key);
+            Remove(key);
             return;
         }
 
+        _removed?.Remove(key);
         GetOrCreateDictionary()[key] = PdfString.FromText(PdfDate.Format(value.Value));
     }
 

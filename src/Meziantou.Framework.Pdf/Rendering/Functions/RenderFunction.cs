@@ -81,6 +81,9 @@ internal abstract class RenderFunction
                 functions[i] = Read(array.GetResolved(i), cache, depth + 1);
             }
 
+            if (functions.Any(function => function.InputCount != functions[0].InputCount))
+                throw new InvalidPdfContentException("The functions of an array do not have the same number of inputs");
+
             return new ArrayFunction(functions);
         }
 
@@ -106,7 +109,7 @@ internal abstract class RenderFunction
         return dictionary.GetInteger(PdfName.Create("FunctionType"), -1) switch
         {
             0 when value is PdfStream stream => ReadSampled(stream, domain, range, cache),
-            2 => ReadExponential(dictionary, domain, range),
+            2 => ReadExponential(dictionary, domain, range, cache),
             3 => ReadStitching(dictionary, domain, range, cache, depth),
             4 when value is PdfStream stream && range is not null => ReadPostScript(stream, domain, range, cache),
             _ => throw new InvalidPdfContentException("Unknown function type"),
@@ -171,7 +174,7 @@ internal abstract class RenderFunction
     {
         var data = stream.GetDecodedData();
         cache.Charge(data.Length / 16);
-        return new PostScriptFunction(PostScriptProgram.Parse(data), domain, range, range.Length / 2);
+        return new PostScriptFunction(PostScriptProgram.Parse(data), domain, range, range.Length / 2, cache);
     }
 
     private static SampledFunction ReadSampled(PdfStream stream, double[] domain, double[]? range, RenderCache cache)
@@ -239,17 +242,17 @@ internal abstract class RenderFunction
             samples[i] = value / (double)maxValue;
         }
 
-        return new SampledFunction(domain, range, sizes, encode, decode, samples);
+        return new SampledFunction(domain, range, sizes, encode, decode, samples, cache);
     }
 
-    private static ExponentialFunction ReadExponential(PdfDictionary dictionary, double[] domain, double[]? range)
+    private static ExponentialFunction ReadExponential(PdfDictionary dictionary, double[] domain, double[]? range, RenderCache cache)
     {
         var c0 = ReadNumbers(dictionary.Get<PdfArray>(PdfName.Create("C0"))) ?? [0];
         var c1 = ReadNumbers(dictionary.Get<PdfArray>(PdfName.Create("C1"))) ?? [1];
         if (c0.Length != c1.Length || c0.Length > MaxComponents)
             throw new InvalidPdfContentException("The /C0 and /C1 of an exponential function do not have the same length, or are too long");
 
-        return new ExponentialFunction(domain, range, c0, c1, dictionary.GetNumber(PdfNames.N, 1));
+        return new ExponentialFunction(domain, range, c0, c1, dictionary.GetNumber(PdfNames.N, 1), cache);
     }
 
     private static StitchingFunction ReadStitching(PdfDictionary dictionary, double[] domain, double[]? range, RenderCache cache, int depth)
@@ -275,12 +278,17 @@ internal abstract class RenderFunction
             encode = [.. Enumerable.Range(0, functions.Length).SelectMany(_ => new double[] { 0, 1 })];
         }
 
-        return new StitchingFunction(domain, range, functions, bounds, encode);
+        return new StitchingFunction(domain, range, functions, bounds, encode, cache);
     }
 
-    private sealed class ArrayFunction(RenderFunction[] functions) : RenderFunction([0, 1], range: null)
+    /// <summary>
+    /// An array of functions of one output each, evaluated as one function. Its domain is the one that contains the
+    /// domains of its functions, each of which clips the inputs to its own.
+    /// </summary>
+    private sealed class ArrayFunction(RenderFunction[] functions) : RenderFunction(GetDomain(functions), range: null)
     {
         private readonly int _height = 1 + functions.Max(function => function.Height);
+        private readonly int _maxOutputCount = Math.Max(1, functions.Max(function => function.OutputCount));
 
         public override int OutputCount => functions.Length;
 
@@ -288,75 +296,133 @@ internal abstract class RenderFunction
 
         private protected override void EvaluateCore(ReadOnlySpan<double> inputs, Span<double> outputs)
         {
-            Span<double> one = stackalloc double[Math.Max(1, functions.Max(function => function.OutputCount))];
+            Span<double> one = stackalloc double[_maxOutputCount];
             for (var i = 0; i < functions.Length && i < outputs.Length; i++)
             {
                 functions[i].Evaluate(inputs, one);
                 outputs[i] = one[0];
             }
         }
+
+        private static double[] GetDomain(RenderFunction[] functions)
+        {
+            var domain = new double[functions[0].InputCount * 2];
+            for (var i = 0; i < functions[0].InputCount; i++)
+            {
+                domain[2 * i] = functions.Min(function => Math.Min(function.DomainStart(i), function.DomainEnd(i)));
+                domain[(2 * i) + 1] = functions.Max(function => Math.Max(function.DomainStart(i), function.DomainEnd(i)));
+            }
+
+            return domain;
+        }
     }
 
-    private sealed class SampledFunction(double[] domain, double[]? range, int[] sizes, double[] encode, double[] decode, double[] samples) : RenderFunction(domain, range)
+    private sealed class SampledFunction(double[] domain, double[]? range, int[] sizes, double[] encode, double[] decode, double[] samples, RenderCache cache) : RenderFunction(domain, range)
     {
+        // The samples of a multilinear interpolation double with each input that is between two samples
+        private const int MaxMultilinearInputs = 8;
+
         public override int OutputCount => decode.Length / 2;
 
         private protected override void EvaluateCore(ReadOnlySpan<double> inputs, Span<double> outputs)
         {
-            // The position of the inputs in the table of samples, and a multilinear interpolation between the samples
-            // around it (7.10.2)
+            // The position of the inputs in the table of samples (7.10.2). Only the inputs that are between two samples
+            // are interpolated: the strides and the fractions are theirs
             var inputCount = sizes.Length;
-            Span<int> lower = stackalloc int[inputCount];
-            Span<double> fraction = stackalloc double[inputCount];
+            Span<long> strides = stackalloc long[inputCount];
+            Span<double> fractions = stackalloc double[inputCount];
+            var fractionCount = 0;
+            long lower = 0;
+            long stride = 1;
             for (var i = 0; i < inputCount; i++)
             {
                 var e = Interpolate(inputs[i], DomainStart(i), DomainEnd(i), encode[2 * i], encode[(2 * i) + 1]);
-                e = Math.Clamp(e, 0, sizes[i] - 1);
-                var floor = (int)Math.Floor(e);
-                if (floor >= sizes[i] - 1)
+                e = Math.Clamp(double.IsNaN(e) ? 0 : e, 0, sizes[i] - 1);
+                var floor = Math.Floor(e);
+                lower += (long)floor * stride;
+                if (e > floor)
                 {
-                    floor = Math.Max(0, sizes[i] - 2);
+                    strides[fractionCount] = stride;
+                    fractions[fractionCount] = e - floor;
+                    fractionCount++;
                 }
 
-                lower[i] = floor;
-                fraction[i] = sizes[i] == 1 ? 0 : e - floor;
+                stride *= sizes[i];
             }
 
-            var outputCount = OutputCount;
-            Span<double> sum = stackalloc double[outputCount];
-            var corners = inputCount <= 8 ? 1 << inputCount : 1;
-            for (var corner = 0; corner < corners; corner++)
+            Span<double> sum = stackalloc double[OutputCount];
+            strides = strides[..fractionCount];
+            fractions = fractions[..fractionCount];
+            if (fractionCount <= MaxMultilinearInputs)
             {
-                var weight = 1.0;
-                long index = 0;
-                long stride = 1;
-                for (var i = 0; i < inputCount; i++)
-                {
-                    var high = (corner >> i) & 1;
-                    weight *= high == 1 ? fraction[i] : 1 - fraction[i];
-                    var position = Math.Min(lower[i] + high, sizes[i] - 1);
-                    index += position * stride;
-                    stride *= sizes[i];
-                }
-
-                if (weight == 0)
-                    continue;
-
-                for (var o = 0; o < outputCount; o++)
-                {
-                    var sampleIndex = (index * outputCount) + o;
-                    sum[o] += weight * (sampleIndex < samples.Length ? samples[sampleIndex] : 0);
-                }
+                InterpolateMultilinear(lower, strides, fractions, sum);
+                cache.ChargeFunctionSteps((long)(1 << fractionCount) * (fractionCount + sum.Length));
+            }
+            else
+            {
+                InterpolateSimplex(lower, strides, fractions, sum);
+                cache.ChargeFunctionSteps((long)(fractionCount + 1) * (fractionCount + sum.Length));
             }
 
-            for (var o = 0; o < outputCount && o < outputs.Length; o++)
+            for (var o = 0; o < sum.Length && o < outputs.Length; o++)
             {
                 outputs[o] = decode[2 * o] + (sum[o] * (decode[(2 * o) + 1] - decode[2 * o]));
             }
         }
+
+        /// <summary>Interpolates between all the samples around the position.</summary>
+        private void InterpolateMultilinear(long lower, ReadOnlySpan<long> strides, ReadOnlySpan<double> fractions, Span<double> sum)
+        {
+            for (var corner = 0; corner < 1 << fractions.Length; corner++)
+            {
+                var weight = 1.0;
+                var index = lower;
+                for (var i = 0; i < fractions.Length; i++)
+                {
+                    if (((corner >> i) & 1) == 1)
+                    {
+                        weight *= fractions[i];
+                        index += strides[i];
+                    }
+                    else
+                    {
+                        weight *= 1 - fractions[i];
+                    }
+                }
+
+                AddSample(index, weight, sum);
+            }
+        }
+
+        /// <summary>
+        /// Interpolates between the corners of the simplex that contains the position, one more than the inputs: from
+        /// the lower corner of the cell to the upper one, along the inputs in the decreasing order of their fractions.
+        /// </summary>
+        private void InterpolateSimplex(long index, Span<long> strides, Span<double> fractions, Span<double> sum)
+        {
+            fractions.Sort(strides, static (a, b) => b.CompareTo(a));
+            var previous = 1.0;
+            for (var i = 0; i < fractions.Length; i++)
+            {
+                AddSample(index, previous - fractions[i], sum);
+                previous = fractions[i];
+                index += strides[i];
+            }
+
+            AddSample(index, previous, sum);
+        }
+
+        private void AddSample(long index, double weight, Span<double> sum)
+        {
+            var values = samples.AsSpan((int)(index * sum.Length), sum.Length);
+            for (var o = 0; o < values.Length; o++)
+            {
+                sum[o] += weight * values[o];
+            }
+        }
     }
 
-    private sealed class ExponentialFunction(double[] domain, double[]? range, double[] c0, double[] c1, double exponent) : RenderFunction(domain, range)
+    private sealed class ExponentialFunction(double[] domain, double[]? range, double[] c0, double[] c1, double exponent, RenderCache cache) : RenderFunction(domain, range)
     {
         public override int OutputCount => c0.Length;
 
@@ -370,6 +436,7 @@ internal abstract class RenderFunction
                 x = 0;
             }
 
+            cache.ChargeFunctionSteps(c0.Length + 4);
             var power = exponent == 1 ? x : Math.Pow(x, exponent);
             for (var i = 0; i < c0.Length && i < outputs.Length; i++)
             {
@@ -378,7 +445,7 @@ internal abstract class RenderFunction
         }
     }
 
-    private sealed class StitchingFunction(double[] domain, double[]? range, RenderFunction[] functions, double[] bounds, double[] encode) : RenderFunction(domain, range)
+    private sealed class StitchingFunction(double[] domain, double[]? range, RenderFunction[] functions, double[] bounds, double[] encode, RenderCache cache) : RenderFunction(domain, range)
     {
         private readonly int _height = 1 + functions.Max(function => function.Height);
 
@@ -395,6 +462,7 @@ internal abstract class RenderFunction
                 index++;
             }
 
+            cache.ChargeFunctionSteps(index + 1);
             var low = index == 0 ? DomainStart(0) : bounds[index - 1];
             var high = index == bounds.Length ? DomainEnd(0) : bounds[index];
             Span<double> input = [Interpolate(x, low, high, encode[2 * index], encode[(2 * index) + 1])];
@@ -402,10 +470,10 @@ internal abstract class RenderFunction
         }
     }
 
-    private sealed class PostScriptFunction(PostScriptProgram program, double[] domain, double[] range, int outputCount) : RenderFunction(domain, range)
+    private sealed class PostScriptFunction(PostScriptProgram program, double[] domain, double[] range, int outputCount, RenderCache cache) : RenderFunction(domain, range)
     {
         public override int OutputCount => outputCount;
 
-        private protected override void EvaluateCore(ReadOnlySpan<double> inputs, Span<double> outputs) => program.Execute(inputs, outputs);
+        private protected override void EvaluateCore(ReadOnlySpan<double> inputs, Span<double> outputs) => cache.ChargeFunctionSteps(program.Execute(inputs, outputs));
     }
 }

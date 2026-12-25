@@ -109,6 +109,54 @@ public sealed class PdfFilterTests
         Assert.Equal(data.AsSpan(0, decoded.Length).ToArray(), decoded);
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(5_000, false)]
+    [InlineData(60_000, false)]
+    [InlineData(500_000, false)]
+    [InlineData(5_000, true)]
+    [InlineData(500_000, true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void FlateKeepsAllTheDataBeforeAnInvalidBlock(int length, bool isRepeated)
+    {
+        // The data, then a block of the type 3, which does not exist; the last bytes are 0 and 1, the values the decoder
+        // looks for
+        var data = new byte[length];
+        if (!isRepeated)
+        {
+            new Random(length).NextBytes(data);
+            data[^1] = (byte)(length & 1);
+        }
+
+        using var stream = new MemoryStream();
+        using (var zlib = new ZLibStream(stream, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(data);
+            zlib.Flush();
+            stream.Write([0x07, 0, 0, 0, 0, 0, 0, 0]);
+            Assert.Equal(data, FlateFilter.Decode(stream.ToArray(), Limit, out var isDamaged));
+            Assert.True(isDamaged);
+            Assert.Equal(data, FlateFilter.Decode(stream.ToArray(), length));
+        }
+    }
+
+    [Fact]
+    public void FlateKeepsTheBytesOfTheBlockThatIsDamaged()
+    {
+        // A block of fixed codes: the literals 'a' (0x91) and 'b' (0x92), the length 3, then a distance before the start
+        // of the data
+        var bits = "1" + "10" + "10010001" + "10010010" + "0000001" + "00100" + "0000000000000";
+        var data = new byte[bits.Length / 8];
+        for (var i = 0; i < data.Length * 8; i++)
+        {
+            data[i / 8] |= (byte)((bits[i] - '0') << (i % 8));
+        }
+
+        Assert.Equal("ab"u8.ToArray(), FlateFilter.Decode(data, Limit, out var isDamaged));
+        Assert.True(isDamaged);
+    }
+
     [Fact]
     public void FlateThatIsNotDeflateThrows()
     {
@@ -876,6 +924,17 @@ public sealed class PdfFilterTests
     /// <summary>Codes a bitmap as a generic region with the MQ encoder of Meziantou.Framework.Imaging and the contexts of T.88, 6.2.5.3.</summary>
     private static byte[] EncodeGenericRegion(byte[] bitmap, int width, int height, int template, bool typicalPrediction, (int X, int Y)[] at)
     {
+        var scope = Imaging.Internals.AllocationScope.Create(configuration: null, "test");
+        using var output = new Imaging.Internals.PooledPayloadWriter(scope);
+        var encoder = default(Imaging.Internals.Jpeg2000MqEncoder);
+        encoder.Initialize(output);
+        EncodeGenericPixels(ref encoder, new byte[1 << 16], bitmap, width, height, template, typicalPrediction, at);
+        encoder.Flush();
+        return output.WrittenMemory.ToArray();
+    }
+
+    private static void EncodeGenericPixels(ref Imaging.Internals.Jpeg2000MqEncoder encoder, byte[] contexts, byte[] bitmap, int width, int height, int template, bool typicalPrediction, (int X, int Y)[] at)
+    {
         var stride = (width + 7) / 8;
         int Pixel(int x, int y) => x < 0 || x >= width || y < 0 ? 0 : (bitmap[(y * stride) + (x / 8)] >> (7 - (x % 8))) & 1;
         int Context(int x, int y)
@@ -896,11 +955,6 @@ public sealed class PdfFilterTests
             return context;
         }
 
-        var scope = Imaging.Internals.AllocationScope.Create(configuration: null, "test");
-        using var output = new Imaging.Internals.PooledPayloadWriter(scope);
-        var encoder = default(Imaging.Internals.Jpeg2000MqEncoder);
-        encoder.Initialize(output);
-        var contexts = new byte[1 << 16];
         int[] typicalContexts = [0x9B25, 0x0795, 0x00E5, 0x0195];
         var typical = 0;
         for (var y = 0; y < height; y++)
@@ -920,9 +974,6 @@ public sealed class PdfFilterTests
                 encoder.Encode(Pixel(x, y), ref contexts[Context(x, y)]);
             }
         }
-
-        encoder.Flush();
-        return output.WrittenMemory.ToArray();
     }
 
     [Fact]
@@ -1257,6 +1308,218 @@ public sealed class PdfFilterTests
 
         Assert.Throws<InvalidPdfContentException>(() => decoder.DecodeSegments(Segment(0, 0, [], dictionary)));
         Assert.True(decoder.Budget.Work < 1 << 20, $"{decoder.Budget.Work} units of work");
+    }
+
+    [Fact]
+    public void Jbig2HuffmanSymbolDictionaryAndTextRegion()
+    {
+        // A text region that places the symbol of the dictionary at 0 and at 8: the page is the symbol twice
+        byte[] stream =
+        [
+            .. Segment(0, 0, [], Jbig2HuffmanDictionary(Jbig2Glyph)),
+            .. Segment(1, 48, [], PageInformation(16, 8, flags: 0)),
+            .. Segment(2, 6, [0], Jbig2HuffmanTextRegion(16, 8)),
+        ];
+
+        Assert.Equal(Jbig2Glyph.SelectMany(row => new[] { (byte)~row, (byte)~row }), Jbig2Filter.Decode(stream, parameters: null, Limit));
+    }
+
+    [Fact]
+    public void Jbig2HuffmanAggregateSymbols()
+    {
+        // The second dictionary aggregates the symbol of the first one twice in a symbol of 16 x 8 pixels, as a text region
+        // does; its identifiers are on one bit, for the two symbols of the dictionary. It exports its symbol only
+        byte[] aggregate =
+        [
+            0x10, 0x03, .. BigEndian(1), .. BigEndian(1),
+            .. BitString("1110100", "11110000101", "00010", "0", "0", "000000000", "0", "0", "001", "0", "0", "01", "111111", "00001", "00001"),
+        ];
+        byte[] stream =
+        [
+            .. Segment(0, 0, [], Jbig2HuffmanDictionary(Jbig2Glyph)),
+            .. Segment(1, 0, [0], aggregate),
+            .. Segment(2, 48, [], PageInformation(32, 8, flags: 0)),
+            .. Segment(3, 6, [1], Jbig2HuffmanTextRegion(32, 8)),
+        ];
+
+        Assert.Equal(Jbig2Glyph.SelectMany(row => Enumerable.Repeat((byte)~row, 4)), Jbig2Filter.Decode(stream, parameters: null, Limit));
+
+        // An identifier of the second symbol, which does not exist yet, is not a code
+        aggregate[13] |= 1;
+        Assert.Throws<InvalidPdfContentException>(() => Jbig2Filter.Decode((byte[])[.. Segment(0, 0, [], Jbig2HuffmanDictionary(Jbig2Glyph)), .. Segment(1, 0, [0], aggregate)], parameters: null, Limit));
+    }
+
+    [Fact]
+    public void Jbig2ArithmeticSymbolDictionariesAndTextRegion()
+    {
+        // The same symbols coded with the arithmetic coder: a dictionary of the symbol, one that aggregates it twice, and a
+        // text region that places the aggregate twice
+        using var symbol = new Jbig2ArithmeticWriter();
+        symbol.WriteInteger("height", 8);
+        symbol.WriteInteger("width", 8);
+        symbol.WriteBitmap(Jbig2Glyph, 8, 8);
+        symbol.WriteInteger("width", null);
+        symbol.WriteInteger("export", 0);
+        symbol.WriteInteger("export", 1);
+
+        using var aggregate = new Jbig2ArithmeticWriter();
+        aggregate.WriteInteger("height", 8);
+        aggregate.WriteInteger("width", 16);
+        aggregate.WriteInteger("instances", 2);
+        aggregate.WriteText(codeLength: 1, refine: true, 0, 1);
+        aggregate.WriteInteger("width", null);
+        aggregate.WriteInteger("export", 1);
+        aggregate.WriteInteger("export", 1);
+
+        using var text = new Jbig2ArithmeticWriter();
+        text.WriteText(codeLength: 0, refine: false, 0, 1);
+
+        byte[] adaptivePixels = [3, 0xFF, 0xFD, 0xFF, 2, 0xFE, 0xFE, 0xFE];
+        byte[] stream =
+        [
+            .. Segment(0, 0, [], [0, 0, .. adaptivePixels, .. BigEndian(1), .. BigEndian(1), .. symbol.ToArray()]),
+            .. Segment(1, 0, [0], [0x10, 0x02, .. adaptivePixels, .. BigEndian(1), .. BigEndian(1), .. aggregate.ToArray()]),
+            .. Segment(2, 48, [], PageInformation(32, 8, flags: 0)),
+            .. Segment(3, 6, [1], [.. RegionInfo(32, 8, 0, 0, 0), 0, 0x10, .. BigEndian(2), .. text.ToArray()]),
+        ];
+
+        Assert.Equal(Jbig2Glyph.SelectMany(row => Enumerable.Repeat((byte)~row, 4)), Jbig2Filter.Decode(stream, parameters: null, Limit));
+    }
+
+    [Theory]
+    [InlineData("0" + "0" + "111111" + "00000")] // The data ends before the export flags
+    [InlineData("0" + "0" + "111111" + "00000" + "000" + "00000" + "00000" + "00001")] // Two runs of 0
+    [InlineData("0" + "0" + "111111" + "00000" + "000" + "00000" + "00010")] // More symbols than the dictionary has
+    [InlineData("0")] // The data ends before the symbol
+    public void Jbig2SymbolDictionariesWithInvalidRunsAreRejected(string bits)
+    {
+        byte[] dictionary = [0, 1, .. BigEndian(1), .. BigEndian(1), .. BitString(bits)];
+        var decoder = new Filters.Jbig2.Jbig2Decoder(Limit);
+
+        Assert.Throws<InvalidPdfContentException>(() => decoder.DecodeSegments(Segment(0, 0, [], dictionary)));
+        Assert.True(decoder.Budget.Work < 100, $"{decoder.Budget.Work} units of work");
+
+        // The page before the dictionary is kept, as for the other damaged segments
+        Assert.Equal(Enumerable.Repeat((byte)0xFF, 8), Jbig2Filter.Decode((byte[])[.. Segment(0, 48, [], PageInformation(8, 8, flags: 0)), .. Segment(1, 0, [], dictionary)], parameters: null, Limit));
+    }
+
+    [Fact]
+    public void Jbig2EmptySymbolsAreCharged()
+    {
+        // A dictionary of 2^20 symbols of 0 x 1 pixels in a few bytes once compressed. The objects of the symbols are memory
+        const int Count = 1 << 20;
+        byte[] dictionary = [0, 1, .. BigEndian(Count), .. BigEndian(Count), .. BitString("0", new string('0', Count), "111111", "00000", new string('0', 4)), .. BitString("00000", "111" + Convert.ToString(Count - 65808, 2).PadLeft(32, '0'))];
+        var decoder = new Filters.Jbig2.Jbig2Decoder(2_000_000);
+        Assert.Throws<PdfResourceLimitException>(() => decoder.DecodeSegments(Segment(0, 0, [], dictionary)));
+
+        // 200 symbols that aggregate two of them: the table of the identifiers is not built for each symbol, which would
+        // allocate 100 MB each time
+        const int AggregateCount = 200;
+        var id = new string('0', 21);
+        var symbol = "0" + "00010" + "0" + "0" + "000000000" + id + "0" + "000" + id + "0" + "01";
+        byte[] aggregates = [0x10, 0x03, .. BigEndian(AggregateCount), .. BigEndian(AggregateCount), .. BitString("0", string.Concat(Enumerable.Repeat(symbol, AggregateCount)), "111111", "111" + Convert.ToString(Count - 65808, 2).PadLeft(32, '0'), "10" + Convert.ToString(AggregateCount - 16, 2).PadLeft(8, '0'))];
+        decoder = new Filters.Jbig2.Jbig2Decoder(PdfReadOptions.DefaultMaxDecodedStreamLength);
+        decoder.DecodeSegments(Segment(0, 0, [], dictionary));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        decoder.DecodeSegments(Segment(1, 0, [0], aggregates));
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 50_000_000, "The table of the identifiers is built for each symbol");
+        Assert.HasCount(AggregateCount, decoder.GetGlobals()!.Results[1].Symbols!);
+    }
+
+    /// <summary>A symbol of 8 x 8 pixels, 1 for black.</summary>
+    private static readonly byte[] Jbig2Glyph = [0x3C, 0x42, 0x99, 0xA1, 0xA1, 0x99, 0x42, 0x3C];
+
+    /// <summary>A symbol dictionary coded with the standard Huffman tables: a symbol of 8 x 8 pixels that is not compressed, exported.</summary>
+    private static byte[] Jbig2HuffmanDictionary(byte[] glyph) => [0, 1, .. BigEndian(1), .. BigEndian(1), .. BitString("1110100", "1110101", "111111", "00000"), .. glyph, .. BitString("00000", "00001")];
+
+    /// <summary>A text region that places its only symbol twice, one after the other.</summary>
+    private static byte[] Jbig2HuffmanTextRegion(int width, int height)
+        => [.. RegionInfo(width, height, 0, 0, 0), 0, 0x11, 0, 0, .. BigEndian(2), .. BitString("0000", "0001", new string('0', 4 * 33), "0"), .. BitString("0", "0", "000000000", "0", "001", "0", "01")];
+
+    /// <summary>Writes the values of JBIG2 data with the MQ encoder of Meziantou.Framework.Imaging: the integers of T.88, A.2, the identifiers of A.3 and the generic regions.</summary>
+    private sealed class Jbig2ArithmeticWriter : IDisposable
+    {
+        private readonly Imaging.Internals.PooledPayloadWriter _output = new(Imaging.Internals.AllocationScope.Create(configuration: null, "test"));
+        private readonly Dictionary<string, byte[]> _contexts = [];
+        private Imaging.Internals.Jpeg2000MqEncoder _encoder;
+
+        public Jbig2ArithmeticWriter() => _encoder.Initialize(_output);
+
+        public void WriteInteger(string procedure, int? value)
+        {
+            var contexts = GetContexts(procedure);
+            var previous = 1;
+            var magnitude = (uint)Math.Abs(value ?? 0);
+
+            // The out-of-band value is -0
+            Write(value is null or < 0 ? 1u : 0, 1);
+            (uint prefix, int prefixLength, uint low, int extraLength) = magnitude switch
+            {
+                < 4 => (0b0u, 1, 0u, 2),
+                < 20 => (0b10u, 2, 4u, 4),
+                < 84 => (0b110u, 3, 20u, 6),
+                _ => throw new ArgumentOutOfRangeException(nameof(value)),
+            };
+            Write(prefix, prefixLength);
+            Write(magnitude - low, extraLength);
+
+            void Write(uint bits, int length)
+            {
+                for (var i = length - 1; i >= 0; i--)
+                {
+                    var bit = (int)(bits >> i) & 1;
+                    _encoder.Encode(bit, ref contexts[previous]);
+                    previous = previous < 256 ? (previous << 1) | bit : (((previous << 1) | bit) & 511) | 256;
+                }
+            }
+        }
+
+        public void WriteBitmap(byte[] bitmap, int width, int height) => EncodeGenericPixels(ref _encoder, GetContexts("bitmap"), bitmap, width, height, template: 0, typicalPrediction: false, [(3, -1), (-3, -1), (2, -2), (-2, -2)]);
+
+        /// <summary>Writes a strip of two instances of the first symbol, whose identifier is 0.</summary>
+        public void WriteText(int codeLength, bool refine, int firstS, int deltaS)
+        {
+            WriteInteger("strip", 0);
+            WriteInteger("strip", 0);
+            WriteInteger("firstS", firstS);
+            WriteInstance();
+            WriteInteger("deltaS", deltaS);
+            WriteInstance();
+            WriteInteger("deltaS", null);
+
+            void WriteInstance()
+            {
+                for (var i = 0; i < codeLength; i++)
+                {
+                    _encoder.Encode(0, ref GetContexts("id")[1 << i]);
+                }
+
+                if (refine)
+                {
+                    WriteInteger("refine", 0);
+                }
+            }
+        }
+
+        public byte[] ToArray()
+        {
+            _encoder.Flush();
+            return _output.WrittenMemory.ToArray();
+        }
+
+        public void Dispose() => _output.Dispose();
+
+        private byte[] GetContexts(string procedure)
+        {
+            if (!_contexts.TryGetValue(procedure, out var contexts))
+            {
+                contexts = new byte[1 << 16];
+                _contexts[procedure] = contexts;
+            }
+
+            return contexts;
+        }
     }
 
     [Fact]

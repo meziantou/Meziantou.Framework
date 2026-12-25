@@ -7,20 +7,51 @@ internal sealed class RedactedContent(byte[] data, List<(PdfName Category, PdfNa
 {
     public byte[] Data { get; } = data;
 
-    /// <summary>
-    /// Replaces the XObjects of the resources that lost content elsewhere: the content does not use them, but the resources
-    /// it shares with other contents would keep the originals in the file. Without effect when what the content uses is not known.
-    /// </summary>
-    public void ReplaceSources(PdfDictionary? resources, PdfRedactionResult result)
+    /// <summary>Indicates whether the resources change: <see cref="ApplyTo"/> has something to add or to remove.</summary>
+    public bool ChangesResources => added.Count > 0 || (replaced ?? []).Any(item => !used.Contains(item));
+
+    /// <summary>Indicates whether another content has the same data and changes the same resources in the same way.</summary>
+    public bool IsSame(RedactedContent other)
     {
-        if (replaced is null || resources?.Get<PdfDictionary>(PdfNames.XObject) is not { } xobjects)
+        return Data.AsSpan().SequenceEqual(other.Data)
+            && added.Count == other.Added.Count
+            && added.Zip(other.Added).All(pair => pair.First.Category == pair.Second.Category && pair.First.Name == pair.Second.Name && (ReferenceEquals(pair.First.Value, pair.Second.Value) || (pair.First.Value is PdfReference reference && reference.Equals(pair.Second.Value))))
+            && (replaced is null ? other.Replaced is null : other.Replaced is not null && replaced.SetEquals(other.Replaced))
+            && used.SetEquals(other.Used);
+    }
+
+    private List<(PdfName Category, PdfName Name, PdfObject Value)> Added => added;
+
+    private HashSet<(PdfName Category, PdfName Name)>? Replaced => replaced;
+
+    private HashSet<(PdfName Category, PdfName Name)> Used => used;
+
+    /// <summary>
+    /// Replaces the XObjects of the resources that lost content elsewhere, and the property lists of the sequences that did:
+    /// the content does not use them, but the resources it shares with other contents would keep the originals in the file.
+    /// Without effect when what the content uses is not known.
+    /// </summary>
+    public void ReplaceSources(PdfDictionary? resources, PdfRedactionResult result, Dictionary<PdfDictionary, PdfDictionary> properties)
+    {
+        if (replaced is null)
             return;
 
-        foreach (var (name, value) in xobjects)
+        foreach (var (name, value) in resources?.Get<PdfDictionary>(PdfNames.XObject) ?? [])
         {
             if (!used.Contains((PdfNames.XObject, name)) && result.IsSource(value))
             {
                 replaced.Add((PdfNames.XObject, name));
+            }
+        }
+
+        if (properties.Count == 0 || resources?.Get<PdfDictionary>(PdfNames.Properties) is not { } lists)
+            return;
+
+        foreach (var name in lists.Keys)
+        {
+            if (!used.Contains((PdfNames.Properties, name)) && lists.Get<PdfDictionary>(name) is { } list && properties.ContainsKey(list))
+            {
+                replaced.Add((PdfNames.Properties, name));
             }
         }
     }
@@ -30,7 +61,8 @@ internal sealed class RedactedContent(byte[] data, List<(PdfName Category, PdfNa
     /// replace when the content does not use them anymore, so that a full save does not write them.
     /// </summary>
     /// <param name="resources">A resource dictionary that belongs to the content alone; its categories may be shared, and are copied before they change.</param>
-    public void ApplyTo(PdfDictionary resources)
+    /// <param name="keepsReplaced">Whether the resources the content does not use anymore stay, as other contents use the dictionary.</param>
+    public void ApplyTo(PdfDictionary resources, bool keepsReplaced = false)
     {
         // The categories that change are copied once: a category may be shared with other pages or forms
         var categories = new Dictionary<PdfName, PdfDictionary>();
@@ -50,6 +82,9 @@ internal sealed class RedactedContent(byte[] data, List<(PdfName Category, PdfNa
         {
             GetCategory(category)[name] = value;
         }
+
+        if (keepsReplaced)
+            return;
 
         foreach (var (category, name) in replaced ?? [])
         {

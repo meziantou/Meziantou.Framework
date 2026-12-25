@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using Meziantou.Framework.Pdf.Filters;
@@ -26,8 +27,10 @@ internal sealed partial class PdfFileWriter : IDisposable
     private PdfByteWriter _output;
     private readonly CancellationToken _cancellationToken;
 
-    // The buffers reused by every stream of the save: the compressed data, and the parts of an object stream
+    // The buffers reused by every stream of the save: the compressed data, without and with a PNG predictor, and the
+    // parts of an object stream
     private readonly MemoryStream _compressed = new();
+    private MemoryStream? _compressedRows;
     private PdfByteWriter? _objectStreamHeader;
     private PdfByteWriter? _objectStreamBody;
 
@@ -35,6 +38,17 @@ internal sealed partial class PdfFileWriter : IDisposable
     // identifier its keys depend on (7.6.3.3)
     private SecurityHandler? _security;
     private byte[]? _firstId;
+
+    // Whether the encryption written is the one of the file the document was read from: the /Crypt filters of the streams
+    // (7.4.10) name crypt filters of that encryption, or leave the data in clear
+    private bool _keepsCryptFilters;
+
+    // The pages removed from the document that something still refers to: they are written as the null object
+    private HashSet<IndirectObjectEntry>? _removedPages;
+
+    // The position the offsets of an incremental update count from: the header of the file, when bytes come before it
+    // and the offsets of the file count from it
+    private long _offsetOrigin;
 
     private PdfFileWriter(PdfDocument document, PdfSaveOptions options, PdfByteWriter output, CancellationToken cancellationToken)
     {
@@ -58,10 +72,18 @@ internal sealed partial class PdfFileWriter : IDisposable
         output.Flush();
     }
 
-    public void Dispose() => _compressed.Dispose();
+    public void Dispose()
+    {
+        _compressed.Dispose();
+        _compressedRows?.Dispose();
+    }
+
+    /// <summary>Gets the offset written in the file for the position of the output.</summary>
+    private long CurrentOffset => _output.Position - _offsetOrigin;
 
     private void WriteFull()
     {
+        _removedPages = _document.LoadedPages?.GetRemovedPages();
         if (_options.Linearize)
         {
             WriteLinearized();
@@ -70,46 +92,45 @@ internal sealed partial class PdfFileWriter : IDisposable
 
         var objects = _document.Objects;
         var trailer = _document.Trailer;
+        _keepsCryptFilters = _document.Encryption?.Handler is { } handler && handler == _document.Reader?.Security;
 
-        // Number the objects in the order they are reached from the trailer
-        var ordered = new List<IndirectObjectEntry>();
-        var numbers = new Dictionary<IndirectObjectEntry, int>();
-        var queue = new Queue<IndirectObjectEntry>();
+        // Number the objects in the order they are reached from the trailer: the objects numbered are also the queue of
+        // those to visit
+        var ordered = new List<(IndirectObjectEntry Entry, PdfObject Value)>(objects.Count);
+        var numbers = new Dictionary<IndirectObjectEntry, int>(objects.Count);
+        var pending = new List<PdfObject>();
         void Visit(PdfObject value)
         {
-            var stack = new Stack<PdfObject>();
-            stack.Push(value);
-            while (stack.Count > 0)
+            pending.Add(value);
+            while (TryPop(pending, out var item))
             {
-                switch (stack.Pop())
+                if (item is not PdfReference reference)
                 {
-                    case PdfReference reference:
-                        if (ReferenceEquals(reference.Owner, objects) && objects.GetEntry(reference) is { } entry && !numbers.ContainsKey(entry) && !IsNullObject(objects.Load(entry)))
-                        {
-                            numbers.Add(entry, numbers.Count + 1);
-                            ordered.Add(entry);
-                            queue.Enqueue(entry);
-                        }
+                    PushChildren(pending, item);
+                    continue;
+                }
 
-                        break;
-                    case PdfArray array:
-                        for (var i = array.Count - 1; i >= 0; i--)
-                        {
-                            stack.Push(array[i]);
-                        }
+                if (!ReferenceEquals(reference.Owner, objects) || objects.GetEntry(reference) is not { } entry || numbers.ContainsKey(entry))
+                    continue;
 
-                        break;
-                    case PdfDictionary dictionary:
-                        PushEntries(stack, dictionary, skipLength: false);
-                        break;
-                    case PdfStream stream:
-                        PushEntries(stack, stream.Dictionary, skipLength: true);
-                        break;
+                var target = objects.Load(entry);
+                if (!IsNullObject(entry, target))
+                {
+                    numbers.Add(entry, numbers.Count + 1);
+                    ordered.Add((entry, target));
                 }
             }
         }
 
+        // The catalog can be written without its version
         var root = trailer[PdfNames.Root];
+        var catalogWithoutVersion = GetCatalogWithoutLaterVersion();
+        var catalogEntry = catalogWithoutVersion is not null && root is PdfReference rootReference ? GetTargetEntry(objects, rootReference) : null;
+        if (catalogWithoutVersion is not null && root is PdfDictionary)
+        {
+            root = catalogWithoutVersion;
+        }
+
         var info = GetInformation(trailer);
         var others = GetOtherTrailerEntries(trailer);
         foreach (var value in new[] { root, info }.Concat(others.Select(e => e.Value)))
@@ -120,10 +141,15 @@ internal sealed partial class PdfFileWriter : IDisposable
             }
         }
 
-        while (queue.Count > 0)
+        for (var i = 0; i < ordered.Count; i++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            Visit(queue.Dequeue().Value!);
+            if (ordered[i].Entry == catalogEntry)
+            {
+                ordered[i] = (ordered[i].Entry, catalogWithoutVersion!);
+            }
+
+            Visit(ordered[i].Value);
         }
 
         // The encryption: the keys of the file the document was read from, or new keys; the encryption dictionary is an
@@ -132,14 +158,12 @@ internal sealed partial class PdfFileWriter : IDisposable
         if (_document.Encryption is { } encryption)
         {
             _firstId = GetOriginalFirstId() ?? RandomNumberGenerator.GetBytes(16);
-            _security = encryption.Handler ?? SecurityHandler.Create(encryption, _firstId);
+            _security = encryption.Handler?.ForId(_firstId) ?? SecurityHandler.Create(encryption, _firstId);
         }
 
         var references = new RenumberingReferenceWriter(numbers, objects, writerObjects);
         // PDF/A-1 is PDF 1.4 (ISO 19005-1, 6.1.4): a cross-reference table, without object streams
         var isPdfA1 = Conformance.PdfALevel.GetPart(_document.PdfAConformance) == 1;
-        if (isPdfA1 && _options.Version is { } requested && requested != PdfVersion.Pdf14)
-            throw new InvalidOperationException($"PDF/A-1 is PDF 1.4: the requested version is {requested}");
 
         var useObjectStreams = _options.UseObjectStreams && !isPdfA1;
         var version = GetVersion(useObjectStreams);
@@ -147,12 +171,12 @@ internal sealed partial class PdfFileWriter : IDisposable
         WriteHeader(version);
 
         var offsets = new long[ordered.Count + 1];
-        var compressed = new List<(int Number, PdfObject Value)>();
+        var compressed = new List<(int Number, PdfObject Value)>(useObjectStreams ? ordered.Count : 0);
         for (var i = 0; i < ordered.Count; i++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var number = i + 1;
-            var value = ordered[i].Value!;
+            var value = ordered[i].Value;
             if (useObjectStreams && value is not PdfStream)
             {
                 compressed.Add((number, value));
@@ -252,6 +276,7 @@ internal sealed partial class PdfFileWriter : IDisposable
 
         // The objects of the update are encrypted with the keys of the file, whose encryption cannot change
         _security = reader.Security;
+        _keepsCryptFilters = true;
         if (_document.Encryption?.Handler != _security || (_security is null && _document.Encryption is not null))
             throw new InvalidOperationException("The encryption of a document cannot change in an incremental update: the document must be saved in full");
 
@@ -272,6 +297,8 @@ internal sealed partial class PdfFileWriter : IDisposable
             }
         }
 
+        RemoveUnreferencedObjects(changed, trailer);
+
         // Nothing changed: the file is written as it is, rather than with an update without objects, whose
         // cross-reference section would have no subsection
         var input = reader.Input;
@@ -288,6 +315,8 @@ internal sealed partial class PdfFileWriter : IDisposable
             changed.Add(rootEntry);
         }
 
+        // Every offset of the file has one origin: the update counts its offsets as the file does
+        _offsetOrigin = reader.OffsetOrigin;
         _output.Write(input, 0, input.Length);
         if (input.GetLastByte() is >= 0 and not ('\n' or '\r'))
         {
@@ -325,7 +354,7 @@ internal sealed partial class PdfFileWriter : IDisposable
             if (compressedNumbers.Contains(entry.Reference.ObjectNumber))
                 continue;
 
-            entries.Add((entry.Reference.ObjectNumber, (1, _output.Position, entry.Reference.Generation)));
+            entries.Add((entry.Reference.ObjectNumber, (1, CurrentOffset, entry.Reference.Generation)));
             WriteIndirectObject(entry.Reference.ObjectNumber, entry.Reference.Generation, entry.Value!, references);
         }
 
@@ -355,7 +384,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         {
             var xrefNumber = nextNumber;
             var size = xrefNumber + 1;
-            var xrefOffset = _output.Position;
+            var xrefOffset = CurrentOffset;
             entries.Add((xrefNumber, (1, xrefOffset, 0)));
             entries.Sort((a, b) => a.Number.CompareTo(b.Number));
             var ranges = GetRanges(entries.Select(e => e.Number));
@@ -366,7 +395,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         else
         {
             var size = nextNumber;
-            var xrefOffset = _output.Position;
+            var xrefOffset = CurrentOffset;
             entries.Sort((a, b) => a.Number.CompareTo(b.Number));
             _output.WriteAscii("xref\n");
             var index = 0;
@@ -396,6 +425,43 @@ internal sealed partial class PdfFileWriter : IDisposable
             _output.WriteNewLine();
             WriteStartXref(xrefOffset);
         }
+    }
+
+    /// <summary>
+    /// Removes the objects that were added and that nothing refers to from the objects of an update, as a full save does:
+    /// what replaced them can be a correction, such as the appearance of a value that was set by mistake. Only the trailer
+    /// and the objects that changed can refer to an object that was added, directly or through another one that was.
+    /// </summary>
+    private void RemoveUnreferencedObjects(List<IndirectObjectEntry> changed, PdfDictionary trailer)
+    {
+        if (!changed.Exists(entry => entry.IsNew))
+            return;
+
+        var objects = _document.Objects;
+        var referenced = new HashSet<IndirectObjectEntry>();
+        var pending = new List<PdfObject> { trailer };
+        foreach (var entry in changed)
+        {
+            if (!entry.IsNew)
+            {
+                pending.Add(entry.Value!);
+            }
+        }
+
+        while (TryPop(pending, out var value))
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (value is not PdfReference reference)
+            {
+                PushChildren(pending, value);
+            }
+            else if (ReferenceEquals(reference.Owner, objects) && objects.GetEntry(reference) is { IsNew: true, Value: { } added } entry && referenced.Add(entry))
+            {
+                pending.Add(added);
+            }
+        }
+
+        changed.RemoveAll(entry => entry.IsNew && !referenced.Contains(entry));
     }
 
     /// <summary>
@@ -436,6 +502,21 @@ internal sealed partial class PdfFileWriter : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets a copy of the catalog without its <c>/Version</c>, when it is later than the version requested: it would
+    /// replace the version of the header (7.5.2).
+    /// </summary>
+    /// <returns>The copy, or <see langword="null"/> when the catalog is written as it is.</returns>
+    private PdfDictionary? GetCatalogWithoutLaterVersion()
+    {
+        if (_options.Version is not { } requested || _document.Catalog.GetName(PdfNames.Version) is not { } name || !PdfVersion.TryParse(name.Value, out var version) || version <= requested)
+            return null;
+
+        var catalog = _document.Catalog.CloneShallow();
+        catalog.Remove(PdfNames.Version);
+        return catalog;
+    }
+
     private PdfVersion GetVersion(bool useObjectStreams)
     {
         var version = _options.Version ?? _document.Version;
@@ -472,14 +553,16 @@ internal sealed partial class PdfFileWriter : IDisposable
     {
         if (value is PdfStream stream)
         {
+            var dictionary = GetWrittenDictionary(stream);
+
             // The data of a stream not read yet is copied from the file the document was read from, unless it is encrypted
-            if (stream.PendingRange is { } range && (!encrypt || _security is null || _security.GetStreamMethod(stream.Dictionary) == CryptMethod.None))
+            if (stream.PendingRange is { } range && (!encrypt || _security is null || _security.GetStreamMethod(dictionary) == CryptMethod.None))
             {
-                WriteStreamObject(number, generation, stream.Dictionary, range, references, encrypt);
+                WriteStreamObject(number, generation, dictionary, range, references, encrypt);
                 return;
             }
 
-            WriteStreamObject(number, generation, stream.Dictionary, stream.EncodedData, ReadOnlySpan<byte>.Empty, stream.IsCompressible, references, encrypt, stream.PngPredictor);
+            WriteStreamObject(number, generation, dictionary, stream.EncodedData, ReadOnlySpan<byte>.Empty, stream.IsCompressible, references, encrypt, stream.PngPredictor);
             return;
         }
 
@@ -497,10 +580,36 @@ internal sealed partial class PdfFileWriter : IDisposable
     }
 
     /// <summary>
+    /// Gets the dictionary of a stream of the document as it is written: without the entries that would leave its data in
+    /// clear or name a crypt filter that does not exist, unless the encryption of the file it was read from is kept.
+    /// </summary>
+    private PdfDictionary GetWrittenDictionary(PdfStream stream)
+    {
+        var dictionary = stream.Dictionary;
+        if (_keepsCryptFilters)
+            return dictionary;
+
+        // The cross-reference streams, which are not encrypted (7.6.2), are not objects of the document
+        var isCrossReferenceStream = _document.Encryption is not null && dictionary.IsType(PdfNames.XRef);
+        if (!isCrossReferenceStream && !SecurityHandler.HasCryptFilter(dictionary))
+            return dictionary;
+
+        var result = dictionary.CloneShallow();
+        SecurityHandler.RemoveCryptFilters(result);
+        if (isCrossReferenceStream)
+        {
+            result.Remove(PdfNames.Type);
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Writes a stream object whose data is <paramref name="data"/> followed by <paramref name="suffix"/>: compressed when
     /// allowed, then encrypted, with its length direct. The data of a stream of the document is written without a copy
     /// when the output keeps its blocks; the compressed data is in a buffer reused by the next stream. With a PNG
-    /// predictor, the data is also compressed after the predictor, and the smaller output is kept.
+    /// predictor, the data is also compressed after the predictor, and the smaller output is kept: for a large image,
+    /// <see cref="PngPredictorSelector"/> usually tells which one it is from a sample.
     /// </summary>
     private void WriteStreamObject(int number, int generation, PdfDictionary source, ReadOnlyMemory<byte> data, ReadOnlySpan<byte> suffix, bool compressible, ReferenceWriter references, bool encrypt, PdfPngPredictor? predictor = null)
     {
@@ -508,34 +617,36 @@ internal sealed partial class PdfFileWriter : IDisposable
         var isShared = false;
         if (_options.CompressStreams && compressible && !dictionary.ContainsKey(PdfNames.Filter) && data.Length + suffix.Length > 0)
         {
-            var raw = data;
-            _compressed.SetLength(0);
-            using (var zlib = new ZLibStream(_compressed, CompressionLevel.Optimal, leaveOpen: true))
+            // The PNG predictors make most photos smaller, and some flat images larger: the smaller data is kept
+            var candidates = predictor is not null && suffix.Length == 0 ? PngPredictorSelector.GetCandidates(data.Span, predictor.RowLength, predictor.BytesPerPixel) : PngPredictorCandidates.Unfiltered;
+            var compressed = _compressed;
+            compressed.SetLength(0);
+            if (candidates.HasFlag(PngPredictorCandidates.Unfiltered))
             {
+                using var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true);
                 zlib.Write(data.Span);
                 zlib.Write(suffix);
             }
 
-            data = _compressed.GetBuffer().AsMemory(0, (int)_compressed.Length);
-            isShared = true;
-            if (predictor is not null && suffix.Length == 0)
+            if (predictor is not null && candidates.HasFlag(PngPredictorCandidates.Png))
             {
-                // The PNG predictors make most photos smaller, and some flat images larger: the smaller data is kept
                 // The rows are compressed as they are filtered: the samples of a large image are not copied (fuzz regression)
-                using var predicted = new MemoryStream();
-                using (var zlib = new ZLibStream(predicted, CompressionLevel.Optimal, leaveOpen: true))
+                var rows = _compressedRows ??= new MemoryStream();
+                rows.SetLength(0);
+                using (var zlib = new ZLibStream(rows, CompressionLevel.Optimal, leaveOpen: true))
                 {
-                    Predictor.EncodePng(raw.Span, predictor.RowLength, predictor.BytesPerPixel, zlib);
+                    Predictor.EncodePng(data.Span, predictor.RowLength, predictor.BytesPerPixel, zlib);
                 }
 
-                if (predicted.Length < data.Length)
+                if (candidates == PngPredictorCandidates.Png || rows.Length < compressed.Length)
                 {
-                    data = predicted.ToArray();
-                    isShared = false;
+                    compressed = rows;
                     dictionary[PdfNames.DecodeParms] = predictor.CreateParameters();
                 }
             }
 
+            data = compressed.GetBuffer().AsMemory(0, (int)compressed.Length);
+            isShared = true;
             suffix = [];
             dictionary[PdfNames.Filter] = PdfNames.FlateDecode;
         }
@@ -612,7 +723,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var batch = objects.GetRange(start, Math.Min(ObjectsPerObjectStream, objects.Count - start));
-            var offset = _output.Position;
+            var offset = CurrentOffset;
             WriteObjectStream(containerNumber, batch, references);
             yield return (containerNumber, batch, offset);
             containerNumber++;
@@ -712,6 +823,28 @@ internal sealed partial class PdfFileWriter : IDisposable
     }
 
     /// <summary>
+    /// Gets a value indicating whether a full save writes an object as the null object: it is the null object, or a page
+    /// removed from the document, or a chain of references that ends with one of them. A removed page that something
+    /// still refers to would otherwise be written with its content.
+    /// </summary>
+    private bool IsNullObject(IndirectObjectEntry entry, PdfObject value)
+    {
+        if (_removedPages is not null)
+        {
+            var current = entry;
+            for (var i = 0; i < PdfReference.MaxReferenceChain && current is not null; i++)
+            {
+                if (_removedPages.Contains(current))
+                    return true;
+
+                current = _document.Objects.Load(current) is PdfReference next && ReferenceEquals(next.Owner, _document.Objects) ? _document.Objects.GetEntry(next) : null;
+            }
+        }
+
+        return IsNullObject(value);
+    }
+
+    /// <summary>
     /// Gets a value indicating whether a value is the null object: <c>null</c>, or a chain of references that ends with
     /// <c>null</c> or with an object that does not exist (7.3.10). An indirect object whose value is a reference to the
     /// null object is not written, and the references to it are written as <c>null</c>, as they will be read.
@@ -734,7 +867,7 @@ internal sealed partial class PdfFileWriter : IDisposable
     }
 
     /// <summary>Gets the entries of the trailer the writer does not compute: the private ones, and the standard ones it has no rule for.</summary>
-    private static List<KeyValuePair<PdfName, PdfObject>> GetOtherTrailerEntries(PdfDictionary trailer)
+    private List<KeyValuePair<PdfName, PdfObject>> GetOtherTrailerEntries(PdfDictionary trailer)
     {
         var result = new List<KeyValuePair<PdfName, PdfObject>>();
         foreach (var entry in trailer)
@@ -744,7 +877,7 @@ internal sealed partial class PdfFileWriter : IDisposable
                 continue;
 
             // A null value would be written as null, which a reader leaves out of the dictionary (7.3.7)
-            if (IsNullObject(entry.Value))
+            if (IsNullObject(entry.Value) || (_removedPages is not null && entry.Value is PdfReference reference && GetTargetEntry(_document.Objects, reference) is { } target && _removedPages.Contains(target)))
                 continue;
 
             result.Add(entry);
@@ -818,21 +951,67 @@ internal sealed partial class PdfFileWriter : IDisposable
         _output.WriteAscii("\n%%EOF\n");
     }
 
-    private static void PushEntries(Stack<PdfObject> stack, PdfDictionary dictionary, bool skipLength)
+    /// <summary>
+    /// Adds the items of a container to the values to visit, so that <see cref="TryPop"/> gives them in their order. The
+    /// list is shared by all the objects of a save: a stack for each object would be half of the memory a save allocates.
+    /// </summary>
+    private void PushChildren(List<PdfObject> pending, PdfObject value)
     {
-        var values = new List<PdfObject>(dictionary.Count);
-        foreach (var entry in dictionary)
+        var start = pending.Count;
+        switch (value)
         {
-            if (skipLength && entry.Key == PdfNames.Length)
-                continue;
+            case PdfArray array:
+                foreach (var item in array)
+                {
+                    Push(item);
+                }
 
-            values.Add(entry.Value);
+                break;
+            case PdfDictionary dictionary:
+                foreach (var entry in dictionary)
+                {
+                    Push(entry.Value);
+                }
+
+                break;
+            case PdfStream stream:
+                foreach (var entry in GetWrittenDictionary(stream))
+                {
+                    // The length is written by the save
+                    if (entry.Key != PdfNames.Length)
+                    {
+                        Push(entry.Value);
+                    }
+                }
+
+                break;
         }
 
-        for (var i = values.Count - 1; i >= 0; i--)
+        pending.Reverse(start, pending.Count - start);
+
+        void Push(PdfObject item)
         {
-            stack.Push(values[i]);
+            if (CanHoldReference(item))
+            {
+                pending.Add(item);
+            }
         }
+    }
+
+    private static bool CanHoldReference(PdfObject value) => value is PdfReference or PdfArray or PdfDictionary or PdfStream;
+
+    /// <summary>Removes the last value to visit from the list.</summary>
+    private static bool TryPop(List<PdfObject> pending, [NotNullWhen(true)] out PdfObject? value)
+    {
+        if (pending.Count == 0)
+        {
+            value = null;
+            return false;
+        }
+
+        value = pending[^1];
+        pending.RemoveAt(pending.Count - 1);
+        return true;
     }
 
     private static List<(int Start, int Count)> GetRanges(IEnumerable<int> numbers)

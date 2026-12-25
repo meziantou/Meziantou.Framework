@@ -27,7 +27,7 @@ The checks run in order, and [Failure](cref:Meziantou.Framework.Pdf.PdfRoundTrip
 | [ObjectGraphChanged](cref:Meziantou.Framework.Pdf.PdfRoundTripFailureKind.ObjectGraphChanged) | The two outputs do not have the same objects |
 | [OutputsDiffer](cref:Meziantou.Framework.Pdf.PdfRoundTripFailureKind.OutputsDiffer) | The two outputs have the same objects but different bytes |
 
-- The boxes of the first output may differ from those of the document by the rounding of the numbers: the writer writes at most six decimals.
+- The boxes of the first output may differ from those of the document by the rounding of the numbers: the writer writes at most six decimals. The numbers read from a file keep their value.
 - The bytes of an encrypted document are not compared ([ComparesBytes](cref:Meziantou.Framework.Pdf.PdfRoundTripResult.ComparesBytes) is `false`): each save encrypts with new random initialization vectors. Pass the password in the read options to read the outputs.
 - [Validate](cref:Meziantou.Framework.Pdf.PdfRoundTripValidator.Validate) takes the options of both saves, so that a linearized file or a file without object streams can be checked too.
 

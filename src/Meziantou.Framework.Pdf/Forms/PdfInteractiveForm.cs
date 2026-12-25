@@ -14,13 +14,15 @@ namespace Meziantou.Framework.Pdf;
 /// </remarks>
 public sealed partial class PdfInteractiveForm
 {
-    private const int MaxDepth = 32;
+    private const int MaxDepth = PdfFormField.MaxDepth;
     private const int MaxFields = 100_000;
 
     private static readonly PdfName AcroFormName = PdfName.Create("AcroForm");
     private static readonly PdfName FieldsName = PdfName.Create("Fields");
     private static readonly PdfName NeedAppearancesName = PdfName.Create("NeedAppearances");
     private static readonly PdfName CalculationOrderName = PdfName.Create("CO");
+
+    private PdfFormFieldIndex? _fieldIndex;
 
     internal PdfInteractiveForm(PdfDocument document)
     {
@@ -89,11 +91,12 @@ public sealed partial class PdfInteractiveForm
             if (Dictionary?.GetResolved(CalculationOrderName) is not PdfArray order)
                 return [];
 
-            var fields = GetFieldsByDictionary();
+            var index = GetFieldIndex();
+            var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
             var result = new List<PdfFormField>();
             for (var i = 0; i < order.Count; i++)
             {
-                if (order.TryGetResolved<PdfDictionary>(i, out var dictionary) && fields.TryGetValue(dictionary, out var calculated) && !result.Contains(calculated))
+                if (order.TryGetResolved<PdfDictionary>(i, out var dictionary) && visited.Add(dictionary) && index.Find(dictionary) is { } calculated)
                 {
                     result.Add(calculated);
                 }
@@ -137,23 +140,18 @@ public sealed partial class PdfInteractiveForm
 
     /// <summary>Finds a field by its fully qualified name, such as <c>address.city</c>.</summary>
     /// <param name="fullName">The fully qualified name.</param>
-    /// <returns>The field, terminal or not, or <see langword="null"/>.</returns>
+    /// <returns>The field, terminal or not, whose <see cref="PdfFormField.FullName"/> is the name, or <see langword="null"/>. When several fields have the name, the first one in the order of the hierarchy is returned.</returns>
+    /// <remarks>The names are indexed the first time, and again after the hierarchy of the fields changes: finding many fields does not read the form for each of them.</remarks>
     public PdfFormField? FindField(string fullName)
     {
         ArgumentNullException.ThrowIfNull(fullName);
-        var parts = fullName.Split('.');
-        IReadOnlyList<PdfFormField> level = Fields;
-        PdfFormField? found = null;
-        foreach (var part in parts)
-        {
-            found = level.FirstOrDefault(field => string.Equals(field.Name, part, StringComparison.Ordinal));
-            if (found is null)
-                return null;
+        return GetFieldIndex().Find(fullName).FirstOrDefault();
+    }
 
-            level = found.Children;
-        }
-
-        return found;
+    private PdfFormFieldIndex GetFieldIndex()
+    {
+        var fields = Dictionary?.Get<PdfArray>(FieldsName);
+        return _fieldIndex is { } index && index.IsValid(fields) ? index : _fieldIndex = new PdfFormFieldIndex(this, fields);
     }
 
     /// <summary>
@@ -163,9 +161,10 @@ public sealed partial class PdfInteractiveForm
     /// </summary>
     /// <remarks>
     /// The text fields and the choice fields whose widgets have no appearance, or all of them when
-    /// <see cref="NeedAppearances"/> is set, get the appearances of their values first. The hidden widgets are not drawn.
-    /// The fields kept keep their ancestors, without the other fields these contain. The <c>/AcroForm</c> dictionary is
-    /// removed when no field is kept.
+    /// <see cref="NeedAppearances"/> is set, get the appearances of their values first; when it is set, the buttons whose
+    /// widgets have no appearance state (<c>/AS</c>) show the state of their values. The hidden widgets are not drawn.
+    /// The fields kept keep their ancestors, without the other fields these contain. The XFA form (<see cref="Xfa"/>) is
+    /// removed, and the <c>/AcroForm</c> dictionary too when no field is kept.
     /// </remarks>
     public void Flatten()
     {
@@ -189,8 +188,15 @@ public sealed partial class PdfInteractiveForm
                 PdfFieldAppearance.Update(field);
             }
 
+            // The viewers draw the state of the value of a button that must be drawn from its value
+            var state = needAppearances && field is PdfCheckBoxField or PdfRadioButtonField ? field.GetInherited(PdfFormField.VName) as PdfName : null;
             foreach (var (widget, reference) in field.GetWidgetDictionaries())
             {
+                if (state is not null && widget.GetName(PdfFormField.ASName) is null && PdfFieldAppearance.HasState(widget, state))
+                {
+                    widget[PdfFormField.ASName] = state;
+                }
+
                 if (FindPage(widget, reference) is not { } page)
                     continue;
 
@@ -222,6 +228,9 @@ public sealed partial class PdfInteractiveForm
         }
 
         AnnotationRemover.RemoveWidgets(Document, widgets);
+
+        // The data of the XFA form has the values of the fields, and a viewer would show its fields rather than the pages
+        PdfXfaForm.Remove(Document.Catalog, dictionary);
         if (kept.Count == 0)
         {
             Document.Catalog.Remove(AcroFormName);
@@ -311,30 +320,125 @@ public sealed partial class PdfInteractiveForm
     /// <summary>Removes the fields of the widgets of a page removed from the document: a widget is removed from its field, and a field without widgets nor children from its parent.</summary>
     internal static void RemovePage(PdfDocument document, PdfPage page)
     {
-        if (document.Catalog.Get<PdfDictionary>(AcroFormName) is not { } form || page.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } annotations)
+        if (page.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } annotations)
             return;
 
+        var widgets = new List<(PdfObject Item, PdfDictionary Dictionary)>();
         for (var i = 0; i < annotations.Count; i++)
         {
-            if (annotations.GetResolved(i) is not PdfDictionary widget || widget.GetName(PdfNames.Subtype) != PdfFormField.WidgetName)
-                continue;
-
-            RemoveWidget(form, annotations[i], widget);
+            if (annotations.GetResolved(i) is PdfDictionary widget && widget.GetName(PdfNames.Subtype) == PdfFormField.WidgetName)
+            {
+                widgets.Add((annotations[i], widget));
+            }
         }
+
+        RemoveWidgets(document, widgets);
     }
 
-    /// <summary>Removes a widget from its field, and a field without widgets nor children from its parent.</summary>
-    internal static void RemoveWidget(PdfDocument document, PdfObject item, PdfDictionary widget)
+    /// <summary>
+    /// Removes widgets from their fields, and the fields without widgets nor children from their parents and from the order
+    /// of the calculations (<c>/CO</c>), whose references would keep them in a saved file.
+    /// </summary>
+    /// <returns>The widgets, and the fields removed with them.</returns>
+    internal static HashSet<PdfDictionary> RemoveWidgets(PdfDocument document, IEnumerable<(PdfObject Item, PdfDictionary Dictionary)> widgets)
     {
+        var removed = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var form = document.Catalog.Get<PdfDictionary>(AcroFormName);
+        var hasStrayWidget = false;
+        foreach (var (item, widget) in widgets)
+        {
+            removed.Add(widget);
+            if (form is not null && !RemoveWidget(form, item, widget, removed))
+            {
+                hasStrayWidget = true;
+            }
+        }
+
+        if (form is null || removed.Count == 0)
+            return removed;
+
+        // The /Parent of a widget is missing or wrong in some files: the field that has it is found from the top
+        if (hasStrayWidget && form.Get<PdfArray>(FieldsName) is { } fields)
+        {
+            RemoveFromHierarchy(fields, removed, new HashSet<PdfArray>(ReferenceEqualityComparer.Instance), depth: 0);
+        }
+
+        if (form.Get<PdfArray>(CalculationOrderName) is { } order)
+        {
+            for (var i = order.Count - 1; i >= 0; i--)
+            {
+                if (order.GetResolved(i) is PdfDictionary field && removed.Contains(field))
+                {
+                    order.RemoveAt(i);
+                }
+            }
+
+            if (order.Count == 0)
+            {
+                form.Remove(CalculationOrderName);
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>
+    /// Removes the values of redacted fields from the document. Their dictionaries keep only what names them: other
+    /// objects can still refer to them, such as the actions that reset or submit fields. The XFA form is removed as a
+    /// whole: its data has the values of the fields again, and the binding of a field to a data node is not always known.
+    /// </summary>
+    internal static void RedactFields(PdfDocument document, HashSet<PdfDictionary> fields)
+    {
+        if (fields.Count == 0)
+            return;
+
         if (document.Catalog.Get<PdfDictionary>(AcroFormName) is { } form)
         {
-            RemoveWidget(form, item, widget);
+            PdfXfaForm.Remove(document.Catalog, form);
+        }
+
+        foreach (var field in fields)
+        {
+            foreach (var key in field.Keys.ToList())
+            {
+                if (key != PdfNames.Type && key != PdfNames.Subtype && key != PdfNames.Rect && key != PdfNames.Parent && key != PdfFormField.TName && key != PdfFormField.FTName && key != PdfFormField.FfName)
+                {
+                    field.Remove(key);
+                }
+            }
         }
     }
 
-    private static void RemoveWidget(PdfDictionary form, PdfObject item, PdfDictionary widget)
+    /// <summary>Removes fields and widgets from an array of fields and from their kids, and the fields that have no kid left, which are added to the removed ones.</summary>
+    private static void RemoveFromHierarchy(PdfArray container, HashSet<PdfDictionary> removed, HashSet<PdfArray> visited, int depth)
+    {
+        for (var i = container.Count - 1; i >= 0; i--)
+        {
+            if (container.GetResolved(i) is not PdfDictionary field)
+                continue;
+
+            if (!removed.Contains(field))
+            {
+                if (depth >= MaxDepth || field.Get<PdfArray>(PdfNames.Kids) is not { Count: > 0 } kids || !visited.Add(kids))
+                    continue;
+
+                RemoveFromHierarchy(kids, removed, visited, depth + 1);
+                if (kids.Count > 0)
+                    continue;
+
+                removed.Add(field);
+            }
+
+            container.RemoveAt(i);
+        }
+    }
+
+    /// <summary>Removes a widget from the array its <c>/Parent</c> gives, and its field and ancestors that have no kid left.</summary>
+    /// <returns><see langword="false"/> when one of the arrays does not have the widget or the ancestor to remove.</returns>
+    private static bool RemoveWidget(PdfDictionary form, PdfObject item, PdfDictionary widget, HashSet<PdfDictionary> removed)
     {
         var node = widget;
+        var isFound = false;
         for (var depth = 0; depth < MaxDepth; depth++)
         {
             var parent = node.Get<PdfDictionary>(PdfNames.Parent);
@@ -342,7 +446,8 @@ public sealed partial class PdfInteractiveForm
             if (container is null)
                 break;
 
-            Remove(container, item, node);
+            isFound = Remove(container, item, node) && (isFound || depth == 0);
+            removed.Add(node);
 
             // Only a field whose last kid was removed is removed in turn: a parent without /Kids is not a field that holds the
             // node (a malformed /Parent can be a page, whose removal from its own parent would remove it from the page tree)
@@ -353,8 +458,11 @@ public sealed partial class PdfInteractiveForm
             node = parent;
         }
 
-        static void Remove(PdfArray array, PdfObject item, PdfDictionary dictionary)
+        return isFound;
+
+        static bool Remove(PdfArray array, PdfObject item, PdfDictionary dictionary)
         {
+            var count = array.Count;
             for (var i = array.Count - 1; i >= 0; i--)
             {
                 if (array[i].Equals(item) || ReferenceEquals(PdfReference.ResolveIfReference(array[i]), dictionary))
@@ -362,7 +470,8 @@ public sealed partial class PdfInteractiveForm
                     array.RemoveAt(i);
                 }
             }
+
+            return array.Count < count;
         }
     }
-
 }

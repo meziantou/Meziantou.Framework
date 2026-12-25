@@ -91,7 +91,7 @@ internal sealed partial class ContentRenderer
     /// <summary>Shows the glyphs of a string (9.4.4): each glyph is painted at the origin of the text space, then the text matrix moves by its width.</summary>
     private void ShowText(DrawingCanvas canvas, ReadOnlySpan<byte> bytes, PdfDictionary? resources)
     {
-        // A clipping mode clips to the glyphs shown, even when they have no outline (9.3.6)
+        // A clipping mode clips to the glyphs shown, even when they have no outline, as most viewers do
         if (_state.TextRenderingMode >= 4 && !bytes.IsEmpty)
         {
             _textClip ??= [];
@@ -148,28 +148,53 @@ internal sealed partial class ContentRenderer
     /// <summary>Paints a glyph with the text rendering mode: fill, stroke, both, and the clipping modes that add it to the clipping path (9.3.6).</summary>
     private void DrawGlyph(DrawingCanvas canvas, VectorPath glyph, PdfMatrix rendering, int mode)
     {
-        var toUser = rendering;
-        if (mode is 0 or 2 or 4 or 6 && _optionalContent.IsVisible && TryGetDeviceTransform(toUser * _state.Ctm, out var toDevice))
+        if (_optionalContent.IsVisible)
         {
-            // PdfGlyphRendering.Cached: the glyph is copied from a mask, its origin moved to the nearest quarter of a pixel
-            if (_cache.GlyphMasks is { } masks && TryGetMaskBounds(glyph, toDevice, out var maskBounds))
+            // The outline to stroke, in user space
+            var userPath = mode is 1 or 2 or 5 or 6 && TryGetDeviceTransform(rendering, out var toUserTransform) ? TransformPath(glyph, toUserTransform) : null;
+            if (mode is not (0 or 2 or 4 or 6))
             {
-                Paint(canvas, stroke: false, (Outline: glyph, Transform: toDevice, Cache: masks), static (target, brush, fill) => target.FillGlyphOutline(brush, fill.Outline, fill.Transform, fill.Cache), maskBounds, margin: 1);
+                if (userPath is not null)
+                {
+                    StrokeUserPath(canvas, userPath);
+                }
             }
-            else if (TransformPath(glyph, toDevice) is { } devicePath)
+            else if (userPath is null)
             {
-                Paint(canvas, stroke: false, devicePath, static (target, brush, path) => target.Fill(brush, path, FillRule.NonZero), devicePath.Bounds);
+                FillGlyph(canvas, glyph, rendering);
+            }
+            else
+            {
+                FillAndStrokeGlyph(canvas, glyph, rendering, userPath);
             }
         }
 
-        if (mode is 1 or 2 or 5 or 6 && _optionalContent.IsVisible && TryGetDeviceTransform(toUser, out var toUserTransform) && TransformPath(glyph, toUserTransform) is { } userPath)
-        {
-            StrokeUserPath(canvas, userPath);
-        }
-
-        if (mode >= 4 && TryGetDeviceTransform(toUser * _state.Ctm, out var clipTransform) && TransformPath(glyph, clipTransform) is { } clipPath)
+        if (mode >= 4 && TryGetDeviceTransform(rendering * _state.Ctm, out var clipTransform) && TransformPath(glyph, clipTransform) is { } clipPath)
         {
             (_textClip ??= []).Add(clipPath);
+        }
+    }
+
+    // Apart from DrawGlyph, whose other modes then allocate no closure
+    private void FillAndStrokeGlyph(DrawingCanvas canvas, VectorPath glyph, PdfMatrix rendering, VectorPath userPath) => PaintFillAndStroke(canvas, userPath, target =>
+    {
+        FillGlyph(target, glyph, rendering);
+        StrokeUserPath(target, userPath);
+    });
+
+    private void FillGlyph(DrawingCanvas canvas, VectorPath glyph, PdfMatrix rendering)
+    {
+        if (!TryGetDeviceTransform(rendering * _state.Ctm, out var toDevice))
+            return;
+
+        // PdfGlyphRendering.Cached: the glyph is copied from a mask, its origin moved to the nearest quarter of a pixel
+        if (_cache.GlyphMasks is { } masks && TryGetMaskBounds(glyph, toDevice, out var maskBounds))
+        {
+            Paint(canvas, stroke: false, (Outline: glyph, Transform: toDevice, Cache: masks), static (target, brush, fill) => target.FillGlyphOutline(brush, fill.Outline, fill.Transform, fill.Cache), maskBounds, margin: 1);
+        }
+        else if (TransformPath(glyph, toDevice) is { } devicePath)
+        {
+            Paint(canvas, stroke: false, devicePath, static (target, brush, path) => target.Fill(brush, path, FillRule.NonZero), devicePath.Bounds);
         }
     }
 
@@ -219,7 +244,12 @@ internal sealed partial class ContentRenderer
         var state = _state.Clone();
         state.Ctm = glyphs.FontMatrix * rendering * _state.Ctm;
         state.Font = null;
-        TryGetColor(_state.FillColorSpace, _state.FillColor, stroke: false, out var fill);
+
+        // A text painted with a pattern keeps it, and the text of a stencil has the color of the stencil
+        var keepsColor = ForcedColor is not null || _state.FillColorSpace is Colors.RenderColorSpace.PatternSpace;
+
+        // A color that leaves the plate rendered unchanged gives a glyph that takes it nothing to paint
+        var paintsPlate = TryGetColor(_state.FillColorSpace, _state.FillColor, stroke: false, out var fill);
         var renderer = new ContentRenderer(_cache, _document, state, _depth + 1, _optionalContent)
         {
             SuppressHalftones = SuppressHalftones,
@@ -227,7 +257,9 @@ internal sealed partial class ContentRenderer
             Plate = Plate,
             BaseMatrix = BaseMatrix,
             DeviceSize = DeviceSize,
-            StencilColor = _state.FillColorSpace is Colors.RenderColorSpace.PatternSpace ? null : fill,
+            StencilColor = keepsColor ? null : fill,
+            IsStencilUnpainted = !keepsColor && !paintsPlate,
+            PaintsNothing = PaintsNothing,
 
             // A glyph of a text-showing operator of a knockout group is drawn in the element of the operator
             IsKnockoutContext = IsKnockoutContext,
@@ -235,14 +267,6 @@ internal sealed partial class ContentRenderer
             ClipCollector = clipCollector,
         };
         renderer._activeForms.UnionWith(_activeForms);
-        // A glyph is shown many times: its procedure is decoded and parsed once
-        if (_cache.GetParsedContent(procedure) is { } content)
-        {
-            renderer.Run(canvas, content, glyphs.Resources ?? resources);
-        }
-        else
-        {
-            renderer.Run(canvas, procedure.GetDecodedData(), glyphs.Resources ?? resources);
-        }
+        renderer.Run(canvas, procedure, glyphs.Resources ?? resources, isRepeated: true);
     }
 }

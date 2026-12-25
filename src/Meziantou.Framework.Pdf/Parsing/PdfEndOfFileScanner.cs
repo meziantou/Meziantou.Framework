@@ -6,7 +6,10 @@ namespace Meziantou.Framework.Pdf.Parsing;
 /// those of <see cref="PdfLexer"/>, but the input is read in chunks: a comment or a stream larger than a chunk is not kept
 /// in memory.
 /// </summary>
-internal sealed class PdfEndOfFileScanner(PdfInput input, long offset)
+/// <param name="input">The input.</param>
+/// <param name="offset">The offset the search starts from.</param>
+/// <param name="limit">The offset the search stops at: the input is read as if it ended there.</param>
+internal sealed class PdfEndOfFileScanner(PdfInput input, long offset, long limit = long.MaxValue)
 {
     // The first chunk is small, as the end of a revision is usually a few hundred bytes after its section
     private const int MinChunkSize = 4096;
@@ -15,6 +18,7 @@ internal sealed class PdfEndOfFileScanner(PdfInput input, long offset)
     /// <summary>The length of the longest offset read: a longer number is not the offset of a trailer.</summary>
     private const int MaxNumberLength = 64 * 1024;
 
+    private readonly long _limit = Math.Min(limit, input.Length);
     private readonly List<byte> _token = [];
     private byte[] _buffer = new byte[MinChunkSize];
 
@@ -98,7 +102,7 @@ internal sealed class PdfEndOfFileScanner(PdfInput input, long offset)
     {
         while (_end - _start < count)
         {
-            if (_nextOffset >= input.Length)
+            if (_nextOffset >= _limit)
                 return false;
 
             var remaining = Available;
@@ -115,7 +119,7 @@ internal sealed class PdfEndOfFileScanner(PdfInput input, long offset)
 
             _end -= _start;
             _start = 0;
-            var read = input.Read(_nextOffset, _buffer.AsSpan(_end, (int)Math.Min(_buffer.Length - _end, input.Length - _nextOffset)));
+            var read = input.Read(_nextOffset, _buffer.AsSpan(_end, (int)Math.Min(_buffer.Length - _end, _limit - _nextOffset)));
             if (read <= 0)
                 return false;
 

@@ -175,7 +175,7 @@ public abstract class PdfAction
         dictionary[PdfNames.F] = new PdfDictionary
         {
             [PdfName.Create("FS")] = PdfName.Create("URL"),
-            [PdfNames.F] = PdfString.FromBytes(Encoding.ASCII.GetBytes(url.IsAbsoluteUri ? PdfUriEncoder.ToAscii(url) : url.OriginalString)),
+            [PdfNames.F] = PdfString.FromBytes(Encoding.ASCII.GetBytes(url.IsAbsoluteUri ? PdfUriEncoder.ToAscii(url) : PdfUriEncoder.ToAsciiReference(url.OriginalString))),
         };
         SetFields(dictionary, fieldNames);
         dictionary[PdfName.Create("Flags")] = flags == PdfSubmitFormFlags.None ? null : PdfInteger.Get((int)flags);

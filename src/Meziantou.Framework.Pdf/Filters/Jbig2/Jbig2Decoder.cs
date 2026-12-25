@@ -232,6 +232,7 @@ internal sealed class Jbig2Decoder
                     {
                         if (segment.Symbols is not null)
                         {
+                            _budget.ChargeSymbols(segment.Symbols.Count);
                             inputs.AddRange(segment.Symbols);
                             retained = segment.Contexts;
                         }
@@ -421,6 +422,7 @@ internal sealed class Jbig2Decoder
         {
             if (segment.Symbols is not null)
             {
+                _budget.ChargeSymbols(segment.Symbols.Count);
                 symbols.AddRange(segment.Symbols);
             }
         }

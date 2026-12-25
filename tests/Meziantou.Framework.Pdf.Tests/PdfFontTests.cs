@@ -239,6 +239,20 @@ public sealed class PdfFontTests
         Assert.Equal("Adieresis", FontEncodings.MacRoman[0x80]);
         Assert.Equal("alpha", FontEncodings.Symbol[0x61]);
         Assert.Null(FontEncodings.Standard[0x80]);
+
+        // The unused codes of WinAnsiEncoding show the bullet when a text is read; a text is written with the code of the bullet
+        Assert.Null(FontEncodings.WinAnsi[0x81]);
+        Assert.Equal("bullet", FontEncodings.GetByName("WinAnsiEncoding", isTrueType: false)![0x81]);
+        Assert.Null(FontEncodings.GetByName("WinAnsiEncoding", isTrueType: false)![0x1F]);
+        Assert.Equal([0x95], PdfFont.GetStandardFont(PdfStandardFont.Helvetica).Encode("\u2022"));
+
+        // The characters of MacExpertEncoding: the 165 characters of the expert character set
+        var expert = FontEncodings.GetByName("MacExpertEncoding", isTrueType: false)!;
+        Assert.Equal(165, expert.Count(name => name is not null));
+        Assert.HasCount(165, expert.Where(name => name is not null).Distinct(StringComparer.Ordinal));
+        Assert.Equal("Ringsmall", expert[0xFB]);
+        Assert.Equal("zerosuperior", expert[0xE2]);
+        Assert.Null(FontEncodings.GetByName("Unknown", isTrueType: false));
     }
 
     [Theory]
@@ -627,6 +641,44 @@ public sealed class PdfFontTests
     [InlineData(0x0200)]
     public void EmbeddingRestrictionsCanBeIgnored(int fsType)
     {
+        var data = GetFontWithPermissions(fsType);
+
+        Assert.Throws<UnsupportedPdfFeatureException>(() => PdfFont.Load(data));
+        var font = PdfFont.Load(data, 0, new PdfFontOptions { IgnoreEmbeddingRestrictions = true });
+        Assert.True(font.CanEncode("A"));
+    }
+
+    [Theory]
+    [InlineData(0x0000, false, true)]
+    [InlineData(0x0108, false, false)]
+    [InlineData(0x0100, false, false)]
+    [InlineData(0x0108, true, true)]
+    public void AFontWhoseLicenseForbidsSubsettingIsEmbeddedWithAllItsGlyphs(int fsType, bool ignoreRestrictions, bool isSubset)
+    {
+        var data = GetFontWithPermissions(fsType);
+        var document = new PdfDocument();
+        var font = PdfFont.Load(data, 0, new PdfFontOptions { IgnoreEmbeddingRestrictions = ignoreRestrictions });
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Hi", font, 12, 50, 800);
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+
+        var fonts = page.Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        var type0 = Assert.IsType<PdfDictionary>(fonts.GetResolved(Assert.Single(fonts.Keys)));
+        var cidFont = Assert.IsType<PdfDictionary>(type0.Get<PdfArray>(PdfNames.DescendantFonts)!.GetResolved(0));
+        var descriptor = cidFont.Get<PdfDictionary>(PdfNames.FontDescriptor)!;
+        Assert.Equal("Hi", page.ExtractText());
+        foreach (var name in new[] { type0.GetName(PdfNames.BaseFont)!.Value, cidFont.GetName(PdfNames.BaseFont)!.Value, descriptor.GetName(PdfNames.FontName)!.Value })
+        {
+            Assert.Equal(isSubset, name.Contains('+', StringComparison.Ordinal));
+        }
+
+        var face = FontLoader.Load(data, new PooledFontEnvironment(FontResourceLimits.Default, 64 * 1024 * 1024))[0];
+        var wholeProgram = FontSubsetter.SubsetTrueType(face, new SortedSet<int>(Enumerable.Range(0, face.GlyphCount)));
+        Assert.Equal(!isSubset, descriptor.Get<PdfStream>(PdfNames.FontFile2)!.GetDecodedData().AsSpan().SequenceEqual(wholeProgram));
+    }
+
+    private static byte[] GetFontWithPermissions(int fsType)
+    {
         var data = File.ReadAllBytes(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
         var record = 12;
         while (BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(record)) != FontTags.Os2)
@@ -635,10 +687,22 @@ public sealed class PdfFontTests
         }
 
         BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(record + 8)) + 8), (ushort)fsType);
+        return data;
+    }
 
-        Assert.Throws<UnsupportedPdfFeatureException>(() => PdfFont.Load(data));
-        var font = PdfFont.Load(data, 0, new PdfFontOptions { IgnoreEmbeddingRestrictions = true });
-        Assert.True(font.CanEncode("A"));
+    [Fact]
+    public void SymbolHasTheGreekLetters()
+    {
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Symbol);
+        foreach (var letter in "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψως")
+        {
+            Assert.True(font.CanEncode(letter.ToString()), $"U+{(int)letter:X4}");
+        }
+
+        // The codes of the signs that have the glyphs of these letters (ISO 32000-2, D.5)
+        var page = new PdfDocument().Pages.Add(PdfSize.A4);
+        page.CreateContentBuilder().BeginText().SetFont(font, 10).ShowText("\u0394\u2206\u03A9\u2126\u03BC\u00B5").EndText();
+        Assert.Equal("BT\n/F1 10 Tf\n(DDWWmm) Tj\nET\n", System.Text.Encoding.ASCII.GetString(page.GetContentData()));
     }
 
     [Fact]

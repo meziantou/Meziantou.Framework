@@ -54,7 +54,8 @@ public sealed class PdfOptimizationOptions
 
     /// <summary>
     /// Gets the resolution, in pixels per inch, above which the images are resampled to it, or <see langword="null"/> (the
-    /// default) to keep the images. The resolution of an image is the one of its largest placement on the pages.
+    /// default) to keep the images. The resolution of an image is the one of its largest placement on the pages. The soft
+    /// mask of an image is resampled separately, from its own resolution: see <see cref="MaxMaskResolution"/>.
     /// </summary>
     /// <remarks>
     /// The images of 8 bits per component in gray, RGB or an ICC-based color space of 1 or 3 components, without color key
@@ -64,6 +65,30 @@ public sealed class PdfOptimizationOptions
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public double? MaxImageResolution
+    {
+        get;
+        init
+        {
+            if (value is not null)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value.Value, nameof(value));
+            }
+
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets the resolution, in pixels per inch, above which the soft masks (the transparency) of the images are resampled
+    /// to it, or <see langword="null"/> (the default) for <see cref="MaxImageResolution"/>. A higher value keeps the masks
+    /// that have the shape of a text sharp, over an image with less detail.
+    /// </summary>
+    /// <remarks>
+    /// The masks of 8 bits per component in gray, without decode array, are resampled, whether their image is resampled or
+    /// not; the others are kept. A mask with a matte color is resampled with its image, to the size of the image.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
+    public double? MaxMaskResolution
     {
         get;
         init

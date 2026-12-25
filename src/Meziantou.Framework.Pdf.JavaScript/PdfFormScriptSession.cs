@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.Pdf.Objects;
 
@@ -43,6 +44,7 @@ public sealed class PdfFormScriptSession : IDisposable
     private List<PdfFormFieldChange>? _changeOrder;
     private PdfFormScriptEvent _currentEvent;
     private string? _currentField;
+    private bool _isRunning;
     private bool _isDisposed;
 
     internal PdfFormScriptSession(PdfInteractiveForm form, PdfFormScriptOptions options)
@@ -82,6 +84,8 @@ public sealed class PdfFormScriptSession : IDisposable
                 return JsValue.Undefined;
             }));
             host.SetProperty("info", _realm.CreateFunction("info", 2, (_, arguments) => GetInfo(Argument(arguments, 0), Argument(arguments, 1))));
+            host.SetProperty("terminals", _realm.CreateFunction("terminals", 1, (_, arguments) => GetTerminalFields(Argument(arguments, 0))));
+            host.SetProperty("onState", _realm.CreateFunction("onState", 2, (_, arguments) => GetOnState(Argument(arguments, 0), Argument(arguments, 1))));
             host.SetProperty("alert", _realm.CreateFunction("alert", 1, (_, arguments) =>
             {
                 var message = Argument(arguments, 0);
@@ -129,6 +133,7 @@ public sealed class PdfFormScriptSession : IDisposable
     /// <returns>Whether the value was accepted, the fields that changed, and the diagnostics of the scripts.</returns>
     /// <exception cref="ArgumentException">The form has no field of this name.</exception>
     /// <exception cref="PdfFormScriptException">A script failed, and <see cref="PdfFormScriptOptions.ThrowOnScriptError"/> is set.</exception>
+    /// <exception cref="InvalidOperationException">The session is running a script: the <see cref="PdfFormScriptOptions.Alert"/> callback cannot use it.</exception>
     public PdfFormScriptResult SetValue(string fullName, string? value) => SetValues(new Dictionary<string, string?>(StringComparer.Ordinal) { [fullName] = value });
 
     /// <summary>
@@ -139,10 +144,12 @@ public sealed class PdfFormScriptSession : IDisposable
     /// <returns>Whether every value was accepted, the fields that changed, and the diagnostics of the scripts.</returns>
     /// <exception cref="ArgumentException">The form has no field of one of the names.</exception>
     /// <exception cref="PdfFormScriptException">A script failed, and <see cref="PdfFormScriptOptions.ThrowOnScriptError"/> is set.</exception>
+    /// <exception cref="InvalidOperationException">The session is running a script: the <see cref="PdfFormScriptOptions.Alert"/> callback cannot use it.</exception>
     public PdfFormScriptResult SetValues(IEnumerable<KeyValuePair<string, string?>> values)
     {
         ArgumentNullException.ThrowIfNull(values);
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+        ThrowIfRunning();
         var list = values.ToList();
         var fields = new List<(PdfFormField Field, string? Value)>();
         foreach (var (name, value) in list)
@@ -151,7 +158,11 @@ public sealed class PdfFormScriptSession : IDisposable
             fields.Add((field, value));
         }
 
-        BeginOperation();
+        return RunOperation(() => CommitValues(fields));
+    }
+
+    private bool CommitValues(List<(PdfFormField Field, string? Value)> fields)
+    {
         var accepted = true;
         var committed = 0;
         foreach (var (field, proposed) in fields)
@@ -198,18 +209,23 @@ public sealed class PdfFormScriptSession : IDisposable
         {
             Calculate(fields[^1].Field);
         }
-        return EndOperation(accepted);
+
+        return accepted;
     }
 
     /// <summary>Runs the calculation scripts of the form in their order, then the format scripts of the fields that changed.</summary>
     /// <returns>The fields that changed, and the diagnostics of the scripts.</returns>
     /// <exception cref="PdfFormScriptException">A script failed, and <see cref="PdfFormScriptOptions.ThrowOnScriptError"/> is set.</exception>
+    /// <exception cref="InvalidOperationException">The session is running a script: the <see cref="PdfFormScriptOptions.Alert"/> callback cannot use it.</exception>
     public PdfFormScriptResult Recalculate()
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
-        BeginOperation();
-        Calculate(source: null);
-        return EndOperation(accepted: true);
+        ThrowIfRunning();
+        return RunOperation(() =>
+        {
+            Calculate(source: null);
+            return true;
+        });
     }
 
     /// <summary>Evaluates an expression in the realm of the scripts, for the tests of the functions of the viewers.</summary>
@@ -225,14 +241,34 @@ public sealed class PdfFormScriptSession : IDisposable
         _engine.Dispose();
     }
 
-    private void BeginOperation()
+    private void ThrowIfRunning()
     {
+        if (_isRunning)
+            throw new InvalidOperationException("The session is running a script: the callback of app.alert cannot use it");
+    }
+
+    /// <summary>Runs an operation that sets values, then the format scripts of the fields that changed. The state of the operation is cleared even when an exception (of a script or of a callback) ends it.</summary>
+    private PdfFormScriptResult RunOperation(Func<bool> operation)
+    {
+        _isRunning = true;
         _diagnostics = [];
         _changes = new(ReferenceEqualityComparer.Instance);
         _changeOrder = [];
+        try
+        {
+            var accepted = operation();
+            FormatChanges();
+            return new PdfFormScriptResult(accepted, _changeOrder, _diagnostics);
+        }
+        finally
+        {
+            _changes = null;
+            _changeOrder = null;
+            _isRunning = false;
+        }
     }
 
-    private PdfFormScriptResult EndOperation(bool accepted)
+    private void FormatChanges()
     {
         // The format scripts of the fields that changed give the text their appearances show
         foreach (var change in _changeOrder!.ToList())
@@ -250,11 +286,6 @@ public sealed class PdfFormScriptSession : IDisposable
                 }
             }
         }
-
-        var result = new PdfFormScriptResult(accepted, _changeOrder!, _diagnostics);
-        _changes = null;
-        _changeOrder = null;
-        return result;
     }
 
     /// <summary>Runs the calculation scripts in the calculation order (<c>/CO</c>, 12.7.3): a calculated value is committed when the script accepts it.</summary>
@@ -440,6 +471,59 @@ public sealed class PdfFormScriptSession : IDisposable
         {
             return null;
         }
+    }
+
+    /// <summary>The names of the fields under a field that have a value, or its own name when it is one of them.</summary>
+    private JsArray GetTerminalFields(string name)
+    {
+        var result = new List<JsValue>();
+        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<PdfFormField>();
+        if (FindField(name) is { } root)
+        {
+            pending.Push(root);
+        }
+
+        // A damaged hierarchy can have a field under itself
+        while (pending.TryPop(out var field))
+        {
+            if (!visited.Add(field.Dictionary))
+                continue;
+
+            if (field.IsTerminal)
+            {
+                result.Add(JsValue.FromString(field.FullName));
+                continue;
+            }
+
+            foreach (var child in field.Children.Reverse())
+            {
+                pending.Push(child);
+            }
+        }
+
+        return _realm.CreateArray(result.ToArray());
+    }
+
+    /// <summary>The on state of a widget of a check box or of a group of radio buttons (the state of its appearance that is not <c>Off</c>), or <c>undefined</c> when the field has no such widget.</summary>
+    private JsValue GetOnState(string name, string index)
+    {
+        if (FindField(name) is not { } field || field is not (PdfCheckBoxField or PdfRadioButtonField) || !int.TryParse(index, NumberStyles.None, CultureInfo.InvariantCulture, out var widgetIndex))
+            return JsValue.Undefined;
+
+        // The field is merged with its only widget, or its kids are its widgets (12.7.4.1)
+        var kids = field.Dictionary.Get<PdfArray>("Kids");
+        var widget = kids is null or { Count: 0 }
+            ? widgetIndex == 0 ? field.Dictionary : null
+            : widgetIndex < kids.Count ? kids.GetResolved(widgetIndex) as PdfDictionary : null;
+        if (widget is null)
+            return JsValue.Undefined;
+
+        var state = widget.Get<PdfDictionary>("AP")?.Get<PdfDictionary>("N")?.Keys.FirstOrDefault(key => key.Value != "Off")?.Value;
+
+        // A check box without appearances has a default on state
+        state ??= (field as PdfCheckBoxField)?.OnValue;
+        return state is null ? JsValue.Undefined : JsValue.FromString(state);
     }
 
     private static string? GetValue(PdfFormField field) => field switch

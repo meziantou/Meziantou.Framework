@@ -43,6 +43,26 @@ internal sealed class SegmentedOutputSink : PdfOutputSink
         Length += length;
     }
 
+    /// <summary>Gets the bytes without a copy when they are one range of memory, such as the file of a document that did not change.</summary>
+    public bool TryGetMemory(out ReadOnlyMemory<byte> data)
+    {
+        data = default;
+        if (_segments is not [var segment])
+            return false;
+
+        if (segment.Input is null)
+        {
+            data = segment.Data;
+            return true;
+        }
+
+        if (!segment.Input.IsInMemory || segment.Length > int.MaxValue)
+            return false;
+
+        data = segment.Input.GetMemory(segment.Offset, (int)segment.Length);
+        return true;
+    }
+
     public byte[] ToArray()
     {
         if (Length > Array.MaxLength)

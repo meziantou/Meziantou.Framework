@@ -556,9 +556,10 @@ public sealed class EmbeddedConstantsGeneratorTests(EmbeddedConstantsGeneratorPa
     }
 
     [Theory]
-    [InlineData("10.0")]
-    [InlineData("latest")]
-    public async Task GenerateOnBuild_MembersHaveTheContentOfTheFiles(string langVersion)
+    [InlineData("net10.0", "10.0", "")]
+    [InlineData("net10.0", "latest", "")]
+    [InlineData("net11.0", "preview", "updated-memory-safety-rules")]
+    public async Task GenerateOnBuild_MembersHaveTheContentOfTheFiles(string targetFramework, string langVersion, string features)
     {
         await using var temporaryDirectory = TemporaryDirectory.Create();
         var projectDirectory = temporaryDirectory.CreateDirectory("content");
@@ -569,8 +570,9 @@ public sealed class EmbeddedConstantsGeneratorTests(EmbeddedConstantsGeneratorPa
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <OutputType>Exe</OutputType>
-                <TargetFramework>net10.0</TargetFramework>
+                <TargetFramework>{{targetFramework}}</TargetFramework>
                 <LangVersion>{{langVersion}}</LangVersion>
+                <Features>$(Features);{{features}}</Features>
                 <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
                 <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
                 <EmbeddedConstantsNamespace>Generated</EmbeddedConstantsNamespace>
@@ -591,9 +593,6 @@ public sealed class EmbeddedConstantsGeneratorTests(EmbeddedConstantsGeneratorPa
 
             Check("empty.bin", EmbeddedConstants.EmptyBytes);
             Check("small.bin", EmbeddedConstants.SmallBytes);
-            Check("limit.bin", EmbeddedConstants.LimitBytes);
-            Check("odd.bin", EmbeddedConstants.OddBytes);
-            Check("even.bin", EmbeddedConstants.EvenBytes);
             Check("large.bin", EmbeddedConstants.LargeBytes);
             Check("special.txt", EmbeddedConstants.SpecialBytes, EmbeddedConstants.SpecialText);
             Check("long.txt", EmbeddedConstants.LongBytes, EmbeddedConstants.LongText);
@@ -608,7 +607,7 @@ public sealed class EmbeddedConstantsGeneratorTests(EmbeddedConstantsGeneratorPa
             """);
 
         // 0xFF is never valid in UTF-8
-        foreach (var (name, length) in new[] { ("empty", 0), ("small", 100), ("limit", 4096), ("odd", 4097), ("even", 10_000), ("large", 1024 * 1024) })
+        foreach (var (name, length) in new[] { ("empty", 0), ("small", 100), ("large", 64 * 1024) })
         {
             var content = Enumerable.Range(0, length).Select(i => (byte)(0xFF - (i * 31) - (i >> 8))).ToArray();
             CreateBinaryFile(projectDirectory / "Assets" / (name + ".bin"), content);
@@ -620,11 +619,9 @@ public sealed class EmbeddedConstantsGeneratorTests(EmbeddedConstantsGeneratorPa
         var result = await RunDotNetCommand(projectDirectory, ["run", "--disable-build-servers"], expectedExitCode: 0);
         Assert.Contains(result.Output, line => line.Text is "Checked");
 
-        // The compiler needs several seconds to read an array of 1 MB
         var generatedSource = await File.ReadAllTextAsync(GetGeneratedFilePath(projectDirectory), XunitCancellationToken);
-        Assert.Contains("LargeBytes => __Unpack(\"", generatedSource);
-        Assert.Contains("LimitBytes => new byte[]", generatedSource);
-        Assert.Equal(langVersion is "latest", generatedSource.Contains("LongBytes => \"0123456789 ", StringComparison.Ordinal));
+        Assert.Contains("LargeBytes => new byte[]", generatedSource);
+        Assert.Equal(langVersion is not "10.0", generatedSource.Contains("LongBytes => \"0123456789 ", StringComparison.Ordinal));
         AssertNoTrailingWhitespace(generatedSource);
     }
 
@@ -934,39 +931,6 @@ public sealed class EmbeddedConstantsGeneratorTests(EmbeddedConstantsGeneratorPa
     }
 
     [Fact]
-    public async Task GenerateOnBuild_LargeTextConstants_CountInTheLimitOfTheStringLiterals()
-    {
-        await using var temporaryDirectory = TemporaryDirectory.Create();
-        var projectDirectory = temporaryDirectory.CreateDirectory("large-text");
-        CreateGlobalJson(projectDirectory, fixture.DotnetSdkVersion);
-        CreateNuGetConfig(projectDirectory, fixture.PackagesDirectory);
-
-        // Six strings of 1 MiB characters, so 12 MiB in the assembly: C# limits all the string literals to 16 MB (CS8103)
-        temporaryDirectory.CreateTextFile("large-text/Sample.csproj", CreateProjectFile(fixture, """
-                <EmbeddedConstant Include="Assets/*.txt" Kind="Text" />
-                <EmbeddedConstant Include="Assets/logo.bin" Kind="Binary" />
-            """));
-        for (var i = 0; i < 6; i++)
-        {
-            temporaryDirectory.CreateTextFile($"large-text/Assets/File{i.ToString(CultureInfo.InvariantCulture)}.txt", new string((char)('a' + i), 1024 * 1024));
-        }
-
-        CreateBinaryFile(projectDirectory / "Assets" / "logo.bin", [.. Enumerable.Repeat((byte)0xFF, 5000)]);
-        temporaryDirectory.CreateTextFile("large-text/Consumer.cs", """
-            using Sample;
-
-            public static class Consumer
-            {
-                public static string[] Values => new[] { EmbeddedConstants.File0Text, EmbeddedConstants.File1Text, EmbeddedConstants.File2Text, EmbeddedConstants.File3Text, EmbeddedConstants.File4Text, EmbeddedConstants.File5Text };
-            }
-            """);
-
-        await RunDotNetCommand(projectDirectory, ["build", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
-
-        Assert.Contains("LogoBytes => new byte[]", await File.ReadAllTextAsync(GetGeneratedFilePath(projectDirectory), XunitCancellationToken));
-    }
-
-    [Fact]
     public async Task GenerateOnBuild_ItemPathsHaveAnotherCase_UsesThePathRelativeToTheProject()
     {
         global::Xunit.Assert.SkipWhen(OperatingSystem.IsLinux(), "The paths are case-sensitive on Linux");
@@ -1074,7 +1038,7 @@ public sealed class EmbeddedConstantsGeneratorTests(EmbeddedConstantsGeneratorPa
             var generatedSource = await File.ReadAllTextAsync(GetGeneratedFilePath(temporaryDirectory.FullPath), XunitCancellationToken);
             Assert.Contains("public const string HelloText = \"Hello\";", generatedSource);
             Assert.Contains("HelloBytes => new byte[]", generatedSource);
-            Assert.Contains("LargeBytes => __Unpack(\"\\uFFFF", generatedSource);
+            Assert.Contains("LargeBytes => new byte[]", generatedSource);
         }
     }
 

@@ -53,7 +53,7 @@ Each [PdfTableColumn](cref:Meziantou.Framework.Pdf.PdfTableColumn) has a width a
 | Width | Effect |
 | --- | --- |
 | [PdfTableColumnWidth.Fixed](cref:Meziantou.Framework.Pdf.PdfTableColumnWidth.Fixed) | A width in points |
-| [PdfTableColumnWidth.Auto](cref:Meziantou.Framework.Pdf.PdfTableColumnWidth.Auto) | The width of the widest paragraph of the cells of the column. When the table is too wide, the automatic columns get narrower, down to their widest word |
+| [PdfTableColumnWidth.Auto](cref:Meziantou.Framework.Pdf.PdfTableColumnWidth.Auto) | The width of the widest paragraph of the cells of the column. When the table is too wide, the automatic columns get narrower, down to their widest word. Otherwise, no paragraph of these cells is broken into lines |
 | [PdfTableColumnWidth.Relative](cref:Meziantou.Framework.Pdf.PdfTableColumnWidth.Relative) | A share of the width left by the other columns, in proportion to its weight: a column of weight 2 is twice as wide as a column of weight 1 |
 
 A table without relative columns is as wide as its columns, which can be less than the rectangle: add a relative column to fill it. The cells that span several columns ([ColumnSpan](cref:Meziantou.Framework.Pdf.PdfTableCell.ColumnSpan)) do not count in the automatic widths.

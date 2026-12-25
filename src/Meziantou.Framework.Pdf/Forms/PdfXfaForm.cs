@@ -101,9 +101,24 @@ public sealed class PdfXfaForm
     /// </summary>
     /// <returns>The <c>xfa:data</c> element, in its <c>xfa:datasets</c> document; an empty one when the form has no data.</returns>
     /// <exception cref="InvalidPdfContentException">The <c>datasets</c> packet is not a well-formed XML document.</exception>
-    public XElement LoadData()
+    public XElement LoadData() => LoadData(LoadXdp());
+
+    /// <summary>Reads the XDP document when <c>/XFA</c> is one stream, so that the methods that take it do not parse it again for each packet; <see langword="null"/> when each packet is a stream.</summary>
+    internal XDocument? LoadXdp() => IsSingleStream ? LoadSingleStream() : null;
+
+    /// <summary>Reads a packet as a document of its own, a copy, from the XDP document <see cref="LoadXdp"/> returned.</summary>
+    internal XDocument? LoadPacket(string name, XDocument? xdp)
     {
-        var document = FindPacket("datasets")?.Load();
+        if (xdp is null)
+            return FindPacket(name)?.Load();
+
+        return FindPacketElement(xdp, name) is { } element ? new XDocument(PdfXfaXml.Detach(element)) : null;
+    }
+
+    /// <summary>Reads the data of the form: see <see cref="LoadData()"/>.</summary>
+    internal XElement LoadData(XDocument? xdp)
+    {
+        var document = LoadPacket("datasets", xdp);
         if (document?.Root is not { } datasets)
         {
             datasets = new XElement(DataNamespace + "datasets", new XAttribute(XNamespace.Xmlns + "xfa", PdfXfaXml.DataNamespace));
@@ -118,20 +133,44 @@ public sealed class PdfXfaForm
         return data;
     }
 
-    /// <summary>Writes the document of a data element that <see cref="LoadData"/> returned to the <c>datasets</c> packet, which is created when the form has none.</summary>
+    /// <summary>Writes the document of a data element that <see cref="LoadData()"/> returned to the <c>datasets</c> packet, which is created when the form has none.</summary>
     /// <param name="data">The <c>xfa:data</c> element.</param>
     /// <exception cref="ArgumentException">The element is not in a document.</exception>
     public void SaveData(XElement data)
     {
         ArgumentNullException.ThrowIfNull(data);
-        var document = data.Document ?? throw new ArgumentException("The data element is not in a document", nameof(data));
-        if (FindPacket("datasets") is { } packet)
+        if (data.Document is null)
+            throw new ArgumentException("The data element is not in a document", nameof(data));
+
+        SaveData(data, LoadXdp());
+    }
+
+    /// <summary>Writes the document of a data element to the <c>datasets</c> packet, and to the XDP document <see cref="LoadXdp"/> returned.</summary>
+    internal void SaveData(XElement data, XDocument? xdp)
+    {
+        var document = data.Document!;
+        if (xdp is not null)
+        {
+            var copy = new XElement(document.Root!);
+            if (FindPacketElement(xdp, "datasets") is { } element)
+            {
+                element.ReplaceWith(copy);
+            }
+            else
+            {
+                xdp.Root!.Add(copy);
+            }
+
+            SaveSingleStream(xdp);
+        }
+        else if (FindPacket("datasets") is { } packet)
         {
             packet.Save(document);
-            return;
         }
-
-        AddPacket("datasets", document);
+        else
+        {
+            AddPacket("datasets", document);
+        }
     }
 
     /// <summary>
@@ -163,13 +202,14 @@ public sealed class PdfXfaForm
     {
         ArgumentNullException.ThrowIfNull(path);
         var parsed = PdfXfaPath.Parse(path, nameof(path));
-        var data = LoadData();
+        var xdp = LoadXdp();
+        var data = LoadData(xdp);
         var node = Find(data, parsed, create: true, new PdfXfaDataIndex(), out var error) ?? throw new ArgumentException(error, nameof(path));
         if (IsGroup(node))
             throw new InvalidOperationException($"The data node '{path}' is a group of nodes, not a value");
 
         SetNodeValue(node, value);
-        SaveData(data);
+        SaveData(data, xdp);
     }
 
     /// <summary>
@@ -290,39 +330,28 @@ public sealed class PdfXfaForm
 
     internal static XElement? GetPacketElement(XDocument xdp, int index) => xdp.Root?.Elements().ElementAtOrDefault(index);
 
-    /// <summary>Adds a packet: an element at the end of the XDP document, or a stream before the <c>postamble</c> packet of the array.</summary>
+    /// <summary>Finds the element of a packet, the first of its name, among the packets <see cref="Packets"/> lists.</summary>
+    private static XElement? FindPacketElement(XDocument xdp, string name) => xdp.Root?.Elements().Take(MaxPackets).FirstOrDefault(element => string.Equals(element.Name.LocalName, name, StringComparison.Ordinal));
+
+    /// <summary>Adds a packet to an array of packets: a stream before the <c>postamble</c> packet.</summary>
     private void AddPacket(string name, XDocument document)
     {
-        switch (_dictionary.GetResolved(XfaName))
+        if (_dictionary.GetResolved(XfaName) is not PdfArray array)
+            throw new InvalidOperationException("The XFA form was removed from the document");
+
+        var stream = new PdfStream();
+        stream.SetData(PdfXfaXml.Serialize(document));
+        var position = array.Count & ~1;
+        for (var i = 0; i + 1 < array.Count; i += 2)
         {
-            case PdfStream:
-                var xdp = LoadSingleStream();
-                if (xdp.Root is null)
-                    throw new InvalidPdfContentException("The XFA stream has no root element");
-
-                xdp.Root.Add(new XElement(document.Root!));
-                SaveSingleStream(xdp);
+            if (array.GetResolved(i) is PdfString { } packetName && packetName.ToText() == "postamble")
+            {
+                position = i;
                 break;
-
-            case PdfArray array:
-                var stream = new PdfStream();
-                stream.SetData(PdfXfaXml.Serialize(document));
-                var position = array.Count & ~1;
-                for (var i = 0; i + 1 < array.Count; i += 2)
-                {
-                    if (array.GetResolved(i) is PdfString { } packetName && packetName.ToText() == "postamble")
-                    {
-                        position = i;
-                        break;
-                    }
-                }
-
-                array.Insert(position, PdfString.FromText(name));
-                array.Insert(position + 1, Form.Document.Objects.Add(stream));
-                break;
-
-            default:
-                throw new InvalidOperationException("The XFA form was removed from the document");
+            }
         }
+
+        array.Insert(position, PdfString.FromText(name));
+        array.Insert(position + 1, Form.Document.Objects.Add(stream));
     }
 }

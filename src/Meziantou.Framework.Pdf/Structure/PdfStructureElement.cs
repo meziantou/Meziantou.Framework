@@ -155,7 +155,7 @@ public sealed class PdfStructureElement
 
     internal void AddKid(PdfObject kid)
     {
-        if (Dictionary[PdfNames.K] is not PdfArray kids)
+        if (Dictionary.GetResolved(PdfNames.K) is not PdfArray kids)
         {
             kids = [];
             if (Dictionary[PdfNames.K] is { } existing)

@@ -19,6 +19,12 @@ public sealed class PdfFormScriptOptions
     public int RecursionLimit { get; init; } = 1_000;
 
     /// <summary>Gets the callback of <c>app.alert</c>, or <see langword="null"/> (the default) to ignore the alerts. The alerts are reported in the diagnostics either way.</summary>
+    /// <remarks>
+    /// The callback runs while the session runs a script: <see cref="PdfFormScriptSession.SetValue"/>,
+    /// <see cref="PdfFormScriptSession.SetValues"/> and <see cref="PdfFormScriptSession.Recalculate"/> throw
+    /// <see cref="InvalidOperationException"/> when it calls them. Set the other values when the call that ran the script
+    /// returns. An exception of the callback ends that call.
+    /// </remarks>
     public Action<string>? Alert { get; init; }
 
     /// <summary>

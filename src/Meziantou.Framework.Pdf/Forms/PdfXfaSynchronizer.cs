@@ -22,9 +22,10 @@ internal static class PdfXfaSynchronizer
         var updatedNames = new HashSet<string>(StringComparer.Ordinal);
         var skipped = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        var template = xfa.FindPacket("template")?.Load().Root;
+        var xdp = xfa.LoadXdp();
+        var template = xfa.LoadPacket("template", xdp)?.Root;
         var templateFields = template is null ? [] : ReadTemplate(template);
-        var data = xfa.LoadData();
+        var data = xfa.LoadData(xdp);
         var dataIndex = new PdfXfaDataIndex();
         foreach (var field in fields)
         {
@@ -48,7 +49,7 @@ internal static class PdfXfaSynchronizer
 
         if (updated.Count > 0)
         {
-            xfa.SaveData(data);
+            xfa.SaveData(data, xdp);
         }
 
         return new PdfXfaSynchronizationResult(updated, skipped);
@@ -77,7 +78,11 @@ internal static class PdfXfaSynchronizer
         if (field is PdfChoiceField { IsMultiSelect: true, IsComboBox: false })
             return "The field is a list box with several choices, which is not written to the data";
 
+        // The references of the subforms add up: the data would be nested deeper than the library reads
         var scope = templateField.Path!;
+        if (scope.Segments.Count > PdfXfaPath.MaxSegments)
+            return $"The data path of the XFA field has more than {PdfXfaPath.MaxSegments} parts";
+
         var path = PdfXfaPath.Create(scope.FromRecord, scope.Segments.Select(segment => segment.NamePart >= 0 && segment.NamePart < indexes.Count ? (segment.Name, indexes[segment.NamePart]) : (segment.Name, segment.Index)));
         var node = PdfXfaForm.Find(data, path, create: true, dataIndex, out var error);
         if (node is null)

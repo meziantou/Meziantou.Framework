@@ -14,6 +14,10 @@ internal sealed class Type1FontProgram
 {
     private const int MaxCharstrings = 65536;
 
+    // The characters between two tokens of PostScript, and the ones that end a token
+    private const string WhiteSpace = " \t\r\n\f\0";
+    private const string TokenDelimiters = WhiteSpace + "/[]{}()<>%";
+
     private readonly Dictionary<string, byte[]> _charstrings = new(StringComparer.Ordinal);
     private readonly List<byte[]> _subroutines = [];
 
@@ -182,27 +186,70 @@ internal sealed class Type1FontProgram
         var encodingIndex = text.IndexOf("/Encoding", StringComparison.Ordinal);
         if (encodingIndex >= 0 && !text.AsSpan(encodingIndex).TrimStart("/Encoding").TrimStart().StartsWith("StandardEncoding", StringComparison.Ordinal))
         {
-            // dup <code> /<name> put, up to the end of the array
-            var encoding = new string?[256];
             var endOfArray = text.IndexOf("readonly def", encodingIndex, StringComparison.Ordinal);
-            var section = text[encodingIndex..(endOfArray > encodingIndex ? endOfArray : text.Length)];
-            var position = 0;
-            while (true)
-            {
-                var dup = section.IndexOf("dup ", position, StringComparison.Ordinal);
-                if (dup < 0)
-                    break;
-
-                position = dup + 4;
-                var parts = section[position..Math.Min(section.Length, position + 200)].Split((char[]?)null, 4, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length >= 3 && parts[2].StartsWith("put", StringComparison.Ordinal) && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var code) && code is >= 0 and < 256 && parts[1][0] == '/')
-                {
-                    encoding[code] = parts[1][1..];
-                }
-            }
-
-            BuiltinEncoding = encoding;
+            BuiltinEncoding = ReadEncoding(text.AsSpan()[encodingIndex..(endOfArray > encodingIndex ? endOfArray : text.Length)]);
         }
+    }
+
+    /// <summary>
+    /// Reads the entries of an encoding array, <c>dup &lt;code&gt; /&lt;name&gt; put</c>. A name starts a token of its own:
+    /// the white space before it is optional, as in <c>dup 65/A put</c>.
+    /// </summary>
+    private static string?[] ReadEncoding(ReadOnlySpan<char> text)
+    {
+        var encoding = new string?[256];
+        while (true)
+        {
+            var dup = text.IndexOf("dup", StringComparison.Ordinal);
+            if (dup < 0)
+                return encoding;
+
+            text = text[(dup + 3)..];
+            var entry = text.TrimStart(WhiteSpace);
+            var codeLength = entry.IndexOfAny(TokenDelimiters);
+            if (entry.Length == text.Length || codeLength <= 0 || !TryReadCode(entry[..codeLength], out var code))
+                continue;
+
+            entry = entry[codeLength..].TrimStart(WhiteSpace);
+            if (entry.IsEmpty || entry[0] != '/')
+                continue;
+
+            entry = entry[1..];
+            var nameLength = entry.IndexOfAny(TokenDelimiters);
+            if (nameLength <= 0)
+                continue;
+
+            var name = entry[..nameLength];
+            entry = entry[nameLength..].TrimStart(WhiteSpace);
+            if (!entry.StartsWith("put", StringComparison.Ordinal))
+                continue;
+
+            encoding[code] = name.ToString();
+            text = entry[3..];
+        }
+    }
+
+    /// <summary>Reads the code of an entry of an encoding: a decimal number, or a number with its radix (<c>8#101</c>).</summary>
+    private static bool TryReadCode(ReadOnlySpan<char> token, out int code)
+    {
+        code = 0;
+        var separator = token.IndexOf('#');
+        var radix = 10;
+        if (separator >= 0 && (!int.TryParse(token[..separator], NumberStyles.None, CultureInfo.InvariantCulture, out radix) || radix is < 2 or > 16))
+            return false;
+
+        var digits = token[(separator + 1)..];
+        foreach (var c in digits)
+        {
+            if (!char.IsAsciiHexDigit(c) || Uri.FromHex(c) >= radix)
+                return false;
+
+            code = (code * radix) + Uri.FromHex(c);
+            if (code > 255)
+                return false;
+        }
+
+        return !digits.IsEmpty;
     }
 
     /// <summary>Reads the private dictionary: /lenIV, the subroutines and the charstrings, each a binary string after RD or -|.</summary>

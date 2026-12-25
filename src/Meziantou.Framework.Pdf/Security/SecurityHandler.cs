@@ -24,8 +24,12 @@ internal sealed partial class SecurityHandler
     private readonly CryptMethod _embeddedFileMethod;
     private readonly Dictionary<string, CryptMethod> _cryptFilters;
 
-    private SecurityHandler(PdfDictionary dictionary, byte[] fileKey, PdfEncryptionAlgorithm algorithm, int permissions, bool encryptMetadata, CryptMethod stringMethod, CryptMethod streamMethod, CryptMethod embeddedFileMethod, Dictionary<string, CryptMethod> cryptFilters, bool isOwner, bool isPublicKey = false)
+    // What the file key and /U are computed again from for another file identifier; null when they do not depend on it
+    private readonly LegacyKeySource? _legacyKeySource;
+
+    private SecurityHandler(PdfDictionary dictionary, byte[] fileKey, PdfEncryptionAlgorithm algorithm, int permissions, bool encryptMetadata, CryptMethod stringMethod, CryptMethod streamMethod, CryptMethod embeddedFileMethod, Dictionary<string, CryptMethod> cryptFilters, bool isOwner, bool isPublicKey = false, LegacyKeySource? legacyKeySource = null)
     {
+        _legacyKeySource = legacyKeySource;
         Dictionary = dictionary;
         _fileKey = fileKey;
         Algorithm = algorithm;
@@ -106,6 +110,7 @@ internal sealed partial class SecurityHandler
 
         byte[] fileKey;
         bool isOwner;
+        LegacyKeySource? legacyKeySource = null;
         if (revision >= 5)
         {
             if (owner.Length < 48 || user.Length < 48)
@@ -143,16 +148,19 @@ internal sealed partial class SecurityHandler
             isOwner = false;
             foreach (var candidate in keyLengths)
             {
-                if (TryAuthenticateOwner(bytes, owner, user, permissions, id, revision, candidate, encryptMetadata) is { } ownerKey)
+                var userPassword = DecryptUserPassword(bytes, owner, revision, candidate);
+                if (TryAuthenticateUser(userPassword, owner, user, permissions, id, revision, candidate, encryptMetadata) is { } ownerKey)
                 {
                     fileKey = ownerKey;
                     isOwner = true;
+                    legacyKeySource = new LegacyKeySource(userPassword, id.ToArray(), revision, candidate);
                     break;
                 }
 
                 if (TryAuthenticateUser(bytes, owner, user, permissions, id, revision, candidate, encryptMetadata) is { } userKey)
                 {
                     fileKey = userKey;
+                    legacyKeySource = new LegacyKeySource(bytes, id.ToArray(), revision, candidate);
                     break;
                 }
             }
@@ -179,7 +187,96 @@ internal sealed partial class SecurityHandler
             _ when streamMethod == CryptMethod.AesV2 || stringMethod == CryptMethod.AesV2 => PdfEncryptionAlgorithm.AesWith128BitKey,
             _ => PdfEncryptionAlgorithm.Rc4With128BitKey,
         };
-        return new SecurityHandler(CopyDirect(dictionary), fileKey, algorithm, permissions, encryptMetadata, stringMethod, streamMethod, embeddedFileMethod, cryptFilters, isOwner);
+        return new SecurityHandler(CopyDirect(dictionary), fileKey, algorithm, permissions, encryptMetadata, stringMethod, streamMethod, embeddedFileMethod, cryptFilters, isOwner, legacyKeySource: legacyKeySource);
+    }
+
+    /// <summary>
+    /// Gets the security handler with the same passwords and permissions for a file with an identifier: the file key and
+    /// <c>/U</c> of revisions 2 to 4 depend on the first part of the identifier (7.6.4.3.2).
+    /// </summary>
+    public SecurityHandler ForId(ReadOnlySpan<byte> id)
+    {
+        if (_legacyKeySource is not { } source || id.SequenceEqual(source.Id))
+            return this;
+
+        var owner = Dictionary.Get<PdfString>(PdfName.Create("O"))!.Span[..32];
+        var fileKey = ComputeFileKey(source.UserPassword, owner, RawPermissions, id, source.Revision, source.KeyLength, EncryptMetadata);
+        var dictionary = Dictionary.CloneShallow();
+        dictionary[PdfName.Create("U")] = PdfString.FromBytes(ComputeUserEntry(fileKey, id, source.Revision), hexadecimal: true);
+        return new SecurityHandler(dictionary, fileKey, Algorithm, RawPermissions, EncryptMetadata, _stringMethod, _streamMethod, _embeddedFileMethod, _cryptFilters, IsOwner, legacyKeySource: source with { Id = id.ToArray() });
+    }
+
+    /// <summary>Removes the <c>/Crypt</c> filters of a stream and their parameters: they name crypt filters of the encryption of the file the stream was read from (7.4.10), and the data is decrypted.</summary>
+    public static void RemoveCryptFilters(PdfDictionary dictionary)
+    {
+        switch (dictionary.GetResolved(PdfNames.Filter))
+        {
+            case PdfName name when name == PdfNames.Crypt:
+                dictionary.Remove(PdfNames.Filter);
+                dictionary.Remove(PdfNames.DecodeParms);
+                dictionary.Remove(PdfNames.DP);
+                break;
+
+            case PdfArray filters when HasCryptFilter(dictionary):
+                // The arrays may be shared by other streams: they are replaced
+                var keptFilters = new PdfArray();
+                var keptParameters = new PdfArray();
+                var parameters = dictionary.GetResolved(PdfNames.DecodeParms) ?? dictionary.GetResolved(PdfNames.DP);
+                var hasParameters = false;
+                for (var i = 0; i < filters.Count; i++)
+                {
+                    if (filters.GetResolved(i) is PdfName name && name == PdfNames.Crypt)
+                        continue;
+
+                    // A single dictionary goes with the first filter
+                    var filterParameters = parameters switch
+                    {
+                        PdfArray array when i < array.Count => array[i],
+                        PdfDictionary when i == 0 => parameters,
+                        _ => PdfNull.Instance,
+                    };
+                    keptFilters.Add(filters[i]);
+                    keptParameters.Add(filterParameters);
+                    hasParameters |= filterParameters is not PdfNull;
+                }
+
+                dictionary.Remove(PdfNames.Filter);
+                dictionary.Remove(PdfNames.DecodeParms);
+                dictionary.Remove(PdfNames.DP);
+                if (keptFilters.Count > 0)
+                {
+                    dictionary[PdfNames.Filter] = keptFilters;
+                }
+
+                if (hasParameters)
+                {
+                    dictionary[PdfNames.DecodeParms] = keptParameters;
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>Gets a value indicating whether a filter of a stream is <c>/Crypt</c> (7.4.10).</summary>
+    public static bool HasCryptFilter(PdfDictionary dictionary)
+    {
+        switch (dictionary.GetResolved(PdfNames.Filter))
+        {
+            case PdfName name:
+                return name == PdfNames.Crypt;
+
+            case PdfArray filters:
+                for (var i = 0; i < filters.Count; i++)
+                {
+                    if (filters.GetResolved(i) is PdfName filter && filter == PdfNames.Crypt)
+                        return true;
+                }
+
+                return false;
+
+            default:
+                return false;
+        }
     }
 
     /// <summary>
@@ -330,7 +427,7 @@ internal sealed partial class SecurityHandler
         dictionary[PdfName.Create("O")] = PdfString.FromBytes(ownerEntry, hexadecimal: true);
         dictionary[PdfName.Create("U")] = PdfString.FromBytes(userEntry, hexadecimal: true);
         dictionary[PdfName.Create("P")] = PdfInteger.Get(permissions);
-        return new SecurityHandler(dictionary, legacyFileKey, encryption.Algorithm, permissions, encryptMetadata, method, method, method, cryptFilters, isOwner: true);
+        return new SecurityHandler(dictionary, legacyFileKey, encryption.Algorithm, permissions, encryptMetadata, method, method, method, cryptFilters, isOwner: true, legacyKeySource: new LegacyKeySource(GetLegacyPasswordBytes(userPassword), id.ToArray(), revision, keyLength));
     }
 
     /// <summary>Gets the method of the strings and streams of an object; a stream can name another crypt filter (7.6.6) or not be encrypted.</summary>
@@ -815,32 +912,34 @@ internal sealed partial class SecurityHandler
         return CryptographicOperations.FixedTimeEquals(expected.AsSpan(0, compared), user.AsSpan(0, compared)) ? fileKey : null;
     }
 
-    /// <summary>Algorithm 7: the file key when the padded password is the owner password, which decrypts the user password; <see langword="null"/> otherwise.</summary>
-    private static byte[]? TryAuthenticateOwner(ReadOnlySpan<byte> password, byte[] owner, byte[] user, int permissions, ReadOnlySpan<byte> id, int revision, int keyLength, bool encryptMetadata)
+    /// <summary>Algorithm 7: the padded user password, decrypted from <c>/O</c> with the padded owner password. The password is the owner password when the result is the user password.</summary>
+    private static byte[] DecryptUserPassword(ReadOnlySpan<byte> password, byte[] owner, int revision, int keyLength)
     {
         var ownerKey = ComputeOwnerKey(password, revision, keyLength);
-        byte[] userPassword;
         if (revision == 2)
+            return Rc4.Transform(ownerKey, owner);
+
+        var userPassword = owner;
+        var key = new byte[ownerKey.Length];
+        for (var i = 19; i >= 0; i--)
         {
-            userPassword = Rc4.Transform(ownerKey, owner);
-        }
-        else
-        {
-            userPassword = owner;
-            var key = new byte[ownerKey.Length];
-            for (var i = 19; i >= 0; i--)
+            for (var k = 0; k < key.Length; k++)
             {
-                for (var k = 0; k < key.Length; k++)
-                {
-                    key[k] = (byte)(ownerKey[k] ^ i);
-                }
-
-                userPassword = Rc4.Transform(key, userPassword);
+                key[k] = (byte)(ownerKey[k] ^ i);
             }
+
+            userPassword = Rc4.Transform(key, userPassword);
         }
 
-        return TryAuthenticateUser(userPassword, owner, user, permissions, id, revision, keyLength, encryptMetadata);
+        return userPassword;
     }
+
+    /// <summary>The padded user password, and the parameters of the keys of revisions 2 to 4 that the encryption dictionary may not have.</summary>
+    /// <param name="UserPassword">The padded user password.</param>
+    /// <param name="Id">The first part of the file identifier the keys were computed for.</param>
+    /// <param name="Revision">The revision of the security handler.</param>
+    /// <param name="KeyLength">The length of the keys, in bytes.</param>
+    private sealed record LegacyKeySource(byte[] UserPassword, byte[] Id, int Revision, int KeyLength);
 
     /// <summary>Algorithms 2.A and 11/12: the file key of revisions 5 and 6 when the password matches the owner or the user hash.</summary>
     private static byte[]? TryAuthenticateAes256(byte[] password, ReadOnlySpan<byte> owner, ReadOnlySpan<byte> user, byte[] encryptedKey, int revision, bool isOwnerPassword)

@@ -8,6 +8,8 @@ namespace Meziantou.Framework.Pdf.Objects;
 public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObject>
 {
     private readonly List<PdfObject> _items;
+    private bool _isTracked;
+    private byte _changeScope;
 
     /// <summary>Initializes a new instance of the <see cref="PdfArray"/> class.</summary>
     public PdfArray()
@@ -47,8 +49,13 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     /// <summary>Gets a number that changes when the items change, so that the caches of the library can tell they are stale.</summary>
     internal int Version { get; private set; }
 
-    /// <summary>Gets or sets a value indicating whether a change of the array is reported to <see cref="PdfObjectChangeTracker"/>: a cache depends on it.</summary>
-    internal bool IsTracked { get; set; }
+    /// <summary>Reports the next changes of the array to <see cref="PdfObjectChangeTracker"/>: a cache of a document depends on it.</summary>
+    /// <param name="scope">The scope of the document (<see cref="PdfIndirectObjectCollection.ChangeScope"/>).</param>
+    internal void Track(byte scope)
+    {
+        _changeScope = PdfObjectChangeTracker.Combine(scope, _isTracked ? _changeScope : null);
+        _isTracked = true;
+    }
 
     /// <summary>Gets or sets the item at an index. The item is not resolved: it may be a <see cref="PdfReference"/>.</summary>
     /// <param name="index">The index.</param>
@@ -183,9 +190,9 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     private void OnChanged()
     {
         Version++;
-        if (IsTracked)
+        if (_isTracked)
         {
-            PdfObjectChangeTracker.ReportChange();
+            PdfObjectChangeTracker.ReportChange(_changeScope);
         }
     }
 }

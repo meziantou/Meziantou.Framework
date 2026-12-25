@@ -48,7 +48,7 @@ internal static class TrustedListSignature
     /// <param name="document">The list.</param>
     /// <param name="certificates">The certificates the list can be signed with.</param>
     /// <param name="certificateDigests">The SHA-256 digests of the certificates the list can be signed with, in hexadecimal.</param>
-    /// <exception cref="CryptographicException">The signature is missing, is not valid, or is not made with a trusted certificate.</exception>
+    /// <exception cref="CryptographicException">The signature is missing, is not valid, uses an algorithm that is not supported, or is not made with a trusted certificate.</exception>
     [RequiresUnreferencedCode(TrustedListSignature.TrimmingMessage)]
     [RequiresDynamicCode(TrustedListSignature.TrimmingMessage)]
     public static X509Certificate2 Verify(XmlDocument document, IEnumerable<X509Certificate2> certificates, IEnumerable<string> certificateDigests)
@@ -72,6 +72,11 @@ internal static class TrustedListSignature
             throw new CryptographicException("The signature of the trusted list is not valid: " + ex.Message, ex);
         }
 
+        var algorithmUri = signedXml.SignatureMethod;
+        var algorithm = TrustedListSignatureAlgorithm.Get(algorithmUri);
+        if (algorithm is null && !TrustedListSignatureAlgorithm.IsSupportedBySignedXml(algorithmUri))
+            throw new CryptographicException($"The algorithm '{algorithmUri}' of the signature of the trusted list is not supported");
+
         var signedProperties = CheckReferences(document, root, signatureElement, signedXml);
 
         // The key information can hold several certificates (a chain): the signer is a pinned one that verifies the signature
@@ -90,7 +95,7 @@ internal static class TrustedListSignature
         {
             try
             {
-                if (!signedXml.CheckSignature(certificate, verifySignatureOnly: true))
+                if (!(algorithm?.Verify(signedXml, certificate) ?? signedXml.CheckSignature(certificate, verifySignatureOnly: true)))
                 {
                     error ??= new CryptographicException("The signature of the trusted list is not valid: the list was changed after it was signed");
                     continue;

@@ -28,7 +28,7 @@ public static class EmbeddedConstantsGeneratorFuzzTargets
     [
         "Generated", "MyApp.Generated", "EmbeddedConstants", "EmbeddedFiles", "FooText", "Foo.txt", "Assets/hello.txt", "Assets/config.json", "../outside/shared.txt",
         "shared.txt", "hello-world.txt", "appsettings.Development.json", "2024-report.csv", "Same", "internal", "public", "Public", "class", "namespace", "file", "required",
-        "scoped", "extension", "closed", "record", "var", "dynamic", "partial", "global", "field", "_", "__Unpack", "Text", "Bytes", ".", "..", "/", "\\", "-", " ", "@", "0",
+        "scoped", "extension", "closed", "record", "var", "dynamic", "partial", "global", "field", "_", "Text", "Bytes", ".", "..", "/", "\\", "-", " ", "@", "0",
         "\u00E9", "e\u0301", "\u0301", "\u200D", "fi\u200Dle", "\u01C6", "\u00DF", "\u2167", "\U0001D49C", "\uFEFF", "caf\u00E9",
     ];
 
@@ -43,13 +43,6 @@ public static class EmbeddedConstantsGeneratorFuzzTargets
         var languageVersion = LanguageVersions[options & 7];
         var kind = (options & 0x18) switch { 0 => "Text", 8 => "Binary", _ => "Both" };
         var bytes = content.ToArray();
-        if ((options & 0x20) != 0 && bytes.Length > 0)
-        {
-            // Long enough not to be an array
-            var count = (EmbeddedConstantsGeneratorTask.MaxByteArrayLength / bytes.Length) + 1;
-            bytes = [.. Enumerable.Repeat(bytes, count).SelectMany(static value => value)];
-        }
-
         var generatorOptions = CreateOptions("Generated", "EmbeddedConstants", "internal", "public", languageVersion);
         var file = new EmbeddedConstantsGeneratorTask.InputFile("sample.dat", kind, explicitName: null, GetProjectDirectory());
         var result = EmbeddedConstantsGeneratorTask.Create(generatorOptions, [file], _ => bytes);
@@ -86,7 +79,7 @@ public static class EmbeddedConstantsGeneratorFuzzTargets
                     break;
 
                 default:
-                    FuzzAssert.True(member is MethodDeclarationSyntax { Identifier.ValueText: "__Unpack" }, $"An unexpected member is generated:\n{code}");
+                    FuzzAssert.True(false, $"An unexpected member is generated:\n{code}");
                     break;
             }
         }
@@ -121,10 +114,8 @@ public static class EmbeddedConstantsGeneratorFuzzTargets
             files.Add(new(path, kind, name, GetProjectDirectory()));
         }
 
-        // Long and not valid in UTF-8 when the option is set, so that the generated class also has a method
-        var content = (options & 0x20) != 0 && kind is "BINARY" ? Enumerable.Repeat((byte)0xFE, EmbeddedConstantsGeneratorTask.MaxByteArrayLength + 1).ToArray() : [(byte)'a'];
         var generatorOptions = CreateOptions(ns, className, classVisibility, memberVisibility, languageVersion);
-        var result = EmbeddedConstantsGeneratorTask.Create(generatorOptions, files, _ => content);
+        var result = EmbeddedConstantsGeneratorTask.Create(generatorOptions, files, static _ => "a"u8.ToArray());
         foreach (var error in result.Errors)
         {
             FuzzAssert.True(error.Code is "MFECG0001" or "MFECG0002" or "MFECG0005" or "MFECG0009" or "MFECG0010", $"{error.Code} is not about a name");
@@ -147,7 +138,7 @@ public static class EmbeddedConstantsGeneratorFuzzTargets
 
         var type = Compile(code, languageVersion);
         var expectedCount = files.Count * (kind is "Both" ? 2 : 1);
-        FuzzAssert.Equal(expectedCount, type.Members.Count(static member => member is not MethodDeclarationSyntax), "The number of members");
+        FuzzAssert.Equal(expectedCount, type.Members.Count, "The number of members");
     }
 
     private static ClassDeclarationSyntax Compile(string code, string languageVersion)
@@ -188,12 +179,6 @@ public static class EmbeddedConstantsGeneratorFuzzTargets
 
             case ArrayCreationExpressionSyntax array:
                 return [.. array.Initializer!.Expressions.Select(static value => (byte)(int)((LiteralExpressionSyntax)value).Token.Value!)];
-
-            case InvocationExpressionSyntax invocation:
-                var arguments = invocation.ArgumentList.Arguments;
-                var value = GetString(arguments[0].Expression)!;
-                var length = (int)((LiteralExpressionSyntax)arguments[1].Expression).Token.Value!;
-                return [.. value.SelectMany(static ch => (byte[])[(byte)ch, (byte)(ch >> 8)]).Take(length)];
 
             default:
                 FuzzAssert.Equal("global::System.ReadOnlySpan<byte>.Empty", expression.ToString(), "The bytes");
@@ -244,8 +229,8 @@ public static class EmbeddedConstantsGeneratorFuzzTargets
         var index = 0;
         foreach (var content in contents)
         {
-            // Text and bytes with C# 7.3 and 11, then the long forms
-            foreach (var options in (byte[])[0x10, 0x13, 0x08, 0x0B, 0x28, 0x2B, 0x33])
+            // Text and bytes with C# 7.3 and 11
+            foreach (var options in (byte[])[0x10, 0x13, 0x08, 0x0B])
             {
                 yield return (string.Create(CultureInfo.InvariantCulture, $"content-{index++:D4}"), [options, .. content]);
             }
@@ -260,7 +245,6 @@ public static class EmbeddedConstantsGeneratorFuzzTargets
         yield return CreateNameSeed("outside", 0x00, "Generated", "EmbeddedConstants", "internal", "public", "shared.txt", "", "../outside/shared.txt", "");
         yield return CreateNameSeed("member-matches-class", 0x00, "Generated", "FooText", "internal", "public", "Assets/Foo.txt", "");
         yield return CreateNameSeed("format-character", 0x00, "Generated", "EmbeddedConstants", "internal", "public", "caf\u200De.txt", "", "cafe.txt", "");
-        yield return CreateNameSeed("method", 0x28, "Generated", "__Unpack", "internal", "public", "a.bin", "", "__Unpack.bin", "");
 
         var index = 0;
         foreach (var token in NameTokens)

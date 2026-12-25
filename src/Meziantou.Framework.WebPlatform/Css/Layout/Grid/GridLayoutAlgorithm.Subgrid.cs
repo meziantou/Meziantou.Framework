@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
 /// <summary>
@@ -29,6 +31,12 @@ internal sealed partial class GridLayoutAlgorithm
     /// <summary>Whether the tracks of an axis are the subgridded tracks of the input (they are not sized by the algorithm).</summary>
     private bool _columnsFromParent;
     private bool _rowsFromParent;
+
+    /// <summary>
+    /// The axis (of this instance) that the parent grid prepares (see <see cref="PrepareNestedSubgrids"/>) right after it initialized
+    /// this instance, or null (see <see cref="InitializeNestedSubgrids"/>).
+    /// </summary>
+    private GridAxis? _axisPreparedByParent;
 
     /// <summary>Returns the input of the subgrid from the state of its box, given by its parent in the current layout pass, or null.</summary>
     private SubgridInput? GetSubgridInput() => SubgridInput.Get(_context, _box);
@@ -119,6 +127,12 @@ internal sealed partial class GridLayoutAlgorithm
     /// <param name="everyTrack">Whether every track of the subgrid contributes its extra margins (see <see cref="AddEdgePlaceholders"/>).</param>
     internal void CollectHoistedItems(GridSizingItemCollection output, GridAxis ownAxis, GridAxis targetAxis, int parentStart, int parentEnd, bool reversed, GridItem subgridItem, bool everyTrack = false)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            CollectHoistedItemsOnNewStack(output, ownAxis, targetAxis, parentStart, parentEnd, reversed, subgridItem, everyTrack);
+            return;
+        }
+
         AddEdgePlaceholders(output, ownAxis, targetAxis, parentStart, parentEnd, reversed, subgridItem, everyTrack);
         foreach (var item in _items)
         {
@@ -149,6 +163,15 @@ internal sealed partial class GridLayoutAlgorithm
             });
         }
     }
+
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: the lambdas of the recursions over
+    // the nested subgrids are in their own methods)
+    private void CollectHoistedItemsOnNewStack(GridSizingItemCollection output, GridAxis ownAxis, GridAxis targetAxis, int parentStart, int parentEnd, bool reversed, GridItem subgridItem, bool everyTrack)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            CollectHoistedItems(output, ownAxis, targetAxis, parentStart, parentEnd, reversed, subgridItem, everyTrack);
+            return true;
+        });
 
     /// <summary>
     /// Adds an item of a grid lanes subgrid (this instance) that has an automatic position in its grid axis to the sizing items of
@@ -247,6 +270,9 @@ internal sealed partial class GridLayoutAlgorithm
         if (output.TryGetHoistedItemCount(this, out var result))
             return result;
 
+        if (!StackGuard.HasSufficientStack)
+            return GetHoistedItemCountOnNewStack(output, ownAxis, count);
+
         result = Math.Max(2, count);
         foreach (var item in _items)
         {
@@ -264,6 +290,9 @@ internal sealed partial class GridLayoutAlgorithm
         output.SetHoistedItemCount(this, result);
         return result;
     }
+
+    private long GetHoistedItemCountOnNewStack(GridSizingItemCollection output, GridAxis ownAxis, int count)
+        => StackGuard.RunOnNewStack(() => GetHoistedItemCount(output, ownAxis, count));
 
     /// <summary>
     /// Returns the extra margins of an item of a grid lanes subgrid in the position of its grid axis where they are the largest
@@ -432,6 +461,17 @@ internal sealed partial class GridLayoutAlgorithm
     /// </summary>
     private void InitializeNestedSubgrids()
     {
+        // (the initialization of a nested subgrid initializes its own ones)
+        if (!StackGuard.HasSufficientStack)
+        {
+            StackGuard.RunOnNewStack(() =>
+            {
+                InitializeNestedSubgrids();
+                return true;
+            });
+            return;
+        }
+
         foreach (var item in _items)
         {
             item.Subgrid = null;
@@ -460,6 +500,12 @@ internal sealed partial class GridLayoutAlgorithm
             // but a block size that is a length)
             var blockSize = GetDefiniteSubgridBlockSize(item);
             var nested = ForIntrinsicSizes(_context, item.Box, blockSize);
+            var standaloneAxis = rows is null ? GridAxis.Rows : GridAxis.Columns;
+            if (!nested._isLanes)
+            {
+                nested._axisPreparedByParent = standaloneAxis;
+            }
+
             nested.Initialize();
             item.Subgrid = nested;
 
@@ -479,8 +525,15 @@ internal sealed partial class GridLayoutAlgorithm
 
             // (the preferred size of the subgrid when it is a length: an orthogonal subgrid whose standalone axis is its inline axis,
             // WPT css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-003-ref.html)
-            var standaloneAxis = rows is null ? GridAxis.Rows : GridAxis.Columns;
             var standaloneParentAxis = GetParentAxis(item, standaloneAxis);
+
+            // The parent of this grid sizes this axis once this grid is initialized, then prepares it: this sizes the axis of the
+            // subgrid and prepares its own subgrids. Nothing uses their sizes before: the contributions of the items to the tracks
+            // of an axis only depend on their areas in the other one. Without this, each level of nested subgrids would size all the
+            // deeper ones, and the time of a layout would be cubic in the number of levels.
+            if (_axisPreparedByParent == standaloneParentAxis)
+                continue;
+
             var fixedSize = rows is null ? blockSize : GetDefiniteContentSize(item, standaloneParentAxis);
             var standaloneSize = fixedSize ?? EstimateStandaloneSize(item, standaloneParentAxis);
             if (standaloneSize is { } definiteSize)
@@ -501,6 +554,7 @@ internal sealed partial class GridLayoutAlgorithm
 
             nested.ComputeTrackPositions(standaloneAxis, standaloneSize);
             nested.SetSized(standaloneAxis);
+
             nested.PrepareNestedSubgrids(standaloneAxis);
         }
     }
@@ -616,15 +670,6 @@ internal sealed partial class GridLayoutAlgorithm
         var (edgeStart, edgeEnd) = GetSubgridEdgeMargins(item, itemAxis, parentAxis);
 
         // The line names of the parent at the lines of the subgrid, and its named areas that the subgrid overlaps
-        var names = new string[]?[span + 1];
-        var hasNames = false;
-        for (var line = 0; line <= span && inheritsNames; line++)
-        {
-            var parentLine = reversed ? end - line : start + line;
-            names[line] = GetLineNamesForSubgrid(parentAxis, parentLine);
-            hasNames |= names[line] is not null;
-        }
-
         List<(string Name, int Start, int End)>? areas = null;
         foreach (var (name, areaStart, areaEnd) in inheritsNames ? GetNamedAreas(parentAxis) : [])
         {
@@ -635,9 +680,23 @@ internal sealed partial class GridLayoutAlgorithm
 
             var (subgridStart, subgridEnd) = reversed ? (end - high, end - low) : (low - start, high - start);
             (areas ??= []).Add((name, subgridStart, subgridEnd));
-            AddName(names, subgridStart, name + "-start");
-            AddName(names, subgridEnd, name + "-end");
-            hasNames = true;
+        }
+
+        // (the explicit grid is not known yet when the subgrid does not inherit names: its repetitions are being computed)
+        var parentNames = inheritsNames ? (parentAxis == GridAxis.Columns ? _explicitColumns : _explicitRows).ExplicitNames : null;
+        var parentInheritedNames = _input?.Get(parentAxis)?.LineNames;
+        SubgridLineNames? lineNames = null;
+        if (inheritsNames && (areas is not null || parentNames is not null || parentInheritedNames is not null))
+        {
+            lineNames = new SubgridLineNames
+            {
+                ParentNames = parentNames,
+                ParentInheritedNames = parentInheritedNames,
+                ParentStart = start - (parentAxis == GridAxis.Columns ? _columnOffset : _rowOffset),
+                Span = span,
+                IsReversed = reversed,
+                Areas = areas,
+            };
         }
 
         return new SubgridAxisInput
@@ -645,26 +704,12 @@ internal sealed partial class GridLayoutAlgorithm
             ParentAxis = parentAxis,
             IsReversed = reversed,
             Span = span,
-            LineNames = hasNames ? names : null,
-            Areas = areas,
+            LineNames = lineNames,
             EdgeStart = edgeStart,
             EdgeEnd = edgeEnd,
             ParentGap = GetGap(parentAxis),
             InheritedGap = _input?.Get(parentAxis) is { } ownInput ? GetOwnGap(parentAxis, ownInput) : GetGap(parentAxis),
         };
-
-        static void AddName(string[]?[] names, int line, string name)
-        {
-            var list = names[line];
-            if (list is null)
-            {
-                names[line] = [name];
-            }
-            else if (Array.IndexOf(list, name) < 0)
-            {
-                names[line] = [.. list, name];
-            }
-        }
     }
 
     /// <summary>
@@ -692,6 +737,12 @@ internal sealed partial class GridLayoutAlgorithm
     /// </summary>
     private static void UpdateSubgridEdgeMargins(GridLayoutAlgorithm parent, GridItem item, GridLayoutAlgorithm subgrid, GridAxis ownAxis)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            UpdateSubgridEdgeMarginsOnNewStack(parent, item, subgrid, ownAxis);
+            return;
+        }
+
         if (subgrid._input?.Get(ownAxis) is not { } input)
             return;
 
@@ -711,6 +762,13 @@ internal sealed partial class GridLayoutAlgorithm
         }
     }
 
+    private static void UpdateSubgridEdgeMarginsOnNewStack(GridLayoutAlgorithm parent, GridItem item, GridLayoutAlgorithm subgrid, GridAxis ownAxis)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            UpdateSubgridEdgeMargins(parent, item, subgrid, ownAxis);
+            return true;
+        });
+
     /// <summary>Returns the margins, borders, paddings and scrollbar gutters of a subgrid item on its physical sides (the percentages resolve against the inline size of the grid).</summary>
     private Sides<double> GetSubgridEdges(GridItem item)
     {
@@ -728,28 +786,6 @@ internal sealed partial class GridLayoutAlgorithm
         _ => PhysicalSide.Left,
     };
 
-    /// <summary>
-    /// Returns the explicitly-assigned names of a line of the grid (in the lines of the implicit grid) that a subgrid inherits: its
-    /// own names and the names it inherited from its own parent when it is a subgrid (https://drafts.csswg.org/css-grid-2/#subgrid-line-name-inheritance).
-    /// </summary>
-    private string[]? GetLineNamesForSubgrid(GridAxis axis, int line)
-    {
-        var explicitAxis = axis == GridAxis.Columns ? _explicitColumns : _explicitRows;
-        var explicitLine = line - (axis == GridAxis.Columns ? _columnOffset : _rowOffset);
-        string[]? names = null;
-        if (explicitAxis.ExplicitLineNames is { } explicitNames && explicitLine >= 0 && explicitLine < explicitNames.Length)
-        {
-            names = explicitNames[explicitLine];
-        }
-
-        if (_input?.Get(axis) is { LineNames: { } inherited } && explicitLine >= 0 && explicitLine < inherited.Length && inherited[explicitLine] is { } inheritedNames)
-        {
-            names = names is null ? inheritedNames : [.. names, .. inheritedNames];
-        }
-
-        return names;
-    }
-
     /// <summary>Returns the named areas of the grid in an axis (in the lines of the implicit grid): the areas of <c>grid-template-areas</c> and the areas inherited as a subgrid.</summary>
     private IEnumerable<(string Name, int Start, int End)> GetNamedAreas(GridAxis axis)
     {
@@ -766,7 +802,7 @@ internal sealed partial class GridLayoutAlgorithm
             }
         }
 
-        if (_input?.Get(axis)?.Areas is { } inherited)
+        if (_input?.Get(axis)?.LineNames?.Areas is { } inherited)
         {
             foreach (var area in inherited)
             {
@@ -782,6 +818,12 @@ internal sealed partial class GridLayoutAlgorithm
     /// </summary>
     private void PrepareNestedSubgrids(GridAxis axis)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            PrepareNestedSubgridsOnNewStack(axis);
+            return;
+        }
+
         foreach (var item in _items)
         {
             if (item.Subgrid is not { } subgrid)
@@ -830,6 +872,13 @@ internal sealed partial class GridLayoutAlgorithm
             }
         }
     }
+
+    private void PrepareNestedSubgridsOnNewStack(GridAxis axis)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            PrepareNestedSubgrids(axis);
+            return true;
+        });
 
     /// <summary>Gives the tracks of an axis (sized and positioned) to a subgrid subgridded in it, and their positions in its content box to its input.</summary>
     private void ShareTracksWithSubgrid(GridItem item, GridLayoutAlgorithm subgrid, GridAxis axis, GridAxis ownAxis, bool reversed)

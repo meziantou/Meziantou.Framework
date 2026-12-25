@@ -108,6 +108,10 @@ internal sealed partial class MathFormattingContext : FormattingContext
     {
         public ContainerBox Box;
         public BoxFragment? Fragment;
+
+        /// <summary>The layout of <see cref="Fragment"/> (see <see cref="LayoutContext.BeginLayoutUse"/>), or 0.</summary>
+        public int LayoutUse;
+
         public double InlineSize;
         public double Ascent;
         public double Descent;
@@ -289,12 +293,16 @@ internal sealed partial class MathFormattingContext : FormattingContext
             builder.AddChild(child.Fragment, offset);
         }
 
-        // The absolutely positioned children: their static position is the start of the content box
-        foreach (var child in box.Children)
+        // The absolutely positioned children: their static position is the start of the content box (the block or inline layout of
+        // the contents of a token element already registered its own ones, at their static position in these contents)
+        if (!math.IsTokenContent)
         {
-            if (child is ContainerBox { IsOutOfFlow: true } outOfFlow)
+            foreach (var child in box.Children)
             {
-                builder.AddOutOfFlowCandidate(outOfFlow, content.Offset);
+                if (child is ContainerBox { IsOutOfFlow: true } outOfFlow)
+                {
+                    builder.AddOutOfFlowCandidate(outOfFlow, content.Offset);
+                }
             }
         }
 
@@ -372,7 +380,14 @@ internal sealed partial class MathFormattingContext : FormattingContext
     /// Measures a child: lays it out (with a stretch size constraint) in the layout mode, or uses its min-content or max-content
     /// contribution in the intrinsic modes. Returns the metrics of its margin box.
     /// </summary>
-    private static MathChild Measure(LayoutContext context, ContainerBox parent, ContainerBox child, MathStretchConstraint? stretch, MathMode mode, bool flattensAccent = false)
+    /// <param name="context">The layout pass.</param>
+    /// <param name="parent">The parent.</param>
+    /// <param name="child">The child.</param>
+    /// <param name="stretch">The stretch size constraint of the child, or null.</param>
+    /// <param name="mode">The mode.</param>
+    /// <param name="flattensAccent">Whether the child is an accent in its flattened form (see <see cref="FlattenAccent"/>).</param>
+    /// <param name="previousUse">The previous layout of the child (<see cref="MathChild.LayoutUse"/>), which this one replaces, or 0.</param>
+    private static MathChild Measure(LayoutContext context, ContainerBox parent, ContainerBox child, MathStretchConstraint? stretch, MathMode mode, bool flattensAccent = false, int previousUse = 0)
     {
         var (core, properties) = GetOperator(context, child);
         var writingDirection = WritingDirection.FromStyle(parent.Style.Layout);
@@ -402,7 +417,12 @@ internal sealed partial class MathFormattingContext : FormattingContext
             MathFlattensAccent = flattensAccent,
         };
 
+        // The previous layout of a child laid out again with another constraint is discarded: the layout result cache can return the
+        // fragments of its parts that do not get the constraint (e.g. the denominator of a fraction whose numerator is a stretchy operator)
+        context.DiscardLayoutUse(previousUse);
+        var use = context.BeginLayoutUse(out var outerUse);
         var fragment = context.LayoutBox(child, space);
+        context.EndLayoutUse(outerUse);
         var margin = writingDirection.ToLogical(fragment.Margin);
         var size = writingDirection.ToLogical(fragment.Size);
 
@@ -423,6 +443,7 @@ internal sealed partial class MathFormattingContext : FormattingContext
         {
             Box = child,
             Fragment = fragment,
+            LayoutUse = use,
             InlineSize = size.Inline + margin.InlineSum(),
             Ascent = baseline + margin.BlockStart,
             Descent = size.Block - baseline + margin.BlockEnd,

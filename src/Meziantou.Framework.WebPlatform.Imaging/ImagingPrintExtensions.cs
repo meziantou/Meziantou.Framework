@@ -29,6 +29,7 @@ public static class ImagingPrintExtensions
     /// <param name="options">The options of the images (the device pixel ratio, the omission of the white paper), or null for the default options.</param>
     /// <returns>One image per page, of the size of its page box in device pixels. The caller owns them.</returns>
     /// <exception cref="InvalidOperationException">The document is not rendered.</exception>
+    /// <exception cref="ImageResourceLimitException">A page has more than 268,435,456 pixels, or the drawing of a row of pixels needs more than 512 MiB of memory.</exception>
     public static IReadOnlyList<Image<Rgba32>> RenderPages(this BrowsingContext browsingContext, PrintOptions? printOptions = null, ScreenshotOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(browsingContext);
@@ -41,6 +42,7 @@ public static class ImagingPrintExtensions
     /// <param name="options">The options of the images (the device pixel ratio, the omission of the white paper), or null for the default options.</param>
     /// <returns>One image per page, of the size of its page box in device pixels. The caller owns them.</returns>
     /// <exception cref="InvalidOperationException">The document is not rendered (it has no browsing context), or it is already being printed.</exception>
+    /// <exception cref="ImageResourceLimitException">A page has more than 268,435,456 pixels, or the drawing of a row of pixels needs more than 512 MiB of memory.</exception>
     public static IReadOnlyList<Image<Rgba32>> RenderPages(this Document document, PrintOptions? printOptions = null, ScreenshotOptions? options = null)
     {
         var pages = RenderPagePixels(document, printOptions, options);

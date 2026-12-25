@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.WebPlatform.Glsl;
 
@@ -312,7 +313,7 @@ internal sealed partial class GlslParser
         if (symbol is GlslVariable variable)
             return MakeVariable(variable, token);
 
-        if (_functions.ContainsKey(token.Text) || GlslBuiltins.IsBuiltinName(token.Text))
+        if (_functions.ContainsKey(token.Text) || GlslBuiltins.IsBuiltinName(token.Text, _version))
             Fail(token, "function name expected to be followed by '('");
 
         if (token.Text.StartsWith("gl_", StringComparison.Ordinal) || token.Text.Contains("__", StringComparison.Ordinal))
@@ -329,6 +330,20 @@ internal sealed partial class GlslParser
             CurrentScopeFunction.References.Add(instance);
 
         return new GlslVariableExpression { Variable = variable, Type = variable.Type, Line = token.Line, Depth = 1, Constant = variable.ConstantValue };
+    }
+
+    /// <summary>
+    /// Counts the constants that the compilation creates: a value can have <see cref="MaxVariableSlots"/> slots, and a few
+    /// characters of the source are enough to create it.
+    /// </summary>
+    private void CountConstant(GlslToken token, GlslType type, params ReadOnlySpan<GlslExpression> operands)
+    {
+        _constantSlots += type.SlotCount;
+        foreach (var operand in operands)
+            _constantSlots += operand.Type.SlotCount;
+
+        if (_constantSlots > MaxMemorySlots)
+            Fail(token, "Total size of the constant expressions exceeds implementation-defined limit");
     }
 
     private static GlslLiteralExpression MakeLiteral(GlslType type, float[] value, int line) => new() { Type = type, Line = line, Depth = 1, Constant = value };
@@ -521,6 +536,23 @@ internal sealed partial class GlslParser
         return arguments;
     }
 
+    /// <summary>Finds the overload of a built-in function that the shader has for the types of the arguments.</summary>
+    private GlslBuiltinOverload? FindBuiltin(string name, List<GlslType> types, out bool isNameAvailable)
+    {
+        isNameAvailable = false;
+        foreach (var overload in GlslBuiltins.GetOverloads(name) ?? [])
+        {
+            if (!overload.IsAvailable(_version, _stage, _unit.EnabledExtensions))
+                continue;
+
+            isNameAvailable = true;
+            if (overload.Parameters.AsSpan().SequenceEqual(CollectionsMarshal.AsSpan(types)))
+                return overload;
+        }
+
+        return null;
+    }
+
     private GlslExpression ParseFunctionCall(GlslToken name)
     {
         var arguments = ParseArguments(name);
@@ -530,12 +562,11 @@ internal sealed partial class GlslParser
                 Fail(name, "cannot pass a void value as an argument");
         }
 
-        if (_functions.TryGetValue(name.Text, out var overloads))
+        // The functions of a GLSL ES 1.00 shader can overload the built-in functions
+        var types = arguments.ConvertAll(a => a.Type);
+        var function = _functions.TryGetValue(name.Text, out var overloads) ? overloads.GetValueOrDefault(new GlslParameterTypes(types)) : null;
+        if (function is not null)
         {
-            var function = overloads.Find(f => f.Parameters.Count == arguments.Count && f.Parameters.Select(p => p.Type).SequenceEqual(arguments.Select(a => a.Type)));
-            if (function is null)
-                Fail(name, "no matching overloaded function found");
-
             for (var i = 0; i < arguments.Count; i++)
             {
                 if (function.Parameters[i].Storage is GlslStorage.ParameterOut or GlslStorage.ParameterInOut)
@@ -547,36 +578,13 @@ internal sealed partial class GlslParser
             return new GlslCallExpression { Function = function, Arguments = args, Type = function.ReturnType, Line = name.Line, Depth = ComputeDepth(name, args), HasCall = true };
         }
 
-        var builtins = GlslBuiltins.GetOverloads(name.Text);
-        if (builtins is null)
-            Fail(name, "no matching overloaded function found");
-
-        GlslBuiltinOverload? match = null;
-        var available = false;
-        foreach (var overload in builtins)
-        {
-            if (_version < overload.MinVersion || _version > overload.MaxVersion)
-                continue;
-
-            if (overload.Stage is { } stage && stage != _stage)
-                continue;
-
-            if (overload.Extension is not null && !_unit.EnabledExtensions.Contains(overload.Extension))
-                continue;
-
-            available = true;
-            if (overload.Parameters.Length == arguments.Count && overload.Parameters.AsSpan().SequenceEqual(arguments.Select(a => a.Type).ToArray()))
-            {
-                match = overload;
-                break;
-            }
-        }
-
-        if (!available)
-            Fail(name, "no matching overloaded function found (the function is not available in this shader)");
-
+        var match = FindBuiltin(name.Text, types, out var isNameAvailable);
         if (match is null)
-            Fail(name, "no matching overloaded function found");
+        {
+            Fail(name, overloads is null && !isNameAvailable && GlslBuiltins.GetOverloads(name.Text) is not null
+                ? "no matching overloaded function found (the function is not available in this shader)"
+                : "no matching overloaded function found");
+        }
 
         for (var i = 0; i < arguments.Count; i++)
         {
@@ -602,7 +610,10 @@ internal sealed partial class GlslParser
         var array = arguments.ToArray();
         var result = new GlslBuiltinCallExpression { Builtin = match, Arguments = array, Type = match.ReturnType, Line = name.Line, Depth = ComputeDepth(name, array), HasCall = AnyCall(array) };
         if (match.IsFoldable && match.OutParameters == 0 && Array.TrueForAll(array, a => a.Constant is not null))
+        {
+            CountConstant(name, result.Type, array);
             result.Constant = GlslConstantFolder.Evaluate(result);
+        }
 
         return result;
     }
@@ -677,7 +688,10 @@ internal sealed partial class GlslParser
         var array = arguments.ToArray();
         var result = new GlslConstructorExpression { Arguments = array, Type = type, Line = token.Line, Depth = ComputeDepth(token, array), HasCall = AnyCall(array) };
         if (Array.TrueForAll(array, a => a.Constant is not null))
+        {
+            CountConstant(token, type, array);
             result.Constant = GlslConstantFolder.Evaluate(result);
+        }
 
         return result;
     }
@@ -694,7 +708,10 @@ internal sealed partial class GlslParser
             var field = type.Struct.Fields[index];
             var result = new GlslFieldExpression { Base = expression, FieldIndex = index, Type = field.Type, Line = name.Line, Depth = ComputeDepth(name, expression), HasCall = expression.HasCall };
             if (expression.Constant is not null)
+            {
+                CountConstant(name, field.Type);
                 result.Constant = expression.Constant.AsSpan(field.SlotOffset, field.Type.SlotCount).ToArray();
+            }
 
             return result;
         }
@@ -799,6 +816,7 @@ internal sealed partial class GlslParser
         if (expression.Constant is not null && index.Constant is not null)
         {
             var element = BitConverter.SingleToInt32Bits(index.Constant[0]);
+            CountConstant(token, elementType);
             result.Constant = expression.Constant.AsSpan(element * elementType.SlotCount, elementType.SlotCount).ToArray();
         }
 
@@ -911,7 +929,10 @@ internal sealed partial class GlslParser
 
         var result = new GlslUnaryExpression { Operator = op, Operand = operand, Type = type, Line = token.Line, Depth = ComputeDepth(token, operand), HasCall = operand.HasCall };
         if (operand.Constant is not null && op is GlslOperator.Negate or GlslOperator.Plus or GlslOperator.LogicalNot or GlslOperator.BitwiseNot)
+        {
+            CountConstant(token, type, operand);
             result.Constant = GlslConstantFolder.Evaluate(result);
+        }
 
         return result;
     }
@@ -989,7 +1010,10 @@ internal sealed partial class GlslParser
 
         var result = new GlslBinaryExpression { Operator = op, Left = left, Right = right, Type = type, Line = token.Line, Depth = ComputeDepth(token, left, right), HasCall = AnyCall(left, right) };
         if (left.Constant is not null && right.Constant is not null)
+        {
+            CountConstant(token, type, left, right);
             result.Constant = GlslConstantFolder.Evaluate(result);
+        }
 
         return result;
     }

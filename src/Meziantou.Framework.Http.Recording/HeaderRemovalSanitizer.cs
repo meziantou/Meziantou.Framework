@@ -24,6 +24,7 @@ public sealed class HeaderRemovalSanitizer : IHttpRecordingSanitizer
 
         RemoveHeaders(entry.RequestHeaders);
         RemoveHeaders(entry.ResponseHeaders);
+        RemoveHeaders(entry.ResponseTrailingHeaders);
     }
 
     private void RemoveHeaders(Dictionary<string, string[]>? headers)

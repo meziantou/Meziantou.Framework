@@ -96,8 +96,9 @@ public static partial class WebPlatformFuzzTargets
         {
             json = JsonNode.Parse(data, documentOptions: new JsonDocumentOptions { MaxDepth = 64, AllowDuplicateProperties = false }) as JsonObject;
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
+            // The names of the properties are read to find the duplicates: the escape of a lone surrogate throws an InvalidOperationException
             return;
         }
 
@@ -202,7 +203,7 @@ public static partial class WebPlatformFuzzTargets
             }
         }
 
-        var name = json["name"] is JsonValue nameValue && nameValue.TryGetValue<string>(out var text) ? text : null;
+        var name = json["name"] is JsonValue nameValue ? GetText(nameValue) : null;
         var device = new BluetoothHostDevice("00:00:00:00:00:" + index.ToString("x2", CultureInfo.InvariantCulture), name)
         {
             ServiceUuids = services,
@@ -229,8 +230,8 @@ public static partial class WebPlatformFuzzTargets
     private static BluetoothLEScanFilterInit ToScanFilter(JsonObject json) => new()
     {
         Services = json["services"] is JsonArray ? [.. ToUuidNames(json["services"])] : null,
-        Name = json["name"] is JsonValue name && name.TryGetValue<string>(out var text) ? text : null,
-        NamePrefix = json["namePrefix"] is JsonValue prefix && prefix.TryGetValue<string>(out var prefixText) ? prefixText : null,
+        Name = json["name"] is JsonValue name ? GetText(name) : null,
+        NamePrefix = json["namePrefix"] is JsonValue prefix ? GetText(prefix) : null,
         ManufacturerData = json["manufacturerData"] is JsonArray manufacturerData
             ? [.. manufacturerData.OfType<JsonObject>().Where(data => ToCompanyIdentifier(data["companyIdentifier"]) is not null).Select(data => new BluetoothManufacturerDataFilterInit
             {
@@ -258,7 +259,7 @@ public static partial class WebPlatformFuzzTargets
             if (item is not JsonValue value)
                 continue;
 
-            if (value.TryGetValue<string>(out var text))
+            if (GetText(value) is { } text)
             {
                 yield return text;
             }

@@ -1,4 +1,5 @@
-using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Urls;
@@ -150,14 +151,18 @@ internal static class TextDirectives
     private static (int Start, int End)? FindRange(SearchableText text, TextDirective directive)
     {
         var searchStart = 0;
+        var prefixTerm = SearchTerm.Create(directive.Prefix);
+        var startTerm = new SearchTerm(directive.Start);
+        var endTerm = SearchTerm.Create(directive.End);
+        var suffixTerm = SearchTerm.Create(directive.Suffix);
         while (searchStart < text.Length)
         {
             int matchStart;
             int matchEnd;
 
             // "mustEndAtWordBoundary: true if parsedValues's end is non-null or parsedValues's suffix is null"
-            var startEndsAtWordBoundary = directive.End is not null || directive.Suffix is null;
-            if (directive.Prefix is { } prefix)
+            var startEndsAtWordBoundary = endTerm is not null || suffixTerm is null;
+            if (prefixTerm is { } prefix)
             {
                 if (text.Find(prefix, searchStart, wordStartBounded: true, wordEndBounded: false) is not var (prefixStart, prefixEnd))
                     return null;
@@ -165,28 +170,28 @@ internal static class TextDirectives
                 // The next candidate is searched after the start of this prefix
                 searchStart = prefixStart + 1;
                 var position = text.SkipWhiteSpace(prefixEnd);
-                if (text.MatchAt(directive.Start, position, wordEndBounded: startEndsAtWordBoundary) is not { } end)
+                if (text.MatchAt(startTerm, position, wordEndBounded: startEndsAtWordBoundary) is not { } end)
                     continue;
 
                 (matchStart, matchEnd) = (position, end);
             }
             else
             {
-                if (text.Find(directive.Start, searchStart, wordStartBounded: true, wordEndBounded: startEndsAtWordBoundary) is not var (start, end))
+                if (text.Find(startTerm, searchStart, wordStartBounded: true, wordEndBounded: startEndsAtWordBoundary) is not var (start, end))
                     return null;
 
                 (matchStart, matchEnd) = (start, end);
                 searchStart = start + 1;
             }
 
-            if (directive.End is { } endText)
+            if (endTerm is { } endText)
             {
                 // "mustEndAtWordBoundary: true if parsedValues's suffix is null"
                 var rangeSearchStart = matchEnd;
                 var found = false;
-                while (text.Find(endText, rangeSearchStart, wordStartBounded: true, wordEndBounded: directive.Suffix is null) is var (endStart, endEnd))
+                while (text.Find(endText, rangeSearchStart, wordStartBounded: true, wordEndBounded: suffixTerm is null) is var (endStart, endEnd))
                 {
-                    if (directive.Suffix is null || text.MatchAt(directive.Suffix, text.SkipWhiteSpace(endEnd), wordEndBounded: true) is not null)
+                    if (suffixTerm is null || text.MatchAt(suffixTerm, text.SkipWhiteSpace(endEnd), wordEndBounded: true) is not null)
                     {
                         matchEnd = endEnd;
                         found = true;
@@ -202,7 +207,7 @@ internal static class TextDirectives
                 if (!found)
                     return null;
             }
-            else if (directive.Suffix is { } suffix && text.MatchAt(suffix, text.SkipWhiteSpace(matchEnd), wordEndBounded: true) is null)
+            else if (suffixTerm is { } suffix && text.MatchAt(suffix, text.SkipWhiteSpace(matchEnd), wordEndBounded: true) is null)
             {
                 continue;
             }
@@ -211,6 +216,54 @@ internal static class TextDirectives
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A text that is searched in a <see cref="SearchableText"/>, with its white space collapsed. An instance is used with a
+    /// single searchable text.
+    /// </summary>
+    internal sealed class SearchTerm
+    {
+        /// <summary>The length above which the occurrences of the term are found once, by an algorithm that does not compare the whole term at each position.</summary>
+        private const int MaxComparedLength = 64;
+
+        public SearchTerm(string text, bool caseSensitive = false)
+        {
+            Text = CollapseWhiteSpace(text);
+            Comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        }
+
+        public string Text { get; }
+
+        public int Length => Text.Length;
+
+        public StringComparison Comparison { get; }
+
+        public bool IsLong => Text.Length > MaxComparedLength;
+
+        /// <summary>The positions of the occurrences of a long term, once they are searched.</summary>
+        public List<int>? Occurrences { get; set; }
+
+        [return: NotNullIfNotNull(nameof(text))]
+        public static SearchTerm? Create(string? text) => text is null ? null : new SearchTerm(text);
+
+        private static string CollapseWhiteSpace(string text)
+        {
+            var builder = new StringBuilder(text.Length);
+            foreach (var c in text)
+            {
+                if (!char.IsWhiteSpace(c))
+                {
+                    builder.Append(c);
+                }
+                else if (builder.Length == 0 || builder[^1] != ' ')
+                {
+                    builder.Append(' ');
+                }
+            }
+
+            return builder.ToString();
+        }
     }
 
     /// <summary>
@@ -235,6 +288,10 @@ internal static class TextDirectives
         private bool _blockBoundary;
         private bool[]? _wordBoundaries;
 
+        // What the search of the long terms uses (see GetOccurrences)
+        private Dictionary<string, int>? _characterIds;
+        private int[]? _caseInsensitiveValue;
+
         private SearchableText(bool skipInert) => _skipInert = skipInert;
 
         /// <summary>Collects the searchable text of a document; <paramref name="skipInert"/> excludes the text of the inert nodes (find-in-page).</summary>
@@ -242,15 +299,54 @@ internal static class TextDirectives
         {
             var result = new SearchableText(skipInert);
             var engine = document.GetStyleEngine();
+
+            // The open elements are kept in a list, as the nesting of the elements is not limited
+            var openElements = new List<OpenElement>();
             if (document.DocumentElement is { } root)
             {
-                Visit(root);
+                Enter(root);
+            }
+
+            // https://wicg.github.io/scroll-to-text-fragment/#find-a-string-in-range: the nodes in shadow-including tree order
+            while (openElements.Count > 0)
+            {
+                ref var current = ref CollectionsMarshal.AsSpan(openElements)[^1];
+                if (current.NextChild is not { } child)
+                {
+                    if (current.LightTreeParent is { } parent)
+                    {
+                        current.LightTreeParent = null;
+                        current.NextChild = parent.FirstChild;
+                    }
+                    else
+                    {
+                        result._blockBoundary |= current.IsBlock;
+                        openElements.RemoveAt(openElements.Count - 1);
+                    }
+
+                    continue;
+                }
+
+                current.NextChild = child.NextSibling;
+
+                // The children of a shadow host are rendered when they are assigned to a slot
+                if (current.IsShadowHost && current.LightTreeParent is null && child.Slottable?.AssignedSlot is null)
+                    continue;
+
+                if (child is Element childElement)
+                {
+                    Enter(childElement);
+                }
+                else if (child is Text text && current.IsVisible)
+                {
+                    // https://wicg.github.io/scroll-to-text-fragment/#visible-text-node
+                    result.AppendText(text);
+                }
             }
 
             return result;
 
-            // https://wicg.github.io/scroll-to-text-fragment/#find-a-string-in-range: the nodes in shadow-including tree order
-            void Visit(Element element)
+            void Enter(Element element)
             {
                 // https://wicg.github.io/scroll-to-text-fragment/#search-invisible, #non-searchable-subtree. The contents of a select
                 // element without multiple attribute are in its picker; an open select popover renders them, as a list box
@@ -272,43 +368,39 @@ internal static class TextDirectives
                 // ends the text of the block before it, and the text after it is another block
                 var isBlock = display is not ("inline" or "contents");
                 result._blockBoundary |= isBlock;
-                var isVisible = style.GetComputedValue("visibility") == "visible";
+
+                // The shadow tree of a shadow host, then its children. The children of a slot (its fallback content) are
+                // rendered when no node is assigned to it.
                 var shadowRoot = element.AttachedShadowRoot;
-                if (shadowRoot is not null)
+                Node? lightTreeParent = element is HtmlSlotElement { AssignedNodesList.Count: > 0 } ? null : element;
+                openElements.Add(new OpenElement
                 {
-                    VisitChildren(shadowRoot, isVisible, slottedOnly: false);
-                }
-
-                // The children of a shadow host are rendered when they are assigned to a slot, and the children of a slot (its
-                // fallback content) when no node is assigned to it
-                if (element is not HtmlSlotElement { AssignedNodesList.Count: > 0 })
-                {
-                    VisitChildren(element, isVisible, slottedOnly: shadowRoot is not null);
-                }
-
-                result._blockBoundary |= isBlock;
+                    NextChild = shadowRoot is not null ? shadowRoot.FirstChild : lightTreeParent?.FirstChild,
+                    LightTreeParent = shadowRoot is not null ? lightTreeParent : null,
+                    IsShadowHost = shadowRoot is not null,
+                    IsBlock = isBlock,
+                    IsVisible = style.GetComputedValue("visibility") == "visible",
+                });
             }
 
             bool IsSelectPopoverShowing(Element element) => element is HtmlSelectElement { IsPickerOpen: true } select && engine.IsSelectPickerRendered(engine.GetStyle(select));
+        }
 
-            void VisitChildren(Node parent, bool isVisible, bool slottedOnly)
-            {
-                for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
-                {
-                    if (slottedOnly && child.Slottable?.AssignedSlot is null)
-                        continue;
+        /// <summary>An element whose nodes are being collected.</summary>
+        [StructLayout(LayoutKind.Auto)]
+        private struct OpenElement
+        {
+            /// <summary>The next node to collect, or null at the end of the shadow tree or of the children.</summary>
+            public Node? NextChild { get; set; }
 
-                    if (child is Element childElement)
-                    {
-                        Visit(childElement);
-                    }
-                    else if (child is Text text && isVisible)
-                    {
-                        // https://wicg.github.io/scroll-to-text-fragment/#visible-text-node
-                        result.AppendText(text);
-                    }
-                }
-            }
+            /// <summary>The shadow host whose children are collected after the nodes of its shadow tree, or null.</summary>
+            public Node? LightTreeParent { get; set; }
+
+            public bool IsShadowHost { get; init; }
+
+            public bool IsBlock { get; init; }
+
+            public bool IsVisible { get; init; }
         }
 
         private void AppendText(Text text)
@@ -369,7 +461,8 @@ internal static class TextDirectives
 
         public int SkipWhiteSpace(int position)
         {
-            while (position < Length && _text[position] == ' ')
+            var value = Value;
+            while (position < value.Length && value[position] == ' ')
             {
                 position++;
             }
@@ -381,35 +474,27 @@ internal static class TextDirectives
         /// https://wicg.github.io/scroll-to-text-fragment/#find-a-string-in-range: the first match of a text at or after a
         /// position, case-insensitively, that starts and ends at a word boundary when required.
         /// </summary>
-        public (int Start, int End)? Find(string query, int start, bool wordStartBounded, bool wordEndBounded)
+        public (int Start, int End)? Find(SearchTerm term, int start, bool wordStartBounded, bool wordEndBounded)
         {
-            query = Normalize(query);
-            if (query.Length == 0)
-                return null;
-
-            var value = Value;
-            for (var index = start; index < value.Length;)
+            for (var index = start; index < Length; index++)
             {
-                index = CultureInfo.InvariantCulture.CompareInfo.IndexOf(value, query, index, CompareOptions.OrdinalIgnoreCase);
+                index = IndexOf(term, index, Length);
                 if (index < 0)
                     return null;
 
-                var end = index + query.Length;
+                var end = index + term.Length;
                 if ((!wordStartBounded || IsWordBoundary(index)) && (!wordEndBounded || IsWordBoundary(end)) && IsInOneBlock(index, end))
                     return (index, end);
-
-                index++;
             }
 
             return null;
         }
 
         /// <summary>Returns the end of the match of a text at a position, or null.</summary>
-        public int? MatchAt(string query, int position, bool wordEndBounded)
+        public int? MatchAt(SearchTerm term, int position, bool wordEndBounded)
         {
-            query = Normalize(query);
-            var end = position + query.Length;
-            if (query.Length == 0 || end > Length || string.Compare(Value, position, query, 0, query.Length, StringComparison.OrdinalIgnoreCase) != 0)
+            var end = position + term.Length;
+            if (term.Length == 0 || end > Length || !IsMatchAt(term, position))
                 return null;
 
             return (!wordEndBounded || IsWordBoundary(end)) && IsInOneBlock(position, end) ? end : null;
@@ -417,43 +502,166 @@ internal static class TextDirectives
 
         /// <summary>
         /// The first match (or the last one, <paramref name="backwards"/>) of a text in the range [<paramref name="start"/>,
-        /// <paramref name="end"/>) of the text, as the find-in-page feature searches it: case-insensitively unless
-        /// <paramref name="caseSensitive"/>, at word boundaries when <paramref name="wholeWord"/>, in one block.
+        /// <paramref name="end"/>) of the text, as the find-in-page feature searches it: at word boundaries when
+        /// <paramref name="wholeWord"/>, in one block.
         /// </summary>
-        public (int Start, int End)? FindInRange(string query, int start, int end, bool caseSensitive, bool wholeWord, bool backwards)
+        public (int Start, int End)? FindInRange(SearchTerm term, int start, int end, bool wholeWord, bool backwards)
         {
-            query = Normalize(query);
-            if (query.Length == 0 || start < 0 || end > Length || end - start < query.Length)
+            if (term.Length == 0 || start < 0 || end > Length || end - start < term.Length)
                 return null;
 
-            var value = Value;
-            var comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             if (backwards)
             {
-                for (var index = end - query.Length; index >= start; index--)
+                for (var index = end - term.Length; index >= start; index--)
                 {
-                    index = value.LastIndexOf(query, index + query.Length - 1, index + query.Length - start, comparison);
+                    index = LastIndexOf(term, start, index + term.Length);
                     if (index < 0)
                         return null;
 
-                    if (IsFindMatch(index, index + query.Length, wholeWord))
-                        return (index, index + query.Length);
+                    if (IsFindMatch(index, index + term.Length, wholeWord))
+                        return (index, index + term.Length);
                 }
 
                 return null;
             }
 
-            for (var index = start; index <= end - query.Length; index++)
+            for (var index = start; index <= end - term.Length; index++)
             {
-                index = value.IndexOf(query, index, end - index, comparison);
+                index = IndexOf(term, index, end);
                 if (index < 0)
                     return null;
 
-                if (IsFindMatch(index, index + query.Length, wholeWord))
-                    return (index, index + query.Length);
+                if (IsFindMatch(index, index + term.Length, wholeWord))
+                    return (index, index + term.Length);
             }
 
             return null;
+        }
+
+        /// <summary>The position of the first occurrence of a term in the range [<paramref name="start"/>, <paramref name="end"/>) of the text, or -1.</summary>
+        private int IndexOf(SearchTerm term, int start, int end)
+        {
+            if (term.Length == 0)
+                return -1;
+
+            if (!term.IsLong)
+                return Value.IndexOf(term.Text, start, end - start, term.Comparison);
+
+            var occurrences = GetOccurrences(term);
+            var index = occurrences.BinarySearch(start);
+            index = index < 0 ? ~index : index;
+            return index < occurrences.Count && occurrences[index] <= end - term.Length ? occurrences[index] : -1;
+        }
+
+        /// <summary>The position of the last occurrence of a term in the range [<paramref name="start"/>, <paramref name="end"/>) of the text, or -1.</summary>
+        private int LastIndexOf(SearchTerm term, int start, int end)
+        {
+            if (!term.IsLong)
+                return Value.LastIndexOf(term.Text, end - 1, end - start, term.Comparison);
+
+            var occurrences = GetOccurrences(term);
+            var index = occurrences.BinarySearch(end - term.Length);
+            index = index < 0 ? ~index - 1 : index;
+            return index >= 0 && occurrences[index] >= start ? occurrences[index] : -1;
+        }
+
+        private bool IsMatchAt(SearchTerm term, int position)
+            => term.IsLong ? GetOccurrences(term).BinarySearch(position) >= 0 : string.Compare(Value, position, term.Text, 0, term.Length, term.Comparison) == 0;
+
+        /// <summary>
+        /// The positions of all the occurrences of a long term in the text, in order. They are found by the Knuth-Morris-Pratt
+        /// algorithm, in a time that is linear in the length of the text: comparing a long term at each position of a
+        /// repetitive text takes a time proportional to the product of the two lengths.
+        /// </summary>
+        private List<int> GetOccurrences(SearchTerm term)
+        {
+            if (term.Occurrences is { } known)
+                return known;
+
+            var occurrences = new List<int>();
+            term.Occurrences = occurrences;
+            if (term.Length > Length)
+                return occurrences;
+
+            var ids = term.Comparison == StringComparison.Ordinal ? null : _characterIds ??= new(StringComparer.OrdinalIgnoreCase);
+            var pattern = GetCharacterIds(term.Text, ids);
+            var text = ids is null ? GetCharacterIds(Value, ids: null) : _caseInsensitiveValue ??= GetCharacterIds(Value, ids);
+
+            // The length of the longest proper prefix of the term that is also a suffix of its first characters
+            var prefixLengths = new int[pattern.Length];
+            for (int i = 1, length = 0; i < pattern.Length; i++)
+            {
+                while (length > 0 && pattern[i] != pattern[length])
+                {
+                    length = prefixLengths[length - 1];
+                }
+
+                if (pattern[i] == pattern[length])
+                {
+                    length++;
+                }
+
+                prefixLengths[i] = length;
+            }
+
+            for (int i = 0, length = 0; i < text.Length; i++)
+            {
+                while (length > 0 && text[i] != pattern[length])
+                {
+                    length = prefixLengths[length - 1];
+                }
+
+                if (text[i] == pattern[length])
+                {
+                    length++;
+                }
+
+                if (length == pattern.Length)
+                {
+                    occurrences.Add(i - length + 1);
+                    length = prefixLengths[length - 1];
+                }
+            }
+
+            return occurrences;
+        }
+
+        /// <summary>
+        /// A number for each UTF-16 code unit of a text, the same for the characters that differ only by their case (as
+        /// <see cref="StringComparison.OrdinalIgnoreCase"/> compares them) when <paramref name="ids"/> is not null.
+        /// </summary>
+        private static int[] GetCharacterIds(string value, Dictionary<string, int>? ids)
+        {
+            var result = new int[value.Length];
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (ids is null || char.IsAscii(c))
+                {
+                    result[i] = ids is null || !char.IsAsciiLetterLower(c) ? c : c - 'a' + 'A';
+                    continue;
+                }
+
+                // The number of a character follows the ones of the ASCII characters. The one of a surrogate pair is the one of
+                // both of its code units (the second one is negated).
+                var length = char.IsSurrogatePair(value, i) ? 2 : 1;
+                var lookup = ids.GetAlternateLookup<ReadOnlySpan<char>>();
+                var character = value.AsSpan(i, length);
+                if (!lookup.TryGetValue(character, out var id))
+                {
+                    id = 128 + ids.Count;
+                    lookup[character] = id;
+                }
+
+                result[i] = id;
+                if (length == 2)
+                {
+                    i++;
+                    result[i] = -id;
+                }
+            }
+
+            return result;
         }
 
         private bool IsFindMatch(int start, int end, bool wholeWord) => IsInOneBlock(start, end) && (!wholeWord || (IsWordBoundary(start) && IsWordBoundary(end)));
@@ -484,41 +692,8 @@ internal static class TextDirectives
             return 0;
         }
 
-        private static string Normalize(string query)
-        {
-            var builder = new StringBuilder(query.Length);
-            foreach (var c in query)
-            {
-                if (!char.IsWhiteSpace(c))
-                {
-                    builder.Append(c);
-                }
-                else if (builder.Length == 0 || builder[^1] != ' ')
-                {
-                    builder.Append(' ');
-                }
-            }
-
-            return builder.ToString();
-        }
-
-        private bool IsInOneBlock(int start, int end)
-        {
-            var block = -1;
-            for (var i = start; i < end; i++)
-            {
-                // The space added between two blocks belongs to no block
-                if (_blocks[i] < 0)
-                    return false;
-
-                if (block >= 0 && _blocks[i] != block)
-                    return false;
-
-                block = _blocks[i];
-            }
-
-            return true;
-        }
+        // The blocks are numbered in the order of the text, and the space added between two blocks belongs to no block
+        private bool IsInOneBlock(int start, int end) => _blocks[start] >= 0 && _blocks[start] == _blocks[end - 1];
 
         /// <summary>
         /// https://wicg.github.io/scroll-to-text-fragment/#word-bounded: a word boundary of UAX #29 in the text of the block, or

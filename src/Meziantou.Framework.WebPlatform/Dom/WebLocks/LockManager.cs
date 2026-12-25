@@ -256,7 +256,7 @@ internal static class WebLocks
             if (document.EnvironmentBrowsingContext is not { } context || document.Origin.IsOpaque)
                 return null;
 
-            return context.LockManagers.Get(new LockManagerKey(explicitKey, document.Origin.GetSiteKey(), HasCrossSiteAncestor: false));
+            return global.FirstPartyLockManagerState ??= context.LockManagers.Get(new LockManagerKey(explicitKey, document.Origin.GetSiteKey(), HasCrossSiteAncestor: false));
         }
 
         if (global.LockManagerState is { } existing)
@@ -289,7 +289,11 @@ internal static class WebLocks
     /// "Terminate remaining locks and requests" (https://w3c.github.io/web-locks/#lock-termination): the document of the
     /// window is unloaded or destroyed, or the worker ended.
     /// </summary>
-    public static void OnEnvironmentDiscarded(GlobalScope global) => global.LockManagerState?.TerminateLocksAndRequests(global);
+    public static void OnEnvironmentDiscarded(GlobalScope global)
+    {
+        global.LockManagerState?.TerminateLocksAndRequests(global);
+        global.FirstPartyLockManagerState?.TerminateLocksAndRequests(global);
+    }
 }
 
 /// <summary>
@@ -315,7 +319,7 @@ internal sealed class LockManagerState
         if (options.Signal is { } signal)
         {
             // "signal to abort the request request with signal": the request is removed from its queue, and its promise is rejected
-            request.AbortAlgorithm = () =>
+            request.AbortAlgorithm = signal.AddAbortAlgorithm(() =>
             {
                 lock (_gate)
                 {
@@ -326,8 +330,7 @@ internal sealed class LockManagerState
                 }
 
                 request.Promise.TrySetException(signal.AbortReason as Exception ?? new AbortSignalException(signal.AbortReason));
-            };
-            signal.AddAbortAlgorithm(request.AbortAlgorithm);
+            });
         }
 
         lock (_gate)
@@ -535,7 +538,7 @@ internal sealed class LockManagerState
                         return;
                     }
 
-                    signal.RemoveAbortAlgorithm(request.AbortAlgorithm!);
+                    request.AbortAlgorithm?.Remove();
                 }
 
                 InvokeCallback(request, heldLock);
@@ -614,7 +617,7 @@ internal sealed class LockManagerState
 
         public AbortSignal? Signal { get; } = signal;
 
-        public Action? AbortAlgorithm { get; set; }
+        public AbortSignal.AbortAlgorithm? AbortAlgorithm { get; set; }
 
         public TaskCompletionSource<object?> Promise { get; } = new(TaskCreationOptions.None);
     }

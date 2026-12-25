@@ -27,6 +27,18 @@ public sealed class CookieJarTests
     }
 
     [Fact]
+    public void SetCookie_ReadsTheAttributesWithoutCopyingTheRestOfTheString()
+    {
+        var jar = new CookieJar();
+        var cookie = "a=b" + new string(';', 400_000) + " Path=/dir";
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        jar.SetCookie("https://example.com/", cookie);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.True(allocated < 10_000_000, $"{allocated} bytes");
+    }
+
+    [Fact]
     public void SetCookie_LimitsTheCookiesOfTheSubdomainsOfASite()
     {
         // As Chromium, the limit of 180 cookies applies to the registrable domain: the subdomains of a site share it

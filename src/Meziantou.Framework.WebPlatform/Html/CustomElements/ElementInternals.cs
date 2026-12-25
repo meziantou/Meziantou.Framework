@@ -100,7 +100,7 @@ public sealed partial class ElementInternals
         }
 
         data.ValidationAnchor = anchor;
-        Target.NodeDocument.IncrementElementStateVersion();
+        Target.NodeDocument.OnFormControlStateChangedForStyles(Target);
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/custom-elements.html#dom-elementinternals-willvalidate</summary>

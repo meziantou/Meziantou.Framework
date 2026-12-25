@@ -19,6 +19,19 @@ public sealed partial class JsRealm
     /// </summary>
     public JsFunction AbstractModuleSource => Intrinsics.AbstractModuleSource;
 
+    /// <summary>
+    /// Gets a function that is not reachable from the scripts, called as <c>Promise.prototype.then</c>: the <c>this</c> value is
+    /// the promise, and the arguments are <c>onFulfilled</c> and <c>onRejected</c>. It returns a new promise whose constructor is
+    /// %Promise% of the realm: PerformPromiseThen(promise, onFulfilled, onRejected, NewPromiseCapability(%Promise%))
+    /// (https://tc39.es/ecma262/#sec-performpromisethen).
+    /// </summary>
+    /// <remarks>
+    /// <c>Promise.prototype.then</c> reads the <c>constructor</c> property of the promise, and a script can replace
+    /// <c>Promise.prototype.constructor</c> to run its code there. A host whose own scripts run in the realm of other scripts uses
+    /// this function for the promises that the other scripts must not see.
+    /// </remarks>
+    public JsFunction PerformPromiseThen => Intrinsics.PerformPromiseThen;
+
     /// <summary>Creates an ordinary object (OrdinaryObjectCreate(proto)).</summary>
     /// <param name="prototype">The prototype, or null for an object without prototype.</param>
     /// <exception cref="InvalidOperationException">The prototype belongs to another engine.</exception>

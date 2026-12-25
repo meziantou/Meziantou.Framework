@@ -40,6 +40,9 @@ internal interface IIndexedDBValueOperations
     /// <summary>StructuredDeserialize (https://html.spec.whatwg.org/multipage/structured-data.html#structureddeserialize) in the realm.</summary>
     object? Deserialize(AgentSerializedValue serialized);
 
+    /// <summary>Whether an exception of an operation stops the script (e.g. the timeout of the engine): it must not be ignored.</summary>
+    bool IsTerminationException(Exception exception);
+
     /// <summary>Whether the value is <c>undefined</c> (null) or <c>null</c>.</summary>
     bool IsNullOrUndefined(object? value);
 

@@ -1,4 +1,8 @@
 <Solution>
+  <Folder Name="/fuzz/">
+    <Project Path="../fuzz/Meziantou.Framework.Fuzzing/Meziantou.Framework.Fuzzing.csproj" />
+    <Project Path="../fuzz/Meziantou.Framework.Http.ServerSideRequestForgery.Fuzz/Meziantou.Framework.Http.ServerSideRequestForgery.Fuzz.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="../src/Meziantou.Extensions.Logging.InMemory/Meziantou.Extensions.Logging.InMemory.csproj" />
     <Project Path="../src/Meziantou.Framework.Http.ServerSideRequestForgery/Meziantou.Framework.Http.ServerSideRequestForgery.csproj" />

@@ -212,7 +212,7 @@ internal static class ViewTransitionCapture
         // The painting order of the document, shared by the images of the elements
         var order = new List<PaintItem>();
         var pixels = MaxSnapshotPixels;
-        PaintOrder.Collect(root, order, markers: true);
+        PaintOrder.Collect(root, order, markers: true, engine.BoxTreeIndex);
         try
         {
             foreach (var named in elements)

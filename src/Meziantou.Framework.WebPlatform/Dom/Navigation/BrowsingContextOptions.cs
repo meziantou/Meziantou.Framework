@@ -218,6 +218,24 @@ public sealed partial record BrowsingContextOptions
     public Media.MediaCodecBackend? MediaCodecs { get; init; }
 
     /// <summary>
+    /// Gets or sets the maximum size, in bytes, of the audio that <c>decodeAudioData()</c> decodes: the samples of all the
+    /// channels, of 4 bytes each, before and after their resampling to the sample rate of the audio context. A small compressed
+    /// file can describe hours of audio. The promise of a larger file is rejected with an <c>EncodingError</c>, before the memory
+    /// is allocated. The default is the largest size of a channel of an <c>AudioBuffer</c>, about 2 GB.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative or 0.</exception>
+    public long MaxDecodedAudioSize
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            field = value;
+        }
+    }
+    = WebAudio.Decoding.AudioDecoder.DefaultMaxDecodedSize;
+
+    /// <summary>
     /// Gets or sets whether the media elements are allowed to play without a user gesture
     /// (https://html.spec.whatwg.org/multipage/media.html#allowed-to-play): <c>play()</c> and the <c>autoplay</c> attribute.
     /// The default is <see cref="Media.MediaAutoplayPolicy.Allowed"/>.
@@ -1157,6 +1175,9 @@ public sealed class DocumentRequest
     /// <summary>The exception thrown by the <see cref="DocumentLoader"/> when the request failed (the type of the <c>network-error</c> reports), or null.</summary>
     internal Exception? LoaderException { get; set; }
 
+    /// <summary>Whether the request goes on when its page is closed (e.g. a keepalive request).</summary>
+    internal bool OutlivesPage { get; init; }
+
     /// <summary>Creates a request.</summary>
     /// <param name="url">The absolute URL of the document, serialized as specified by the WHATWG URL Standard.</param>
     public DocumentRequest(string url)
@@ -1235,11 +1256,24 @@ public sealed class DocumentRequest
     /// <param name="redirectUrls">The URLs of the redirects that led to <paramref name="url"/> (null for <see cref="RedirectUrls"/>).</param>
     public string? GetCookieHeader(string? url = null, IReadOnlyList<string>? redirectUrls = null)
     {
-        if (!IncludeCredentials || CookieJar is not { } cookieJar || GetCookieContext(url, redirectUrls) is not { } context)
-            return null;
+        var cookieHeader = IncludeCredentials && CookieJar is { } cookieJar && GetCookieContext(url, redirectUrls) is { } context ? cookieJar.GetCookieString(context) : null;
+        if (url is null || url == Url)
+        {
+            _sentCookieHeader = cookieHeader;
+            _hasSentCookieHeader = true;
+        }
 
-        return cookieJar.GetCookieString(context);
+        return cookieHeader;
     }
+
+    private string? _sentCookieHeader;
+    private bool _hasSentCookieHeader;
+
+    /// <summary>
+    /// The <c>Cookie</c> header that the loader got for the URL of the request, or the current one when it did not ask for it.
+    /// The cookies may have changed since (e.g. the <c>Set-Cookie</c> headers of the response).
+    /// </summary>
+    internal string? SentCookieHeader => _hasSentCookieHeader ? _sentCookieHeader : GetCookieHeader();
 
     /// <summary>
     /// Stores the cookies of the <c>Set-Cookie</c> headers of the response of the request in <see cref="CookieJar"/>
@@ -1651,9 +1685,34 @@ public sealed class DocumentResource
     /// sequence is enumerated with the cancellation token of the request, which is canceled when the event source is
     /// closed). The other requests, and the navigations to a document that is not an HTML document, wait for the end of
     /// the sequence and get the complete body; an HTML document created from its decoded content ignores the sequence. The
-    /// enumerator is disposed when the body is not needed (e.g. a navigation whose response does not create a document).
+    /// enumerator is disposed when the body is not needed (e.g. a navigation whose response does not create a document). The
+    /// body of a response that is not used (e.g. a response blocked by the CORS check) may never be enumerated: an enumerator is
+    /// created and disposed, and the cancellation token given to <see cref="DocumentLoader.LoadAsync"/> is canceled, so that
+    /// the loader can close its connection.
     /// </summary>
     public IAsyncEnumerable<ReadOnlyMemory<byte>>? RemainingContentBytes { get; init; }
+
+    /// <summary>The same response, with another sequence for the rest of its body.</summary>
+    internal DocumentResource WithRemainingContentBytes(IAsyncEnumerable<ReadOnlyMemory<byte>> remainingContentBytes)
+        => new(this) { RemainingContentBytes = remainingContentBytes };
+
+    /// <summary>Returns the resource without its body.</summary>
+    internal DocumentResource WithoutBody() => new(this, hasBody: false);
+
+    private DocumentResource(DocumentResource resource, bool hasBody = true)
+    {
+        Content = hasBody ? resource.Content : null;
+        ContentBytes = hasBody ? resource.ContentBytes : ReadOnlyMemory<byte>.Empty;
+        StatusCode = resource.StatusCode;
+        StatusText = resource.StatusText;
+        Headers = resource.Headers;
+        Url = resource.Url;
+        HasRewrittenUrl = resource.HasRewrittenUrl;
+        RedirectUrls = resource.RedirectUrls;
+        AddressSpace = resource.AddressSpace;
+        ResponseType = resource.ResponseType;
+        Connection = resource.Connection;
+    }
 
     /// <summary>
     /// Gets or sets the HTTP status code of the response (https://fetch.spec.whatwg.org/#concept-response-status). The

@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
@@ -12,13 +13,26 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 internal sealed class CanvasBitmap
 {
+    /// <summary>The most bytes of images that the operations that are not rasterized yet keep in memory (see <see cref="CountImage"/>).</summary>
+    internal const long MaxRetainedImageBytes = 64L * 1024 * 1024;
+
+    private static int s_lastId;
+
     private readonly RenderingBackend _backend;
+    // Identifies the images counted by CountImage: it changes when the drawings of counted images are dropped
+    private int _countId = Interlocked.Increment(ref s_lastId);
     private RenderingSurface? _surface;
     private DisplayListBuilder? _pending;
     private bool _pagePrecision;
     private PaintImage? _snapshot;
     private PaintImage? _roundedSnapshot;
     private bool _isRecording;
+
+    // The pixels copied by GetRoundedRegion since the last change
+    private long _copiedPixels;
+
+    // The bytes of the images that the operations of _pending draw
+    private long _retainedImageBytes;
 
     public CanvasBitmap(RenderingBackend backend, int width, int height, RenderingSurfaceOptions options)
     {
@@ -58,8 +72,14 @@ internal sealed class CanvasBitmap
     /// <summary>The height of the bitmap in pixels.</summary>
     public int Height { get; private set; }
 
+    /// <summary>The component format of the pixels.</summary>
+    private ImageDataPixelFormat PixelFormat => Options.ColorType == CanvasColorType.Float16 ? ImageDataPixelFormat.RgbaFloat16 : ImageDataPixelFormat.RgbaUnorm8;
+
     /// <summary>Whether the bitmap has pixels: false for a bitmap of zero width or height, or too large for the backend.</summary>
     public bool HasPixels => _surface is not null || (_isRecording && Width > 0 && Height > 0);
+
+    /// <summary>Whether the bitmap only records its drawing operations (see <see cref="CreateRecording"/>).</summary>
+    public bool IsRecording => _isRecording;
 
     /// <summary>
     /// The origin-clean flag of the bitmap (https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-origin-clean):
@@ -78,6 +98,7 @@ internal sealed class CanvasBitmap
     {
         _snapshot = null;
         _roundedSnapshot = null;
+        _copiedPixels = 0;
         Version++;
     }
 
@@ -89,18 +110,26 @@ internal sealed class CanvasBitmap
     {
         _surface?.Dispose();
         _pending = null;
+        _retainedImageBytes = 0;
         _pagePrecision = false;
         Width = width;
         Height = height;
-        _surface = !_isRecording && width > 0 && height > 0 && (long)width * height <= BitmapPixels.MaxPixelCount ? _backend.CreateSurface(width, height, Options with { IsCanvasBitmap = true }) : null;
+        _surface = null;
         IsOriginClean = true;
         OnChanged();
+        if (!_isRecording && width > 0 && height > 0 && !BitmapPixels.IsTooLarge(width, height, PixelFormat))
+        {
+            // A script stopped by its memory limit leaves a bitmap without pixels
+            RunningScript.EnsureCanAllocate((long)width * height * (PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4));
+            _surface = _backend.CreateSurface(width, height, Options with { IsCanvasBitmap = true });
+        }
     }
 
     /// <summary>Clears the bitmap to transparent black (opaque black without alpha), dropping the operations not rasterized yet.</summary>
     public void Clear()
     {
         _pending = null;
+        _retainedImageBytes = 0;
         _surface?.Clear(Options.HasAlpha ? DisplayColor.Transparent : DisplayColor.Black);
         OnChanged();
     }
@@ -142,6 +171,7 @@ internal sealed class CanvasBitmap
             return;
 
         _pending = null;
+        _retainedImageBytes = 0;
         if (_surface is null)
             return;
 
@@ -153,6 +183,41 @@ internal sealed class CanvasBitmap
         else
         {
             _surface.Draw(displayList);
+        }
+    }
+
+    /// <summary>
+    /// Returns the bytes of the pixels of an image that a drawing operation keeps in memory until it is rasterized. An image is
+    /// counted the first time the bitmap draws it (0 is returned the next times): the image of a source that does not change is kept
+    /// by its source.
+    /// </summary>
+    public long CountImage(PaintImage image)
+    {
+        if (image.CountedBy == _countId || image.IsSvg || image.GetDecodedImage(_backend) is not { } decoded)
+            return 0;
+
+        image.CountedBy = _countId;
+        return (long)decoded.Width * decoded.Height * (decoded.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4);
+    }
+
+    /// <summary>
+    /// The operations that draw images counted by <see cref="CountImage"/> were dropped, or replaced by their pixels, without
+    /// being added to the ones of the bitmap: the images are counted again when they are drawn again.
+    /// </summary>
+    public void ForgetCountedImages() => _countId = Interlocked.Increment(ref s_lastId);
+
+    /// <summary>Records that the operations of <see cref="Builder"/> draw images, whose bytes were counted by <see cref="CountImage"/> (see <see cref="FlushRetainedImages"/>).</summary>
+    public void RetainImages(long bytes) => _retainedImageBytes += bytes;
+
+    /// <summary>
+    /// Rasterizes the recorded operations when the images they draw use too much memory: each drawing of a canvas that changes
+    /// between the drawings has its own copy of the pixels.
+    /// </summary>
+    public void FlushRetainedImages()
+    {
+        if (_retainedImageBytes > MaxRetainedImageBytes)
+        {
+            Flush();
         }
     }
 
@@ -219,15 +284,46 @@ internal sealed class CanvasBitmap
     }
 
     /// <summary>
+    /// Returns an immutable image that has the pixels of an area of the bitmap, as <see cref="GetRoundedSnapshot"/>, and the position of its
+    /// first pixel in the bitmap. Only the area is copied, unless the areas copied since the last change are as large as the
+    /// bitmap: the image is then the cached one of the whole bitmap.
+    /// </summary>
+    public (PaintImage Image, int X, int Y)? GetRoundedRegion(PhysicalRect area)
+    {
+        var cached = _pagePrecision || Options.KeepsPagePrecision ? _roundedSnapshot : _snapshot;
+        if (cached is null && _surface is not null)
+        {
+            // A pixel around the area, which the sampling of its edges can read
+            var left = (int)Math.Clamp(Math.Floor(area.Left) - 1, 0, Width - 1);
+            var top = (int)Math.Clamp(Math.Floor(area.Top) - 1, 0, Height - 1);
+            var right = (int)Math.Clamp(Math.Ceiling(area.Right) + 1, left + 1, Width);
+            var bottom = (int)Math.Clamp(Math.Ceiling(area.Bottom) + 1, top + 1, Height);
+            var pixels = (long)(right - left) * (bottom - top);
+            if (_copiedPixels + pixels < (long)Width * Height)
+            {
+                Flush();
+                if (_surface.CreateRoundedSnapshot(left, top, right - left, bottom - top) is { } image)
+                {
+                    _copiedPixels += pixels;
+                    return (new PaintImage("", _backend, image), left, top);
+                }
+            }
+        }
+
+        return GetRoundedSnapshot() is { } snapshot ? (snapshot, 0, 0) : null;
+    }
+
+    /// <summary>
     /// Returns a copy of the pixels (RGBA, not premultiplied, in the color space of the bitmap) and the origin-clean flag
     /// (e.g. for <c>createImageBitmap()</c> and the serialization).
     /// </summary>
     public BitmapPixels GetPixels()
     {
-        var pixelFormat = Options.ColorType == CanvasColorType.Float16 ? ImageDataPixelFormat.RgbaFloat16 : ImageDataPixelFormat.RgbaUnorm8;
+        var pixelFormat = PixelFormat;
 
-        // A bitmap larger than the limit has no surface: it has no pixels (it is serialized as "data:,", as in the browsers)
-        if (BitmapPixels.IsTooLarge(Width, Height))
+        // A bitmap larger than the limit, or than the available memory, has no surface: it has no pixels (it is serialized as "data:,",
+        // as in the browsers)
+        if (Width > 0 && Height > 0 && !HasPixels)
             return new BitmapPixels(0, 0, [], IsOriginClean, pixelFormat, Options.ColorSpace);
 
         var pixels = new byte[(long)Width * Height * (pixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4)];

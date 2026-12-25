@@ -2,9 +2,12 @@ using Meziantou.Framework.WebPlatform.Html;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
-/// <summary>The state of the pointing device for the drag-and-drop events: its position in the viewport and its pressed buttons.</summary>
-/// <param name="X">The horizontal position of the pointer in the viewport.</param>
-/// <param name="Y">The vertical position of the pointer in the viewport.</param>
+/// <summary>
+/// The state of the pointing device for the drag-and-drop events: its position in the viewport of the top-level browsing
+/// context (see <see cref="UserInput.MapToTopLevel"/>) and its pressed buttons.
+/// </summary>
+/// <param name="X">The horizontal position of the pointer in the viewport of the top-level browsing context.</param>
+/// <param name="Y">The vertical position of the pointer in the viewport of the top-level browsing context.</param>
 /// <param name="Buttons">The pressed buttons (<see cref="MouseEvent.Buttons"/>).</param>
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
 public readonly record struct DragPointerState(double X, double Y, ushort Buttons);
@@ -23,6 +26,12 @@ public readonly record struct DragPointerState(double X, double Y, ushort Button
 /// specification instead makes the body element the current target element when the dragenter event is not canceled).
 /// A drop event that is not canceled keeps the current drag operation (the dropEffect of the dragend event), instead of
 /// resetting it to "none". There is no feedback (drag image).
+/// <para>
+/// The operation can cross the documents of nested browsing contexts, whose origins can differ. Each event has the position
+/// of the pointer in the viewport of the document of its target, and its <c>relatedTarget</c> is in this document: as for
+/// the boundary events of the mouse, it is the container (the <c>iframe</c> element) when the pointer comes from or goes to
+/// a nested document, and null when it comes from or goes to another document.
+/// </para>
 /// <para>
 /// A drag from outside the user agent has no source node: there is no dragstart, drag or dragend event, and the drag data
 /// store holds the files, the directories and the strings of the <see cref="DragData"/>. A drop on a file input that does
@@ -285,7 +294,7 @@ public sealed class DragAndDropOperation
     /// is canceled; <paramref name="dataTransfer"/> is the DataTransfer object of the event (no longer associated with
     /// the drag data store, with the values of dropEffect and effectAllowed after the dispatch).
     /// </summary>
-    private bool FireDndEvent(string type, Node target, EventTarget? relatedTarget, DragPointerState pointerState, out DataTransfer dataTransfer)
+    private bool FireDndEvent(string type, Node target, Node? relatedTarget, DragPointerState pointerState, out DataTransfer dataTransfer)
     {
         var window = target.NodeDocument.DefaultView;
         _store.Window = window;
@@ -307,18 +316,19 @@ public sealed class DragAndDropOperation
         };
 
         dataTransfer = new DataTransfer(_store, dropEffect, _store.AllowedEffectsState);
+        var position = GetPosition(target, pointerState);
         var @event = new DragEvent(type, new DragEventInit
         {
             Bubbles = true,
             Cancelable = type is not ("dragleave" or "dragend"),
             Composed = true,
             View = window,
-            RelatedTarget = relatedTarget,
+            RelatedTarget = GetRelatedTarget(target, relatedTarget),
             DataTransfer = dataTransfer,
-            ClientX = Round(pointerState.X),
-            ClientY = Round(pointerState.Y),
-            ScreenX = Round(pointerState.X),
-            ScreenY = Round(pointerState.Y),
+            ClientX = position.ClientX,
+            ClientY = position.ClientY,
+            ScreenX = position.ScreenX,
+            ScreenY = position.ScreenY,
             Buttons = pointerState.Buttons,
         })
         {
@@ -337,16 +347,17 @@ public sealed class DragAndDropOperation
     private static void FirePointerEvent(string type, Node target, DragPointerState pointerState)
     {
         var isBoundaryEvent = type == "pointerleave";
+        var position = GetPosition(target, pointerState);
         var @event = new PointerEvent(type, new PointerEventInit
         {
             Bubbles = !isBoundaryEvent,
             Cancelable = type == "pointerout",
             Composed = true,
             View = target.NodeDocument.DefaultView,
-            ClientX = Round(pointerState.X),
-            ClientY = Round(pointerState.Y),
-            ScreenX = Round(pointerState.X),
-            ScreenY = Round(pointerState.Y),
+            ClientX = position.ClientX,
+            ClientY = position.ClientY,
+            ScreenX = position.ScreenX,
+            ScreenY = position.ScreenY,
             Button = -1,
             PointerId = 1,
             PointerType = "mouse",
@@ -357,6 +368,31 @@ public sealed class DragAndDropOperation
         };
 
         EventDispatcher.Dispatch(@event, target);
+    }
+
+    /// <summary>
+    /// The related target of an event at <paramref name="target"/> when the pointer comes from or goes to
+    /// <paramref name="other"/>: the node, or the container of the nested browsing context that contains it, in the document of
+    /// the target. A node of another document is not exposed (the documents may have different origins), and a container is
+    /// not its own related target (the pointer enters or leaves its nested document).
+    /// </summary>
+    private static Element? GetRelatedTarget(Node target, Node? other)
+    {
+        for (var node = other as Element; node is not null; node = node.NodeDocument.BrowsingContext is { Parent: not null, Container: { } container } ? container : null)
+        {
+            if (ReferenceEquals(node.NodeDocument, target.NodeDocument))
+                return ReferenceEquals(node, target) ? null : node;
+        }
+
+        return null;
+    }
+
+    /// <summary>The position of the pointer in the viewport of the document of the target of an event, and on the screen.</summary>
+    private static (int ClientX, int ClientY, int ScreenX, int ScreenY) GetPosition(Node target, DragPointerState pointerState)
+    {
+        var (x, y) = UserInput.MapToDocumentCore(target.NodeDocument, pointerState.X, pointerState.Y);
+        var topLevel = target.NodeDocument.BrowsingContext?.Top;
+        return (Round(x), Round(y), Round(pointerState.X + (topLevel?.ClientWindowLeft ?? 0)), Round(pointerState.Y + (topLevel?.ClientWindowTop ?? 0)));
     }
 
     private static int Round(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
@@ -428,7 +464,7 @@ public sealed class DragAndDropOperation
             }
             else if (item.Entry is null or DragDataFile)
             {
-                files.Add((FileApi.File)item.Data);
+                files.Add(item.GetFile(_store.Window));
             }
             else
             {

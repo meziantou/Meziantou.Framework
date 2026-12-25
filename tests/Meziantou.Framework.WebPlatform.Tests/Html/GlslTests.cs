@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meziantou.Framework.WebPlatform.Glsl;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
 
@@ -565,6 +566,65 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void Run_DeclarationsInTheConditionsOfTheLoops()
+    {
+        const string Fragment = """
+            #version 300 es
+            precision highp float;
+            out vec4 o;
+            void main() {
+                int i = 0;
+                int trues = 0;
+                while (bool b = i < 3) { i++; if (b) { trues++; } b = false; }
+                int sum = 0;
+                for (int j = 0; bool c = j < 5; c ? j++ : j--) { if (j == 1) { continue; } sum += j; }
+                int count = 0;
+                bool b = true;
+                for (; const bool d = true;) { count++; if (count == 4 && d && b) { break; } }
+                while (bool b = bool(count - 6)) { count++; }
+                o = vec4(float(i), float(trues), float(sum), float(count));
+            }
+            """;
+        var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(0); }", Fragment, WebGL2);
+        AssertColor(new Vector4(3, 3, 9, 6), RunFragmentColor(program));
+
+        var essl1 = LinkOk(SimpleVertex, "precision mediump float; void main() { int i = 0; while (bool b = i < 3) { i++; } gl_FragColor = vec4(float(i)); }", new GlslCompileOptions { IsWebGL2 = true });
+        AssertColor(new Vector4(3), RunFragmentColor(essl1));
+    }
+
+    [Theory]
+    [InlineData("while (int i = 1) { }", "boolean expression expected")]
+    [InlineData("for (; int i = 1;) { }", "boolean expression expected")]
+    [InlineData("while (bool b) { }", "syntax error")]
+    [InlineData("while (bool b = true, c = true) { }", "syntax error")]
+    [InlineData("while (bool b = 1) { }", "cannot convert")]
+    [InlineData("while (bool b = false) { } b = true;", "undeclared identifier")]
+    [InlineData("do { } while (bool b = false);", "syntax error")]
+    [InlineData("if (bool b = false) { }", "syntax error")]
+    public void Compile_InvalidDeclarationsInConditions(string statement, string message)
+        => Assert.Contains(message, CompileError("#version 300 es\nvoid main() { gl_Position = vec4(0); " + statement + " }", GlslShaderStage.Vertex, WebGL2), StringComparison.Ordinal);
+
+    [Fact]
+    public void Compile_TheMemoryOfTheOverloadsIsProportionalToTheirNumber()
+    {
+        string[] types = ["float", "int", "uint", "bool", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "uvec2", "uvec3", "uvec4", "mat2", "mat3", "mat4"];
+        _ = GetAllocatedBytes(20);
+        var small = GetAllocatedBytes(500);
+        var large = GetAllocatedBytes(2000);
+        Assert.InRange(large, 0, small * 8);
+
+        long GetAllocatedBytes(int count)
+        {
+            var source = "#version 300 es\nprecision highp float;\n"
+                + string.Concat(Enumerable.Range(0, count).Select(i => $"float f({types[i % 16]} a, {types[i / 16 % 16]} b, {types[i / 256]} c) {{ return {i}.0; }}\n"))
+                + "out vec4 o; void main() { o = vec4(f(1.0, 1.0, 1.0), f(1, 1.0, 1.0), f(1.0, 1, 1.0), f(vec4(1), 1.0, 1.0)); }";
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            CompileOk(source, GlslShaderStage.Fragment, WebGL2);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
     public void Run_Discard()
     {
         var program = LinkOk(SimpleVertex, "precision mediump float; void f() { discard; } void main() { gl_FragColor = vec4(1); if (gl_FragCoord.x > 0.25) f(); }");
@@ -585,16 +645,87 @@ public sealed class GlslTests
     public void Robustness_InvocationsShareTheBudgetOfTheDraw()
     {
         var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(1); }", "#version 300 es\nprecision mediump float; out vec4 o; void main() { for (;;) { o = vec4(1); } }", WebGL2);
-        program.BeginDraw((2 * GlslMachine.LoopBudget) + (GlslMachine.LoopBudget / 2));
+        program.BeginDraw(new WorkBudget((2 * GlslMachine.LoopBudget) + (GlslMachine.LoopBudget / 2), checkInterrupt: null));
         Assert.True(program.RunFragment([], default, new TestEnvironment()).Discarded);
         Assert.True(program.RunFragment([], default, new TestEnvironment()).Discarded);
-        Assert.Throws<GlslDrawBudgetExceededException>(() => program.RunFragment([], default, new TestEnvironment()));
+        Assert.Throws<WorkBudgetExceededException>(() => program.RunFragment([], default, new TestEnvironment()));
 
         // A new draw has a new budget, and an invocation without loop costs 1
-        program.BeginDraw(2);
+        program.BeginDraw(new WorkBudget(2, checkInterrupt: null));
         program.RunVertex([], 0, 0, new TestEnvironment());
         program.RunVertex([], 0, 0, new TestEnvironment());
-        Assert.Throws<GlslDrawBudgetExceededException>(() => program.RunVertex([], 0, 0, new TestEnvironment()));
+        Assert.Throws<WorkBudgetExceededException>(() => program.RunVertex([], 0, 0, new TestEnvironment()));
+    }
+
+    [Theory]
+    [InlineData("if (x < THRESHOLD) { a = HEAVY; } a = sin(a);")]
+    [InlineData("if (x >= THRESHOLD) { a = sin(a); } else { a = HEAVY; }")]
+    [InlineData("if (x < THRESHOLD) { for (int j = 0; j < 100; j++) { a = sin(a); } }")]
+    [InlineData("a = x < THRESHOLD ? HEAVY : sin(a);")]
+    [InlineData("a = x >= THRESHOLD ? sin(a) : HEAVY;")]
+    [InlineData("a = float(x < THRESHOLD && HEAVY > 0.0) + sin(a);")]
+    [InlineData("a = float(x >= THRESHOLD || HEAVY > 0.0) + sin(a);")]
+    [InlineData("switch (x < THRESHOLD ? 1 : 0) { case 0: a = sin(a); break; case 1: a = HEAVY; break; default: a = HEAVY; }")]
+    [InlineData("switch (x < THRESHOLD ? 1 : 0) { case 1: a = 0.5; default: a = sin(a); if (x >= THRESHOLD) break; a = HEAVY; }")]
+    [InlineData("if (x >= THRESHOLD) { a = sin(a); continue; } a = HEAVY;")]
+    [InlineData("a = early(a, x < THRESHOLD);")]
+    public void Robustness_TheCodeThatDoesNotRunIsNotCharged(string statement)
+    {
+        var heavy = "(" + string.Join(" + ", Enumerable.Repeat("sin(a)", 100)) + ")";
+        var light = GetWork("a = sin(a);");
+        var skipped = GetWork(statement.Replace("THRESHOLD", "-1000.0", StringComparison.Ordinal));
+        var executed = GetWork(statement.Replace("THRESHOLD", "1000.0", StringComparison.Ordinal));
+        Assert.True(skipped < 5 * light, $"{light}, {skipped}, {executed}");
+        Assert.True(executed > 10 * light, $"{light}, {skipped}, {executed}");
+
+        long GetWork(string body)
+        {
+            const long Budget = 10_000_000;
+            var source = "#version 300 es\nprecision highp float; out vec4 o;"
+                + "float early(float a, bool run) { if (!run) return sin(a); return HEAVY; }"
+                + "void main() { float x = gl_FragCoord.x; float a = x; for (int i = 0; i < 1000; i++) { " + body + " } o = vec4(a); }";
+            var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(1); }", source.Replace("HEAVY", heavy, StringComparison.Ordinal), WebGL2);
+            var budget = new WorkBudget(Budget, checkInterrupt: null);
+            program.BeginDraw(budget);
+            Assert.False(program.RunFragment([], default, new TestEnvironment()).Discarded);
+            return Budget - budget.Remaining;
+        }
+    }
+
+    [Fact]
+    public void Robustness_TheWorkOfAnInvocationDependsOnItsOperations()
+    {
+        var one = GetWork("float a = gl_FragCoord.x; for (int i = 0; i < 1000; i++) { a = sin(a); } o = vec4(a);");
+        var hundred = GetWork("float a = gl_FragCoord.x; for (int i = 0; i < 1000; i++) { a = " + string.Join(" + ", Enumerable.Repeat("sin(a)", 100)) + "; } o = vec4(a);");
+        Assert.True(one is >= 1000 and < 10_000, $"{one}");
+        Assert.True(hundred > 10 * one, $"{one}, {hundred}");
+
+        // The functions that a function calls are work too: a chain of 24 functions runs the last one 16 million times
+        var functions = "float f0(float x) { return x * 1.01; }" + string.Concat(Enumerable.Range(1, 24).Select(i => $"float f{i}(float x) {{ return f{i - 1}(x) + f{i - 1}(x + 1.0); }}"));
+        var program = Link("o = vec4(f24(gl_FragCoord.x));", functions);
+        program.BeginDraw(new WorkBudget(100_000, checkInterrupt: null));
+        Assert.Throws<WorkBudgetExceededException>(() => program.RunFragment([], default, new TestEnvironment()));
+
+        // The interruption is checked while the invocation runs
+        var checks = 0;
+        program.BeginDraw(new WorkBudget(long.MaxValue, () =>
+        {
+            if (++checks == 3)
+                throw new OperationCanceledException();
+        }));
+        Assert.Throws<OperationCanceledException>(() => program.RunFragment([], default, new TestEnvironment()));
+
+        static GlslProgram Link(string main, string functions = "") => LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(1); }", "#version 300 es\nprecision highp float; out vec4 o; " + functions + " void main() { " + main + " }", WebGL2);
+
+        static long GetWork(string main)
+        {
+            const long Budget = 10_000_000;
+            var program = Link(main);
+            var budget = new WorkBudget(Budget, checkInterrupt: null);
+            program.BeginDraw(budget);
+            Assert.False(program.RunFragment([], default, new TestEnvironment()).Discarded);
+            return Budget - budget.Remaining;
+        }
     }
 
     [Fact]
@@ -636,6 +767,107 @@ public sealed class GlslTests
 
         Assert.Contains(SizeError, CompileError("#version 300 es\nlayout(std140) uniform Block { float a[65536]; float b[1]; } b; void main() { gl_Position = vec4(b.a[0]); }", GlslShaderStage.Vertex, WebGL2), StringComparison.Ordinal);
         CompileOk("#version 300 es\nlayout(std140) uniform Block { float a[65535]; float b[1]; } b[2]; void main() { gl_Position = vec4(b[1].b[0]); }", GlslShaderStage.Vertex, WebGL2);
+    }
+
+    [Theory]
+    [InlineData("float round(float x) { return x + 100.0; }", "round(1.5)", 101.5f)]
+    [InlineData("float trunc(float x) { return x + 100.0; }", "trunc(1.5)", 101.5f)]
+    [InlineData("float tanh(float x) { return x + 100.0; }", "tanh(1.5)", 101.5f)]
+    [InlineData("bool isnan(float x) { return !(x == x); }", "float(isnan(1.5))", 0f)]
+    [InlineData("vec4 texture(sampler2D s, vec2 p) { return texture2D(s, p); } uniform sampler2D s;", "texture(s, vec2(7.0, 0.0)).x", 7f)]
+    [InlineData("mat4 inverse(mat4 m) { return m * 2.0; }", "inverse(mat4(3.0))[0][0]", 6f)]
+    [InlineData("mat2 transpose(mat2 m) { return m * 2.0; }", "transpose(mat2(3.0))[0][0]", 6f)]
+    [InlineData("float dFdx(float x) { return x + 100.0; }", "dFdx(1.0)", 101f)]
+    [InlineData("float fwidth(float x) { return x + 100.0; }", "fwidth(1.0)", 101f)]
+    [InlineData("vec4 texture2DLodEXT(sampler2D s, vec2 p, float lod) { return vec4(9.0); } uniform sampler2D s;", "texture2DLodEXT(s, vec2(0.0), 0.0).x", 9f)]
+    [InlineData("vec4 textureProjLod(sampler2D s, vec3 p, float lod) { return vec4(9.0); } uniform sampler2D s;", "textureProjLod(s, vec3(0.0), 0.0).x", 9f)]
+    [InlineData("float mod(int a, int b) { return mod(float(a), float(b)) + 100.0; }", "mod(7, 4) + mod(7.0, 4.0)", 106f)]
+    [InlineData("float sin(bool x) { return x ? 5.0 : 6.0; }", "sin(true) + sin(0.0)", 5f)]
+    [InlineData("float mod(int a, int b); float g() { return mod(1, 2); } float mod(int a, int b) { return 3.0; }", "g()", 3f)]
+    public void Run_GlslEs100_FunctionsCanOverloadTheBuiltInFunctions(string declaration, string call, float expected)
+    {
+        foreach (var options in new[] { WebGL1, WebGL2 })
+        {
+            var program = LinkOk(SimpleVertex, $"precision highp float; {declaration} void main() {{ gl_FragColor = vec4({call}); }}", options);
+            AssertColor(new Vector4(expected), RunFragmentColor(program));
+        }
+    }
+
+    [Theory]
+    [InlineData("float sin(float x) { return x; }")]
+    [InlineData("float sin(float x);")]
+    [InlineData("vec3 mix(vec3 a, vec3 b, float c) { return a; }")]
+    [InlineData("vec4 texture2D(sampler2D s, vec2 p) { return vec4(0.0); }")]
+    [InlineData("vec4 texture2D(sampler2D s, vec2 p, float b) { return vec4(0.0); }")]
+    [InlineData("float dFdx(float x) { return x; }")]
+    public void Compile_GlslEs100_BuiltInFunctionsCannotBeRedefined(string declaration)
+    {
+        CompileError("#extension GL_OES_standard_derivatives : enable\nprecision highp float; " + declaration + " void main() { gl_FragColor = vec4(1.0); }", GlslShaderStage.Fragment, new GlslCompileOptions { EnabledExtensions = new HashSet<string>(StringComparer.Ordinal) { "GL_OES_standard_derivatives" } });
+    }
+
+    [Theory]
+    [InlineData("float sin(float x) { return x; }", false)]
+    [InlineData("float sin(bool x) { return 1.0; }", false)]
+    [InlineData("float round(bool x) { return 1.0; }", false)]
+    [InlineData("vec4 texture(float x) { return vec4(1.0); }", false)]
+    [InlineData("vec4 texture2D(float x) { return vec4(1.0); }", true)]
+    [InlineData("vec4 texture2DLodEXT(float x) { return vec4(1.0); }", true)]
+    public void Compile_GlslEs300_FunctionsCannotHaveTheNameOfABuiltInFunction(string declaration, bool isValid)
+    {
+        var shader = Compile("#version 300 es\nprecision highp float; out vec4 o; " + declaration + " void main() { o = vec4(1.0); }", GlslShaderStage.Fragment, WebGL2);
+        Assert.Equal(isValid, shader.Success);
+    }
+
+    [Theory]
+    [InlineData("a[i] = float(i += 6);")]
+    [InlineData("a[i] += float(i += 6);")]
+    [InlineData("a[i] = float(change(i));")]
+    public void Run_TheIndexOfAnAssignmentIsEvaluatedBeforeTheValue(string statement)
+    {
+        var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(0); }", "#version 300 es\nprecision highp float; out vec4 o; int change(inout int i) { i = 7; return i; } void main() { float a[8] = float[8](0., 0., 0., 0., 0., 0., 0., 0.); int i = 1; " + statement + " o = vec4(a[1], a[7], float(i), 0.0); }", WebGL2);
+        AssertColor(new Vector4(7, 0, 7, 0), RunFragmentColor(program));
+    }
+
+    [Fact]
+    public void Run_TheOperandsOfAnAssignmentAreEvaluatedOnce()
+    {
+        var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(0); }", """
+            #version 300 es
+            precision highp float;
+            out vec4 o;
+            void main() {
+                int calls = 0;
+                mat4 m[2] = mat4[2](mat4(1.0), mat4(2.0));
+                m[calls++][calls++].wy = vec2(float(calls), 9.0);
+                m[calls - 1][calls].x *= float(calls++) + 2.0;
+                m[calls - 2][0][calls] += 1.0;
+                vec4 v = vec4(1.0, 2.0, 3.0, 4.0);
+                v.xy = v.yx;
+                o = vec4(m[0][1].w, m[0][1].y + float(calls) * 10.0, m[1][0][3], v.x * 10.0 + v.y);
+            }
+            """, WebGL2);
+        AssertColor(new Vector4(2, 39, 1, 21), RunFragmentColor(program));
+    }
+
+    [Fact]
+    public void Robustness_TheFoldedConstantsAreLimited()
+    {
+        const string Declarations = """
+            struct A { mat4 a, b, c, d; }; struct B { A a, b, c, d, e, f, g, h; }; struct C { B a, b, c, d, e, f, g, h; }; struct D { C a, b, c, d, e, f, g, h; };
+            const mat4 m = mat4(1.0); const A a = A(m, m, m, m); const B b = B(a, a, a, a, a, a, a, a); const C c = C(b, b, b, b, b, b, b, b);
+            const D d = D(c, c, c, c, c, c, c, c);
+
+            """;
+        var statements = string.Concat(Enumerable.Repeat("D(c, c, c, c, c, c, c, c);\n", 4000));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var log = CompileError(Declarations + "void main() { " + statements + " gl_Position = vec4(0.0); }", GlslShaderStage.Vertex);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Contains("constant", log, StringComparison.Ordinal);
+
+        // 4000 constants of 32768 components are 1 GB
+        Assert.True(allocated < 200_000_000, $"{allocated} bytes");
+
+        CompileOk(Declarations + "void main() { D(c, c, c, c, c, c, c, c); gl_Position = vec4(0.0); }", GlslShaderStage.Vertex);
     }
 
     [Fact]

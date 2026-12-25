@@ -33,7 +33,9 @@ internal static class ScrollIntoView
     /// alignment, even when it is not a scroll snap container (<c>scrollIntoView()</c> without alignment, the navigation to a
     /// fragment): https://drafts.csswg.org/css-scroll-snap-1/#choosing allows it, and the browsers do it.
     /// </param>
-    public static Task Run(LayoutEngine engine, Element target, ScrollBehavior behavior, ScrollLogicalPosition block, ScrollLogicalPosition inline, Element? container, ScrollState? lastScrollingBox = null, PhysicalRect? targetRect = null, bool snapsToTarget = false, bool ifNeeded = false, bool usesSnapAlignment = false)
+    /// <param name="scrollsCrossOriginParents">Whether the scrolling boxes of the parent documents of another origin are scrolled: only the host can do it, not the page.</param>
+    /// <param name="acceptsPartOfLargeTarget">With <paramref name="ifNeeded"/>, whether a target larger than the scrollport is visible as soon as a part of it is, not only when it covers the scrollport.</param>
+    public static Task Run(LayoutEngine engine, Element target, ScrollBehavior behavior, ScrollLogicalPosition block, ScrollLogicalPosition inline, Element? container, ScrollState? lastScrollingBox = null, PhysicalRect? targetRect = null, bool snapsToTarget = false, bool ifNeeded = false, bool usesSnapAlignment = false, bool scrollsCrossOriginParents = false, bool acceptsPartOfLargeTarget = false)
     {
         // https://drafts.csswg.org/css-contain-2/#cv-notes: an element that is not available to the user-agent features (in the
         // skipped contents of content-visibility: hidden) is not scrolled to, "as if it did not have a layout box"; the
@@ -166,7 +168,7 @@ internal static class ScrollIntoView
                     inlineAlignment = align.Inline == SnapAlignment.None ? inline : LayoutEngine.ToScrollPosition(align.Inline);
                 }
 
-                var delta = GetScrollDelta(rect, scrollport, state.WritingDirection, blockAlignment, inlineAlignment, ifNeeded ? borderRect : null);
+                var delta = GetScrollDelta(rect, scrollport, state.WritingDirection, blockAlignment, inlineAlignment, ifNeeded ? borderRect : null, acceptsPartOfLargeTarget);
                 if (visualViewport is not null)
                 {
                     visualDelta = visualViewport.GetReachableDelta(delta);
@@ -229,7 +231,7 @@ internal static class ScrollIntoView
             }
 
             // The scrolling boxes of the parent document, when it is same origin
-            if (document.BrowsingContext is not { Container: { } frame } || !frame.IsConnected || !Document.IsSameOrigin(frame.NodeDocument, document))
+            if (document.BrowsingContext is not { Container: { } frame } || !frame.IsConnected || (!scrollsCrossOriginParents && !Document.IsSameOrigin(frame.NodeDocument, document)))
                 return WhenAll(promises);
 
             var parentEngine = frame.NodeDocument.GetLayoutEngine();
@@ -345,11 +347,12 @@ internal static class ScrollIntoView
     /// <param name="visibleTarget">
     /// The target border box when the target is scrolled into view only when needed (the focus), or null. As in Blink, each axis
     /// is aligned as requested only when the border box is outside of the scrollport in that axis: the scrolling box is not
-    /// scrolled in the axes where the target is entirely in the scrollport or is larger than it, and else the target is aligned
+    /// scrolled in the axes where the target is entirely in the scrollport or covers it, and else the target is aligned
     /// with the nearest edge (WPT scroll-margin-focus.html, scroll-margin-visibility-check.html,
     /// focus-large-element-in-overflow-hidden-container.html, css/css-scroll-snap/snap-after-relayout/layout-follows-focused-targeted-block.html).
     /// </param>
-    public static PhysicalOffset GetScrollDelta(PhysicalRect target, PhysicalRect scrollport, WritingDirection writingDirection, ScrollLogicalPosition block, ScrollLogicalPosition inline, PhysicalRect? visibleTarget = null)
+    /// <param name="acceptsPartOfLargeTarget">Whether the scrolling box is not scrolled either when a part of a target larger than the scrollport is visible (see <see cref="Run"/>).</param>
+    public static PhysicalOffset GetScrollDelta(PhysicalRect target, PhysicalRect scrollport, WritingDirection writingDirection, ScrollLogicalPosition block, ScrollLogicalPosition inline, PhysicalRect? visibleTarget = null, bool acceptsPartOfLargeTarget = false)
     {
         var dx = 0d;
         var dy = 0d;
@@ -364,7 +367,7 @@ internal static class ScrollIntoView
             var (low, high, boxLow, boxHigh) = horizontal ? (target.Left, target.Right, scrollport.Left, scrollport.Right) : (target.Top, target.Bottom, scrollport.Top, scrollport.Bottom);
             if (visibleTarget is { } visible && (horizontal ? Intersects(visible.Left, visible.Right, boxLow, boxHigh) : Intersects(visible.Top, visible.Bottom, boxLow, boxHigh)))
             {
-                if ((low >= boxLow && high <= boxHigh) || high - low >= boxHigh - boxLow)
+                if ((low >= boxLow && high <= boxHigh) || (low <= boxLow && high >= boxHigh) || (acceptsPartOfLargeTarget && high - low >= boxHigh - boxLow))
                     return;
 
                 position = ScrollLogicalPosition.Nearest;

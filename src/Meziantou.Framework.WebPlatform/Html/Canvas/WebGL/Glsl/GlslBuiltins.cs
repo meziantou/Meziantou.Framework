@@ -39,6 +39,10 @@ internal sealed class GlslBuiltinOverload
 
     public GlslTextureFlags Texture { get; init; }
 
+    /// <summary>Whether the shaders of a version and a stage, with the enabled extensions, have the function.</summary>
+    public bool IsAvailable(int version, GlslShaderStage stage, HashSet<string> enabledExtensions)
+        => MinVersion <= version && version <= MaxVersion && (Stage is null || Stage == stage) && (Extension is null || enabledExtensions.Contains(Extension));
+
     /// <summary>Whether a call with constant arguments is a constant expression.</summary>
     public bool IsFoldable => Texture == GlslTextureFlags.None && Name is not ("dFdx" or "dFdy" or "fwidth");
 
@@ -56,8 +60,8 @@ internal static class GlslBuiltins
     /// <summary>Gets the overloads of a built-in function (of every version), or null.</summary>
     public static List<GlslBuiltinOverload>? GetOverloads(string name) => Overloads.TryGetValue(name, out var list) ? list : null;
 
-    /// <summary>Gets whether a name is the name of a built-in function (of any version).</summary>
-    public static bool IsBuiltinName(string name) => Overloads.ContainsKey(name);
+    /// <summary>Gets whether a name is the name of a built-in function of a version, in any stage.</summary>
+    public static bool IsBuiltinName(string name, int version) => GetOverloads(name)?.Exists(overload => overload.MinVersion <= version && version <= overload.MaxVersion) == true;
 
     private static Dictionary<string, List<GlslBuiltinOverload>> Build()
     {

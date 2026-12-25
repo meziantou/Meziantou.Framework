@@ -10,12 +10,18 @@ internal static class ShaderMask
     public static ulong[] Create(int lanes)
     {
         var mask = new ulong[GetWordCount(lanes)];
-        for (var lane = 0; lane < lanes; lane++)
-        {
-            mask[lane >> 6] |= 1UL << lane;
-        }
-
+        Fill(mask, lanes);
         return mask;
+    }
+
+    /// <summary>Sets the first lanes of a mask, and clears the other ones.</summary>
+    public static void Fill(ulong[] mask, int lanes)
+    {
+        for (var i = 0; i < mask.Length; i++)
+        {
+            var count = lanes - (i * 64);
+            mask[i] = count >= 64 ? ulong.MaxValue : count <= 0 ? 0 : (1UL << count) - 1;
+        }
     }
 
     public static bool IsEmpty(ulong[] mask)
@@ -44,27 +50,13 @@ internal static class ShaderMask
 
     public static void Set(ulong[] mask, int lane) => mask[lane >> 6] |= 1UL << lane;
 
-    /// <summary>Returns <c>mask &amp; ~excluded</c>.</summary>
-    public static ulong[] AndNot(ulong[] mask, ulong[] excluded)
+    /// <summary>Computes <c>mask &amp; ~excluded</c>; the result can be one of the masks.</summary>
+    public static void AndNot(ulong[] mask, ulong[] excluded, ulong[] result)
     {
-        var result = new ulong[mask.Length];
         for (var i = 0; i < result.Length; i++)
         {
             result[i] = mask[i] & ~excluded[i];
         }
-
-        return result;
-    }
-
-    public static ulong[] And(ulong[] left, ulong[] right)
-    {
-        var result = new ulong[left.Length];
-        for (var i = 0; i < result.Length; i++)
-        {
-            result[i] = left[i] & right[i];
-        }
-
-        return result;
     }
 
     public static void OrInPlace(ulong[] target, ulong[] value)
@@ -83,10 +75,10 @@ internal static class ShaderMask
         }
     }
 
-    /// <summary>The lanes of a mask whose component of a boolean register is true (or false).</summary>
-    public static ulong[] Where(ulong[] mask, uint[] register, bool value)
+    /// <summary>Computes the lanes of a mask whose component of a boolean register is true (or false).</summary>
+    public static void Where(ulong[] mask, uint[] register, bool value, ulong[] result)
     {
-        var result = new ulong[mask.Length];
+        Array.Clear(result);
         foreach (var lane in Lanes(mask))
         {
             if ((register[lane] != 0) == value)
@@ -94,8 +86,6 @@ internal static class ShaderMask
                 result[lane >> 6] |= 1UL << lane;
             }
         }
-
-        return result;
     }
 
     /// <summary>Enumerates the lanes of a mask.</summary>

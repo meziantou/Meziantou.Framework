@@ -13,9 +13,9 @@ When a request arrives, the handler computes its fingerprint, a string that iden
 - the scheme and the host, compared case-insensitively, and the port when it is not the default one;
 - the path;
 - the query string parameters, sorted, so `?a=1&b=2` and `?b=2&a=1` match;
-- a SHA-256 hash of the request body, when there is one.
+- a SHA-256 hash of the request body, when there is one. The boundary of a multipart body, which is random by default, is ignored.
 
-The headers are not part of it, and neither are credentials in the URI (`https://user:password@host/`): they are removed when the request is captured.
+The headers are not part of it, and neither are the credentials (`https://user:password@host/`) and the fragment (`#section`) of the URI: they are removed when the request is captured.
 
 Because the body is part of the fingerprint, two `POST` requests to the same URL with different payloads have their own recordings. This matters for GraphQL, JSON-RPC, SOAP and batch endpoints.
 

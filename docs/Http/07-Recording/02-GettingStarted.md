@@ -43,11 +43,17 @@ Nothing is written until the recordings are saved. Either:
 - set `AutoSave = true` and dispose the handler with `await using`, as above. A synchronous `Dispose` cannot save, and the save still happens when the `HttpClient` disposed the handler first;
 - or call `recordingHandler.SaveAsync()` yourself, for instance at the end of a test or of a test session. It waits for the requests that are still being recorded, so they are part of the file.
 
+A session that recorded no response does not write the store: a test run that only replayed, or whose requests all failed, leaves the recording file as it is. When saving fails, `DisposeAsync` throws, and calling it again tries again.
+
 ## What a recording holds
 
-A recording, an [HttpRecordingEntry](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry), holds the method, the URI, the headers and the body of the request, and the status code, the reason phrase, the HTTP version, the headers and the body of the response. The handler buffers the request body before sending it, so a body that can only be read once is still recorded.
+A recording, an [HttpRecordingEntry](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry), holds the method, the URI, the headers and the body of the request, and the status code, the reason phrase, the HTTP version, the headers, the body and the trailing headers of the response. The handler buffers the request body before sending it, so a body that can only be read once is still recorded.
+
+The request is recorded as the handler received it, before the inner handler changes it. When the inner handler follows a redirect, the recording holds the URI of the request in [RequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry.RequestUri) and the URI of the last request in [FinalRequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry.FinalRequestUri). A replayed response sets the `RequestUri` of its request to the final URI, as `SocketsHttpHandler` does.
 
 A replayed response is a new `HttpResponseMessage` built from the recording: its `RequestMessage` is the request being replayed, and its `Content-Length` is computed from the recorded body, not copied from the recorded headers.
+
+Only the asynchronous methods of `HttpClient` are supported: the synchronous `Send` throws a `NotSupportedException`, in every mode, without calling the service.
 
 The handler loads the store on the first request. Call [InitializeAsync](cref:Meziantou.Framework.Http.Recording.HttpRecordingHandler.InitializeAsync) to load it earlier, for instance to see an invalid recording file fail in a test fixture rather than in the first test.
 

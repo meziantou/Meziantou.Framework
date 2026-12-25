@@ -76,9 +76,12 @@ internal sealed record GpuFormatInfo(
 
     public bool IsInteger => SampleType is GpuFormatSampleType.Uint or GpuFormatSampleType.Sint && IsColor;
 
-    /// <summary>Whether the format is a "filterable float" format (https://gpuweb.github.io/gpuweb/#texture-format-caps).</summary>
+    /// <summary>
+    /// Whether the format is a "filterable float" format (https://gpuweb.github.io/gpuweb/#texture-format-caps): the
+    /// float32-filterable feature applies to the 32-bit float formats only, not to the 16-bit normalized ones.
+    /// </summary>
     public bool IsFilterable(IReadOnlySet<GpuFeatureName> features)
-        => SampleType == GpuFormatSampleType.Float || (SampleType == GpuFormatSampleType.UnfilterableFloat && features.Contains(GpuFeatureName.Float32Filterable));
+        => SampleType == GpuFormatSampleType.Float || (SampleType == GpuFormatSampleType.UnfilterableFloat && BlockBytes == 4 * Components && features.Contains(GpuFeatureName.Float32Filterable));
 
     public bool IsRenderable(IReadOnlySet<GpuFeatureName> features) => Renderable?.IsSupported(features) == true;
 

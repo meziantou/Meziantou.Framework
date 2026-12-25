@@ -53,26 +53,15 @@ public abstract partial class WebGLRenderingContextBase : ICanvasPixelContext
             XRCompatible = attributes.XRCompatible,
         };
 
-        DefaultVertexArray = new WebGLVertexArrayState();
-        BoundVertexArray = DefaultVertexArray;
-        TextureUnits = new WebGLTexture?[WebGLLimits.MaxCombinedTextureImageUnits][];
-        for (var i = 0; i < TextureUnits.Length; i++)
-        {
-            TextureUnits[i] = new WebGLTexture?[5];
-        }
-        SamplerUnits = new WebGLSampler?[WebGLLimits.MaxCombinedTextureImageUnits];
-        UniformBufferBindings = new WebGLIndexedBinding[WebGLLimits.MaxUniformBufferBindings];
-        GenericAttributes = new Glsl.GlslAttributeValue[WebGLLimits.MaxVertexAttribs];
-        for (var i = 0; i < GenericAttributes.Length; i++)
-        {
-            GenericAttributes[i] = new Glsl.GlslAttributeValue(Glsl.GlslScalarKind.Float, 0, 0, 0, 1, 0, 0, 0, 1);
-        }
-
+        ResetBindings();
         DrawingBuffer = new WebGLDrawingBuffer(Attributes);
         DrawingBuffer.Resize(host.BitmapWidth, host.BitmapHeight);
         Viewport = (0, 0, DrawingBuffer.Width, DrawingBuffer.Height);
         Scissor = (0, 0, DrawingBuffer.Width, DrawingBuffer.Height);
     }
+
+    /// <summary>The number of the restorations of the context: the objects of a previous generation are invalid.</summary>
+    internal int Generation { get; private set; }
 
     /// <summary>Whether the context is a WebGL 2 context.</summary>
     internal abstract bool IsWebGL2 { get; }
@@ -246,15 +235,16 @@ public abstract partial class WebGLRenderingContextBase : ICanvasPixelContext
     }
 
     /// <summary>
-    /// Returns whether an object can be used by the context: an object of another context is an <c>INVALID_OPERATION</c>, a
-    /// deleted object an <c>INVALID_VALUE</c> (WebGL 1) or an <c>INVALID_OPERATION</c> (WebGL 2).
+    /// Returns whether an object can be used by the context: an object of another context, or created before the context was
+    /// lost, is an <c>INVALID_OPERATION</c>, a deleted object an <c>INVALID_VALUE</c> (WebGL 1) or an <c>INVALID_OPERATION</c>
+    /// (WebGL 2).
     /// </summary>
     private protected bool ValidateObject(WebGLObject? value, bool allowDeleted = false)
     {
         if (value is null)
             return true;
 
-        if (value.Context != this)
+        if (!IsFromContext(value))
         {
             SynthesizeError(INVALID_OPERATION);
             return false;
@@ -269,8 +259,11 @@ public abstract partial class WebGLRenderingContextBase : ICanvasPixelContext
         return true;
     }
 
+    /// <summary>Whether an object was created by the context, and not before the context was lost.</summary>
+    internal bool IsFromContext(WebGLObject value) => value.Context == this && value.ContextGeneration == Generation;
+
     /// <summary>Returns whether an object of the context is live (<c>is*</c> functions).</summary>
-    private protected bool IsLive(WebGLObject? value) => !_contextLost && value is not null && value.Context == this && !value.IsDeleted && value.WasBound;
+    private protected bool IsLive(WebGLObject? value) => !_contextLost && value is not null && IsFromContext(value) && !value.IsDeleted && value.WasBound;
 
     // ---- The extensions
 
@@ -334,6 +327,19 @@ public abstract partial class WebGLRenderingContextBase : ICanvasPixelContext
         _extensions.Enabled.Add(supported);
         _extensionObjects[supported] = extension;
         return extension;
+    }
+
+    /// <summary>
+    /// Returns whether an extension object can be used: the ones that were created before the context was lost are invalid (an
+    /// <c>INVALID_OPERATION</c>), the application must call <see cref="GetExtension"/> again.
+    /// </summary>
+    internal bool ValidateExtension(int generation)
+    {
+        if (_contextLost || generation == Generation)
+            return true;
+
+        SynthesizeError(INVALID_OPERATION);
+        return false;
     }
 
     // ---- The context loss
@@ -401,12 +407,62 @@ public abstract partial class WebGLRenderingContextBase : ICanvasPixelContext
         }
     }
 
-    /// <summary>Resets the state of a restored context.</summary>
-    private void ResetState()
+    /// <summary>
+    /// Gives to a restored context the state of a new one (https://registry.khronos.org/webgl/specs/latest/1.0/#CONTEXT_RESTORED):
+    /// the objects created before the loss are invalid, and the extensions must be enabled again.
+    /// </summary>
+    private protected virtual void ResetState()
     {
-        DrawingBuffer.Resize(_host.BitmapWidth, _host.BitmapHeight);
-        Viewport = (0, 0, DrawingBuffer.Width, DrawingBuffer.Height);
-        Scissor = Viewport;
+        Generation++;
+        _lostContextErrorPending = false;
+        _errors.Clear();
+        _extensions.Enabled.Clear();
+        foreach (var name in _extensionObjects.Keys)
+        {
+            // WEBGL_lose_context keeps working: it is the extension that restored the context
+            if (name != "WEBGL_lose_context")
+            {
+                _extensionObjects.Remove(name);
+            }
+        }
+
+        ResetBindings();
+        ResetTextureStorage();
+        DrawingBuffer.Reset(_host.BitmapWidth, _host.BitmapHeight);
+        ResetFixedFunctionState();
+    }
+
+    /// <summary>Removes the objects bound to the context, and sets the initial vertex attributes.</summary>
+    [MemberNotNull(nameof(DefaultVertexArray), nameof(BoundVertexArray), nameof(TextureUnits), nameof(SamplerUnits), nameof(UniformBufferBindings), nameof(GenericAttributes))]
+    private void ResetBindings()
+    {
+        ArrayBufferBinding = null;
+        CopyReadBufferBinding = null;
+        CopyWriteBufferBinding = null;
+        PixelPackBufferBinding = null;
+        PixelUnpackBufferBinding = null;
+        TransformFeedbackBufferBinding = null;
+        UniformBufferBinding = null;
+        UniformBufferBindings = new WebGLIndexedBinding[WebGLLimits.MaxUniformBufferBindings];
+        DefaultVertexArray = new WebGLVertexArrayState();
+        BoundVertexArray = DefaultVertexArray;
+        BoundVertexArrayObject = null;
+        DrawFramebufferBinding = null;
+        ReadFramebufferBinding = null;
+        DefaultDrawBuffer = BACK;
+        DefaultReadBuffer = BACK;
+        RenderbufferBinding = null;
+        CurrentProgram = null;
+        ActiveTextureUnit = 0;
+        SamplerUnits = new WebGLSampler?[WebGLLimits.MaxCombinedTextureImageUnits];
+        TextureUnits = new WebGLTexture?[WebGLLimits.MaxCombinedTextureImageUnits][];
+        for (var i = 0; i < TextureUnits.Length; i++)
+        {
+            TextureUnits[i] = new WebGLTexture?[5];
+        }
+
+        GenericAttributes = new Glsl.GlslAttributeValue[WebGLLimits.MaxVertexAttribs];
+        Array.Fill(GenericAttributes, new Glsl.GlslAttributeValue(Glsl.GlslScalarKind.Float, 0, 0, 0, 1, 0, 0, 0, 1));
     }
 
     // ---- The presentation

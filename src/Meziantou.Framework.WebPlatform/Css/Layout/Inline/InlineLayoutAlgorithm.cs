@@ -23,6 +23,18 @@ internal sealed partial class InlineLayoutAlgorithm
     private List<InlineItem> _splitItems = [];
     private readonly List<LineBreakOptionsRun> _breakRuns = [];
     private readonly List<ContainerBox> _openBidiBoxes = [];
+
+    /// <summary>
+    /// The number of open boxes whose bidi control codes are opened again after a forced line break. The control codes nested in
+    /// more than 125 other ones do not change the levels (https://www.unicode.org/reports/tr9/#BD2, max_depth).
+    /// </summary>
+    private const int MaxReopenedBidiBoxes = 128;
+
+    /// <summary>
+    /// The end of the range of <see cref="_openBidiBoxes"/>, from <see cref="MaxReopenedBidiBoxes"/>, whose control codes were
+    /// not opened again after the last forced line break.
+    /// </summary>
+    private int _suspendedBidiBoxesEnd;
     private char[] _text = new char[256];
     private int[] _offsets = new int[256];
     private int _length;
@@ -106,6 +118,9 @@ internal sealed partial class InlineLayoutAlgorithm
     private LineBreakOptions _lastBreakOptions;
     private ContentLanguage? _blockContentLanguage;
 
+    /// <summary>The content languages of the deeply nested elements of the formatting context (see <see cref="GetContentLanguage"/>).</summary>
+    private readonly Dictionary<Dom.Element, ContentLanguage> _elementContentLanguages = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The items of the formatting context, after <see cref="CollectItems"/>.</summary>
     private Span<InlineItem> Items => CollectionsMarshal.AsSpan(_items);
 
@@ -134,7 +149,7 @@ internal sealed partial class InlineLayoutAlgorithm
             // https://drafts.csswg.org/css-lists-3/#list-style-position-outside: an outside marker is placed next to the first line
             // box of its list item, which may be in a descendant block container (the marker is then passed in the space)
             var marker = content.OutsideMarker;
-            if (GetOutsideMarker(box) is { } ownMarker)
+            if (box.GetOutsideMarker() is { } ownMarker)
             {
                 marker = new PendingOutsideMarker(ownMarker, box) { Exclusions = _blockFormattingContext.Exclusions, ExclusionCount = _blockFormattingContext.Exclusions.Exclusions.Count };
             }
@@ -181,6 +196,8 @@ internal sealed partial class InlineLayoutAlgorithm
                     lines.BlockOffset = push;
                     lines.HasLines = true;
                 }
+
+                AddOutOfFlowBoxesBeforeResume(context, lines, resume.Item);
             }
 
             // https://drafts.csswg.org/css-overflow-4/#line-clamp: the lines after the clamp point are hidden, and the block container
@@ -352,6 +369,40 @@ internal sealed partial class InlineLayoutAlgorithm
     }
 
     /// <summary>
+    /// Adds the out-of-flow boxes before the position of the content where the line boxes start in a page of another inline size
+    /// (see <see cref="LayoutContext.InlineResumes"/>), at the first line box: the boxes that the previous pages did not print
+    /// (see <see cref="LayoutContext.FinishedBoxes"/>). A float that does not fit in the previous page is pushed to the
+    /// start of the page; the insets of an absolutely positioned box may place it in any page after its static position.
+    /// </summary>
+    private void AddOutOfFlowBoxesBeforeResume(LayoutContext context, in LineLayoutState lines, int end)
+    {
+        for (var i = 0; i < end; i++)
+        {
+            ref var item = ref Items[i];
+            if (item.Kind != InlineItemKind.OutOfFlow || item.Box is not ContainerBox { InitialLetter: null } box || context.FinishedBoxes?.Contains(box) == true)
+                continue;
+
+            if (item.IsFloat)
+            {
+                item.Flags |= InlineItemFlags.FloatPlaced;
+                PlaceFloat(lines.Builder, i, lines.BlockOffset);
+            }
+            else
+            {
+                var (inlineEdge, blockEdge) = PositionedLayout.GetStaticPositionAlignment(box, box.Parent ?? _block, _writingDirection);
+                var staticInline = inlineEdge switch
+                {
+                    StaticPositionEdge.End => _content.Offset.Inline + _content.InlineSize,
+                    StaticPositionEdge.Center => _content.Offset.Inline + (_content.InlineSize / 2),
+                    _ => _content.Offset.Inline,
+                };
+
+                lines.Builder.AddOutOfFlowCandidate(box, new LogicalOffset(staticInline, _content.Offset.Block + lines.BlockOffset), inlineEdge, blockEdge, adjustment: GetInlineAncestorsRelativeOffset(item.Container));
+            }
+        }
+    }
+
+    /// <summary>
     /// Computes the min-content and max-content inline sizes of the content (https://drafts.csswg.org/css-sizing-3/#intrinsic-sizes):
     /// the lines broken at every soft wrap opportunity (the emergency ones only with <c>overflow-wrap: anywhere</c>), and the
     /// lines broken only at the forced line breaks. The percentages of <c>text-indent</c> are 0.
@@ -431,7 +482,9 @@ internal sealed partial class InlineLayoutAlgorithm
         _nodes.Clear();
         _chain.Clear();
         _lineBoxes.Clear();
-        _boxesWithFragment.Clear();
+        _openBoxes.Clear();
+        _openBoxStack.Clear();
+        _leafParents.Clear();
         _fragmentCounts.Clear();
         _firstLineRoot = null;
         _outsideMarker = null;
@@ -467,6 +520,7 @@ internal sealed partial class InlineLayoutAlgorithm
         ClearLineSpacing();
         ResetHyphenation();
         _blockContentLanguage = null;
+        _elementContentLanguages.Clear();
         ClearRuby();
         _context = null!;
         _block = null!;
@@ -629,7 +683,7 @@ internal sealed partial class InlineLayoutAlgorithm
         var origin = _content.BlockFormattingContextOffset;
         var opportunity = exclusions.IsEmpty
             ? new LayoutOpportunity(origin.Inline, origin.Inline + _content.InlineSize, IsShortened: false, double.PositiveInfinity)
-            : exclusions.GetOpportunity(origin.Block + blockOffset, blockSize, origin.Inline, _content.InlineSize, useFloatAreas: true);
+            : _context.GetLineOpportunity(exclusions, origin.Block + blockOffset, blockSize, origin.Inline, _content.InlineSize, skipsConstantShape: wrapExclusions is null);
         if (wrapExclusions is not null)
         {
             opportunity = WrappingContext.GetSegment(wrapExclusions, opportunity, origin.Block + blockOffset, blockSize, origin.Inline, origin.Inline + _content.InlineSize, _writingDirection.IsRightToLeft, segmentStart);
@@ -651,6 +705,12 @@ internal sealed partial class InlineLayoutAlgorithm
 
     /// <summary>The largest number of steps a line box is moved down along the float areas (see <see cref="ExclusionSpace.ShapeStep"/>) before it is placed where it is.</summary>
     private const int MaxShapeSteps = 100_000;
+
+    /// <summary>
+    /// The largest number of steps the line boxes are moved down along the float areas in a layout pass (see <see cref="LayoutContext.ShapeStepCount"/>):
+    /// beyond it, a line that does not fit next to a float area is placed where it is.
+    /// </summary>
+    private const int MaxPassShapeSteps = 500_000;
 
     /// <summary>
     /// Breaks and builds the line that starts at <paramref name="position"/>, at or below <paramref name="blockOffset"/>, next to
@@ -705,6 +765,11 @@ internal sealed partial class InlineLayoutAlgorithm
                 // higher than the outer top of any block or floated box generated by an element earlier in the source document"
                 ref var item = ref CollectionsMarshal.AsSpan(_items)[end.Item];
                 item.Flags |= InlineItemFlags.FloatPlaced;
+                if (_isBalancingNextToFloats)
+                {
+                    _placedFloats.Add((end.Item, item.Fragment?.RelativeOffset ?? default));
+                }
+
                 if (item.Box is ContainerBox { InitialLetter: not null })
                 {
                     // https://drafts.csswg.org/css-inline-3/#initial-letter-styling: the initial letter box is placed at the start
@@ -739,13 +804,15 @@ internal sealed partial class InlineLayoutAlgorithm
             }
 
             // (the steps along a float area do not count: they are bounded by the block size of the float)
-            if (opportunity.StepsAlongShape && shapeSteps < MaxShapeSteps)
+            if (opportunity.StepsAlongShape && shapeSteps < MaxShapeSteps && _context.ShapeStepCount < MaxPassShapeSteps)
             {
                 shapeSteps++;
+                _context.ShapeStepCount++;
             }
             else
             {
                 attempts++;
+                _context.ReachedRelayoutLimit |= opportunity.StepsAlongShape && _context.ShapeStepCount >= MaxPassShapeSteps;
             }
 
             // (the line of an initial letter box is not moved below the floats: the initial letter is at its start)
@@ -906,7 +973,7 @@ internal sealed partial class InlineLayoutAlgorithm
     /// </summary>
     private void ClearAfterForcedBreak(ref LineLayoutState lines, in LineEnd end)
     {
-        if (GetClearOffsetAfterForcedBreak(end) is not { } blockOffset || blockOffset <= lines.BlockOffset)
+        if (GetClearOffsetAfterForcedBreak(end, lines.BlockOffset) is not { } blockOffset || blockOffset <= lines.BlockOffset)
             return;
 
         var blockFormattingContext = _blockFormattingContext!;
@@ -925,7 +992,9 @@ internal sealed partial class InlineLayoutAlgorithm
     /// Returns the block offset (from the block-start edge of the content box) below the floats that the <c>clear</c> property
     /// of the <c>br</c> element that ends a line clears (see <see cref="ClearAfterForcedBreak"/>), or null.
     /// </summary>
-    private double? GetClearOffsetAfterForcedBreak(in LineEnd end)
+    /// <param name="end">The end of the line.</param>
+    /// <param name="lineBlockEnd">The block offset after the line, from the block-start edge of the content box: the floats that end above it have no effect.</param>
+    private double? GetClearOffsetAfterForcedBreak(in LineEnd end, double lineBlockEnd)
     {
         // The forced line break of the line, before the ends of the inline boxes that stay on the line
         var items = Items;
@@ -939,7 +1008,12 @@ internal sealed partial class InlineLayoutAlgorithm
             return null;
 
         var sides = ExclusionSpace.GetClearSides(run.Style.Layout.Clear, _writingDirection);
-        if (sides == ClearSides.None || _blockFormattingContext!.Exclusions.GetClearanceOffset(sides) is not { } clearOffset)
+        if (sides == ClearSides.None)
+            return null;
+
+        var exclusions = _blockFormattingContext!.Exclusions;
+        exclusions.RecordRead(_content.BlockFormattingContextOffset.Block + lineBlockEnd);
+        if (exclusions.GetClearanceOffset(sides) is not { } clearOffset)
             return null;
 
         return clearOffset - _content.BlockFormattingContextOffset.Block;
@@ -983,18 +1057,6 @@ internal sealed partial class InlineLayoutAlgorithm
         return false;
     }
 
-    /// <summary>Returns the outside marker of a list item whose content is inline, or null.</summary>
-    private static ContainerBox? GetOutsideMarker(ContainerBox box)
-    {
-        foreach (var child in box.Children)
-        {
-            if (child is ContainerBox { IsOutsideMarker: true } marker)
-                return marker;
-        }
-
-        return null;
-    }
-
     /// <summary>
     /// Returns the block container whose <c>::first-line</c> style (https://drafts.csswg.org/css-pseudo-4/#first-line-pseudo)
     /// applies to the first line of <paramref name="box"/>: the box itself, or an ancestor whose first formatted line is in
@@ -1018,19 +1080,70 @@ internal sealed partial class InlineLayoutAlgorithm
     private static bool IsOnFirstLineOfParent(ContainerBox box)
     {
         // The floats, the absolutely positioned boxes and the outside markers are not on the first formatted line of their ancestors
-        if (box.IsOutOfFlow || box.IsOutsideMarker || box.Kind == ContainerBoxKind.Viewport || box.Parent is not { IsBlockContainer: true, ChildrenAreInline: false } parent)
+        if (box.IsOutOfFlow || box.IsOutsideMarker || box.Kind == ContainerBoxKind.Viewport || box.Parent is not { IsBlockContainer: true, ChildrenAreInline: false })
             return false;
 
-        foreach (var sibling in parent.Children)
-        {
-            if (ReferenceEquals(sibling, box))
-                return true;
+        return !HasPreviousInFlowSibling(box);
+    }
 
+    private static bool HasPreviousInFlowSibling(ContainerBox box)
+    {
+        for (var sibling = box.PreviousSibling; sibling is not null; sibling = sibling.PreviousSibling)
+        {
             if (sibling is ContainerBox { IsOutsideMarker: false, IsOutOfFlow: false })
-                return false;
+                return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Returns the <c>::first-line</c> styles that apply to the first formatted line of a box, from the box to its outermost ancestor
+    /// (see <see cref="FindFirstLineRoot"/>), or null when there is none.
+    /// </summary>
+    internal static List<ComputedStyle>? GetFirstLineStyles(ContainerBox box)
+    {
+        List<ComputedStyle>? styles = null;
+        for (var current = box; current is not null; current = current.Parent)
+        {
+            if (current.FirstLineStyle is { } style)
+            {
+                (styles ??= []).Add(style);
+            }
+
+            if (!IsOnFirstLineOfParent(current))
+                break;
+        }
+
+        return styles;
+    }
+
+    /// <summary>
+    /// Returns the descendant of a box, or the box itself, whose layout contains the first formatted line of the box (the innermost
+    /// of its first in-flow block-level children, see <see cref="IsOnFirstLineOfParent"/>).
+    /// </summary>
+    internal static ContainerBox GetFirstLineContainer(ContainerBox box)
+    {
+        var container = box;
+        while (container is { IsBlockContainer: true, ChildrenAreInline: false })
+        {
+            ContainerBox? next = null;
+            foreach (var child in container.Children)
+            {
+                if (child is ContainerBox { IsOutsideMarker: false, IsOutOfFlow: false } inFlow)
+                {
+                    next = inFlow;
+                    break;
+                }
+            }
+
+            if (next is null)
+                break;
+
+            container = next;
+        }
+
+        return container;
     }
 
     /// <summary>

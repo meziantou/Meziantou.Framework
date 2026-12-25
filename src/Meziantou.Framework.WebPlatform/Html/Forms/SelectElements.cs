@@ -13,7 +13,13 @@ public sealed class HtmlOptionsCollection : HtmlCollection
     private readonly HtmlSelectElement _select;
 
     internal HtmlOptionsCollection(HtmlSelectElement select)
-        : base(select, list => list.AddRange(select.GetListOfOptions()))
+        : base(select, list =>
+        {
+            foreach (var option in select.EnumerateOptions())
+            {
+                list.Add(option);
+            }
+        })
     {
         _select = select;
     }
@@ -129,10 +135,18 @@ public sealed class HtmlOptionsCollection : HtmlCollection
     [IdlMember("remove", "https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#dom-htmloptionscollection-remove")]
     public void Remove(int index)
     {
-        if (Count == 0 || index < 0 || index >= Count)
+        if (index < 0)
             return;
 
-        base[(uint)index]!.RemoveFromParent();
+        // The list of the options is not computed: it would be computed again by each call of a loop
+        foreach (var option in _select.EnumerateOptions())
+        {
+            if (index-- == 0)
+            {
+                option.RemoveFromParent();
+                return;
+            }
+        }
     }
 
     /// <summary>Gets or sets the index of the first selected option, or -1 when no option is selected.</summary>
@@ -229,7 +243,16 @@ public partial class HtmlSelectElement
     /// <summary>Gets the collection of the options that are currently selected.</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/form-elements.html#dom-select-selectedoptions"/>
     [IdlMember("selectedOptions", "https://html.spec.whatwg.org/multipage/form-elements.html#dom-select-selectedoptions")]
-    public HtmlCollection SelectedOptions => _selectedOptions ??= new HtmlCollection(this, list => list.AddRange(GetListOfOptions().Where(o => o.Selectedness)));
+    public HtmlCollection SelectedOptions => _selectedOptions ??= new HtmlCollection(this, list =>
+    {
+        foreach (var option in EnumerateOptions())
+        {
+            if (option.Selectedness)
+            {
+                list.Add(option);
+            }
+        }
+    });
 
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#dom-select-selectedindex</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/form-elements.html#dom-select-selectedindex"/>
@@ -238,21 +261,40 @@ public partial class HtmlSelectElement
     {
         get
         {
-            var options = GetListOfOptions();
-            return options.FindIndex(o => o.Selectedness);
+            if (!HasSelectedOption)
+                return -1;
+
+            var index = 0;
+            foreach (var option in EnumerateOptions())
+            {
+                if (option.Selectedness)
+                    return index;
+
+                index++;
+            }
+
+            return -1;
         }
         set
         {
-            var options = GetListOfOptions();
-            foreach (var option in options)
+            HtmlOptionElement? selected = null;
+            if (value >= 0)
             {
-                option.Selectedness = false;
+                foreach (var option in EnumerateOptions())
+                {
+                    if (value-- == 0)
+                    {
+                        selected = option;
+                        break;
+                    }
+                }
             }
 
-            if (value >= 0 && value < options.Count)
+            DeselectOptions(except: selected);
+            if (selected is not null)
             {
-                options[value].Selectedness = true;
-                options[value].Dirtiness = true;
+                selected.Selectedness = true;
+                selected.Dirtiness = true;
             }
 
             UpdateDescendantSelectedContentElements();
@@ -264,23 +306,25 @@ public partial class HtmlSelectElement
     [IdlMember("value", "https://html.spec.whatwg.org/multipage/form-elements.html#dom-select-value")]
     public string Value
     {
-        get => GetListOfOptions().Find(o => o.Selectedness)?.Value ?? "";
+        get => GetSelectedOption()?.Value ?? "";
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            var found = false;
-            foreach (var option in GetListOfOptions())
+            HtmlOptionElement? selected = null;
+            foreach (var option in EnumerateOptions())
             {
-                if (!found && option.Value == value)
+                if (option.Value == value)
                 {
-                    option.Selectedness = true;
-                    option.Dirtiness = true;
-                    found = true;
+                    selected = option;
+                    break;
                 }
-                else
-                {
-                    option.Selectedness = false;
-                }
+            }
+
+            DeselectOptions(except: selected);
+            if (selected is not null)
+            {
+                selected.Selectedness = true;
+                selected.Dirtiness = true;
             }
 
             UpdateDescendantSelectedContentElements();
@@ -326,7 +370,13 @@ public partial class HtmlSelectElement
 
         // "the value of the first option element in the select element's list of options (if any) is the empty string, and that
         // option element does not have an ancestor optgroup in between itself and the select element"
-        var first = GetListOfOptions().FirstOrDefault();
+        HtmlOptionElement? first = null;
+        foreach (var option in EnumerateOptions())
+        {
+            first = option;
+            break;
+        }
+
         if (first is null || first.Value.Length != 0)
             return null;
 
@@ -345,9 +395,8 @@ public partial class HtmlSelectElement
             return ValidityFlags.None;
 
         // The element is suffering from being missing when no option is selected, or only the placeholder label option
-        var selected = GetListOfOptions().Where(o => o.Selectedness).ToList();
-        var placeholder = GetPlaceholderLabelOption();
-        if (selected.Count == 0 || (placeholder is not null && selected.Count == 1 && ReferenceEquals(selected[0], placeholder)))
+        // (a select with a placeholder label option is not multiple: it has at most one selected option)
+        if (GetSelectedOption() is not { } selected || ReferenceEquals(selected, GetPlaceholderLabelOption()))
             return ValidityFlags.ValueMissing;
 
         return ValidityFlags.None;
@@ -368,13 +417,7 @@ public partial class HtmlOptionElement
             Dirtiness = true;
             if (value && CachedNearestAncestorSelect is { IsMultiple: false } select)
             {
-                foreach (var option in select.GetListOfOptions())
-                {
-                    if (!ReferenceEquals(option, this))
-                    {
-                        option.Selectedness = false;
-                    }
-                }
+                select.DeselectOptions(except: this);
             }
 
             // Ask for a reset
@@ -405,8 +448,16 @@ public partial class HtmlOptionElement
             if (CachedNearestAncestorSelect is not { } select)
                 return 0;
 
-            var index = select.GetListOfOptions().IndexOf(this);
-            return index < 0 ? 0 : index;
+            var index = 0;
+            foreach (var option in select.EnumerateOptions())
+            {
+                if (ReferenceEquals(option, this))
+                    return index;
+
+                index++;
+            }
+
+            return 0;
         }
     }
 

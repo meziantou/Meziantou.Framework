@@ -283,6 +283,7 @@ internal sealed class PaintStylePropertyMap : StylePropertyMapReadOnly
 {
     private readonly Document _document;
     private readonly List<(string Name, string? Value)> _values;
+    private List<(string Name, string? Value)>? _entries;
 
     public PaintStylePropertyMap(ComputedStyle style, IReadOnlyList<string> inputProperties)
     {
@@ -330,20 +331,35 @@ internal sealed class PaintStylePropertyMap : StylePropertyMapReadOnly
     {
         foreach (var (name, value) in _values)
         {
-            if (name != property)
-                continue;
-
-            // As in the browsers, a custom property that has no value is an empty list of component values
-            if (value is null)
-                return CssPropertyRegistry.IsCustomProperty(property) ? CssStyleValueReifier.Reify(property, "", computed: true) : null;
-
-            return CssPropertyRegistry.IsCustomProperty(property)
-                ? ComputedStylePropertyMap.ReifyCustomProperty(_document, property, value)
-                : CssStyleValueReifier.Reify(property, value, computed: true);
+            if (name == property)
+                return Reify(name, value);
         }
 
         return null;
     }
 
-    private protected override IEnumerable<string> GetNames() => _values.Where(static entry => entry.Value is not null || CssPropertyRegistry.IsCustomProperty(entry.Name)).Select(static entry => entry.Name);
+    private List<CssStyleValue>? Reify(string property, string? value)
+    {
+        // As in the browsers, a custom property that has no value is an empty list of component values
+        if (value is null)
+            return CssPropertyRegistry.IsCustomProperty(property) ? CssStyleValueReifier.Reify(property, "", computed: true) : null;
+
+        return CssPropertyRegistry.IsCustomProperty(property)
+            ? ComputedStylePropertyMap.ReifyCustomProperty(_document, property, value)
+            : CssStyleValueReifier.Reify(property, value, computed: true);
+    }
+
+    /// <summary>The properties that have values (see <see cref="Reify"/>).</summary>
+    private List<(string Name, string? Value)> Entries => _entries ??= _values.FindAll(static entry => entry.Value is not null || CssPropertyRegistry.IsCustomProperty(entry.Name));
+
+    private protected override int GetCount() => Entries.Count;
+
+    private protected override KeyValuePair<string, IReadOnlyList<CssStyleValue>>? GetPair(int index)
+    {
+        if (index >= Entries.Count)
+            return null;
+
+        var (name, value) = Entries[index];
+        return new(name, Reify(name, value)!);
+    }
 }

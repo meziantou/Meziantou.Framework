@@ -425,6 +425,45 @@ public sealed class IntrinsicSizingTests : IDisposable
     }
 
     [Theory]
+    [InlineData("height: 100px; min-height: min-content")]
+    [InlineData("height: 50%; min-height: min-content")]
+    [InlineData("height: 50%; max-height: min-content")]
+    [InlineData("height: 100px; max-height: max-content")]
+    [InlineData("height: 100px; min-height: min-content; display: inline-block")]
+    [InlineData("height: 100px; min-height: min-content; position: absolute")]
+    [InlineData("height: 100px; min-height: min-content; display: flex")]
+    [InlineData("height: 100px; min-height: min-content; display: grid")]
+    [InlineData("height: 100px; min-height: min-content; overflow: auto")]
+    public void IntrinsicMinAndMaxBlockSizes_NestedBoxes_AreLaidOutInLinearTime(string style)
+    {
+        var count = Count(20);
+        Assert.InRange(Count(100), count, count * 6);
+
+        long Count(int depth)
+        {
+            var document = Parse("<div style='width: 300px; height: 300px'>" + string.Concat(Enumerable.Repeat($"<div style='{style}'>", depth)) + "x");
+            var engine = document.GetLayoutEngine();
+            engine.EnsureLayout();
+            return engine.BoxLayoutCount;
+        }
+    }
+
+    [Theory]
+    [InlineData("block", "height: 20px; min-height: min-content", 110, 10)]
+    [InlineData("block", "height: 200px; max-height: min-content", 200, 100)]
+    [InlineData("block", "height: 200px; min-height: min-content", 200, 100)]
+    [InlineData("block", "height: 60px; max-height: max-content", 60, 30)]
+    [InlineData("flex", "height: 20px; min-height: min-content", 100, 10)]
+    [InlineData("flex", "height: 200px; max-height: min-content", 100, 100)]
+    [InlineData("grid", "height: 20px; min-height: min-content", 100, 0)]
+    public void IntrinsicMinAndMaxBlockSizes_PercentagesResolveAgainstTheSpecifiedSize(string display, string style, double height, double percentageHeight)
+    {
+        var document = Parse($"<div id=o style='display: {display}; {style}'><div id=a style='width: 10px; height: 50%'></div><div style='width: 10px; height: 100px'></div></div>");
+        Assert.Equal(height, GetSize(document, "o").Height);
+        Assert.Equal(percentageHeight, GetSize(document, "a").Height);
+    }
+
+    [Theory]
     [InlineData("min-height: auto", 50)] // The automatic minimum size: the box grows to its contents
     [InlineData("min-height: min-content", 25)] // The min-content block size is the size given by the ratio
     public void AspectRatio_MinimumBlockSize(string style, double height)

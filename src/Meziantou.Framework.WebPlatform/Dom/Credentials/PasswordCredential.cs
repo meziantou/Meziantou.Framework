@@ -119,15 +119,20 @@ public sealed class PasswordCredential : Credential
         string? name = null;
         string? iconUrl = null;
         var newPasswordObserved = false;
-        foreach (var node in form.GetRootNode().Descendants())
+
+        // The first entry of each name
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var entry in entries)
         {
-            if (node is not HtmlElement { IsSubmittable: true } element || !ReferenceEquals(element.FormOwner, form) || !element.HasAttribute("autocomplete"))
+            values.TryAdd(entry.Key, entry.Value.StringValue);
+        }
+
+        foreach (var element in form.GetAssociatedElements())
+        {
+            if (!element.IsSubmittable || !element.HasAttribute("autocomplete"))
                 continue;
 
-            if (element.GetAttributeValue("name") is not { Length: > 0 } fieldName || entries.FindIndex(entry => entry.Key == fieldName) is var index && index < 0)
-                continue;
-
-            if (entries[index].Value.StringValue is not { } value)
+            if (element.GetAttributeValue("name") is not { Length: > 0 } fieldName || !values.TryGetValue(fieldName, out var value) || value is null)
                 continue;
 
             switch (Reflection.GetIdlExposedAutofillValue(element).Split(' ')[^1])

@@ -52,7 +52,8 @@ public sealed record XsltOptions
     /// <summary>
     /// Gets or sets the maximum number of characters of the strings and the text a transformation creates: the strings its
     /// expressions return, and the text, the attribute values, the comments and the processing instructions of its result and
-    /// of the result tree fragments of its variables. The default is 100,000,000.
+    /// of the result tree fragments of its variables. The strings that the functions of the expressions create (<c>concat()</c>,
+    /// <c>translate()</c>) cannot be longer either. The default is 100,000,000.
     /// </summary>
     public long MaxCharacters
     {

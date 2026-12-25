@@ -67,6 +67,11 @@ internal sealed partial class PageSession
 
             case "Emulation.setScriptExecutionDisabled":
                 emulation.ScriptExecutionDisabled = parameters.GetBoolean("value", defaultValue: false);
+                if (Target.BrowsingContext is { } browsingContext)
+                {
+                    browsingContext.IsScriptExecutionDisabled = emulation.ScriptExecutionDisabled;
+                }
+
                 return null;
 
             case "Emulation.setDefaultBackgroundColorOverride":

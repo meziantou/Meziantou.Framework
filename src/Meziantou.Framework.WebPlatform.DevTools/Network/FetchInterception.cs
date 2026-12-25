@@ -77,7 +77,8 @@ internal sealed class FetchInterception : IDisposable
         return (id, completion.Task);
     }
 
-    private static FetchDecision.Continue CreateContinue() => new(Url: null, Method: null, PostData: null, Headers: null);
+    /// <summary>Creates the decision that sends the request as it is.</summary>
+    public static FetchDecision.Continue CreateContinue() => new(Url: null, Method: null, PostData: null, Headers: null);
 
     /// <summary>Gives the decision of the client for a paused request (<c>Fetch.continueRequest</c>, <c>Fetch.fulfillRequest</c>...).</summary>
     public void Resolve(string method, JsonElement parameters)

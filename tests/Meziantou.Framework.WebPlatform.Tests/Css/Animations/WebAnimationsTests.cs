@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Animations;
 using Meziantou.Framework.WebPlatform.Dom;
 using Microsoft.Extensions.Time.Testing;
@@ -63,6 +64,264 @@ public sealed class WebAnimationsTests : IDisposable
         Assert.Equal(firstFrame, (double)animation.StartTime!.Value.Value);
         Assert.Equal((double)document.Timeline.CurrentTime!.Value.Value - firstFrame, (double)animation.CurrentTime!.Value.Value);
         Assert.Same(document.Timeline, animation.Timeline);
+    }
+
+    [Theory]
+    [InlineData("forwards", false)]
+    [InlineData("forwards", true)]
+    [InlineData("infinite", false)]
+    [InlineData("infinite", true)]
+    [InlineData("scroll", false)]
+    public void Animate_RemovedElement_IsNotKeptByItsAnimation(string kind, bool removedFirst)
+    {
+        var document = Load("<!DOCTYPE html><style>.s { overflow: auto; height: 10px } p { height: 100px }</style><div id=parent></div>");
+        var references = Enumerable.Range(0, 5).Select(_ => AnimateAndRemove()).ToArray();
+        Advance(100);
+        _ = document.DefaultView!.GetComputedStyle(document.DocumentElement!).GetPropertyValue("opacity");
+        Advance(100);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        // (the last elements may be referenced by the stack or the caches of the last operations)
+        Assert.InRange(references.Count(reference => reference.TryGetTarget(out _)), 0, 1);
+        Assert.Empty(document.GetAnimations());
+        GC.KeepAlive(document);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        WeakReference<Element> AnimateAndRemove()
+        {
+            var element = document.CreateElement("div");
+            element.ClassName = "s";
+            element.AppendChild(document.CreateElement("p"));
+            document.GetElementById("parent")!.AppendChild(element);
+            Advance(20);
+            if (removedFirst)
+            {
+                element.Remove();
+            }
+
+            var options = kind switch
+            {
+                "infinite" => new KeyframeAnimationOptions { Duration = 10, Iterations = double.PositiveInfinity },
+                "scroll" => new KeyframeAnimationOptions { Timeline = new ScrollTimeline(new ScrollTimelineOptions { Source = element }) },
+                _ => new KeyframeAnimationOptions { Duration = 10, Fill = FillMode.Forwards },
+            };
+            element.Animate([new Keyframe { Properties = { ["opacity"] = "1" } }, new Keyframe { Properties = { ["opacity"] = "0" } }], options);
+            Advance(50);
+            element.Remove();
+            return new WeakReference<Element>(element);
+        }
+    }
+
+    [Fact]
+    public void Animate_ElementRemovedThenInserted_StillHasTheEffectsOfItsAnimations()
+    {
+        var document = Load("<!DOCTYPE html><div id=parent><div id=target></div></div>");
+        var parent = document.GetElementById("parent")!;
+        var target = document.GetElementById("target")!;
+        target.Animate([new Keyframe { Properties = { ["opacity"] = "1" } }, new Keyframe { Properties = { ["opacity"] = "0.25" } }], new KeyframeAnimationOptions { Duration = 10, Fill = FillMode.Forwards });
+        var infinite = target.Animate([new Keyframe { Properties = { ["left"] = "0px" } }, new Keyframe { Properties = { ["left"] = "100px" } }], new KeyframeAnimationOptions { Duration = 1000, Iterations = double.PositiveInfinity });
+        Advance(100);
+        target.Remove();
+        Advance(100);
+        Assert.Equal(2, target.GetAnimations().Count);
+        Assert.Null(_contexts.EventLoop.PromoteDueTimers()); // (no frame is requested)
+
+        parent.AppendChild(target);
+        Advance(20);
+        infinite.CurrentTime = 100;
+        Advance(100);
+        var style = document.DefaultView!.GetComputedStyle(target);
+        Assert.Equal("0.25", style.Opacity);
+        Assert.InRange(GetLeft(), 18, 22);
+        Advance(100);
+        Assert.InRange(GetLeft(), 28, 32);
+        Assert.Equal(2, document.GetAnimations().Count);
+
+        double GetLeft() => double.Parse(style.Left.AsSpan()[..^2], CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public void Animate_ElementsInsertedInAShadowTree_StillHaveTheEffectsOfTheirAnimations()
+    {
+        var document = Load("<!DOCTYPE html><div id=parent></div>");
+        var host = document.CreateElement("div");
+        var shadowRoot = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        shadowRoot.InnerHtml = "<p><b></b></p>";
+        var target = shadowRoot.QuerySelector("b")!;
+        target.Animate([new Keyframe { Properties = { ["left"] = "0px" } }, new Keyframe { Properties = { ["left"] = "100px" } }], new KeyframeAnimationOptions { Duration = 1000, Iterations = double.PositiveInfinity });
+        Advance(100);
+        Assert.Null(_contexts.EventLoop.PromoteDueTimers()); // (no frame is requested)
+
+        document.GetElementById("parent")!.AppendChild(host);
+        Assert.NotNull(_contexts.EventLoop.PromoteDueTimers());
+        Advance(100);
+        Assert.InRange(double.Parse(document.DefaultView!.GetComputedStyle(target).Left.AsSpan()[..^2], CultureInfo.InvariantCulture), 15, 25);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Animate_ManyDisconnectedElements_AreInsertedInLinearTime()
+    {
+        const int Count = 50_000;
+        var document = Load("<!DOCTYPE html><div id=parent></div>");
+        var parent = document.GetElementById("parent")!;
+        var elements = new Element[Count];
+        for (var i = 0; i < elements.Length; i++)
+        {
+            elements[i] = document.CreateElement("p");
+            elements[i].Animate(OpacityKeyframes(), new KeyframeAnimationOptions { Duration = 1000, Iterations = double.PositiveInfinity });
+        }
+
+        Advance(50);
+        Assert.Null(_contexts.EventLoop.PromoteDueTimers()); // (no animation runs)
+        CpuTimeBudget.Run("Inserting many elements whose animations are suspended", TimeSpan.FromSeconds(3), () =>
+        {
+            foreach (var element in elements)
+            {
+                parent.AppendChild(element);
+            }
+
+            return 0;
+        });
+        Assert.Equal(Count, document.GetAnimations().Count);
+    }
+
+    [Fact]
+    public void Animate_RemovedElement_FiresTheFinishEvent()
+    {
+        var document = Load("<!DOCTYPE html><div id=target></div>");
+        var count = 0;
+        Run();
+        Advance(20);
+        document.GetElementById("target")!.Remove();
+        Advance(20);
+        GC.Collect();
+        Advance(200);
+        Assert.Equal(1, count);
+
+        void Run() => document.GetElementById("target")!.Animate([new Keyframe { Properties = { ["opacity"] = "0" } }], new KeyframeAnimationOptions { Duration = 100 }).OnFinish = _ => count++;
+    }
+
+    /// <summary>Returns the bytes allocated by the computation of a property of an element, once the code is warmed up.</summary>
+    private static long MeasureComputation(Document document, Element element, string property)
+    {
+        var style = document.DefaultView!.GetComputedStyle(element);
+        var allocated = 0L;
+        for (var i = 0; i < 4; i++)
+        {
+            element.SetAttribute("style", "left: " + i.ToString(CultureInfo.InvariantCulture) + "px");
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = style.GetPropertyValue(property);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        return allocated;
+    }
+
+    [Theory]
+    [InlineData("opacity")]
+    [InlineData("transform")]
+    public void Animate_ManyKeyframes_OnlyTheValuesOfTheIntervalAreComputed(string property)
+    {
+        var small = Measure(10);
+        var large = Measure(1000);
+        Assert.True(large < small * 1.5, $"{small} bytes with 10 keyframes, {large} bytes with 1,000 keyframes");
+
+        long Measure(int count)
+        {
+            var document = Load("<!DOCTYPE html><div id=target></div>");
+            var target = document.GetElementById("target")!;
+            var animation = target.Animate(Enumerable.Range(0, count).Select(i => new Keyframe
+            {
+                Properties = { [property] = property == "opacity" ? (i / (double)count).ToString(CultureInfo.InvariantCulture) : string.Create(CultureInfo.InvariantCulture, $"translateX({i}px) scale(2)") },
+            }), 1000);
+            animation.Pause();
+            animation.CurrentTime = 500;
+            return MeasureComputation(document, target, property);
+        }
+    }
+
+    [Theory]
+    [InlineData("linear", 0d, "3px")] // (the last keyframe at 0)
+    [InlineData("linear", 125d, "4px")]
+    [InlineData("linear", 250d, "5px")]
+    [InlineData("linear", 500d, "7px")] // (between the last keyframe at 25% and the first one at 75%)
+    [InlineData("linear", 750d, "9px")]
+    [InlineData("linear", 1000d, "21px")] // (the last keyframe at 100%)
+    [InlineData("cubic-bezier(0.5, -1, 0.5, 2)", 100d, "1px")] // (a negative progress: the first keyframe)
+    [InlineData("cubic-bezier(0.5, -1, 0.5, 2)", 900d, "21px")] // (a progress greater than 1: the last keyframe)
+    public void Animate_KeyframesAtTheSameOffset(string easing, double time, string expected)
+    {
+        var document = Load("<!DOCTYPE html><div id=target></div>");
+        var target = document.GetElementById("target")!;
+        var animation = target.Animate(
+        [
+            new Keyframe { Offset = 0, Properties = { ["left"] = "1px" } },
+            new Keyframe { Offset = 0, Properties = { ["left"] = "2px" } },
+            new Keyframe { Offset = 0, Properties = { ["left"] = "3px" } },
+            new Keyframe { Offset = 0.25, Properties = { ["left"] = "5px" } },
+            new Keyframe { Offset = 0.5, Properties = { ["top"] = "100px" } },
+            new Keyframe { Offset = 0.75, Properties = { ["left"] = "9px" } },
+            new Keyframe { Offset = 1, Properties = { ["left"] = "11px" } },
+            new Keyframe { Offset = 1, Properties = { ["left"] = "21px" } },
+        ], new KeyframeAnimationOptions { Duration = 1000, Easing = easing, Fill = FillMode.Both });
+        animation.Pause();
+        animation.CurrentTime = time;
+        Assert.Equal(expected, document.GetStyleEngine().GetStyle(target).GetComputedValue("left"));
+    }
+
+    [Fact]
+    public void Animate_AdditiveTransforms_AreAppendedToTheTransformsBelow()
+    {
+        var document = Load("<!DOCTYPE html><div id=target style='transform: scale(2)'></div>");
+        var target = document.GetElementById("target")!;
+        Add(CompositeOperation.Add, "translateX(0px)", "translateX(10px)");
+        Assert.Equal("scale(2) translateX(5px)", Compute());
+
+        // The functions without common primitive are interpolated as a matrix, after the functions of the underlying value
+        Add(CompositeOperation.Add, "translateX(4px)", "translateX(4px) scale(1)");
+        Assert.Equal("scale(2) translateX(5px) translateX(4px) scale(1)", Compute());
+        Add(CompositeOperation.Add, "matrix(1, 0, 0, 1, 2, 0)", "translateX(8px)");
+        Assert.Equal("scale(2) translateX(5px) translateX(4px) scale(1) matrix(1, 0, 0, 1, 5, 0)", Compute());
+
+        // A neutral keyframe is the underlying value
+        target.Animate([new Keyframe { Offset = 1, Properties = { ["transform"] = "rotate(10deg)" }, Composite = CompositeOperationOrAuto.Add }], Options(CompositeOperation.Replace)).CurrentTime = 500;
+        Assert.Equal("scale(2) translateX(5px) translateX(4px) scale(1) matrix(1, 0, 0, 1, 5, 0) rotate(5deg)", Compute());
+
+        // The accumulation combines the functions, and a singular matrix cannot be interpolated: neither can a list that starts with it
+        Add(CompositeOperation.Accumulate, "scale(2)", "scale(2)");
+        Assert.StartsWith("scale(3) translateX(5px)", Compute(), StringComparison.Ordinal);
+        Add(CompositeOperation.Replace, "matrix(0, 0, 0, 0, 0, 0)", "matrix(0, 0, 0, 0, 0, 0)");
+        Add(CompositeOperation.Add, "translateX(4px)", "translateX(8px)");
+        Assert.Equal("matrix(0, 0, 0, 0, 0, 0) translateX(8px)", Compute());
+
+        void Add(CompositeOperation composite, string from, string to) =>
+            target.Animate([new Keyframe { Properties = { ["transform"] = from } }, new Keyframe { Properties = { ["transform"] = to } }], Options(composite)).CurrentTime = 500;
+
+        static KeyframeAnimationOptions Options(CompositeOperation composite) => new() { Duration = 1000, Composite = composite };
+
+        string Compute() => document.GetStyleEngine().GetStyle(target).GetComputedValue("transform");
+    }
+
+    [Fact]
+    public void Animate_ManyAdditiveTransforms_InLinearMemory()
+    {
+        var small = Measure(20);
+        var large = Measure(400);
+        Assert.True(large < small * 40, $"{small} bytes with 20 animations, {large} bytes with 400 animations");
+
+        long Measure(int count)
+        {
+            var document = Load("<!DOCTYPE html><div id=target></div>");
+            var target = document.GetElementById("target")!;
+            for (var i = 0; i < count; i++)
+            {
+                target.Animate([new Keyframe { Properties = { ["transform"] = "rotate(1deg)" } }, new Keyframe { Properties = { ["transform"] = "translateX(2px)" } }], new KeyframeAnimationOptions { Duration = 1000, Composite = CompositeOperation.Add });
+            }
+
+            return MeasureComputation(document, target, "transform");
+        }
     }
 
     [Theory]

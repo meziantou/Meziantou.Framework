@@ -93,8 +93,8 @@ public sealed class Scheduler
         var prioritySource = options.Priority is { } priority ? TaskSignal.CreateFixedPriorityUnabortableSignal(priority)
             : signal as TaskSignal ?? TaskSignal.CreateFixedPriorityUnabortableSignal(TaskPriority.UserVisible);
         var state = new SchedulingState(signal, prioritySource);
-        var handle = new TaskHandle(signal, reason => result.TrySetException(ToException(reason)));
-        signal?.AddAbortAlgorithm(handle.Abort);
+        var handle = new TaskHandle(_global.EventLoop, signal, reason => result.TrySetException(ToException(reason)));
+        handle.AbortAlgorithm = signal?.AddAbortAlgorithm(handle.Abort);
 
         var eventLoop = _global.EventLoop;
         void EnqueueSteps()
@@ -118,7 +118,7 @@ public sealed class Scheduler
         if (options.Delay > 0)
         {
             // "run steps after a timeout given scheduler's relevant global object, "scheduler-postTask", delay"
-            eventLoop.QueueTimer(TimeSpan.FromMilliseconds(options.Delay), () =>
+            eventLoop.QueueTimer(DomEventLoop.GetDelay(options.Delay), () =>
             {
                 if (signal is null || !signal.Aborted)
                 {
@@ -162,8 +162,8 @@ public sealed class Scheduler
         }
 
         var prioritySource = inheritedState?.PrioritySource ?? TaskSignal.CreateFixedPriorityUnabortableSignal(TaskPriority.UserVisible);
-        var handle = new TaskHandle(abortSource, reason => result.TrySetException(ToException(reason)));
-        abortSource?.AddAbortAlgorithm(handle.Abort);
+        var handle = new TaskHandle(_global.EventLoop, abortSource, reason => result.TrySetException(ToException(reason)));
+        handle.AbortAlgorithm = abortSource?.AddAbortAlgorithm(handle.Abort);
         handle.Queue = SelectTaskQueue(prioritySource, isContinuation: true);
 
         // The reactions of the promise run with the scheduling state the continuation inherited (see SchedulerTask.ContinuationState)
@@ -178,11 +178,18 @@ public sealed class Scheduler
     {
         if (!signal.HasFixedPriority)
         {
-            // The queue follows the priority of the signal (the priority change algorithm of the specification)
+            // The queue follows the priority of the signal
             if (!_dynamicPriorityTaskQueues.TryGetValue((signal, isContinuation), out var dynamicQueue))
             {
-                dynamicQueue = new SchedulerTaskQueue(this, signal, isContinuation, queue => _dynamicPriorityTaskQueues.Remove((signal, isContinuation)));
+                var eventLoop = _global.EventLoop;
+                dynamicQueue = new SchedulerTaskQueue(this, signal, isContinuation, queue =>
+                {
+                    _dynamicPriorityTaskQueues.Remove((signal, isContinuation));
+                    signal.RemovePriorityChangeAlgorithm(queue.OnPriorityChange!);
+                });
+                dynamicQueue.OnPriorityChange = () => eventLoop.UpdateSchedulerTaskQueue(dynamicQueue);
                 _dynamicPriorityTaskQueues.Add((signal, isContinuation), dynamicQueue);
+                signal.AddPriorityChangeAlgorithm(dynamicQueue.OnPriorityChange);
             }
 
             return dynamicQueue;
@@ -216,11 +223,13 @@ public sealed class Scheduler
     }
 
     /// <summary>https://wicg.github.io/scheduling-apis/#task-handle</summary>
-    private sealed class TaskHandle(AbortSignal? signal, Action<object?> reject)
+    private sealed class TaskHandle(DomEventLoop eventLoop, AbortSignal? signal, Action<object?> reject)
     {
         public SchedulerTask? Task { get; set; }
 
         public SchedulerTaskQueue? Queue { get; set; }
+
+        public AbortSignal.AbortAlgorithm? AbortAlgorithm { get; set; }
 
         /// <summary>The abort steps: the promise is rejected with the abort reason, and the task is removed from its queue.</summary>
         public void Abort()
@@ -229,6 +238,7 @@ public sealed class Scheduler
             if (Task is not null && Queue is { } queue)
             {
                 queue.Remove(Task);
+                eventLoop.UpdateSchedulerTaskQueue(queue);
                 queue.RemoveIfEmpty();
             }
         }
@@ -236,7 +246,7 @@ public sealed class Scheduler
         /// <summary>The task complete steps.</summary>
         public void Complete()
         {
-            signal?.RemoveAbortAlgorithm(Abort);
+            AbortAlgorithm?.Remove();
             Queue?.RemoveIfEmpty();
         }
     }
@@ -301,12 +311,27 @@ internal sealed class SchedulerTask(long enqueueOrder, SchedulerContinuationStat
 /// <param name="removalSteps">The removal steps, which remove the queue from the map of its scheduler.</param>
 internal sealed class SchedulerTaskQueue(Scheduler scheduler, TaskSignal prioritySource, bool isContinuation, Action<SchedulerTaskQueue> removalSteps)
 {
+    /// <summary>The number of effective priorities (see <see cref="EffectivePriority"/>).</summary>
+    public const int EffectivePriorityCount = 6;
+
+    /// <summary>The <see cref="PositionPriority"/> of a queue that is not in the ordered queues of the event loop.</summary>
+    public const int NoPosition = -1;
+
+    /// <summary>Orders the queues of a priority by the enqueue order of their first task.</summary>
+    public static readonly IComparer<SchedulerTaskQueue> PositionComparer = Comparer<SchedulerTaskQueue>.Create(static (x, y) => x.PositionOrder.CompareTo(y.PositionOrder));
+
     private readonly LinkedList<SchedulerTask> _tasks = new();
     private bool _removed;
 
     public Scheduler Scheduler { get; } = scheduler;
 
-    public bool IsEmpty => _tasks.Count == 0;
+    /// <summary>The effective priority and the enqueue order of the first task that give the position of the queue in the event loop (see <see cref="DomEventLoop.UpdateSchedulerTaskQueue"/>).</summary>
+    public int PositionPriority { get; set; } = NoPosition;
+
+    public long PositionOrder { get; set; }
+
+    /// <summary>The priority change algorithm that the queue added to its signal, when the priority of the signal can change.</summary>
+    public Action? OnPriorityChange { get; set; }
 
     /// <summary>The oldest task of the queue.</summary>
     public SchedulerTask? First => _tasks.First?.Value;

@@ -137,7 +137,7 @@ public partial class HtmlInputElement
         SanitizeValue();
         if (_value != previous)
         {
-            NodeDocument.IncrementElementStateVersion();
+            NodeDocument.OnFormControlStateChangedForStyles(this);
             FireEvent(new Event("input", new EventInit { Bubbles = true, Composed = true }));
         }
     }

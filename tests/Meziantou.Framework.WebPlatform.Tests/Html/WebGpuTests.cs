@@ -1,4 +1,7 @@
+using System.Globalization;
+using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.WebPlatform.WebGpu;
@@ -110,6 +113,28 @@ public sealed class WebGpuTests : IDisposable
             _contexts.EventLoop.RunUntilIdle();
             return task;
         }
+    }
+
+    private sealed record UnknownCommand : GpuCommand;
+
+    [Fact]
+    public async Task Submit_AnUnexpectedExceptionOfTheBackend_LosesTheDevice()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions());
+        var document = context.Navigate("https://example.com/", _ => "");
+        var adapterTask = document.DefaultView!.Navigator.Gpu.RequestAdapter();
+        _contexts.EventLoop.RunUntilIdle();
+        var deviceTask = (await adapterTask)!.RequestDevice();
+        _contexts.EventLoop.RunUntilIdle();
+        var device = await deviceTask;
+        var encoder = device.CreateCommandEncoder();
+        encoder.Commands.Add(new UnknownCommand());
+        device.Queue.Submit([encoder.Finish()]);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.True(device.Lost.IsCompleted);
+        var info = await device.Lost;
+        Assert.Equal(GpuDeviceLostReason.Unknown, info.Reason);
+        Assert.Contains(nameof(UnknownCommand), info.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -474,6 +499,32 @@ public sealed class WebGpuTests : IDisposable
         Assert.Equal("error,error,ok,error,ok,error", result);
     }
 
+    [Theory]
+    [InlineData("texture-formats-tier1", "r16unorm r16snorm rg16unorm rg16snorm rgba16unorm rgba16snorm r32float rg32float rgba32float", "error")]
+    [InlineData("texture-formats-tier1", "r8unorm r8snorm rg8unorm rgba8unorm r16float rg16float rgba16float rgb10a2unorm", "ok")]
+    [InlineData("float32-filterable", "r16unorm r16snorm rg16unorm rg16snorm rgba16unorm rgba16snorm", "error")]
+    [InlineData("float32-filterable", "r32float rg32float rgba32float r8unorm", "ok")]
+    public void CreateBindGroup_OnlyTheFilterableFormatsAreFloatSampleTypes(string feature, string formats, string expected)
+    {
+        var result = Run($$"""
+            const device = await (await navigator.gpu.requestAdapter()).requestDevice({ requiredFeatures: ['texture-formats-tier1', '{{feature}}'] });
+            const results = new Set();
+            for (const format of '{{formats}}'.split(' ')) {
+                const texture = device.createTexture({ size: [1, 1], format, usage: GPUTextureUsage.TEXTURE_BINDING });
+                for (const sampleType of ['float', 'unfilterable-float']) {
+                    const layout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType } }] });
+                    device.pushErrorScope('validation');
+                    device.createBindGroup({ layout, entries: [{ binding: 0, resource: texture.createView() }] });
+                    results.add(sampleType + ' ' + ((await device.popErrorScope()) ? 'error' : 'ok'));
+                }
+            }
+
+            document.title = [...results].join();
+            """);
+
+        Assert.Equal($"float {expected},unfilterable-float ok", result);
+    }
+
     [Fact]
     public void CreatePipeline_ValidatesTheOverridesAndTheSamplers()
     {
@@ -649,6 +700,80 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void RenderPass_ValidatesTheResolveTargets()
+    {
+        var result = Run(CreateDevice + """
+            function createTexture(size, sampleCount, mipLevelCount = 1) {
+                return device.createTexture({ size, sampleCount, mipLevelCount, format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            }
+
+            const target = createTexture([4, 4], 1);
+            const layers = createTexture([4, 4, 2], 1);
+            const levels = createTexture([8, 8], 1, 2);
+            async function validate(...resolveTargets) {
+                device.pushErrorScope('validation');
+                const encoder = device.createCommandEncoder();
+                const colorAttachments = resolveTargets.map(resolveTarget => ({ view: createTexture([4, 4], 4).createView(), resolveTarget, loadOp: 'clear', storeOp: 'discard' }));
+                encoder.beginRenderPass({ colorAttachments }).end();
+                encoder.finish();
+                return (await device.popErrorScope())?.message ?? 'ok';
+            }
+
+            const layer = baseArrayLayer => layers.createView({ dimension: '2d', baseArrayLayer, arrayLayerCount: 1 });
+            document.title = [
+                await validate(target.createView(), target.createView()),
+                await validate(layer(0), undefined, layer(0)),
+                await validate(target.createView(), layer(0), layer(1), levels.createView({ baseMipLevel: 1 })),
+            ].join();
+            """);
+
+        Assert.Equal("The resolveTarget of the color attachment 1 is the same subresource as another resolveTarget.,The resolveTarget of the color attachment 2 is the same subresource as another resolveTarget.,ok", result);
+    }
+
+    [Fact]
+    public void RenderPass_ExecuteBundles_UsesAMemoryProportionalToTheNumberOfBundles()
+    {
+        const string Script = CreateDevice + """
+            const texture = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            const module = device.createShaderModule({ code: `
+                @vertex fn vs() -> @builtin(position) vec4f { return vec4f(); }
+                @fragment fn fs() -> @location(0) vec4f { return vec4f(); }` });
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+            const bundleEncoder = device.createRenderBundleEncoder({ colorFormats: ['rgba8unorm'] });
+            bundleEncoder.setPipeline(pipeline);
+            for (let i = 0; i < 1000; i++) {
+                bundleEncoder.draw(0);
+            }
+
+            const bundles = Array(COUNT).fill(bundleEncoder.finish());
+            const results = [];
+            for (const maxDrawCount of [COUNT * 1000, COUNT * 1000 - 1]) {
+                device.pushErrorScope('validation');
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView(), loadOp: 'clear', storeOp: 'store' }], maxDrawCount });
+                pass.executeBundles(bundles);
+                pass.end();
+                encoder.finish();
+                results.push((await device.popErrorScope())?.message ?? 'ok');
+            }
+
+            document.title = results.join();
+            """;
+        _ = GetAllocatedBytes(1);
+        var one = GetAllocatedBytes(1);
+        var many = GetAllocatedBytes(1000);
+        Assert.InRange(many - one, long.MinValue, 4_000_000);
+
+        long GetAllocatedBytes(int count)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var result = Run(Script.Replace("COUNT", count.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
+            Assert.Equal("ok,The number of draws exceeds the maxDrawCount of the render pass.", result);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
     public void RenderPass_ClearsTheAttachment()
     {
         var result = Run(CreateDevice + """
@@ -764,6 +889,91 @@ public sealed class WebGpuTests : IDisposable
             """);
 
         Assert.Equal("TypeError,GPUValidationError,GPUValidationError,1,0 102 0 255,ok", result);
+    }
+
+    [Theory]
+    [InlineData("bgra8unorm", "opaque")]
+    [InlineData("bgra8unorm", "premultiplied")]
+    [InlineData("rgba8unorm", "opaque")]
+    [InlineData("rgba8unorm", "premultiplied")]
+    [InlineData("rgba16float", "opaque")]
+    [InlineData("rgba16float", "premultiplied")]
+    public void CanvasContext_ConvertsTheTexelsOfTheCanvasFormats(string format, string alphaMode)
+    {
+        // The pixel (x, y) has the red x, the green 255 - x, the blue x / 2 and the alpha y. The last column is not a multiple of a vector
+        const int Width = 257;
+        const int Height = 256;
+        var result = Run(CreateDevice + $$"""
+            const canvas = document.getElementById('c');
+            canvas.width = {{Width}};
+            canvas.height = {{Height}};
+            const context = canvas.getContext('webgpu');
+            context.configure({ device, format: '{{format}}', alphaMode: '{{alphaMode}}', usage: GPUTextureUsage.COPY_DST });
+            const isHalf = '{{format}}' === 'rgba16float';
+            const data = new (isHalf ? Float16Array : Uint8Array)({{Width}} * {{Height}} * 4);
+            for (let y = 0; y < {{Height}}; y++) {
+                for (let x = 0; x < {{Width}}; x++) {
+                    const color = [x & 255, 255 - (x & 255), x >> 1, y];
+                    if ('{{format}}' === 'bgra8unorm') {
+                        [color[0], color[2]] = [color[2], color[0]];
+                    }
+
+                    data.set(isHalf ? color.map(c => c / 255) : color, (y * {{Width}} + x) * 4);
+                }
+            }
+
+            device.queue.writeTexture({ texture: context.getCurrentTexture() }, data, { bytesPerRow: {{Width}} * 4 * data.BYTES_PER_ELEMENT }, [{{Width}}, {{Height}}]);
+            document.title = 'written';
+            """);
+        Assert.Equal("written", result);
+
+        var context = (ICanvasPixelContext)((HtmlCanvasElement)_document!.GetElementById("c")!).RenderingContext!;
+        var pixels = context.GetBitmap();
+        Assert.Equal((Width, Height), (pixels.Width, pixels.Height));
+        var expected = new byte[Width * Height * 4];
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                ReadOnlySpan<int> color = [x & 255, 255 - (x & 255), x >> 1];
+                var pixel = expected.AsSpan(((y * Width) + x) * 4, 4);
+                for (var c = 0; c < 3; c++)
+                {
+                    pixel[c] = alphaMode == "opaque" ? Encode(ToFormat(color[c])) : y == 0 ? (byte)0 : Encode(Math.Min(1, ToFormat(color[c]) / ToFormat(y)));
+                }
+
+                pixel[3] = alphaMode == "opaque" ? (byte)255 : (byte)y;
+            }
+        }
+
+        Assert.Equal(expected, pixels.Rgba);
+
+        // The canvas still shows the frame once it is presented
+        Assert.Equal(expected, context.Present().Rgba);
+        Assert.Equal(expected, context.Present().Rgba);
+
+        double ToFormat(int value) => format == "rgba16float" ? (double)(Half)(value / 255.0) : value / 255.0;
+
+        static byte Encode(double value) => (byte)Math.Floor((value * 255) + 0.5);
+    }
+
+    [Fact]
+    public void CanvasContext_ReadsAnOpaqueFrameWithOneCopy()
+    {
+        Run(CreateDevice + """
+            const canvas = document.getElementById('c');
+            canvas.width = canvas.height = 512;
+            const context = canvas.getContext('webgpu');
+            context.configure({ device, format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            context.getCurrentTexture();
+            document.title = 'done';
+            """);
+        var context = (ICanvasPixelContext)((HtmlCanvasElement)_document!.GetElementById("c")!).RenderingContext!;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var pixels = context.GetBitmap();
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 512 * 512 * 4 * 3 / 2);
+        Assert.Equal(512 * 512 * 4, pixels.Rgba.Length);
+        Assert.Same(pixels, context.GetBitmap());
     }
 
     [Fact]
@@ -1235,6 +1445,38 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Theory]
+    [InlineData("struct Value { items: array<u32, 4096>, last: u32 }", "let items = value.items; sum += items[i];")]
+    [InlineData("struct Value { items: array<array<u32, 2048>, 2>, last: u32 }", "let items = value.items[i % 2]; sum += items[i];")]
+    [InlineData("struct Value { items: array<u32, 4096>, last: u32 }", "let v = vec4u(i); let items = array(ITEMS); sum += items[i % 512].x;")]
+    [InlineData("struct Value { items: array<u32, 4096>, last: u32 } fn call(PARAMETERS) { }", "let v = vec4u(i); call(ARGUMENTS);")]
+    public void Compute_TheComponentsOfTheValuesCopiedByAnExpressionAreCountedInTheBudget(string declarations, string statement)
+    {
+        // The value is loaded once, and each iteration copies a large part of it, or many small values, with few expressions
+        var result = Run(CreateDevice + RunCompute + $$"""
+            const repeat = (count, create) => Array.from({ length: count }, (_, i) => create(i)).join();
+            const code = `
+                @group(0) @binding(0) var<storage, read_write> out: Value;
+                {{declarations}}
+
+                @compute @workgroup_size(1)
+                fn main() {
+                    let value = out;
+                    var sum = 0u;
+                    for (var i = 0u; i < 1000u; i++) {
+                        {{statement}}
+                    }
+
+                    out.last = sum;
+                }`.replace('ITEMS', repeat(512, () => 'v')).replace('PARAMETERS', repeat(255, i => `p${i}: mat4x4f`)).replace('vec4u(i); call', 'mat4x4f(); call').replace('ARGUMENTS', repeat(255, () => 'v'));
+            const lost = runCompute(code, 16388, 1).then(() => 'mapped', e => e.name + e.message);
+            const info = await Promise.race([device.lost, lost]);
+            document.title = [info.reason, await lost].join().slice(0, 100);
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 100_000 } });
+
+        Assert.StartsWith("unknown,AbortError", result, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(100_000, "let a = out; out[0] = a[1];")]
     [InlineData(60_000, "let a = out; let b = out; let c = out; let d = out; let e = out; out[0] = a[1] + b[1] + c[1] + d[1] + e[1];")]
     public void Compute_ValuesLargerThanTheLimit_LoseTheDevice(int length, string body)
@@ -1277,6 +1519,483 @@ public sealed class WebGpuTests : IDisposable
             """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 10_000 } });
 
         Assert.Equal("unknown,AbortError", result);
+    }
+
+    // The commands of these command buffers need minutes or hours, and the budget of the backend does not stop them
+    private const string EndlessCommands = """
+        const endless = {
+            loop(encoder) { dispatch(encoder, 1, 'x = sin(x) + 1;'); },
+            workgroups(encoder) { dispatch(encoder, 1000, 'x = sin(x) + 1;'); },
+            expression(encoder) { dispatch(encoder, 1, `x = ${Array(1000).fill('sin(x)').join(' + ')};`); },
+            resolves(encoder) {
+                const [view, resolveTarget] = [4, 1].map(sampleCount => device.createTexture({ size: [2048, 2048], sampleCount, format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT }).createView());
+                for (let i = 0; i < 1000; i++) {
+                    encoder.beginRenderPass({ colorAttachments: [{ view, resolveTarget, loadOp: 'load', storeOp: 'store' }] }).end();
+                }
+            },
+            primitives(encoder) {
+                const module = device.createShaderModule({ code: `
+                    @vertex fn vs() -> @builtin(position) vec4f { return vec4f(); }
+                    @fragment fn fs() -> @location(0) vec4f { return vec4f(); }` });
+                const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+                const target = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+                const indices = device.createBuffer({ size: 2 * 49152, usage: GPUBufferUsage.INDEX });
+                const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }] });
+                pass.setPipeline(pipeline);
+                pass.setIndexBuffer(indices, 'uint16');
+                pass.drawIndexed(49152, 100_000_000);
+                pass.end();
+            },
+        };
+
+        function dispatch(encoder, workgroups, statement) {
+            const module = device.createShaderModule({ code: `
+                @group(0) @binding(0) var<storage, read_write> out: array<f32, 1>;
+
+                @compute @workgroup_size(1) fn main() {
+                    var x = out[0];
+                    loop {
+                        ${statement}
+                        if (x > 1e6) { break; }
+                    }
+                    out[0] = x;
+                }` });
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const buffer = device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE });
+            const pass = encoder.beginComputePass();
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer } }] }));
+            pass.dispatchWorkgroups(workgroups);
+            pass.end();
+        }
+
+        """;
+
+    private static WebGpu.SoftwareWebGpuBackend CreateUnlimitedBackend() => new() { ShaderStepBudget = long.MaxValue };
+
+    // The next task of the event loop submits the commands: 'started' is the title of the document while they run
+    private Document LoadEndlessCommands(ScriptEngine engine, string commands)
+    {
+        var clock = new FakeTimeProvider();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = engine,
+            TimeProvider = clock,
+            WebGpuBackend = CreateUnlimitedBackend(),
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var document = context.Navigate("https://example.com/", _ => "<script>(async () => {\n" + CreateDevice + EndlessCommands + $$"""
+            const encoder = device.createCommandEncoder();
+            endless['{{commands}}'](encoder);
+            const commandBuffer = encoder.finish();
+            device.lost.then(info => document.title += ',' + info.reason);
+            document.title = 'ready';
+            setTimeout(() => {
+                document.title = 'started';
+                try {
+                    device.queue.submit([commandBuffer]);
+                } catch {
+                    document.title += ',caught';
+                }
+
+                document.title += ',continued';
+            }, 1000);
+            """ + "\n})();</script>");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("ready", document.Title);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        return document;
+    }
+
+    [Theory]
+    [InlineData("encoder.copyBufferToBuffer(buffer, 0, buffer2, 0, 2 ** 20);")]
+    [InlineData("encoder.clearBuffer(buffer, 0, 2 ** 20);")]
+    [InlineData("encoder.copyBufferToTexture({ buffer, bytesPerRow: 2048 }, { texture }, [512, 512]);")]
+    [InlineData("encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: 2048 }, [512, 512]);")]
+    [InlineData("encoder.copyTextureToTexture({ texture }, { texture: texture2 }, [512, 512]);")]
+    [InlineData("encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] }).end();")]
+    [InlineData("encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'load', storeOp: 'discard' }] }).end();")]
+    [InlineData("const pass = encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'load', storeOp: 'store' }] }); for (let j = 0; j < 2000; j++) pass.setStencilReference(1); pass.end();")]
+    public void Submit_TheWorkOutsideOfTheShadersIsCountedInTheBudget(string command)
+    {
+        // Each command moves 1 MiB of memory, about 2,000 statements, or does as much other work
+        var result = Run(CreateDevice + $$"""
+            const usage = GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+            const [buffer, buffer2] = [device.createBuffer({ size: 2 ** 20, usage }), device.createBuffer({ size: 2 ** 20, usage })];
+            const textureUsage = GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT;
+            const [texture, texture2] = [0, 1].map(() => device.createTexture({ size: [512, 512], format: 'rgba8unorm', usage: textureUsage }));
+            const view = texture.createView();
+            const results = [];
+            device.lost.then(info => results.push(info.reason));
+            for (const count of [4, 30]) {
+                const encoder = device.createCommandEncoder();
+                for (let i = 0; i < count; i++) {
+                    {{command}}
+                }
+
+                device.queue.submit([encoder.finish()]);
+                await device.queue.onSubmittedWorkDone();
+                results.push(count);
+            }
+
+            document.title = results.join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 20_000 } });
+
+        Assert.Equal("4,unknown,30", result);
+    }
+
+    // Each entry point (or call) walks a long chain of calls
+    [Theory(DisableParallelization = true)]
+    [InlineData("fn f0() { }", "f${i}() { f${i - 1}(); }", "", "@compute @workgroup_size(1) fn main${i}() { last(); }", "")]
+    [InlineData("requires unrestricted_pointer_parameters; @group(0) @binding(0) var<uniform> x: buffer<8>; fn f0(p: ptr<uniform, buffer>) { _ = bufferView<u32>(p, 0); }", "f${i}(p: ptr<uniform, buffer>) { f${i - 1}(p); }", "fn main() {", "last(&x);", "}")]
+    public void CreateShaderModule_TheTimeoutOfTheScriptStopsTheWalksOfTheCallGraph(string start, string function, string beforeCalls, string call, string end)
+    {
+        const int FunctionCount = 25_000;
+        const int CallCount = 50_000;
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(3), MemoryLimit = null });
+        var clock = new FakeTimeProvider();
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = clock, UnhandledScriptError = (_, error) => _errors.Add(error) });
+        var document = CpuTimeBudget.Run("Creating the shader module", TimeSpan.FromSeconds(15), () =>
+        {
+            var result = context.Navigate("https://example.com/", _ => "<script>(async () => {\n" + CreateDevice + $$"""
+                const functions = Array.from({ length: {{FunctionCount}} }, (_, index) => { const i = index + 1; return `fn {{function}}`; });
+                const calls = Array.from({ length: {{CallCount}} }, (_, i) => `{{call}}`.replace('last', 'f{{FunctionCount}}'));
+                const code = ['{{start}}', ...functions, '{{beforeCalls}}'.replace('last', 'f{{FunctionCount}}'), ...calls, '{{end}}'].join('\n');
+                document.title = 'started';
+                try { device.createShaderModule({ code }); } finally { document.title += ',continued'; }
+                })();</script>
+                """);
+            for (var i = 0; i < 10; i++)
+            {
+                _contexts.EventLoop.RunUntilIdle();
+                clock.Advance(TimeSpan.FromMilliseconds(16));
+            }
+
+            return result;
+        });
+
+        Assert.Equal("started", document.Title);
+        Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
+    }
+
+    [Theory]
+    [InlineData("loop")]
+    [InlineData("workgroups")]
+    [InlineData("expression")]
+    [InlineData("resolves")]
+    [InlineData("primitives")]
+    public void Submit_TheTimeoutOfTheScriptStopsTheCommands(string commands)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2) });
+        var document = LoadEndlessCommands(engine, commands);
+        _contexts.EventLoop.RunUntilIdle();
+
+        // The script is terminated: it does not catch the timeout, and the device is lost
+        Assert.Equal("started,unknown", document.Title);
+        Assert.Single(_errors);
+    }
+
+    [Theory]
+    [InlineData("loop")]
+    [InlineData("workgroups")]
+    [InlineData("primitives")]
+    public void Submit_TheCancellationOfTheScriptStopsTheCommands(string commands)
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null, ConfigureEngine = options => options.CancellationToken = cancellation.Token });
+        var document = LoadEndlessCommands(engine, commands);
+        cancellation.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            _contexts.EventLoop.RunUntilIdle();
+        }
+        catch (JsTerminationException)
+        {
+        }
+
+        Assert.StartsWith("started", document.Title, StringComparison.Ordinal);
+        Assert.DoesNotContain("continued", document.Title, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("loop")]
+    [InlineData("workgroups")]
+    [InlineData("resolves")]
+    public async Task Submit_TheCancellationOfTheEventLoopStopsTheCommands(string commands)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        var document = LoadEndlessCommands(engine, commands);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _contexts.EventLoop.RunUntilIdleAsync(cancellation.Token));
+        Assert.Equal("started,continued", document.Title);
+
+        // The event loop can run again: the page sees the loss of its device
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("started,continued,unknown", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public async Task Submit_TheDisposalOfTheEventLoopStopsTheCommands()
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        var document = LoadEndlessCommands(engine, "loop");
+        var eventLoop = _contexts.EventLoop;
+        var disposal = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+            eventLoop.Dispose();
+        }, TestContext.Current.CancellationToken);
+
+        eventLoop.RunUntilIdle();
+        await disposal;
+        Assert.Equal("started,continued", document.Title);
+    }
+
+    [Fact]
+    public async Task Submit_TheTerminationOfTheWorkerStopsTheCommands()
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = engine,
+            WebGpuBackend = CreateUnlimitedBackend(),
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var worker = "(async () => {\n" + CreateDevice + EndlessCommands + """
+            const encoder = device.createCommandEncoder();
+            endless.workgroups(encoder);
+            const commandBuffer = encoder.finish();
+            postMessage('started');
+            device.queue.submit([commandBuffer]);
+            postMessage(',continued');
+            })();
+            """;
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script type="text/plain" id="source">{{worker}}</script>
+            <script>
+                const source = document.getElementById('source').textContent;
+                const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+                worker.onmessage = e => document.title += e.data;
+            </script>
+            <button onclick="worker.terminate()"></button>
+            """);
+        while (document.Title.Length == 0)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            Assert.Empty(_errors);
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        // The commands are running, or about to: the worker ends once they stopped
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.True(_contexts.EventLoop.HasRunningWorkers);
+        ((HtmlElement)document.QuerySelector("button")!).Click();
+        while (_contexts.EventLoop.HasRunningWorkers)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal("started", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    // Draws 'layers' full-target triangles on 32x32 pixels, front to back unless 'layers' is negative, and reads the counter of
+    // the storage buffer, the color of the pixels (0, 0) and (31, 0), and the result of an occlusion query
+    private const string DrawLayers = """
+        async function drawLayers(layers, { declarations = '', output = '@location(0) vec4f', body = 'return color;', depthStencil = {}, sampleCount = 1 } = {}) {
+            const size = [32, 32];
+            const module = device.createShaderModule({ code: `
+                struct Varyings { @builtin(position) position: vec4f, @location(0) @interpolate(flat) layer: u32 }
+                @group(0) @binding(0) var<storage, read_write> counter: atomic<u32>;
+                ${declarations}
+
+                @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) layer: u32) -> Varyings {
+                    let depth = f32(${layers < 0 ? `${-layers}u - layer` : 'layer + 1u'}) / 64;
+                    return Varyings(vec4f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1, depth, 1), layer);
+                }
+
+                @fragment fn fs(in: Varyings) -> ${output} {
+                    var x = f32(in.layer);
+                    for (var i = 0; i < 100; i++) { x = x + sin(x); }
+                    let color = vec4f(f32(in.layer + 1) * 10 / 255, select(0., 1., x > 1e9), 0, 1);
+                    ${body}
+                }` });
+            const bindGroupLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' } }] });
+            const pipeline = device.createRenderPipeline({
+                layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
+                vertex: { module },
+                fragment: { module, targets: [{ format: 'rgba8unorm' }] },
+                multisample: { count: sampleCount },
+                depthStencil: { format: 'depth24plus-stencil8', depthCompare: 'less', depthWriteEnabled: true, ...depthStencil },
+            });
+            const usage = GPUTextureUsage.RENDER_ATTACHMENT;
+            const color = device.createTexture({ size, format: 'rgba8unorm', usage: usage | GPUTextureUsage.COPY_SRC });
+            const multisampled = sampleCount > 1 ? device.createTexture({ size, sampleCount, format: 'rgba8unorm', usage }) : null;
+            const depth = device.createTexture({ size, sampleCount, format: 'depth24plus-stencil8', usage });
+            const buffer = device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+            const querySet = device.createQuerySet({ type: 'occlusion', count: 1 });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({
+                occlusionQuerySet: querySet,
+                colorAttachments: [{ view: (multisampled ?? color).createView(), resolveTarget: multisampled ? color.createView() : undefined, loadOp: 'clear', storeOp: 'store' }],
+                depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store', stencilLoadOp: 'clear', stencilStoreOp: 'store' },
+            });
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, device.createBindGroup({ layout: bindGroupLayout, entries: [{ binding: 0, resource: { buffer } }] }));
+            pass.beginOcclusionQuery(0);
+            pass.draw(3, Math.abs(layers));
+            pass.endOcclusionQuery();
+            pass.end();
+
+            const readback = device.createBuffer({ size: 256 * 34, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const queries = device.createBuffer({ size: 256, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+            encoder.resolveQuerySet(querySet, 0, 1, queries, 0);
+            encoder.copyTextureToBuffer({ texture: color }, { buffer: readback, bytesPerRow: 256 }, size);
+            encoder.copyBufferToBuffer(buffer, 0, readback, 256 * 32, 4);
+            encoder.copyBufferToBuffer(queries, 0, readback, 256 * 33, 4);
+            device.queue.submit([encoder.finish()]);
+            await readback.mapAsync(GPUMapMode.READ);
+            const bytes = new Uint8Array(readback.getMappedRange());
+            const words = new Uint32Array(bytes.buffer);
+            return [words[64 * 32], bytes[0] / 10, bytes[31 * 4] / 10, words[64 * 33]].join('/');
+        }
+
+        """;
+
+    [Theory]
+    [InlineData("{}", "0/1/1/1024")]
+    [InlineData("{ sampleCount: 4 }", "0/1/1/4096")]
+    [InlineData("{ depthStencil: { depthCompare: 'never' } }", "0/0/0/0")]
+    [InlineData("{ depthStencil: { depthCompare: 'always', stencilFront: { compare: 'not-equal' }, stencilBack: { compare: 'not-equal' } } }", "0/0/0/0")]
+    public void Render_TheFragmentsHiddenByTheDepthAndStencilTestsAreNotShaded(string options, string expected)
+    {
+        // A layer runs about 300,000 statements, and 16 layers are drawn front to back
+        var result = Run(CreateDevice + DrawLayers + $"document.title = await drawLayers(16, {options});", options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 600_000 } });
+
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+
+    // The invocations of the hidden fragments write the storage buffer
+    [InlineData("{ body: 'atomicAdd(&counter, 1); return color;' }", "4096/1/1/1024")]
+
+    // The first layer discards the fragments on the right: it does not hide the second one there
+    [InlineData("{ body: 'if (in.layer == 0 && in.position.x > 16) { discard; } return color;' }", "0/1/2/1024")]
+
+    // The depth written by the shader hides the layers in the reverse order
+    [InlineData("{ declarations: 'struct Output { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }', output: 'Output', body: 'return Output(color, 0.9 - f32(in.layer) / 10);' }", "0/4/4/4096")]
+
+    // The first layer writes no sample on the right
+    [InlineData("{ declarations: 'struct Output { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }', output: 'Output', body: 'return Output(color, select(1u, 0u, in.layer == 0 && in.position.x > 16));' }", "0/1/2/1024")]
+    public void Render_TheEffectsOfTheFragmentShaderPrecedeTheDepthTest(string options, string expected)
+    {
+        var result = Run(CreateDevice + DrawLayers + $"document.title = await drawLayers(4, {options});");
+
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
+    public void Render_TheLayersDrawnBackToFrontAreShaded()
+    {
+        var result = Run(CreateDevice + DrawLayers + "document.title = await drawLayers(-4);");
+
+        Assert.Equal("0/4/4/4096", result);
+    }
+
+    [Fact]
+    public void Render_TheWorkOfAPrimitiveDependsOnItsPixels()
+    {
+        // The bounding box of each primitive is the target: 100 primitives would visit 26 million quads, and they need about
+        // 1,000 statements each for their rows
+        var result = Run(CreateDevice + """
+            const module = device.createShaderModule({ code: `
+                @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+                    let x = select(-0.99, 0.99, i % 3 == 1) + select(0., 1e-3, i % 3 == 2);
+                    return vec4f(x, select(-0.99, 0.99, i % 3 == 1), 0, 1);
+                }
+
+                @fragment fn fs() -> @location(0) vec4f { return vec4f(1); }` });
+            const target = device.createTexture({ size: [1024, 1024], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            const results = [];
+            device.lost.then(info => results.push(info.reason));
+            for (const topology of ['triangle-list', 'line-strip']) {
+                const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, primitive: { topology }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }] });
+                pass.setPipeline(pipeline);
+                pass.draw(300);
+                pass.end();
+                device.queue.submit([encoder.finish()]);
+                await device.queue.onSubmittedWorkDone();
+                results.push(topology);
+            }
+
+            document.title = results.join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 5_000_000 } });
+
+        Assert.Equal("triangle-list,line-strip", result);
+    }
+
+    [Fact]
+    public void Render_TheAllocationsOfADrawDoNotDependOnItsPixels()
+    {
+        Assert.Equal("ready", Run(CreateDevice + """
+            const module = device.createShaderModule({ code: `
+                struct Varyings { @builtin(position) position: vec4f, @location(0) uv: vec2f }
+
+                @vertex fn vs(@builtin(vertex_index) i: u32) -> Varyings {
+                    let position = vec2f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1);
+                    return Varyings(vec4f(position, 0.5, 1), position);
+                }
+
+                @fragment fn fs(in: Varyings) -> @location(0) vec4f {
+                    var color = vec4f(fract(in.uv), 0, 1);
+                    for (var i = 0; i < 3; i++) {
+                        if (in.uv.x > 0 && in.uv.y > f32(i) / 4) { color.z += 0.25; } else { continue; }
+                    }
+
+                    return color;
+                }` });
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+            for (const [id, size] of [['small', 16], ['large', 512]]) {
+                const target = device.createTexture({ size: [size, size], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+                const createCommands = () => {
+                    const encoder = device.createCommandEncoder();
+                    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }] });
+                    pass.setPipeline(pipeline);
+                    pass.draw(3);
+                    pass.end();
+                    return encoder.finish();
+                };
+
+                // The memory of the target is allocated by the first draw
+                device.queue.submit([createCommands()]);
+                const commands = createCommands();
+                const button = document.body.appendChild(document.createElement('button'));
+                button.id = id;
+                button.onclick = () => device.queue.submit([commands]);
+            }
+
+            document.title = 'ready';
+            """));
+
+        long Measure(string id)
+        {
+            var button = (HtmlElement)_document!.GetElementById(id)!;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            button.Click();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        // 260,000 pixels: an object per pixel is megabytes
+        var small = Measure("small");
+        Assert.InRange(Measure("large"), 0, small + 100_000);
+        Assert.Empty(_errors);
     }
 
     // Each function declares 16000 bytes of function variables: the program has 64 KiB of memory per invocation
@@ -1402,6 +2121,55 @@ public sealed class WebGpuTests : IDisposable
             """);
 
         Assert.Equal("223 16 16 255,96 80 80 255,0 0 0 0,0 0 0 0", result);
+    }
+
+    [Theory]
+    [InlineData("20, 20, 60, 60", 20, 20, 80, 80)]
+    [InlineData("0, 0, 200, 200", 0, 0, 200, 200)]
+    [InlineData("-50, -50, 150, 150", 0, 0, 100, 100)]
+    [InlineData("150, 150, 100, 100", 150, 150, 200, 200)]
+    // The center of a pixel is in the viewport
+    [InlineData("20.25, 20.75, 60, 60", 20, 21, 80, 81)]
+    [InlineData("20.5, 20.5, 60, 60", 20, 20, 80, 80)]
+    public void Render_TheTrianglesAreClippedToTheViewport(string viewport, int left, int top, int right, int bottom)
+    {
+        // The triangle covers more than the viewport, which has no scissor rectangle
+        var result = Run(CreateDevice + Render + $$"""
+            const module = await createModule(`
+                @vertex
+                fn vs(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4f {
+                    return vec4f(vec2f(f32((vertex << 1u) & 2u), f32(vertex & 2u)) * 2 - 1, 0, 1);
+                }
+
+                @fragment
+                fn fs() -> @location(0) vec4f {
+                    return vec4f(1, 0, 0, 1);
+                }`);
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+            const target = createTarget(200);
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView())] });
+            pass.setPipeline(pipeline);
+            pass.setViewport({{viewport}}, 0, 1);
+            pass.draw(3);
+            pass.end();
+            const buffer = device.createBuffer({ size: 1024 * 200, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow: 1024 }, [200, 200]);
+            await submit(encoder);
+            await buffer.mapAsync(GPUMapMode.READ);
+            const data = new Uint8Array(buffer.getMappedRange());
+            let [left, top, right, bottom, count] = [200, 200, 0, 0, 0];
+            for (let y = 0; y < 200; y++) {
+                for (let x = 0; x < 200; x++) {
+                    if (data[(y * 1024) + (x * 4)] === 0) continue;
+                    count++;
+                    [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)];
+                }
+            }
+            document.title = [left, top, right, bottom, count].join();
+            """);
+
+        Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"{left},{top},{right},{bottom},{(right - left) * (bottom - top)}"), result);
     }
 
     [Fact]

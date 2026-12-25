@@ -1,6 +1,8 @@
 extern alias MeziantouFramework;
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using MeziantouFramework::Meziantou.Framework.Diagnostics;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
@@ -25,11 +27,11 @@ public sealed class ServiceWorkerTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private BrowsingContext CreateContext(ServiceWorkerBackend? backend = null, WebAssembly.WebAssemblyRuntime? webAssembly = null) => _contexts.Create(new BrowsingContextOptions
+    private BrowsingContext CreateContext(ServiceWorkerBackend? backend = null, WebAssembly.WebAssemblyRuntime? webAssembly = null, DocumentLoader? loader = null, ScriptEngine? engine = null) => _contexts.Create(new BrowsingContextOptions
     {
         WebAssemblyRuntime = webAssembly,
-        ScriptEngine = _engine,
-        DocumentLoader = _loader,
+        ScriptEngine = engine ?? _engine,
+        DocumentLoader = loader ?? _loader,
         ServiceWorkers = backend,
         UnhandledScriptError = (_, error) =>
         {
@@ -681,6 +683,411 @@ public sealed class ServiceWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task FetchEvent_StreamedBody_IsReadAsTheClientReadsIt()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            const chunkCount = 64;
+            let pulls = 0;
+            let canceled = 0;
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const url = new URL(e.request.url);
+              if (url.pathname.endsWith('/state')) {
+                e.respondWith(new Response(pulls + ' ' + canceled));
+              } else if (url.pathname.endsWith('/body')) {
+                pulls = 0;
+                e.respondWith(new Response(new ReadableStream({
+                  async pull(controller) {
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                    controller.enqueue(new Uint8Array(65536).fill(pulls));
+                    if (++pulls === chunkCount) controller.close();
+                  },
+                  cancel() { canceled++; },
+                })));
+              }
+            });
+            """);
+        var document = Load("""
+            <script>
+              const state = async () => (await (await fetch('state')).text()).split(' ').map(Number);
+              const waitForStablePulls = async (readCount) => {
+                for (let previous = -1, count = 0; ;) {
+                  await new Promise(resolve => setTimeout(resolve, 5));
+                  const [pulls] = await state();
+                  count = pulls === previous ? count + 1 : 0;
+                  if (count === readCount) return pulls;
+                  previous = pulls;
+                }
+              };
+              const waitForCancel = async expected => { while ((await state())[1] !== expected) await new Promise(resolve => setTimeout(resolve, 1)); };
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                const results = [];
+
+                // The client that does not read the body stops the pulls, and gets all the chunks when it reads the body
+                const response = await fetch('body');
+                const pulls = await waitForStablePulls(20);
+                results.push(pulls > 0 && pulls <= 16 ? 'paused' : 'pulls: ' + pulls);
+                const bytes = await response.bytes();
+                results.push(bytes.length, bytes.every((value, index) => value === index >> 16), (await state()).join(':'));
+
+                // The stream of the service worker is canceled while its reading is paused
+                const canceled = await fetch('body');
+                await waitForStablePulls(4);
+                await canceled.body.cancel();
+                await waitForCancel(1);
+                const controller = new AbortController();
+                await fetch('body', { signal: controller.signal });
+                await waitForStablePulls(4);
+                controller.abort();
+                await waitForCancel(2);
+                results.push('canceled');
+                document.title = results.join();
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("paused,4194304,true,64:0,canceled", await WaitForTitleAsync(document));
+    }
+
+    // The event ends when the response is given: a service worker replaced before the end of the body is terminated, and the client
+    // that did not read the body yet gets an error rather than waiting for chunks that no one produces
+    [Fact]
+    public async Task FetchEvent_StreamedBody_FailsWhenTheServiceWorkerIsTerminated()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const url = new URL(e.request.url);
+              const respond = size => {
+                let remaining = size;
+                e.respondWith(new Response(new ReadableStream({
+                  pull(controller) {
+                    controller.enqueue(new Uint8Array(65536));
+                    remaining -= 65536;
+                    if (remaining === 0) controller.close();
+                  },
+                })));
+              };
+              if (url.pathname.endsWith('/long')) respond(1048576);
+              else if (url.pathname.endsWith('/short')) respond(65536);
+              else if (url.pathname.endsWith('/state')) e.respondWith(new Response('v1'));
+            });
+            """);
+        AddScript("https://example.com/dir/sw2.js", """
+            self.addEventListener('install', () => self.skipWaiting());
+            self.addEventListener('fetch', e => { if (e.request.url.endsWith('/state')) e.respondWith(new Response('v2')); });
+            """);
+        var document = Load("""
+            <script>
+              const state = () => fetch('state').then(r => r.text());
+              navigator.serviceWorker.addEventListener('controllerchange', async () => {
+                const [long, short] = await Promise.all([fetch('long'), fetch('short')]);
+                for (let i = 0; i < 5; i++) await state();
+                navigator.serviceWorker.register('sw2.js');
+                await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+                const results = [await state()];
+                for (const response of [long, short]) results.push(await response.arrayBuffer().then(buffer => buffer.byteLength, e => e.name));
+                document.title = results.join();
+              }, { once: true });
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("v2,TypeError,65536", await WaitForTitleAsync(document));
+    }
+
+    // A client that stops reading an endless body stops the service worker that produces it, which still handles its events
+    [Fact]
+    public async Task FetchEvent_StreamedBody_EndlessBodyIsStoppedByTheAbortedFetch()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            let canceled = 0;
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const url = new URL(e.request.url);
+              if (url.pathname.endsWith('/state')) e.respondWith(new Response(String(canceled)));
+              else if (url.pathname.endsWith('/endless')) e.respondWith(new Response(new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(1024)); }, cancel() { canceled++; } })));
+              else if (url.pathname.endsWith('/empty')) e.respondWith(new Response(new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(0)); }, cancel() { canceled++; } })));
+            });
+            """);
+        var document = Load("""
+            <script>
+              const waitForCancel = async expected => { while (await (await fetch('state')).text() !== expected) await new Promise(resolve => setTimeout(resolve, 1)); };
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                const controller = new AbortController();
+                const response = await fetch('endless', { signal: controller.signal });
+                const { value } = await response.body.getReader().read();
+                controller.abort();
+                await waitForCancel('1');
+
+                // The empty chunks are not given to the client: they still pause the service worker
+                const empty = await fetch('empty');
+                await empty.body.cancel();
+                await waitForCancel('2');
+                document.title = 'read ' + value.length;
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("read 1024", await WaitForTitleAsync(document));
+    }
+
+    // The body of a response is canceled even when the client stops before it reads anything: the service worker waits for the
+    // client to read the first chunks, so nothing else stops its stream
+    [Theory]
+    [InlineData("const x = new XMLHttpRequest(); x.open('GET', 'body'); x.onreadystatechange = () => { if (x.readyState === 2) x.abort(); }; x.send();")]
+    [InlineData("const x = new XMLHttpRequest(); x.open('GET', 'late'); x.send(); await state(); x.abort(); await state('release');")]
+    [InlineData("const x = new XMLHttpRequest(); x.open('HEAD', 'body'); x.send();")]
+    [InlineData("await fetch('body', { method: 'HEAD' });")]
+    [InlineData("const c = new AbortController(); fetch('late', { signal: c.signal }).catch(() => { }); await state(); c.abort(); await state('release');")]
+    [InlineData("const s = new EventSource('events'); s.onopen = () => s.close();")]
+    [InlineData("new EventSource('body');")]
+    [InlineData("frame.contentWindow.fetch('/dir/late').catch(() => { }); await state(); frame.remove(); await state('release');")]
+    [InlineData("frame.contentWindow.fetch('/dir/late', { keepalive: true }); await state(); frame.remove(); await state('release');")]
+    [InlineData("await frame.contentWindow.fetch('/dir/body', { keepalive: true }); frame.remove();")]
+    [InlineData("const w = createWorker(`onmessage = async () => { globalThis.response = await fetch('https://example.com/dir/body'); postMessage(''); }`); await message(w); w.terminate();")]
+    [InlineData("const w = createWorker(`onmessage = async () => { globalThis.response = await fetch('https://example.com/dir/body'); postMessage(''); close(); }`); await message(w);")]
+    public async Task FetchEvent_StreamedBody_IsCanceledWhenTheClientStopsBeforeItsFirstRead(string script)
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            let canceled = 0;
+            let release;
+            const released = new Promise(resolve => release = resolve);
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const name = new URL(e.request.url).pathname.split('/').pop();
+              const respond = type => new Response(new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(65536).fill(10)); }, cancel() { canceled++; } }), { headers: { 'Content-Type': type } });
+              if (name === 'state') e.respondWith(new Response(String(canceled)));
+              else if (name === 'release') { release(); e.respondWith(new Response(String(canceled))); }
+              else if (name === 'body') e.respondWith(respond('text/plain'));
+              else if (name === 'events') e.respondWith(respond('text/event-stream'));
+              else if (name === 'late') e.respondWith(released.then(() => respond('text/plain')));
+            });
+            """);
+        var document = Load($$"""
+            <script>
+              const state = async (name = 'state') => await (await fetch(name)).text();
+              const createWorker = source => new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+              const message = worker => new Promise(resolve => { worker.onmessage = resolve; worker.postMessage(''); });
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                // The initial document of a frame is controlled by the service worker of its parent
+                const frame = document.body.appendChild(document.createElement('iframe'));
+                await (async () => { {{script}} })();
+                while (await state() !== '1') await new Promise(resolve => setTimeout(resolve, 1));
+                document.title = 'canceled';
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("canceled", await WaitForTitleAsync(document));
+    }
+
+    // A pull algorithm stopped by a limit of the engine in a microtask never settles its promise: the client gets an error
+    [Fact]
+    public async Task FetchEvent_StreamedBody_FailsWhenThePullAlgorithmExceedsALimit()
+    {
+        using var engine = TestScriptEngines.CreateDisposable(new() { MaxStatements = 100_000 });
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const loops = e.request.url.endsWith('/loop');
+              if (!loops && !e.request.url.endsWith('/valid')) return;
+              let count = 0;
+              e.respondWith(new Response(new ReadableStream({
+                pull(c) {
+                  if (++count === 2 && loops) while (true) { }
+                  if (count === 3) c.close(); else c.enqueue(new Uint8Array(1));
+                },
+              }, { highWaterMark: 0 })));
+            });
+            """);
+        var document = Load(CreateContext(engine: engine), """
+            <script>
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                const results = [];
+                for (const url of ['loop', 'valid']) results.push(await fetch(url).then(r => r.text()).then(text => text.length, e => e.name));
+                document.title = results.join();
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("TypeError,2", await WaitForTitleAsync(document));
+    }
+
+    // A script stopped elsewhere in the worker does not fail the bodies that are still produced. The body fails at once when the
+    // script is stopped in the task of the pull algorithm, also when the service worker always has a timer
+    [Fact]
+    public async Task FetchEvent_StreamedBody_FailsOnlyWhenItsOwnScriptIsStopped()
+    {
+        using var engine = TestScriptEngines.CreateDisposable(new() { MaxStatements = 100_000 });
+        AddStreamedBodiesScript();
+        var document = Load(CreateContext(engine: engine), """
+            <script>
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                const read = url => fetch(url).then(r => r.text()).then(text => text.length, e => e.name);
+                const results = await Promise.all([read('slow'), read('unrelated')]);
+
+                // The page gives the chunks of the stream: nothing runs in the service worker between its messages
+                const worker = navigator.serviceWorker.controller;
+                for (const url of ['fed', 'fedafterstop']) {
+                  const reader = (await fetch(url)).body.getReader();
+                  worker.postMessage(3);
+                  let length = (await reader.read()).value.length;
+                  await read('unrelated');
+                  for (let i = 0; i < 5; i++) await read('unrelated-' + i);
+                  worker.postMessage(4);
+                  length += (await reader.read()).value.length;
+                  worker.postMessage(0);
+                  results.push(length, (await reader.read()).done);
+                }
+
+                // The pull algorithm waits for a message of the page while another script is stopped
+                const answered = read('answered');
+                await read('unrelated');
+                worker.postMessage('answer');
+                results.push(await answered, await read('stoppedafterchunk'), await read('microtask'));
+                document.title = results.join();
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("5,1,7,true,7,true,2,2,TypeError", await WaitForTitleAsync(document));
+    }
+
+    // The script that produces the next chunk can be stopped in another task: the body fails when no chunk follows it for 30 seconds,
+    // also when the service worker always has a timer
+    [Theory]
+    [InlineData("timer")]
+    [InlineData("message")]
+    [InlineData("start")]
+    [InlineData("startchunk")]
+    public async Task FetchEvent_StreamedBody_FailsWhenNoChunkFollowsAStoppedScript(string name)
+    {
+        using var engine = TestScriptEngines.CreateDisposable(new() { MaxStatements = 100_000 });
+        AddStreamedBodiesScript();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, DocumentLoader = _loader, TimeProvider = clock });
+        var document = Load(context, $$"""
+            <script>
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                await fetch('interval').then(r => r.text());
+                document.title = await fetch('{{name}}').then(r => r.text()).then(text => text.length, e => e.name);
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        // (the event loop waits for the timers of the service worker)
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var advanceTask = Task.Run(async () =>
+        {
+            while (!cancellation.IsCancellationRequested)
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(500));
+                await Task.Delay(1);
+            }
+        });
+
+        var title = await WaitForTitleAsync(document, context.EventLoop);
+        await cancellation.CancelAsync();
+        await advanceTask;
+        Assert.Equal("TypeError", title);
+    }
+
+    private void AddStreamedBodiesScript()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const name = new URL(e.request.url).pathname.split('/').pop();
+              const loop = () => { while (true) { } };
+              let count = 0;
+              const respond = pull => e.respondWith(new Response(new ReadableStream({
+                pull(c) {
+                  if (++count === 1) c.enqueue(new Uint8Array(1)); else return pull(c);
+                },
+              }, { highWaterMark: 0 })));
+              if (name === 'timer') respond(() => new Promise(() => setTimeout(loop, 0)));
+              if (name === 'message') respond(() => new Promise(() => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = loop;
+                channel.port2.postMessage(0);
+              }));
+              if (name === 'slow') respond(async c => {
+                await new Promise(resolve => setTimeout(resolve, 20));
+                if (count === 6) c.close(); else c.enqueue(new Uint8Array(1));
+              });
+              if (name === 'answered') respond(c => {
+                if (count === 3) { c.close(); return; }
+                return new Promise(resolve => { self.answer = () => { c.enqueue(new Uint8Array(1)); resolve(); }; });
+              });
+              if (name === 'stoppedafterchunk') respond(async c => {
+                await new Promise(resolve => setTimeout(resolve, 5));
+                if (count === 3) { c.close(); return; }
+                c.enqueue(new Uint8Array(1));
+                Promise.resolve().then(loop);
+              });
+              if (name === 'interval') {
+                setInterval(() => { }, 1000);
+                e.respondWith(new Response('x'));
+              }
+              if (name === 'unrelated') {
+                Promise.resolve().then(loop);
+                e.respondWith(new Response('x'));
+              }
+              if (name === 'start') e.respondWith(new Response(new ReadableStream({ start() { Promise.resolve().then(loop); } })));
+              if (name === 'startchunk') e.respondWith(new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(1)); setTimeout(() => { loop(); c.close(); }, 20); } })));
+              if (name === 'fedafterstop') Promise.resolve().then(loop);
+              if (name.startsWith('fed')) e.respondWith(new Response(new ReadableStream({ start(c) { self.feed = c; } })));
+              if (name === 'microtask') {
+                setInterval(() => { }, 50);
+                respond(() => Promise.resolve().then(loop));
+              }
+            });
+            self.onmessage = e => {
+              if (e.data === 'answer') answer();
+              else if (e.data) feed.enqueue(new Uint8Array(e.data));
+              else feed.close();
+            };
+            """);
+    }
+
+    [Fact]
+    public async Task FetchEvent_StreamedBody_ManyQueuedChunksAndErrors()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const url = new URL(e.request.url);
+              if (url.pathname.endsWith('/chunks')) {
+                e.respondWith(new Response(new ReadableStream({ start(c) { for (let i = 0; i < 2000; i++) c.enqueue(new Uint8Array([49])); c.close(); } })));
+              } else if (url.pathname.endsWith('/error')) {
+                e.respondWith(new Response(new ReadableStream({ start(c) { for (let i = 0; i < 2000; i++) c.enqueue(new Uint8Array([49])); }, pull() { throw new Error('pull'); } })));
+              } else if (url.pathname.endsWith('/invalid')) {
+                e.respondWith(new Response(new ReadableStream({ start(c) { c.enqueue('a'); } })));
+              }
+            });
+            """);
+        var document = Load("""
+            <script>
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                const results = [];
+                for (const url of ['chunks', 'error', 'invalid']) results.push(await fetch(url).then(r => r.text()).then(text => text.length, e => e.name));
+                document.title = results.join();
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("2000,TypeError,TypeError", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
     public async Task Claim_ControlsTheExistingClients()
     {
         AddScript("https://example.com/dir/sw.js", "self.addEventListener('activate', e => e.waitUntil(clients.claim()));");
@@ -739,6 +1146,46 @@ public sealed class ServiceWorkerTests : IDisposable
             """);
 
         Assert.Equal("1 window top-level https://example.com/dir/page.html true", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
+    public async Task OpenWindow_LocalFile_IsRejected()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('message', e => {
+              const open = url => clients.openWindow(url).then(client => 'opened ' + client?.url, error => error.name);
+              e.waitUntil((async () => e.source.postMessage([await open('file:///secret.html'), await open('FILE:///C:/secret.html'), await open('opened.html')].join()))());
+            });
+            """);
+        _loader.Resources["file:///secret.html"] = _loader.Resources["file:///C:/secret.html"] = new DocumentResource("<title>secret</title>") { Headers = [new("Content-Type", "text/html")] };
+        AddPage("https://example.com/dir/opened.html", "");
+        var context = CreateContext();
+        var document = Load(context, """
+            <button>Open</button>
+            <script>
+              navigator.serviceWorker.onmessage = e => document.title = e.data;
+              navigator.serviceWorker.register('sw.js');
+              navigator.serviceWorker.ready.then(registration => {
+                document.querySelector('button').onclick = () => registration.active.postMessage('');
+                document.title = 'ready';
+              });
+            </script>
+            """);
+        Assert.Equal("ready", await WaitForTitleAsync(document));
+
+        // The windows are opened with the activation of the click of the user
+        document.Title = "";
+        Window.NotifyActivation(document);
+        ((HtmlElement)document.QuerySelector("button")!).Click();
+        Assert.Equal("TypeError,TypeError,opened https://example.com/dir/opened.html", await WaitForTitleAsync(document));
+        lock (_loader.Requests)
+        {
+            Assert.DoesNotContain(_loader.Requests, request => request.Url.StartsWith("file:", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // The application can navigate to a local file
+        context.Navigate("file:///secret.html");
+        await _contexts.WaitUntilAsync(() => context.Document.Title == "secret", () => context.Document.Url);
     }
 
     [Fact]
@@ -1664,6 +2111,105 @@ public sealed class ServiceWorkerTests : IDisposable
         lock (_loader.Requests)
         {
             Assert.Single(_loader.Requests, request => request.Url == "https://example.com/dir/race.txt");
+        }
+    }
+
+    // The page and the requests of the service worker read the same response of the network: each one gets the whole body, whatever
+    // the others do with it
+    [Theory]
+    [InlineData(200, "e.respondWith(fetch(e.request));", "network body||network")]
+    [InlineData(200, "e.waitUntil(fetch(e.request).then(r => { kept = r; }));", "network body||network")]
+    [InlineData(200, "e.waitUntil(fetch(e.request).then(r => r.body.cancel()));", "network body||network")]
+    [InlineData(200, "e.waitUntil(fetch(e.request).then(r => r.text()).then(t => { seen = t; }));", "network body|network body|network")]
+    [InlineData(200, "e.waitUntil(Promise.all([fetch(e.request), fetch(e.request)]).then(all => Promise.all(all.map(r => r.text()))).then(t => { seen = t.join(); }));", "network body|network body,network body|network")]
+    [InlineData(404, "e.respondWith(fetch(e.request));", "network body||fetch-event")]
+    [InlineData(404, "e.respondWith(fetch(e.request).then(async r => new Response((await r.text()) + '!')));", "network body!||fetch-event")]
+    public async Task AddRoutes_RaceNetworkAndFetchHandler_EachReaderGetsTheWholeStreamedBody(int status, string handler, string expected)
+    {
+        AddScript("https://example.com/dir/sw.js", $$"""
+            let seen = '', kept;
+            self.addEventListener('install', e => e.addRoutes({ condition: { urlPattern: '/**/race.txt' }, source: 'race-network-and-fetch-handler' }));
+            self.addEventListener('fetch', e => {
+              if (e.request.url.endsWith('race.txt')) { {{handler}} }
+              else if (e.request.url.endsWith('seen.txt')) e.respondWith(new Response(seen));
+            });
+            """);
+        AddPage("https://example.com/dir/controlled.html", $$"""
+            <script>
+              const seen = async () => (await fetch('seen.txt')).text();
+              const read = fetch('race.txt').then(r => r.text());
+              (async () => {
+                // The fetch event ends before the rest of the body arrives
+                for (let i = 0; i < 20; i++) await seen();
+                await (await fetch('/release')).text();
+                const text = await read;
+                while ({{(expected.Contains("||", StringComparison.Ordinal) ? "false" : "true")}} && await seen() === '');
+                return text + '|' + await seen() + '|' + performance.getEntriesByName(new URL('race.txt', location).href)[0].workerFinalRouterSource;
+              })().then(t => parent.document.title = t, e => parent.document.title = 'error: ' + e);
+            </script>
+            """);
+
+        // As the ones of a connection, each chunk arrives once, and the body fails when the request is canceled
+        var chunks = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
+        chunks.Writer.TryWrite("work"u8.ToArray());
+        _loader.Resources["https://example.com/dir/race.txt"] = new DocumentResource("net"u8.ToArray()) { StatusCode = status, Headers = [new("Content-Type", "text/plain")], RemainingContentBytes = chunks.Reader.ReadAllAsync() };
+        _loader.Resources["https://example.com/release"] = new DocumentResource("a"u8.ToArray()) { Headers = [new("Content-Type", "text/plain")], RemainingContentBytes = Release() };
+        var context = CreateContext(loader: new CancellationRecordingLoader(_loader, "https://example.com/dir/race.txt", () => chunks.Writer.TryComplete(new IOException("The connection is closed"))));
+        var document = Load(context, RegisterAndOpenControlledFrame);
+
+        Assert.Equal(expected, await WaitForTitleAsync(document));
+        lock (_loader.Requests)
+        {
+            Assert.Single(_loader.Requests, request => request.Url == "https://example.com/dir/race.txt");
+        }
+
+        async IAsyncEnumerable<ReadOnlyMemory<byte>> Release()
+        {
+            await Task.Yield();
+            chunks.Writer.TryWrite(" bod"u8.ToArray());
+            chunks.Writer.TryWrite("y"u8.ToArray());
+            chunks.Writer.TryComplete();
+            yield return "b"u8.ToArray();
+        }
+    }
+
+    // The connection of the network request is closed once neither the page nor the service worker reads its response
+    [Theory]
+    [InlineData("e.respondWith(new Response('worker'));")]
+    [InlineData("e.respondWith(fetch(e.request).then(r => { r.body.cancel(); return new Response('worker'); }));")]
+    [InlineData("e.respondWith(fetch(e.request).then(r => { setTimeout(() => r.body.cancel(), 20); return new Response('worker'); }));")]
+    public async Task AddRoutes_RaceNetworkAndFetchHandler_ClosesTheUnusedNetworkResponse(string handler)
+    {
+        AddScript("https://example.com/dir/sw.js", $$"""
+            self.addEventListener('install', e => e.addRoutes({ condition: { urlPattern: '/**/race.txt' }, source: 'race-network-and-fetch-handler' }));
+            self.addEventListener('fetch', e => { if (e.request.url.endsWith('race.txt')) { {{handler}} } });
+            """);
+        AddPage("https://example.com/dir/controlled.html", "<script>fetch('race.txt').then(r => r.text()).then(t => parent.document.title = t);</script>");
+        _loader.Resources["https://example.com/dir/race.txt"] = new DocumentResource("net"u8.ToArray()) { StatusCode = 404, Headers = [new("Content-Type", "text/plain")], RemainingContentBytes = WaitForever() };
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = CreateContext(loader: new CancellationRecordingLoader(_loader, "https://example.com/dir/race.txt", () => closed.TrySetResult()));
+        var document = Load(context, RegisterAndOpenControlledFrame);
+
+        Assert.Equal("worker", await WaitForTitleAsync(document));
+        await closed.Task.WaitAsync(Timeout);
+
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> WaitForever([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(System.Threading.Timeout.Infinite, cancellationToken);
+            yield break;
+        }
+    }
+
+    private sealed class CancellationRecordingLoader(DocumentLoader loader, string url, Action onCanceled) : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            if (request.Url == url)
+            {
+                cancellationToken.Register(onCanceled);
+            }
+
+            return loader.LoadAsync(request, cancellationToken);
         }
     }
 

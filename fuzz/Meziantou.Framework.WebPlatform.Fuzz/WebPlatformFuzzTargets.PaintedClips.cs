@@ -83,7 +83,7 @@ public static partial class WebPlatformFuzzTargets
         var painted = new HashSet<Element>();
         var clips = new Stack<PhysicalRect?>();
         PhysicalRect? clip = null;
-        foreach (var item in document.GetDisplayList()!.Items)
+        foreach (var item in engine.GetDisplayList(wholeDocument: true)!.Items)
         {
             switch (item)
             {

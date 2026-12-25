@@ -44,6 +44,9 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     // leaves zero and cleared when the depth returns to zero, so a thread that ran JavaScript before never matches it
     private int _executionThreadId;
 
+    // The engine that ran a script on the thread when this one started to run its script
+    private ScriptEngine? _outerRunningEngine;
+
     // The depth of the calls of the host (Evaluate, Call): the strings they compile are not checked by the content security policies
     private int _hostCodeDepth;
 
@@ -416,11 +419,11 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
             return true;
         }
 
-        return TryPrepareCachedScript(script.Global, script.SourceText, script.Url, line, column, unboundNameFunctionStart: -1, out prepared, out error);
+        return TryPrepareCachedScript(script.Global, script.SourceText, script.Url, line, column, unboundNameFunctionStart: -1, unboundNameFunctionEnd: -1, out prepared, out error);
     }
 
     /// <summary>Parses a script, or gets it from <see cref="JavaScriptScriptEngineOptions.ScriptCache"/> when the realm of the global object did not run it.</summary>
-    private bool TryPrepareCachedScript(GlobalScope global, string sourceText, string? url, int line, int column, int unboundNameFunctionStart, [NotNullWhen(true)] out JsPreparedScript? prepared, [NotNullWhen(false)] out JsSyntaxErrorException? error)
+    private bool TryPrepareCachedScript(GlobalScope global, string sourceText, string? url, int line, int column, int unboundNameFunctionStart, int unboundNameFunctionEnd, [NotNullWhen(true)] out JsPreparedScript? prepared, [NotNullWhen(false)] out JsSyntaxErrorException? error)
     {
         var cache = Options.ScriptCache;
         JsPreparedScript? cached = null;
@@ -431,7 +434,7 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
             return true;
         }
 
-        if (!JsPreparedScript.TryParse(sourceText, url, line, column, unboundNameFunctionStart, out prepared, out error))
+        if (!JsPreparedScript.TryParse(sourceText, url, line, column, unboundNameFunctionStart, unboundNameFunctionEnd, out prepared, out error))
             return false;
 
         // A script parsed again because the realm ran the cached one does not replace it: the cached one may be compiled
@@ -633,10 +636,12 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         // handler calls the onload function of the global object), so the function expression is parsed as an anonymous
         // function, named by the key of the property definition
         var prefix = "(function (__element, __form, __document) { " + scopes + "return { " + source.Name + ": ";
-        var code = prefix + "function " + source.Name + "(" + string.Join(", ", source.Parameters) + ") {\n" + source.Body + "\n} }." + source.Name + "; })";
-        var function = realm.Run(() =>
+        // "If body is not parsable as FunctionBody", the handler is null: the function must end at the brace that follows the body
+        var function = "function " + source.Name + "(" + string.Join(", ", source.Parameters) + ") {\n" + source.Body + "\n}";
+        var code = prefix + function + " }." + source.Name + "; })";
+        var functionObject = realm.Run(() =>
         {
-            if (!TryPrepareCachedScript(source.Window, code, source.Url, 0, 0, unboundNameFunctionStart: prefix.Length, out var prepared, out var error))
+            if (!TryPrepareCachedScript(source.Window, code, source.Url, 0, 0, unboundNameFunctionStart: prefix.Length, unboundNameFunctionEnd: prefix.Length + function.Length, out var prepared, out var error))
                 throw CreateSyntaxError(realm, error);
 
             var engineRealm = (JsRealm)realm.EngineRealm;
@@ -644,7 +649,7 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
             return ToObject(Engine.Call(factory, JsValue.Undefined, ToJsOrNull(realm, source.Element), ToJsOrNull(realm, source.Form), ToJsOrNull(realm, source.Document)));
         });
 
-        return realm.CreateEventHandlerCallback(function, isOnBeforeUnloadEventHandler: source.Name == "onbeforeunload");
+        return realm.CreateEventHandlerCallback(functionObject, isOnBeforeUnloadEventHandler: source.Name == "onbeforeunload");
 
         static JsValue ToJsOrNull(WebIdlRealm<JavaScriptAdapter, object> realm, object? value) => value is null ? JsValue.Null : ToJs(realm.ToJs(value));
     }
@@ -717,24 +722,47 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     }
 
     /// <inheritdoc/>
-    protected internal override void PerformMicrotaskCheckpoint()
+    protected internal override void PerformMicrotaskCheckpoint() => PerformMicrotaskCheckpointCore(Agent.CurrentRealm?.GlobalScope.EventLoop);
+
+    internal override bool TryPerformMicrotaskCheckpoint(DomEventLoop eventLoop) => PerformMicrotaskCheckpointCore(eventLoop);
+
+    private bool PerformMicrotaskCheckpointCore(DomEventLoop? eventLoop)
     {
         using var scope = EnterJavaScript();
-        if (!_isDisposed)
+        while (!_isDisposed)
         {
+            WebIdlRealm<JavaScriptAdapter, object>? realm = null;
             try
             {
-                Engine.RunJobs();
+                if (eventLoop is null)
+                {
+                    Engine.RunJobs();
+                }
+                else if (!Engine.RunJobsUntil(() => eventLoop.IsStopping))
+                {
+                    return false;
+                }
+
+                break;
             }
             catch (JsException ex)
             {
                 ReportException(Agent.CurrentRealm, ex);
+                break;
+            }
+            catch (JsTerminationException ex) when (IsLimitOfMicrotask(ex, out realm))
+            {
+                // Each job is an entry of the engine, with its own limits: the next ones run
+                ReportException(realm, ex);
             }
         }
 
         // The page can live longer than the engine: its .NET code still needs its microtasks, but no script runs
         while (_isDisposed && _microtasks.First is { } microtask)
         {
+            if (eventLoop is { IsStopping: true })
+                return false;
+
             try
             {
                 RunMicrotask(microtask);
@@ -744,7 +772,20 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
                 // The microtask runs a script: it is skipped
             }
         }
+
+        return true;
+
+        // The filter of an exception runs before the finally blocks of the job: the current realm is the one of the code that was
+        // stopped. A checkpoint that a script performs is part of its entry, which is stopped, and a canceled engine runs no job
+        bool IsLimitOfMicrotask(JsTerminationException exception, out WebIdlRealm<JavaScriptAdapter, object>? realm)
+        {
+            realm = Agent.CurrentRealm;
+            return exception.Reason is not JsTerminationReason.Canceled && _executionDepth == 1;
+        }
     }
+
+    /// <inheritdoc/>
+    internal override bool IsTerminationException(Exception exception) => exception is JsTerminationException;
 
     /// <inheritdoc/>
     protected internal override IDisposable EnterNestedMicrotaskQueue()
@@ -779,6 +820,12 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     /// <summary>Throws when a limit of the engine is exceeded (e.g. the timeout): the running script is terminated.</summary>
     protected internal override void CheckInterrupt() => Engine.CheckInterrupt();
 
+    /// <summary>Throws when an allocation of the platform would exceed the memory limit of the engine: the running script is terminated.</summary>
+    internal override void EnsureCanAllocate(long byteCount) => Engine.EnsureCanAllocate(byteCount);
+
+    /// <summary>Whether an allocation of the platform is within the memory limit of the engine.</summary>
+    internal override bool CanAllocate(long byteCount) => Engine.CanAllocate(byteCount);
+
     /// <summary>Marks the beginning of a call from .NET into JavaScript code (the JavaScript execution context stack is not empty until the scope is disposed).</summary>
     internal ExecutionScope EnterJavaScript()
     {
@@ -791,6 +838,8 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         if (_executionDepth == 0)
         {
             Volatile.Write(ref _executionThreadId, Environment.CurrentManagedThreadId);
+            _outerRunningEngine = RunningEngine;
+            RunningEngine = this;
         }
 
         _executionDepth++;
@@ -801,6 +850,8 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         if (--_executionDepth == 0)
         {
             Volatile.Write(ref _executionThreadId, 0);
+            RunningEngine = _outerRunningEngine;
+            _outerRunningEngine = null;
         }
     }
 
@@ -863,8 +914,9 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
             if (MutedScriptLocations.ContainsKey(url))
                 return ScriptError.Muted();
 
-            return new ScriptError(GetErrorMessage(value), error)
+            return new ScriptError(GetErrorMessage(value, out var termination), error)
             {
+                TerminationException = termination,
                 Filename = url,
                 LineNumber = location.Line,
                 ColumnNumber = location.Column,
@@ -875,15 +927,22 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         // located where it was created, as in the browsers: the first frame of its stack
         if (useStackLocation && exception is not JsException && value.TryGetObject() is { } errorObject && errorObject.HasInternalSlot(Meziantou.Framework.JavaScriptEngine.JsInternalSlot.ErrorData) && TryGetStackLocation(errorObject, out var stackUrl, out var stackLine, out var stackColumn))
         {
-            return new ScriptError(GetErrorMessage(value), error)
+            return new ScriptError(GetErrorMessage(value, out var termination), error)
             {
+                TerminationException = termination,
                 Filename = stackUrl,
                 LineNumber = stackLine,
                 ColumnNumber = stackColumn,
             };
         }
 
-        return new ScriptError(GetErrorMessage(value), error);
+        var message = GetErrorMessage(value, out var exceededLimit);
+        if (exceededLimit is null && value.TryGetObject() is { } abortError)
+        {
+            _ = abortError.TryGetTerminationException(out exceededLimit);
+        }
+
+        return new ScriptError(message, error) { TerminationException = exception as JsTerminationException ?? exceededLimit };
     }
 
     /// <summary>Parses the first frame of the stack of an error object ("at name (url:line:column)" or "at url:line:column").</summary>
@@ -924,8 +983,10 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         return false;
     }
 
-    private string GetErrorMessage(JsValue error)
+    /// <summary>Returns the message of an error; <paramref name="termination"/> is the limit exceeded by the code of the page that computes the message, if any.</summary>
+    private string GetErrorMessage(JsValue error, out JsTerminationException? termination)
     {
+        termination = null;
         try
         {
             // The properties of an object that is not an error object are not read (their getters are not invoked), as in the
@@ -946,6 +1007,11 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         {
             return "";
         }
+        catch (JsTerminationException ex) when (ex.Reason is not JsTerminationReason.Canceled)
+        {
+            termination = ex;
+            return ex.Message;
+        }
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/webappapis.html#the-hostpromiserejectiontracker-implementation</summary>
@@ -959,7 +1025,12 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         if (GetActiveScript() is { MutedErrors: true })
             return;
 
-        var reason = promise.TryGetPromiseState(out _, out var result, out _) ? ToObject(result) : UndefinedValue.Instance;
+        // The promise of an async function or of a module that exceeded a limit: the termination itself is reported
+        var hasState = promise.TryGetPromiseState(out _, out var result, out _);
+        if (hasState && result.TryGetObject() is { } error && error.TryGetTerminationException(out _))
+            return;
+
+        var reason = hasState ? ToObject(result) : UndefinedValue.Instance;
         realm.GlobalScope.TrackPromiseRejection(promise, reason, operation == JsPromiseRejectionOperation.Reject ? Scripting.PromiseRejectionOperation.Reject : Scripting.PromiseRejectionOperation.Handle);
     }
 

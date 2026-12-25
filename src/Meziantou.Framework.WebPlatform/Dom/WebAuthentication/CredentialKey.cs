@@ -215,6 +215,6 @@ internal abstract class CredentialKey
             return writer.ToArray();
         }
 
-        public override byte[] Sign(ReadOnlySpan<byte> data) => OkpKeys.Sign("Ed25519", privateKey, data, []);
+        public override byte[] Sign(ReadOnlySpan<byte> data) => OkpKeys.Sign("Ed25519", privateKey, _publicKey, data, []);
     }
 }

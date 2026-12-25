@@ -316,7 +316,7 @@ internal sealed class SvgImage
                 Document.GetLayoutEngine().UpdateRendering();
             }
 
-            list = Document.GetDisplayList();
+            list = Document.GetLayoutEngine().GetDisplayList(wholeDocument: true);
         }
 #pragma warning disable CA1031 // A document that cannot be laid out or painted is a broken image
         catch (Exception)

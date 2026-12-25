@@ -26,6 +26,7 @@ public sealed class OpenTelemetryTailTraceContext
 
     public bool IsRootSpanObserved { get; }
 
+    /// <summary>Gets a value indicating whether the trace is evaluated without its root span, because it reached <see cref="OpenTelemetryTailSampler.MaxTraceDuration"/> or because the application stops.</summary>
     public bool TimedOut { get; }
 
     public DateTimeOffset FirstSpanReceivedAt { get; }

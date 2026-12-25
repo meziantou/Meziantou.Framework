@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Letter to the tenants</title>
+<style>
+  /* A letter template with a text area of a fixed height, followed by a stamp that floats on its right; the first page is narrower
+     than the next ones. The text is longer than its area, and continues in the second page, in the width of that page: the
+     stamp is in the first page only (https://github.com/meziantou/Meziantou.Framework/pull/8978) */
+  @page { size: 520px 280px; margin: 20px }
+  @page :first { margin-right: 220px }
+  body { margin: 0; font-size: 13px; line-height: 20px }
+  h1 { font-size: 16px; line-height: 20px; margin: 0 0 20px }
+  p { margin: 0 0 20px }
+  .text { height: 100px; padding-right: 100px }
+  .stamp { float: right; width: 90px }
+</style>
+</head>
+<body>
+<h1>Work on the roof</h1>
+<div class="text">
+<p>The work on the roof of the building starts on the first Monday of June and lasts three weeks. The scaffold is on the side of the street, and the door of the garden stays closed.</p>
+<p>The workers begin at eight in the morning. The noise is loud during the first week, when the old tiles are removed. The tenants of the top floor close their windows and move their plants inside.</p>
+<p>The lift works every day, but the cellar is locked until the end of the work. The keys are at the office for the people who need their bicycles.</p>
+</div>
+<div class="stamp">Sent on<br>the second<br>of May</div>
+</body>
+</html>

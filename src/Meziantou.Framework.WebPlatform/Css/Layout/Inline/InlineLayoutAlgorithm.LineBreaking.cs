@@ -923,7 +923,7 @@ internal sealed partial class InlineLayoutAlgorithm
         if (end <= 0 || end >= shaped.Length || shaped.IsCombinedUpright || !shaped.IsUnsafeToBreak(end))
             return 0;
 
-        return ShapeLineEdges(lastContentItem, shaped, 0, end, isFirstLine).GetWidth(0, end) - shaped.GetWidth(0, end);
+        return ShapeLineEdges(lastContentItem, shaped, 0, end, isFirstLine).Width - shaped.GetWidth(0, end);
     }
 
     /// <summary>

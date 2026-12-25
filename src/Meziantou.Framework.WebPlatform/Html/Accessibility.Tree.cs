@@ -12,7 +12,7 @@ internal static partial class Accessibility
     /// </summary>
     public static AccessibilityNode? CaptureTree(Element root)
     {
-        var cache = new ComputationCache(root);
+        var cache = new ComputationCache(root) { ContentNames = new ContentNameCache() };
         if (cache.IsHiddenInTree(root))
             return null;
 
@@ -30,7 +30,7 @@ internal static partial class Accessibility
         public AccessibilityNode Build()
         {
             _visited.Add(root);
-            var rootRole = GetRole(root);
+            var rootRole = GetRole(root, cache);
             var rootNode = new PendingNode(root, GetProperties(root, rootRole, cache, isHidden: false));
             Enter(root, rootNode, parent: null, ownsTarget: true);
 
@@ -97,7 +97,7 @@ internal static partial class Accessibility
             if (cache.IsHiddenInTree(element))
                 return;
 
-            var role = GetRole(element);
+            var role = GetRole(element, cache);
             if (role is "" or "none" or "generic")
             {
                 Enter(element, parent, parent: null, ownsTarget: false);

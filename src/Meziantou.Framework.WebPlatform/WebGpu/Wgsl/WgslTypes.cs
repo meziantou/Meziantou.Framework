@@ -307,9 +307,17 @@ internal sealed class WgslStructType(string name, bool isBuiltin = false) : Wgsl
 {
     private int _componentCount = -1;
     private int _nestingDepth = 1;
+    private bool _isConstructible = true;
+    private bool _isStorable = true;
+    private bool _isHostShareable = true;
+    private bool _hasCreationFixedFootprint = true;
+    private bool _hasFixedFootprint = true;
+    private bool _isAbstract;
+    private WgslConst? _zero;
 
     public override string Name { get; } = name;
 
+    /// <summary>The members, added with <see cref="AddMember"/>.</summary>
     public List<WgslStructMember> Members { get; } = [];
 
     /// <summary>A predeclared structure (the results of frexp, modf and atomicCompareExchangeWeak), which has no name in WGSL.</summary>
@@ -323,10 +331,24 @@ internal sealed class WgslStructType(string name, bool isBuiltin = false) : Wgsl
 
     public override int NestingDepth => _nestingDepth;
 
+    /// <summary>
+    /// Adds a member. The properties of the structure are updated from the ones of the type of the member, which is resolved:
+    /// computing them again at each use would visit the nested structures a number of times exponential in their depth.
+    /// </summary>
     public void AddMember(WgslStructMember member)
     {
+        var type = member.Type;
         Members.Add(member);
-        _nestingDepth = Math.Max(_nestingDepth, member.Type.NestingDepth + 1);
+        _nestingDepth = Math.Max(_nestingDepth, type.NestingDepth + 1);
+        _isConstructible &= type.IsConstructible;
+        _isStorable &= type.IsStorable;
+        _isHostShareable &= type.IsHostShareable;
+        _hasCreationFixedFootprint &= type.HasCreationFixedFootprint;
+        _hasFixedFootprint &= type.HasFixedFootprint;
+        _isAbstract |= type.IsAbstract;
+        IsImmediateStoreType &= WgslChecker.IsImmediateStoreType(type);
+        ContainsAtomic |= WgslChecker.ContainsAtomic(type);
+        ContainsOverrideSizedArray |= WgslChecker.ContainsOverrideSizedArray(type);
     }
 
     public override int ComponentCount
@@ -354,17 +376,33 @@ internal sealed class WgslStructType(string name, bool isBuiltin = false) : Wgsl
     /// <summary>Recomputes the component offsets (after the resolution of an override-sized array).</summary>
     public void InvalidateComponentCount() => _componentCount = -1;
 
-    public override bool IsConstructible => Members.TrueForAll(member => member.Type.IsConstructible);
+    public override bool IsConstructible => _isConstructible;
 
-    public override bool IsStorable => Members.TrueForAll(member => member.Type.IsStorable);
+    public override bool IsStorable => _isStorable;
 
-    public override bool IsHostShareable => Members.TrueForAll(member => member.Type.IsHostShareable);
+    public override bool IsHostShareable => _isHostShareable;
 
-    public override bool HasCreationFixedFootprint => Members.TrueForAll(member => member.Type.HasCreationFixedFootprint);
+    public override bool HasCreationFixedFootprint => _hasCreationFixedFootprint;
 
-    public override bool HasFixedFootprint => Members.TrueForAll(member => member.Type.HasFixedFootprint);
+    public override bool HasFixedFootprint => _hasFixedFootprint;
 
-    public override bool IsAbstract => Members.Exists(member => member.Type.IsAbstract);
+    public override bool IsAbstract => _isAbstract;
+
+    /// <summary>Whether the structure can be the store type of the immediate data (see <see cref="WgslChecker.IsImmediateStoreType"/>).</summary>
+    public bool IsImmediateStoreType { get; private set; } = true;
+
+    public bool ContainsAtomic { get; private set; }
+
+    public bool ContainsOverrideSizedArray { get; private set; }
+
+    /// <summary>Whether the members follow the constraints of the storage layout: the layout check visits each structure once.</summary>
+    public bool HasValidStorageLayout { get; set; }
+
+    /// <summary>Whether the members follow the constraints of the uniform layout (the arrays and the structures are aligned on 16 bytes).</summary>
+    public bool HasValidUniformLayout { get; set; }
+
+    /// <summary>The zero value: the nested structures of the same type share it.</summary>
+    public WgslConst Zero => _zero ??= new WgslCompositeConst(this, Members.ConvertAll(static member => WgslConst.Zero(member.Type)).ToArray());
 
     public WgslStructMember? GetMember(string name) => Members.Find(member => member.Name == name);
 

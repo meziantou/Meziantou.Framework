@@ -33,11 +33,11 @@ internal static partial class SvgValueMinifier
 
     /// <summary>
     /// Returns the path data of a <c>polyline</c> or <c>polygon</c> element from its <c>points</c> attribute, or null when the
-    /// attribute has an error or less than two points (https://svgwg.org/svg2-draft/shapes.html#PolylineElement).
+    /// attribute has an error, less than two points or a number that is not computed (https://svgwg.org/svg2-draft/shapes.html#PolylineElement).
     /// </summary>
     public static string? GetPolylinePathData(string points, bool closed)
     {
-        if (!TryParseNumberList(points, out var numbers) || numbers.Count < 4 || numbers.Count % 2 != 0)
+        if (!TryParseNumberList(points, out var numbers) || numbers.Count < 4 || numbers.Count % 2 != 0 || !numbers.TrueForAll(number => number.FitsInFloat && number.IsArithmeticSafe))
             return null;
 
         var segments = new List<PathSegment>((numbers.Count / 2) + 1);

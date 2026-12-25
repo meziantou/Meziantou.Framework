@@ -48,7 +48,17 @@ public static partial class HtmlToMarkdownFuzzTargets
         var options = ReadOptions(ref data);
         var html = FuzzText.Decode(data);
 
-        var markdown = HtmlToMarkdown.Convert(html, options);
+        string markdown;
+        try
+        {
+            markdown = HtmlToMarkdown.Convert(html, options);
+        }
+        catch (ArgumentException)
+        {
+            // MaxElementCount: the parser recreates the open formatting elements in each paragraph
+            return;
+        }
+
         FuzzAssert.False(markdown.Length > 0 && (markdown[0] is '\n' or '\r' || markdown[^1] is '\n' or '\r'), "The Markdown starts or ends with a line break");
 
         if (!html.Contains("white-space", StringComparison.OrdinalIgnoreCase))
@@ -145,8 +155,9 @@ public static partial class HtmlToMarkdownFuzzTargets
         }
     }
 
-    // The tags that the converter writes when no option asks for the HTML of the input
-    [GeneratedRegex("</?(?:br|sub|sup|u|kbd)>", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    // The tags that the converter writes when no option asks for the HTML of the input. The formats are written with their
+    // tags where Markdown would not read their markers, and a code span too in a link.
+    [GeneratedRegex("</?(?:br|sub|sup|u|kbd|strong|em|del|code)>", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex ConverterTags();
 
     /// <summary>
@@ -158,8 +169,9 @@ public static partial class HtmlToMarkdownFuzzTargets
     private static void AssertSanitizedHtmlStaysSafe(string html, HtmlToMarkdownOptions options)
     {
         var sanitizedHtml = Document.ParseHtml(html).Body?.InnerHtml ?? "";
-        var markdown = HtmlToMarkdown.Convert(sanitizedHtml, options);
-        var inputElements = HtmlDocumentParser.ParseDocument("<body>" + sanitizedHtml + "</body>").Descendants().OfType<Element>().Select(element => element.LocalName).ToHashSet(StringComparer.Ordinal);
+        var sanitizedDocument = HtmlDocumentParser.ParseDocument("<body>" + sanitizedHtml + "</body>");
+        var markdown = HtmlToMarkdown.Convert(sanitizedDocument, options);
+        var inputElements = sanitizedDocument.Descendants().OfType<Element>().Select(element => element.LocalName).ToHashSet(StringComparer.Ordinal);
         foreach (var parseOptions in ParseOptions)
         {
             var rendered = MarkdownConverter.ToHtml(markdown, parseOptions);
@@ -234,6 +246,8 @@ public static partial class HtmlToMarkdownFuzzTargets
             UseCssWhiteSpace = options.UseCssWhiteSpace,
             TableSpanHandling = options.TableSpanHandling,
             ComplexTableHandling = options.ComplexTableHandling,
+            MaxInputLength = options.MaxInputLength,
+            MaxElementCount = options.MaxElementCount,
         };
         configure(copy);
         return copy;
@@ -288,6 +302,8 @@ public static partial class HtmlToMarkdownFuzzTargets
             "<address>a</address>&lt;img src=x onerror=alert(1)//&gt;",
             "<p><sub>\n</sub>&lt;img src=x onerror=alert(1)//&gt;</p>",
             "<wbr><br>&lt;img src=x onerror=alert(1)//&gt;",
+            "a<br><br><wbr><br><code>&lt;img src=x onerror=alert(1)//&gt;</code>",
+            "<p><a href=\"x\"><code>]:&lt;img src=x onerror=alert(1)//&gt;</code></a></p><p><sub>a<br>b</sub><sup>a<br>b</sup></p>",
             "<address>a</address><code>&lt;img src=x onerror=alert(1)//&gt;</code><a href=\"https://example.com\" title=\"&lt;img src=x onerror=alert(1)//&gt;\">b</a>",
             "<ul><li><menu>a</menu>&lt;img src=x onerror=alert(1)//&gt;<ul><li>b</li></ul></li></ul><blockquote><search>a</search><code>&lt;img src=x onerror=alert(1)//&gt;</code></blockquote>",
             "<mark>a\n<center>b</center></mark><code>&lt;img src=x onerror=alert(1)//&gt;</code><p><textarea>a</textarea><code>&lt;img src=x onerror=alert(1)//&gt;</code></p>",
@@ -332,13 +348,9 @@ public static partial class HtmlToMarkdownFuzzTargets
         yield return "<p style=\"white-space: pre !important; white-space: normal\"><span>a</span>\tb\n\nc</p><mark title=\"a\n\nb\"><!--a\n\nsecret\n-->x</mark><x-a><pre>a\n<script>x</script>\nb</pre><textarea>a\n\nb</textarea></x-a>";
         yield return "<table>" + string.Concat(Enumerable.Repeat("<tr><td colspan=\"1000\" rowspan=\"0\">x</td></tr>", 20)) + "</table>";
 
-        var assembly = typeof(HtmlToMarkdownFuzzTargets).Assembly;
-        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("Specs.", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        foreach (var html in GetSpecificationExamples())
         {
-            foreach (var html in GetExampleHtml(FuzzResources.ReadText(assembly, name)))
-            {
-                yield return html;
-            }
+            yield return html;
         }
     }
 
@@ -391,6 +403,15 @@ public static partial class HtmlToMarkdownFuzzTargets
         yield return "<ul><li>one</li></ul><pre><code>two\n&lt;img src=x onerror=alert(1)&gt;</code></pre><ol start=\"10\"><li>one</li></ol><div><pre>two</pre><p>x</p></div><ul><li>a<ul><li>b</li></ul><pre>c</pre></li></ul><pre>a</pre><pre>b</pre><hr><pre>b\n\nc</pre>";
 
         // The examples of the specifications, which hold every construct of Markdown
+        foreach (var html in GetSpecificationExamples())
+        {
+            yield return html;
+        }
+    }
+
+    /// <summary>Gets the HTML of the examples of the specifications of Markdown.</summary>
+    internal static IEnumerable<string> GetSpecificationExamples()
+    {
         var assembly = typeof(HtmlToMarkdownFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("Specs.", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {

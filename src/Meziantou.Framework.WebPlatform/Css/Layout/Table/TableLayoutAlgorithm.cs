@@ -70,6 +70,62 @@ internal sealed class TableState
     /// <summary>The measures of the columns (computed on first use).</summary>
     public TableColumnMeasure[]? Columns { get; set; }
 
+    private Dictionary<ContainerBox, TableCell>? _cells;
+    private List<TableCell>? _columnSpanningCells;
+    private int[]? _rowBlockStarts;
+    private int[]? _rowBlockEnds;
+
+    /// <summary>The cells of the table that span several columns, in the order of the model (computed on first use).</summary>
+    public List<TableCell> ColumnSpanningCells => _columnSpanningCells ??= Model.Cells.FindAll(cell => cell.ColumnSpan > 1);
+
+    /// <summary>Returns the cell of the grid of a table-cell box, or null.</summary>
+    public TableCell? GetCell(ContainerBox box)
+    {
+        if (_cells is null)
+        {
+            _cells = new Dictionary<ContainerBox, TableCell>(Model.Cells.Count, ReferenceEqualityComparer.Instance);
+            foreach (var cell in Model.Cells)
+            {
+                _cells[cell.Box] = cell;
+            }
+        }
+
+        return _cells.GetValueOrDefault(box);
+    }
+
+    /// <summary>
+    /// Returns the rows connected to a row by the cells that span several rows: the smallest range of rows that contains the row
+    /// and that no cell crosses the edges of (the row alone in most of the tables). The painting of a fragment of a table visits
+    /// these rows rather than the whole table.
+    /// </summary>
+    public (int Start, int End) GetRowBlock(int row)
+    {
+        if (_rowBlockStarts is null || _rowBlockEnds is null)
+        {
+            var rows = Model.Rows.Count;
+            _rowBlockStarts = new int[rows];
+            _rowBlockEnds = new int[rows];
+            for (var start = 0; start < rows;)
+            {
+                var end = start + 1;
+                for (var current = start; current < end; current++)
+                {
+                    var tableRow = Model.Rows[current];
+                    for (var i = 0; i < tableRow.CellCount; i++)
+                    {
+                        end = Math.Max(end, Math.Min(rows, Model.Cells[tableRow.FirstCell + i].EndRow + 1));
+                    }
+                }
+
+                _rowBlockStarts.AsSpan(start, end - start).Fill(start);
+                _rowBlockEnds.AsSpan(start, end - start).Fill(end);
+                start = end;
+            }
+        }
+
+        return (_rowBlockStarts[row], _rowBlockEnds[row]);
+    }
+
     public static TableState Get(LayoutContext context, ContainerBox grid)
     {
         if (grid.LayoutState is TableState state && state.Pass == context.Pass)

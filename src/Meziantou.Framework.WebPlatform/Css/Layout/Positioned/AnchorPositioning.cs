@@ -80,7 +80,7 @@ internal static class AnchorPositioning
     {
         if (box.Style.PositionBaseStyle is { } baseStyle)
         {
-            box.Style = baseStyle;
+            LayoutResultCache.SetPositionedBoxStyle(box, baseStyle);
         }
 
         var style = box.Style;
@@ -101,6 +101,8 @@ internal static class AnchorPositioning
     public static BoxFragment Layout(LayoutContext context, OutOfFlowCandidate candidate, BoxFragment hostFragment, List<BoxFragment>? laidOut,
         PhysicalRect containingBlockRect, WritingDirection containingBlock)
     {
+        // The box is laid out by each pass, with the boxes that contain it: its position depends on its anchors
+        context.PreventLayoutCaching();
         var box = candidate.Box;
         var baseStyle = box.Style;
         var engine = context.Engine;
@@ -221,8 +223,6 @@ internal static class AnchorPositioning
         // again, so there is no loop)
         if (box is { PseudoElement: null, Element: { } container } && (baseStyle.Layout.ContainerType & ContainerType.Anchored) != ContainerType.Normal)
         {
-            // (the applied option is recorded by each pass)
-            context.PreventLayoutCaching();
             var option = chosen.Option;
             var applied = option.IsBase ? null : new AnchoredFallback(option.Text, option.RuleName, option.Tactics, option.PositionArea, containingBlock, WritingDirection.FromStyle(baseStyle.Layout));
             engine.RecordAnchoredFallback(container, applied, context.Pass);
@@ -230,7 +230,7 @@ internal static class AnchorPositioning
             if (styleEngine.IsQueriedWithAnotherFallback(container, option.Text))
             {
                 styleEngine.InvalidateQueryContainerDescendants(container);
-                box.Style = baseStyle;
+                LayoutResultCache.SetPositionedBoxStyle(context, box, baseStyle);
                 engine.BoxTree?.RebuildContents(box);
                 chosen = layout.Try(option, hypothetical: false);
             }
@@ -253,7 +253,7 @@ internal static class AnchorPositioning
         state.TransitionValues = transitionValues;
         state.OptionDeclarations = layout.ComputesTransitionValues ? layout.GetDeclarations(chosen.Option) : null;
         state.OptionFallbacks = baseStyle.GetComputedValue("position-try-fallbacks");
-        box.Style = chosen.Style;
+        LayoutResultCache.SetPositionedBoxStyle(context, box, chosen.Style);
         state.UsedOption = chosen.Option.Text;
         // The anchors of the options tried by the previous passes still influence the position of a box with position options
         if (options.Count == 1)
@@ -283,6 +283,7 @@ internal static class AnchorPositioning
         state.Visibility = chosen.Style.Layout.Anchor.Visibility;
         state.Follower = chosen.Follower;
         chosen.Result.Fragment.AnchorScrollShift = PhysicalOffset.Zero;
+        chosen.Result.Fragment.IsForceHidden = false;
         engine.RegisterAnchorPositionedFragment(state);
         return chosen.Result.Fragment;
     }
@@ -310,44 +311,52 @@ internal static class AnchorPositioning
     /// children that inherit from it explicitly too) when the values it inherits change; it is restored when the box is laid out with
     /// its computed style.
     /// </summary>
-    internal static void UpdateInheritedStyles(ContainerBox box)
+    internal static void UpdateInheritedStyles(LayoutContext context, ContainerBox box)
     {
-        if (box.Element is { } element)
-        {
-            UpdateInheritedStyles(box, element, box.PseudoElement, previousStyle: null, box.Style);
-        }
-    }
+        if (box.Element is not { } element)
+            return;
 
-    /// <param name="container">The box whose children are updated (the box, or an anonymous box of its contents).</param>
-    /// <param name="element">The element of the anchor-positioned box.</param>
-    /// <param name="pseudoElement">The pseudo-element of the anchor-positioned box.</param>
-    /// <param name="previousStyle">The style the children inherited from (null for the children of the anchor-positioned box: any style of its element).</param>
-    /// <param name="style">The style the children inherit from.</param>
-    private static void UpdateInheritedStyles(ContainerBox container, Element element, string? pseudoElement, ComputedStyle? previousStyle, ComputedStyle style)
-    {
-        for (var child = container.FirstChild; child is not null; child = child.NextSibling)
+        // The boxes whose children are updated (without recursion: the children that inherit may be deeply nested): the box, the anonymous
+        // boxes of its contents and the boxes whose style is replaced, with the style their children inherited from (null for the
+        // children of the anchor-positioned box: any style of its element) and the one they inherit from
+        var pseudoElement = box.PseudoElement;
+        var hasChanges = false;
+        var containers = new Stack<(ContainerBox Container, ComputedStyle? PreviousStyle, ComputedStyle Style)>();
+        containers.Push((box, null, box.Style));
+        while (containers.TryPop(out var item))
         {
-            if (child is not ContainerBox childBox)
-                continue;
-
-            if (childBox.IsAnonymous)
+            var (container, previousStyle, style) = item;
+            for (var child = container.FirstChild; child is not null; child = child.NextSibling)
             {
-                UpdateInheritedStyles(childBox, element, pseudoElement, previousStyle, style);
-                continue;
+                if (child is not ContainerBox childBox)
+                    continue;
+
+                if (childBox.IsAnonymous)
+                {
+                    containers.Push((childBox, previousStyle, style));
+                    continue;
+                }
+
+                var childStyle = childBox.Style;
+                if (childStyle.Parent is not { } parent || ReferenceEquals(parent, style))
+                    continue;
+
+                var inheritsFromBox = previousStyle is null ? ReferenceEquals(parent.Element, element) && parent.PseudoElement == pseudoElement : ReferenceEquals(parent, previousStyle);
+                if (!inheritsFromBox || !InheritsChangedValue(childStyle, parent, style))
+                    continue;
+
+                var inheriting = childStyle.WithParent(style);
+                childBox.Style = inheriting;
+                LayoutResultCache.Invalidate(childBox);
+                hasChanges = true;
+                containers.Push((childBox, childStyle, inheriting));
             }
+        }
 
-            var childStyle = childBox.Style;
-            if (childStyle.Parent is not { } parent || ReferenceEquals(parent, style))
-                continue;
-
-            var inheritsFromBox = previousStyle is null ? ReferenceEquals(parent.Element, element) && parent.PseudoElement == pseudoElement : ReferenceEquals(parent, previousStyle);
-            if (!inheritsFromBox || !InheritsChangedValue(childStyle, parent, style))
-                continue;
-
-            var inheriting = childStyle.WithParent(style);
-            childBox.Style = inheriting;
-            LayoutResultCache.Invalidate(childBox);
-            UpdateInheritedStyles(childBox, element, pseudoElement, childStyle, inheriting);
+        // (the orthogonal flows of its contents use the size of a scroll container that may be one of these boxes)
+        if (hasChanges)
+        {
+            context.Engine.BoxTree?.ScrollportFallbackSizes.Invalidate(box);
         }
 
         static bool InheritsChangedValue(ComputedStyle childStyle, ComputedStyle parent, ComputedStyle style)
@@ -398,7 +407,7 @@ internal static class AnchorPositioning
         if (!CssTransitionUpdater.MayHaveTransitions(style) || !CssTransitionUpdater.UpdateFromLayout(style, previousValues, GetTransitionValues(style.CreateAfterChangeStyle(), option: null, state: null)))
             return false;
 
-        box.Style = style.WithCurrentAnimations(includeNewAnimations: true);
+        LayoutResultCache.SetPositionedBoxStyle(context, box, style.WithCurrentAnimations(includeNewAnimations: true));
         return true;
     }
 
@@ -661,14 +670,14 @@ internal static class AnchorPositioning
             var resolution = Resolve(option, hypothetical: true, zeroAutoInsets: true);
             var box = query.Box;
             var previous = box.Style;
-            box.Style = resolution.Style;
+            LayoutResultCache.SetPositionedBoxStyle(query.Context, box, resolution.Style);
             try
             {
                 return PositionedLayout.LayoutInContainingBlock(query.Context, query.Candidate, resolution.ContainingBlockRect, containingBlock, resolution.Parameters, measureOnly: true).InsetModifiedContainingBlock;
             }
             finally
             {
-                box.Style = previous;
+                LayoutResultCache.SetPositionedBoxStyle(query.Context, box, previous);
             }
         }
 
@@ -676,8 +685,8 @@ internal static class AnchorPositioning
         {
             var resolution = Resolve(option, hypothetical, zeroAutoInsets: false);
             var box = query.Box;
-            box.Style = resolution.Style;
-            UpdateInheritedStyles(box);
+            LayoutResultCache.SetPositionedBoxStyle(query.Context, box, resolution.Style);
+            UpdateInheritedStyles(query.Context, box);
 
             // (the boxes with position options of the subtree are nested in this one, see IsNestedOptionBudgetUsedUp)
             var context = query.Context;

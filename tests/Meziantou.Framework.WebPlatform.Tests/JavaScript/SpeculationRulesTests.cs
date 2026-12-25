@@ -162,6 +162,65 @@ public sealed class SpeculationRulesTests : IDisposable
     }
 
     [Fact]
+    public void ManyLinksAndUrls_AreConsideredInLinearTime()
+    {
+        // Links with different URLs, and a list of equal URLs
+        var links = string.Concat(Enumerable.Range(0, 20_000).Select(i => $"<a href='/p/{i}'>a</a>"));
+        var urls = string.Join(',', Enumerable.Repeat("\"/a\"", 20_000));
+        CpuTimeBudget.Run("Speculation rules with 20,000 links and 20,000 equal URLs", TimeSpan.FromSeconds(30), () =>
+        {
+            Load($$"""
+                <script type="speculationrules">{ "prefetch": [{ "where": { "href_matches": "/*" }, "eagerness": "moderate" }, { "urls": [{{urls}}], "eagerness": "moderate" }] }</script>
+                {{links}}
+                """);
+            return true;
+        });
+
+        Assert.Empty(_loader.Requests);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public async Task Frames_ComputeTheCandidatesOnlyWhenTheLinksChange()
+    {
+        _loader.Resources["https://example.com/new"] = new DocumentResource("new");
+        var context = Load("""
+            <script type="speculationrules">
+              { "prefetch": [{ "where": { "href_matches": "/p/*" }, "eagerness": "moderate" }, { "where": { "href_matches": "/new" }, "eagerness": "immediate" }] }
+            </script>
+            <a href="/p/1">1</a><a href="/p/2">2</a><div id="animated">a</div>
+            <script>
+              const run = frames => {
+                document.title = '';
+                const step = () => {
+                  animated.style.width = (100 + frames) + 'px';
+                  if (frames-- > 0) requestAnimationFrame(step); else document.title = 'done';
+                };
+                requestAnimationFrame(step);
+              };
+              animated.onclick = () => run(10);
+              run(5);
+            </script>
+            """);
+        var document = context.Document;
+        await _contexts.WaitUntilAsync(() => document.Title == "done", () => document.Title);
+        var count = document.SpeculativeLoadComputationCount;
+        Assert.True(count > 0);
+
+        ((HtmlElement)document.GetElementById("animated")!).Click();
+        Assert.Equal("", document.Title);
+        await _contexts.WaitUntilAsync(() => document.Title == "done", () => document.Title);
+        Assert.Equal(count, document.SpeculativeLoadComputationCount);
+
+        // A new link and a changed link are considered
+        Assert.Empty(RequestsOf("https://example.com/new"));
+        document.QuerySelector("a")!.SetAttribute("href", "/new");
+        await _contexts.WaitUntilAsync(() => RequestsOf("https://example.com/new").Count == 1, () => "The link is not prefetched");
+        Assert.True(document.SpeculativeLoadComputationCount > count);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public async Task DocumentRule_SelectorsAreScopedToTheDocument_AndLoneSurrogatesAreReplaced()
     {
         _loader.Resources["https://example.com/a.html"] = new DocumentResource("a");

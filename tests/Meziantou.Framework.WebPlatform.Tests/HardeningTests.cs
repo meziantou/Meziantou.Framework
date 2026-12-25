@@ -144,6 +144,186 @@ public sealed class HardeningTests
         Assert.False(SelectorMatcher.MatchesComplex(selector, divs[NestingDepth - 1], document));
     }
 
+    // The parser keeps 256 levels of nested blocks, and the rules and the selectors are parsed, matched and serialized by
+    // recursion: the levels do not fit in a small stack
+    [Theory]
+    [InlineData("@media all {", "p { width: 7px }", "}", true)]
+    [InlineData("@supports (width: 1px) {", "p { width: 7px }", "}", true)]
+    [InlineData("@container (width > 0px) {", "p { width: 7px }", "}", false)]
+    [InlineData("@layer a {", "p { width: 7px }", "}", true)]
+    [InlineData("@scope (p) {", ":scope { width: 7px }", "}", false)]
+    [InlineData("@scope {", "p { width: 7px }", "}", false)]
+    [InlineData("p {", "width: 7px", "}", false)]
+    [InlineData("& {", "width: 7px", "}", false)]
+    [InlineData(":is(", "p", ")", true)]
+    [InlineData(":not(", "p", ")", true)]
+    [InlineData(":nth-child(n of ", "p", ")", true)]
+    [InlineData(":where(*, ", "p", ")", true)]
+    [InlineData(":host(", "p", ")", false)]
+    [InlineData("::slotted(", "p", ")", false)]
+    [InlineData(":is(:is(:is(:is(:is(:is(:is(:is(:is(:is(p, &)))))))))) {", "width: 7px", "}", true)]
+    public void Css_DeeplyNestedRulesAndSelectors_DoNotOverflowTheStack(string before, string innermost, string after, bool applies)
+    {
+        foreach (var levels in new[] { 10, 240, Depth })
+        {
+            var css = string.Concat(Enumerable.Repeat(before, levels)) + innermost + string.Concat(Enumerable.Repeat(after, levels));
+            if (after == ")")
+            {
+                css += " { width: 7px }";
+            }
+
+            string? width = null;
+            string? text = null;
+            var thread = new Thread(() =>
+            {
+                var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>" + css + "</style><p>");
+                var p = document.QuerySelector("p")!;
+                _ = document.GetStyleEngine().GetStyle(p).GetComputedValue("width");
+
+                // The features of the selectors tell which styles the change invalidates
+                p.ClassName = "a";
+                width = document.GetStyleEngine().GetStyle(p).GetComputedValue("width");
+                text = string.Concat(document.StyleSheets[0]!.CssRules.Select(rule => rule.CssText));
+            }, 512 * 1024);
+            thread.Start();
+            thread.Join();
+
+            Assert.NotNull(text);
+            if (applies && levels <= 240)
+            {
+                Assert.Equal("7px", width);
+            }
+        }
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("")]
+    [InlineData("container: n3999 / inline-size")]
+    [InlineData("container: n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20 n21 n22 n23 n24 n25 n26 n27 n28 n29 n3999 / inline-size")]
+    public void Css_ManyNamedContainerQueries_AreEvaluatedInLinearTime(string container)
+    {
+        const int QueryCount = 4000;
+        var html = $"<style>#c {{ {container} }}" + string.Concat(Enumerable.Range(0, QueryCount).Select(i => $"@container n{i.ToString(CultureInfo.InvariantCulture)} {{ .c {{ --v: {i.ToString(CultureInfo.InvariantCulture)} }} }}"))
+            + "</style><div id=c>" + string.Concat(Enumerable.Repeat("<div><p class=c></p></div>", 500));
+        CpuTimeBudget.Run("Evaluating the queries", TimeSpan.FromSeconds(3), () =>
+        {
+            var document = HtmlDocumentParser.ParseDocument(html);
+            foreach (var element in document.QuerySelectorAll<Element>("p"))
+            {
+                Assert.Equal(container.Length > 0 ? "3999" : null, document.GetStyleEngine().GetStyle(element).GetCustomPropertyValue("--v"));
+            }
+
+            return true;
+        });
+    }
+
+    // The boxes whose contents are fragmented apart (the items of a row, the boxes with a definite block size) are visited by recursion
+    [Theory]
+    [InlineData("display: flex; flex-direction: column", true)]
+    [InlineData("display: flex", true)]
+    [InlineData("display: grid", true)]
+    [InlineData("display: grid", false)]
+    [InlineData("display: table", true)]
+    [InlineData("height: 50px", true)]
+    [InlineData("display: grid; box-decoration-break: clone", true)]
+    public void Layout_DeeplyNestedParallelFlows_DoNotOverflowTheStack(string style, bool prints)
+    {
+        var html = $"<!DOCTYPE html><style>i {{ {style} }}</style><div style='columns: 2'>" + string.Concat(Enumerable.Repeat("<i>", 500)) + string.Concat(Enumerable.Repeat("a<br>", 100));
+        var hasContent = false;
+        var thread = new Thread(() =>
+        {
+            using var contexts = new BrowsingContextScope();
+            var document = contexts.Create(new BrowsingContextOptions()).Navigate("https://example.com/", _ => html);
+            if (prints)
+            {
+                using var session = document.BeginPrint(new() { PageWidth = 400, PageHeight = 275 });
+                hasContent = session.GetPages().Count > 1;
+            }
+            else
+            {
+                hasContent = ((HtmlElement)document.QuerySelector("div")!).OffsetHeight > 0;
+            }
+        }, 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.True(hasContent);
+    }
+
+    [Theory]
+    [InlineData("@container ", "((width > 0px) or ", "(width > 0px)")]
+    [InlineData("@container style", "((--a: 1) and ", "(--a: 1)")]
+    [InlineData("@supports ", "((width: 1px) and ", "(width: 1px)")]
+    [InlineData("@supports selector", "(:is", "(p)")]
+    [InlineData("@media ", "((width > 0px) and ", "(width > 0px)")]
+    public void Css_DeeplyNestedConditions_DoNotOverflowTheStack(string rule, string before, string innermost)
+    {
+        foreach (var levels in new[] { 10, 240, Depth })
+        {
+            var css = rule + string.Concat(Enumerable.Repeat(before, levels)) + innermost + new string(')', levels) + " { p { width: 7px } }";
+            string? text = null;
+            var thread = new Thread(() =>
+            {
+                var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>" + css + "</style><p>");
+                _ = document.GetStyleEngine().GetStyle(document.QuerySelector("p")!).GetComputedValue("width");
+                text = string.Concat(document.StyleSheets[0]!.CssRules.Select(rule => rule.CssText));
+            }, 512 * 1024);
+            thread.Start();
+            thread.Join();
+
+            Assert.NotNull(text);
+        }
+    }
+
+    [Theory]
+    [InlineData("", "p ~ ", "p { width: 7px }", 300_000)]
+    [InlineData("", "p + ", "p { width: 7px }", 300_000)]
+    [InlineData("@function --f() { result: 1px; ", "--a{0}: 1px; ", "}", 50_000)]
+    [InlineData("@property --a { inherits: false; ", "--a{0}: 1px; ", "}", 50_000)]
+    public void Css_LongRules_AreProcessedInLinearTime(string before, string repeated, string after, int count)
+    {
+        var css = before + string.Concat(Enumerable.Range(0, count).Select(i => repeated.Replace("{0}", i.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))) + after;
+        CpuTimeBudget.Run("a long rule", TimeSpan.FromSeconds(15), () =>
+        {
+            var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>" + css + "</style><p><b></b>");
+            var element = document.QuerySelector("p")!;
+            var width = document.GetStyleEngine().GetStyle(element).GetComputedValue("width");
+            element.SetAttribute("class", "a");
+            Assert.Equal("auto", document.GetStyleEngine().GetStyle(element).GetComputedValue("width"));
+            return width;
+        });
+    }
+
+    // The colors are parsed, serialized and computed by recursion
+    [Theory]
+    [InlineData("color", "color-mix(in srgb, ", "blue", ", blue)", "color(srgb 0 0 1)")]
+    [InlineData("color", "rgb(from ", "blue", " r g b)", "color(srgb 0 0 1)")]
+    [InlineData("color", "light-dark(", "blue", ", red)", "rgb(0, 0, 255)")]
+    [InlineData("width", "attr(data-a type(<length>), ", "7px", ")", null)]
+    [InlineData("width", "calc(1px + ", "7px", ")", null)]
+    public void Css_NestedValueFunctions_DoNotOverflowTheStack(string property, string before, string innermost, string after, string? expected)
+    {
+        foreach (var levels in new[] { 10, 240, Depth })
+        {
+            var value = string.Concat(Enumerable.Repeat(before, levels)) + innermost + string.Concat(Enumerable.Repeat(after, levels));
+            string? computed = null;
+            var thread = new Thread(() =>
+            {
+                var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><p style=\"" + property + ": " + value + "\">");
+                var element = document.QuerySelector<HtmlElement>("p")!;
+                _ = element.Style.CssText;
+                computed = document.GetStyleEngine().GetStyle(element).GetComputedValue(property);
+            }, 512 * 1024);
+            thread.Start();
+            thread.Join();
+
+            Assert.NotNull(computed);
+            if (levels <= 240 && expected is not null)
+            {
+                Assert.Equal(expected, computed);
+            }
+        }
+    }
+
     [Fact]
     public void Selectors_LongChainOfCompounds_DoNotOverflowTheStack()
     {
@@ -271,6 +451,89 @@ public sealed class HardeningTests
         Assert.Equal("1", body.GetAttribute("c99999"));
         Assert.Equal("2", body.GetAttribute("d0"));
         Assert.Equal("2", body.GetAttribute("d99999"));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Html_ManyHtmlAndBodyTagsWithNewAttributes_AreParsedInLinearTime()
+    {
+        const int Count = 100_000;
+        var html = string.Concat(Enumerable.Range(0, Count).Select(i => $"<html a{i}=1><body b{i}=1>")) + "<html a0=2 a99999=2><body b0=2 b99999=2>";
+
+        var document = CpuTimeBudget.Run("Parsing many html and body tags", TimeSpan.FromSeconds(3), () => HtmlDocumentParser.ParseDocument(html));
+
+        var root = document.DocumentElement!;
+        Assert.Equal(Count, root.AttributeCount);
+        Assert.Equal("1", root.GetAttribute("a0"));
+        Assert.Equal("1", root.GetAttribute("a99999"));
+        Assert.Equal(Count, document.Body!.AttributeCount);
+        Assert.Equal("1", document.Body.GetAttribute("b0"));
+        Assert.Equal("1", document.Body.GetAttribute("b99999"));
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("<svg>", "<g>", "</x>")]
+    [InlineData("<math>", "<mrow>", "</x>")]
+    [InlineData("", "<span>", "</x>")]
+    [InlineData("<x-a><div>", "<span>", "</x-a>")]
+    [InlineData("", "<div>", "<li>")]
+    [InlineData("", "<div>", "<dd>")]
+    [InlineData("<li><address>", "<span>", "<li>")]
+    [InlineData("<p><object>", "<span>", "<hr>")]
+    [InlineData("<h1><object>", "<span>", "</h2>")]
+    [InlineData("<b>", "<div>", "a<br>")]
+    [InlineData("", "<span>", "<table></table>")]
+    [InlineData("", "<span>", "</body>")]
+    [InlineData("<table>", "<span>", "a<tr>")]
+    [InlineData("", "<template>", "<html>")]
+    public void Html_ManyTokensInDeepElements_AreParsedInLinearTime(string prefix, string open, string token)
+    {
+        // Each token searches an element in the stack of open elements, whose depth is not limited
+        const int Count = 100_000;
+        var html = prefix + string.Concat(Enumerable.Repeat(open, Count)) + string.Concat(Enumerable.Repeat(token, Count));
+        var document = CpuTimeBudget.Run($"Parsing many {token} in deep {open}", TimeSpan.FromSeconds(4), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.NotNull(document.Body);
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("", "<?a>")]
+    [InlineData("", "<?marker name=\"a\">")]
+    [InlineData("<!DOCTYPE html><body></body></html>", "<?a>")]
+    public void Html_ManyProcessingInstructionsInTheDocument_AreParsedInLinearTime(string prefix, string instruction)
+    {
+        const int Count = 100_000;
+        var html = prefix + string.Concat(Enumerable.Repeat(instruction, Count));
+        var document = CpuTimeBudget.Run("Parsing many processing instructions", TimeSpan.FromSeconds(2), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.Equal(Count, document.ChildNodes.OfType<ProcessingInstruction>().Count());
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Html_SetHtmlWithManyDeepElements_IsParsedInLinearTime()
+    {
+        const int Count = 50_000;
+        var element = HtmlDocumentParser.ParseDocument("<div>").QuerySelector("div")!;
+        CpuTimeBudget.Run("Setting nested details elements", TimeSpan.FromSeconds(4), () =>
+        {
+            element.SetHtml(string.Concat(Enumerable.Repeat("<details name=a open><summary>a", Count)));
+            return true;
+        });
+        Assert.Null(element.FirstElementChild);
+
+        CpuTimeBudget.Run("Setting nested elements replaced by their children", TimeSpan.FromSeconds(10), () =>
+        {
+            element.SetHtml(string.Concat(Enumerable.Repeat("<a><div>", Count)), new SetHtmlOptions { Sanitizer = new SanitizerConfig { ReplaceWithChildrenElements = ["a"] } });
+            return true;
+        });
+        Assert.Null(element.QuerySelector("a"));
+        Assert.Equal("div", element.FirstElementChild!.LocalName);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Html_MinifyManyListItemsInDeepElements_InLinearTime()
+    {
+        const int Count = 50_000;
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>" + string.Concat(Enumerable.Repeat("<div>", Count)) + string.Concat(Enumerable.Repeat("<li>a", Count)));
+        var html = CpuTimeBudget.Run("Minifying many list items in deep elements", TimeSpan.FromSeconds(6), () => document.ToHtml(new HtmlMinifyFormatter()));
+        Assert.Contains("<li>a<li>a", html, StringComparison.Ordinal);
     }
 
     [Fact(Timeout = 60_000)]

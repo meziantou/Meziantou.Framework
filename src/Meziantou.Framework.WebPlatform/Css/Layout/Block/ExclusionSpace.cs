@@ -148,7 +148,9 @@ internal readonly record struct LayoutOpportunity(double LineLeft, double LineRi
 /// </remarks>
 internal sealed class ExclusionSpace
 {
+    /// <summary>The first floats of <see cref="Last"/>, or null: see <see cref="GetExclusions"/>.</summary>
     private List<Exclusion>? _exclusions;
+
     private double _lineLeftClearOffset = double.NegativeInfinity;
     private double _lineRightClearOffset = double.NegativeInfinity;
 
@@ -168,17 +170,78 @@ internal sealed class ExclusionSpace
     /// <summary>Whether a float is not cleared by the boxes of the previous fragmentainers (see <see cref="Exclusion.IsDeferred"/>).</summary>
     private bool _hasDeferredFloats;
 
+    /// <summary>Whether a float has a float area defined by <c>shape-outside</c>.</summary>
+    private bool _hasFloatAreas;
+
+    /// <summary>The number of floats from which they are indexed: fewer floats are read one by one.</summary>
+    private const int MinIndexedCount = 16;
+
+    /// <summary>The number of searches with the same floats before they are indexed: the floats placed one after the other change them.</summary>
+    private const int MinSearchCount = 8;
+
+    /// <summary>The indexes of the floats by their margin boxes, and by their float areas (see <see cref="GetIndex"/>), or null.</summary>
+    private ExclusionIndex? _marginBoxIndex;
+    private ExclusionIndex? _floatAreaIndex;
+
+    /// <summary>The number of searches since the floats changed.</summary>
+    private int _searchCount;
+
     /// <summary>The tolerance of the comparison of a position with the start of the fragmentainer of a pushed float.</summary>
     private const double PushEpsilon = 0.01;
 
+    /// <summary>
+    /// The tolerance of the comparison of the edges of the floats with the edges of the bands in the block axis: they are sums of
+    /// floating-point numbers, so the line box that starts where a float ends may be a tiny distance above its edge, depending on
+    /// the position of its block container. The layout next to the floats is the same at any position (see <see cref="IsBelowFloats"/>).
+    /// </summary>
+    internal const double PositionEpsilon = 1e-6;
+
+    /// <summary>The highest position where the layout read the floats since <see cref="BeginReads"/>, or +∞ (see <see cref="RecordRead"/>).</summary>
+    private double _firstReadOffset = double.PositiveInfinity;
+
+    /// <summary>
+    /// Records that the layout depends on the floats at or below a position (the line boxes, the boxes that avoid the floats, the
+    /// clearance, the placement of a float): each method that reads the floats for a position calls it. The layout of a box that
+    /// only reads them below the floats placed before it does not depend on these floats (see <see cref="LayoutResultCache"/>).
+    /// </summary>
+    public void RecordRead(double blockOffset)
+    {
+        if (Last is not null && blockOffset < _firstReadOffset)
+        {
+            _firstReadOffset = blockOffset;
+        }
+    }
+
+    /// <summary>Starts recording the reads of the layout of a box, and returns the value to give to <see cref="EndReads"/>.</summary>
+    public double BeginReads()
+    {
+        var outer = _firstReadOffset;
+        _firstReadOffset = double.PositiveInfinity;
+        return outer;
+    }
+
+    /// <summary>Ends the recording started by <see cref="BeginReads"/>, and returns the highest position read by the layout of the box, or +∞. The reads of the box are reads of its ancestors too.</summary>
+    public double EndReads(double outer)
+    {
+        var firstReadOffset = _firstReadOffset;
+        _firstReadOffset = Math.Min(outer, firstReadOffset);
+        return firstReadOffset;
+    }
+
+    /// <summary>The position from which the floats placed so far have no effect: the block-end edge of the lowest one, and the highest position of the next float.</summary>
+    public double FloatsEnd => Math.Max(_lowestBlockEnd, _floatCeiling);
+
+    /// <summary>Returns whether the floats that end at <paramref name="floatsEnd"/> (see <see cref="FloatsEnd"/>) have no effect on a layout that reads the floats from <paramref name="firstReadOffset"/>.</summary>
+    public static bool IsBelowFloats(double firstReadOffset, double floatsEnd) => firstReadOffset + PositionEpsilon >= floatsEnd;
+
     /// <summary>Whether no float was placed in the block formatting context.</summary>
-    public bool IsEmpty => _exclusions is null;
+    public bool IsEmpty => Last is null;
 
     /// <summary>The last float placed, linked to the previous ones, or null: identifies the floats placed so far (see <see cref="ExclusionNode.AreEqual"/>).</summary>
     public ExclusionNode? Last { get; private set; }
 
     /// <summary>The floats placed so far, in placement order.</summary>
-    public IReadOnlyList<Exclusion> Exclusions => _exclusions is null ? [] : _exclusions;
+    public IReadOnlyList<Exclusion> Exclusions => Last is null ? [] : GetExclusions();
 
     /// <summary>
     /// Adds a placed float: <paramref name="marginBox"/> is its margin box in the coordinates of the block formatting context,
@@ -189,9 +252,16 @@ internal sealed class ExclusionSpace
     public void Add(FloatSide side, LogicalRect marginBox, FloatShape? shape = null, double visibleFrom = double.NegativeInfinity, bool isDeferred = false)
     {
         var exclusion = new Exclusion(side, marginBox, shape) { VisibleFrom = visibleFrom, IsDeferred = isDeferred };
-        (_exclusions ??= []).Add(exclusion);
+        GetExclusions().Add(exclusion);
         Last = new ExclusionNode(Last, exclusion);
+        ResetIndexes();
+        UpdateFloatEnds(side, marginBox, shape, isDeferred);
+    }
+
+    private void UpdateFloatEnds(FloatSide side, LogicalRect marginBox, FloatShape? shape, bool isDeferred)
+    {
         _hasDeferredFloats |= isDeferred;
+        _hasFloatAreas |= shape is not null;
         if (side == FloatSide.LineLeft)
         {
             _lineLeftClearOffset = Math.Max(_lineLeftClearOffset, marginBox.BlockEnd);
@@ -218,17 +288,21 @@ internal sealed class ExclusionSpace
     public int AddInitialLetter(FloatSide side, LogicalRect marginBox)
     {
         var exclusion = new Exclusion(side, marginBox, Shape: null, IsInitialLetter: true);
-        (_exclusions ??= []).Add(exclusion);
+        var exclusions = GetExclusions();
+        exclusions.Add(exclusion);
         Last = new ExclusionNode(Last, exclusion);
+        ResetIndexes();
         UpdateInitialLetterEnds(side, marginBox);
-        return _exclusions.Count - 1;
+        return exclusions.Count - 1;
     }
 
     /// <summary>Moves the initial letter box added by <see cref="AddInitialLetter"/> (its position depends on the baseline of its line).</summary>
     public void MoveInitialLetter(int index, LogicalRect marginBox)
     {
-        var exclusion = _exclusions![index];
-        _exclusions[index] = exclusion with { MarginBox = marginBox };
+        var exclusions = GetExclusions();
+        var exclusion = exclusions[index];
+        exclusions[index] = exclusion with { MarginBox = marginBox };
+        ResetIndexes();
         UpdateInitialLetterEnds(exclusion.Side, marginBox);
     }
 
@@ -269,12 +343,12 @@ internal sealed class ExclusionSpace
     }
 
     /// <summary>Returns the floats placed so far, to remove the ones placed after it (see <see cref="Restore"/>).</summary>
-    public Snapshot Save() => new(_exclusions?.Count ?? 0, _lineLeftClearOffset, _lineRightClearOffset, _lowestBlockEnd, _floatCeiling, _lineLeftInitialLetterEnd, _lineRightInitialLetterEnd, Last);
+    public Snapshot Save() => new(Last?.Count ?? 0, _lineLeftClearOffset, _lineRightClearOffset, _lowestBlockEnd, _floatCeiling, _lineLeftInitialLetterEnd, _lineRightInitialLetterEnd, Last);
 
     /// <summary>Removes the floats placed after <see cref="Save"/>.</summary>
     public void Restore(in Snapshot snapshot)
     {
-        if (_exclusions is not null)
+        if (_exclusions is not null && _exclusions.Count > snapshot.Count)
         {
             if (snapshot.Count == 0)
             {
@@ -284,6 +358,11 @@ internal sealed class ExclusionSpace
             {
                 _exclusions.RemoveRange(snapshot.Count, _exclusions.Count - snapshot.Count);
             }
+        }
+
+        if (!ReferenceEquals(Last, snapshot.Last))
+        {
+            ResetIndexes();
         }
 
         Last = snapshot.Last;
@@ -305,20 +384,37 @@ internal sealed class ExclusionSpace
     /// </summary>
     public void AddFrom(ExclusionNode? end)
     {
-        var count = _exclusions?.Count ?? 0;
+        var count = Last?.Count ?? 0;
         if (end is null || end.Count == count)
             return;
 
-        var exclusions = new Exclusion[end.Count - count];
+        // (the floats are linked, not copied: most passes that use the result of the box again read none of them)
         for (var node = end; node is not null && node.Count > count; node = node.Previous)
         {
-            exclusions[node.Count - count - 1] = node.Exclusion;
+            var exclusion = node.Exclusion;
+            UpdateFloatEnds(exclusion.Side, exclusion.MarginBox, exclusion.Shape, exclusion.IsDeferred);
         }
 
-        foreach (var exclusion in exclusions)
+        Last = end;
+        ResetIndexes();
+    }
+
+    /// <summary>Returns the list of the floats placed so far, with the ones that were added by <see cref="AddFrom"/> since it was read.</summary>
+    private List<Exclusion> GetExclusions()
+    {
+        var exclusions = _exclusions ??= [];
+        var count = exclusions.Count;
+        if (Last is { } last && last.Count > count)
         {
-            Add(exclusion.Side, exclusion.MarginBox, exclusion.Shape, exclusion.VisibleFrom, exclusion.IsDeferred);
+            CollectionsMarshal.SetCount(exclusions, last.Count);
+            var span = CollectionsMarshal.AsSpan(exclusions);
+            for (var node = last; node is not null && node.Count > count; node = node.Previous)
+            {
+                span[node.Count - 1] = node.Exclusion;
+            }
         }
+
+        return exclusions;
     }
 
     /// <summary>
@@ -335,7 +431,7 @@ internal sealed class ExclusionSpace
         var offset = double.NegativeInfinity;
         if (_hasDeferredFloats && !double.IsPositiveInfinity(position))
         {
-            foreach (var exclusion in CollectionsMarshal.AsSpan(_exclusions))
+            foreach (var exclusion in CollectionsMarshal.AsSpan(GetExclusions()))
             {
                 if (exclusion.IsInitialLetter || (exclusion.IsDeferred && exclusion.VisibleFrom > position + PushEpsilon))
                     continue;
@@ -362,6 +458,31 @@ internal sealed class ExclusionSpace
         return double.IsNegativeInfinity(offset) ? null : offset;
     }
 
+    private void ResetIndexes()
+    {
+        _marginBoxIndex = null;
+        _floatAreaIndex = null;
+        _searchCount = 0;
+    }
+
+    /// <summary>
+    /// Returns the index of the floats, or null when they are read one by one: there are few of them, or they changed since the last
+    /// searches.
+    /// </summary>
+    private ExclusionIndex? GetIndex(bool useFloatAreas)
+    {
+        var exclusions = GetExclusions();
+        if (exclusions.Count < MinIndexedCount || _searchCount < MinSearchCount)
+        {
+            _searchCount++;
+            return null;
+        }
+
+        return useFloatAreas && _hasFloatAreas
+            ? _floatAreaIndex ??= new ExclusionIndex(CollectionsMarshal.AsSpan(exclusions), useFloatAreas: true)
+            : _marginBoxIndex ??= new ExclusionIndex(CollectionsMarshal.AsSpan(exclusions), useFloatAreas: false);
+    }
+
     /// <summary>
     /// Returns the space available next to the floats in the band from <paramref name="blockStart"/> to
     /// <paramref name="blockStart"/> + <paramref name="blockSize"/> (a single position when the size is 0) of a containing block
@@ -373,23 +494,57 @@ internal sealed class ExclusionSpace
     /// Whether the float areas defined by <c>shape-outside</c> are used (the line boxes, https://drafts.csswg.org/css-shapes/#relation-to-box-model-and-float-behavior),
     /// rather than the margin boxes of the floats (the placement of the floats and of the boxes that avoid them).
     /// </param>
-    public LayoutOpportunity GetOpportunity(double blockStart, double blockSize, double lineLeft, double inlineSize, bool useFloatAreas)
+    /// <param name="skipsConstantShape">
+    /// Whether the step along a float area goes to the last step where the space is the same (see <see cref="FloatShape.GetConstantExtentEnd"/>),
+    /// for a single position: a line that does not fit at the position does not fit until there.
+    /// </param>
+    public LayoutOpportunity GetOpportunity(double blockStart, double blockSize, double lineLeft, double inlineSize, bool useFloatAreas, bool skipsConstantShape = false)
     {
+        RecordRead(blockStart);
         var left = lineLeft;
         var right = lineLeft + inlineSize;
-        if (_exclusions is null || blockStart >= _lowestBlockEnd)
+        if (Last is null || blockStart + PositionEpsilon >= _lowestBlockEnd)
             return new LayoutOpportunity(left, right, IsShortened: false, double.PositiveInfinity);
 
         var blockEnd = blockStart + Math.Max(0, blockSize);
+        var (bandStart, bandEnd) = GetBand(blockStart, blockSize);
         var shortened = false;
         var next = double.PositiveInfinity;
         var stepsAlongShape = false;
         var hasFloatArea = false;
-        foreach (var exclusion in CollectionsMarshal.AsSpan(_exclusions))
+
+        // The end of the band where the space next to the float areas is constant
+        var constantEnd = skipsConstantShape && blockEnd == blockStart ? double.PositiveInfinity : blockStart;
+        ReadOnlySpan<Exclusion> exclusions = CollectionsMarshal.AsSpan(GetExclusions());
+        if (GetIndex(useFloatAreas) is { } index)
+        {
+            var band = index.GetBand(bandStart, bandEnd);
+            left = Math.Max(left, band.LineLeft);
+            right = Math.Min(right, band.LineRight);
+            next = band.BlockEnd;
+            shortened = !double.IsPositiveInfinity(next);
+            exclusions = index.Unindexed;
+            if (exclusions.Length > 0 && constantEnd > blockStart)
+            {
+                constantEnd = index.GetNextEdge(blockStart);
+            }
+        }
+
+        foreach (var exclusion in exclusions)
         {
             var rect = exclusion.MarginBox;
-            if (!Intrudes(rect, blockStart, blockEnd) || exclusion.VisibleFrom > blockStart + PushEpsilon)
+            if (!Intrudes(rect, bandStart, bandEnd) || exclusion.VisibleFrom > blockStart + PushEpsilon)
+            {
+                // (a float that starts below the position limits the space there)
+                if (Math.Max(rect.BlockStart, exclusion.VisibleFrom) is var start && start > blockStart)
+                {
+                    constantEnd = Math.Min(constantEnd, start);
+                }
+
                 continue;
+            }
+
+            constantEnd = Math.Min(constantEnd, rect.BlockEnd);
 
             double edge;
             var nextOffset = rect.BlockEnd;
@@ -399,8 +554,21 @@ internal sealed class ExclusionSpace
                 // The float area: the line-right edge of a line-left float, the line-left edge of a line-right float, in the band
                 // (a band that does not intersect the shape is not shortened by the float)
                 hasFloatArea = true;
-                if (!shape.TryGetLineExtent(blockStart, blockEnd, out var shapeLeft, out var shapeRight))
+                var readCount = shape.ReadCount;
+                var isInBand = shape.TryGetLineExtent(blockStart, blockEnd, out var shapeLeft, out var shapeRight);
+                ShapeReadCount += shape.ReadCount - readCount;
+                if (!isInBand)
+                {
+                    constantEnd = blockStart;
                     continue;
+                }
+
+                if (constantEnd > blockStart)
+                {
+                    readCount = shape.ReadCount;
+                    constantEnd = Math.Min(constantEnd, shape.GetConstantExtentEnd(blockStart));
+                    ShapeReadCount += shape.ReadCount - readCount;
+                }
 
                 edge = exclusion.Side == FloatSide.LineLeft ? Math.Min(shapeRight, rect.InlineEnd) : Math.Max(shapeLeft, rect.InlineStart);
 
@@ -433,8 +601,17 @@ internal sealed class ExclusionSpace
             }
         }
 
+        if (stepsAlongShape && constantEnd > blockStart + ShapeStep && double.IsFinite(constantEnd))
+        {
+            // (a whole number of steps: the line is tried again at the positions where it would be without skipping the steps)
+            next = blockStart + (Math.Floor((constantEnd - blockStart) / ShapeStep) * ShapeStep);
+        }
+
         return new LayoutOpportunity(left, right, shortened, next) { StepsAlongShape = stepsAlongShape, HasFloatArea = hasFloatArea };
     }
+
+    /// <summary>The number of vertices and rows of the float areas read by <see cref="GetOpportunity"/> (see <see cref="FloatShape.ReadCount"/>).</summary>
+    public long ShapeReadCount { get; private set; }
 
     /// <summary>
     /// The distance a line box that does not fit next to a float area defined by <c>shape-outside</c> is moved down before it is
@@ -453,14 +630,24 @@ internal sealed class ExclusionSpace
     {
         var left = double.NegativeInfinity;
         var right = double.PositiveInfinity;
-        if (_exclusions is null || blockStart >= _lowestBlockEnd)
+        RecordRead(blockStart);
+        if (Last is null || blockStart + PositionEpsilon >= _lowestBlockEnd)
             return (left, right);
 
-        var blockEnd = blockStart + Math.Max(0, blockSize);
-        foreach (var exclusion in CollectionsMarshal.AsSpan(_exclusions))
+        var (bandStart, bandEnd) = GetBand(blockStart, blockSize);
+        ReadOnlySpan<Exclusion> exclusions = CollectionsMarshal.AsSpan(GetExclusions());
+        if (GetIndex(useFloatAreas: false) is { } index)
+        {
+            var band = index.GetBand(bandStart, bandEnd);
+            left = band.FloatLineLeft;
+            right = band.FloatLineRight;
+            exclusions = index.Unindexed;
+        }
+
+        foreach (var exclusion in exclusions)
         {
             var rect = exclusion.MarginBox;
-            if (rect.InlineEnd <= rect.InlineStart || !Intrudes(rect, blockStart, blockEnd) || exclusion.VisibleFrom > blockStart + PushEpsilon)
+            if (rect.InlineEnd <= rect.InlineStart || !Intrudes(rect, bandStart, bandEnd) || exclusion.VisibleFrom > blockStart + PushEpsilon)
                 continue;
 
             if (exclusion.Side == FloatSide.LineLeft)
@@ -491,6 +678,8 @@ internal sealed class ExclusionSpace
     /// </remarks>
     public LogicalOffset PlaceFloat(FloatSide side, LogicalSize marginBoxSize, double ceiling, double lineLeft, double inlineSize)
     {
+        RecordRead(ceiling);
+
         // (a float is below the initial letter boxes of its side, see AddInitialLetter)
         var blockStart = Math.Max(Math.Max(ceiling, _floatCeiling), side == FloatSide.LineLeft ? _lineLeftInitialLetterEnd : _lineRightInitialLetterEnd);
         while (true)
@@ -518,6 +707,13 @@ internal sealed class ExclusionSpace
 
             blockStart = opportunity.NextBlockOffset;
         }
+    }
+
+    /// <summary>Returns the band compared with the edges of the floats (see <see cref="PositionEpsilon"/>): a single position when it is empty.</summary>
+    private static (double Start, double End) GetBand(double blockStart, double blockSize)
+    {
+        var start = blockStart + PositionEpsilon;
+        return (start, blockSize > 2 * PositionEpsilon ? blockStart + blockSize - PositionEpsilon : start);
     }
 
     /// <summary>

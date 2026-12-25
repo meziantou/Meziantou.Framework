@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Runtime.Intrinsics;
+using Meziantou.Framework.WebPlatform.Animations;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
@@ -155,7 +156,75 @@ internal sealed partial class ComputedStyle
     internal ComputedStyle? SelectStyle => _rareData?.SelectStyle;
 
     /// <summary>The style the properties are inherited from: the parent in the flat tree, or the originating element of a pseudo-element.</summary>
-    public ComputedStyle? Parent { get; }
+    public ComputedStyle? Parent { get; private set; }
+
+    /// <summary>
+    /// Replaces the style of the parent by its new style, whose values that the style inherits are the same: the computed values are
+    /// kept (see <see cref="StyleEngine.MoveStylesOfChildren"/>).
+    /// </summary>
+    internal void ReplaceParent(ComputedStyle parent)
+    {
+        Parent = parent;
+
+        // The styles derived from this one inherit from the styles derived from the style of the parent
+        if (_rareData is { } rareData)
+        {
+            rareData.AfterChangeStyle = null;
+            rareData.VisitedStyle = null;
+        }
+    }
+
+    /// <summary>Checks that the values computed so far are the ones that a new style with the same cascade computes (see <see cref="StyleEngine.VerifyInvalidations"/>).</summary>
+    internal void VerifyComputedValues()
+    {
+        if (_effects is not null || UnvisitedStyle is not null || VisitedLink is not null || _smilAnimations is not null)
+            return;
+
+        _cascadedShared = true;
+        var style = new ComputedStyle(Engine, Element, PseudoElement, Parent, InitialCascade, cascadedShared: true) { HighlightParent = HighlightParent, IsCascadeOfRules = IsCascadeOfRules, IncludeTransitions = IncludeTransitions };
+        foreach (var entry in CssPropertyRegistry.Entries)
+        {
+            if (_computed.TryGetValue(entry, out var value) && style.GetComputedValue(entry.Name) is var expected && expected != value && !value.Contains("random", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Style invalidation: the style of <{Element.LocalName} id='{Element.Id}'> was kept, but the computed value of {entry.Name} changed: {value} -> {expected}");
+        }
+    }
+
+    /// <summary>The properties animated by each effect of the element when the style was computed, or null when it has no effect: the effects change with the animations.</summary>
+    internal IReadOnlySet<string>[]? EffectProperties => _rareData?.EffectProperties;
+
+    /// <summary>Records <see cref="EffectProperties"/>.</summary>
+    internal void RecordEffectProperties()
+    {
+        if (_effects is { Count: > 0 } effects)
+        {
+            var properties = new IReadOnlySet<string>[effects.Count];
+            List<IReadOnlySet<string>>? inEffect = null;
+            for (var i = 0; i < properties.Length; i++)
+            {
+                properties[i] = effects[i].AnimatedProperties;
+                if (effects[i].Animation is not CssTransition && effects[i].IsInEffect)
+                {
+                    (inEffect ??= []).Add(properties[i]);
+                }
+            }
+
+            Rare.EffectProperties = properties;
+            Rare.PropertiesInEffect = inEffect;
+            RecordEffectsUsingTreeCountingFunctions();
+        }
+    }
+
+    /// <summary>Records in the engine whether an effect of the style depends on the position of the element among its siblings (see <see cref="StyleEngine.EffectsUseTreeCountingFunctions"/>).</summary>
+    internal void RecordEffectsUsingTreeCountingFunctions()
+    {
+        if (_effects is null)
+            return;
+
+        foreach (var effect in _effects)
+        {
+            Engine.EffectsUseTreeCountingFunctions |= effect.UsesTreeCountingFunctions;
+        }
+    }
 
     /// <summary>Whether the style is the style of a highlight pseudo-element (e.g. <c>::selection</c>, <c>::highlight(name)</c>).</summary>
     public bool IsHighlight { get; }
@@ -206,6 +275,9 @@ internal sealed partial class ComputedStyle
     /// <summary>The container types of the ancestors of the style (see <see cref="AncestorContainerTypes"/>), with <see cref="AncestorContainerTypesResolved"/> once known.</summary>
     private byte _ancestorContainerTypes;
 
+    /// <summary>The mask of the container names of the ancestors of the style (see <see cref="MayBeInContainerNamed"/>), known with their types.</summary>
+    private uint _ancestorContainerNames;
+
     private const byte AncestorContainerTypesResolved = 0x80;
 
     /// <summary>
@@ -234,6 +306,7 @@ internal sealed partial class ComputedStyle
                 {
                     var style = ancestors[i];
                     var types = style.Parent is { } parent ? parent.AncestorContainerTypes | parent.OwnContainerType : ContainerType.Normal;
+                    style._ancestorContainerNames = style.Parent is { } named ? named._ancestorContainerNames | named.OwnContainerNames : 0;
                     style._ancestorContainerTypes = (byte)((byte)types | AncestorContainerTypesResolved);
                 }
             }
@@ -246,8 +319,81 @@ internal sealed partial class ComputedStyle
         }
     }
 
+    /// <summary>
+    /// Returns false when neither the element nor one of its ancestors has a container name. A document can have many named queries
+    /// and few containers: their containers are neither searched nor kept.
+    /// </summary>
+    internal bool MayBeInContainerNamed(string name)
+    {
+        // (the names of the ancestors are resolved with their types)
+        _ = AncestorContainerTypes;
+        return ((_ancestorContainerNames | OwnContainerNames) & GetContainerNameMask(name)) != 0;
+    }
+
+    private uint OwnContainerNames
+    {
+        get
+        {
+            var mask = 0u;
+            if (MayHaveNonInheritedValue("container-name"))
+            {
+                foreach (var name in ContainerNames)
+                {
+                    mask |= GetContainerNameMask(name);
+                }
+            }
+
+            return mask;
+        }
+    }
+
+    private static uint GetContainerNameMask(string name) => 1u << (StringComparer.Ordinal.GetHashCode(name) & 31);
+
     /// <summary>The container type of the style: <c>container-type</c> is not inherited, so it is normal without a declaration of it.</summary>
-    private ContainerType OwnContainerType => MayHaveNonInheritedValue("container-type") ? Layout.ContainerType : ContainerType.Normal;
+    internal ContainerType OwnContainerType => MayHaveNonInheritedValue("container-type") ? Layout.ContainerType : ContainerType.Normal;
+
+    /// <summary>The names of the query container (https://drafts.csswg.org/css-conditional-5/#container-name), none for <c>none</c>.</summary>
+    internal string[] ContainerNames
+    {
+        get
+        {
+            if (_rareData?.ContainerNames is { } names)
+                return names;
+
+            var value = GetComputedValue("container-name");
+            if (value == "none")
+                return [];
+
+            return Rare.ContainerNames = [.. CssParser.ParseListOfComponentValues(value).OfType<CssPreservedToken>().Where(token => token.Type == CssTokenType.Ident).Select(token => token.Value)];
+        }
+    }
+
+    /// <summary>Returns the query container of the children of the element for a name and features, null when there is none, when it is known (see <see cref="ContainerQueries"/>).</summary>
+    internal bool TryGetQueryContainer(string? name, ContainerQueryFeatures features, out Element? container)
+    {
+        if (_rareData?.QueryContainers is { } containers)
+            return containers.TryGetValue((name, features), out container);
+
+        container = null;
+        return false;
+    }
+
+    /// <summary>Keeps the query container of the children of the element for a name and features.</summary>
+    internal void SetQueryContainer(string? name, ContainerQueryFeatures features, Element? container) => (Rare.QueryContainers ??= new(1))[(name, features)] = container;
+
+    /// <summary>Returns the context that evaluates a query against the container.</summary>
+    internal ContainerQueryContext GetQueryContext()
+    {
+        var context = Rare.QueryContext ??= new ContainerQueryContext(this);
+        context.Reset();
+        return context;
+    }
+
+    /// <summary>The values that the size features of the queries of the container are compared to, by value of the query (see <see cref="ContainerQueryContext"/>).</summary>
+    internal Dictionary<List<CssComponentValue>, double?> QueryValues => Rare.QueryValues ??= new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The results of the style features of the queries of the container, by property and value (see <see cref="ContainerQueryContext.EvaluateStyleFeature"/>).</summary>
+    internal Dictionary<(string Name, string? Value), bool?> StyleQueryResults => Rare.StyleQueryResults ??= [];
 
     /// <summary>
     /// Returns whether a property that is not inherited may have a value other than its initial value (see <see cref="MayHaveCascadedValue"/>);
@@ -471,6 +617,34 @@ internal sealed partial class ComputedStyle
         var style = create(this, state);
         (Rare.DerivedStyles ??= new(1)).Add((key, style));
         return style;
+    }
+
+    /// <summary>
+    /// Gives the styles derived from this style (see <see cref="GetDerivedStyle"/>) to a new style of the element, whose values that
+    /// they inherit are the same. Returns false, without moving them, when one of them is not of the kind <paramref name="key"/>.
+    /// </summary>
+    internal bool TryMoveDerivedStyles(ComputedStyle style, object key)
+    {
+        if (_rareData?.DerivedStyles is not { } derivedStyles)
+            return true;
+
+        if (style._rareData?.DerivedStyles is not null)
+            return false;
+
+        foreach (var (derivedKey, _) in derivedStyles)
+        {
+            if (!derivedKey.Equals(key))
+                return false;
+        }
+
+        foreach (var (_, derived) in derivedStyles)
+        {
+            derived.ReplaceParent(style);
+        }
+
+        style.Rare.DerivedStyles = derivedStyles;
+        _rareData.DerivedStyles = null;
+        return true;
     }
 
     /// <summary>
@@ -1037,8 +1211,38 @@ internal sealed partial class ComputedStyle
         return ComputeValue(entry);
     }
 
+    /// <summary>
+    /// Returns the computed value of a longhand as <see cref="GetComputedValue(string)"/> does, but does not store the value of a
+    /// property without cascaded value (the initial value or the value of the parent): the values of a style that are only
+    /// compared once (see <see cref="Animations.CssTransitionUpdater"/>) do not grow its table.
+    /// </summary>
+    internal string PeekComputedValue(string property)
+    {
+        if (CssPropertyRegistry.GetEntry(property) is not { } entry)
+            return "";
+
+        if (_computed.TryGetValue(entry, out var computed))
+            return computed;
+
+        if (!entry.Definition.IsShorthand && LogicalProperties.GetPhysicalProperty(entry, this) is null)
+        {
+            if (entry.Definition.Inherited && GetInheritanceSource(entry) is { } source && !source._computed.ContainsKey(entry) && HasValueWithoutComputation(entry))
+            {
+                ComputeAncestors(entry);
+            }
+
+            if (TryGetValueWithoutComputation(entry, out var value))
+                return value;
+        }
+
+        return GetComputedValue(property);
+    }
+
     private string ComputeValue(CssPropertyEntry entry)
     {
+        // (a value computed after an interrupted substitution may depend on it, e.g. the values of the descendants)
+        Engine.InterruptedStyles?.Add(this);
+
         var property = entry.Name;
         var physical = LogicalProperties.GetPhysicalProperty(entry, this);
         string result;
@@ -1052,27 +1256,8 @@ internal sealed partial class ComputedStyle
         if (definition.IsShorthand)
             return "";
 
-        // Most values of a style are the values of the properties that have no cascaded value: the initial value of a property
-        // that is not inherited, which the engine computes once when it does not depend on the element (see
-        // CssValueComputer.ComputeInitialValue), or the value of the parent, when it is computed. This is the value that
-        // ComputeProperty returns, without its other cases.
-        if (!IsHighlight && UnvisitedStyle is null && _effects is null && _smilAnimations is null && !Environment.ForcedColors)
-        {
-            if (definition.Inherited)
-            {
-                // (an inherited font-size also inherits its origin, and a ::marker does not inherit the indent and the alignment
-                // of its list item, see ComputeUnanimatedCascadedProperty)
-                if (property is not ("font-size" or "text-indent" or "text-align-all" or "text-align-last") && GetInheritanceSource(entry) is { } source
-                    && source._computed.TryGetValue(entry, out var inherited) && !TryGetCascadedValue(property, out _))
-                {
-                    return _computed.Set(entry, inherited, Engine);
-                }
-            }
-            else if (CssValueComputer.GetCachedInitialValue(Engine, entry) is { } initial && !HasUserAgentImportantOverlay(property) && !TryGetCascadedValue(property, out _))
-            {
-                return _computed.Set(entry, initial, Engine);
-            }
-        }
+        if (TryGetValueWithoutComputation(entry, out var known))
+            return _computed.Set(entry, known, Engine);
 
         // The value often depends on the same property of the parent (inheritance, display, font-size...): it is computed
         // for the ancestors first, from the topmost one, so the recursion does not go as deep as the tree.
@@ -1102,7 +1287,41 @@ internal sealed partial class ComputedStyle
             computing.Remove(this, property);
         }
 
+        Engine.InterruptedStyles?.Add(this);
         return _computed.Set(entry, result, Engine);
+    }
+
+    /// <summary>
+    /// Most values of a style are the values of the properties that have no cascaded value: the initial value of a property that is
+    /// not inherited, which the engine computes once when it does not depend on the element (see
+    /// <see cref="CssValueComputer.ComputeInitialValue"/>), or the value of the parent, when it is computed. This is the value that
+    /// <see cref="ComputeProperty"/> returns, without its other cases.
+    /// </summary>
+    private bool TryGetValueWithoutComputation(CssPropertyEntry entry, [NotNullWhen(true)] out string? value)
+    {
+        value = null;
+        if (!HasValueWithoutComputation(entry))
+            return false;
+
+        if (!entry.Definition.Inherited)
+        {
+            value = CssValueComputer.GetCachedInitialValue(Engine, entry);
+            return value is not null;
+        }
+
+        return GetInheritanceSource(entry) is { } source && source._computed.TryGetValue(entry, out value);
+    }
+
+    /// <summary>Whether the value of a physical longhand is its initial value, or the value of the parent when it is inherited (see <see cref="TryGetValueWithoutComputation"/>).</summary>
+    private bool HasValueWithoutComputation(CssPropertyEntry entry)
+    {
+        if (IsHighlight || UnvisitedStyle is not null || _effects is not null || _smilAnimations is not null || Environment.ForcedColors)
+            return false;
+
+        // (an inherited font-size also inherits its origin, and a ::marker does not inherit the indent and the alignment of its
+        // list item, see ComputeUnanimatedCascadedProperty)
+        var property = entry.Name;
+        return property is not ("font-size" or "text-indent" or "text-align-all" or "text-align-last") && !HasUserAgentImportantOverlay(property) && !TryGetCascadedValue(property, out _);
     }
 
     /// <summary>Returns whether the computed value of the property is being computed (a dependency cycle when it is needed again).</summary>
@@ -1508,7 +1727,7 @@ internal sealed partial class ComputedStyle
     private static List<CssLonghandValue>? ParseSubstitutedValue(string property, string substituted)
     {
         // The elements that use the same variables have the same substituted values: they are parsed once
-        var cache = substituted.Length <= ParsedValueCache.MaxTextLength ? ParsedValueCache.SubstitutedValues : null;
+        var cache = ParsedValueCache.CanCache(property, substituted) ? ParsedValueCache.SubstitutedValues : null;
         if (cache is not null && cache.TryGetValue(atRule: null, property, substituted, out var cached))
             return cached;
 
@@ -1657,11 +1876,14 @@ internal sealed partial class ComputedStyle
             return null;
         }
 
-        // A long chain of references (e.g. --a0: var(--a1); --a1: var(--a2); ...) recurses once per reference: the value is
-        // invalid at computed-value time when the stack is nearly exhausted. It is not kept, a later computation from a
-        // shallower stack can resolve it.
+        // A long chain of references (e.g. --a0: var(--a1); --a1: var(--a2); ...) recurses once per reference: when the stack is
+        // nearly exhausted, it continues on a new one. The value is invalid at computed-value time when the chain is too long for
+        // the new stack too. It is not kept, a later computation from a shallower stack can resolve it.
         if (!StackGuard.HasSufficientStack)
         {
+            if (CssSubstitution.CanContinueOnNewStack(Engine))
+                return CssSubstitution.RunOnNewStack(() => GetCustomPropertyValue(name));
+
             var registration = RegisteredProperties.GetValueOrDefault(name);
             return registration is null || registration.Syntax.IsUniversal ? null : GetRegisteredInitialValue(registration);
         }
@@ -1699,7 +1921,30 @@ internal sealed partial class ComputedStyle
         }
 
         (rareData.CustomProperties ??= new(StringComparer.Ordinal))[name] = result;
+        Engine.InterruptedStyles?.Add(this);
         return result;
+    }
+
+    /// <summary>Discards the values computed since a substitution was interrupted (see <see cref="StyleEngine.OnSubstitutionInterrupted"/>): they are computed again when they are needed.</summary>
+    internal void DiscardComputedValues()
+    {
+        // (with the values derived from them: the next layout must not read the ones of the interrupted computation)
+        _computed = default;
+        _layout = null;
+        _fontSize = double.NaN;
+        _lineHeight = double.NaN;
+        if (_rareData is { } rareData)
+        {
+            rareData.CustomProperties = null;
+            rareData.TaintedCustomProperties = null;
+            rareData.MixinFrames = null;
+            rareData.SubstitutedShorthands = null;
+            rareData.ContainerNames = null;
+            rareData.QueryValues = null;
+            rareData.StyleQueryResults = null;
+        }
+
+        _ancestorContainerTypes = 0;
     }
 
     /// <summary>
@@ -2362,6 +2607,12 @@ internal sealed partial class ComputedStyle
         public HashSet<string>? ResolvedAnchorProperties;
         public double UsedFontScale = 1;
         public ComputedStyle? AfterChangeStyle;
+
+        /// <summary>See <see cref="ComputedStyle.EffectProperties"/>.</summary>
+        public IReadOnlySet<string>[]? EffectProperties;
+
+        /// <summary>The properties animated by each effect that was in effect when the style was computed, other than the ones of the CSS transitions, or null.</summary>
+        public List<IReadOnlySet<string>>? PropertiesInEffect;
         public ForcedColorsData? ForcedColors;
 
         /// <summary>The styles derived from this style by the box tree (see <see cref="GetDerivedStyle"/>).</summary>
@@ -2374,6 +2625,11 @@ internal sealed partial class ComputedStyle
         public HashSet<string>? CustomPropertyCycles;
         public Dictionary<string, HashSet<string>>? UnitCycles;
         public HashSet<string>? FontPropertyReferences;
+        public string[]? ContainerNames;
+        public Dictionary<(string? Name, ContainerQueryFeatures Features), Element?>? QueryContainers;
+        public ContainerQueryContext? QueryContext;
+        public Dictionary<List<CssComponentValue>, double?>? QueryValues;
+        public Dictionary<(string Name, string? Value), bool?>? StyleQueryResults;
 
         /// <summary>The longhands of the shorthand declarations whose substitution functions were substituted (null when the result is invalid).</summary>
         public Dictionary<(string Shorthand, string Text, Node? TreeScope, Element? AttrElement), List<CssLonghandValue>?>? SubstitutedShorthands;

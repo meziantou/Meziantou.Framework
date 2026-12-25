@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using Meziantou.Framework.WebPlatform.DevTools;
 using Meziantou.Framework.WebPlatform.Dom;
 
@@ -28,6 +29,10 @@ internal static class Program
         {
             Description = "Let the pages use the fonts installed on the machine",
         };
+        var allowFileAccessOption = new Option<bool>("--allow-file-access")
+        {
+            Description = "Let the clients give the pages the files of this machine, by their path (any client can then read any file; Playwright does not need it)",
+        };
         var maxConnectionsOption = new Option<int?>("--max-connections")
         {
             Description = "Maximum number of clients connected at the same time (the others wait)",
@@ -39,6 +44,7 @@ internal static class Program
             portOption,
             allowNetworkOption,
             systemFontsOption,
+            allowFileAccessOption,
             maxConnectionsOption,
         };
 
@@ -57,17 +63,33 @@ internal static class Program
                 return 1;
             }
 
+            var port = parseResult.GetValue(portOption);
+            if (port is < IPEndPoint.MinPort or > IPEndPoint.MaxPort)
+            {
+                await Console.Error.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Invalid port: {port} (it must be between {IPEndPoint.MinPort} and {IPEndPoint.MaxPort})").AsMemory(), cancellationToken).ConfigureAwait(false);
+                return 1;
+            }
+
             var options = new DevToolsServerOptions
             {
                 BindAddress = address,
-                Port = parseResult.GetValue(portOption),
+                Port = port,
                 DocumentLoader = parseResult.GetValue(allowNetworkOption) ? DocumentLoader.Create() : null,
                 UseSystemFonts = parseResult.GetValue(systemFontsOption),
+                AllowFileAccess = parseResult.GetValue(allowFileAccessOption),
                 MaxConnections = parseResult.GetValue(maxConnectionsOption),
             };
 
             await using var server = new DevToolsServer(options);
-            await server.StartAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await server.StartAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (SocketException ex)
+            {
+                await Console.Error.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Cannot listen on {new IPEndPoint(address, port)}: {ex.Message}").AsMemory(), cancellationToken).ConfigureAwait(false);
+                return 1;
+            }
 
             // The line Chromium prints when it starts with --remote-debugging-port
             Console.WriteLine("DevTools listening on " + server.WebSocketEndpoint);

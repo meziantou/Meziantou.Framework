@@ -349,8 +349,8 @@ public sealed class PositionedLayoutTests : IDisposable
     [Fact]
     public void Sticky_OverconstrainedStartEdgeWins()
     {
-        // The sticky view rectangle (20px to 100px) is smaller than the box: the bottom edge moves the box up, then the top edge
-        // moves it down again to 20px below the top of the scrollport
+        // The sticky view rectangle (20px to 100px) is smaller than the box: the bottom inset is reduced to give it the size of the
+        // box, 20px below the top of the scrollport
         var document = Parse("""
             <div id=s style='overflow: auto; height: 100px; position: relative'>
               <div style='height: 200px'></div>
@@ -359,6 +359,19 @@ public sealed class PositionedLayoutTests : IDisposable
             </div>
             """);
         Assert.Equal(20, ((HtmlElement)document.GetElementById("a")!).OffsetTop);
+    }
+
+    [Theory]
+    [InlineData("overflow: auto; height: 150px", "height: 60px", "height: 50px", "top: 50px; bottom: 50px; height: 60px", 0, 50)]
+    [InlineData("overflow: auto; width: 150px; height: 20px; display: flex", "display: flex; width: 60px; flex: none", "flex: 0 0 50px", "left: 50px; right: 50px; flex: 0 0 60px; height: 10px", 50, 0)]
+    [InlineData("overflow: auto; width: 150px; height: 20px; display: flex; direction: rtl", "display: flex; width: 60px; flex: none", "flex: 0 0 50px", "left: 50px; right: 50px; flex: 0 0 60px; height: 10px", 40, 0)]
+    public void Sticky_BoxThatDoesNotFitBetweenItsInsets_StaysAtItsStartInset(string scroller, string box, string space, string sticky, double x, double y)
+    {
+        // https://drafts.csswg.org/css-position-3/#stickypos-insets: the end inset is reduced until the box fits: the box, which
+        // overflows its containing block, is already in the sticky view rectangle
+        var document = Parse($"<div style='{scroller}'><div style='{box}'><div style='{space}'></div><div id=a style='position: sticky; {sticky}'></div></div></div>");
+        var rect = GetRect(document, "a");
+        Assert.Equal((x, y), (rect.X, rect.Y));
     }
 
     [Fact]
@@ -628,6 +641,62 @@ public sealed class PositionedLayoutTests : IDisposable
             """);
         _ = document.DefaultView!.ScrollTo(0, 2000);
         Assert.Equal(PhysicalOffset.Zero, GetFragment(document, "a").StickyOffset);
+    }
+
+    [Fact]
+    public void HitTest_DoesNotAllocateForEachBox()
+    {
+        var small = Measure(20);
+        Assert.InRange(Measure(400), 0, small + 4096);
+
+        long Measure(int rows)
+        {
+            var document = Parse("<style>.t { transform: translate(1px, 0) } .o { overflow: hidden; border-radius: 3px }</style>"
+                + string.Concat(Enumerable.Repeat("<div class=o><p>text <b>bold</b></p><p class=t>text</p></div>", rows)) + "<div id=last>last</div>");
+            var last = document.GetElementById("last")!;
+            var element = document.ElementFromPoint(10, 5);
+            Assert.NotNull(element);
+            Assert.NotSame(last, element);
+
+            // The lowest value of the rounds only has the allocations of each hit test, not the ones that are made once
+            var lowest = long.MaxValue;
+            for (var round = 0; round < 5; round++)
+            {
+                var allocated = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 10; i++)
+                {
+                    Assert.Same(element, document.ElementFromPoint(10, 5));
+                }
+
+                lowest = Math.Min(lowest, GC.GetAllocatedBytesForCurrentThread() - allocated);
+            }
+
+            return lowest;
+        }
+    }
+
+    [Fact]
+    public void HitTest_TransformedAndClippedBoxes_GiveTheSameResultAtEachPoint()
+    {
+        // The points are mapped to the coordinates of each box: a hit test does not see the points of the previous ones
+        var document = Parse("""
+            <div id=a style='width: 100px; height: 100px; transform: translate(50px, 0)'>
+              <div id=b style='width: 40px; height: 40px; overflow: hidden'><div id=c style='width: 200px; height: 20px; transform: scale(0.5); transform-origin: 0 0'></div></div>
+            </div>
+            <div id=d style='width: 100px; height: 100px; clip-path: inset(20px)'><div id=e style='width: 50px; height: 50px'></div></div>
+            """);
+        (double X, double Y, string? Id)[] expected =
+        [
+            (55, 5, "c"), (89, 5, "c"), (91, 5, "a"), (55, 15, "b"), (20, 5, null), (145, 95, "a"), (10, 110, null), (30, 130, "e"), (70, 170, "d"), (95, 195, null),
+        ];
+        for (var i = 0; i < 2; i++)
+        {
+            foreach (var (x, y, id) in expected)
+            {
+                var element = document.ElementFromPoint(x, y);
+                Assert.Equal(id, element is HtmlBodyElement or HtmlHtmlElement ? null : element?.Id);
+            }
+        }
     }
 
     [Fact]

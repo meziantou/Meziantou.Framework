@@ -74,7 +74,7 @@ public partial class HtmlInputElement
         _dirtyValue = true;
         _userInput = null;
         SanitizeValue();
-        document.IncrementElementStateVersion();
+        document.OnFormControlStateChangedForStyles(this);
         FireEvent(new InputEvent("input", new InputEventInit { Bubbles = true, Composed = true, Data = value, InputType = "insertReplacementText", View = view }));
         if (!IsConnected || !document.IsFullyActive)
             return;

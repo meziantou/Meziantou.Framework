@@ -2576,6 +2576,26 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(magenta, 50, 50), 0, 0, 0);
     }
 
+    [Theory]
+    [InlineData("50 20 m 50 80 l S")]
+    [InlineData("30 30 40 40 re S")]
+    public void AStrokedPatternCoversTheWidthOfTheLine(string path)
+    {
+        using var actual = RenderHandWritten(
+            "/Pattern CS /P1 SCN 30 w " + path,
+            resources: "<< /Pattern << /P1 5 0 R >> >>",
+            objects: "<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >> >> >>");
+        using var expected = RenderHandWritten("1 0 0 RG 30 w " + path);
+
+        for (var y = 0; y < expected.Height; y++)
+        {
+            for (var x = 0; x < expected.Width; x++)
+            {
+                Assert.Equal(expected.Frames[0][x, y], actual.Frames[0][x, y]);
+            }
+        }
+    }
+
     [Fact]
     public void TilingPatternCellsWiderThanTwoStepsAreAllPainted()
     {

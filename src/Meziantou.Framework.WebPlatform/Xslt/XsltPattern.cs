@@ -149,13 +149,15 @@ internal sealed class XsltPatternAlternative
         }
         catch (XPathException ex)
         {
+            // System.Xml.XPath wraps the errors of the functions
+            XsltExecution.GetCurrent().RethrowInterruption();
             for (Exception? inner = ex.InnerException; inner is not null; inner = inner.InnerException)
             {
                 if (inner is XsltException xsltException)
                     throw new XsltException(xsltException.Message, xsltException);
             }
 
-            throw new XsltException($"Error while matching the pattern '{_expression.Text}': {ex.Message}", ex);
+            throw new XsltException($"Error while matching the pattern '{_expression.Text}': {Dom.XPathExpression.GetInnermostError(ex).Message}", ex);
         }
     }
 

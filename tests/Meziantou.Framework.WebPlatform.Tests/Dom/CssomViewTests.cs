@@ -72,6 +72,27 @@ public sealed class CssomViewTests : IDisposable
     }
 
     [Fact]
+    public void Range_GetClientRects_ManyLines()
+    {
+        // Only the nodes of the range are visited, and their position is not compared with the ends of the range
+        const int Count = 60_000;
+        var document = Load("<body style='margin:0;font:10px/10px Ahem'><div id=target>" + string.Concat(Enumerable.Repeat("a<br>", Count)) + "</div>");
+        var target = document.GetElementById("target")!;
+        var range = document.CreateRange();
+        range.SelectNodeContents(target);
+        var rects = range.GetClientRects();
+        Assert.Equal(0d, rects[0].Y);
+        Assert.Equal((Count - 1) * 10d, rects[^1].Y);
+
+        range.SetStart(target, (Count * 2) - 20);
+        for (var i = 0; i < 1000; i++)
+        {
+            var bounds = range.GetBoundingClientRect();
+            Assert.Equal(((Count - 10) * 10d, 100d), (bounds.Y, bounds.Height));
+        }
+    }
+
+    [Fact]
     public void GetClientRects_DisconnectedElementOrDocumentWithoutBrowsingContext_IsEmpty()
     {
         var document = Load("<p>");

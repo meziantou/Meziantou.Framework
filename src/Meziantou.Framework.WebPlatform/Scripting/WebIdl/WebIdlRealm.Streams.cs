@@ -59,35 +59,34 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             var script = s_streamsScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.Streams.js");
             var adapter = Adapter;
-            var interfaces = CreateObject();
+            var interfaces = CreateInternalObject();
             foreach (var name in (ReadOnlySpan<string>)["AbortController", "AbortSignal", "TextEncoder", "TextDecoder"])
             {
-                Adapter.Set(interfaces, Key(name), GetInterfaceObject(name));
+                SetMember(interfaces, name, GetInterfaceObject(name));
             }
 
-            var hooks = CreateObject();
-            Adapter.Set(hooks, Key("interfaces"), interfaces);
-            Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
-            Adapter.Set(hooks, Key("internals"), Agent.StreamInternals ??= CreateInternalSlotMap());
-            Adapter.Set(hooks, Key("members"), GetBuiltInScriptMembers("AbortController.signal", "AbortController.abort", "AbortSignal.aborted", "AbortSignal.reason", "TextDecoder.encoding", "TextDecoder.fatal", "TextDecoder.ignoreBOM", "TextDecoder.decode"));
-            Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
+            var hooks = CreateInternalObject();
+            SetMember(hooks, "interfaces", interfaces);
+            SetMember(hooks, "intrinsics", BuiltInIntrinsics);
+            SetMember(hooks, "internals", Agent.StreamInternals ??= CreateInternalSlotMap());
+            SetMember(hooks, "members", GetBuiltInScriptMembers("AbortController.signal", "AbortController.abort", "AbortSignal.aborted", "AbortSignal.reason", "TextDecoder.encoding", "TextDecoder.fatal", "TextDecoder.ignoreBOM", "TextDecoder.decode"));
+            SetMember(hooks, "SharedArrayBuffer", SharedArrayBufferConstructor ?? Adapter.Undefined);
 
             // https://dom.spec.whatwg.org/#abortsignal-add: returns a function that removes the algorithm
-            Adapter.Set(hooks, Key("addAbortAlgorithm"), adapter.CreateFunction("addAbortAlgorithm", 2, (_, args) =>
+            SetMember(hooks, "addAbortAlgorithm", adapter.CreateFunction("addAbortAlgorithm", 2, (_, args) =>
             {
                 var signal = (AbortSignal)Unwrap(args[0])!;
                 var callback = args[1];
-                void Algorithm() => adapter.Call(callback, adapter.Undefined, []);
-                signal.AddAbortAlgorithm(Algorithm);
+                var algorithm = signal.AddAbortAlgorithm(() => adapter.Call(callback, adapter.Undefined, []));
                 return adapter.CreateFunction("removeAbortAlgorithm", 0, (_, _) =>
                 {
-                    signal.RemoveAbortAlgorithm(Algorithm);
+                    algorithm?.Remove();
                     return adapter.Undefined;
                 });
             }));
             // https://webidl.spec.whatwg.org/#dfn-callback-context: the callback converted now runs with the incumbent settings object
             // of the conversion (prepare to run a callback), not the one of the code that runs the stream operation
-            Adapter.Set(hooks, Key("bindCallbackContext"), adapter.CreateFunction("bindCallbackContext", 1, (_, args) =>
+            SetMember(hooks, "bindCallbackContext", adapter.CreateFunction("bindCallbackContext", 1, (_, args) =>
             {
                 var callback = args[0];
                 if (GetIncumbentGlobal() is not { } callbackContext)
@@ -99,15 +98,24 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                     return adapter.Call(callback, thisValue, arguments);
                 });
             }));
-            Adapter.Set(hooks, Key("createCompressionContext"), adapter.CreateFunction("createCompressionContext", 2, (_, args) => CreateCompressionContext(CompressionFormats.Parse(Adapter.ToString(args[0]))!.Value, Adapter.ToBoolean(args[1]))));
-            Adapter.Set(hooks, Key("structuredClone"), adapter.CreateFunction("structuredClone", 1, (_, args) => StructuredDeserialize(StructuredSerialize(args[0], transferList: null))));
-            Adapter.Set(hooks, Key("crossRealm"), CreateCrossRealmHooks());
-            Adapter.Set(hooks, Key("webTransport"), CreateWebTransportHooks());
+            SetMember(hooks, "createCompressionContext", adapter.CreateFunction("createCompressionContext", 2, (_, args) => CreateCompressionContext(CompressionFormats.Parse(Adapter.ToString(args[0]))!.Value, Adapter.ToBoolean(args[1]))));
+            SetMember(hooks, "utf8Encode", adapter.CreateFunction("utf8Encode", 1, (_, args) => EncodeUtf8(args[0])));
+            SetMember(hooks, "structuredClone", adapter.CreateFunction("structuredClone", 1, (_, args) => StructuredDeserialize(StructuredSerialize(args[0], transferList: null))));
+            SetMember(hooks, "crossRealm", CreateCrossRealmHooks());
+            SetMember(hooks, "webTransport", CreateWebTransportHooks());
 
             var result = Adapter.Call(EvaluateBuiltIn(script), Adapter.Undefined, [hooks]);
             _streams = result;
             return result;
         });
+    }
+
+    /// <summary>Encodes a string, whose lone surrogates are replaced with U+FFFD, to a new Uint8Array.</summary>
+    private TValue EncodeUtf8(TValue value)
+    {
+        var text = Adapter.ToString(value);
+        RunningScript.EnsureCanAllocate(text.Length);
+        return FromBuffer(JsBufferKind.Uint8Array, System.Text.Encoding.UTF8.GetBytes(text));
     }
 
     /// <summary>
@@ -123,40 +131,68 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         var compressor = decompress ? null : new Compressor(format);
         var decompressor = decompress ? Decompressor.Create(format) : null;
 #pragma warning restore CA2000
-        var context = CreateObject();
+        var context = CreateInternalObject();
 
         SetMember(context, "transform", adapter.CreateFunction("transform", 1, (_, args) =>
         {
             var chunk = ToBufferSource(args[0], BufferSourceKinds, allowShared: false, "BufferSource");
-            return ToUint8Arrays(Process(() => compressor is not null ? [compressor.Compress(chunk.Bytes.Span)] : decompressor!.Decompress(chunk.Bytes.Span)));
+            return CollectOutput(onOutput =>
+            {
+                if (compressor is not null)
+                {
+                    onOutput(compressor.Compress(chunk.Bytes.Span));
+                }
+                else
+                {
+                    decompressor!.Decompress(chunk.Bytes.Span, onOutput);
+                }
+            });
         }));
-        SetMember(context, "flush", adapter.CreateFunction("flush", 0, (_, _) => ToUint8Arrays(Process(() => compressor is not null ? [compressor.Finish()] : decompressor!.Finish()))));
+        SetMember(context, "flush", adapter.CreateFunction("flush", 0, (_, _) => CollectOutput(onOutput =>
+        {
+            if (compressor is not null)
+            {
+                onOutput(compressor.Finish());
+            }
+            else
+            {
+                decompressor!.Finish();
+            }
+        })));
         SetMember(context, "hasTrailingInput", adapter.CreateFunction("hasTrailingInput", 0, (_, _) => adapter.FromBoolean(decompressor is { HasTrailingInput: true })));
         return context;
 
-        List<byte[]> Process(Func<List<byte[]>> action)
+        // Creates the Uint8Array objects (of 64 KiB at most) of the output while it is produced: the engine counts their memory, and
+        // stops the script when they exceed its limit
+        TValue CollectOutput(Action<Decompressor.OutputHandler> process)
         {
+            var chunks = new List<TValue>();
+            var completed = false;
             try
             {
-                return action();
+                process(output =>
+                {
+                    while (!output.IsEmpty)
+                    {
+                        var length = Math.Min(output.Length, Decompressor.OutputChunkSize);
+                        RunningScript.InterruptCheck?.Invoke();
+                        RunningScript.EnsureCanAllocate(length);
+                        chunks.Add(FromBuffer(JsBufferKind.Uint8Array, output[..length].ToArray()));
+                        output = output[length..];
+                    }
+                });
+                completed = true;
             }
             catch (InvalidDataException ex)
             {
-                decompressor?.Dispose();
                 throw CreateTypeError(ex.Message);
             }
-        }
-
-        // The output is split into chunks of 64 KiB at most
-        TValue ToUint8Arrays(List<byte[]> outputs)
-        {
-            const int ChunkSize = Decompressor.OutputChunkSize;
-            var chunks = new List<TValue>();
-            foreach (var output in outputs)
+            finally
             {
-                for (var offset = 0; offset < output.Length; offset += ChunkSize)
+                if (!completed)
                 {
-                    chunks.Add(FromBuffer(JsBufferKind.Uint8Array, output.AsMemory(offset, Math.Min(ChunkSize, output.Length - offset))));
+                    compressor?.Dispose();
+                    decompressor?.Dispose();
                 }
             }
 
@@ -177,12 +213,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue CreateCrossRealmHooks()
     {
         var adapter = Adapter;
-        var hooks = CreateObject();
+        var hooks = CreateInternalObject();
         SetMember(hooks, "createChannel", adapter.CreateFunction("createChannel", 0, (_, _) =>
         {
             var channel = new MessageChannel();
             channel.Port1.SetRelevantGlobalCore(GlobalScope);
-            var transferred = CreateObject();
+            var transferred = CreateInternalObject();
             Agent.SerializedPlatformObjects.AddOrUpdate(transferred, ((IStructuredTransferable)channel.Port2).Transfer());
             return CreateArray([CreatePortHandle(channel.Port1), transferred]);
         }));
@@ -234,7 +270,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
         TValue CreatePortHandle(MessagePort port)
         {
-            var handle = CreateObject();
+            var handle = CreateInternalObject();
             _crossRealmPorts.AddOrUpdate(handle, port);
             return handle;
         }
@@ -297,7 +333,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 onInvalidChunk();
                 return adapter.Undefined;
             });
-            var cancel = adapter.Call(adapter.Get(fetchSupport, realm.Key("readChunks")), adapter.Undefined, [record, chunk, end, error, invalidChunk]);
+            var reading = adapter.Call(adapter.Get(fetchSupport, realm.Key("readChunks")), adapter.Undefined, [record, chunk, end, error, invalidChunk]);
+            var cancel = adapter.Get(reading, realm.Key("cancel"));
             return () => adapter.Call(cancel, adapter.Undefined, []);
         }
 
@@ -399,7 +436,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue CreateHtmlWritableStream(HtmlStreamWriter writer)
     {
         var adapter = Adapter;
-        var sink = CreateObject();
+        var sink = CreateInternalObject();
         SetMember(sink, "write", adapter.CreateFunction("write", 1, (_, args) =>
         {
             var chunk = adapter.ToString(args[0]);
@@ -459,7 +496,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         return Adapter.RunInRealm(EngineRealm, () =>
         {
             var adapter = Adapter;
-            var hooks = CreateObject();
+            var hooks = CreateInternalObject();
             TValue created;
             if (stream is PlatformReadableStream readable)
             {

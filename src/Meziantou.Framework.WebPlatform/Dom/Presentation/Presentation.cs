@@ -197,15 +197,12 @@ public sealed class PresentationRequest : EventTarget
             pending.Value++;
         }
 
+        // The promise of a window that goes away is never settled: another window of the page can then start a presentation
+        var start = new PresentationStart(pending);
+        _state.AddPendingStart(start);
         var result = new TaskCompletionSource<PresentationConnection>();
         _ = result.Task.ContinueWith(
-            _ =>
-            {
-                lock (pending)
-                {
-                    pending.Value--;
-                }
-            },
+            _ => _state.EndPendingStart(start),
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
@@ -221,7 +218,7 @@ public sealed class PresentationRequest : EventTarget
         Task<PresentationDisplay?> selection;
         try
         {
-            selection = provider.RequestDisplay(new PresentationDisplayRequest(CallbackContext.For(_window), Urls, displays));
+            selection = provider.RequestDisplay(new PresentationDisplayRequest(CallbackContext.For(_window), Urls, displays, _state.CancellationToken));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -327,17 +324,17 @@ public sealed class PresentationRequest : EventTarget
         result.TrySetResult(connection);
         _window.QueueGlobalTask(() => FireEvent(new PresentationConnectionAvailableEvent(connection)));
 
-        Task<PresentationSession> start;
+        Task<PresentationSession> session;
         try
         {
-            start = display.StartAsync(new PresentationStartRequest(CallbackContext.For(_window), url, id), _state.CancellationToken);
+            session = display.StartAsync(new PresentationStartRequest(CallbackContext.For(_window), url, id), _state.CancellationToken);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            start = Task.FromException<PresentationSession>(exception);
+            session = Task.FromException<PresentationSession>(exception);
         }
 
-        _ = start.ContinueWith(
+        _ = session.ContinueWith(
             task => _window.QueueGlobalTask(() =>
             {
                 if (!task.IsCompletedSuccessfully)
@@ -351,6 +348,19 @@ public sealed class PresentationRequest : EventTarget
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
+    }
+}
+
+/// <summary>A <see cref="PresentationRequest.Start"/> that is not settled: the page cannot start another presentation until it ends.</summary>
+/// <param name="pendingStarts">The number of pending starts of the top-level browsing context, also used as a lock.</param>
+internal sealed class PresentationStart(StrongBox<int> pendingStarts)
+{
+    public void End()
+    {
+        lock (pendingStarts)
+        {
+            pendingStarts.Value--;
+        }
     }
 }
 
@@ -507,7 +517,9 @@ public sealed class PresentationConnection : EventTarget
     private readonly GlobalPresentation _state;
     private readonly bool _isReceiver;
     private PresentationChannel? _channel;
+    private HostSessionOpening<PresentationChannel>? _opening;
     private bool _closeTaskQueued;
+    private bool _terminatesOnStart;
     private bool _destroyed;
 
     internal PresentationConnection(GlobalPresentation state, string id, string url, bool isReceiver)
@@ -616,10 +628,17 @@ public sealed class PresentationConnection : EventTarget
         {
             if (connection.Id == Id && connection.State is PresentationConnectionState.Connected or PresentationConnectionState.Connecting)
             {
+                // A presentation that the display has not started yet is terminated once it starts
+                connection._terminatesOnStart = connection.Session is null;
                 connection.QueueTermination();
             }
         }
 
+        TerminateSession();
+    }
+
+    private void TerminateSession()
+    {
         try
         {
             Session?.Terminate();
@@ -704,40 +723,43 @@ public sealed class PresentationConnection : EventTarget
     {
         Session = session;
         session.AddConnection(this);
+        if (_terminatesOnStart)
+        {
+            TerminateSession();
+            return;
+        }
+
         if (State != PresentationConnectionState.Connecting)
             return;
 
-        Task<PresentationChannel> connect;
-        try
-        {
-            connect = session.ConnectAsync(_state.CancellationToken);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            connect = Task.FromException<PresentationChannel>(exception);
-        }
-
-        _ = connect.ContinueWith(
-            task => Global.QueueGlobalTask(() =>
+        _opening = HostSessionOpening<PresentationChannel>.Start(
+            session.ConnectAsync,
+            new CancellationTokenSource(),
+            channel => channel.Close(_state.CancellationToken.IsCancellationRequested ? PresentationConnectionCloseReason.WentAway : PresentationConnectionCloseReason.Closed, ""),
+            Global.QueueGlobalTask,
+            (opening, channel, _) =>
             {
-                if (!task.IsCompletedSuccessfully)
+                // The connection was closed or terminated in the meantime
+                if (opening.IsAbandoned)
+                    return;
+
+                _opening = null;
+                if (channel is null)
                 {
                     StartClosing(PresentationConnectionCloseReason.Error, "The presentation connection could not be established.");
                     return;
                 }
 
-                if (State != PresentationConnectionState.Connecting)
-                {
-                    task.Result.Close(PresentationConnectionCloseReason.Closed, "");
-                    return;
-                }
-
-                SetConnected(task.Result);
+                SetConnected(channel);
                 FireEvent(new Event("connect"));
-            }),
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+            });
+    }
+
+    /// <summary>The connection is closed or terminated: the channel that the host gives to a pending opening is closed.</summary>
+    private void AbandonOpening()
+    {
+        _opening?.Abandon();
+        _opening = null;
     }
 
     /// <summary>The connection uses a channel, and is connected.</summary>
@@ -756,6 +778,7 @@ public sealed class PresentationConnection : EventTarget
             return;
 
         State = PresentationConnectionState.Closed;
+        AbandonOpening();
         var channel = _channel;
         _channel = null;
         try
@@ -804,6 +827,7 @@ public sealed class PresentationConnection : EventTarget
             return;
 
         State = PresentationConnectionState.Terminated;
+        AbandonOpening();
         _channel = null;
         FireEvent(new Event("terminate"));
     });
@@ -896,6 +920,7 @@ internal sealed class GlobalPresentation
     private readonly List<WeakReference<PresentationAvailability>> _availabilities = [];
     private readonly List<PresentationConnection> _connections = [];
     private readonly List<PresentationConnection> _controllers = [];
+    private readonly List<PresentationStart> _pendingStarts = [];
     private readonly CancellationTokenSource _destroyed = new();
     private PresentationReceiver? _receiver;
     private PresentationConnectionList? _monitor;
@@ -928,6 +953,16 @@ internal sealed class GlobalPresentation
     }
 
     public void AddConnection(PresentationConnection connection) => _connections.Add(connection);
+
+    public void AddPendingStart(PresentationStart start) => _pendingStarts.Add(start);
+
+    public void EndPendingStart(PresentationStart start)
+    {
+        if (_pendingStarts.Remove(start))
+        {
+            start.End();
+        }
+    }
 
     /// <summary>The displays of the provider changed: the availability objects are updated. Called from any thread.</summary>
     public void OnDisplaysChanged() => Global.QueueGlobalTask(() =>
@@ -1024,6 +1059,11 @@ internal sealed class GlobalPresentation
     /// <summary>The window is destroyed: the other side of its connections is told that the document went away.</summary>
     public void OnDestroyed()
     {
+        foreach (var start in _pendingStarts.ToArray())
+        {
+            EndPendingStart(start);
+        }
+
         _destroyed.Cancel();
         foreach (var connection in _connections.ToArray())
         {

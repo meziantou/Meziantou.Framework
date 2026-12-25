@@ -81,6 +81,15 @@ internal sealed partial class LayoutEngine
     /// <summary>The number of ancestors walked by the layouts to find the containing blocks of the absolutely positioned boxes (see <see cref="ContainingBlockCache"/>), for the tests.</summary>
     internal long WalkedContainingBlockAncestorCount { get; set; }
 
+    /// <summary>The number of layouts of the boxes, without the results given by the layout result cache (see <see cref="LayoutContext.LayoutBox"/>), for the tests.</summary>
+    internal long BoxLayoutCount { get; set; }
+
+    /// <summary>The number of inline items read to find the ruby columns of the reordered lines, for the tests.</summary>
+    internal long RubyLineItemReadCount { get; set; }
+
+    /// <summary>The number of vertices and rows of the float areas read by the lines (see <see cref="LayoutContext.ShapeWork"/>), for the tests.</summary>
+    internal long ShapeReadCount { get; set; }
+
     /// <summary>The number of layouts of the viewport box: a pass lays it out again when its scrollbars change (see <see cref="LayoutViewport(LayoutContext, ContainerBox)"/>), for the tests.</summary>
     internal int ViewportLayoutCount { get; private set; }
 
@@ -109,23 +118,28 @@ internal sealed partial class LayoutEngine
     /// </summary>
     internal int LayoutCacheGeneration { get; private set; }
 
-    /// <summary>The number of results of the previous passes used by the layout (see <see cref="LayoutResultCache"/>), for the tests and the diagnostics.</summary>
+    /// <summary>The number of results of the previous passes, and of the discarded layouts of the same pass, used by the layout (see <see cref="LayoutResultCache"/>), for the tests and the diagnostics.</summary>
     public int LayoutCacheHitCount { get; private set; }
 
-    /// <summary>Whether an anchor-positioned box was laid out: the layout result cache is not used anymore (see <see cref="CanUseLayoutCache"/>).</summary>
-    internal bool UsesAnchorPositioning { get; private set; }
-
     /// <summary>Whether the layout result cache can be used, for the tests (it is used when <see cref="CanUseLayoutCache"/> allows it).</summary>
-    internal static bool IsLayoutCacheEnabled { get; set; } = System.Environment.GetEnvironmentVariable("WEBPLATFORM_DISABLE_LAYOUT_CACHE") != "1";
+    internal static bool IsLayoutCacheEnabled
+    {
+        get => s_isLayoutCacheEnabled ?? IsLayoutCacheEnabledByDefault;
+        set => s_isLayoutCacheEnabled = value;
+    }
+
+    private static readonly bool IsLayoutCacheEnabledByDefault = System.Environment.GetEnvironmentVariable("WEBPLATFORM_DISABLE_LAYOUT_CACHE") != "1";
+
+    [ThreadStatic]
+    private static bool? s_isLayoutCacheEnabled;
 
     /// <summary>
     /// Whether the next pass uses the results of the previous passes (see <see cref="LayoutResultCache"/>): not for the printing,
-    /// nor for the documents with anchor-positioned boxes (the anchor queries find the fragments of the anchors laid out by the
-    /// pass), with scroll navigation controls (their boxes are collected again by the layout), with boxes whose
-    /// <c>contain-intrinsic-size</c> remembers their size (it changes after the layout), or with an active view transition.
+    /// nor for the documents with scroll navigation controls (their boxes are collected again by the layout), or with an active
+    /// view transition.
     /// </summary>
     private bool CanUseLayoutCache()
-        => IsLayoutCacheEnabled && _printSession is null && !UsesAnchorPositioning && _boxTree is { ScrollControls: null, ContainIntrinsicSizeAutoBoxes.Count: 0 }
+        => IsLayoutCacheEnabled && _printSession is null && _boxTree is { ScrollControls: null }
             && _document.ViewTransitionPseudoTree is null && !_document.HasScopedViewTransitions;
 
     /// <summary>
@@ -152,7 +166,7 @@ internal sealed partial class LayoutEngine
             // (a new pass: the sizes measured by the previous one, which are kept for a pass whatever the generation, are not used)
             LayoutCount++;
             LayoutCacheGeneration++;
-            verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = true };
+            verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = true, ReusesLayoutsOfPass = true };
             full = LayoutViewport(verificationContext, viewport);
         }
 
@@ -160,8 +174,9 @@ internal sealed partial class LayoutEngine
         if (LayoutResultCache.DescribeDifference(_root!, full, rebuiltBoxes) is { } difference)
             throw new InvalidOperationException($"Incremental layout: the fragment tree differs from the layout without the results of the previous passes ({_document.Url}, {context.LayoutCacheHitCount} results used): {difference}");
 
-        // (the boxes keep the results of the reference that used the cache, whose fragments are then the ones of the document)
-        if (!rebuiltBoxes && !usesOwnResults)
+        // (the boxes keep the results of the reference that used the cache, whose fragments are then the ones of the document; the
+        // states of the anchor-positioned boxes refer to the fragments of the last layout too)
+        if (!rebuiltBoxes && !usesOwnResults && _anchorPositionedBoxes is not { Count: > 0 })
             return context;
 
         _root = full;
@@ -279,6 +294,7 @@ internal sealed partial class LayoutEngine
         var cacheHits = 0;
         var boxTreeMeasure = default(WebPlatformTelemetry.Measure);
         Activity? passActivity = null;
+        var completed = false;
         try
         {
             _needsLayout = false;
@@ -288,6 +304,14 @@ internal sealed partial class LayoutEngine
             var previousBoxTree = _boxTree ?? _discardedBoxTree;
             _discardedBoxTree = null;
             anchoring = _printSession is null && QueueScrollAnchoringAdjustments(previousBoxTree, stylesChanged: _boxTree is null || styleVersion != _boxTreeStyleVersion);
+
+            // The fragments of the previous layout used again by this one are at their position in the flow, as the ones it lays out (the
+            // anchor queries read their offsets); the sticky offsets are applied again after the layout
+            if (_stickyFragments is not null && _printSession is null)
+            {
+                StickyPosition.Reset(_stickyFragments);
+            }
+
             if (_boxTree is null || styleVersion != _boxTreeStyleVersion)
             {
                 boxTreeMeasure = WebPlatformTelemetry.StartLayoutBoxTree();
@@ -295,6 +319,7 @@ internal sealed partial class LayoutEngine
                 // The box tree is patched with the boxes of the elements that changed since it was built, when the changes are
                 // known (see BoxTreeChanges), else it is built again. The changes are recorded from now on: the styles discarded
                 // while the tree is built are built again by the next update
+                styleEngine.ComputeReplacedStyles();
                 var changes = styleEngine.TakeBoxTreeChanges();
                 if (_printSession is null)
                 {
@@ -348,8 +373,7 @@ internal sealed partial class LayoutEngine
             for (var attempt = 0; ; attempt++)
             {
                 ClearAnchorPositionedBoxes();
-                var usedAnchorPositioning = UsesAnchorPositioning;
-                context = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = CanUseLayoutCache() };
+                context = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = CanUseLayoutCache(), ReusesLayoutsOfPass = IsLayoutCacheEnabled };
                 passes++;
                 passActivity = WebPlatformTelemetry.StartLayoutPass();
                 if (_printSession is not null)
@@ -364,15 +388,6 @@ internal sealed partial class LayoutEngine
                     _root = _boxTree.Viewport is { } viewport ? LayoutViewport(context, viewport) : null;
                     LayoutCacheHitCount += context.LayoutCacheHitCount;
                     cacheHits += context.LayoutCacheHitCount;
-
-                    // The anchor queries of the first anchor-positioned box find the anchors laid out by the pass: the pass is
-                    // computed again without the results of the previous passes
-                    if (!usedAnchorPositioning && UsesAnchorPositioning && context.LayoutCacheHitCount > 0)
-                    {
-                        LayoutCount++;
-                        WebPlatformTelemetry.StopLayoutPass(ref passActivity, context.LayoutCacheHitCount);
-                        continue;
-                    }
 
                     if (VerifyIncrementalLayout && context.LayoutCacheHitCount > 0 && _boxTree.Viewport is { } verifiedViewport)
                     {
@@ -412,6 +427,7 @@ internal sealed partial class LayoutEngine
             }
 
             _initialContainingBlockSize = context.InitialContainingBlockSize;
+            completed = true;
             if (_printSession is not null)
                 return;
 
@@ -428,10 +444,19 @@ internal sealed partial class LayoutEngine
             // https://drafts.csswg.org/css-anchor-position-1/#scroll: the default scroll shifts of the anchor-positioned boxes
             UpdateAnchorPositionedBoxes();
         }
+        catch (InsufficientExecutionStackException)
+        {
+            _tooDeepVersions = (_document.DomVersion, _document.ElementStateVersion, _document.StyleSheetsVersion);
+            throw;
+        }
         finally
         {
             suspension.Dispose();
             _inLayout = false;
+            if (!completed)
+            {
+                DiscardInterruptedLayout();
+            }
 
             // The phase that threw is stopped before the layout
             WebPlatformTelemetry.StopLayoutPass(ref passActivity, cacheHits: 0);
@@ -476,6 +501,30 @@ internal sealed partial class LayoutEngine
                 _snapshotRelayoutCount--;
             }
         }
+    }
+
+    /// <summary>The versions of the document when its boxes were nested too deep to be laid out.</summary>
+    private (int Dom, int ElementState, int StyleSheets)? _tooDeepVersions;
+
+    /// <summary>
+    /// Whether the last layout threw an <see cref="InsufficientExecutionStackException"/>, and the document did not change since. The
+    /// error was reported once, to the script that read the geometry (which may have caught it) or to the host: the rendering
+    /// updates do not lay out the document again until it changes.
+    /// </summary>
+    internal bool IsTooDeep => _needsLayout && _tooDeepVersions == (_document.DomVersion, _document.ElementStateVersion, _document.StyleSheetsVersion);
+
+    /// <summary>
+    /// Called when a layout throws (e.g. an <see cref="InsufficientExecutionStackException"/> for boxes nested too deep): the document is
+    /// still out of date, and the next layout starts from a new box tree. The boxes were patched or laid out in part, and their
+    /// measures and fragments refer to the state of the interrupted pass, whose number is used up.
+    /// </summary>
+    private void DiscardInterruptedLayout()
+    {
+        _needsLayout = true;
+        _boxTree = null;
+        _discardedBoxTree = null;
+        LayoutCount++;
+        LayoutCacheGeneration++;
     }
 
     /// <summary>
@@ -750,6 +799,9 @@ internal sealed partial class LayoutEngine
     {
         ViewportLayoutCount++;
 
+        // (a layout of the viewport replaces the previous one: it balances the same lines when it only changes the scrollbars)
+        context.BalancedLineLayoutCount = 0;
+
         // https://drafts.csswg.org/css-display/#initial-containing-block: the root element is laid out in the initial
         // containing block, which has the size of the viewport (without its scrollbars) and the writing mode of the root element
         var size = new PhysicalSize(Math.Max(0, context.ViewportSize.Width - scrollbarSides.HorizontalSum()), Math.Max(0, context.ViewportSize.Height - scrollbarSides.VerticalSum()));
@@ -855,6 +907,7 @@ internal sealed partial class LayoutEngine
         scrollbarsChangedIntrinsicSizes = false;
         _assumedScrollbarStates?.Clear();
         var version = ++_fragmentIndexVersion;
+        _viewportPaintOrder = null;
         _scrollStateContainers?.Clear();
         _initialScrollTargetBoxes?.Clear();
         var previousRoot = _indexedRoot;
@@ -893,6 +946,13 @@ internal sealed partial class LayoutEngine
         while (stack.TryPop(out var fragment))
         {
             var previousVersion = fragment.IndexVersion;
+            if (previousVersion == version)
+            {
+                // (a fragment linked to itself would make the loops on the fragments of its box endless)
+                Debug.Assert(condition: false, "A fragment is several times in the fragment tree");
+                continue;
+            }
+
             fragment.IndexVersion = version;
             if (fragment.Box is { } box)
             {

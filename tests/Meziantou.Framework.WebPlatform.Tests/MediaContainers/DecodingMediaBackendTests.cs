@@ -66,6 +66,31 @@ public sealed class DecodingMediaBackendTests
         Assert.Equal(9, GetFrameIndex(player));
     }
 
+    [Fact]
+    public void Player_ClosesTheFramesBeforeTheOneToDisplayWhileItDecodes()
+    {
+        const int FrameCount = 300;
+        var writer = new WebMWriter([new WebMTrack(1, IsVideo: true, "V_VP8", Width: 64, Height: 48)]);
+        for (var i = 0; i < FrameCount; i++)
+        {
+            writer.WriteFrame(1, i * 40, isKeyFrame: i == 0, [0x10, 0, 0, 0x9D, 0x01, 0x2A, 64, 0, 48, 0, 0, 0, 0, 0]);
+        }
+
+        var codecs = new FakeCodecs("vp8");
+        var backend = new DecodingMediaBackend(codecs);
+        using var player = backend.CreatePlayer(new MediaResource("https://example.com/video.webm", contentType: null, writer.TakeBytes(), isComplete: true, isVideoElement: true, _clock));
+        Assert.NotNull(player);
+
+        // The frames of the group of pictures up to the position are decoded, but only the last one is displayed
+        player.Seek(11);
+        Assert.Equal(275 % 256, GetFrameIndex(player));
+        var decoder = Assert.Single(codecs.VideoDecoders);
+        Assert.InRange(decoder.DecodedFrames.Count, 276, 280);
+        Assert.InRange(decoder.MaxOpenFrames, 1, 3);
+        Assert.Equal(1, player.TotalVideoFrames);
+        Assert.Equal(0, player.DroppedVideoFrames);
+    }
+
     /// <summary>Gets the index of the frame that the player shows.</summary>
     /// <remarks>
     /// <see cref="FakeVideoDecoder"/> writes the index of the frame in the red channel of every pixel, and the frames of
@@ -225,6 +250,11 @@ public sealed class DecodingMediaBackendTests
     {
         public int ResetCount { get; private set; }
 
+        public List<VideoFrame> DecodedFrames { get; } = [];
+
+        /// <summary>The largest number of frames that were not closed when a packet was decoded, the frame of the packet included.</summary>
+        public int MaxOpenFrames { get; private set; }
+
         public override IReadOnlyList<VideoFrame> Decode(EncodedVideoChunk chunk)
         {
             if (fail)
@@ -237,7 +267,10 @@ public sealed class DecodingMediaBackendTests
                 pixels[i + 3] = 255;
             }
 
-            return [new VideoFrame(pixels, new VideoFrameBufferInit { Format = VideoPixelFormat.RGBA, CodedWidth = 2, CodedHeight = 2, Timestamp = chunk.Timestamp })];
+            var frame = new VideoFrame(pixels, new VideoFrameBufferInit { Format = VideoPixelFormat.RGBA, CodedWidth = 2, CodedHeight = 2, Timestamp = chunk.Timestamp });
+            DecodedFrames.Add(frame);
+            MaxOpenFrames = Math.Max(MaxOpenFrames, DecodedFrames.Count(decoded => decoded.Format is not null));
+            return [frame];
         }
 
         public override void Reset() => ResetCount++;

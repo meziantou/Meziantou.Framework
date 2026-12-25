@@ -446,8 +446,7 @@ public sealed class GpuBindGroup : GpuObjectBase
     /// <summary>Whether a format can be bound with a sample type (https://gpuweb.github.io/gpuweb/#texture-format-caps).</summary>
     internal static bool IsSampleTypeCompatible(GpuFormatInfo info, IReadOnlySet<GpuFeatureName> features, GpuTextureSampleType sampleType) => info.SampleType switch
     {
-        GpuFormatSampleType.Float => sampleType is GpuTextureSampleType.Float or GpuTextureSampleType.UnfilterableFloat,
-        GpuFormatSampleType.UnfilterableFloat => sampleType == GpuTextureSampleType.UnfilterableFloat || (sampleType == GpuTextureSampleType.Float && features.Contains(GpuFeatureName.Float32Filterable)),
+        GpuFormatSampleType.Float or GpuFormatSampleType.UnfilterableFloat => sampleType == GpuTextureSampleType.UnfilterableFloat || (sampleType == GpuTextureSampleType.Float && info.IsFilterable(features)),
         GpuFormatSampleType.Uint => sampleType == GpuTextureSampleType.Uint,
         GpuFormatSampleType.Sint => sampleType == GpuTextureSampleType.Sint,
         _ => info.Kind == GpuFormatKind.Stencil ? sampleType == GpuTextureSampleType.Uint : sampleType is GpuTextureSampleType.Depth or GpuTextureSampleType.UnfilterableFloat,

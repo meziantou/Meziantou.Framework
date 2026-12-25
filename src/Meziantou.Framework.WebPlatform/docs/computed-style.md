@@ -210,9 +210,10 @@ styles builds it again. Which cached styles are discarded depends on the change:
 - **By element** (`StyleEngine.Invalidation.cs`): the changes of the DOM and of the states of the elements are recorded by
   the document (`Document.StyleInvalidations`: the attribute changes, the inserted and removed nodes, the text changes, the
   `:hover`, `:active`, `:focus`/`:focus-visible`/`:focus-within` and `:state()` changes, with the ancestors of a removed node
-  that contained the designated, the actively pointed or the focused element), and the targets of the animations whose
+  that contained the designated, the actively pointed or the focused element, and the changes of the value, of the
+  checkedness, of the validity and of the picker of the `input` and `textarea` elements), and the targets of the animations whose
   effects changed by the animations of the document (each frame, the targets of the time-dependent animations). The
-  features of the selectors of the user agent, of the presentational hints and of the style sheets of the document
+  features of the selectors of the user agent, of the presentational hints and of the style sheets of the document and of its shadow trees
   (`StyleInvalidationFeatures`, collected once per rule set, like the [invalidation
   sets](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/core/css/invalidation/README.md)
   of the browsers) give the elements a change may affect: a class, an id or an attribute of the subject compound selector
@@ -220,40 +221,55 @@ styles builds it again. Which cached styles are discarded depends on the change:
   following siblings (and their subtrees), in the argument of `:has()` the anchors (the ancestors, and their siblings for the
   sibling relative selectors), in the argument of `:nth-child(… of S)` its siblings; the insertion or the removal of a child
   affects the siblings that have the id, the class, the attribute or the type that a compound selector with a structural
-  pseudo-class (`:first-child`, `:nth-child()`...) or on the right of a sibling combinator requires
-  (`StyleInvalidationFeatures.GetSiblingsScope`), its parent for `:empty`, its ancestors (and their siblings) for `:has()` when the child or a descendant has the id,
+  pseudo-class (`:first-child`, `:nth-child()`...) or on the right of a sibling combinator requires, or whose parent has the
+  one that the selector requires of it (`ul > :first-child`) (`StyleInvalidationFeatures.GetSiblingsScope`), its parent for `:empty`, its ancestors (and their siblings) for `:has()` when the child or a descendant has the id,
   the class, the attribute or the type that the subject of an argument requires (`StyleInvalidationFeatures.GetHasScope`; any
   element for an argument that requires none, no text), and its siblings when a declaration
-  uses `sibling-index()` or `sibling-count()`; the descendants of the outermost element with [auto
+  or a keyframe uses `sibling-index()` or `sibling-count()`; the descendants of the outermost element with [auto
   directionality](https://html.spec.whatwg.org/multipage/dom.html#auto-directionality) are affected by the text changes.
   A change of the target element (`:target`), which is compared at each update, affects all the elements.
+  A change of the state of a form control, of an attribute that changes it (`disabled`, `readonly`, `required`, `placeholder`,
+  `checked`, `value`), its insertion or its removal affects the elements that the pseudo-classes of the form controls
+  (`:checked`, `:valid`, `:disabled`, `:default`...) relate to the control, the other radio buttons of its group, the controls of
+  a `fieldset`, the form and the fieldsets that contain it.
+  In a document with shadow trees, a change is compared with the features of all the trees. The subtree of an element contains
+  the shadow trees of its descendants, the features of `:host-context()` affect the subtree, a rule with `::part()`
+  extends the check of a shadow host to its shadow tree, and a rule with `::slotted()` extends a change in a shadow
+  tree to the children of its host. The styles of the assigned nodes are discarded with the style of their slot.
   The cascade of each affected element runs again: when its cascaded values are the same (and nothing else its style
   depends on changed: an animation, a visited link, `attr()` after an attribute change), the style is kept and only the
-  styles of its pseudo-elements are discarded; otherwise the styles of the element, of its pseudo-elements and of its
-  descendants are discarded (they inherit from it), and the styles of the removed and of the inserted nodes are discarded (a
+  styles of its pseudo-elements are discarded. The styles of `::before`, `::after` and `::marker` are kept when their cascaded
+  values are the same too. When only properties that affect the element itself changed (the position,
+  the size, the margins, the paddings, the transforms, the opacity, the colors of the backgrounds and borders...: see
+  `CssPropertyDependencies`), by a declaration or by an animation, only the style of the element is computed again: the
+  styles of its descendants are kept, and inherit from the new style, unless a child explicitly inherits one of these
+  properties, a style query reads a property of a container, or a size changes while container size queries are used. The
+  boxes and the layout of the descendants are then kept too. Otherwise the styles of the element, of its pseudo-elements and
+  of its descendants are discarded (they inherit from it). The styles of the removed and of the inserted nodes are discarded (a
   node moved by `moveBefore()` or removed and inserted again keeps its styles as its before-change styles). A change of the
   style of the root or body element discards all the styles (the viewport units depend on their scrollbar gutters).
 - **All the styles**: a change of a style sheet (through the CSSOM: `Document.StyleSheetsVersion`, or a style sheet of
   the document added, removed or changed), of the environment (the viewport, the user preferences), of the fonts, of the
   visited links, of the snapshots of the scroll-state queries and of the scroll markers, and the changes that are not
   recorded: the other attribute changes (only the `class`, `id` and `style` attributes, the presentation attributes of the
-  SVG elements and the attributes that only the selectors and `attr()` read are invalidated by element: the `data-*` and
+  SVG elements, the attributes of their geometry (`points`, `x`, `viewBox`..., which no style depends on) and the attributes that only the selectors and `attr()` read, `hidden`, the `href` of the links of a document without visited links,
+  and the attributes of the form controls above are invalidated by element: the `data-*` and
   `aria-*` attributes, and the `title`, `role`, `translate`, `accesskey`, `draggable`, `autocapitalize`, `inputmode`,
   `enterkeyhint`, `tabindex` and microdata (`itemprop`, `itemscope`, `itemtype`, `itemid`, `itemref`) attributes of the HTML
   elements other than `link`, `style`, `meta` and `base`, see `StyleEngine.IsSelectorOnlyAttribute`; the title of a `link`
   or `style` element names the style sheet set of its style sheet, and the other attributes may change the states of other
-  elements, e.g. `disabled`, `href`, `lang`, `dir`, their presentational hints, e.g. the attributes of a `table` or of the
+  elements, e.g. `lang`, `dir`, `slot`, `part`, their presentational hints, e.g. the attributes of a `table` or of the
   `body` element, or the boxes of their element, e.g. `alt`, `src`), the insertion or the removal of the
-  elements of the head of the document, of the root and body elements, of the listed form-associated elements, the forms,
-  the labels and the options, the changes of the children of the `select`, `option`, `datalist`, `details`, `fieldset`,
-  `label`, `textarea`, `style`, `object`, media, `picture`, `map` and `frameset` elements, the insertion or the removal of the
-  SVG elements and the changes of their children (the style elements of SVG, the elements referenced by the `use` elements),
-  an id change when a selector uses `:target`, a change of a `style` attribute that declares a timeline, the other state changes (`IncrementElementStateVersion()`: the checkedness,
-  the value and the validity of the form controls, the dialogs, the popovers...), the animations without target, and more
+  elements of the head of the document, of the root and body elements, of the `select` and `object` elements, the form-associated
+  custom elements, the radio buttons, the controls associated with a form that does not contain them, the forms,
+  the labels, the options, the slots and the shadow hosts, the changes of the children of the `select`, `option`, `datalist`, `details`, `fieldset`,
+  `label`, `textarea`, `style` (HTML and SVG), `object`, media, `picture`, `map` and `frameset` elements,
+  an id change when a selector uses `:target`, a change of a `style` attribute that declares a timeline, the other state changes (`IncrementElementStateVersion()`: the selectedness of
+  the options, the pickers of the `select` elements, the dialogs, the popovers, the assignment of the slots...), the animations without target, and more
   than 1,000 recorded changes (e.g. while the parser builds the document). The nodes inserted in (or removed from) an element
   one after the other are one recorded change (`StyleInvalidation.NextChildren`: the rows of a table body inserted by
   `innerHTML`), and the elements affected by the changes of the children of an element are collected once per element. The documents in quirks mode (rules of the user
-  agent depend on other elements), with shadow trees, an active view transition, SMIL animations, WebVTT cues or named
+  agent depend on other elements), with an active view transition, SMIL animations, WebVTT cues or named
   scroll-driven timelines and `animation-timeline` declarations (the timelines are looked up in the styles of other elements),
   and the style engines with an environment override (the printing, the minifier) always invalidate all their styles.
 
@@ -263,7 +279,8 @@ the computation of another one is not computed again, and the styles of the desc
 is replaced by its style with the effects of its new animations are discarded: the styles kept by the invalidations by element
 never inherit from a style of another generation. With the
 `WEBPLATFORM_VERIFY_STYLE_INVALIDATION=1` environment variable (`StyleEngine.VerifyInvalidations`), each invalidation by element
-checks that the cascade of each kept style is the same as a new cascade and that its parent is the style of its parent element
+checks that the cascade of each kept style is the same as a new cascade, that its computed values are the ones a new style
+computes, and that its parent is the style of its parent element
 (an `InvalidOperationException` reports a missing invalidation): the web-platform-tests are run with it to check the features.
 
 ### Select elements

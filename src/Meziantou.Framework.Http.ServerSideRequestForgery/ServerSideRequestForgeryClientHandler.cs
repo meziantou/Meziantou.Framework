@@ -20,6 +20,8 @@ namespace Meziantou.Framework.Http.ServerSideRequestForgery;
 /// </example>
 public sealed class ServerSideRequestForgeryClientHandler : DelegatingHandler
 {
+    private readonly ServerSideRequestForgeryOptions _options;
+
     /// <summary>Initializes a new instance of the <see cref="ServerSideRequestForgeryClientHandler"/> class.</summary>
     /// <param name="innerHandler">The handler that establishes the connections. SSRF protection is configured on it.</param>
     /// <param name="options">The SSRF policy to apply.</param>
@@ -31,6 +33,7 @@ public sealed class ServerSideRequestForgeryClientHandler : DelegatingHandler
     internal ServerSideRequestForgeryClientHandler(SocketsHttpHandler innerHandler, ServerSideRequestForgeryOptions options, IDnsIpAddressResolver dnsIpAddressResolver)
         : base(ConfigureInnerHandler(innerHandler, options, dnsIpAddressResolver))
     {
+        _options = options;
     }
 
     private static SocketsHttpHandler ConfigureInnerHandler(SocketsHttpHandler innerHandler, ServerSideRequestForgeryOptions options, IDnsIpAddressResolver dnsIpAddressResolver)
@@ -41,24 +44,45 @@ public sealed class ServerSideRequestForgeryClientHandler : DelegatingHandler
         return innerHandler.ConfigureSsrf(options, dnsIpAddressResolver);
     }
 
-    /// <summary>Sends an HTTP request, rejecting it when it would be sent over a transport this library cannot validate.</summary>
+    /// <summary>Sends an HTTP request, rejecting it when its scheme is not allowed, or when it would be sent over a transport this library cannot validate.</summary>
     /// <param name="request">The HTTP request message to send.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>The HTTP response message.</returns>
     protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         EnsureRequestCannotUseHttp3(request);
+        EnsureSchemeIsAllowed(request);
         return base.Send(request, cancellationToken);
     }
 
-    /// <summary>Sends an HTTP request, rejecting it when it would be sent over a transport this library cannot validate.</summary>
+    /// <summary>Sends an HTTP request, rejecting it when its scheme is not allowed, or when it would be sent over a transport this library cannot validate.</summary>
     /// <param name="request">The HTTP request message to send.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>The HTTP response message.</returns>
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         EnsureRequestCannotUseHttp3(request);
+        EnsureSchemeIsAllowed(request);
         return base.SendAsync(request, cancellationToken);
+    }
+
+    private void EnsureSchemeIsAllowed(HttpRequestMessage request)
+    {
+        // The inner handler reports a missing or a relative URI
+        if (request.RequestUri is not { IsAbsoluteUri: true } requestUri)
+            return;
+
+        // SocketsHttpHandler uses the same connections for http and ws, and for https and wss. The scheme is also checked when a connection is
+        // opened, which is the only check of a redirect, but a request that reuses a connection is not seen there.
+        try
+        {
+            ServerSideRequestForgeryConnectPipeline.EnsureSchemeIsAllowed(requestUri, _options);
+        }
+        catch (ServerSideRequestForgeryException ex)
+        {
+            // SocketsHttpHandler wraps the exceptions of ConnectCallback: a rejected scheme throws the same exception whatever the check that rejects it
+            throw new HttpRequestException(HttpRequestError.ConnectionError, ex.Message, ex);
+        }
     }
 
     internal static void EnsureRequestCannotUseHttp3(HttpRequestMessage request)

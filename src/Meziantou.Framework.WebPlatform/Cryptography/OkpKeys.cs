@@ -82,11 +82,11 @@ internal static class OkpKeys
 
     public static byte[] EncodePrivateKeyInfo(string algorithm, byte[] privateKey) => KeyEncodings.EncodePrivateKeyInfo(GetOid(algorithm), parameters: null, KeyEncodings.EncodeOctetString(privateKey));
 
-    /// <summary>The EdDSA signature of a message.</summary>
-    public static byte[] Sign(string algorithm, byte[] privateKey, ReadOnlySpan<byte> message, ReadOnlySpan<byte> context) => algorithm switch
+    /// <summary>The EdDSA signature of a message. The public key must be the one of the private key (<see cref="GetPublicKey"/>), never a key that a page provides.</summary>
+    public static byte[] Sign(string algorithm, byte[] privateKey, byte[] publicKey, ReadOnlySpan<byte> message, ReadOnlySpan<byte> context) => algorithm switch
     {
-        "Ed25519" => Cryptography.Ed25519.Sign(privateKey, message),
-        "Ed448" => Cryptography.Ed448.Sign(privateKey, message, context),
+        "Ed25519" => Cryptography.Ed25519.Sign(privateKey, publicKey, message),
+        "Ed448" => Cryptography.Ed448.Sign(privateKey, publicKey, message, context),
         _ => throw new NotSupportedException($"The {algorithm} algorithm is not supported"),
     };
 

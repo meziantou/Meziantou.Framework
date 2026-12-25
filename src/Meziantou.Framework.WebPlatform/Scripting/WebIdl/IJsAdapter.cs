@@ -168,6 +168,21 @@ public interface IJsAdapter<TValue>
         return false;
     }
 
+    /// <summary>
+    /// Returns the realm of the engine in which a function object or a proxy (revoked or not) was created, without running
+    /// code of the page (e.g. a trap of the proxy), or null for another value, or when the engine does not track it: the
+    /// associated realm of the object (https://webidl.spec.whatwg.org/#dfn-associated-realm) is then found from its prototype
+    /// chain. The default implementation returns null.
+    /// </summary>
+    object? GetCreationRealm(TValue value) => null;
+
+    /// <summary>
+    /// Returns GetFunctionRealm(constructor) (https://tc39.es/ecma262/#sec-getfunctionrealm) of a function object, of a bound
+    /// function (the realm of its target function) or of a proxy that is not revoked (the realm of its target), or null as
+    /// <see cref="GetCreationRealm"/>. The default implementation returns <see cref="GetCreationRealm"/>.
+    /// </summary>
+    object? GetFunctionRealm(TValue value) => GetCreationRealm(value);
+
     /// <summary>[[SetPrototypeOf]].</summary>
     bool SetPrototypeOf(TValue obj, TValue prototype);
 
@@ -290,11 +305,34 @@ public interface IJsAdapter<TValue>
     TValue GetWellKnownSymbol(JsWellKnownSymbol symbol);
 
     /// <summary>
-    /// Returns whether a value is an object that has an internal slot, or null when the adapter cannot tell: the structured
-    /// serialization then calls the intrinsic function that reads the slot, which throws when the slot is missing (a thrown
-    /// exception is slow, and most objects are ordinary objects). The default implementation returns null.
+    /// Returns a function of the current realm that adds reactions to a promise as <c>Promise.prototype.then</c> (the promise is
+    /// its <c>this</c> value, and it returns a new promise of the realm), but that does not read the properties of the promise:
+    /// PerformPromiseThen (https://tc39.es/ecma262/#sec-performpromisethen). Returns null when the engine has no such function
+    /// (the default implementation): the scripts of the implementation then use <c>Promise.prototype.then</c>, and a page that
+    /// replaces <c>Promise.prototype.constructor</c> can see their promises.
+    /// </summary>
+    TValue? GetPerformPromiseThen() => null;
+
+    /// <summary>
+    /// Returns whether a value is an object that has an internal slot, or null when the adapter cannot tell (the default
+    /// implementation). The structured serialization needs it: the objects of an adapter that cannot tell are not serialized,
+    /// except the ones that <see cref="IsOrdinaryObject"/> knows.
     /// </summary>
     bool? HasInternalSlot(TValue value, JsInternalSlot slot) => null;
+
+    /// <summary>
+    /// Returns whether a value is an ordinary object without internal slot of its own (e.g. an object literal, an instance of
+    /// a class, but not a function, a promise or a proxy), or null when the adapter cannot tell (the default implementation).
+    /// The structured serialization rejects the objects that are not ordinary and that it does not know.
+    /// </summary>
+    bool? IsOrdinaryObject(TValue value) => null;
+
+    /// <summary>
+    /// Returns whether a value is a typed array or a <c>DataView</c> that tracks the length of a resizable buffer (its
+    /// [[ArrayLength]] or [[ByteLength]] is auto). The default implementation returns false: the clone of such a view has a
+    /// fixed length.
+    /// </summary>
+    bool IsLengthTrackingView(TValue value) => false;
 
     /// <summary>
     /// Defines a data property whose value is created on first access (e.g. the interface objects of the global object,
@@ -699,7 +737,7 @@ public delegate TValue JsHostFunction<TValue>(TValue thisValue, ReadOnlySpan<TVa
 /// <summary>A built-in constructor implemented in .NET (<see cref="IJsAdapter{TValue}.CreateConstructor"/>): <paramref name="newTarget"/> is undefined when it is called without <c>new</c>.</summary>
 public delegate TValue JsHostConstructor<TValue>(ReadOnlySpan<TValue> arguments, TValue newTarget);
 
-/// <summary>The internal slots of the built-in objects read by the structured serialization (<see cref="IJsAdapter{TValue}.HasInternalSlot"/>).</summary>
+/// <summary>The internal slots of the built-in objects read by the bindings, such as the structured serialization (<see cref="IJsAdapter{TValue}.HasInternalSlot"/>).</summary>
 public enum JsInternalSlot
 {
     /// <summary>[[BooleanData]] (a Boolean object)</summary>
@@ -740,6 +778,18 @@ public enum JsInternalSlot
 
     /// <summary>[[WeakSetData]] (a WeakSet)</summary>
     WeakSetData,
+
+    /// <summary>[[PromiseState]] (a Promise)</summary>
+    PromiseState,
+
+    /// <summary>[[ErrorData]] (an error)</summary>
+    ErrorData,
+
+    /// <summary>[[RegExpMatcher]] (a RegExp)</summary>
+    RegExpMatcher,
+
+    /// <summary>[[TypedArrayName]] (a typed array)</summary>
+    TypedArrayName,
 }
 
 /// <summary>The well-known symbols used by the bindings.</summary>

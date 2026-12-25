@@ -101,6 +101,7 @@ internal sealed partial class InlineLayoutAlgorithm
         _afterCollapsibleSpace = true;
         _inWord = false;
         _openBidiBoxes.Clear();
+        _suspendedBidiBoxesEnd = 0;
 
         var layout = _block.Style.Layout;
         var discardInner = (layout.Text.WhiteSpaceTrim & WhiteSpaceTrim.DiscardInner) != WhiteSpaceTrim.None;
@@ -370,8 +371,7 @@ internal sealed partial class InlineLayoutAlgorithm
         var unicodeBidi = GetUnicodeBidi(box);
         if (unicodeBidi != UnicodeBidi.Normal)
         {
-            AddControl(box, BidiControls.GetInlineEnd(unicodeBidi));
-            _openBidiBoxes.RemoveAt(_openBidiBoxes.Count - 1);
+            CloseBidiBox(box, unicodeBidi);
         }
 
         var whiteSpaceTrim = layout.Text.WhiteSpaceTrim;
@@ -620,40 +620,88 @@ internal sealed partial class InlineLayoutAlgorithm
         AddItem(new InlineItem { Kind = InlineItemKind.Control, Start = start, End = _length, Box = box, Container = box, Style = box.Style });
     }
 
+    /// <summary>Closes the bidi control codes of the innermost open box, when they are open in the current bidi paragraph (see <see cref="AddForcedBreak"/>).</summary>
+    private void CloseBidiBox(ContainerBox box, UnicodeBidi unicodeBidi)
+    {
+        var index = _openBidiBoxes.Count - 1;
+        _openBidiBoxes.RemoveAt(index);
+        if (index < MaxReopenedBidiBoxes || index >= _suspendedBidiBoxesEnd)
+        {
+            AddControl(box, BidiControls.GetInlineEnd(unicodeBidi));
+        }
+        else
+        {
+            _suspendedBidiBoxesEnd = index;
+        }
+    }
+
     /// <summary>
     /// Adds a forced line break. The bidi control codes of the open inline boxes are closed before it and reopened after it,
     /// since a forced line break ends the bidi paragraph (https://drafts.csswg.org/css-writing-modes-4/#bidi-paragraph-breaks).
+    /// Only the <see cref="MaxReopenedBidiBoxes"/> outermost ones are reopened. The codes of each side of the break are in one item.
     /// </summary>
     private void AddForcedBreak(TextRun run, int domOffset)
     {
         RestoreTrailingSeparators();
+        var start = _length;
         for (var i = _openBidiBoxes.Count - 1; i >= 0; i--)
         {
-            AddControl(_openBidiBoxes[i], BidiControls.GetInlineEnd(GetUnicodeBidi(_openBidiBoxes[i])));
+            if (i < MaxReopenedBidiBoxes || i >= _suspendedBidiBoxesEnd)
+            {
+                AppendControlCodes(BidiControls.GetInlineEnd(GetUnicodeBidi(_openBidiBoxes[i])));
+            }
         }
 
         // The override of the block container applies to each of its bidi paragraphs
-        if (_blockBidiEnd.Length > 0)
-        {
-            AddControl(_block, _blockBidiEnd);
-        }
+        AppendControlCodes(_blockBidiEnd);
+        AddOpenBidiBoxesControl(start);
 
-        var start = _length;
+        start = _length;
         AppendChar('\n', domOffset);
         AddItem(new InlineItem { Kind = InlineItemKind.ForcedBreak, Start = start, End = _length, Box = run, Container = run.Parent!, Style = run.Style, DomStart = domOffset, DomEnd = domOffset + 1 });
-        if (_blockBidiStart.Length > 0)
+        start = _length;
+        AppendControlCodes(_blockBidiStart);
+        for (var i = 0; i < Math.Min(_openBidiBoxes.Count, MaxReopenedBidiBoxes); i++)
         {
-            AddControl(_block, _blockBidiStart);
+            var box = _openBidiBoxes[i];
+            AppendControlCodes(BidiControls.GetInlineStart(GetUnicodeBidi(box), box.Style.Layout.Direction == Direction.Rtl));
         }
 
-        foreach (var box in _openBidiBoxes)
-        {
-            AddControl(box, BidiControls.GetInlineStart(GetUnicodeBidi(box), box.Style.Layout.Direction == Direction.Rtl));
-        }
-
+        _suspendedBidiBoxesEnd = _openBidiBoxes.Count;
+        AddOpenBidiBoxesControl(start);
         _afterCollapsibleSpace = true;
         _inWord = false;
         _discardLeadingWhiteSpace = WhiteSpaceDiscard.None;
+
+        void AppendControlCodes(string codes)
+        {
+            foreach (var c in codes)
+            {
+                AppendChar(c, -1);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds the item of the control codes of the open boxes on a side of a forced line break, from <paramref name="start"/> to the
+    /// end of the text. Its box is a ruby container only when all the open boxes are, since the line breaking handles its codes differently.
+    /// </summary>
+    private void AddOpenBidiBoxesControl(int start)
+    {
+        if (_length == start)
+            return;
+
+        var box = _block;
+        if (_blockBidiStart.Length == 0)
+        {
+            box = _openBidiBoxes[0];
+            for (var i = 1; i < Math.Min(_openBidiBoxes.Count, MaxReopenedBidiBoxes) && box.Display.Inside == DisplayInside.Ruby; i++)
+            {
+                box = _openBidiBoxes[i];
+            }
+        }
+
+        AddItem(new InlineItem { Kind = InlineItemKind.Control, Start = start, End = _length, Box = box, Container = box, Style = box.Style });
     }
 
     /// <summary>
@@ -1647,18 +1695,39 @@ internal sealed partial class InlineLayoutAlgorithm
     private ContentLanguage GetContentLanguage(Dom.Element element)
     {
         var blockElement = _block.Element;
+        ContentLanguage? inherited = null;
+        var depth = 0;
         for (var current = element; current is not null && !ReferenceEquals(current, blockElement); current = current.ParentElement)
         {
+            if (_elementContentLanguages.Count > 0 && _elementContentLanguages.TryGetValue(current, out var known))
+            {
+                inherited = known;
+                break;
+            }
+
             if (current.HasAttribute("lang") || current.HasAttribute("xml:lang"))
-                return GetLanguageKind(HtmlElementStates.GetLanguage(element));
+            {
+                inherited = GetLanguageKind(HtmlElementStates.GetLanguage(element));
+                break;
+            }
+
+            depth++;
         }
 
-        if (_blockContentLanguage is null)
+        var result = inherited ?? (_blockContentLanguage ??= GetLanguageKind(HtmlElementStates.GetLanguage(blockElement ?? element)));
+
+        // The language of the ancestors of a deeply nested element is kept, so that its descendants and its siblings do not walk
+        // up to the block container again
+        const int MinKeptDepth = 16;
+        if (depth >= MinKeptDepth)
         {
-            _blockContentLanguage = GetLanguageKind(HtmlElementStates.GetLanguage(blockElement ?? element));
+            for (var current = element; depth > 0; current = current.ParentElement!, depth--)
+            {
+                _elementContentLanguages[current] = result;
+            }
         }
 
-        return _blockContentLanguage.Value;
+        return result;
 
         static ContentLanguage GetLanguageKind(string? language)
         {
@@ -1750,6 +1819,7 @@ internal sealed partial class InlineLayoutAlgorithm
         }
 
         _bidi.Resolve(text, classes, BidiControls.GetParagraphDirection(unicodeBidi, isRightToLeft));
+        ResolveParagraphDirections();
 
         // The formatting characters removed by rule X9 at the start of a text have the level of the text after them rather than
         // the level of the character before them: an inline box that starts with them has no fragment of its own at the level
@@ -1805,9 +1875,10 @@ internal sealed partial class InlineLayoutAlgorithm
                 _itemRemap[oldIndex++] = _splitItems.Count;
             }
 
-            if (!item.HasText)
+            if (!item.HasText || item.Kind == InlineItemKind.Control)
             {
-                // The items without character have the level of the next character
+                // The items without character have the level of the next character. The control codes are not displayed: their
+                // item is not split
                 var copy = item;
                 copy.BidiLevel = item.Start < _length ? levels[item.Start] : GetParagraphLevel(_length - 1);
                 _splitItems.Add(copy);
@@ -1857,7 +1928,7 @@ internal sealed partial class InlineLayoutAlgorithm
     {
         foreach (ref readonly var item in Items)
         {
-            if (item.HasText && levels[item.Start..item.End].IndexOfAnyExcept(levels[item.Start]) >= 0)
+            if (item.HasText && item.Kind != InlineItemKind.Control && levels[item.Start..item.End].IndexOfAnyExcept(levels[item.Start]) >= 0)
                 return true;
         }
 
@@ -1880,6 +1951,9 @@ internal sealed partial class InlineLayoutAlgorithm
         return _bidi.Paragraphs[_bidi.GetParagraphIndex(Math.Max(0, index))].Level;
     }
 
+    /// <summary>Whether the line boxes of each bidi paragraph are right-to-left (see <see cref="IsLineRightToLeft"/>).</summary>
+    private readonly List<bool> _paragraphDirections = [];
+
     /// <summary>
     /// Whether the inline base direction of the line box that starts at a character is right-to-left
     /// (https://drafts.csswg.org/css-text-3/#bidi-linebox): the direction of its bidi paragraph, except with
@@ -1892,14 +1966,23 @@ internal sealed partial class InlineLayoutAlgorithm
         if (!_needsBidi || _length == 0)
             return _block.Style.Layout.Direction == Direction.Rtl;
 
-        var paragraphs = _bidi.Paragraphs;
-        for (var i = _bidi.GetParagraphIndex(Math.Max(0, index)); i >= 0; i--)
-        {
-            if (!paragraphs[i].IsDefaultLevel)
-                return paragraphs[i].IsRightToLeft;
-        }
+        return _paragraphDirections[_bidi.GetParagraphIndex(Math.Max(0, index))];
+    }
 
-        return _block.Style.Layout.Direction == Direction.Rtl;
+    /// <summary>Resolves the direction of the line boxes of each bidi paragraph (see <see cref="IsLineRightToLeft"/>).</summary>
+    private void ResolveParagraphDirections()
+    {
+        _paragraphDirections.Clear();
+        var isRightToLeft = _block.Style.Layout.Direction == Direction.Rtl;
+        foreach (var paragraph in _bidi.Paragraphs)
+        {
+            if (!paragraph.IsDefaultLevel)
+            {
+                isRightToLeft = paragraph.IsRightToLeft;
+            }
+
+            _paragraphDirections.Add(isRightToLeft);
+        }
     }
 
     /// <summary>
@@ -2352,55 +2435,60 @@ internal sealed partial class InlineLayoutAlgorithm
     }
 
     /// <summary>
-    /// Shapes again the edges of the characters from <paramref name="start"/> to <paramref name="end"/> of a text item (relative
-    /// to the item) on a line, where the text is unsafe to break (https://drafts.csswg.org/css-text-3/#line-breaking, as Chrome
-    /// does): the glyphs from an edge to the next position that is safe to break (e.g. a kerning pair across the break) are
-    /// replaced by the ones of these characters shaped alone. An edge inside a cluster (e.g. a hyphenation opportunity inside a
-    /// ligature: "schiff-fahrt" with an "ff" ligature) splits it: the characters on each side of the edge are shaped alone. The
-    /// joining of the cursive scripts continues across the break
+    /// Returns the glyphs of the characters from <paramref name="start"/> to <paramref name="end"/> of a text item (relative to the
+    /// item) on a line, as a shaped text whose character 0 is <paramref name="start"/>, with their edges shaped again where the text
+    /// is unsafe to break (https://drafts.csswg.org/css-text-3/#line-breaking, as Chrome does): the glyphs from an edge to the next
+    /// position that is safe to break (e.g. a kerning pair across the break) are the ones of these characters shaped alone. An edge
+    /// inside a cluster (e.g. a hyphenation opportunity inside a ligature: "schiff-fahrt" with an "ff" ligature) splits it: the
+    /// characters on each side of the edge are shaped alone. The joining of the cursive scripts continues across the break
     /// (https://drafts.csswg.org/css-text-3/#word-break-shaping: "as if the word were still whole").
     /// </summary>
     private ShapedText ShapeLineEdges(int index, ShapedText shaped, int start, int end, bool isFirstLine)
     {
+        // The part shaped alone at the start of the line, up to the first position that is safe to break
+        ShapedText? startPart = null;
+        var middleStart = start;
         if (start > 0 && shaped.IsUnsafeToBreak(start))
         {
-            shaped = ShapeLinePart(index, shaped, start, FindNextSafeBreak(shaped, start, end), isFirstLine);
+            middleStart = start + 1;
+            while (middleStart < end && !IsSafeToBreak(shaped, middleStart))
+            {
+                middleStart++;
+            }
+
+            startPart = ShapeLinePart(index, start, middleStart, isFirstLine);
         }
 
+        // The part shaped alone at the end of the line, from the last position that is safe to break (in the start part when it
+        // covers the whole line)
+        ShapedText? endPart = null;
+        var middleEnd = end;
         if (end < shaped.Length && shaped.IsUnsafeToBreak(end))
         {
-            // The characters after the end get their own glyphs too, so that the end of the line is a cluster boundary
-            if (!shaped.IsClusterBoundary(end))
+            middleEnd = end - 1;
+            while (middleEnd > start && !(middleEnd < middleStart ? IsSafeToBreak(startPart!, middleEnd - start) : IsSafeToBreak(shaped, middleEnd)))
             {
-                shaped = ShapeLinePart(index, shaped, end, FindNextSafeBreak(shaped, end, shaped.Length), isFirstLine);
+                middleEnd--;
             }
 
-            var safe = end - 1;
-            while (safe > start && !(shaped.IsClusterBoundary(safe) && !shaped.IsUnsafeToBreak(safe)))
+            endPart = ShapeLinePart(index, middleEnd, end, isFirstLine);
+            if (startPart is not null && middleEnd < middleStart)
             {
-                safe--;
+                startPart = middleEnd > start ? startPart.Slice(0, middleEnd - start) : null;
+                middleStart = middleEnd;
             }
-
-            shaped = ShapeLinePart(index, shaped, safe, end, isFirstLine);
         }
 
-        return shaped;
+        if (middleStart == start && middleEnd == end)
+            return shaped.Slice(start, end);
 
-        // The first position after an edge, up to a limit, that is safe to break
-        static int FindNextSafeBreak(ShapedText shaped, int edge, int limit)
-        {
-            var safe = edge + 1;
-            while (safe < limit && !(shaped.IsClusterBoundary(safe) && !shaped.IsUnsafeToBreak(safe)))
-            {
-                safe++;
-            }
+        return ShapedText.Join(shaped.Options, startPart, middleEnd > middleStart ? shaped.Slice(middleStart, middleEnd) : null, endPart);
 
-            return safe;
-        }
+        static bool IsSafeToBreak(ShapedText shaped, int position) => shaped.IsClusterBoundary(position) && !shaped.IsUnsafeToBreak(position);
     }
 
-    /// <summary>Replaces the glyphs of the characters from <paramref name="start"/> to <paramref name="end"/> of a text item by the ones of these characters shaped alone.</summary>
-    private ShapedText ShapeLinePart(int index, ShapedText shaped, int start, int end, bool isFirstLine)
+    /// <summary>Shapes alone the characters from <paramref name="start"/> to <paramref name="end"/> of a text item.</summary>
+    private ShapedText ShapeLinePart(int index, int start, int end, bool isFirstLine)
     {
         ref readonly var item = ref Items[index];
         var style = GetLineStyle(item, isFirstLine);
@@ -2416,8 +2504,7 @@ internal sealed partial class InlineLayoutAlgorithm
             start > 0 ? GetJoiningCharacter(item.Start + start - 1, -1, item.Start) : itemContext.Before,
             item.Start + end < item.End ? GetJoiningCharacter(item.Start + end, 1, item.End) : itemContext.After,
             itemContext.Script);
-        var part = TextShaper.Shape(text, style.Fonts, GetShapingOptions(style, isRightToLeft) with { Context = context });
-        return shaped.Replace(start, end, part);
+        return TextShaper.Shape(text, style.Fonts, GetShapingOptions(style, isRightToLeft) with { Context = context });
     }
 
     /// <summary>Replaces the characters that have a mirrored glyph (https://www.unicode.org/reports/tr9/#L4).</summary>

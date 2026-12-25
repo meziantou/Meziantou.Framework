@@ -32,6 +32,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     {
         public static void DetachArrayBuffer(Meziantou.Framework.JavaScriptEngine.JsValue arrayBuffer, Meziantou.Framework.JavaScriptEngine.JsValue key = default) { }
         public static Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock? GetSharedDataBlock(Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
+        public static bool IsLengthTracking(Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
         public static bool IsResizable(Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
         public static void SetArrayBufferMemory(Meziantou.Framework.JavaScriptEngine.JsValue arrayBuffer, System.Memory<byte> memory) { }
         public static bool TryGetBufferSource(Meziantou.Framework.JavaScriptEngine.JsValue value, out Meziantou.Framework.JavaScriptEngine.JsBufferKind kind, out bool isShared, out System.Memory<byte> bytes) => throw null;
@@ -207,12 +208,14 @@ namespace Meziantou.Framework.JavaScriptEngine
         public event System.EventHandler<Meziantou.Framework.JavaScriptEngine.JsPromiseRejectionEventArgs>? UnhandledRejection;
         public JsEngine(Meziantou.Framework.JavaScriptEngine.JsEngineOptions? options = null) { }
         public Meziantou.Framework.JavaScriptEngine.JsValue Call(Meziantou.Framework.JavaScriptEngine.JsValue function, Meziantou.Framework.JavaScriptEngine.JsValue thisValue, params System.ReadOnlySpan<Meziantou.Framework.JavaScriptEngine.JsValue> arguments) => throw null;
+        public bool CanAllocate(long byteCount) => throw null;
         public string CaptureStackTrace() => throw null;
         public void CheckInterrupt() { }
         public Meziantou.Framework.JavaScriptEngine.JsValue Construct(Meziantou.Framework.JavaScriptEngine.JsValue constructor, System.ReadOnlySpan<Meziantou.Framework.JavaScriptEngine.JsValue> arguments, Meziantou.Framework.JavaScriptEngine.JsValue newTarget = default) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsRealm CreateRealm() => throw null;
         public void Dispose() { }
         public void EnqueueJob(System.Action job, Meziantou.Framework.JavaScriptEngine.JsRealm? realm = null) { }
+        public void EnsureCanAllocate(long byteCount) { }
         public Meziantou.Framework.JavaScriptEngine.JsEngineScope Enter() => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsScriptContextScope EnterActiveScriptOrModule(Meziantou.Framework.JavaScriptEngine.JsScriptOrModule? scriptOrModule) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsExecutionScope EnterExecutionScope(Meziantou.Framework.JavaScriptEngine.JsExecutionLimits? limits = null) => throw null;
@@ -226,6 +229,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public bool RemoveRealm(Meziantou.Framework.JavaScriptEngine.JsRealm realm) => throw null;
         public T RunInRealm<T>(Meziantou.Framework.JavaScriptEngine.JsRealm realm, System.Func<T> action) => throw null;
         public void RunJobs() { }
+        public bool RunJobsUntil(System.Func<bool> shouldStop) => throw null;
         public System.Threading.Tasks.Task<Meziantou.Framework.JavaScriptEngine.JsValue> RunUntilSettledAsync(Meziantou.Framework.JavaScriptEngine.JsValue promise, Meziantou.Framework.JavaScriptEngine.JsExecutionLimits limits) => throw null;
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public System.Threading.Tasks.Task<Meziantou.Framework.JavaScriptEngine.JsValue> RunUntilSettledAsync(Meziantou.Framework.JavaScriptEngine.JsValue promise, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -446,6 +450,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         WeakSetData = 15,
         PromiseState = 16,
         ProxyHandler = 17,
+        ParameterMap = 18,
     }
 
     public readonly struct JsJobCallback : System.IEquatable<Meziantou.Framework.JavaScriptEngine.JsJobCallback>
@@ -546,6 +551,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public bool DefineProperty(Meziantou.Framework.JavaScriptEngine.JsPropertyKey key, in Meziantou.Framework.JavaScriptEngine.JsPropertyDescriptor descriptor) => throw null;
         public bool DeleteProperty(Meziantou.Framework.JavaScriptEngine.JsPropertyKey key) => throw null;
         public string? GetErrorStack() => throw null;
+        public Meziantou.Framework.JavaScriptEngine.JsRealm? GetFunctionRealm() => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsFunctionSourceLocation? GetFunctionSourceLocation() => throw null;
         public bool GetIsExtensible() => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.JavaScriptEngine.JsPropertyKey> GetOwnPropertyKeys() => throw null;
@@ -563,6 +569,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public bool TryGetOwnProperty(Meziantou.Framework.JavaScriptEngine.JsPropertyKey key, out Meziantou.Framework.JavaScriptEngine.JsPropertyDescriptor descriptor) => throw null;
         public bool TryGetPrimitiveValue(out Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
         public bool TryGetPromiseState(out Meziantou.Framework.JavaScriptEngine.JsPromiseState state, out Meziantou.Framework.JavaScriptEngine.JsValue result, out bool isHandled) => throw null;
+        public bool TryGetTerminationException([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.JavaScriptEngine.JsTerminationException? exception) => throw null;
         public bool TrySetErrorStack(string stack) => throw null;
     }
 
@@ -590,6 +597,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public static Meziantou.Framework.JavaScriptEngine.JsPreparedScript Parse(string code, string? url, int lineOffset, int columnOffset, int unboundNameFunctionStart) => throw null;
         public static bool TryParse(string code, string? url, int lineOffset, int columnOffset, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.JavaScriptEngine.JsPreparedScript? script, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException? error) => throw null;
         public static bool TryParse(string code, string? url, int lineOffset, int columnOffset, int unboundNameFunctionStart, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.JavaScriptEngine.JsPreparedScript? script, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException? error) => throw null;
+        public static bool TryParse(string code, string? url, int lineOffset, int columnOffset, int unboundNameFunctionStart, int unboundNameFunctionEnd, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.JavaScriptEngine.JsPreparedScript? script, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException? error) => throw null;
     }
 
     public sealed class JsPromiseRejectionEventArgs : System.EventArgs
@@ -681,6 +689,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsObject GlobalObject { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsValue GlobalThis { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsObject ObjectPrototype { get => throw null; }
+        public Meziantou.Framework.JavaScriptEngine.JsFunction PerformPromiseThen { get => throw null; }
         public System.Random? Random { get => throw null; set { } }
         internal JsRealm() { }
         public Meziantou.Framework.JavaScriptEngine.JsArray CreateArray(System.ReadOnlySpan<Meziantou.Framework.JavaScriptEngine.JsValue> items) => throw null;

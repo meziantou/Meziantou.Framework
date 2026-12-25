@@ -97,6 +97,17 @@ internal sealed class OpenTelemetryRequestPipeline
         return _tailSamplerHandler.FlushTimedOutTracesAsync(_tailSampler, DispatchTracesAsync, cancellationToken);
     }
 
+    /// <summary>Evaluates the buffered traces because the application stops.</summary>
+    public ValueTask StopTailSamplerAsync(CancellationToken cancellationToken)
+    {
+        if (_tailSampler is null)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        return _tailSamplerHandler.StopAsync(_tailSampler, DispatchTracesAsync, cancellationToken);
+    }
+
     private async ValueTask DispatchTracesAsync(OpenTelemetryHandlerContext context, ExportTraceServiceRequest request, CancellationToken cancellationToken)
     {
         foreach (var receiver in _receivers)

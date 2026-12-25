@@ -341,7 +341,7 @@ internal sealed partial class LayoutEngine
             scrollTiming.LastChangeTimestamp = _document.EventLoop?.TimeProvider.GetTimestamp() ?? 0;
         }
 
-        InvalidatePaint();
+        InvalidatePaintAfterScroll(state);
         _document.AnimationsOrNull?.OnScrollOrLayoutChanged();
 
         // https://drafts.csswg.org/css-position-3/#stickypos-insets: the sticky offsets depend on the scroll positions
@@ -628,7 +628,10 @@ internal sealed partial class LayoutEngine
             }
         }
 
-        _ = ScrollIntoView.Run(this, target, ScrollBehavior.Auto, block, inline, container: null, targetRect: rangeRect, snapsToTarget: snapsToTarget, ifNeeded: ifNeeded, usesSnapAlignment: snapsToTarget);
+        // The browsers scroll the caret of a focused editing host into view, not its box: the scrolling box does not move to an
+        // edge of an editing host that is larger than it
+        var acceptsPartOfLargeTarget = ifNeeded && Editing.IsEditingHost(target);
+        _ = ScrollIntoView.Run(this, target, ScrollBehavior.Auto, block, inline, container: null, targetRect: rangeRect, snapsToTarget: snapsToTarget, ifNeeded: ifNeeded, usesSnapAlignment: snapsToTarget, acceptsPartOfLargeTarget: acceptsPartOfLargeTarget);
     }
 
     private bool HasViewportScrollListeners()

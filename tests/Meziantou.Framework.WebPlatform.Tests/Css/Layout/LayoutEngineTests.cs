@@ -6,6 +6,9 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
 
+// The garbage collector stops all the threads while it walks the stacks of these tests, which have thousands of frames: in parallel, they
+// slow each other and the other tests down, until the ones that wait for another thread (e.g. a service worker) reach their time limit
+[TestClass(DisableParallelization = true)]
 public sealed class LayoutEngineTests : IDisposable
 {
     private readonly BrowsingContextScope _contexts = new();
@@ -74,7 +77,7 @@ public sealed class LayoutEngineTests : IDisposable
     /// action on it, on a thread whose stack is 1 MB (the default stack on Windows): a recursion over the tree that does not
     /// continue on a new stack overflows the stack and kills the process.
     /// </summary>
-    private static void RunOnDeepTree(int depth, string style, string element, string leaf, Action<Document, BrowsingContextScope> action)
+    private static void RunOnDeepTree(int depth, string style, string element, string leaf, Action<Document, BrowsingContextScope> action, string root = "")
     {
         Exception? exception = null;
         var thread = new Thread(() =>
@@ -83,7 +86,7 @@ public sealed class LayoutEngineTests : IDisposable
             {
                 using var contexts = new BrowsingContextScope();
                 var context = contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 800, Height = 600 } });
-                var html = "<!DOCTYPE html><style>body { margin: 0 }" + style + "</style>"
+                var html = "<!DOCTYPE html><style>body { margin: 0 }" + style + "</style>" + root
                     + string.Concat(Enumerable.Repeat("<" + element + ">", depth)) + leaf;
                 var document = context.Navigate("https://example.com/", _ => html);
                 contexts.EventLoop.RunUntilIdle();
@@ -102,6 +105,61 @@ public sealed class LayoutEngineTests : IDisposable
             throw new InvalidOperationException("The action failed", exception);
     }
 
+    [Theory]
+    [InlineData("div { padding-left: var(--p) }", 256)]
+    [InlineData("div { padding-left: env(none, calc(var(--p) + 0px)) }", 256)]
+    [InlineData("div { padding: 0 0 0 var(--p) }", 1024)]
+    [InlineData("div { padding-left: var(--q); --q: var(--p) }", 1024)]
+    public void DeeplyNestedBoxes_SubstitutionsNearTheEndOfTheStack_AreComputed(string style, int step)
+    {
+        // The layout computes the values of a box at any depth of the stack, also just before the depth at which it continues
+        // on a new stack: the offsets move the depth of the computations, whatever the size of the frames
+        for (var offset = 0; offset < step * 16; offset += step)
+        {
+            Exception? exception = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var html = "<!DOCTYPE html><style>:root { --p: 4px } " + style + "</style>" + string.Concat(Enumerable.Repeat("<div>", 600));
+                    using var contexts = new BrowsingContextScope();
+                    var document = contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 8000, Height = 600 } }).Navigate("https://example.com/", _ => html);
+                    UseStack(offset, () => document.GetLayoutEngine().EnsureLayout());
+                    var engine = document.GetStyleEngine();
+                    var paddings = document.QuerySelectorAll("div").Select(node => engine.GetStyle((Element)node).GetComputedValue("padding-left"));
+                    Assert.Equal(["4px"], paddings.Distinct(StringComparer.Ordinal));
+                }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    exception = ex;
+                }
+            }, 256 * 1024);
+            thread.Start();
+            thread.Join();
+            if (exception is not null)
+                throw new InvalidOperationException("Wrong values with an offset of " + offset.ToString(System.Globalization.CultureInfo.InvariantCulture), exception);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void UseStack(int size, Action action)
+        {
+            Span<byte> buffer = stackalloc byte[256];
+            buffer.Fill((byte)size);
+            if (size > 0)
+            {
+                UseStack(size - buffer.Length, action);
+            }
+            else
+            {
+                action();
+            }
+
+            GC.KeepAlive(buffer[^1]);
+        }
+    }
+
     [Fact]
     public void DeeplyNestedBoxes_TooManyChainedThreads_ThrowInsufficientExecutionStackException()
     {
@@ -113,6 +171,22 @@ public sealed class LayoutEngineTests : IDisposable
             StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
             Assert.Throws<InsufficientExecutionStackException>(() => document.GetLayoutEngine().EnsureLayout());
         });
+    }
+
+    [Theory]
+    [InlineData("div { float: left }", "div", "")]
+    [InlineData("div { width: max-content }", "div", "")]
+    [InlineData("div { display: flex }", "div", "")]
+    [InlineData("div { display: grid }", "div", "")]
+    [InlineData("div { display: table-cell }", "div", "")]
+    [InlineData("table { border-spacing: 0 } td { padding: 0 }", "table><tr><td", "")]
+    [InlineData("table { border-spacing: 0 }", "table><caption", "")]
+    [InlineData("fieldset, legend { margin: 0; padding: 0; border: 0; min-width: 0 }", "fieldset><legend", "")]
+    [InlineData("", "mtable><mtr><mtd", "<math>")]
+    public void DeeplyNestedFormattingContexts_5000Levels_DoNotOverflowTheStack(string style, string element, string root)
+    {
+        // (the intrinsic sizes of the whole tree are computed by the layout of the first box)
+        RunOnDeepTree(5_000, style, element, root.Length > 0 ? "<mtext id=leaf>x</mtext>" : "<span id=leaf>x</span>", (document, _) => Assert.True(document.GetLayoutEngine().GetBorderBoxRect(document.GetElementById("leaf")!)!.Value.Width > 0), root);
     }
 
     [Fact]
@@ -127,6 +201,86 @@ public sealed class LayoutEngineTests : IDisposable
             Assert.NotNull(engine.EnsureLayout());
             Assert.Equal(1, engine.BoxTreePatchCount);
             Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_MovedWithoutBeingLaidOutAgain_DoNotOverflowTheStack()
+    {
+        // The changes that the layout of the boxes made to the block formatting context are made again at their new position: they are
+        // nested as the boxes
+        RunOnDeepTree(12_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            var leaf = document.GetElementById("leaf")!;
+            var height = engine.GetBorderBoxRect(leaf)!.Value.Height;
+            var count = engine.BoxLayoutCount;
+            document.GetElementById("before")!.SetAttribute("style", "height: 20px");
+            Assert.Equal(new PhysicalRect(0, 20, 800, height), engine.GetBorderBoxRect(leaf));
+            Assert.InRange(engine.BoxLayoutCount - count, 1, 10);
+            Assert.Equal(20 + height, document.DocumentElement!.GetBoundingClientRect().Height);
+        }, "<div id=before style='height: 10px'></div>");
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_InheritTheSizeOfAnAnchorPositionedBox_DoNotOverflowTheStack()
+    {
+        // The boxes inherit the length of the anchor function, one from the other
+        RunOnDeepTree(10_000, "#a { anchor-name: --a; height: 30px } div { height: inherit } body > div:not(#a) { position: absolute; height: anchor-size(--a height) }", "div", "<div id=leaf>x</div>", (document, _) =>
+            Assert.Equal(30, document.GetLayoutEngine().GetBorderBoxRect(document.GetElementById("leaf")!)?.Height), "<div id=a></div>");
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_LayoutThatThrows_DoesNotChangeTheNextLayouts()
+    {
+        // The records that the interrupted layout kept with the boxes (the measures, the fragments and their users) are not the ones of
+        // the next layout, which lays out the document again although nothing changed since then
+        RunOnDeepTree(1_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
+            Assert.Throws<InsufficientExecutionStackException>(() => engine.EnsureLayout());
+            StackGuard.ChainedThreads = 0;
+            Assert.Equal(800, engine.GetBorderBoxRect(document.GetElementById("leaf")!)?.Width);
+
+            // (a change of another element: the boxes of the grid are the ones of the interrupted layout)
+            document.GetElementById("a")!.SetAttribute("style", "height: 30px");
+            StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
+            document.GetElementById("leaf")!.ParentElement!.SetAttribute("style", "color: red");
+            Assert.Throws<InsufficientExecutionStackException>(() => engine.EnsureLayout());
+            StackGuard.ChainedThreads = 0;
+            document.GetElementById("grid")!.NextElementSibling!.Remove();
+            Assert.Equal(new PhysicalRect(0, 0, 400, 50), engine.GetBorderBoxRect(document.GetElementById("a")!.ParentElement!));
+        }, "<div id=grid style='display: grid; grid-template-columns: 1fr 1fr'><div><div id=a style='height: 20px'></div><div style='height: 20px'></div></div><div><div style='height: 10px'></div></div></div>");
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_LayoutThatThrows_IsNotReportedAgainByTheRenderingUpdates()
+    {
+        // The exception is thrown to the script that reads the geometry, which can catch it: the event loop does not throw it later
+        RunOnDeepTree(1_000, "", "div", "<div id=leaf>x</div>", (document, contexts) =>
+        {
+            var engine = document.GetLayoutEngine();
+            var leaf = document.GetElementById("leaf")!;
+            var observer = new IntersectionObserver((_, _) => { });
+            observer.Observe(document.Body!);
+            contexts.EventLoop.RunUntilIdle();
+            StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
+            leaf.TextContent = "y";
+            Assert.Throws<InsufficientExecutionStackException>(() => engine.EnsureLayout());
+            Assert.True(engine.IsTooDeep);
+            document.DefaultView!.RequestAnimationFrame(_ => { });
+            contexts.EventLoop.RunUntilIdle();
+            Assert.Throws<InsufficientExecutionStackException>(() => engine.EnsureLayout());
+
+            // The document is laid out again after a change
+            StackGuard.ChainedThreads = 0;
+            leaf.TextContent = "z";
+            Assert.False(engine.IsTooDeep);
+            document.DefaultView!.RequestAnimationFrame(_ => { });
+            contexts.EventLoop.RunUntilIdle();
+            Assert.Equal(800, engine.GetBorderBoxRect(leaf)?.Width);
+            Assert.False(engine.IsTooDeep);
         });
     }
 

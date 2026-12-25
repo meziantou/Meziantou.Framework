@@ -2,6 +2,7 @@ using System.Xml;
 using System.Xml.XPath;
 using System.Xml.Xsl;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.XPath;
 using ClrXPathExpression = System.Xml.XPath.XPathExpression;
 
 namespace Meziantou.Framework.WebPlatform.Xslt;
@@ -120,7 +121,15 @@ internal sealed class XsltExpressionContext : XsltContext
         _kind = kind;
     }
 
+    public XsltExpressionKind Kind => _kind;
+
     public XsltNamespaceScope NamespaceScope { get; }
+
+    /// <summary>
+    /// The prefix of the functions that replace the ones of the expression being compiled (see <see cref="XPathExpressionRewriter"/>).
+    /// The text of the expression does not contain it, so the prefixes that the stylesheet uses have their own meaning.
+    /// </summary>
+    public string RewrittenFunctionPrefix { get; set; } = XPathExpressionRewriter.FunctionPrefix;
 
     /// <summary>The base URI of the element of the stylesheet, which resolves the relative URIs of document().</summary>
     public string StaticBaseUri { get; }
@@ -131,6 +140,9 @@ internal sealed class XsltExpressionContext : XsltContext
     {
         // The default namespace is not used for the names of an expression (https://www.w3.org/TR/xslt-10/#qname)
         if (prefix.Length == 0)
+            return "";
+
+        if (prefix == RewrittenFunctionPrefix)
             return "";
 
         return NamespaceScope.Lookup(prefix) ?? throw new XsltException($"The namespace prefix '{prefix}' is not declared");
@@ -193,6 +205,9 @@ internal sealed class XsltExpressionContext : XsltContext
 
             return new XsltFunction(this, kind, name);
         }
+
+        if (prefix == RewrittenFunctionPrefix && (XPathStringFunction.Get(name) ?? (IXsltContextFunction?)XPathSiblingFunction.Get(name)) is { } function)
+            return function;
 
         var ns = NamespaceScope.Lookup(prefix);
         if (ns == ExsltCommonNamespace)
@@ -332,6 +347,16 @@ internal sealed class XsltExpression
         try
         {
             var expression = ClrXPathExpression.Compile(text);
+
+            // The syntax is checked before the expression is rewritten. The location steps of a pattern are not changed
+            var rewritten = XPathExpressionRewriter.RewriteWithNamespaces(text, isHtml: false, replaceSiblingSteps: context.Kind is XsltExpressionKind.Expression or XsltExpressionKind.KeyUse);
+            if (rewritten.Expression != text)
+            {
+                expression = ClrXPathExpression.Compile(rewritten.Expression);
+            }
+
+            // The functions are resolved here: the next expression compiled with this context can have another prefix
+            context.RewrittenFunctionPrefix = rewritten.FunctionPrefix;
             expression.SetContext(context);
             return new XsltExpression(text, expression, context);
         }
@@ -362,13 +387,14 @@ internal sealed class XsltExpression
         catch (XPathException ex)
         {
             // System.Xml.XPath wraps the errors of the functions
+            execution.RethrowInterruption();
             for (Exception? inner = ex.InnerException; inner is not null; inner = inner.InnerException)
             {
                 if (inner is XsltException xsltException)
                     throw new XsltException(xsltException.Message, xsltException);
             }
 
-            throw new XsltException($"Error while evaluating '{Text}': {ex.Message}", ex);
+            throw new XsltException($"Error while evaluating '{Text}': {Dom.XPathExpression.GetInnermostError(ex).Message}", ex);
         }
 
         // A chain of variables or parameters that doubles a string reaches gigabytes in a few steps

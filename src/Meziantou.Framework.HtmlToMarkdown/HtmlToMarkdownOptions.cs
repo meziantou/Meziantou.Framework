@@ -89,4 +89,38 @@ public sealed class HtmlToMarkdownOptions
 
     /// <summary>Gets or sets how the tables that a pipe table cannot represent are converted.</summary>
     public ComplexTableHandling ComplexTableHandling { get; set; } = ComplexTableHandling.Flatten;
+
+    /// <summary>
+    /// Gets or sets the maximum length of the HTML fragment, in UTF-16 code units. <see cref="HtmlToMarkdown.Convert(string, HtmlToMarkdownOptions)"/>
+    /// throws an <see cref="ArgumentException"/> for a longer fragment. The default is 1,000,000. Use <see cref="int.MaxValue"/> to
+    /// remove the limit.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxInputLength
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = 1_000_000;
+
+    /// <summary>
+    /// Gets or sets the maximum number of elements the parser creates for the HTML fragment. <see cref="HtmlToMarkdown.Convert(string, HtmlToMarkdownOptions)"/>
+    /// throws an <see cref="ArgumentException"/> for a fragment that creates more elements. The number of elements is not bounded
+    /// by the length of the fragment: the parser recreates the open formatting elements (<c>b</c>, <c>i</c>, <c>a</c>, …) in each
+    /// new paragraph, so a few kilobytes can create millions of elements. The default is 100,000. Use <see cref="int.MaxValue"/>
+    /// to remove the limit.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxElementCount
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = 100_000;
 }

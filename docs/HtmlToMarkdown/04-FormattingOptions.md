@@ -22,6 +22,7 @@ description: Choose the syntax of headings, emphasis, code blocks, lists, horizo
 | [UseCssWhiteSpace](cref:Meziantou.Framework.HtmlToMarkdownOptions.UseCssWhiteSpace) | `true` | `false` collapses the whitespace even when a style preserves it: see [Preserved whitespace](03-ConvertedElements.md#preserved-whitespace) |
 | [TableSpanHandling](cref:Meziantou.Framework.TableSpanHandling) | [Ignore](cref:Meziantou.Framework.TableSpanHandling.Ignore) | [Ignore](cref:Meziantou.Framework.TableSpanHandling.Ignore), [EmptyCells](cref:Meziantou.Framework.TableSpanHandling.EmptyCells), [Duplicate](cref:Meziantou.Framework.TableSpanHandling.Duplicate): see [Spanned cells](03-ConvertedElements.md#spanned-cells) |
 | [ComplexTableHandling](cref:Meziantou.Framework.ComplexTableHandling) | [Flatten](cref:Meziantou.Framework.ComplexTableHandling.Flatten) | [Flatten](cref:Meziantou.Framework.ComplexTableHandling.Flatten), [Html](cref:Meziantou.Framework.ComplexTableHandling.Html): see [Complex tables](03-ConvertedElements.md#complex-tables) |
+| [MaxInputLength](cref:Meziantou.Framework.HtmlToMarkdownOptions.MaxInputLength), [MaxElementCount](cref:Meziantou.Framework.HtmlToMarkdownOptions.MaxElementCount) | `1_000_000`, `100_000` | The size of the input: see [Limit the size of the input](05-UnknownElementsAndUntrustedHtml.md#limit-the-size-of-the-input) |
 
 ## Headings
 
@@ -68,7 +69,9 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-[ThematicBreak](cref:Meziantou.Framework.HtmlToMarkdownOptions.ThematicBreak) is written as is: give a valid Markdown horizontal rule, such as `---`, `***`, `___` or `* * *`. [UnorderedListMarker](cref:Meziantou.Framework.HtmlToMarkdownOptions.UnorderedListMarker) and [CodeBlockFenceCharacter](cref:Meziantou.Framework.HtmlToMarkdownOptions.CodeBlockFenceCharacter) throw an `ArgumentOutOfRangeException` when they are set to another character:
+Some places need another marker than the one of the option. Markdown does not read `_` inside a word, so the emphasis is written with `*` there. The second of two consecutive lists gets another list marker: see [Lists and task lists](03-ConvertedElements.md#lists-and-task-lists).
+
+[ThematicBreak](cref:Meziantou.Framework.HtmlToMarkdownOptions.ThematicBreak) is written as is: give a valid Markdown horizontal rule, such as `---`, `***`, `___` or `* * *`. In a list item, its character is replaced when Markdown would read it with the marker of the item (`- ***`). [UnorderedListMarker](cref:Meziantou.Framework.HtmlToMarkdownOptions.UnorderedListMarker) and [CodeBlockFenceCharacter](cref:Meziantou.Framework.HtmlToMarkdownOptions.CodeBlockFenceCharacter) throw an `ArgumentOutOfRangeException` when they are set to another character:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_InvalidOptionValue;format=md-fenced-code-block;dedent=true -->
 ```csharp

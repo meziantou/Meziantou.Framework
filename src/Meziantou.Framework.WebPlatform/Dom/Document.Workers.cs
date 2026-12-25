@@ -61,6 +61,10 @@ public partial class Document
             document.ConnectionAllowlists = policySource!.ConnectionAllowlists;
             document.RequiredConnectionAllowlist = policySource.RequiredConnectionAllowlist;
             document.AddressSpace = policySource.AddressSpace;
+
+            // https://w3c.github.io/webappsec-subresource-integrity/#policy-container-integrity-policy
+            document.IntegrityPolicy = policySource.IntegrityPolicy;
+            document.ReportOnlyIntegrityPolicy = policySource.ReportOnlyIntegrityPolicy;
         }
 
         // The CSP list is cloned with its self-origin (https://html.spec.whatwg.org/multipage/workers.html#initialize-worker-policy-container):

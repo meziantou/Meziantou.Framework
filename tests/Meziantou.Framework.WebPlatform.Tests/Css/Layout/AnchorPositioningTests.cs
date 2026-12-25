@@ -286,6 +286,42 @@ public sealed class AnchorPositioningTests : IDisposable
     }
 
     [Fact]
+    public void PositionTryFallbacks_VerticalTextUsesTheSizeInheritedFromTheOption()
+    {
+        // The nearest scroll container of the vertical text inherits its height from the box: it is the one of the position option
+        var document = Parse("""
+            <style>
+              body { font: 10px/10px monospace }
+              #host { position: relative; width: 400px; height: 400px }
+              #anchor { anchor-name: --x; position: absolute; left: 0; top: 0; width: 10px; height: 10px }
+              #target { position: absolute; position-anchor: --x; left: 20px; top: 0; width: 100px; height: 100px; position-try-fallbacks: --o1 }
+              @position-try --o1 { height: 60px; left: 220px; width: 100px }
+              #scroller { height: inherit; overflow: hidden }
+              #text { writing-mode: vertical-rl }
+            </style>
+            <div id=host><div id=anchor></div><div id=target><div id=scroller><div><div><div id=text>aaaa bbbb cccc dddd eeee ffff gggg hhhh</div></div></div></div></div></div>
+            """);
+        Assert.Equal(100, Get(document, "text").OffsetHeight);
+        Get(document, "host").Style.SetProperty("height", "80px");
+        Assert.Equal(60, Get(document, "scroller").OffsetHeight);
+        Assert.Equal(60, Get(document, "text").OffsetHeight);
+        Get(document, "host").Style.SetProperty("height", "400px");
+        Assert.Equal(100, Get(document, "text").OffsetHeight);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void AnchoredBoxesNextToManyVerticalTexts_AreLaidOutInLinearTime()
+    {
+        var html = "<style>#x { anchor-name: --x } .a { position: absolute; position-anchor: --x; left: anchor(right) } .v { writing-mode: vertical-rl }</style><div id=x>x</div>"
+            + string.Concat(Enumerable.Repeat("<div class=a>a</div>", 2000)) + string.Concat(Enumerable.Repeat("<div>", 200)) + string.Concat(Enumerable.Repeat("<div class=v>v</div>", 2000));
+        CpuTimeBudget.Run("Laying out the anchored boxes", TimeSpan.FromSeconds(3), () =>
+        {
+            var document = Parse(html);
+            return document.Body!.ScrollHeight;
+        });
+    }
+
+    [Fact]
     public void PositionTryFallbacks_UsesTheFirstOptionThatFits()
     {
         var document = Parse("""

@@ -285,6 +285,41 @@ public sealed class SvgAnimationTests : IDisposable
         Assert.Equal((31, 62), (matrix.E, matrix.F));
     }
 
+    [Theory]
+    [InlineData("linear", "0;1", "0;1", new double[] { 0, 25, 50, 75, 100 })]
+    [InlineData("linear", "0;.5;1", "1;0;1", new double[] { 100, 50, 0, 50, 100 })]
+    [InlineData("linear", "0;.25;.5;1", "0;1;.5;.5", new double[] { 0, 100, 50, 50, 50 })]
+    [InlineData("discrete", "0;.5", "0;.25", new double[] { 0, 0, 25, 25, 25 })]
+    public void AnimateMotion_KeyPoints_TheNumberOfValuesDoesNotMatter(string calcMode, string keyTimes, string keyPoints, double[] expected)
+    {
+        var (document, svg) = LoadPaused($"""
+            <rect id=values width=10 height=10><animateMotion values="0,0;50,0;100,0" calcMode="{calcMode}" keyTimes="{keyTimes}" keyPoints="{keyPoints}" dur=4s fill=freeze /></rect>
+            <rect id=fromTo width=10 height=10><animateMotion from="0,0" to="100,0" calcMode="{calcMode}" keyTimes="{keyTimes}" keyPoints="{keyPoints}" dur=4s fill=freeze /></rect>
+            <rect id=path width=10 height=10><animateMotion path="M0 0H100" calcMode="{calcMode}" keyTimes="{keyTimes}" keyPoints="{keyPoints}" dur=4s fill=freeze /></rect>
+            """);
+
+        for (var i = 0; i < expected.Length; i++)
+        {
+            svg.SetCurrentTime(i);
+            Assert.Equal(expected[i], ((SvgRectElement)document.GetElementById("path")!).GetCtm()!.E, 1e-6);
+            Assert.Equal(expected[i], ((SvgRectElement)document.GetElementById("values")!).GetCtm()!.E, 1e-6);
+            Assert.Equal(expected[i], ((SvgRectElement)document.GetElementById("fromTo")!).GetCtm()!.E, 1e-6);
+        }
+    }
+
+    [Fact]
+    public void AnimateMotion_KeyTimesWithoutKeyPoints_NeedAsManyValues()
+    {
+        var (document, svg) = LoadPaused("""
+            <rect id=invalid width=10 height=10><animateMotion values="0,0;50,0;100,0" calcMode=linear keyTimes="0;1" dur=4s fill=freeze /></rect>
+            <rect id=valid width=10 height=10><animateMotion values="0,0;50,0;100,0" calcMode=linear keyTimes="0;.75;1" dur=4s fill=freeze /></rect>
+            """);
+
+        svg.SetCurrentTime(3);
+        Assert.Equal(0, ((SvgRectElement)document.GetElementById("invalid")!).GetCtm()!.E);
+        Assert.Equal(50, ((SvgRectElement)document.GetElementById("valid")!).GetCtm()!.E);
+    }
+
     [Fact]
     public void Timeline_BeginsWithTheLoadEventAndFollowsTheClock()
     {

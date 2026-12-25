@@ -47,7 +47,7 @@ Assert.Equal([1, 2, 3], bytes.ToArray());
 
 [JsBinaryData.TryGetBufferSource](cref:Meziantou.Framework.JavaScriptEngine.JsBinaryData.TryGetBufferSource) gives the bytes of an `ArrayBuffer`, a `SharedArrayBuffer`, a typed array or a `DataView`, with its kind and whether the memory is shared. It runs no code of the script and copies nothing: the `Memory<byte>` is a view of the buffer, and your writes are visible to the scripts. It is empty when the buffer is detached, and the method returns false for any other value. The bytes of a typed array are its elements, in the byte order of the machine.
 
-[JsBinaryData.IsResizable](cref:Meziantou.Framework.JavaScriptEngine.JsBinaryData.IsResizable) tells whether the memory can change size: a resizable `ArrayBuffer`, a growable `SharedArrayBuffer`, or a view of one. An API that keeps the `Memory<byte>` can reject these buffers, as the Web APIs do unless they allow them.
+[JsBinaryData.IsResizable](cref:Meziantou.Framework.JavaScriptEngine.JsBinaryData.IsResizable) tells whether the memory can change size: a resizable `ArrayBuffer`, a growable `SharedArrayBuffer`, or a view of one. An API that keeps the `Memory<byte>` can reject these buffers, as the Web APIs do unless they allow them. [JsBinaryData.IsLengthTracking](cref:Meziantou.Framework.JavaScriptEngine.JsBinaryData.IsLengthTracking) tells whether a typed array or a `DataView` was created without a length on such a buffer: its length follows the one of the buffer.
 
 ## Share memory between engines
 

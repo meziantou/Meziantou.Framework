@@ -87,7 +87,19 @@ public sealed class XmlHttpRequestUpload : XmlHttpRequestEventTarget
     }
 
     /// <summary>Whether an event listener is registered (https://xhr.spec.whatwg.org/#upload-listener-flag).</summary>
-    internal bool HasEventListeners => Array.Exists(EventListenerList, listener => !listener.Removed);
+    internal bool HasEventListeners
+    {
+        get
+        {
+            foreach (var listener in EventListenerList)
+            {
+                if (!listener.Removed)
+                    return true;
+            }
+
+            return false;
+        }
+    }
 }
 
 /// <summary>The type of the response of an <see cref="XmlHttpRequest"/> (https://xhr.spec.whatwg.org/#xmlhttprequestresponsetype).</summary>

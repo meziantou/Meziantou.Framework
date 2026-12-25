@@ -208,4 +208,18 @@ public sealed class JsonHttpRecordingStoreTests : IDisposable
         Assert.Equal("Vendor Failure", loaded.ReasonPhrase);
         Assert.Equal("2.0", loaded.HttpVersion);
     }
+
+    [Fact]
+    public async Task RoundTrip_NullRequestUri()
+    {
+        using var temporaryFile = TemporaryFile.Create("null-uri.json");
+        var filePath = (string)temporaryFile;
+        await File.WriteAllTextAsync(filePath, """[{"method":"GET","requestUri":null,"statusCode":200}]""");
+
+        var store = new JsonHttpRecordingStore(filePath);
+        await store.SaveAsync(await store.LoadAsync(CancellationToken.None), CancellationToken.None);
+
+        var entry = Assert.Single(await store.LoadAsync(CancellationToken.None));
+        Assert.Null(entry.RequestUri);
+    }
 }

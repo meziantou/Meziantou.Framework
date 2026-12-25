@@ -1,6 +1,8 @@
 extern alias MeziantouFramework;
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Channels;
 using MeziantouFramework::Meziantou.Framework.Diagnostics;
@@ -24,13 +26,14 @@ public sealed class FetchTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private Document Load(string html, CookieJar? cookieJar = null)
+    private Document Load(string html, CookieJar? cookieJar = null, WebAssembly.WebAssemblyRuntime? webAssembly = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
             DocumentLoader = _loader,
             CookieJar = cookieJar,
             ScriptEngine = _engine,
+            WebAssemblyRuntime = webAssembly,
             UnhandledScriptError = (_, error) => _errors.Add(error),
         });
 
@@ -91,6 +94,83 @@ public sealed class FetchTests : IDisposable
         headers.Set("X-B", "3");
         headers.Delete("Set-Cookie");
         Assert.Equal(["a: c", "x-b: 3"], headers.Select(header => header.Key + ": " + header.Value));
+    }
+
+    [Fact]
+    public void Headers_IterationSortsTheHeadersOnce()
+    {
+        var headers = new Headers();
+        for (var i = 0; i < 1000; i++)
+        {
+            headers.Append("X-" + i.ToString(CultureInfo.InvariantCulture), "value");
+        }
+
+        // The iterators of the bindings read one pair at each step
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var count = 0;
+        while (PairIterable.TryGetPair(headers, count, out _))
+        {
+            count++;
+        }
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.Equal(1000, count);
+        Assert.True(allocated < 2_000_000, $"{allocated} bytes");
+    }
+
+    [Fact]
+    public void PairIterables_IterationReadsThePairsByIndex()
+    {
+        // Reading the pairs from the first one at each step takes minutes
+        const int Count = 1_000_000;
+        var searchParams = new UrlSearchParams();
+        var formData = new FormData();
+        for (var i = 0; i < Count; i++)
+        {
+            searchParams.Append("a", "b");
+            formData.Append("a", "b");
+        }
+
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.True(PairIterable.TryGetPair(searchParams, i, out _));
+            Assert.True(PairIterable.TryGetPair(formData, i, out _));
+        }
+
+        Assert.False(PairIterable.TryGetPair(searchParams, Count, out _));
+        Assert.False(PairIterable.TryGetPair(formData, Count, out _));
+    }
+
+    [Fact]
+    public void PairIterables_IterationSeesTheChanges()
+    {
+        var document = Load("""
+            <script>
+              const results = [];
+              function iterate(list, change) {
+                const names = [];
+                for (const [name, value] of list) {
+                  names.push(name + value);
+                  if (names.length === 2) change(list);
+                }
+
+                results.push(names.join());
+              }
+
+              for (const create of [() => new Headers([['a', '1'], ['b', '1'], ['d', '1']]), () => new URLSearchParams('a=1&b=1&d=1'), () => { const data = new FormData(); data.append('a', '1'); data.append('b', '1'); data.append('d', '1'); return data; }]) {
+                iterate(create(), list => list.append('e', '1'));
+                iterate(create(), list => list.append('c', '1'));
+                iterate(create(), list => list.set('d', '2'));
+                iterate(create(), list => list.delete('d'));
+                iterate(create(), list => list.delete('a'));
+              }
+
+              document.title = results.join('|');
+            </script>
+            """);
+
+        // The headers are sorted by name: the one added before the position of the iteration moves the others
+        Assert.Equal("a1,b1,d1,e1|a1,b1,c1,d1|a1,b1,d2|a1,b1|a1,b1|a1,b1,d1,e1|a1,b1,d1,c1|a1,b1,d2|a1,b1|a1,b1|a1,b1,d1,e1|a1,b1,d1,c1|a1,b1,d2|a1,b1|a1,b1", document.Title);
     }
 
     [Fact]
@@ -787,6 +867,60 @@ public sealed class FetchTests : IDisposable
         Assert.True(body.WasCanceled);
     }
 
+    [Theory]
+    [InlineData("const reader = response.clone(); response.body.cancel()")]
+    [InlineData("const reader = response; response.clone().body.cancel()")]
+    [InlineData("const other = response.clone(); const reader = response.clone(); response.body.cancel(); other.body.cancel()")]
+    public async Task Fetch_AbortAfterABodyOfACloneIsCanceled_StopsReadingTheOtherOne(string script)
+    {
+        var body = new TrackedBody();
+        _loader.Responses["https://example.com/stream"] = new DocumentResource("a"u8.ToArray()) { RemainingContentBytes = body };
+        var document = Load($$"""
+            <script>
+              {{StreamLogScript}}
+              const controller = new AbortController();
+              fetch('stream', { signal: controller.signal }).then(response => {
+                {{script}};
+                readAll(reader);
+                window.abortFetch = () => controller.abort();
+              });
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title == "a" && body.IsReading, () => document.Title);
+        Assert.False(body.WasCanceled);
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "abortFetch()");
+        await WaitUntilAsync(() => document.Title == "a|AbortError" && body.IsDisposed, () => document.Title + ":" + body.IsDisposed);
+        Assert.True(body.WasCanceled);
+    }
+
+    [Fact]
+    public async Task Fetch_CompletedFetches_AreNotKeptByTheSignal()
+    {
+        _loader.Responses["https://example.com/data"] = new DocumentResource("abc"u8.ToArray());
+        var document = Load("""
+            <script>
+              const controller = new AbortController();
+              const references = [];
+              (async () => {
+                for (let i = 0; i < 30; i++) {
+                  const response = await fetch('data', { signal: controller.signal });
+                  references.push(new WeakRef(response));
+                  if (await response.text() !== 'abc') throw new Error('body');
+                }
+                document.title = 'done';
+              })();
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title == "done", () => document.Title);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "document.title = references.filter(r => r.deref() !== undefined).length <= 3; controller.abort()");
+        Assert.Equal("true", document.Title);
+    }
+
     [Fact]
     public async Task Fetch_AbortOfAnOpaqueResponse_StopsReadingTheBodyOfTheInternalResponse()
     {
@@ -884,6 +1018,139 @@ public sealed class FetchTests : IDisposable
         Assert.Contains(_loader.Requests, request => request.Url == "https://api.example.com/secret" && request.GetCookieHeader() is not null);
     }
 
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("complete")]
+    [InlineData("fail")]
+    public async Task FetchBodyChannel_EndsOnce(string end)
+    {
+        var (canceled, resumed, ended) = (0, 0, 0);
+        var channel = new FetchBodyChannel(() => canceled++, () => resumed++, () => ended++);
+        Assert.True(channel.Write(new byte[1]));
+        Assert.Equal(0, ended);
+        switch (end)
+        {
+            case "cancel":
+                channel.Cancel();
+                break;
+            case "complete":
+                channel.Complete();
+                break;
+            case "fail":
+                channel.Fail(new IOException("failed"));
+                break;
+        }
+
+        Assert.Equal(1, ended);
+        Assert.False(channel.Write(new byte[FetchBodyChannel.MaxQueuedBytes]));
+        channel.Fail(new IOException("too late"));
+        channel.Complete();
+
+        var received = 0;
+        var error = "";
+        try
+        {
+            await foreach (var chunk in channel)
+            {
+                received += chunk.Length;
+            }
+        }
+        catch (IOException ex)
+        {
+            error = ex.Message;
+        }
+
+        channel.Cancel();
+        Assert.Equal((1, end == "fail" ? "failed" : ""), (received, error));
+        Assert.Equal((1, 0, 1), (canceled, resumed, ended));
+    }
+
+    [Fact]
+    public async Task SharedResponseBody_GivesAllTheChunksToEachBranch()
+    {
+        var disposed = 0;
+        var body = new SharedResponseBody(ReadChunks());
+        var branches = new[] { body.CreateBranch(), body.CreateBranch(), body.CreateBranch() };
+        body.Close();
+        Assert.Throws<InvalidOperationException>(body.CreateBranch);
+
+        // The first branch does not wait for the others, and a branch can be discarded while it is read, or before
+        branches[0].Discard();
+        Assert.Equal("abc", await ReadAsync(branches[1]));
+        Assert.Equal(1, disposed);
+        Assert.Equal("abc", await ReadAsync(branches[2]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ReadAsync(branches[1]));
+
+        async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks()
+        {
+            // The memory of a chunk is reused for the next one
+            var buffer = new byte[1];
+            try
+            {
+                foreach (var b in "abc"u8.ToArray())
+                {
+                    await Task.Yield();
+                    buffer[0] = b;
+                    yield return buffer;
+                }
+            }
+            finally
+            {
+                disposed++;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SharedResponseBody_IsDiscardedWithItsLastBranch(bool isRead)
+    {
+        var source = new PendingBody();
+        var body = new SharedResponseBody(source);
+        var (branch1, branch2) = (body.CreateBranch(), body.CreateBranch());
+        var read = isRead ? ReadAsync(branch1) : null;
+        branch1.Discard();
+        branch2.Discard();
+        branch2.Discard();
+        Assert.False(source.IsReleased);
+        body.Close();
+        body.Close();
+        await WaitForAsync(() => source.IsReleased || isRead, "The body is not released");
+        if (read is not null)
+        {
+            await Assert.ThrowsAsync<TaskCanceledException>(() => read);
+        }
+    }
+
+    private static async Task<string> ReadAsync(IAsyncEnumerable<ReadOnlyMemory<byte>> body)
+    {
+        var result = new StringBuilder();
+        await foreach (var chunk in body)
+        {
+            result.Append(Encoding.UTF8.GetString(chunk.Span));
+        }
+
+        return result.ToString();
+    }
+
+    [Fact]
+    public async Task FetchBodyChannel_EmptyChunksPauseTheWriter()
+    {
+        var resumed = 0;
+        var channel = new FetchBodyChannel(() => { }, () => resumed++);
+        var count = 1;
+        while (channel.Write(ReadOnlyMemory<byte>.Empty))
+        {
+            count++;
+            Assert.True(count <= FetchBodyChannel.MaxQueuedBytes);
+        }
+
+        await using var enumerator = channel.GetAsyncEnumerator();
+        Assert.True(await enumerator.MoveNextAsync());
+        Assert.Equal(1, resumed);
+    }
+
     [Fact]
     public async Task Fetch_ReplacedIntrinsics_DoNotExposeTheRecordsOfTheRequests()
     {
@@ -936,6 +1203,559 @@ public sealed class FetchTests : IDisposable
             """);
 
         await WaitUntilAsync(() => document.Title == "a:canceled" && body.IsDisposed, () => document.Title + ":" + body.IsDisposed);
+    }
+
+    [Theory]
+    [InlineData("fetch('https://example.com/body', { redirect: 'error' }).catch(() => {})", 302, "Location: /other")]
+    [InlineData("fetch('https://example.com/body').catch(() => {})", 302, "Location: http://[")]
+    [InlineData("document.head.append(Object.assign(document.createElement('script'), { src: 'https://other.example/body', crossOrigin: 'anonymous' }))", 200, "Content-Type: text/javascript")]
+    [InlineData("document.body.append(Object.assign(document.createElement('iframe'), { src: 'https://example.com/body' }))", 204, "")]
+    [InlineData("fetch('https://other.example/body').catch(() => {})", 200, "")]
+    [InlineData("fetch('https://other.example/body', { mode: 'no-cors' }).catch(() => {})", 200, "Cross-Origin-Resource-Policy: same-origin")]
+    [InlineData("const xhr = new XMLHttpRequest(); xhr.open('GET', 'https://other.example/body'); xhr.send()", 200, "")]
+    [InlineData("new EventSource('https://other.example/body')", 200, "Content-Type: text/event-stream")]
+    [InlineData("fetch('https://other.example/body', { method: 'PUT' }).catch(() => {})", 200, "Content-Type: text/event-stream")]
+    [InlineData("fetch('https://other.example/body', { method: 'PUT' }).catch(() => {})", 200, "")]
+    [InlineData("new EventSource('https://example.com/body')", 200, "Content-Type: text/plain")]
+    [InlineData("new EventSource('https://example.com/body')", 500, "Content-Type: text/event-stream")]
+    [InlineData("document.body.append(Object.assign(document.createElement('iframe'), { src: 'https://example.com/body' }))", 200, "X-Frame-Options: DENY")]
+    public async Task ResponseThatIsNotUsed_ReleasesItsBody(string script, int status, string header)
+    {
+        var body = new PendingBody();
+        List<KeyValuePair<string, string>> headers = header.Split(": ", 2) is [var name, var value] ? [new(name, value)] : [];
+        _loader.Handler = request => request.Url.EndsWith("/body", StringComparison.Ordinal)
+            ? new DocumentResource(ReadOnlyMemory<byte>.Empty) { StatusCode = status, Headers = headers, RemainingContentBytes = body }
+            : null;
+        var document = Load("<body><script>" + script + "</script>");
+        await WaitUntilAsync(() => body.IsReleased || _loader.IsCanceled("/body"), () => "The body is not released");
+        Assert.True(document.IsFullyActive);
+    }
+
+    [Fact]
+    public async Task CorsPreflight_DoesNotWaitForItsBody()
+    {
+        var body = new PendingBody();
+        _loader.Handler = request => (request.Url, request.Method) switch
+        {
+            ("https://other.example/body", "OPTIONS") => new DocumentResource("a"u8.ToArray()) { Headers = [new("Content-Type", "text/event-stream"), new("Access-Control-Allow-Origin", "*"), new("Access-Control-Allow-Methods", "PUT")], RemainingContentBytes = body },
+            ("https://other.example/body", "PUT") => new DocumentResource("done") { Headers = [new("Access-Control-Allow-Origin", "*")] },
+            _ => null,
+        };
+        var document = Load("<script>fetch('https://other.example/body', { method: 'PUT' }).then(response => response.text()).then(text => document.title = text, e => document.title = e.name)</script>");
+        await WaitUntilAsync(() => document.Title.Length > 0 && (body.IsReleased || _loader.IsCanceled("/body")), () => document.Title);
+        Assert.Equal("done", document.Title);
+    }
+
+    [Fact]
+    public async Task Revalidation_BlockedByTheCorsCheck_ReleasesItsBody()
+    {
+        var body = new PendingBody();
+        var count = 0;
+        _loader.Handler = request => request.Url != "https://other.example/body" ? null
+            : ++count == 1 ? new DocumentResource("stored") { Headers = [new("Access-Control-Allow-Origin", "*"), new("Cache-Control", "max-age=0, stale-while-revalidate=60")] }
+            : new DocumentResource("a"u8.ToArray()) { RemainingContentBytes = body };
+        var document = Load("""
+            <script>
+              const get = () => fetch('https://other.example/body').then(response => response.text());
+              get().then(first => get().then(second => document.title = first + ',' + second), e => document.title = e.name);
+            </script>
+            """);
+        await WaitUntilAsync(() => document.Title.Length > 0 && body.IsReleased, () => document.Title + " " + count);
+        Assert.Equal("stored,stored", document.Title);
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
+    public async Task StreamedResponse_ThatCanBeUsed_KeepsItsBody()
+    {
+        // The body of a redirect without location is the one of the response
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> GetChunks()
+        {
+            await Task.Yield();
+            yield return "b"u8.ToArray();
+        }
+
+        _loader.Handler = request => request.Url switch
+        {
+            "https://example.com/redirect" => new DocumentResource("a"u8.ToArray()) { StatusCode = 302, RemainingContentBytes = GetChunks() },
+            "https://other.example/script.js" => new DocumentResource("window."u8.ToArray()) { Headers = [new("Content-Type", "text/javascript"), new("Cache-Control", "max-age=600"), new("Access-Control-Allow-Origin", " https://example.com ")], RemainingContentBytes = GetScript() },
+            "https://other.example/blocked.js" => new DocumentResource("window."u8.ToArray()) { Headers = [new("Content-Type", "text/javascript"), new("Cache-Control", "max-age=600")], RemainingContentBytes = GetScript() },
+            _ => null,
+        };
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> GetScript()
+        {
+            await Task.Yield();
+            yield return "count = (window.count ?? 0) + 1;"u8.ToArray();
+        }
+
+        var document = Load("""
+            <body><script>
+              const load = (src, crossOrigin) => new Promise(resolve => document.body.append(Object.assign(document.createElement('script'), { src, crossOrigin, onload() { resolve('load ' + window.count); }, onerror() { resolve('error ' + window.count); } })));
+              (async () => {
+                const response = await fetch('redirect');
+                const results = [response.status, await response.text()];
+                results.push(await load('https://other.example/script.js', 'anonymous'));
+                results.push(await load('https://other.example/blocked.js', 'anonymous'));
+                results.push(await load('https://other.example/blocked.js', null));
+                document.title = results.join();
+              })();
+            </script>
+            """);
+        await WaitUntilAsync(() => document.Title.Length > 0, () => "Not loaded");
+
+        Assert.Equal("302,ab,load 1,error 1,load 2", document.Title);
+    }
+
+    [Fact]
+    public async Task Fetch_ResponseReplacedByARetry_ReleasesItsBody()
+    {
+        var bodies = new List<PendingBody>();
+        _loader.Handler = request =>
+        {
+            if (request.Url != "https://example.com/body")
+                return null;
+
+            if (bodies.Count == 1)
+                return new DocumentResource("retried");
+
+            bodies.Add(new PendingBody());
+            return new DocumentResource(ReadOnlyMemory<byte>.Empty) { StatusCode = 421, RemainingContentBytes = bodies[0] };
+        };
+        var document = Load("<script>fetch('body').then(response => response.text()).then(text => document.title = text)</script>");
+        await WaitUntilAsync(() => document.Title == "retried" && (bodies[0].IsReleased || _loader.IsCanceled("/body")), () => document.Title);
+    }
+
+    [Theory]
+    [InlineData("fetch('body')")]
+    [InlineData("fetch('body').then(response => response.text())")]
+    [InlineData("fetch('body').then(response => response.body.getReader().read())")]
+    [InlineData("fetch('https://other.example/body', { mode: 'no-cors' })")]
+    [InlineData("const xhr = new XMLHttpRequest(); xhr.open('GET', 'body'); xhr.send()")]
+    [InlineData("new EventSource('body')")]
+    [InlineData("new Image().src = 'body'")]
+    [InlineData("document.head.append(Object.assign(document.createElement('script'), { src: 'body' }))")]
+    [InlineData("document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'body' }))")]
+    [InlineData("document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href: 'body' }))")]
+    [InlineData("document.body.append(Object.assign(document.createElement('iframe'), { src: 'body' }))")]
+    [InlineData("new Worker('body')")]
+    public async Task Dispose_ReleasesTheBodiesOfTheRequests(string script)
+    {
+        var body = new PendingBody();
+        List<KeyValuePair<string, string>> headers = script.Contains("EventSource", StringComparison.Ordinal) ? [new("Content-Type", "text/event-stream")] : [];
+        _loader.Handler = request => request.Url.EndsWith("/body", StringComparison.Ordinal) ? new DocumentResource("a"u8.ToArray()) { Headers = headers, RemainingContentBytes = body } : null;
+        var document = Load("<body><script>" + script + "</script>");
+        var context = document.BrowsingContext!;
+        await WaitUntilAsync(() => _loader.Requests.Exists(request => request.Url.EndsWith("/body", StringComparison.Ordinal)), () => "The request is not sent");
+
+        // The rest of the body never arrives
+        for (var i = 0; i < 5; i++)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
+        Assert.False(body.IsReleased);
+        context.Dispose();
+        await WaitForAsync(() => body.IsReleased || _loader.IsCanceled("/body"), "The body is not released");
+    }
+
+    [Theory]
+    [InlineData("fetch('https://other.example/body', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: '{}' })", 2)]
+    [InlineData("navigator.serviceWorker.register('/body')", 1)]
+    [InlineData("fetch('https://other.example/body', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })", -1)]
+    public async Task Close_DoesNotCancelTheRequestsThatOutliveThePage(string script, int expectedRequests)
+    {
+        // The response arrives once the page is closed: the CORS-preflight request of a keepalive request, or the script of a service worker
+        var response = new TaskCompletionSource<DocumentResource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tokens = new ConcurrentQueue<CancellationToken>();
+        var loader = new TokenRecordingLoader((url, cancellationToken) =>
+        {
+            if (url == "https://example.com/popup.html")
+                return ValueTask.FromResult<DocumentResource?>(new DocumentResource("<script>" + script + "</script>"));
+
+            tokens.Enqueue(cancellationToken);
+            return new ValueTask<DocumentResource?>(response.Task);
+        });
+        var context = _contexts.Create(new BrowsingContextOptions { DocumentLoader = loader, ScriptEngine = _engine });
+        var document = context.Navigate("https://example.com/", _ => """
+            <script>
+              const popup = open('popup.html');
+              function closePopup() {
+                popup.close();
+                setInterval(() => { if (popup.closed) document.title = 'closed'; }, 1);
+              }
+            </script>
+            """);
+        await WaitUntilAsync(() => !tokens.IsEmpty, () => "The request is not sent");
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "closePopup()");
+        await WaitUntilAsync(() => document.Title == "closed", () => "The page is not closed");
+        Assert.True(tokens.TryPeek(out var token));
+        Assert.Equal(expectedRequests < 0, token.IsCancellationRequested);
+        if (expectedRequests < 0)
+            return;
+
+        response.SetResult(new DocumentResource("")
+        {
+            Headers = [new("Access-Control-Allow-Origin", "*"), new("Access-Control-Allow-Headers", "content-type"), new("Access-Control-Allow-Methods", "POST"), new("Content-Type", "text/javascript")],
+        });
+        await WaitUntilAsync(() => tokens.Count >= expectedRequests, () => "The request is not sent after its preflight");
+    }
+
+    private sealed class TokenRecordingLoader(Func<string, CancellationToken, ValueTask<DocumentResource?>> load) : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken) => load(request.Url, cancellationToken);
+    }
+
+    [Fact]
+    public async Task Dispose_DoesNotReleaseTheBodyOfADownload()
+    {
+        var body = new PendingBody();
+        _loader.Handler = _ => new DocumentResource("a"u8.ToArray()) { Headers = [new("Content-Disposition", "attachment")], RemainingContentBytes = body };
+        Download? download = null;
+        var context = _contexts.Create(new BrowsingContextOptions { DocumentLoader = _loader, DownloadStarted = (_, value) => download = value });
+        var document = context.Navigate("https://example.com/", _ => "<a href='file'>x</a>");
+        ((HtmlElement)document.QuerySelector("a")!).Click();
+        await WaitUntilAsync(() => download is not null, () => "The download does not start");
+
+        // The application still receives the file, and can cancel it
+        using var cancellation = new CancellationTokenSource();
+        var enumerator = download!.Resource.RemainingContentBytes!.GetAsyncEnumerator(cancellation.Token);
+        var read = enumerator.MoveNextAsync().AsTask();
+        context.Dispose();
+        Assert.False(body.IsReleased);
+        Assert.False(_loader.IsCanceled("/file"));
+        Assert.False(read.IsCompleted);
+
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAsync<TaskCanceledException>(() => read);
+        await enumerator.DisposeAsync();
+        Assert.True(body.IsReleased);
+    }
+
+    private static async Task WaitForAsync(Func<bool> condition, string description)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException(description);
+
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Theory]
+    [InlineData("const reader = response.body.getReader();")]
+    [InlineData("response.body; const reader = response.body.getReader();")]
+    [InlineData("await response.clone().text(); const reader = response.body.getReader();")]
+    [InlineData("const reader = response.clone().body.getReader();")]
+    public async Task EmptyBody_IsNotErroredByTheAbortOfItsFetch(string script)
+    {
+        _loader.Responses["https://example.com/empty"] = new DocumentResource("");
+        var document = Load($$"""
+            <script>
+              (async () => {
+                const controller = new AbortController();
+                const response = await fetch('empty', { signal: controller.signal });
+                {{script}}
+                controller.abort();
+                const { done, value } = await reader.read();
+                await reader.closed;
+                return [done, value].join();
+              })().then(result => document.title = result, error => document.title = error.name);
+            </script>
+            """);
+        await WaitUntilAsync(() => document.Title.Length > 0, () => "The body is not read");
+        Assert.Equal("true,", document.Title);
+    }
+
+    [Fact]
+    public void Body_IsReadWithoutItsStream()
+    {
+        var document = Load("""
+            <script>
+              (async () => {
+                const results = [];
+                const attempt = async name => { try { results.push(name + ':' + await actions[name]()); } catch (e) { results.push(name + ':' + e.name); } };
+                const read = async response => new TextDecoder().decode((await response.body.getReader().read()).value);
+                const actions = {
+                  // The stream of a body that is read is disturbed and locked
+                  async used() {
+                    const response = new Response('a');
+                    const states = [response.bodyUsed];
+                    const promise = response.text();
+                    states.push(response.bodyUsed, response.body.locked, response.body === response.body);
+                    states.push(await promise, response.bodyUsed, response.body.locked);
+                    return states.join();
+                  },
+                  async readTwice() { const response = new Response('a'); await response.text(); return response.text(); },
+                  async readerAfterRead() { const response = new Response('a'); await response.text(); return response.body.getReader(); },
+                  async cloneAfterRead() { const response = new Response('a'); await response.text(); return response.clone(); },
+                  async cancelAfterRead() { const response = new Response('a'); await response.text(); return response.body.cancel(); },
+                  async readLocked() { const response = new Response('a'); response.body.getReader(); return response.text(); },
+                  async streamThenText() { const response = new Response('a'); response.body; return response.text(); },
+                  async stream() { return read(new Response('a')); },
+                  // The clones are independent, whatever is read first
+                  async clones() {
+                    const response = new Response('a');
+                    const clones = [response.clone(), response.clone()];
+                    const first = await clones[0].text();
+                    const buffer = await response.arrayBuffer();
+                    new Uint8Array(buffer)[0] = 66;
+                    return first + new TextDecoder().decode(buffer) + await read(clones[1]) + response.bodyUsed;
+                  },
+                  async cloneOfAnExposedStream() { const response = new Response('a'); const body = response.body; const clone = response.clone(); return [body !== response.body, body.locked, await response.text(), await clone.text()].join(); },
+                  async bytesAreCopied() {
+                    const source = new Uint8Array([1, 2]);
+                    const response = new Response(source);
+                    source[0] = 9;
+                    const clone = response.clone();
+                    const bytes = await response.bytes();
+                    bytes[1] = 9;
+                    return bytes.join() + ';' + (await clone.bytes()).join();
+                  },
+                  async request() { const request = new Request('/', { method: 'POST', body: 'a' }); const copy = new Request(request); return [request.bodyUsed, copy.bodyUsed, await copy.text()].join(); },
+                  async textStream() { const response = new Response('a'); if (!response.textStream) return 'a'; return (await response.textStream().getReader().read()).value; },
+                  async empty() { return (await new Response('').arrayBuffer()).byteLength + ',' + (await new Response().text()).length; },
+                  async invalidJson() { return new Response('{').json(); },
+                };
+                for (const name of Object.keys(actions)) await attempt(name);
+                document.title = results.join('|');
+              })();
+            </script>
+            """);
+
+        Assert.Equal("used:false,true,true,true,a,true,true|readTwice:TypeError|readerAfterRead:TypeError|cloneAfterRead:TypeError|cancelAfterRead:TypeError|readLocked:TypeError|streamThenText:a|stream:a|clones:aBatrue|cloneOfAnExposedStream:true,true,a,a|bytesAreCopied:1,9;1,2|request:true,false,a|textStream:a|empty:0,0|invalidJson:SyntaxError", document.Title);
+    }
+
+    [Fact]
+    public void Fetch_AbortOfACompleteBody_RejectsItsReading()
+    {
+        _loader.Responses["https://example.com/data"] = new DocumentResource("data"u8.ToArray());
+        var document = Load("""
+            <script>
+              (async () => {
+                const results = [];
+                const get = async () => { const controller = new AbortController(); return [controller, await fetch('data', { signal: controller.signal })]; };
+                const text = async promise => { try { return await promise; } catch (e) { return e.name; } };
+
+                // Before the body is read, while it is read, and once it is read
+                let [controller, response] = await get();
+                controller.abort();
+                results.push(await text(response.text()));
+                [controller, response] = await get();
+                let promise = response.text();
+                controller.abort();
+                results.push(await text(promise));
+                [controller, response] = await get();
+                results.push(await text(response.text()));
+                controller.abort();
+                results.push(await text(response.text()));
+                document.title = results.join('|');
+              })();
+            </script>
+            """);
+
+        Assert.Equal("AbortError|AbortError|data|TypeError", document.Title);
+    }
+
+    [Theory]
+    [InlineData("undefined")]
+    [InlineData("'bytes'")]
+    public void Body_ManyQueuedChunks_AreRead(string type)
+    {
+        var document = Load($$"""
+            <script>
+              (async () => {
+                const count = 20000;
+                const create = () => new Response(new ReadableStream({ type: {{type}}, start(c) { for (let i = 0; i < count; i++) c.enqueue(new Uint8Array([49])); c.close(); } }));
+                const results = [];
+                results.push((await create().bytes()).length, (await create().text()).length, await create().json() === Infinity, (await create().arrayBuffer()).byteLength, (await create().blob()).size);
+                const response = create();
+                const clone = response.clone();
+                results.push(...(await Promise.all([response.text(), clone.text()])).map(text => text.length));
+
+                // A pull algorithm that enqueues synchronously, and a chunk that is not a Uint8Array after many chunks
+                let pulls = 0;
+                results.push((await new Response(new ReadableStream({ type: {{type}}, pull(c) { c.enqueue(new Uint8Array([49])); if (++pulls === 2000) c.close(); } })).text()).length);
+                let reason;
+                const invalid = new ReadableStream({ start(c) { for (let i = 0; i < count; i++) c.enqueue(new Uint8Array([49])); c.enqueue('a'); }, cancel(r) { reason = r; } });
+                results.push(await new Response(invalid).text().catch(e => e.name + (e === reason)));
+                document.title = results.join();
+              })().catch(e => document.title = e);
+            </script>
+            """);
+
+        Assert.Equal("20000,20000,true,20000,20000,20000,20000,2000,TypeErrortrue", document.Title);
+    }
+
+    [Theory]
+    [InlineData("undefined")]
+    [InlineData("'bytes'")]
+    public void Body_ChunksOfAnySize_AreJoined(string type)
+    {
+        var document = Load($$"""
+            <script>
+              (async () => {
+                const results = [];
+                for (const sizes of [[], [0], [1], [4096], [4097], [0, 1, 0, 5000, 3, 4096, 4097, 0], [100000, 1, 65536], Array.from({ length: 500 }, (_, i) => i * 131 % 6000)]) {
+                  const expected = [];
+                  const stream = new ReadableStream({
+                    type: {{type}},
+                    start(c) {
+                      for (const size of sizes) {
+                        // An empty chunk is a TypeError for a byte stream
+                        if (size === 0 && {{type}} !== undefined) continue;
+                        const chunk = new Uint8Array(size + 3).subarray(2, 2 + size);
+                        for (let i = 0; i < size; i++) {
+                          chunk[i] = expected.length * 7;
+                          expected.push(chunk[i]);
+                        }
+                        c.enqueue(chunk);
+                      }
+                      c.close();
+                    },
+                  });
+                  const bytes = await new Response(stream).bytes();
+                  results.push(bytes.length === expected.length && bytes.buffer.byteLength === expected.length && bytes.every((value, i) => value === expected[i]));
+                }
+
+                document.title = results.join();
+              })().catch(e => document.title = e);
+            </script>
+            """);
+        Assert.Equal("true,true,true,true,true,true,true,true", document.Title);
+    }
+
+    [Fact]
+    public void Body_ChunksOfSharedMemory_AreCopied()
+    {
+        using var webAssembly = new Wasm.WasmWebAssemblyRuntime();
+        // https://streams.spec.whatwg.org/#readablestream-read-all-bytes only rejects the chunks that are not Uint8Array objects
+        var document = Load("""
+            <script>
+              (async () => {
+                const { buffer } = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+                const results = [];
+                for (const size of [3, 5000]) {
+                  const chunk = new Uint8Array(buffer, 8, size).fill(7);
+                  const bytes = await new Response(new ReadableStream({ start(c) { c.enqueue(chunk); c.close(); } })).bytes();
+                  chunk.fill(8);
+                  results.push(bytes.length, bytes.buffer instanceof ArrayBuffer, bytes.every(value => value === 7));
+                }
+
+                document.title = results.join();
+              })().catch(e => document.title = e);
+            </script>
+            """, webAssembly: webAssembly);
+        Assert.Equal("3,true,true,5000,true,true", document.Title);
+    }
+
+    [Fact]
+    public void Body_LargeString_IsEncodedInNativeCode()
+    {
+        var document = CpuTimeBudget.Run("Creating bodies of 20 MB of text", TimeSpan.FromSeconds(5), () =>
+        {
+            return Load("""
+                <script>
+                  (async () => {
+                    const text = 'a\u00E9'.repeat(5000000);
+                    const lengths = [(await new Response(text).arrayBuffer()).byteLength, (await new Request('/', { method: 'POST', body: text }).arrayBuffer()).byteLength];
+                    document.title = lengths.join();
+                  })().catch(e => document.title = e);
+                </script>
+                """);
+        });
+        Assert.Equal("15000000,15000000", document.Title);
+    }
+
+    [Fact]
+    public void LoneSurrogates_AreReplaced()
+    {
+        var document = Load("""
+            <script>
+              (async () => {
+                const text = 'a\uD83D\uDE00\uDE00b\uD83D';
+                const bytes = async body => Array.from(new Uint8Array(await body.arrayBuffer()), b => b.toString(16)).join(' ');
+                document.title = [
+                  await bytes(new Response(text)),
+                  await bytes(new Response({ toString: () => text })),
+                  await bytes(new Request('/', { method: 'POST', body: text })) === await bytes(new Response(text)),
+                  new Request('/?\uD83D').url,
+                  Response.redirect('/?\uDE00').headers.get('location'),
+                ].join('|');
+              })().catch(e => document.title = e);
+            </script>
+            """);
+
+        Assert.Equal("61 f0 9f 98 80 ef bf bd 62 ef bf bd|61 f0 9f 98 80 ef bf bd 62 ef bf bd|true|https://example.com/?%EF%BF%BD|https://example.com/?%EF%BF%BD", document.Title);
+    }
+
+    [Fact]
+    public void Body_ReadingASmallBody_AllocatesLessThanTwiceItsCreation()
+    {
+        var document = Load("""
+            <script>
+              document.addEventListener('create', () => { for (let i = 0; i < 1000; i++) new Response('{}'); });
+              document.addEventListener('read', async () => { for (let i = 0; i < 1000; i++) await new Response('{}').json(); document.title += 'x'; });
+            </script>
+            """);
+        long Measure(string type)
+        {
+            document.DispatchEvent(new Event(type));
+            _contexts.EventLoop.RunUntilIdle();
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            document.DispatchEvent(new Event(type));
+            _contexts.EventLoop.RunUntilIdle();
+            return GC.GetAllocatedBytesForCurrentThread() - allocated;
+        }
+
+        var created = Measure("create");
+        var read = Measure("read");
+        Assert.Equal("xx", document.Title);
+        // The rest is the promises and the task of the reading: the stream of the body is not created
+        Assert.True(read < created * 2, $"{created / 1000} bytes to create a response, {read / 1000} bytes to create it and to read it");
+    }
+
+    [Theory]
+    [InlineData("fetch('large').then(response => response.arrayBuffer()).then(buffer => document.title = buffer.byteLength)", true, 2.5)]
+    [InlineData("fetch('large').then(response => response.bytes()).then(bytes => document.title = bytes.length)", false, 2.5)]
+    [InlineData("const xhr = new XMLHttpRequest(); xhr.responseType = 'arraybuffer'; xhr.onload = () => document.title = xhr.response.byteLength; xhr.open('GET', 'large'); xhr.send()", true, 2.5)]
+    [InlineData("const xhr = new XMLHttpRequest(); xhr.responseType = 'arraybuffer'; xhr.onload = () => document.title = xhr.response.byteLength; xhr.open('GET', 'large'); xhr.send()", false, 4)]
+    public void LargeBody_AllocatesAFewTimesItsSize(string script, bool hasContentLength, double maximumRatio)
+    {
+        // The chunks are available synchronously and are given in one buffer: the allocations of the loader are not counted
+        const int Length = 16 * 1024 * 1024;
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks(int length)
+        {
+            await Task.CompletedTask;
+            var chunk = new byte[64 * 1024];
+            for (var i = 0; i < length / chunk.Length; i++)
+            {
+                yield return chunk;
+            }
+        }
+
+        DocumentResource CreateResponse(int length) => new(ReadOnlyMemory<byte>.Empty)
+        {
+            Headers = hasContentLength ? [new("Content-Length", length.ToString(CultureInfo.InvariantCulture)), new("Cache-Control", "no-store")] : [new("Cache-Control", "no-store")],
+            RemainingContentBytes = ReadChunks(length),
+        };
+
+        // The first request also initializes the scripts of the library
+        _loader.Responses["https://example.com/large"] = CreateResponse(64 * 1024);
+        var document = Load($"<script>document.addEventListener('start', () => {{ {script} }})</script>");
+        document.DispatchEvent(new Event("start"));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("65536", document.Title);
+
+        _loader.Responses["https://example.com/large"] = CreateResponse(Length);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        document.DispatchEvent(new Event("start"));
+        _contexts.EventLoop.RunUntilIdle();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.Equal(Length.ToString(CultureInfo.InvariantCulture), document.Title);
+        Assert.True(allocated < Length * maximumRatio, $"{allocated / (double)Length} times the size of the body");
     }
 
     // https://github.com/annevk/orb
@@ -1022,47 +1842,105 @@ public sealed class FetchTests : IDisposable
     [Fact]
     public void HttpCache_EvictsTheLeastRecentlyUsedResponses()
     {
-        // Each response counts its body and 1 KiB: the cache holds three responses of 1,000 bytes
-        var cache = new HttpCache { MaxSize = 3 * 2024 };
+        // Each response counts its body, its URL and a fixed size: the cache holds three responses of 1,000 bytes
         var now = DateTimeOffset.UtcNow;
         var keys = Enumerable.Range(0, 4).Select(i => HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/" + i, baseUrl: null)!)!).ToArray();
+        var entrySize = GetHttpCacheSize(keys[0], new HttpCacheEntry(false, [], 200, "OK", [], new byte[1000], now, now));
+        Assert.True(entrySize > 1000 + (keys[0].Length * sizeof(char)));
+        var cache = new HttpCache { MaxSize = 3 * entrySize };
         for (var i = 0; i < 3; i++)
         {
             cache.Store(keys[i], new HttpCacheEntry(false, [], 200, "OK", [], new byte[1000], now, now));
         }
 
-        Assert.Equal(3 * 2024, cache.Size);
+        Assert.Equal(3 * entrySize, cache.Size);
         Assert.NotNull(cache.Select(keys[0], includeCredentials: false, []));
 
         // The response of the URL that was not used for the longest time is evicted
         cache.Store(keys[3], new HttpCacheEntry(false, [], 200, "OK", [], new byte[1000], now, now));
-        Assert.Equal(3 * 2024, cache.Size);
+        Assert.Equal(3 * entrySize, cache.Size);
         Assert.Null(cache.Select(keys[1], includeCredentials: false, []));
         Assert.All([keys[0], keys[2], keys[3]], key => Assert.NotNull(cache.Select(key, includeCredentials: false, [])));
 
         // A response that replaces another one counts the difference of their sizes
         cache.Store(keys[3], new HttpCacheEntry(false, [], 200, "OK", [], new byte[10], now, now));
-        Assert.Equal(2 * 2024 + 1034, cache.Size);
+        Assert.Equal((3 * entrySize) - 990, cache.Size);
         cache.Invalidate(keys[0]);
-        Assert.Equal(2024 + 1034, cache.Size);
+        Assert.Equal((2 * entrySize) - 990, cache.Size);
+        cache.Invalidate(keys[2]);
+        cache.Invalidate(keys[3]);
+        Assert.Equal(0, cache.Size);
     }
 
     [Fact]
     public void HttpCache_EvictsTheOldestVariantsOfAUrl()
     {
         // The responses of one URL that vary on a request header are limited too
-        var cache = new HttpCache { MaxSize = 3 * 2024 };
         var now = DateTimeOffset.UtcNow;
         var key = HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/vary", baseUrl: null)!)!;
+        HttpCacheEntry CreateVariant(int i) => new(false, [new("X-Variant", i.ToString(CultureInfo.InvariantCulture))], 200, "OK", [new("Vary", "X-Variant")], new byte[1000], now, now);
+        var entrySize = GetHttpCacheSize(key, CreateVariant(0));
+        var cache = new HttpCache { MaxSize = 3 * entrySize };
         for (var i = 0; i < 5; i++)
         {
-            cache.Store(key, new HttpCacheEntry(false, [new("X-Variant", i.ToString(CultureInfo.InvariantCulture))], 200, "OK", [new("Vary", "X-Variant")], new byte[1000], now, now));
-            Assert.True(cache.Size <= 3 * 2024);
+            cache.Store(key, CreateVariant(i));
+            Assert.True(cache.Size <= 3 * entrySize);
         }
 
-        Assert.Equal(3 * 2024, cache.Size);
+        Assert.Equal(3 * entrySize, cache.Size);
         Assert.Null(cache.Select(key, includeCredentials: false, [new("X-Variant", "1")]));
         Assert.All(["2", "3", "4"], variant => Assert.NotNull(cache.Select(key, includeCredentials: false, [new("X-Variant", variant)])));
+    }
+
+    [Fact]
+    public void HttpCache_CountsTheHeadersAndTheUrls()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var cache = new HttpCache { MaxSize = 1024 * 1024 };
+        var keys = new List<string>();
+        string AddKey(string path)
+        {
+            var key = HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/" + path, baseUrl: null)!)!;
+            keys.Add(key);
+            return key;
+        }
+
+        // Large response headers, request headers and URLs, with an empty body
+        var largeValue = new string('a', 50_000);
+        for (var i = 0; i < 40; i++)
+        {
+            var id = i.ToString(CultureInfo.InvariantCulture);
+            cache.Store(AddKey("response" + id), new HttpCacheEntry(false, [], 200, "OK", [new("X-Large", largeValue)], Array.Empty<byte>(), now, now));
+            cache.Store(AddKey("request" + id), new HttpCacheEntry(false, [new("X-Large", largeValue)], 200, "OK", [], Array.Empty<byte>(), now, now));
+            cache.Store(AddKey(id + "?" + largeValue), new HttpCacheEntry(false, [], 200, "OK", [], Array.Empty<byte>(), now, now));
+            Assert.True(cache.Size <= cache.MaxSize);
+        }
+
+        // A character is two bytes: ten responses fit
+        Assert.Equal(10, keys.Count(key => cache.Select(key, includeCredentials: false, []) is not null));
+
+        // The headers of a 304 response are counted when they replace the ones of the stored response
+        var entry = cache.Select(keys[^1], includeCredentials: false, [])!;
+        var size = cache.Size;
+        entry = cache.Freshen(keys[^1], entry, [new("X-Version", "12")], now, now);
+        Assert.True(cache.Size > size + 20);
+        cache.Freshen(keys[^1], entry, [new("X-Large", new string('a', 400_000))], now, now);
+        Assert.True(cache.Size <= cache.MaxSize);
+
+        foreach (var key in keys)
+        {
+            cache.Invalidate(key);
+        }
+
+        Assert.Equal(0, cache.Size);
+    }
+
+    /// <summary>The size that the HTTP cache counts for a stored response.</summary>
+    private static long GetHttpCacheSize(string key, HttpCacheEntry entry)
+    {
+        var cache = new HttpCache();
+        cache.Store(key, entry);
+        return cache.Size;
     }
 
     [Fact]
@@ -1356,6 +2234,24 @@ public sealed class FetchTests : IDisposable
         Assert.Equal(3, _loader.Requests.Count(request => request.Url == "https://example.com/misdirected"));
     }
 
+    // The value that errors the stream cannot always be converted to a string: the promise is still settled
+    [Theory]
+    [InlineData("Symbol('error')")]
+    [InlineData("{ toString() { throw 1; } }")]
+    [InlineData("new Error('error')")]
+    public async Task Fetch_StreamedRequestBodyThatErrors_RejectsWithATypeError(string error)
+    {
+        var document = Load($$"""
+            <script>
+              fetch('body', { method: 'POST', duplex: 'half', body: new ReadableStream({ pull(c) { c.error({{error}}); } }) })
+                .then(() => document.title = 'resolved', e => document.title = e.name);
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title.Length > 0, () => document.Title);
+        Assert.Equal("TypeError", document.Title);
+    }
+
     [Fact]
     public void Fetch_StreamBody_IsNotReadByTheFetchOfADataUrl()
     {
@@ -1390,6 +2286,183 @@ public sealed class FetchTests : IDisposable
         Assert.Equal("GET1|GET1|GET2|POST3|GET4", document.Title);
     }
 
+    /// <summary>A handler that answers the requests with the <c>Cookie</c> header that the loader sends, and records them.</summary>
+    private Func<DocumentRequest, DocumentResource?> EchoCookies(List<string> requests, params KeyValuePair<string, string>[] headers) => request =>
+    {
+        if (request.Url.EndsWith("/", StringComparison.Ordinal) || request.Url.Contains("favicon", StringComparison.Ordinal))
+            return null;
+
+        var cookies = request.GetCookieHeader() ?? "none";
+        var isConditional = HeaderList.Get(request.Headers, "If-None-Match") is not null;
+        requests.Add(cookies + (isConditional ? " (conditional)" : ""));
+        return isConditional
+            ? new DocumentResource("") { StatusCode = 304, Headers = headers }
+            : new DocumentResource(request.Destination == RequestDestination.Script ? "results.push('" + cookies + "')" : cookies) { Headers = [.. headers, new("Content-Type", request.Destination == RequestDestination.Script ? "text/javascript" : "text/html")] };
+    };
+
+    [Theory]
+    [InlineData("Cookie")]
+    [InlineData("Accept-Encoding, cookie")]
+    public void HttpCache_VaryCookie_ReusesTheResponsesOfTheSameCookies(string vary)
+    {
+        var requests = new List<string>();
+        _loader.Handler = EchoCookies(requests, new("Cache-Control", "private, max-age=600"), new("Vary", vary));
+        var document = Load("""
+            <script>
+              (async () => {
+                const get = async init => (await fetch('me.txt', init)).text();
+                const results = [];
+                document.cookie = 'user=alice';
+                results.push(await get(), await get());
+                document.cookie = 'user=bob';
+                results.push(await get());
+                results.push(await get({ credentials: 'omit' }));
+                document.cookie = 'user=; max-age=0';
+                results.push(await get(), await get());
+                document.cookie = 'user=alice';
+                results.push(await get());
+                document.title = results.join('|');
+              })();
+            </script>
+            """, new CookieJar());
+
+        Assert.Equal("user=alice|user=alice|user=bob|none|none|none|user=alice", document.Title);
+        Assert.Equal(["user=alice", "user=bob", "none", "none"], requests);
+    }
+
+    [Fact]
+    public void HttpCache_WithoutVaryCookie_ReusesTheResponseWhenTheCookiesChange()
+    {
+        var requests = new List<string>();
+        _loader.Handler = EchoCookies(requests, new("Cache-Control", "private, max-age=600"), new("Vary", "Accept-Encoding"));
+        var document = Load("""
+            <script>
+              (async () => {
+                const get = async () => (await fetch('me.txt')).text();
+                document.cookie = 'user=alice';
+                const first = await get();
+                document.cookie = 'user=bob';
+                document.title = first + '|' + await get();
+              })();
+            </script>
+            """, new CookieJar());
+
+        Assert.Equal("user=alice|user=alice", document.Title);
+        Assert.Equal(["user=alice"], requests);
+    }
+
+    [Fact]
+    public void HttpCache_VaryCookie_AppliesToTheSubresourcesAndTheNavigations()
+    {
+        var requests = new List<string>();
+        _loader.Handler = EchoCookies(requests, new("Cache-Control", "private, max-age=600"), new("Vary", "Cookie"));
+        var document = Load("""
+            <body>
+            <script>
+              window.results = [];
+              const load = (name, url) => new Promise(resolve => {
+                const element = document.createElement(name);
+                element.src = url;
+                element.onload = () => { if (name === 'iframe') results.push(element.contentDocument.body.textContent); resolve(); };
+                document.body.append(element);
+              });
+              (async () => {
+                for (const user of ['alice', 'alice', 'bob']) {
+                  document.cookie = 'user=' + user;
+                  await load('script', 'me.js');
+                  await load('iframe', 'me.html');
+                }
+
+                document.title = results.join('|');
+              })();
+            </script>
+            """, new CookieJar());
+
+        Assert.Equal("user=alice|user=alice|user=alice|user=alice|user=bob|user=bob", document.Title);
+        Assert.Equal(["user=alice", "user=alice", "user=bob", "user=bob"], requests);
+    }
+
+    [Fact]
+    public void HttpCache_VaryCookie_RevalidatesOnlyTheResponseOfTheSameCookies()
+    {
+        var requests = new List<string>();
+        _loader.Handler = EchoCookies(requests, new("Cache-Control", "no-cache"), new("Vary", "Cookie"), new("ETag", "\"v1\""));
+        var document = Load("""
+            <script>
+              (async () => {
+                const get = async () => (await fetch('me.txt')).text();
+                document.cookie = 'user=alice';
+                const results = [await get(), await get(), await get()];
+                document.cookie = 'user=bob';
+                results.push(await get());
+                document.title = results.join('|');
+              })();
+            </script>
+            """, new CookieJar());
+
+        Assert.Equal("user=alice|user=alice|user=alice|user=bob", document.Title);
+        Assert.Equal(["user=alice", "user=alice (conditional)", "user=alice (conditional)", "user=bob"], requests);
+    }
+
+    [Fact]
+    public async Task HttpCache_VaryCookie_StaleWhileRevalidate_DoesNotUseTheResponseOfOtherCookies()
+    {
+        var requests = new List<string>();
+        _loader.Handler = EchoCookies(requests, new("Cache-Control", "max-age=0, stale-while-revalidate=60"), new("Vary", "Cookie"));
+        var document = Load("""
+            <script>
+              (async () => {
+                const get = async () => (await fetch('me.txt')).text();
+                document.cookie = 'user=alice';
+                const results = [await get()];
+                document.cookie = 'user=bob';
+                results.push(await get());
+                document.title = results.join('|');
+              })();
+            </script>
+            """, new CookieJar());
+
+        await WaitUntilAsync(() => document.Title.Length > 0, () => document.Title);
+        Assert.Equal("user=alice|user=bob", document.Title);
+        Assert.Equal(["user=alice", "user=bob"], requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HttpCache_VaryCookie_StoresTheCookiesOfTheRequest(bool sendsACopyOfTheRequest)
+    {
+        // The response sets a cookie: the next request does not have the cookies of the first one
+        var count = 0;
+        _loader.Handler = request =>
+        {
+            if (request.Url != "https://example.com/login")
+                return null;
+
+            // A loader that forwards the requests to another one may give it another object
+            if (sendsACopyOfTheRequest)
+            {
+                request = new DocumentRequest(request.Url) { CookieJar = request.CookieJar, SiteForCookies = request.SiteForCookies, TopLevelOrigin = request.TopLevelOrigin, IncludeCredentials = request.IncludeCredentials };
+            }
+
+            count++;
+            var cookies = request.GetCookieHeader() ?? "none";
+            request.StoreCookies(["session=1"]);
+            return new DocumentResource(cookies) { Headers = [new("Cache-Control", "max-age=600"), new("Vary", "Cookie")] };
+        };
+        var document = Load("""
+            <script>
+              (async () => {
+                const get = async () => (await fetch('login')).text();
+                document.title = [await get(), await get(), await get()].join('|');
+              })();
+            </script>
+            """, new CookieJar());
+
+        Assert.Equal("none|session=1|session=1", document.Title);
+        Assert.Equal(2, count);
+    }
+
     [Fact]
     public async Task HttpCache_StoresAStreamedBodyOnceItIsRead()
     {
@@ -1410,6 +2483,53 @@ public sealed class FetchTests : IDisposable
         await WaitUntilAsync(() => document.Title.Length > 0, () => document.Title);
         Assert.Equal("ab|ab", document.Title);
         Assert.Single(_loader.Requests, request => request.Url == "https://example.com/stream");
+    }
+
+    [Theory]
+    [InlineData("controller.abort()")]
+    [InlineData("reader.cancel()")]
+    public async Task HttpCache_DoesNotStoreTheStartOfACanceledBody(string cancel)
+    {
+        // The sequence of the loader ends without exception when the request is canceled
+        var count = 0;
+        var ended = false;
+        async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            yield return "partial"u8.ToArray();
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(1, CancellationToken.None);
+            }
+
+            Volatile.Write(ref ended, true);
+        }
+
+        _loader.Handler = request => request.Url switch
+        {
+            "https://example.com/stream" when ++count == 1 => new DocumentResource(ReadOnlyMemory<byte>.Empty) { Headers = [new("Cache-Control", "max-age=3600")], RemainingContentBytes = ReadChunks() },
+            "https://example.com/stream" => new DocumentResource("complete") { Headers = [new("Cache-Control", "max-age=3600")] },
+            "https://example.com/ended" => new DocumentResource(Volatile.Read(ref ended) ? "true" : "false"),
+            _ => null,
+        };
+        var document = Load($$"""
+            <script>
+              (async () => {
+                const controller = new AbortController();
+                const reader = (await fetch('stream', { signal: controller.signal })).body.getReader();
+                const first = await reader.read();
+                const second = reader.read().then(result => result.done ? 'done' : 'chunk', e => e.name);
+                {{cancel}};
+                const results = [new TextDecoder().decode(first.value), await second];
+                for (let i = 0; i < 5; await new Promise(resolve => setTimeout(resolve, 1))) if (await (await fetch('ended', { cache: 'no-store' })).text() === 'true') i++;
+                results.push(await (await fetch('stream')).text());
+                document.title = results.join('|');
+              })().catch(e => document.title = 'error: ' + e);
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title.Length > 0, () => document.Title);
+        Assert.Equal(cancel.StartsWith("reader", StringComparison.Ordinal) ? "partial|done|complete" : "partial|AbortError|complete", document.Title);
+        Assert.Equal(2, count);
     }
 
     [Fact]
@@ -1492,7 +2612,7 @@ public sealed class FetchTests : IDisposable
         var now = DateTimeOffset.UtcNow;
         var key = HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/text", baseUrl: null)!)!;
         cache.Store(key, new HttpCacheEntry(false, [], 200, "OK", [], text, now, now));
-        Assert.Equal(1024 + 10, cache.Size);
+        Assert.Equal(GetHttpCacheSize(key, new HttpCacheEntry(false, [], 200, "OK", [], Array.Empty<byte>(), now, now)) + 10, cache.Size);
 
         // Once its array is created, the body no longer keeps the array of the loader that holds the part
         var (slice, loaderBuffer) = CreateSliceBody();
@@ -1851,6 +2971,7 @@ public sealed class FetchTests : IDisposable
 
     // The test key of RFC 9421 (https://www.rfc-editor.org/rfc/rfc9421.html#name-example-ed25519-test-key)
     private static readonly byte[] SignatureTestPrivateKey = Convert.FromBase64String("n4Ni+HpISpVObnQMW0wOhCKROaIKqKtW/2ZYb2p9KcU=");
+    private static readonly byte[] SignatureTestPublicKey = global::Meziantou.Framework.WebPlatform.Cryptography.Ed25519.GetPublicKey(SignatureTestPrivateKey);
 
     [Theory]
     [InlineData("tag=\"ed25519-integrity\"", false, true)]
@@ -1865,7 +2986,7 @@ public sealed class FetchTests : IDisposable
         var digest = "sha-256=:" + Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData("body"u8)) + ":";
         var input = "(\"unencoded-digest\";sf \"@path\";req \"@status\");keyid=\"" + keyId + "\";" + extraParameters;
         var signatureBase = "\"unencoded-digest\";sf: " + digest + "\n\"@path\";req: /script.js\n\"@status\": 200\n\"@signature-params\": " + input;
-        var signature = global::Meziantou.Framework.WebPlatform.Cryptography.Ed25519.Sign(SignatureTestPrivateKey, Encoding.UTF8.GetBytes(signatureBase));
+        var signature = global::Meziantou.Framework.WebPlatform.Cryptography.Ed25519.Sign(SignatureTestPrivateKey, SignatureTestPublicKey, Encoding.UTF8.GetBytes(signatureBase));
         if (tamper)
         {
             signature[0] ^= 1;
@@ -1877,6 +2998,27 @@ public sealed class FetchTests : IDisposable
         Assert.Equal(isOfProfile && !valid, result.Failed);
         Assert.Equal(valid, SubresourceIntegrity.Matches("body"u8, opaque: false, "ed25519-" + keyId, result));
         Assert.Equal("sig0=(\"unencoded-digest\";sf);keyid=\"" + keyId + "\";tag=\"ed25519-integrity\"", IntegritySignatures.GetAcceptSignature("ed25519-" + keyId + " sha256-abc"));
+    }
+
+    [Fact]
+    public void Integrity_ManyPublicKeys_AreReadInLinearTime()
+    {
+        const int Count = 200_000;
+        static byte[] CreateKey(int index)
+        {
+            var key = new byte[32];
+            BitConverter.TryWriteBytes(key, index);
+            return key;
+        }
+
+        var metadata = string.Join(' ', Enumerable.Range(0, Count).Select(i => "ed25519-" + Convert.ToBase64String(CreateKey(i))));
+        var keys = CpuTimeBudget.Run("200,000 public keys", TimeSpan.FromSeconds(20), () => SubresourceIntegrity.ParsePublicKeys(metadata + " " + metadata));
+        Assert.Equal(Count, keys.Count);
+        Assert.Equal(Convert.ToBase64String(CreateKey(1)), keys[1]);
+
+        Assert.True(SubresourceIntegrity.Matches([], opaque: false, metadata, new IntegritySignatureResult(Failed: false, [CreateKey(-1), CreateKey(Count - 1)])));
+        Assert.False(SubresourceIntegrity.Matches([], opaque: false, metadata, new IntegritySignatureResult(Failed: false, [CreateKey(-1)])));
+        Assert.False(SubresourceIntegrity.Matches([], opaque: false, metadata));
     }
 
     [Fact]
@@ -1895,7 +3037,7 @@ public sealed class FetchTests : IDisposable
             var digest = "sha-256=:" + Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(body))) + ":";
             var input = "(\"unencoded-digest\";sf \"accept-signature\";req);keyid=\"" + keyId + "\";tag=\"ed25519-integrity\"";
             var signatureBase = "\"unencoded-digest\";sf: " + digest + "\n\"accept-signature\";req: " + received + "\n\"@signature-params\": " + input;
-            var signature = global::Meziantou.Framework.WebPlatform.Cryptography.Ed25519.Sign(SignatureTestPrivateKey, Encoding.UTF8.GetBytes(signatureBase));
+            var signature = global::Meziantou.Framework.WebPlatform.Cryptography.Ed25519.Sign(SignatureTestPrivateKey, SignatureTestPublicKey, Encoding.UTF8.GetBytes(signatureBase));
             return new DocumentResource(body)
             {
                 Headers = [new("Content-Type", "text/javascript"), new("Unencoded-Digest", digest), new("Signature-Input", "sig=" + input), new("Signature", "sig=:" + Convert.ToBase64String(signature) + ":")],
@@ -1914,13 +3056,46 @@ public sealed class FetchTests : IDisposable
 
         public List<DocumentRequest> Requests { get; } = [];
 
+        private readonly List<CancellationToken> _cancellationTokens = [];
+
         /// <summary>The response of a request whose URL has no response in <see cref="Responses"/>, or null.</summary>
         public Func<DocumentRequest, DocumentResource?>? Handler { get; set; }
 
         public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
+            _cancellationTokens.Add(cancellationToken);
             return ValueTask.FromResult(Responses.GetValueOrDefault(request.Url) ?? Handler?.Invoke(request));
+        }
+
+        /// <summary>Whether the first request whose URL ends with <paramref name="path"/> was canceled.</summary>
+        public bool IsCanceled(string path) => _cancellationTokens[Requests.FindIndex(request => request.Url.EndsWith(path, StringComparison.Ordinal))].IsCancellationRequested;
+    }
+
+    /// <summary>A body whose next chunk never arrives, which records whether an enumerator was disposed, even when it was never moved.</summary>
+    private sealed class PendingBody : IAsyncEnumerable<ReadOnlyMemory<byte>>
+    {
+        private volatile bool _isReleased;
+
+        public bool IsReleased => _isReleased;
+
+        public IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default) => new Enumerator(this, cancellationToken);
+
+        private sealed class Enumerator(PendingBody body, CancellationToken cancellationToken) : IAsyncEnumerator<ReadOnlyMemory<byte>>
+        {
+            public ReadOnlyMemory<byte> Current => default;
+
+            public async ValueTask<bool> MoveNextAsync()
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return false;
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                body._isReleased = true;
+                return ValueTask.CompletedTask;
+            }
         }
     }
 

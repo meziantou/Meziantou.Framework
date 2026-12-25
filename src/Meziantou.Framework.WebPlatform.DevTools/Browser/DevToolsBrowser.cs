@@ -11,6 +11,9 @@ namespace Meziantou.Framework.WebPlatform.DevTools.Browser;
 /// </summary>
 internal sealed class DevToolsBrowser
 {
+    /// <summary>The time given to the pages to report their title: a script that runs does not prevent the list of the targets.</summary>
+    private static readonly TimeSpan TitleTimeout = TimeSpan.FromMilliseconds(500);
+
     private readonly Lock _lock = new();
     private readonly Dictionary<string, BrowserContextHost> _contexts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PageTarget> _targets = new(StringComparer.Ordinal);
@@ -134,11 +137,16 @@ internal sealed class DevToolsBrowser
                 return null;
 
             case "Target.getTargets":
+                await RefreshTitlesAsync(GetTargets()).ConfigureAwait(false);
                 return new JsonObject { ["targetInfos"] = new JsonArray([.. GetTargets().Select(target => (JsonNode)target.GetTargetInfo())]) };
 
             case "Target.getTargetInfo":
                 if (parameters.GetString("targetId") is { } infoTargetId && infoTargetId != TargetId)
-                    return new JsonObject { ["targetInfo"] = (FindTarget(infoTargetId) ?? throw new ProtocolException("No target with given id found")).GetTargetInfo() };
+                {
+                    var infoTarget = FindTarget(infoTargetId) ?? throw new ProtocolException("No target with given id found");
+                    await RefreshTitlesAsync([infoTarget]).ConfigureAwait(false);
+                    return new JsonObject { ["targetInfo"] = infoTarget.GetTargetInfo() };
+                }
 
                 return new JsonObject { ["targetInfo"] = GetBrowserTargetInfo() };
 
@@ -163,6 +171,7 @@ internal sealed class DevToolsBrowser
 
             case "Target.closeTarget":
                 var targetToClose = FindTarget(parameters.GetRequiredString("targetId")) ?? throw new ProtocolException("No target with given id found");
+                targetToClose.BeginClose();
                 await targetToClose.CloseAsync(runBeforeUnload: false).ConfigureAwait(false);
                 return new JsonObject { ["success"] = true };
 
@@ -177,6 +186,7 @@ internal sealed class DevToolsBrowser
             case "Target.detachFromTarget":
                 if (parameters.GetString("sessionId") is { } sessionId && Connection.FindSession(sessionId) is PageSession pageSession)
                 {
+                    pageSession.BeginDetach();
                     await pageSession.Target.Context.Engine.InvokeAsync(() => Detach(pageSession)).ConfigureAwait(false);
                     return null;
                 }
@@ -200,6 +210,27 @@ internal sealed class DevToolsBrowser
 
             default:
                 throw ProtocolException.NotFound(method);
+        }
+    }
+
+    /// <summary>Reads the titles of the pages on the thread of their context. A page whose thread is busy keeps its last title.</summary>
+    private static async Task RefreshTitlesAsync(PageTarget[] targets)
+    {
+        var refreshes = targets
+            .Select(target => target.Context)
+            .Distinct()
+            .Where(context => !context.GetPages().Any(page => page.IsDialogOpen))
+            .Select(context => context.RefreshTitlesAsync())
+            .ToArray();
+        if (refreshes.Length == 0)
+            return;
+
+        try
+        {
+            await Task.WhenAll(refreshes).WaitAsync(TitleTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
         }
     }
 

@@ -35,14 +35,15 @@ The tool writes `Updated 3 nodes in 'index.html'`, and the page becomes:
 ```
 <!-- endref -->
 
-The command has no other option than the [file selection](03-SelectingFiles.md) ones.
+The command has no other options than the [file selection](03-SelectingFiles.md) ones.
 
 ## Which URLs get a version
 
-The tool reads the `src`, `href` and `poster` attributes of all the elements. A URL gets a version when it names a file that exists, relative to the folder of the HTML file. The other URLs are not changed: external URLs, anchors (`#top`), and the files that do not exist.
+The tool reads the `src`, `href` and `poster` attributes of all the elements. A URL gets a version when it names a file that exists. It is resolved as a browser does, relative to the page, or to its `<base href>` element when it has one. The other URLs are not changed: the URLs with a scheme (`https:`) or a host (`//example.com/`), the relative URLs of a page whose `base` element is external, the anchors (`#top`), and the files that do not exist or that are not in the [folder of the resources](03-SelectingFiles.md#the-folder-of-the-resources).
 
 - The `href` of a link to another local page (`<a href="about.html">`) gets a version too.
-- A root-relative URL (`/css/site.css`) is resolved from the root of the file system, not of your site, so it usually gets no version: use URLs relative to the page.
+- A root-relative URL (`/css/site.css`) starts from the [folder of the resources](03-SelectingFiles.md#the-folder-of-the-resources): set `--root-directory` to the root of the site.
+- The path is decoded to find the file: `css/my%20file.css` is the file `css/my file.css`. The URL stays encoded in the page.
 - The query string and the fragment do not take part in finding the file: `js/app.js?v=1#main` is `js/app.js`.
 
 ## The version

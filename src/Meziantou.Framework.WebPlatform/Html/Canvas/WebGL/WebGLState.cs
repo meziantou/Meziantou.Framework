@@ -1,4 +1,6 @@
 using System.Numerics;
+using Meziantou.Framework.WebPlatform.Scripting;
+using Meziantou.Framework.WebPlatform.WebGpu;
 using static Meziantou.Framework.WebPlatform.Dom.WebGLConstants;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -36,7 +38,7 @@ internal static class WebGLLimits
     /// </summary>
     public const long MaxTextureImageBytes = 1L << 30;
 
-    /// <summary>The largest storage of the images of the textures of a context (4 GiB): more is an <c>OUT_OF_MEMORY</c> error.</summary>
+    /// <summary>The largest storage of the images of the textures and of the renderbuffers of a context (4 GiB): more is an <c>OUT_OF_MEMORY</c> error.</summary>
     public const long MaxTextureStorageBytes = 4L << 30;
 }
 
@@ -53,9 +55,11 @@ internal sealed class WebGLExtensionSet
 
     public bool CompressedTextureS3tc => Enabled.Contains("WEBGL_compressed_texture_s3tc");
 
-    public bool ColorBufferFloat => Enabled.Contains("EXT_color_buffer_float") || Enabled.Contains("WEBGL_color_buffer_float");
+    /// <summary>Whether the 32-bit float formats are color renderable: <c>OES_texture_float</c> enables <c>WEBGL_color_buffer_float</c> implicitly.</summary>
+    public bool ColorBufferFloat => Enabled.Contains("EXT_color_buffer_float") || Enabled.Contains("WEBGL_color_buffer_float") || TextureFloat;
 
-    public bool ColorBufferHalfFloat => Enabled.Contains("EXT_color_buffer_half_float") || ColorBufferFloat;
+    /// <summary>Whether the 16-bit float formats are color renderable: <c>OES_texture_half_float</c> enables <c>EXT_color_buffer_half_float</c> implicitly.</summary>
+    public bool ColorBufferHalfFloat => Enabled.Contains("EXT_color_buffer_half_float") || TextureHalfFloat || ColorBufferFloat;
 
     public bool ElementIndexUint => Enabled.Contains("OES_element_index_uint");
 
@@ -141,17 +145,63 @@ internal sealed class WebGLImage
     /// <summary>The bytes of the storage of the texels, once they are written.</summary>
     public long StorageBytes => TexelCount * BytesPerTexel;
 
+    /// <summary>
+    /// Releases the storage of the texels of a deleted texture or renderbuffer, which cannot be read or drawn any more (no framebuffer
+    /// references it). The page can keep a reference to the deleted object.
+    /// </summary>
+    public void ReleaseStorage()
+    {
+        _floats = null;
+        _ints = null;
+        _depth = null;
+        _stencil = null;
+        CompressedData = null;
+    }
+
     private int Index(int x, int y, int z) => (((z * Height) + y) * Width) + x;
 
-    private float[] Floats => _floats ??= new float[TexelCount * 4];
+    private float[] Floats => _floats ??= Allocate<float>(TexelCount * 4);
 
-    private int[] Ints => _ints ??= new int[TexelCount * 4];
+    private int[] Ints => _ints ??= Allocate<int>(TexelCount * 4);
 
-    private float[] DepthValues => _depth ??= new float[TexelCount];
+    private float[] DepthValues => _depth ??= Allocate<float>(TexelCount);
 
-    private byte[] StencilValues => _stencil ??= new byte[TexelCount];
+    private byte[] StencilValues => _stencil ??= Allocate<byte>(TexelCount);
 
-    /// <summary>Returns the color of a texel; the missing components are 0, the missing alpha is 1.</summary>
+    private static T[] Allocate<T>(long length)
+        where T : unmanaged
+    {
+        RunningScript.EnsureCanAllocate(length * System.Runtime.CompilerServices.Unsafe.SizeOf<T>());
+        return new T[length];
+    }
+
+    /// <summary>
+    /// Returns the color of a texel for the operations that use linear values (the sampling, the blending, the scaling): the
+    /// colors of an sRGB format are decoded (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 3.8.16).
+    /// </summary>
+    public Vector4 GetLinearColor(int x, int y, int z)
+    {
+        var color = GetColor(x, y, z);
+        return Format.IsSrgb ? new Vector4(Decode(color.X), Decode(color.Y), Decode(color.Z), color.W) : color;
+
+        static float Decode(float value) => (float)GpuTexelCodec.SrgbToLinear((byte)((value * 255) + 0.5f));
+    }
+
+    /// <summary>Writes a linear color: see <see cref="Encode"/>.</summary>
+    public void SetLinearColor(int x, int y, int z, Vector4 color) => SetColor(x, y, z, Encode(color));
+
+    /// <summary>
+    /// Converts a linear color to the encoding of the format: the red, green and blue components of an sRGB format are encoded
+    /// (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 4.1.8).
+    /// </summary>
+    public Vector4 Encode(Vector4 color)
+    {
+        return Format.IsSrgb ? new Vector4(EncodeComponent(color.X), EncodeComponent(color.Y), EncodeComponent(color.Z), color.W) : color;
+
+        static float EncodeComponent(float value) => float.IsNaN(value) ? 0 : (float)GpuTexelCodec.LinearToSrgb(Math.Clamp(value, 0, 1));
+    }
+
+    /// <summary>Returns the stored color of a texel; the missing components are 0, the missing alpha is 1.</summary>
     public Vector4 GetColor(int x, int y, int z)
     {
         var bits = Format.ColorBits;
@@ -173,7 +223,7 @@ internal sealed class WebGLImage
         return (_ints[i], _ints[i + 1], _ints[i + 2], Format.ColorBits[3] == 0 ? 1 : _ints[i + 3]);
     }
 
-    /// <summary>Writes the color of a texel, quantized to the format.</summary>
+    /// <summary>Writes the stored color of a texel, quantized to the format.</summary>
     public void SetColor(int x, int y, int z, Vector4 color)
     {
         var floats = Floats;
@@ -199,16 +249,24 @@ internal sealed class WebGLImage
 
     public float GetDepth(int x, int y, int z) => _depth is null ? 0 : _depth[Index(x, y, z)];
 
-    public void SetDepth(int x, int y, int z, float value)
-    {
-        value = Math.Clamp(value, 0, 1);
-        if (Format.DepthBits is 16 or 24)
-        {
-            var max = (1 << Format.DepthBits) - 1;
-            value = (float)(Math.Round(value * (double)max, MidpointRounding.ToEven) / max);
-        }
+    public void SetDepth(int x, int y, int z, float value) => DepthValues[Index(x, y, z)] = QuantizeDepth(value);
 
-        DepthValues[Index(x, y, z)] = value;
+    /// <summary>
+    /// The value that the image stores for a depth. The depth test compares the stored depths with this value, so that a
+    /// second pass of the same fragments finds equal depths.
+    /// </summary>
+    public float QuantizeDepth(float value)
+    {
+        if (float.IsNaN(value))
+            return 0;
+
+        value = Math.Clamp(value, 0, 1);
+        if (!Format.HasFixedPointDepth)
+            return value;
+
+        // A float has not enough precision for the product by 2^24 - 1
+        var max = (1 << Format.DepthBits) - 1;
+        return (float)(Math.Round(value * (double)max, MidpointRounding.ToEven) / max);
     }
 
     public byte GetStencil(int x, int y, int z) => _stencil is null ? (byte)0 : _stencil[Index(x, y, z)];
@@ -320,8 +378,11 @@ internal sealed class WebGLVertexAttribute
 
     public int Divisor { get; set; }
 
+    /// <summary>The number of bytes of an element: a packed type holds all its components in one value.</summary>
+    public int ElementSize => WebGLFormats.IsPackedType(Type) ? WebGLFormats.GetTypeSize(Type) : Size * WebGLFormats.GetTypeSize(Type);
+
     /// <summary>The number of bytes between two elements.</summary>
-    public int EffectiveStride => Stride != 0 ? Stride : Size * WebGLFormats.GetTypeSize(Type);
+    public int EffectiveStride => Stride != 0 ? Stride : ElementSize;
 }
 
 /// <summary>The state of a vertex array object: the attribute arrays and the element array buffer.</summary>

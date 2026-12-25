@@ -94,6 +94,14 @@ The parts of the element outside of the viewport are painted too. An element tha
 
 The size of a screenshot is the size of its area in CSS pixels multiplied by the device pixel ratio. The pixels are sRGB, 8 bits per component, not premultiplied. The JPEG screenshots are drawn over white.
 
+## Size and memory limits
+
+A screenshot has at most 268,435,456 pixels (for example 1,200 x 223,000): beyond, the methods throw an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException). A JPEG file has at most 65,535 pixels per side: [TakeScreenshotAsJpeg](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingScreenshotExtensions.TakeScreenshotAsJpeg) throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) for a larger page. Use the PNG format for it.
+
+The drawing uses at most 512 MB of memory in addition to the pixels of the screenshot. A page that needs more (a very long page, or many nested elements with an `opacity`, a filter or a blend mode) is drawn in several bands of rows: the pixels are the same, but the drawing takes longer. Only a blur that spreads further than the width of the page can be less precise, when the memory does not allow bands as high as its reach. The same exception is thrown when a single row of pixels needs more memory, or when a backdrop filter that reads the whole page (an SVG filter) needs the page to be drawn at once.
+
+An image that [TakeScreenshot](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingScreenshotExtensions.TakeScreenshot) returns has the default [ImageConfiguration](cref:Meziantou.Framework.Imaging.ImageConfiguration), unless it is larger than its limits (32,768 pixels per side, 100,000,000 pixels): its configuration then has higher limits. Give this configuration to the [ImageDecodeOptions](cref:Meziantou.Framework.Imaging.ImageDecodeOptions) that load such a screenshot from a file.
+
 ## What is painted
 
 A screenshot paints the current state of the page: the layout is computed when it is out of date, and the CSS animations are painted at the time of the clock of the event loop. Take it from the thread of the event loop, after the resources are loaded ([RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync)): an image that is not loaded yet is not drawn. The delegated ink trails of `navigator.ink` that did not expire are drawn over the page (see [User input](../05-LoadingPages/06-UserInput.md)).
@@ -124,7 +132,9 @@ The elements with `content-visibility: auto` that are close to the viewport are 
 
 The painting follows the order of CSS: backgrounds, borders, shadows, text, images, SVG, transforms, filters, masks, clipping, blend modes, the scrollbars and the caret. The positions of the boxes and of the text are snapped to the device pixels as in Chromium: a box whose transform is not a translation is painted from the device pixel nearest to its position. See [Limitations](../09-Limitations.md) for what is not painted.
 
-The whole page is painted, but a screenshot only draws what can reach its pixels: the boxes, the borders and the text outside of the screenshot (beyond the reach of their shadows, blurs and strokes) are skipped. A screenshot of the viewport of a long page costs about as much as the viewport shows, and the pixels are the same as when everything is drawn. The content of the 3D transforms and of the elements with a `filter` is always drawn.
+A screenshot of the viewport only paints and draws what can reach its pixels: the boxes, the borders, the text and the rows of the tables outside of the viewport (beyond the reach of their shadows, outlines, filters and strokes) are skipped. A screenshot of a long page costs about as much as the viewport shows, also after a scroll, and the pixels are the same as when the whole page is painted. The content of the 3D transforms is always painted, and so is all the content of an element with a `filter` that reaches the viewport.
+
+The whole page is painted for a screenshot of the full page or of an element, for the printed pages, during a view transition, and when a script observes the paint timing entries of the page (`paint`, `largest-contentful-paint`, `element` or `container`) and the page changed: these entries include the text outside of the viewport.
 
 The form controls look and measure as in Chromium. They use the font of the browsers (13.333px Arial, monospace in the `textarea` elements and the date and time fields), not the font of their parent, and they get the paddings, the borders and the margins of Chromium. The text fields, the `textarea` and `select` elements, the buttons and the color wells are drawn with a thin rounded frame in the color of their border. A control whose background or border is set by the page is drawn with plain CSS instead, as in the browsers. With `appearance: base`, the controls inherit the font of their parent.
 

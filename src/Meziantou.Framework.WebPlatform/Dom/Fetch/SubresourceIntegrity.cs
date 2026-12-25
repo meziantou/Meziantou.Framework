@@ -25,27 +25,30 @@ internal static class SubresourceIntegrity
         if (opaque)
             return false;
 
-        if (keys.Count > 0 && !keys.Exists(key => signatures?.ValidKeys.Any(validKey => DecodeKey(key) is { } decoded && decoded.AsSpan().SequenceEqual(validKey)) == true))
-            return false;
+        if (keys.Count > 0)
+        {
+            var validKeys = signatures?.ValidKeys.Select(Convert.ToBase64String).ToHashSet(StringComparer.Ordinal);
+            if (validKeys is not { Count: > 0 } || !keys.Exists(key => DecodeKey(key) is { } decoded && validKeys.Contains(Convert.ToBase64String(decoded))))
+                return false;
+        }
 
         if (items.Count == 0)
             return true;
 
+        // The body is hashed once: the strongest metadata have the same algorithm
         var strongest = items.Max(item => item.Strength);
-        foreach (var (strength, algorithm, value) in items)
+        var actual = Convert.ToBase64String(strongest switch
+        {
+            1 => System.Security.Cryptography.SHA256.HashData(body),
+            2 => System.Security.Cryptography.SHA384.HashData(body),
+            _ => System.Security.Cryptography.SHA512.HashData(body),
+        });
+        foreach (var (strength, _, value) in items)
         {
             if (strength != strongest)
                 continue;
 
-            var digest = algorithm switch
-            {
-                "sha256" => System.Security.Cryptography.SHA256.HashData(body),
-                "sha384" => System.Security.Cryptography.SHA384.HashData(body),
-                _ => System.Security.Cryptography.SHA512.HashData(body),
-            };
-
             // The base64url encoding is accepted too
-            var actual = Convert.ToBase64String(digest);
             if (value == actual || value.Replace('-', '+').Replace('_', '/') == actual.TrimEnd('=') || value.Replace('-', '+').Replace('_', '/') == actual)
                 return true;
         }
@@ -112,6 +115,7 @@ internal static class SubresourceIntegrity
     public static List<string> ParsePublicKeys(string metadata)
     {
         var keys = new List<string>();
+        var knownKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var token in metadata.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries))
         {
             var expression = token.Split('?')[0];
@@ -121,7 +125,7 @@ internal static class SubresourceIntegrity
 
             var value = expression[(dash + 1)..];
             var digits = value.AsSpan().TrimEnd('=');
-            if (digits.Length > 0 && !digits.ContainsAnyExcept(Base64Characters) && !keys.Contains(value, StringComparer.Ordinal))
+            if (digits.Length > 0 && !digits.ContainsAnyExcept(Base64Characters) && knownKeys.Add(value))
             {
                 keys.Add(value);
             }

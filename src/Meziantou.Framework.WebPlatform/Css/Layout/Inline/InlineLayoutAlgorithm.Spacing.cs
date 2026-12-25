@@ -21,6 +21,9 @@ internal sealed partial class InlineLayoutAlgorithm
     private int _spacingStart = int.MaxValue;
     private int _spacingEnd;
 
+    /// <summary>The index of the last leaf whose spacing was changed (see <see cref="FindTextLeaf"/>).</summary>
+    private int _spacingLeaf;
+
     /// <summary>The distance from the start content edge of the block container to the start edge of the line being broken (the tab stops).</summary>
     private double _lineStartOffset;
 
@@ -889,14 +892,46 @@ internal sealed partial class InlineLayoutAlgorithm
         _spacingEnd = Math.Max(_spacingEnd, position + 1);
 
         // The width of the leaf that contains the character
-        foreach (ref var leaf in CollectionsMarshal.AsSpan(_leaves))
+        var index = FindTextLeaf(position);
+        if (index >= 0)
         {
-            if (leaf.Kind == LineLeafKind.Text && position >= leaf.Start && position < leaf.End)
+            CollectionsMarshal.AsSpan(_leaves)[index].Width += before + after;
+            _spacingLeaf = index;
+        }
+    }
+
+    /// <summary>
+    /// Returns the index of the text leaf of the line that contains a character, or -1. The spacing is added to characters that
+    /// are close to each other (the opportunities of a line or of a ruby column are visited in order): the leaves are searched
+    /// from the last leaf whose spacing was changed, in both directions.
+    /// </summary>
+    private int FindTextLeaf(int position)
+    {
+        var leaves = CollectionsMarshal.AsSpan(_leaves);
+        var next = Math.Min(_spacingLeaf, leaves.Length);
+        var previous = next - 1;
+        while (next < leaves.Length || previous >= 0)
+        {
+            if (next < leaves.Length)
             {
-                leaf.Width += before + after;
-                break;
+                if (Contains(leaves[next], position))
+                    return next;
+
+                next++;
+            }
+
+            if (previous >= 0)
+            {
+                if (Contains(leaves[previous], position))
+                    return previous;
+
+                previous--;
             }
         }
+
+        return -1;
+
+        static bool Contains(in LineLeaf leaf, int position) => leaf.Kind == LineLeafKind.Text && position >= leaf.Start && position < leaf.End;
     }
 
     /// <summary>Clears the spacing of the line.</summary>
@@ -910,6 +945,7 @@ internal sealed partial class InlineLayoutAlgorithm
 
         _spacingStart = int.MaxValue;
         _spacingEnd = 0;
+        _spacingLeaf = 0;
     }
 
     /// <summary>Whether a character of the line has an adjusted spacing.</summary>
@@ -937,10 +973,11 @@ internal sealed partial class InlineLayoutAlgorithm
             if (leaf.Kind != LineLeafKind.Text || leaf.Shaped is null || !HasLineSpacing(leaf.Start, leaf.End))
                 continue;
 
-            var start = leaf.Start - Items[leaf.Item].Start;
+            var start = leaf.Start - leaf.ShapedStart;
             var length = leaf.End - leaf.Start;
             var shaped = leaf.Shaped.WithSpacing(start, start + length, _spacingBefore.AsSpan(leaf.Start, length), _spacingAfter.AsSpan(leaf.Start, length));
             leaf.Shaped = shaped;
+            leaf.ShapedStart = leaf.Start;
             leaf.GlyphStart = 0;
             leaf.GlyphCount = shaped.Glyphs.Length;
             leaf.Width = shaped.Width;
@@ -1165,8 +1202,8 @@ internal sealed partial class InlineLayoutAlgorithm
             var shaped = leaf.Shaped;
             var glyphs = shaped.Glyphs;
             var end = i == lastLeaf ? leaf.HangStart : leaf.End;
-            var g = ShapedText.FindGlyph(glyphs, leaf.Start - item.Start);
-            while (g < glyphs.Length && glyphs[g].Cluster + item.Start < end)
+            var g = ShapedText.FindGlyph(glyphs, leaf.Start - leaf.ShapedStart);
+            while (g < glyphs.Length && glyphs[g].Cluster + leaf.ShapedStart < end)
             {
                 var cluster = glyphs[g].Cluster;
                 var isSeparator = (glyphs[g].Flags & ShapedGlyphFlags.WordSeparator) != ShapedGlyphFlags.None;
@@ -1177,11 +1214,11 @@ internal sealed partial class InlineLayoutAlgorithm
                     g++;
                 }
 
-                var clusterEnd = (g < glyphs.Length ? glyphs[g].Cluster : shaped.Length) + item.Start;
+                var clusterEnd = (g < glyphs.Length ? glyphs[g].Cluster : shaped.Length) + leaf.ShapedStart;
                 if (i == lastLeaf && clusterEnd >= end)
                     break;
 
-                var position = item.Start + cluster;
+                var position = leaf.ShapedStart + cluster;
                 var expands = textJustify switch
                 {
                     TextJustify.InterWord => isSeparator,

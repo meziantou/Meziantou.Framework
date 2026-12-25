@@ -77,6 +77,11 @@ internal static partial class CssSerializer
             if (other.Exists(static v => GetIdent(v) == "in"))
                 return false;
 
+            // As for "in", several shapes are only possible in a value that is not validated. The default shape is omitted: another one
+            // would be omitted each time the text is parsed again (fuzz regression)
+            if (kind == "radial-gradient" && other.Count(static v => GetIdent(v) is "circle" or "ellipse") > 1)
+                return false;
+
             // The default gradient line, size and position are omitted (as in the browsers): to bottom, farthest-corner and at
             // center; the horizontal side of a corner comes first (to top left is to left top)
             if (kind == "linear-gradient" && other.Count == 2 && GetIdent(other[0]) == "to" && GetIdent(other[1]) == "bottom")

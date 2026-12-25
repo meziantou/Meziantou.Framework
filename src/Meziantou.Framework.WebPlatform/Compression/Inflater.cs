@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Hashing;
+using System.Runtime.CompilerServices;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Compression;
 
@@ -26,12 +28,19 @@ internal enum InflaterWrapper
 /// <remarks>
 /// The input is retained until it is consumed. Each step (a header, a block header, a code and its extra bits...) is
 /// decoded only when the input contains all of it: otherwise the bit position is restored and the step is decoded again
-/// when the next chunk is received.
+/// when the next chunk is received. The symbols are decoded with lookup tables from a 64-bit buffer, except at the end of
+/// the input and at the end of a chunk of the output, where they are decoded one by one with the checks of each step.
 /// </remarks>
 internal sealed class Inflater : Decompressor
 {
     private const int WindowSize = 32768;
     private const int MaxCodeLength = 15;
+
+    // The maximum length of a match (https://www.rfc-editor.org/rfc/rfc1951#section-3.2.5)
+    private const int MaxMatchLength = 258;
+
+    // The input is decoded in slices of this size, so that the bytes that are retained do not depend on the size of the chunks
+    private const int InputSliceSize = 65536;
 
     // https://www.rfc-editor.org/rfc/rfc1951#section-3.2.5
     private static readonly ushort[] LengthBase = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
@@ -53,19 +62,25 @@ internal sealed class Inflater : Decompressor
     private int _inputLength;
     private long _bitPosition;
 
-    // The output of the current call (the full chunks, and the chunk being written), and the last 32 KiB of the output (the
-    // sliding window of the back-references)
-    private List<byte[]> _outputChunks = [];
-    private readonly byte[] _output = new byte[OutputChunkSize];
-    private int _outputLength;
-    private int _checksumOffset;
-    private readonly byte[] _window = new byte[WindowSize];
+    // The output: the current chunk starts at _chunkStart and ends at _outputEnd. The bytes before _outputEnd are the sliding
+    // window of the back-references: 32 KiB, or all the output when it is shorter. When a chunk starts, there is enough space
+    // after it for a whole chunk, so the window is moved to the start of the buffer once for each 64 KiB of output at most.
+    private readonly byte[] _output = new byte[WindowSize + (2 * OutputChunkSize)];
+    private int _chunkStart;
+    private int _outputEnd;
+    private int _checksumStart;
+    private OutputHandler? _onOutput;
     private long _totalOutput;
 
     private bool _finalBlock;
     private int _storedRemaining;
+
+    // The codes of the current block, and the codes whose tables are reused by the dynamic blocks
     private Huffman? _literalLengthCode;
     private Huffman? _distanceCode;
+    private Huffman? _dynamicLiteralLengthCode;
+    private Huffman? _dynamicDistanceCode;
+    private Huffman? _codeLengthCode;
     private readonly Adler32? _adler32;
     private readonly Crc32? _crc32;
 
@@ -110,47 +125,48 @@ internal sealed class Inflater : Decompressor
 
     public override bool IsEnded => _state == State.Ended;
 
-    public override List<byte[]> Decompress(ReadOnlySpan<byte> input)
+    public override void Decompress(ReadOnlySpan<byte> input, OutputHandler onOutput)
     {
         HasTrailingInput = false;
         if (_state == State.Ended)
         {
             HasTrailingInput = !input.IsEmpty;
-            return [];
+            return;
         }
 
-        _outputChunks = [];
+        _onOutput = onOutput;
+        StartChunk();
+        do
+        {
+            RunningScript.InterruptCheck?.Invoke();
+            var slice = input[..Math.Min(input.Length, InputSliceSize)];
+            input = input[slice.Length..];
+            AppendInput(slice);
+            while (Step())
+            {
+            }
 
-        AppendInput(input);
-        _outputLength = 0;
-        _checksumOffset = 0;
-        while (Step())
-        {
-        }
+            if (_state == State.Ended)
+            {
+                // The rest of the last byte of the DEFLATE data is padding
+                HasTrailingInput = !input.IsEmpty || _inputLength > (_bitPosition + 7) >> 3;
+                _input = [];
+                _inputLength = 0;
+                _bitPosition = 0;
+                break;
+            }
 
-        UpdateChecksum();
-        if (_state == State.Ended)
-        {
-            // The rest of the last byte of the DEFLATE data is padding
-            HasTrailingInput = _inputLength > (_bitPosition + 7) >> 3;
-            _input = [];
-            _inputLength = 0;
-            _bitPosition = 0;
-        }
-        else
-        {
             DiscardConsumedInput();
         }
+        while (!input.IsEmpty);
 
-        if (_outputLength > 0)
+        UpdateChecksum();
+        if (_outputEnd > _chunkStart)
         {
-            _outputChunks.Add(_output.AsSpan(0, _outputLength).ToArray());
-            _outputLength = 0;
+            onOutput(_output.AsSpan(_chunkStart, _outputEnd - _chunkStart));
         }
 
-        var result = _outputChunks;
-        _outputChunks = [];
-        return result;
+        _onOutput = null;
     }
 
     public override void Dispose()
@@ -392,7 +408,8 @@ internal sealed class Inflater : Decompressor
             lengths[CodeLengthOrder[i]] = (byte)length;
         }
 
-        var codeLengthCode = Huffman.Create(lengths[..19], isCodeLengthCode: true);
+        var codeLengthCode = _codeLengthCode ??= new Huffman(symbolCount: 19, tableBits: 7, HuffmanKind.CodeLength);
+        codeLengthCode.Build(lengths[..19]);
         var count = literalLengthCount + distanceCount;
         var index = 0;
         while (index < count)
@@ -444,8 +461,12 @@ internal sealed class Inflater : Decompressor
         if (lengths[256] == 0)
             throw new InvalidDataException("The DEFLATE data has no end-of-block code");
 
-        _literalLengthCode = Huffman.Create(lengths[..literalLengthCount], isCodeLengthCode: false);
-        _distanceCode = Huffman.Create(lengths.Slice(literalLengthCount, distanceCount), isCodeLengthCode: false);
+        _dynamicLiteralLengthCode ??= new Huffman(symbolCount: 288, Huffman.LiteralLengthTableBits, HuffmanKind.LiteralLength);
+        _dynamicLiteralLengthCode.Build(lengths[..literalLengthCount]);
+        _dynamicDistanceCode ??= new Huffman(symbolCount: 30, Huffman.DistanceTableBits, HuffmanKind.Distance);
+        _dynamicDistanceCode.Build(lengths.Slice(literalLengthCount, distanceCount));
+        _literalLengthCode = _dynamicLiteralLengthCode;
+        _distanceCode = _dynamicDistanceCode;
         return true;
     }
 
@@ -461,12 +482,11 @@ internal sealed class Inflater : Decompressor
         if (count == 0)
             return false;
 
-        var offset = (int)(_bitPosition >> 3);
-        foreach (var value in _input.AsSpan(offset, count))
-        {
-            WriteByte(value);
-        }
-
+        EnsureChunkHasSpace();
+        count = Math.Min(count, ChunkEnd - _outputEnd);
+        _input.AsSpan((int)(_bitPosition >> 3), count).CopyTo(_output.AsSpan(_outputEnd));
+        _outputEnd += count;
+        _totalOutput += count;
         _bitPosition += count * 8L;
         _storedRemaining -= count;
         return true;
@@ -479,6 +499,12 @@ internal sealed class Inflater : Decompressor
         var distanceCode = _distanceCode!;
         while (true)
         {
+            if (DecodeSymbols(literalLengthCode, distanceCode))
+            {
+                _state = _finalBlock ? State.Trailer : State.BlockHeader;
+                return true;
+            }
+
             var start = _bitPosition;
             if (!TryDecodeSymbol(literalLengthCode, out var symbol))
                 return false;
@@ -516,12 +542,202 @@ internal sealed class Inflater : Decompressor
             }
 
             var distance = DistanceBase[distanceSymbol] + extra;
-            if (distance > _totalOutput)
+            if (distance > _outputEnd)
                 throw new InvalidDataException("The DEFLATE data refers to a distance too far back");
 
-            for (var i = 0; i < length; i++)
+            while (length > 0)
             {
-                WriteByte(_window[(int)((_totalOutput - distance) & (WindowSize - 1))]);
+                EnsureChunkHasSpace();
+                var count = Math.Min(length, ChunkEnd - _outputEnd);
+                CopyMatch(_output, _outputEnd, distance, count);
+                _outputEnd += count;
+                _totalOutput += count;
+                length -= count;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Decodes the symbols while the input has the bits of the longest match and the chunk of the output has space for it.
+    /// Returns true after the end of the block.
+    /// </summary>
+    private bool DecodeSymbols(Huffman literalLengthCode, Huffman distanceCode)
+    {
+        // Each iteration reads at most 16 bytes of the input, and writes at most five literals and a match
+        const int MaxInputSize = 16;
+        const int MaxOutputSize = 5 + MaxMatchLength;
+
+        var input = _input.AsSpan(0, _inputLength);
+        var output = _output;
+        var outputEnd = _outputEnd;
+        var outputLimit = ChunkEnd - MaxOutputSize;
+        var inputLimit = _inputLength - MaxInputSize;
+        var position = (int)(_bitPosition >> 3);
+        if (position > inputLimit || outputEnd > outputLimit)
+            return false;
+
+        var literalLengthTable = literalLengthCode.Table;
+        var distanceTable = distanceCode.Table;
+
+        // The next bits of the input: at least bitCount bits are valid. A refill adds whole bytes: there are 56 bits or more after it.
+        var bits = BinaryPrimitives.ReadUInt64LittleEndian(input[position..]);
+        var bitCount = 56;
+        position += 7;
+        var skipped = (int)(_bitPosition & 7);
+        bits >>= skipped;
+        bitCount -= skipped;
+
+        var isEndOfBlock = false;
+        while (position <= inputLimit && outputEnd <= outputLimit)
+        {
+            Refill(input, ref position, ref bits, ref bitCount);
+            var entry = literalLengthTable[(int)bits & (literalLengthTable.Length - 1)];
+            if ((entry & Huffman.LiteralFlag) != 0)
+            {
+                // The 56 bits of a refill have at least 5 codes of the table. The low 6 bits of the entry of a literal, which are the
+                // count of the shift, are the length of its code: the low byte of the sum of the entries is the number of bits.
+                var used = 0;
+                var count = 1;
+                output[outputEnd] = (byte)(entry >> 16);
+                bits >>= (int)entry;
+                used += (int)entry;
+                entry = literalLengthTable[(int)bits & (literalLengthTable.Length - 1)];
+                if ((entry & Huffman.LiteralFlag) != 0)
+                {
+                    count = 2;
+                    output[outputEnd + 1] = (byte)(entry >> 16);
+                    bits >>= (int)entry;
+                    used += (int)entry;
+                    entry = literalLengthTable[(int)bits & (literalLengthTable.Length - 1)];
+                    if ((entry & Huffman.LiteralFlag) != 0)
+                    {
+                        count = 3;
+                        output[outputEnd + 2] = (byte)(entry >> 16);
+                        bits >>= (int)entry;
+                        used += (int)entry;
+                        entry = literalLengthTable[(int)bits & (literalLengthTable.Length - 1)];
+                        if ((entry & Huffman.LiteralFlag) != 0)
+                        {
+                            count = 4;
+                            output[outputEnd + 3] = (byte)(entry >> 16);
+                            bits >>= (int)entry;
+                            used += (int)entry;
+                            entry = literalLengthTable[(int)bits & (literalLengthTable.Length - 1)];
+                            if ((entry & Huffman.LiteralFlag) != 0)
+                            {
+                                count = 5;
+                                output[outputEnd + 4] = (byte)(entry >> 16);
+                                bits >>= (int)entry;
+                                used += (int)entry;
+                                entry = literalLengthTable[(int)bits & (literalLengthTable.Length - 1)];
+                            }
+                        }
+                    }
+                }
+
+                outputEnd += count;
+                bitCount -= used & 0xFF;
+                if ((entry & Huffman.LiteralFlag) != 0)
+                    continue;
+
+                // A match has at most 48 bits
+                if (bitCount < 48)
+                {
+                    if (position > inputLimit)
+                        break;
+
+                    Refill(input, ref position, ref bits, ref bitCount);
+                    entry = literalLengthTable[(int)bits & (literalLengthTable.Length - 1)];
+                    if ((entry & Huffman.LiteralFlag) != 0)
+                        continue;
+                }
+            }
+
+            if (entry == 0)
+            {
+                entry = literalLengthCode.DecodeLongCode(bits);
+                if ((entry & Huffman.LiteralFlag) != 0)
+                {
+                    output[outputEnd++] = (byte)(entry >> 16);
+                    bits >>= (int)entry & 15;
+                    bitCount -= (int)entry & 15;
+                    continue;
+                }
+            }
+
+            bits >>= (int)entry & 15;
+            bitCount -= (int)entry & 15;
+            if ((entry & Huffman.EndOfBlockFlag) != 0)
+            {
+                isEndOfBlock = true;
+                break;
+            }
+
+            if ((entry & Huffman.InvalidFlag) != 0)
+                throw new InvalidDataException("The DEFLATE data has an invalid length code");
+
+            var extraBits = (int)(entry >> 4) & 15;
+            var length = (int)(entry >> 16) + ((int)bits & ((1 << extraBits) - 1));
+            bits >>= extraBits;
+            bitCount -= extraBits;
+
+            entry = distanceTable[(int)bits & (distanceTable.Length - 1)];
+            if (entry == 0)
+            {
+                entry = distanceCode.DecodeLongCode(bits);
+            }
+
+            bits >>= (int)entry & 15;
+            extraBits = (int)(entry >> 4) & 15;
+            var distance = (int)(entry >> 16) + ((int)bits & ((1 << extraBits) - 1));
+            bits >>= extraBits;
+            bitCount -= ((int)entry & 15) + extraBits;
+
+            // The bytes before outputEnd are the window, or all the output
+            if (distance > outputEnd)
+                throw new InvalidDataException("The DEFLATE data refers to a distance too far back");
+
+            CopyMatch(output, outputEnd, distance, length);
+            outputEnd += length;
+        }
+
+        _totalOutput += outputEnd - _outputEnd;
+        _outputEnd = outputEnd;
+        _bitPosition = (position * 8L) - bitCount;
+        return isEndOfBlock;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Refill(ReadOnlySpan<byte> input, ref int position, ref ulong bits, ref int bitCount)
+    {
+        // The bits above bitCount are already the ones of the byte at the position, so they can be added again
+        bits |= BinaryPrimitives.ReadUInt64LittleEndian(input[position..]) << bitCount;
+        position += (63 - bitCount) >> 3;
+        bitCount |= 56;
+    }
+
+    /// <summary>Copies a match of the window to the end of the output: the bytes that the match itself adds are repeated.</summary>
+    private static void CopyMatch(byte[] output, int outputEnd, int distance, int length)
+    {
+        var destination = output.AsSpan(outputEnd, length);
+        if (distance >= length)
+        {
+            output.AsSpan(outputEnd - distance, length).CopyTo(destination);
+        }
+        else if (distance == 1)
+        {
+            destination.Fill(output[outputEnd - 1]);
+        }
+        else
+        {
+            // The copied length doubles at each iteration, as the source starts at the same position
+            var source = output.AsSpan(outputEnd - distance);
+            var copied = 0;
+            while (copied < length)
+            {
+                var count = Math.Min(distance + copied, length - copied);
+                source[..count].CopyTo(destination[copied..]);
+                copied += count;
             }
         }
     }
@@ -618,26 +834,42 @@ internal sealed class Inflater : Decompressor
         throw new InvalidDataException("The DEFLATE data has an invalid code");
     }
 
+    private int ChunkEnd => _chunkStart + OutputChunkSize;
+
     private void WriteByte(byte value)
     {
-        if (_outputLength == _output.Length)
+        EnsureChunkHasSpace();
+        _output[_outputEnd++] = value;
+        _totalOutput++;
+    }
+
+    /// <summary>Gives the chunk of the output when it is full, and starts the next one.</summary>
+    private void EnsureChunkHasSpace()
+    {
+        if (_outputEnd < ChunkEnd)
+            return;
+
+        UpdateChecksum();
+        _onOutput!(_output.AsSpan(_chunkStart, OutputChunkSize));
+        StartChunk();
+    }
+
+    private void StartChunk()
+    {
+        if (_outputEnd + OutputChunkSize > _output.Length)
         {
-            // The output is returned in chunks, so that its size is not limited by the maximum length of an array
-            UpdateChecksum();
-            _outputChunks.Add(_output.ToArray());
-            _outputLength = 0;
-            _checksumOffset = 0;
+            _output.AsSpan(_outputEnd - WindowSize, WindowSize).CopyTo(_output);
+            _outputEnd = WindowSize;
         }
 
-        _output[_outputLength++] = value;
-        _window[(int)(_totalOutput & (WindowSize - 1))] = value;
-        _totalOutput++;
+        _chunkStart = _outputEnd;
+        _checksumStart = _outputEnd;
     }
 
     private void UpdateChecksum()
     {
-        var output = _output.AsSpan(_checksumOffset, _outputLength - _checksumOffset);
-        _checksumOffset = _outputLength;
+        var output = _output.AsSpan(_checksumStart, _outputEnd - _checksumStart);
+        _checksumStart = _outputEnd;
         _adler32?.Append(output);
         _crc32?.Append(output);
     }
@@ -672,80 +904,165 @@ internal sealed class Inflater : Decompressor
         lengths[144..256].Fill(9);
         lengths[256..280].Fill(7);
         lengths[280..].Fill(8);
-        return new Huffman(lengths);
+        var code = new Huffman(symbolCount: 288, Huffman.LiteralLengthTableBits, HuffmanKind.LiteralLength);
+        code.Build(lengths);
+        return code;
     }
 
     private static Huffman CreateFixedDistanceCode()
     {
+        // The codes 30 and 31 are not used
         Span<byte> lengths = stackalloc byte[30];
         lengths.Fill(5);
-        return new Huffman(lengths);
+        var code = new Huffman(symbolCount: 30, Huffman.DistanceTableBits, HuffmanKind.FixedDistance);
+        code.Build(lengths);
+        return code;
     }
 
-    /// <summary>A canonical Huffman code: the number of codes of each length and the symbols ordered by code.</summary>
-    private sealed class Huffman
+    private enum HuffmanKind
     {
-        public Huffman(ReadOnlySpan<byte> lengths)
+        CodeLength,
+        LiteralLength,
+        Distance,
+        FixedDistance,
+    }
+
+    /// <summary>
+    /// A canonical Huffman code: the number of codes of each length and the symbols ordered by code, and a lookup table indexed by
+    /// the next bits of the input. An entry of the table has the length of the code (bits 0 to 3), the number of extra bits
+    /// (bits 4 to 7), the flags, and from the bit 16 the literal or the base of the length or of the distance. An entry is 0
+    /// when the code is longer than the bits of the table, or is not a code.
+    /// </summary>
+    private sealed class Huffman(int symbolCount, int tableBits, HuffmanKind kind)
+    {
+        public const int LiteralLengthTableBits = 10;
+        public const int DistanceTableBits = 9;
+        public const uint LiteralFlag = 1 << 8;
+        public const uint EndOfBlockFlag = 1 << 9;
+        public const uint InvalidFlag = 1 << 10;
+
+        private readonly short[] _counts = new short[MaxCodeLength + 1];
+        private readonly short[] _symbols = new short[symbolCount];
+
+        public short[] Counts => _counts;
+
+        public short[] Symbols => _symbols;
+
+        public uint[] Table { get; } = new uint[1 << tableBits];
+
+        /// <summary>
+        /// Sets the lengths of the codes of the symbols. In a dynamic block, an over-subscribed code is an error, and so is an
+        /// incomplete code, except a single code of one bit and a code without any symbol (whose use is an error), as in zlib.
+        /// </summary>
+        public void Build(ReadOnlySpan<byte> lengths)
         {
-            Symbols = new short[lengths.Length];
+            Array.Clear(_counts);
             foreach (var length in lengths)
             {
-                Counts[length]++;
+                _counts[length]++;
             }
 
             // The number of unused codes: negative when the code is over-subscribed, positive when it is incomplete
             var left = 1;
+            var maxLength = 0;
             for (var length = 1; length <= MaxCodeLength; length++)
             {
-                left = (left << 1) - Counts[length];
-                if (Counts[length] != 0)
+                left = (left << 1) - _counts[length];
+                if (left < 0)
+                    throw new InvalidDataException("The DEFLATE data has an over-subscribed Huffman code");
+
+                if (_counts[length] != 0)
                 {
-                    MaxLength = length;
+                    maxLength = length;
                 }
             }
 
-            Left = left;
+            if (left > 0 && maxLength != 0 && kind != HuffmanKind.FixedDistance && (kind == HuffmanKind.CodeLength || maxLength != 1))
+                throw new InvalidDataException("The DEFLATE data has an incomplete Huffman code");
 
+            // The index of the next symbol, and the next code, of each length
             Span<short> offsets = stackalloc short[MaxCodeLength + 2];
+            Span<int> codes = stackalloc int[MaxCodeLength + 2];
+            offsets.Clear();
+            codes.Clear();
             for (var length = 1; length <= MaxCodeLength; length++)
             {
-                offsets[length + 1] = (short)(offsets[length] + Counts[length]);
+                offsets[length + 1] = (short)(offsets[length] + _counts[length]);
+                codes[length + 1] = (codes[length] + _counts[length]) << 1;
             }
 
+            var table = Table;
+            Array.Clear(table);
             for (var symbol = 0; symbol < lengths.Length; symbol++)
             {
-                if (lengths[symbol] != 0)
+                var length = lengths[symbol];
+                if (length == 0)
+                    continue;
+
+                _symbols[offsets[length]++] = (short)symbol;
+                var code = codes[length]++;
+                if (length > tableBits)
+                    continue;
+
+                // The first bit of the input is the most significant bit of the code
+                var entry = CreateEntry(symbol, length);
+                for (var index = ReverseBits(code, length); index < table.Length; index += 1 << length)
                 {
-                    Symbols[offsets[lengths[symbol]]++] = (short)symbol;
+                    table[index] = entry;
                 }
             }
         }
 
-        public short[] Counts { get; } = new short[MaxCodeLength + 1];
-
-        public short[] Symbols { get; }
-
-        public int Left { get; }
-
-        public int MaxLength { get; }
-
-        /// <summary>
-        /// Creates the code of the lengths of a dynamic block: an over-subscribed code is an error, and so is an incomplete
-        /// code, except a single code of one bit and a code without any symbol (whose use is an error), as in zlib.
-        /// </summary>
-        public static Huffman Create(ReadOnlySpan<byte> lengths, bool isCodeLengthCode)
+        /// <summary>Decodes a code that has no entry in the table, from the next bits of the input (at least <see cref="MaxCodeLength"/>), and returns its entry.</summary>
+        public uint DecodeLongCode(ulong bits)
         {
-            var huffman = new Huffman(lengths);
-            if (huffman.MaxLength == 0)
-                return huffman;
+            var code = 0;
+            var first = 0;
+            var index = 0;
+            for (var length = 1; length <= MaxCodeLength; length++)
+            {
+                code |= (int)bits & 1;
+                bits >>= 1;
+                var count = _counts[length];
+                if (code - first < count)
+                    return CreateEntry(_symbols[index + code - first], length);
 
-            if (huffman.Left < 0)
-                throw new InvalidDataException("The DEFLATE data has an over-subscribed Huffman code");
+                index += count;
+                first = (first + count) << 1;
+                code <<= 1;
+            }
 
-            if (huffman.Left > 0 && (isCodeLengthCode || huffman.MaxLength != 1))
-                throw new InvalidDataException("The DEFLATE data has an incomplete Huffman code");
+            throw new InvalidDataException("The DEFLATE data has an invalid code");
+        }
 
-            return huffman;
+        private uint CreateEntry(int symbol, int length)
+        {
+            var entry = (uint)length;
+            if (kind is HuffmanKind.Distance or HuffmanKind.FixedDistance)
+                return entry | ((uint)DistanceExtraBits[symbol] << 4) | ((uint)DistanceBase[symbol] << 16);
+
+            if (kind == HuffmanKind.CodeLength || symbol < 256)
+                return entry | LiteralFlag | ((uint)symbol << 16);
+
+            if (symbol == 256)
+                return entry | EndOfBlockFlag;
+
+            symbol -= 257;
+            return symbol < LengthBase.Length
+                ? entry | ((uint)LengthExtraBits[symbol] << 4) | ((uint)LengthBase[symbol] << 16)
+                : entry | InvalidFlag;
+        }
+
+        private static int ReverseBits(int code, int length)
+        {
+            var result = 0;
+            for (var i = 0; i < length; i++)
+            {
+                result = (result << 1) | (code & 1);
+                code >>= 1;
+            }
+
+            return result;
         }
     }
 }

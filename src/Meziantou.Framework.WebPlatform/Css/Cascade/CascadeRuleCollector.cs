@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Cascade;
 
@@ -268,8 +269,21 @@ internal sealed class CascadeRuleCollector
         return _rules;
     }
 
+    private void AddRulesOnNewStack(List<CssRule> rules, CascadeLayer layer, CascadeScope? scope, CascadeContainerQuery? containers, SelectorList? parentSelectors, Element? ownerParent, string? baseUrl) => StackGuard.RunOnNewStack(() =>
+    {
+        AddRules(rules, layer, scope, containers, parentSelectors, ownerParent, baseUrl);
+        return true;
+    });
+
     private void AddRules(List<CssRule> rules, CascadeLayer layer, CascadeScope? scope, CascadeContainerQuery? containers, SelectorList? parentSelectors, Element? ownerParent, string? baseUrl)
     {
+        // The nested rules (up to CssParser.MaxNestingDepth levels), the imported style sheets and the mixins are added by recursion
+        if (!StackGuard.HasSufficientStack)
+        {
+            AddRulesOnNewStack(rules, layer, scope, containers, parentSelectors, ownerParent, baseUrl);
+            return;
+        }
+
         foreach (var rule in rules)
         {
             switch (rule)

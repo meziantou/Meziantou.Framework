@@ -1,5 +1,6 @@
 using System.Collections;
 using Meziantou.Framework.WebPlatform.Infra;
+using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Urls;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -7,7 +8,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// <summary>https://url.spec.whatwg.org/#interface-urlsearchparams</summary>
 /// <seealso href="https://url.spec.whatwg.org/#urlsearchparams"/>
 [IdlInterface("URLSearchParams", "https://url.spec.whatwg.org/#urlsearchparams")]
-public sealed class UrlSearchParams : IEnumerable<KeyValuePair<string, string>>
+public sealed class UrlSearchParams : IEnumerable<KeyValuePair<string, string>>, IIndexedPairIterable<string, string>
 {
     private readonly Url? _urlObject;
     private List<KeyValuePair<string, string>> _list;
@@ -211,6 +212,18 @@ public sealed class UrlSearchParams : IEnumerable<KeyValuePair<string, string>>
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    bool IIndexedPairIterable<string, string>.TryGetPair(int index, out KeyValuePair<string, string> pair)
+    {
+        if (index >= _list.Count)
+        {
+            pair = default;
+            return false;
+        }
+
+        pair = _list[index];
+        return true;
+    }
 
     /// <summary>Stringification behavior: https://url.spec.whatwg.org/#urlsearchparams-stringification-behavior</summary>
     public override string ToString() => FormUrlEncoded.Serialize(_list);

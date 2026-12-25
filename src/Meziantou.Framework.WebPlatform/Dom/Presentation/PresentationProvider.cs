@@ -146,9 +146,10 @@ public class PresentationProvider
 /// <summary>A request of <c>PresentationRequest.start()</c>, given to <see cref="PresentationProvider.RequestDisplay"/>.</summary>
 public sealed class PresentationDisplayRequest
 {
-    internal PresentationDisplayRequest(CallbackContext context, IReadOnlyList<string> urls, IReadOnlyList<PresentationDisplay> displays)
+    internal PresentationDisplayRequest(CallbackContext context, IReadOnlyList<string> urls, IReadOnlyList<PresentationDisplay> displays, CancellationToken cancellationToken)
     {
         Context = context;
+        CancellationToken = cancellationToken;
         Urls = urls;
         Displays = displays;
     }
@@ -161,6 +162,9 @@ public sealed class PresentationDisplayRequest
 
     /// <summary>Gets the displays to choose from: the available displays that can present one of the URLs.</summary>
     public IReadOnlyList<PresentationDisplay> Displays { get; }
+
+    /// <summary>Gets the token that is canceled when the window goes away (a navigation, or the removal of its frame): the chooser is not needed anymore.</summary>
+    public CancellationToken CancellationToken { get; }
 }
 
 /// <summary>
@@ -267,7 +271,10 @@ public abstract class PresentationSession
     /// (<see cref="PresentationChannel.CreatePair"/> creates two channels connected in memory). When the task fails, the
     /// connection is closed with the <c>error</c> reason.
     /// </summary>
-    /// <param name="cancellationToken">A token that is canceled when the controlling window is destroyed.</param>
+    /// <param name="cancellationToken">
+    /// A token that is canceled when the connection is closed, or when the controlling window is destroyed, before the task
+    /// completes. The channel that is returned anyway is closed.
+    /// </param>
     public abstract Task<PresentationChannel> ConnectAsync(CancellationToken cancellationToken);
 
     /// <summary>

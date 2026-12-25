@@ -18,7 +18,11 @@ namespace Meziantou.Framework.WebPlatform.DevTools.Runtime;
 /// </remarks>
 internal sealed class ScriptContext
 {
+    /// <summary>The maximum total length of the source texts of the compiled functions, in characters.</summary>
+    private const long MaxFunctionsLength = 8_000_000;
+
     private readonly Dictionary<string, JsValue> _functions = new(StringComparer.Ordinal);
+    private long _functionsLength;
     private readonly TaskCompletionSource _destroyed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private JsRealm? _realm;
 
@@ -103,6 +107,27 @@ internal sealed class ScriptContext
         }
     }
 
+    /// <summary>
+    /// Evaluates an expression that uses <c>await</c> outside of a function, as the console of the developer tools does
+    /// (<c>replMode</c>): the value is the promise of its result. Returns false when the code is a script (<c>await</c> is not
+    /// an operator in it) or is not an expression.
+    /// </summary>
+    public bool TryEvaluateAwait(string code, out JsValue value)
+    {
+        value = JsValue.Undefined;
+        if (!code.Contains("await", StringComparison.Ordinal) || ScriptCache.GetOrParse(code) is not null)
+            return false;
+
+        // The line break ends a comment at the end of the expression. The parentheses must be the ones of the function: the
+        // expression is also parsed in a list, where a text that closes them is not valid
+        var expression = code.AsSpan().Trim().TrimEnd(';').ToString();
+        if (ScriptCache.GetOrParse("async () => [(" + expression + "\n)]") is null || ScriptCache.GetOrParse("(async () => (" + expression + "\n))()") is null)
+            return false;
+
+        value = Evaluate("(async () => (" + expression + "\n))()");
+        return true;
+    }
+
     /// <summary>Returns the function defined by a source text (e.g. <c>(a, b) => a + b</c>), compiled once per context.</summary>
     public JsValue GetFunction(string source)
     {
@@ -110,7 +135,16 @@ internal sealed class ScriptContext
         {
             var code = "(" + source + ")";
             function = ScriptCache.GetOrParse(code) is { } script ? Engine.Evaluate(Window, script) : Engine.Evaluate(Window, code);
+
+            // The clients can put their data in the functions, that are then all different: the cache starts again when it is large
+            if (_functionsLength + source.Length > MaxFunctionsLength)
+            {
+                _functions.Clear();
+                _functionsLength = 0;
+            }
+
             _functions[source] = function;
+            _functionsLength += source.Length;
         }
 
         return function;

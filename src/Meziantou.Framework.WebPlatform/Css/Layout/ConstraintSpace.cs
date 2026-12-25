@@ -118,6 +118,23 @@ internal readonly record struct ConstraintSpace
     }
 
     /// <summary>
+    /// The block size of the border box that the percentage block sizes of the contents resolve against when it is not the imposed
+    /// one: the size of a stretched grid item before an intrinsic size keyword of its minimum or maximum block size limits it. It is a
+    /// size in the block axis of the box, also in an orthogonal flow. Null for the other boxes.
+    /// </summary>
+    public double? UnlimitedFixedBlockSize
+    {
+        get => _rare?.UnlimitedFixedBlockSize;
+        init
+        {
+            if (_rare is not null || value is not null)
+            {
+                _rare = (_rare ?? RareValues.Empty) with { UnlimitedFixedBlockSize = value };
+            }
+        }
+    }
+
+    /// <summary>
     /// Whether <see cref="FixedBlockSize"/> is the size of the box but is indefinite for its contents: the percentage block sizes
     /// of its descendants behave as <c>auto</c>. The main size of a flex item of a column flex container whose main size is
     /// indefinite (https://drafts.csswg.org/css-flexbox-1/#definite-sizes: the post-flexing main size is definite only when the
@@ -154,7 +171,8 @@ internal readonly record struct ConstraintSpace
 
     /// <summary>
     /// Whether only the size of the fragment of the box is used (the block-axis contribution of a grid item to the rows of its
-    /// grid): the fragment is not placed, and a grid container does not lay out its items, whose layouts do not change its size.
+    /// grid): the fragment is not placed, and a grid container (or a grid lanes container) does not lay out its items, whose layouts do
+    /// not change its size.
     /// The box is sized as without it (unlike <see cref="MeasuresIntrinsicBlockSize"/>). A grid item that is a grid container is
     /// laid out once to measure its contribution and once in its grid area, and each of these layouts lays out its own items
     /// twice: without it, the cost of nested grids doubles with each level.
@@ -463,6 +481,8 @@ internal readonly record struct ConstraintSpace
         public PendingOutsideMarker? OutsideMarker { get; init; }
 
         public double? ReplacedPercentageBlockSize { get; init; }
+
+        public double? UnlimitedFixedBlockSize { get; init; }
 
         public Sides<double>? TableCellBorder { get; init; }
 

@@ -214,6 +214,7 @@ public sealed class WgslTests
     [InlineData("@fragment fn main() -> @builtin(frag_depth, nearest) f32 { return 0; }", "'less' or 'greater'")]
     [InlineData("@group(0) @binding(0) var<storage, read_write> v: buffer; fn f() { _ = bufferView<vec4u>(&v, 4); }", "multiple of 16")]
     [InlineData("@group(0) @binding(0) var<uniform> v: buffer<8>; fn f() { _ = bufferView<vec4u>(&v, 0); }", "too small")]
+    [InlineData("requires unrestricted_pointer_parameters; @group(0) @binding(0) var<uniform> v: buffer<8>; fn h(p: ptr<uniform, buffer>, q: ptr<uniform, buffer>) { _ = bufferView<u32>(p, 0); g(q); } fn g(p: ptr<uniform, buffer>) { _ = bufferView<vec4u>(p, 0); } fn f() { h(&v, &v); }", "too small")]
     [InlineData("@group(0) @binding(0) var<storage> v: buffer<32>; fn f() { _ = bufferView<vec4u>(&v, 32); }", "exceeds the buffer")]
     [InlineData("@group(0) @binding(0) var<storage, read_write> v: buffer; fn f() { _ = bufferView<atomic<u32>>(&v, 0); }", "cannot be the view of a buffer")]
     [InlineData("struct S { a: u32, b: atomic<u32> } @group(0) @binding(0) var<storage, read_write> v: buffer; fn f() { _ = bufferView<S>(&v, 0); }", "cannot be the view of a buffer")]
@@ -758,6 +759,108 @@ public sealed class WgslTests
         return data;
     }
 
+    [Theory]
+    [InlineData("reflect", "vec3f(1.5, -2.25, 0.1)", "vec3f(0.6, 0.0, -0.8)")]
+    [InlineData("reflect", "vec3f(1e30, 2, 3)", "vec3f(1e-3, 1e3, 7)")]
+    [InlineData("reflect", "vec3h(1.5, -2.25, 0.1)", "vec3h(0.6, 0.3, -0.8)")]
+    [InlineData("reflect", "vec2f(0.1, 0.7)", "vec2f(3.3, 0.2)")]
+    [InlineData("reflect", "vec4f(0.1, 0.7, -9.3, 1e-9)", "vec4f(3.3, 0.2, 1, 8)")]
+    [InlineData("cross", "vec3f(1.1, -2.2, 0.1)", "vec3f(0.6, 0.7, -0.8)")]
+    [InlineData("cross", "vec3f(1e18, 1.7, 0.3)", "vec3f(3.1, 1e19, 0.9)")]
+    [InlineData("cross", "vec3h(1.1, -2.2, 0.1)", "vec3h(0.6, 0.7, -0.8)")]
+    public void Execute_TheVectorFunctionsAgreeWithTheConstantEvaluation(string function, string e1, string e2)
+    {
+        var type = e1[..e1.IndexOf('(', StringComparison.Ordinal)];
+        var size = type[3] - '0';
+        var results = string.Concat(Enumerable.Range(0, size).Select(i => $"out[{i}] = f32(runtime[{i}]); out[{i + size}] = f32(constant[{i}]);"));
+        var data = Execute($$"""
+            enable f16;
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                var a = {{e1}};
+                var b = {{e2}};
+                let runtime = {{function}}(a, b);
+                const constant = {{function}}({{e1}}, {{e2}});
+                {{results}}
+            }
+            """, size * 8);
+        var values = Enumerable.Range(0, size * 2).Select(i => BitConverter.ToSingle(data, i * 4)).ToArray();
+        Assert.Equal(values[size..], values[..size]);
+        Assert.Contains(values, value => value != 0);
+    }
+
+    [Theory]
+    [InlineData("reflect(a, a)")]
+    [InlineData("cross(a, a.yzx)")]
+    public void Execute_AVectorThatCannotBeRepresentedIsZero(string expression)
+    {
+        var data = Execute($$"""
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                var a = vec3f(1e30, 2e30, 1);
+                let v = {{expression}};
+                out[0] = v.x;
+                out[1] = v.y;
+                out[2] = v.z;
+                out[3] = 1;
+            }
+            """, 16);
+        Assert.Equal([0f, 0f, 0f, 1f], Enumerable.Range(0, 4).Select(i => BitConverter.ToSingle(data, i * 4)));
+    }
+
+    // The smallest budget with which the statement runs 100 times
+    private static long CountSteps(string statement)
+    {
+        var source = $$"""
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                var x = out[0];
+                for (var i = 0; i < 100; i++) {
+                    {{statement}}
+                }
+
+                out[0] = x;
+            }
+            """;
+        var (low, high) = (0L, 10_000_000L);
+        while (low + 1 < high)
+        {
+            var middle = (low + high) / 2;
+            try
+            {
+                Execute(source, 4, middle);
+                high = middle;
+            }
+            catch (WebGpu.ShaderBudgetExceededException)
+            {
+                low = middle;
+            }
+        }
+
+        return high;
+    }
+
+    [Theory]
+    [InlineData("sin(x)")]
+    [InlineData("f32(i)")]
+    [InlineData("x * 2")]
+    public void Execute_TheExpressionsAreCountedInTheBudget(string term)
+    {
+        var empty = CountSteps("");
+        var one = CountSteps($"x = {term};") - empty;
+        var many = CountSteps($"x = {string.Join(" + ", Enumerable.Repeat(term, 1000))};") - empty;
+
+        // A statement counts at least as one
+        Assert.Equal(100, one);
+        Assert.InRange(many, 300 * one, 3000 * one);
+    }
+
     [Fact]
     public void Execute_BitcastsTheF16VectorsToThemselves()
     {
@@ -774,6 +877,317 @@ public sealed class WgslTests
             }
             """, 8);
         Assert.Equal(6f, BitConverter.ToSingle(data, 0));
+    }
+
+    // Each structure has two members of the previous one: the last one contains 2^depth values
+    private static string CreateNestedStructs(int depth)
+        => "struct S0 { a: u32 }\n" + string.Concat(Enumerable.Range(1, depth).Select(static i => $"struct S{i} {{ a: S{i - 1}, b: S{i - 1} }}\n"));
+
+    [Theory]
+    [InlineData("@group(0) @binding({0}) var<storage, read_write> v{0}: S28;")]
+    [InlineData("@group(0) @binding({0}) var<storage> v{0}: S28;")]
+    [InlineData("@group(0) @binding({0}) var<uniform> v{0}: S28;")]
+    [InlineData("fn f{0}(p: ptr<private, S28>) {{ }}")]
+    [InlineData("fn f{0}(p: ptr<function, S28>) -> u32 {{ return (*p).a.b.a.a0; }}")]
+    public void DeeplyNestedStructures_AreVisitedOnce(string declaration)
+    {
+        // Visiting the members of the nested structures again at each use would take minutes
+        var declarations = string.Concat(Enumerable.Range(0, 40).Select(i => string.Format(System.Globalization.CultureInfo.InvariantCulture, declaration, i) + "\n"));
+        CompileOk(CreateNestedStructs(28) + declarations.Replace(".a.b.a.a0", string.Concat(Enumerable.Repeat(".b", 28)) + ".a", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("const x = S28();", "components")]
+    [InlineData("fn f() { var x: S28; }", "bytes")]
+    [InlineData("var<private> x: S28; @compute @workgroup_size(1) fn main() { _ = x.a; }", "bytes")]
+    public void DeeplyNestedStructures_AreTooLargeForTheVariables(string source, string message)
+        => Assert.Contains(message, CompileError(CreateNestedStructs(28) + source).Text, StringComparison.Ordinal);
+
+    [Fact]
+    public void DeeplyNestedStructures_AreTooLarge()
+        => Assert.Contains("is too large", CompileError(CreateNestedStructs(60) + "@group(0) @binding(0) var<storage, read_write> v: S60;").Text, StringComparison.Ordinal);
+
+    [Fact]
+    public void Execute_TheZeroValueOfANestedStructure()
+    {
+        var data = Execute(CreateNestedStructs(3) + """
+            @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+            var<private> zero: S3;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                var s = S3();
+                s.a.b.a.a = 3;
+                zero.b.b.b.a = 5;
+                let constant = S3();
+                out[0] = s.a.b.a.a;
+                out[1] = s.b.b.a.a + s.a.a.a.a + zero.a.b.b.a + constant.a.b.a.a + constant.b.b.b.a;
+                out[2] = zero.b.b.b.a;
+            }
+            """, 12);
+        Assert.Equal([3, 0, 5], Enumerable.Range(0, 3).Select(i => BitConverter.ToInt32(data, i * 4)));
+    }
+
+    [Fact]
+    public void TheUsesOfAConstantShareItsConvertedValue()
+    {
+        // The constant has 16,384 components: each conversion would allocate megabytes
+        _ = GetAllocatedBytes(1);
+        var one = GetAllocatedBytes(1);
+        var many = GetAllocatedBytes(200);
+        Assert.InRange(many - one, 0, 2_000_000);
+
+        static long GetAllocatedBytes(int uses)
+        {
+            var source = CreateLargeConstant() + $$"""
+                @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+                @compute @workgroup_size(1)
+                fn main() { var i = u32(out[0]); {{string.Concat(Enumerable.Repeat("_ = d[i][i][i][i];", uses))}} let x = d; let y = d; let z = d; out[1] = f32(x[1][i][3][i] + y[i][i][i][1] + z[i][i][i][2]); }
+                """;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var module = CompileOk(source);
+            _ = WebGpu.ShaderCompiler.Compile(module.FindEntryPoint(name: null, WgslShaderStage.Compute)!, WgslOverrideValues.Empty);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    private static string CreateLargeConstant()
+        => $"const a = array({string.Join(',', Enumerable.Repeat("vec4(1, 2, 3, 4)", 16))}); const b = array({string.Join(',', Enumerable.Repeat("a", 16))}); const d = array({string.Join(',', Enumerable.Repeat("b", 16))});";
+
+    [Fact]
+    public void Execute_TheUsesOfAConstantConvertItToTheirOwnType()
+    {
+        var data = Execute("""
+            const a = array(1, 2, 3);
+            const b = array(a, a);
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                let i = u32(out[0]) + 1;
+                let integers: array<array<u32, 3>, 2> = b;
+                let floats: array<array<f32, 3>, 2> = b;
+                var variable: array<array<f32, 3>, 2> = b;
+                variable[0][1] = 20;
+                out[1] = f32(integers[i][i] / 4) + f32(b[i][i] + a[i]);
+                out[2] = floats[i][i] / 4 + variable[1][i] + variable[0][i];
+                out[3] = floats[0][i];
+            }
+            """, 16);
+        Assert.Equal([4f, 22.5f, 2f], Enumerable.Range(1, 3).Select(i => BitConverter.ToSingle(data, i * 4)));
+    }
+
+    [Theory]
+    [InlineData("var<private> g{0}: u32; fn f{0}() {{ {1} g{0} = 1; }}", "f{0}();", "@compute @workgroup_size(1) fn main{0}() {{ f999(); }}", 4)]
+    [InlineData("fn f{0}(p: ptr<storage, buffer, read_write>) {{ {1} _ = bufferView<vec4u>(p, 0); }}", "f{0}(p);", "", 0)]
+    public void ALongChainOfCalls_UsesAMemoryProportionalToItsLength(string function, string call, string entryPoint, int entryPoints)
+    {
+        // The alias analysis runs without the unrestricted_aliasing language feature
+        var options = new WgslCompileOptions { LanguageFeatures = [.. WgslCompileOptions.SupportedLanguageFeatures.Where(static feature => feature != "unrestricted_aliasing")] };
+        _ = GetAllocatedBytes(10);
+        var small = GetAllocatedBytes(1000);
+        var large = GetAllocatedBytes(4000);
+        Assert.InRange(large, 0, small * 8);
+
+        long GetAllocatedBytes(int length)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            var source = string.Concat(Enumerable.Range(0, length).Select(i => string.Format(culture, function, i, i == 0 ? "" : string.Format(culture, call, i - 1)) + "\n"))
+                + (length > 999 ? string.Concat(Enumerable.Range(0, entryPoints).Select(i => string.Format(culture, entryPoint, i))) : "");
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            CompileOk(source, options);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Theory]
+    [InlineData("", "fn f{0}() {{ {1} }}", "f{0}();", "@compute @workgroup_size(1) fn main{0}() {{ f{1}(); }}")]
+    [InlineData("var<private> g: u32; fn use() { g = 1; }", "fn f{0}() {{ use(); {1} }}", "f{0}();", "@compute @workgroup_size(1) fn main{0}() {{ f{1}(); }}")]
+    [InlineData("var<private> g: u32;", "fn f{0}(p: ptr<private, u32>) {{ *p = 1; {1} }}", "f{0}(&g);", "")]
+    public void ManyWalksOfALongChainOfCalls_UseAMemoryProportionalToItsLength(string declarations, string function, string call, string entryPoint)
+    {
+        var options = new WgslCompileOptions { LanguageFeatures = [.. WgslCompileOptions.SupportedLanguageFeatures.Where(static feature => feature != "unrestricted_aliasing")] };
+        _ = GetAllocatedBytes(10);
+        var small = GetAllocatedBytes(500);
+        var large = GetAllocatedBytes(2000);
+        Assert.InRange(large, 0, small * 8);
+
+        long GetAllocatedBytes(int length)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            var source = declarations + string.Concat(Enumerable.Range(0, length).Select(i => string.Format(culture, function, i, i == 0 ? "" : string.Format(culture, call, i - 1)) + "\n"))
+                + string.Concat(Enumerable.Range(0, length).Select(i => string.Format(culture, entryPoint, i, length - 1)));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = WgslCompiler.Compile(source, options);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Theory]
+    [InlineData("refract(vec3f({0} + 0.6, 0, 0.8), vec3f(0, 0.1, -1), {0} + 0.7).xyzz")]
+    [InlineData("1 + refract(vec3f({0} + 0.6, 0, 0.1), vec3f(0, 0, 1), {0} + 5).xyzz")]
+    [InlineData("vec4f(refract(vec2h({0}h + 0.6h, 0.8h), vec2h(0, -1h), 0.3h).xyxy)")]
+    [InlineData("(transpose(mat3x4f({0} + 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)) * vec4f(1, 10, 100, 1000)).xyzz")]
+    [InlineData("vec4f(determinant(mat2x2f({0} + 1, 2, 3, 5)), determinant(mat3x3f({0} + 2, 1, 3, 4, 7, 5, 6, 0, 9)), determinant(mat4x4f({0} + 2, 1, 3, 4, 7, 5, 6, 0, 9, 1, 2, 8, 3, 3, 1, 7)), 0)")]
+    [InlineData("vec4f(frexp(vec2f({0} + 6, -0.1)).fract, vec2f(frexp(vec2f({0} + 6, -0.1)).exp))")]
+    [InlineData("vec4f(vec2f(frexp(vec2h({0}h + 6h, -0.1h)).fract), vec2f(frexp(vec2h({0}h + 6h, -0.1h)).exp))")]
+    [InlineData("vec4f(modf(vec2f({0} + 6.25, -1.5)).fract, modf(vec2f({0} + 6.25, -1.5)).whole)")]
+    [InlineData("vec4f(extractBits(vec4i(-16, 7, 240, -1) + i32({0}), 4u, 4u + u32({0})))")]
+    [InlineData("vec4f(extractBits(vec4u(16, 7, 240, 4294967295) + u32({0}), 4u, 28u))")]
+    [InlineData("vec4f(insertBits(vec4i(-16, 7, 240, -1) + i32({0}), vec4i(1, 2, 3, 4), 2u, 3u))")]
+    [InlineData("vec4f(vec4u(dot4U8Packed(0x01020304u + u32({0}), 0x01010101u), u32(-dot4I8Packed(0xFFFFFFFFu, 0x01010101u + u32({0}))), pack2x16float(vec2f({0} + 1, -2)) >> 8u, 1))")]
+    [InlineData("unpack4x8snorm(pack4x8snorm(vec4f({0} - 1, 0.25, 0.5, 2)))")]
+    [InlineData("unpack4x8unorm(pack4x8unorm(vec4f({0} - 1, 0.25, 0.5, 2)))")]
+    [InlineData("vec4f(unpack4xI8(pack4xI8(vec4i(i32({0}) - 1, 300, 5, -128))))")]
+    [InlineData("vec4f(unpack4xU8(pack4xU8Clamp(vec4u(u32({0}) + 1, 300, 5, 255))))")]
+    [InlineData("vec4f(unpack4xI8(pack4xI8Clamp(vec4i(i32({0}) + 1, 300, -300, 5))) + vec4i(unpack4xU8(pack4xU8(vec4u(u32({0}) + 1, 300, 5, 255)))))")]
+    [InlineData("vec4f(unpack2x16snorm(pack2x16snorm(vec2f({0} - 0.3, 2))), unpack2x16unorm(pack2x16unorm(vec2f({0} + 0.3, -2))))")]
+    [InlineData("unpack2x16float(pack2x16float(vec2f({0} + 0.3, -2000))).xyxy")]
+    public void Execute_ComputesTheValueOfTheConstantExpression(string expression)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var source = $$"""
+            enable f16;
+            @group(0) @binding(0) var<storage, read_write> out: array<vec4f>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                const expected = {{string.Format(culture, expression, "0.0").Replace("0.0h", "0h", StringComparison.Ordinal)}};
+                let zero = out[2].x;
+                {{(expression.Contains("{0}h", StringComparison.Ordinal) ? "let zeroh = f16(zero);" : "")}}
+                out[0] = expected;
+                out[1] = {{string.Format(culture, expression, "zero")}};
+            }
+            """;
+        var data = Execute(source, 48);
+        Assert.Equal(data[..16], data[16..32]);
+        Assert.Contains(data[..16], static value => value != 0);
+    }
+
+    [Theory]
+    [InlineData("refract(vec3f(3e38, 0, 1), vec3f(3e38, 0, 1), out[0]).x + 1")]
+    [InlineData("determinant(mat2x2f(3e38, 0, 0, out[0] + 3e38)) + 1")]
+    [InlineData("frexp(1 / out[0]).fract + 1")]
+    [InlineData("modf(vec2f(1.5, 1 / out[0])).whole.x + 1")]
+    [InlineData("f32(pack2x16float(vec2f(out[0] + 1, 1e6))) + 1")]
+    [InlineData("unpack2x16float(u32(out[0]) + 0x7C003C00u).x + 1")]
+    public void Execute_TheValuesThatCannotBeRepresentedAreZero(string expression)
+    {
+        var data = Execute($$"""
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() { out[1] = {{expression}}; }
+            """, 8);
+        Assert.Equal(1f, BitConverter.ToSingle(data, 4));
+    }
+
+    [Theory]
+    [InlineData("x += refract(vec3f(x, 0, 1), vec3f(0, 1, 0), 0.5).x;")]
+    [InlineData("x += (transpose(mat2x2f(x, 1, 2, 3)) * vec2f(1, 0)).y;")]
+    [InlineData("x += determinant(mat4x4f(x, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 2, 3, 4, 5, 6));")]
+    [InlineData("x += frexp(x).fract + modf(x).whole;")]
+    [InlineData("x += unpack4x8unorm(pack4x8unorm(vec4f(x))).x;")]
+    [InlineData("x += f32(extractBits(i, 2u, 3u) + insertBits(i, 1, 2u, 3u) + dot4I8Packed(u32(i), 1u));")]
+    public void Execute_TheBuiltinFunctionsDoNotAllocate(string statement)
+    {
+        // A fragment shader runs them for each pixel
+        var source = $$"""
+            @group(0) @binding(0) var<storage, read_write> out: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                var x = out[0];
+                for (var i = 0; i < 20000; i++) { {{statement}} }
+                out[1] = x;
+            }
+            """;
+        _ = Execute(source, 8);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        _ = Execute(source, 8);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1_000_000);
+    }
+
+    [Fact]
+    public void EntryPoints_UseTheDeclarationsOfTheFunctionsTheyCall()
+    {
+        var unit = CompileOk("""
+            requires unrestricted_pointer_parameters;
+            var<private> a: u32;
+            var<private> b: u32;
+            var<private> c: u32;
+            override o = 2u;
+            @group(0) @binding(0) var<storage, read_write> data: buffer;
+            @group(0) @binding(1) var s: sampler;
+            @group(0) @binding(2) var t: texture_2d<f32>;
+            fn view(p: ptr<storage, buffer, read_write>) { _ = bufferView<vec4u>(p, 0); _ = bufferView<array<u32, 16>>(p, 0); }
+            fn first() { a = o; third(); }
+            fn second() { b = 1; view(&data); }
+            fn third() { b = 2; second(); _ = textureSampleLevel(t, s, vec2f(), 0); }
+            fn unused() { c = 1; }
+
+            @compute @workgroup_size(1)
+            fn main() { second(); first(); }
+
+            @compute @workgroup_size(1)
+            fn other() { c = 1; }
+            """).Unit!;
+        var functions = unit.Declarations.OfType<WgslFunctionDeclaration>().ToDictionary(static function => function.Name, StringComparer.Ordinal);
+        var uses = functions["main"].TransitiveUses;
+        Assert.Equal("b data a o t s", string.Join(' ', uses.Globals.Select(static global => global.Name)));
+        Assert.Equal(64L, Assert.Single(uses.BufferViewSizes).Value);
+        Assert.Equal("t s", string.Join(' ', uses.TextureSamplerPairs.Select(static pair => pair.Texture.Name + " " + pair.Sampler.Name)));
+        Assert.Equal("t", Assert.Single(uses.SampledTextures).Name);
+        Assert.False(uses.SamplesTextureParameter);
+        Assert.Equal("c", Assert.Single(functions["other"].TransitiveUses.Globals).Name);
+        Assert.Equal(2, functions["view"].GetBufferViews(0).Count());
+    }
+
+    [Fact]
+    public void Overrides_AreEvaluatedInTheOrderOfTheirDependencies()
+    {
+        foreach (var source in (string[])["override a = b + c; override b: f32 = c * 2; override c: f32 = 2;", "override c: f32 = 2; override b: f32 = c * 2; override a = b + c;", "override b: f32 = c * 2; override a = b + c; override c: f32 = 2;"])
+        {
+            var unit = CompileOk(source).Unit!;
+            Assert.Equal("6 4 2", Resolve(unit, []));
+            Assert.Equal("15 10 5", Resolve(unit, [new("c", 5)]));
+            Assert.Equal("9 7 2", Resolve(unit, [new("b", 7)]));
+        }
+
+        static string Resolve(WgslTranslationUnit unit, KeyValuePair<string, double>[] constants)
+        {
+            var (values, error) = WgslOverrideValues.Resolve(unit, constants, used: null);
+            Assert.Null(error);
+            return string.Join(' ', unit.Declarations.OfType<WgslValueDeclaration>().OrderBy(static declaration => declaration.Name, StringComparer.Ordinal).Select(declaration => ((WgslScalarConst)values!.Get(declaration)!).Float));
+        }
+    }
+
+    [Theory]
+    [InlineData("f32", "f32(sign(n))")]
+    [InlineData("f32", "f32(sign(vec2(n, -3)).y) + 1")]
+    [InlineData("f16", "f32(sign(n))")]
+    [InlineData("f16", "f32(sign(vec3(1, n, -3)).z) + 1")]
+    public void Execute_TheSignOfANaNIsAValue(string type, string expression)
+    {
+        // The value of sign(NaN) is indeterminate (https://gpuweb.github.io/gpuweb/wgsl/#indeterminate-values): the other
+        // components and the next statements are not
+        var data = Execute($$"""
+            enable f16;
+            @group(0) @binding(0) var<storage, read_write> v: array<f32>;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                let z = {{type}}(v[0]);
+                let n = z / z;
+                v[1] = {{expression}};
+                v[2] = f32(sign({{type}}(-2) + z) + 10 * sign(z + 7) + 100 * sign(z));
+                v[3] = 5;
+            }
+            """, 16);
+        Assert.Equal(0f, BitConverter.ToSingle(data, 4));
+        Assert.Equal(9f, BitConverter.ToSingle(data, 8));
+        Assert.Equal(5f, BitConverter.ToSingle(data, 12));
     }
 
     [Fact]

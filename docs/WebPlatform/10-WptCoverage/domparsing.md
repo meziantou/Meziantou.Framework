@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of domparsing, and why the t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,791 | 3,802 | 0 | 99.7% |
+| [Stable](#stable-tests) | 3,790 | 3,802 | 0 | 99.6% |
 | [Tentative](#tentative-tests) | 58 | 102 | 0 | 57% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **3,852** | **3,907** | **0** | **99%** |
+| **All** | **3,851** | **3,907** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -45,7 +45,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`DOMParser-parseFromString-xml-scripting-support-disabled.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml-scripting-support-disabled.html) | Pass | 13 / 13 | CFS |  |  |
 | [`DOMParser-parseFromString-xml.html`](https://wpt.fyi/results/domparsing/DOMParser-parseFromString-xml.html) | Pass | 20 / 20 | none |  |  |
 | [`DOMParser-xml-character-entities.html`](https://wpt.fyi/results/domparsing/DOMParser-xml-character-entities.html) | Pass | 8 / 8 | F |  |  |
-| [`XMLSerializer-serializeToString.html`](https://wpt.fyi/results/domparsing/XMLSerializer-serializeToString.html) | Fail | 30 / 33 | none | TEST BUG | 3 subtests contradict the DOM Parsing specification, which keeps the prefix of an attribute when the local prefixes map does not contain it (instead of generating `ns1`), and ignores a default namespace declaration (`xmlns=""`) equal to the inherited namespace |
+| [`XMLSerializer-serializeToString.html`](https://wpt.fyi/results/domparsing/XMLSerializer-serializeToString.html) | Fail | 29 / 33 | none | TEST BUG | 3 subtests contradict the DOM Parsing specification, which keeps the prefix of an attribute when the local prefixes map does not contain it (instead of generating `ns1`), and ignores a default namespace declaration (`xmlns=""`) equal to the inherited namespace. 1 subtest expects the specified conflict of a generated prefix with a declared one (https://github.com/w3c/DOM-Parsing/issues/44), whose markup declares `xmlns:ns1` twice and is not well-formed: another prefix is generated, as in Chromium |
 | [`all-stream-methods-with-trusted-types-no-policy.html`](https://wpt.fyi/results/domparsing/all-stream-methods-with-trusted-types-no-policy.html) | Pass | 38 / 38 | C |  |  |
 | [`createContextualFragment-external-scripts-async.html`](https://wpt.fyi/results/domparsing/createContextualFragment-external-scripts-async.html) | Pass | 1 / 1 | CFS |  |  |
 | [`createContextualFragment-xhtml.xhtml`](https://wpt.fyi/results/domparsing/createContextualFragment-xhtml.xhtml) | Pass | 4 / 4 | CS |  |  |

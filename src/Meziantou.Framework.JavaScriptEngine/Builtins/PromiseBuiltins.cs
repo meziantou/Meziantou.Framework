@@ -503,6 +503,18 @@ internal static class PromiseBuiltins
         return JsPromise.PerformPromiseThen(promise, GetArgument(arguments, 0), GetArgument(arguments, 1), capability);
     }
 
+    /// <summary>
+    /// PerformPromiseThen(this, onFulfilled, onRejected, NewPromiseCapability(%Promise%)): Promise.prototype.then without
+    /// SpeciesConstructor, which reads the constructor property of the promise. It is not a property of the realm.
+    /// </summary>
+    public static JsFunction CreatePerformPromiseThen(JsRealm realm) => realm.CreateBuiltinFunction("performPromiseThen", 2, static (function, thisValue, arguments, _) =>
+    {
+        if (thisValue.Cell is not JsPromise promise)
+            return ThrowHelper.ThrowTypeError<JsValue>("performPromiseThen called on incompatible receiver");
+
+        return JsPromise.PerformPromiseThen(promise, GetArgument(arguments, 0), GetArgument(arguments, 1), PromiseCapability.CreateIntrinsic(function.Realm));
+    });
+
     private static JsBuiltinFunction CreateElementFunction(CombinatorState state, int index, AlreadyCalledRecord? alreadyCalled, BuiltinFunctionCallback callback)
     {
         // The element functions are created in the current realm

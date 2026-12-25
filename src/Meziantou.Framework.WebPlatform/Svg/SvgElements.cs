@@ -177,6 +177,8 @@ public partial class SvgPathElement
     private List<SvgPathCommand>? _computedPathDataAttribute;
     private List<SvgPathCommand>? _geometryPathData;
     private SvgPathGeometry? _geometry;
+    private List<SvgPathCommand>? _fillBoundingBoxPathData;
+    private SvgBoundingBox.Box? _fillBoundingBox;
     private List<SvgPathCommand>? _baseGeometryPathData;
     private SvgPathGeometry? _baseGeometry;
 
@@ -232,6 +234,19 @@ public partial class SvgPathElement
 
     /// <summary>The path data that defines the geometry of the element (see <see cref="UsedPathData"/>).</summary>
     internal List<SvgPathCommand> GetUsedPathData() => UsedPathData;
+
+    /// <summary>Returns the bounding box of the path data that defines the geometry of the element, or null when it is empty.</summary>
+    internal SvgBoundingBox.Box? GetFillBoundingBox()
+    {
+        var pathData = UsedPathData;
+        if (!ReferenceEquals(pathData, _fillBoundingBoxPathData))
+        {
+            _fillBoundingBox = SvgBoundingBox.GetFillBox(pathData);
+            _fillBoundingBoxPathData = pathData;
+        }
+
+        return _fillBoundingBox;
+    }
 
     private SvgPathGeometry Geometry
     {
@@ -841,7 +856,7 @@ public partial class SvgImageElement
         // e.g. an image loaded by an img element) is available at once; the load event is fired by a task
         var corsState = HtmlImageElement.GetCorsSettingsState(GetAttributeValue("crossorigin"));
         var key = new AvailableImageKey(url.Serialize(), corsState, corsState == 0 ? null : document.SerializeOrigin());
-        if (document.AvailableImages is { } availableImages && availableImages.TryGetValue(key, out var availableImage))
+        if (document.AvailableImages.TryGetValue(key, out var availableImage))
         {
             NaturalSize = availableImage.NaturalSize;
             Image = availableImage.Image;
@@ -854,7 +869,7 @@ public partial class SvgImageElement
                     return;
 
                 StopDelayingTheLoadEvent();
-                document.ProcessImageThatFinishedLoading(this, key.Url, availableImage.NaturalSize, availableImage.Image is null ? long.MaxValue : availableImage.ContentLength);
+                document.ProcessImageThatFinishedLoading(this, key.Url, availableImage.NaturalSize, availableImage.ContentLength);
                 SettleDecodes(CanDecode());
                 FireEvent(new Event("load"));
             });
@@ -1362,6 +1377,27 @@ internal sealed class SvgResourceDocumentCache
     }
 }
 
+public partial class SvgForeignObjectElement
+{
+    internal override void InsertionSteps()
+    {
+        base.InsertionSteps();
+        if (IsConnected)
+        {
+            NodeDocument.AddForeignObject(this);
+        }
+    }
+
+    internal override void RemovingSteps(bool isSubtreeRoot, Node oldAncestor)
+    {
+        base.RemovingSteps(isSubtreeRoot, oldAncestor);
+        if (!IsConnected)
+        {
+            oldAncestor.NodeDocument.RemoveForeignObject(this);
+        }
+    }
+}
+
 public partial class SvgScriptElement
 {
     /// <summary>https://svgwg.org/svg2-draft/interact.html#__svg__SVGScriptElement__crossOrigin</summary>
@@ -1426,6 +1462,12 @@ public partial class SvgScriptElement
     {
         base.CloningSteps(copy, subtree);
         ((SvgScriptElement)copy).Core.AlreadyStarted = Core.AlreadyStarted;
+    }
+
+    internal override void InsertionSteps()
+    {
+        base.InsertionSteps();
+        ClientHints.OnExecutableElementInserted(this);
     }
 
     internal override void PostConnectionSteps()

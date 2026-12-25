@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,286,030 | 2,300,494 | 45 | 99% |
+| [Stable](#stable-tests) | 2,286,029 | 2,300,494 | 45 | 99% |
 | [Tentative](#tentative-tests) | 35,710 | 43,656 | 1 | 82% |
 | [Reftests](#reftests) | 30,191 | 30,901 | 1 | 98% |
 | [Crash tests](#crash-tests) | 2,264 | 2,270 | 0 | 99.7% |
-| **All** | **2,354,195** | **2,377,321** | **47** | **99%** |
+| **All** | **2,354,194** | **2,377,321** | **47** | **99%** |
 
 ## Failure reasons
 
@@ -125,7 +125,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`document-picture-in-picture`](document-picture-in-picture.md) | 40 | 40 | 0 | 100% |
 | [`document-policy`](document-policy.md) | 12 | 16 | 0 | 75% |
 | [`dom`](dom.md) | 66,066 | 66,308 | 0 | 99.6% |
-| [`domparsing`](domparsing.md) | 3,791 | 3,802 | 0 | 99.7% |
+| [`domparsing`](domparsing.md) | 3,790 | 3,802 | 0 | 99.6% |
 | [`domxpath`](domxpath.md) | 1,141 | 1,141 | 0 | 100% |
 | [`dpub-aam`](dpub-aam.md) | 39 | 39 | 0 | 100% |
 | [`ecmascript`](ecmascript.md) | 21 | 21 | 0 | 100% |
@@ -321,7 +321,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 164 | 164 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,370 | 2,372 | 0 | 99.9% |
 | [`xml`](xml.md) | 83 | 90 | 0 | 92% |
-| **Total (246 directories)** | **2,286,030** | **2,300,494** | **45** | **99%** |
+| **Total (246 directories)** | **2,286,029** | **2,300,494** | **45** | **99%** |
 
 ## Tentative tests
 

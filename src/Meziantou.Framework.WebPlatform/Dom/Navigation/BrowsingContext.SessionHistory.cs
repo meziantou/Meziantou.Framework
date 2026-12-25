@@ -121,6 +121,15 @@ internal sealed class DocumentState(Document? document)
     public Document? InitiatorOriginDocument { get; set; }
 
     /// <summary>
+    /// The opener policy of the document when it was created. A traversal gives it to an about:blank or a same-origin
+    /// <c>blob:</c> document again: these documents inherit the policy of their initiator, which is not the active document.
+    /// </summary>
+    public OpenerPolicy? OpenerPolicy { get; } = document?.OpenerPolicy;
+
+    /// <summary>The document whose opener policy <see cref="OpenerPolicy"/> is (see <see cref="Document.OpenerPolicyReportingDocument"/>), or null.</summary>
+    public Document? OpenerPolicyReportingDocument { get; } = document?.OpenerPolicyReportingDocument;
+
+    /// <summary>
     /// The initiator origin of the navigation that created the document state
     /// (https://html.spec.whatwg.org/multipage/browsing-the-web.html#document-state-initiator-origin), or null when no
     /// document initiated it: a traversal that fetches the document again uses it as the origin of the request (its
@@ -208,6 +217,15 @@ public sealed partial class BrowsingContext
     /// a cross-document traversal is loading the document of an entry, and the other navigations are ignored until it completes.
     /// </summary>
     private bool _isTraversalOngoing;
+
+    /// <summary>Whether the document of the ongoing traversal is replacing the active document, whose last events are fired (e.g. pagehide).</summary>
+    private bool _isTraversalCommitting;
+
+    /// <summary>
+    /// The last traversal (of the traversable) that changes a single navigable, with the steps before and after it: the step
+    /// before it is restored when the traversal is abandoned (see <see cref="AbandonOngoingTraversal"/>).
+    /// </summary>
+    private (BrowsingContext Navigable, int PreviousStep, int Step)? _lastTraversal;
 
     /// <summary>The maximum number of navigations and history updates of a navigable in <see cref="NavigationRateLimitInterval"/> (as in Chromium and Firefox).</summary>
     private const int NavigationRateLimit = 200;
@@ -576,7 +594,7 @@ public sealed partial class BrowsingContext
         var entryToReplace = historyHandling == NavigationHistoryBehavior.Replace ? ActiveEntry : null;
         if (isSameDocument && traversable._pendingTraversals > 0)
         {
-            SetActiveEntry(entry);
+            SetActiveEntryOfSameDocument();
             traversable._pendingSynchronousNavigations.Add(() =>
             {
                 if (ReferenceEquals(ActiveEntry, entry))
@@ -588,31 +606,72 @@ public sealed partial class BrowsingContext
         }
 
         FinalizeNavigation(entry, entryToReplace);
-        SetActiveEntry(entry);
+        if (isSameDocument)
+        {
+            SetActiveEntryOfSameDocument();
+        }
+        else
+        {
+            SetActiveEntry(entry);
+        }
+
+        // A traversal that loads the document of its entry goes on: the current entry stays the one of the traversal
+        void SetActiveEntryOfSameDocument()
+        {
+            var traversalEntry = IsTraversalLoadingDocument ? CurrentEntry : null;
+            SetActiveEntry(entry);
+            CurrentEntry = traversalEntry ?? entry;
+        }
     }
 
     private void FinalizeNavigation(SessionHistoryEntry entry, SessionHistoryEntry? entryToReplace)
     {
+        // The current step of an ongoing traversal is already the one of its entry, but the entry of a same-document navigation
+        // comes after the one of the active document (https://html.spec.whatwg.org/multipage/browsing-the-web.html#sync-navigations-jump-queue)
         var traversable = Traversable;
-        var entries = GetSessionHistoryEntries();
-        if (entryToReplace is null || entries is null || entries.IndexOf(entryToReplace) is not (>= 0 and var index))
+        if (entryToReplace is null && IsTraversalLoadingDocument && traversable._lastTraversal is { } traversal && ReferenceEquals(traversal.Navigable, this) && traversal.Step == traversable.CurrentStep)
         {
-            traversable.ClearForwardSessionHistory(entry);
-            entry.Step = traversable.CurrentStep + 1;
-            entries?.Add(entry);
-            traversable.CurrentStep = entry.Step;
-            traversable.RemoveOldestSessionHistorySteps();
+            // The new entry removes the forward entries: a traversal to one of them ends
+            if (traversal.Step > traversal.PreviousStep)
+            {
+                AbandonOngoingTraversal();
+                CancelOngoingNavigation(informNavigationApi: false);
+                AddEntry();
+                return;
+            }
+
+            traversable.CurrentStep = traversal.PreviousStep;
+            AddEntry();
+            traversable._lastTraversal = traversal with { PreviousStep = traversable.CurrentStep };
+            traversable.CurrentStep = traversal.Step;
         }
         else
         {
-            entries[index] = entry;
-            entry.Step = entryToReplace.Step;
+            AddEntry();
+        }
 
-            // https://html.spec.whatwg.org/multipage/browsing-the-web.html#finalize-a-cross-document-navigation, step 9.3: the
-            // navigation API key of a same-origin replacement is kept
-            if (entry.DocumentState.Origin is { } origin && entryToReplace.DocumentState.Origin is { } replacedOrigin && OriginRecord.IsSameOrigin(origin, replacedOrigin))
+        void AddEntry()
+        {
+            var entries = GetSessionHistoryEntries();
+            if (entryToReplace is null || entries is null || entries.IndexOf(entryToReplace) is not (>= 0 and var index))
             {
-                entry.NavigationApiKey = entryToReplace.NavigationApiKey;
+                traversable.ClearForwardSessionHistory(entry);
+                entry.Step = traversable.CurrentStep + 1;
+                entries?.Add(entry);
+                traversable.CurrentStep = entry.Step;
+                traversable.RemoveOldestSessionHistorySteps();
+            }
+            else
+            {
+                entries[index] = entry;
+                entry.Step = entryToReplace.Step;
+
+                // https://html.spec.whatwg.org/multipage/browsing-the-web.html#finalize-a-cross-document-navigation, step 9.3: the
+                // navigation API key of a same-origin replacement is kept
+                if (entry.DocumentState.Origin is { } origin && entryToReplace.DocumentState.Origin is { } replacedOrigin && OriginRecord.IsSameOrigin(origin, replacedOrigin))
+                {
+                    entry.NavigationApiKey = entryToReplace.NavigationApiKey;
+                }
             }
         }
     }
@@ -859,6 +918,34 @@ public sealed partial class BrowsingContext
     }
 
     /// <summary>
+    /// The ongoing traversal does not load the document of its entry (the user stops it or navigates, its response is a
+    /// download...): as in the browsers, the session history stays at the entry of the active document. Nothing changes for a
+    /// reload, nor for a traversal whose document is becoming the active document.
+    /// </summary>
+    private void AbandonOngoingTraversal()
+    {
+        if (!IsTraversalLoadingDocument)
+            return;
+
+        CurrentEntry = ActiveEntry;
+        var traversable = Traversable;
+        if (traversable._lastTraversal is { } traversal && ReferenceEquals(traversal.Navigable, this) && traversal.Step == traversable.CurrentStep)
+        {
+            traversable.CurrentStep = traversal.PreviousStep;
+            traversable._lastTraversal = null;
+        }
+    }
+
+    /// <summary>
+    /// Whether the last traversal changes no other navigable: it can be abandoned when the page reloads the document or navigates to a
+    /// <c>javascript:</c> URL. The other navigables of a traversal would already show the entries of its step: as in Chromium, it goes on.
+    /// </summary>
+    private bool IsOnlyNavigableOfTraversal => Traversable._lastTraversal is { } traversal && ReferenceEquals(traversal.Navigable, this);
+
+    /// <summary>Whether the ongoing traversal of the navigable is loading the document of another entry than the active one.</summary>
+    private bool IsTraversalLoadingDocument => _isTraversalOngoing && !_isTraversalCommitting && !ReferenceEquals(CurrentEntry, ActiveEntry);
+
+    /// <summary>
     /// https://html.spec.whatwg.org/multipage/browsing-the-web.html#resume-applying-the-traverse-history-step: the traversal
     /// of a navigate event that intercepted it is applied without firing the navigate event again.
     /// </summary>
@@ -962,6 +1049,10 @@ public sealed partial class BrowsingContext
                 return HistoryStepResult.CanceledByNavigate;
         }
 
+        // The traversal can replace one that is still loading its document: the step to restore is the one of the active document
+        _lastTraversal = changingNavigables is [var (changingNavigable, _)]
+            ? (changingNavigable, changingNavigable.IsTraversalLoadingDocument && _lastTraversal is { } replaced && ReferenceEquals(replaced.Navigable, changingNavigable) && replaced.Step == CurrentStep ? replaced.PreviousStep : CurrentStep, targetStep)
+            : null;
         CurrentStep = targetStep;
         foreach (var (navigable, targetEntry) in changingNavigables)
         {

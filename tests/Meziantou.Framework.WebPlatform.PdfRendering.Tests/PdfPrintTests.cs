@@ -53,6 +53,14 @@ public sealed class PdfPrintTests : IDisposable
             <div style='position: absolute; left: 10px; top: 50px; font: 10px/1 Ahem; color: red; text-decoration: underline'>Underlined text</div>
             <div style='position: absolute; left: 10px; top: 80px; font: 16px/1 Ahem; color: rgba(0, 0, 0, 0.5)'>Half</div>
             """,
+        ["stroked text"] = """
+            <svg width=200 height=150 style='display: block'>
+              <radialGradient id=r gradientUnits=userSpaceOnUse spreadMethod=reflect cx=100 cy=30 r=20><stop offset=0 stop-color=red /><stop offset=1 stop-color=blue /></radialGradient>
+              <linearGradient id=l gradientUnits=userSpaceOnUse x1=0 x2=200><stop offset=0 stop-color=green stop-opacity=0.5 /><stop offset=1 stop-color=blue /></linearGradient>
+              <text x=90 y=40 font-family=Ahem font-size=20 fill=none stroke='url(#r)' stroke-width=40 stroke-linejoin=round>H</text>
+              <text x=90 y=118 font-family=Ahem font-size=20 fill=none stroke='url(#l)' stroke-width=40 stroke-linejoin=round>H</text>
+            </svg>
+            """,
         ["shadows"] = """
             <div style='position: absolute; left: 30px; top: 30px; width: 80px; height: 50px; background: white; box-shadow: 4px 4px 8px rgba(0, 0, 0, 0.6)'></div>
             <div style='position: absolute; left: 130px; top: 30px; width: 40px; height: 40px; background: #3366cc; box-shadow: 0 0 0 5px #cc3333'></div>
@@ -404,6 +412,165 @@ public sealed class PdfPrintTests : IDisposable
         Assert.Contains(images, image => image.Dictionary.ContainsKey(PdfName.Create("SMask")));
         Assert.Contains(images, image => image.Dictionary.GetName(PdfName.Create("Filter"))?.Value == "DCTDecode");
         AssertRendersAsTheRasterizer(context, pdf);
+    }
+
+    [Fact]
+    public void PrintToPdf_CanvasesHaveTheirOwnImages()
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(2, 1, new Rgba32(255, 255, 0, 255), new Rgba32(0, 128, 0, 255)), "image/png");
+        var context = _pages.Load(PageStyle + "<canvas id=a width=60 height=40></canvas><canvas id=b width=60 height=40></canvas><img src='/a.png' width=20 height=20><img src='/a.png' width=40 height=20>", scriptingEnabled: true);
+        Fill("a", "red");
+        Fill("b", "blue");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // The two elements that show the same resource share an image
+        var xobjects = pdf.Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("XObject"))!;
+        Assert.Equal(3, xobjects.Keys.Count());
+        AssertRendersAsTheRasterizer(context, pdf);
+        using var page = PdfRenderer.RenderPage(pdf.Pages[0], new PdfRenderOptions { Dpi = 96, UseSystemFonts = false });
+        Assert.Equal(new Rgba32(255, 0, 0, 255), page.Frames[0][30, 20]);
+        Assert.Equal(new Rgba32(0, 0, 255, 255), page.Frames[0][90, 20]);
+
+        void Fill(string id, string color)
+        {
+            var canvas = Assert.IsType<HtmlCanvasElement>(context.Document.GetElementById(id));
+            var drawing = Assert.IsType<CanvasRenderingContext2D>(canvas.GetContext("2d"));
+            drawing.FillStyle = color;
+            drawing.FillRect(0, 0, 60, 40);
+        }
+    }
+
+    [Theory]
+    [InlineData("linear-gradient(90deg, yellow, rgba(0, 0, 255, 0.2))")]
+    [InlineData("linear-gradient(90deg, rgba(255, 0, 0, 0.9), rgba(0, 0, 255, 0.1))")]
+    [InlineData("linear-gradient(90deg, rgba(255, 0, 0, 0.01), lime, transparent, blue)")]
+    [InlineData("repeating-linear-gradient(90deg, rgba(255, 0, 0, 0.9) 0, rgba(0, 0, 255, 0.1) 100px)")]
+    [InlineData("radial-gradient(circle, yellow, rgba(0, 0, 255, 0.2))")]
+    public void PrintToPdf_GradientsAreInterpolatedPremultiplied(string gradient)
+    {
+        var context = _pages.Load(PageStyle + "<div style='height: 150px; background: " + gradient + "'></div>");
+
+        AssertColorsOfTheRasterizer(context, tolerance: 3);
+    }
+
+    [Fact]
+    public void PrintToPdf_GradientsOfSvgAreNotInterpolatedPremultiplied()
+    {
+        var context = _pages.Load(PageStyle + "<svg width=200 height=150 style='display: block'><linearGradient id=g><stop offset=0 stop-color=yellow /><stop offset=1 stop-color=blue stop-opacity=0.2 /></linearGradient><rect width=200 height=150 fill='url(#g)' /></svg>");
+
+        AssertColorsOfTheRasterizer(context, tolerance: 3);
+    }
+
+    // The PDF viewers of macOS clip the group of a soft mask to the numbers of the page box: in other coordinates than those of
+    // the page, the gradients of its right and of its bottom are opaque
+    [Theory]
+    [InlineData("")]
+    [InlineData("transform: scale(0.5) rotate(20deg)")]
+    [InlineData("opacity: 0.5")]
+    public void PrintToPdf_TheMaskOfATransparentGradientIsInTheCoordinatesOfThePage(string style)
+    {
+        var context = _pages.Load(PageStyle + "<div style='position: absolute; left: 150px; top: 100px; width: 40px; height: 40px; background: linear-gradient(transparent, blue); " + style + "'></div>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        var resources = pdf.Pages[0].Resources!;
+        if (resources.Get<PdfDictionary>(PdfName.Create("XObject")) is { } forms)
+        {
+            resources = forms.Get<PdfStream>(Assert.Single(forms.Keys))!.Dictionary.Get<PdfDictionary>(PdfName.Create("Resources"))!;
+        }
+
+        var states = resources.Get<PdfDictionary>(PdfName.Create("ExtGState"))!;
+        var mask = Assert.Single(states.Keys.Select(key => states.Get<PdfDictionary>(key)!.Get<PdfDictionary>(PdfName.Create("SMask"))).OfType<PdfDictionary>());
+        var box = mask.Get<PdfStream>(PdfName.Create("G"))!.Dictionary.Get<PdfArray>(PdfName.Create("BBox"))!;
+
+        // The page is 150pt x 112.5pt
+        Assert.InRange(box.GetNumber(0), 110, 130);
+        Assert.InRange(box.GetNumber(1), 0, 30);
+        Assert.InRange(box.GetNumber(2), 120, 145);
+        Assert.InRange(box.GetNumber(3), 20, 40);
+        AssertRendersAsTheRasterizer(context, pdf);
+    }
+
+    private static void AssertColorsOfTheRasterizer(BrowsingContext context, int tolerance)
+    {
+        using var expected = Assert.Single(context.RenderPages());
+        using var actual = PdfRenderer.RenderPage(Reopen(context.PrintToPdf()).Pages[0], new PdfRenderOptions { Dpi = 96, UseSystemFonts = false });
+        for (var x = 2; x < 198; x += 7)
+        {
+            var a = expected.Frames[0][x, 75];
+            var b = actual.Frames[0][x, 75];
+            Assert.True(Math.Abs(a.R - b.R) <= tolerance && Math.Abs(a.G - b.G) <= tolerance && Math.Abs(a.B - b.B) <= tolerance, $"x = {x}: expected {a}, actual {b}");
+        }
+    }
+
+    [Theory]
+    [InlineData("filter: drop-shadow(1px 1px 1px gray)", 28, 18)]
+    [InlineData("filter: blur(2px)", 36, 26)]
+    [InlineData("filter: grayscale(1)", 26, 16)]
+    [InlineData("mask-image: linear-gradient(black, transparent)", 26, 16)]
+    [InlineData("transform: perspective(200px) rotateY(20deg)", 26, 18)]
+    public void PrintToPdf_RasterizedContentHasTheSizeOfItsPaintedArea(string style, int maxWidth, int maxHeight)
+    {
+        var context = _pages.Load(PageStyle + "<div style='position: absolute; left: 80px; top: 60px; width: 20px; height: 10px; background: #3366cc; " + style + "'></div>");
+
+        var pdf = Reopen(context.PrintToPdf(options: new PdfPrintOptions { RasterizationScale = 1 }));
+
+        var xobjects = pdf.Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("XObject"))!;
+        var image = Assert.IsType<PdfStream>(xobjects.GetResolved(Assert.Single(xobjects.Keys)));
+        Assert.InRange(image.Dictionary.GetInteger(PdfName.Create("Width")), 10, maxWidth);
+        Assert.InRange(image.Dictionary.GetInteger(PdfName.Create("Height")), 5, maxHeight);
+        AssertRendersAsTheRasterizer(context, Reopen(context.PrintToPdf()));
+    }
+
+    [Theory]
+    [InlineData("<span style='filter: drop-shadow(3px 3px 0 red)'>one two three four five six seven eight nine ten eleven</span>")]
+    [InlineData("<div style='filter: grayscale(1); width: 20px; height: 20px'><div style='position: absolute; left: 150px; top: 100px; width: 40px; height: 40px; background: red'></div></div>")]
+    [InlineData("<div style='filter: opacity(0.5)'><div style='position: relative; left: 60px; width: 30px; height: 30px; background: blue; filter: blur(4px) drop-shadow(50px 40px 0 lime)'></div></div>")]
+    [InlineData("<div style='filter: opacity(0.5); transform: scale(2); transform-origin: 0 0; width: 20px; height: 20px'><div style='transform: translate(40px, 30px) rotate(30deg); width: 30px; height: 10px; background: blue; box-shadow: 0 0 4px 4px red'></div></div>")]
+    [InlineData("<svg width=0 height=0 style='position: absolute'><filter id=f x=0 y=0 width=3 height=3><feFlood flood-color=lime /></filter></svg><div style='width: 40px; height: 30px; filter: url(#f)'></div>")]
+    [InlineData("<p style='margin: 60px; font-size: 16px; -webkit-text-stroke: 80px red; filter: blur(1px)'>Hello</p>")]
+    [InlineData("<p style='margin: 60px; font-size: 16px; -webkit-text-stroke: 60px red; mask-image: linear-gradient(black, black); mask-clip: no-clip'>Hello</p>")]
+    public void PrintToPdf_RasterizedContentIsNotCut(string html)
+    {
+        var context = _pages.Load(PageStyle + html);
+
+        AssertRendersAsTheRasterizer(context, Reopen(context.PrintToPdf()));
+    }
+
+    [Theory]
+    [InlineData("<div style='opacity: 0.9999'>", 3000)]
+    [InlineData("<div style='opacity: 0.9999'>", 10_000)]
+    [InlineData("<div style='overflow: hidden; transform: translate(0, 0) scale(1.0000001)'>", 10_000)]
+    public void PrintToPdf_DeeplyNestedElements(string element, int depth)
+    {
+        var context = _pages.Load(PageStyle + string.Concat(Enumerable.Repeat(element, depth)) + "deep");
+
+        // The size of the stack of a thread of the thread pool on macOS
+        PdfDocument? pdf = null;
+        Exception? exception = null;
+        var thread = new Thread(() => exception = Record.Exception(() => pdf = Reopen(context.PrintToPdf())), maxStackSize: 1536 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(exception);
+        Assert.Single(pdf!.Pages);
+    }
+
+    [Fact]
+    public void PrintToPdf_LinksToNamedAnchors()
+    {
+        var context = _pages.Load(PageStyle + """
+            <a href="#%0A">1</a> <a href="#a%22b">2</a> <a href="#c%5Cd">3</a> <a href="#e%0Af">4</a> <a href="#missing%0A">5</a> <a href="#caf%C3%A9">6</a>
+            <a name="a&quot;b">x</a> <a name="c\d">x</a> <a name="e&#10;f">x</a> <a name="café">x</a>
+            """);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // The links without target have no destination: they are not annotations
+        var links = pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>().ToList();
+        Assert.Equal(["2", "3", "4", "6"], links.Select(link => link.Contents));
+        Assert.All(links, link => Assert.NotNull(link.Destination));
     }
 
     [Fact]

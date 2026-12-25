@@ -160,8 +160,6 @@ public sealed class IdbTransaction : EventTarget
 
     internal void SetInactive() => _state = TransactionState.Inactive;
 
-    internal bool Overlaps(IdbTransaction other) => Scope.Exists(store => other.Scope.Exists(otherStore => otherStore.Id == store.Id));
-
     internal IdbObjectStore GetObjectStoreHandle(ObjectStoreInfo store)
     {
         if (!_handles.TryGetValue(store, out var handle))

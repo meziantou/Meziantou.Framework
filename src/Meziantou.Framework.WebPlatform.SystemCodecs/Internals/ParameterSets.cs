@@ -80,16 +80,16 @@ internal sealed class ParameterSets
         if (lengthSize == 3)
             throw new InvalidDataException("The length size of the AVC description is invalid");
 
-        var units = new List<byte[]>();
+        var units = new Collector(isHevc: false);
         var index = 5;
         var spsCount = data[index++] & 0x1F;
-        ReadUnits(data, ref index, spsCount, units);
+        ReadUnits(data, ref index, spsCount, AvcSps, units);
         if (index >= data.Length)
             throw new InvalidDataException("The AVC description is truncated");
 
         var ppsCount = data[index++];
-        ReadUnits(data, ref index, ppsCount, units);
-        return new ParameterSets(isHevc: false, lengthSize, units);
+        ReadUnits(data, ref index, ppsCount, AvcPps, units);
+        return new ParameterSets(isHevc: false, lengthSize, units.ToList());
     }
 
     /// <summary>Reads an <c>HEVCDecoderConfigurationRecord</c>.</summary>
@@ -105,7 +105,7 @@ internal sealed class ParameterSets
 
         var arrayCount = data[22];
         var index = 23;
-        var units = new List<byte[]>();
+        var units = new Collector(isHevc: true);
         for (var i = 0; i < arrayCount; i++)
         {
             if (index + 3 > data.Length)
@@ -114,41 +114,27 @@ internal sealed class ParameterSets
             var type = data[index] & 0x3F;
             var count = (data[index + 1] << 8) | data[index + 2];
             index += 3;
-            var arrayUnits = new List<byte[]>();
-            ReadUnits(data, ref index, count, arrayUnits);
-            if (type is HevcVps or HevcSps or HevcPps)
-            {
-                units.AddRange(arrayUnits);
-            }
+            ReadUnits(data, ref index, count, type, units);
         }
 
-        // VPS, SPS, PPS: the order of VideoToolbox and of the Annex B streams
-        units.Sort((left, right) => NalUnits.GetHevcType(left).CompareTo(NalUnits.GetHevcType(right)));
-        return new ParameterSets(isHevc: true, lengthSize, units);
+        return new ParameterSets(isHevc: true, lengthSize, units.ToList());
     }
 
     /// <summary>Collects the parameter sets of the units of an access unit, or returns null when it has none.</summary>
+    /// <exception cref="InvalidDataException">The access unit has more parameter sets than the format allows.</exception>
     public static ParameterSets? FromUnits(bool isHevc, List<ReadOnlyMemory<byte>> units)
     {
-        List<byte[]>? result = null;
+        var collector = new Collector(isHevc);
         foreach (var unit in units)
         {
-            var type = isHevc ? NalUnits.GetHevcType(unit.Span) : NalUnits.GetAvcType(unit.Span);
-            if (isHevc ? type is HevcVps or HevcSps or HevcPps : type is AvcSps or AvcPps)
-            {
-                result ??= [];
-                result.Add(unit.ToArray());
-            }
+            collector.Add(isHevc ? NalUnits.GetHevcType(unit.Span) : NalUnits.GetAvcType(unit.Span), unit.Span);
         }
 
-        if (result is null)
-            return null;
-
-        result.Sort((left, right) => (isHevc ? NalUnits.GetHevcType(left) : NalUnits.GetAvcType(left)).CompareTo(isHevc ? NalUnits.GetHevcType(right) : NalUnits.GetAvcType(right)));
-        return new ParameterSets(isHevc, lengthSize: 4, result);
+        var result = collector.ToList();
+        return result.Count == 0 ? null : new ParameterSets(isHevc, lengthSize: 4, result);
     }
 
-    private static void ReadUnits(ReadOnlySpan<byte> data, ref int index, int count, List<byte[]> units)
+    private static void ReadUnits(ReadOnlySpan<byte> data, ref int index, int count, int type, Collector units)
     {
         for (var i = 0; i < count; i++)
         {
@@ -160,8 +146,51 @@ internal sealed class ParameterSets
             if (length > data.Length - index)
                 throw new InvalidDataException("A parameter set of the description is truncated");
 
-            units.Add(data.Slice(index, length).ToArray());
+            units.Add(type, data.Slice(index, length));
             index += length;
         }
+    }
+
+    /// <summary>
+    /// Collects the parameter sets of a stream, in the order of VideoToolbox and of the Annex B streams: VPS, SPS, PPS. A
+    /// parameter set is identified by an ID whose range is limited by the format, so a valid stream has a limited number of
+    /// them; it can repeat them, and the repeated ones are kept once.
+    /// </summary>
+    private sealed class Collector(bool isHevc)
+    {
+        private readonly List<byte[]> _vps = [];
+        private readonly List<byte[]> _sps = [];
+        private readonly List<byte[]> _pps = [];
+
+        /// <summary>Adds a unit, unless it is not a parameter set.</summary>
+        /// <exception cref="InvalidDataException">The stream has more parameter sets of the type than the format allows.</exception>
+        public void Add(int type, ReadOnlySpan<byte> unit)
+        {
+            // The ranges of vps_video_parameter_set_id (4 bits), seq_parameter_set_id and pic_parameter_set_id
+            (List<byte[]> Units, int Limit)? target = (isHevc, type) switch
+            {
+                (true, HevcVps) => (_vps, 16),
+                (true, HevcSps) => (_sps, 16),
+                (true, HevcPps) => (_pps, 64),
+                (false, AvcSps) => (_sps, 32),
+                (false, AvcPps) => (_pps, 256),
+                _ => null,
+            };
+            if (target is not var (units, limit))
+                return;
+
+            foreach (var existing in units)
+            {
+                if (unit.SequenceEqual(existing))
+                    return;
+            }
+
+            if (units.Count == limit)
+                throw new InvalidDataException($"The stream has more than {limit} parameter sets of the type {type}");
+
+            units.Add(unit.ToArray());
+        }
+
+        public List<byte[]> ToList() => [.. _vps, .. _sps, .. _pps];
     }
 }

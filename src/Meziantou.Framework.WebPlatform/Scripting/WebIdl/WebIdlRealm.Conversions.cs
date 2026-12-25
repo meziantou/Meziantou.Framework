@@ -375,8 +375,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
         return value;
     }
 
-    /// <summary>A date (https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate): a Date object whose time value is NaN is null.</summary>
-    internal DateTime? ToDate(TValue? value)
+    /// <summary>The time value of a Date object (https://html.spec.whatwg.org/multipage/input.html#dom-input-valueasdate): NaN for an invalid date, or null for null.</summary>
+    internal double? ToTimeValue(TValue? value)
     {
         if (IsNullOrUndefined(value))
             return null;
@@ -384,8 +384,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
         if (!Adapter.IsDate(value))
             throw CreateTypeError("The value is not a Date object");
 
-        var time = Adapter.AsDate(value);
-        return double.IsNaN(time) ? null : DateTime.UnixEpoch.AddMilliseconds(time);
+        return Adapter.AsDate(value);
     }
 
     /// <summary>https://webidl.spec.whatwg.org/#js-sequence</summary>
@@ -425,7 +424,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
         if (!Adapter.IsObject(value))
             throw CreateTypeError("The value is not an object");
 
+        // The index of each key: a key is unique, unless its conversion gives the same string for two of them (e.g. two lone
+        // surrogates of a USVString); the last value then replaces the first one, at its position
         var result = new List<KeyValuePair<string, T>>();
+        var indices = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var key in Adapter.OwnKeys(value))
         {
             if (!Adapter.GetOwnProperty(value, key, out var descriptor) || !descriptor.Enumerable)
@@ -433,9 +435,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
 
             var typedKey = convertKey(this, key);
             var typedValue = convertValue(this, Adapter.Get(value, key));
-            var index = result.FindIndex(p => p.Key == typedKey);
-            if (index >= 0)
+            if (!indices.TryAdd(typedKey, result.Count))
             {
+                var index = indices[typedKey];
                 result[index] = new(typedKey, typedValue);
             }
             else

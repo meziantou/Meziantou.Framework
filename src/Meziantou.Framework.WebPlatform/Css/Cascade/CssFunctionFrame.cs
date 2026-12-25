@@ -49,12 +49,22 @@ internal sealed class CssFunctionFrame
     /// </summary>
     private const int MaxEvaluatedFunctions = 10_000;
 
+    /// <summary>
+    /// The maximum depth of the calls of custom functions: a function is evaluated by recursion, and each call looks up the
+    /// functions being evaluated (to detect the cycles) and their variables. A call nested deeper is invalid at
+    /// computed-value time.
+    /// </summary>
+    internal const int MaxDepth = 256;
+
     private readonly CssFunctionRule? _function;
     private readonly CssMixinApplication? _mixin;
     private readonly List<CssFunctionParameterDefinition> _parameterDefinitions;
     private readonly List<CssRule> _body;
     private readonly string? _baseUrl;
     private readonly CssFunctionFrame? _caller;
+
+    /// <summary>The number of functions being evaluated, this one included (0 for a mixin).</summary>
+    private readonly int _depth;
     private readonly SubstitutionContext _callerContext;
     private readonly SubstitutionContext _context;
     private readonly List<(CssFunctionFrame Frame, string? Local)> _stack;
@@ -95,6 +105,7 @@ internal sealed class CssFunctionFrame
 
         // The variables of a calling mixin are not visible in the function
         _caller = callerContext.Frame is { IsMixin: false } caller ? caller : null;
+        _depth = (_caller?._depth ?? 0) + 1;
         _callerContext = callerContext;
         _stack = callerContext.Frame?._stack ?? [];
         _context = new SubstitutionContext(callerContext.Style, definitionScope, this, callerContext.AttrElement);
@@ -236,7 +247,7 @@ internal sealed class CssFunctionFrame
             }
         }
 
-        if (arguments.Count > function.Parameters.Count)
+        if (arguments.Count > function.Parameters.Count || callerContext.Frame?._depth >= MaxDepth)
             return null;
 
         // The calls made by a call in a value share its budget; a mixin is not a call, its calls each have their own budget

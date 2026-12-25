@@ -127,6 +127,7 @@ public sealed class WaveShaperNode : AudioNode
             _curveSet = true;
         }
 
+        Resume();
         _curve = curve;
         _curveArray = array;
     }
@@ -140,6 +141,8 @@ public sealed class WaveShaperNode : AudioNode
     private protected override bool IsSourceActive(long startFrame, int length) => _curve is { } curve && Shape(curve, 0) != 0;
 
     private protected override long TailFrames => Oversample == OverSampleType.None ? 0 : Resampler.Latency;
+
+    private protected override bool CanBeSuspended => true;
 
     private protected override void Process(long startFrame, int length)
     {

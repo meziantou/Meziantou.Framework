@@ -157,23 +157,14 @@ internal static class WebAuthenticationClient
     private static Task<Credential?> Run(Window window, AbortSignal? signal, bool pending, Func<Credential> ceremony)
     {
         var result = new TaskCompletionSource<Credential?>();
-        Action? abort = null;
-        if (signal is not null)
-        {
-            abort = () => result.TrySetException(ToException(signal.Reason));
-            signal.AddAbortAlgorithm(abort);
-        }
+        var abortAlgorithm = signal?.AddAbortAlgorithm(() => result.TrySetException(ToException(signal.Reason)));
 
         if (pending)
             return result.Task;
 
         window.QueueGlobalTask(() =>
         {
-            if (abort is not null)
-            {
-                signal!.RemoveAbortAlgorithm(abort);
-            }
-
+            abortAlgorithm?.Remove();
             if (result.Task.IsCompleted)
                 return;
 

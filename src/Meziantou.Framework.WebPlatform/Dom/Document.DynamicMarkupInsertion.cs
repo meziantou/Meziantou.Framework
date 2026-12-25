@@ -257,8 +257,8 @@ public partial class Document
         treeBuilder.ProcessInsertedCharacters();
 
         // The characters written to a script-created parser from a script that is not run by the parser: the parser waits
-        // for the parsing-blocking script they contain
-        if (treeBuilder.ScriptNestingLevel == 0 && PendingParsingBlockingScript is not null)
+        // for the parsing-blocking script they contain, or for the next call of the host when it canceled the running one
+        if (treeBuilder.ScriptNestingLevel == 0 && (PendingParsingBlockingScript is not null || treeBuilder.IsInterrupted))
         {
             parser.Resume();
         }

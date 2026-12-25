@@ -45,6 +45,126 @@ public sealed class FileSystemTests : IDisposable
         Assert.Equal("file.txt | 0", await WaitForTitleAsync(document));
     }
 
+    // The files returned by getFile() share the content of the file until it is written
+    [Fact]
+    public async Task GetFile_ManyCalls_ShareTheContent()
+    {
+        const int Size = 50 * 1024 * 1024;
+        var backend = new InMemoryFileSystemBackend();
+        backend.CreateEntry("https://example.com", ["a"], FileSystemHandleKind.File, modificationTime: 1);
+        backend.SetFileSize("https://example.com", ["a"], Size, modificationTime: 2);
+        var document = Load("""
+            <script>
+            (async () => {
+              const handle = await (await navigator.storage.getDirectory()).getFileHandle('a');
+              const files = [];
+              for (let i = 0; i < 100; i++) files.push(await handle.getFile());
+              const stream = await handle.createWritable();
+              await stream.write('abc');
+              await stream.close();
+              const file = await handle.getFile();
+              document.title = files.reduce((size, file) => size + file.size, 0) + ' ' + await files[99].slice(0, 2).text() + ' ' + await file.text();
+            })().catch(e => { document.title = 'error: ' + e; });
+            </script>
+            """, fileSystem: backend);
+        Assert.Equal((100L * Size) + " \0\0 abc", await WaitForTitleAsync(document));
+        Assert.Empty(_errors);
+    }
+
+    // The access handles write the file in place: the files returned before keep the old content
+    [Fact]
+    public async Task GetFile_KeepsTheContentWhenTheFileIsWritten()
+    {
+        const string Origin = "https://example.com";
+        var backend = new InMemoryFileSystemBackend();
+        string[] path = ["a"];
+        backend.CreateEntry(Origin, path, FileSystemHandleKind.File, modificationTime: 1);
+        backend.WriteFile(Origin, path, 0, "abcdef"u8, modificationTime: 2);
+        var document = Load("", scripting: false, fileSystem: backend);
+        var root = await Wait(document.DefaultView!.Navigator.Storage.GetDirectory());
+        var handle = await Wait(root.GetFileHandle("a"));
+
+        await CheckAsync(() => backend.WriteFile(Origin, path, 1, "X"u8, modificationTime: 3), "aXcdef");
+        await CheckAsync(() => backend.WriteFile(Origin, path, 5, "YZ"u8, modificationTime: 3), "aXcdeYZ");
+        await CheckAsync(() => backend.SetFileSize(Origin, path, 3, modificationTime: 3), "aXc");
+        await CheckAsync(() => backend.SetFileSize(Origin, path, 5, modificationTime: 3), "aXc\0\0");
+        await CheckAsync(() => backend.SetFileSize(Origin, path, 100, modificationTime: 3), "aXc" + new string('\0', 97));
+        await CheckAsync(() => backend.ReplaceFileContent(Origin, path, "new"u8.ToArray(), modificationTime: 3), "new");
+        await CheckAsync(() => backend.RemoveEntry(Origin, path), expected: null);
+
+        async Task CheckAsync(Action write, string? expected)
+        {
+            var before = await Wait(handle.GetFile());
+            var content = await before.Text();
+            write();
+            Assert.Equal(content, await before.Text());
+            if (expected is not null)
+            {
+                Assert.Equal(expected, await (await Wait(handle.GetFile())).Text());
+                Assert.Equal(content, await before.Text());
+            }
+        }
+
+        Task<T> Wait<T>(Task<T> task)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            return task;
+        }
+    }
+
+    // A backend can list an entry that it cannot open, such as a link whose target does not exist
+    [Fact]
+    public async Task GetEntries_EntryThatDoesNotExist_IsSkipped()
+    {
+        var backend = new GhostEntryBackend();
+        backend.Inner.CreateEntry("https://example.com", ["a"], FileSystemHandleKind.File, modificationTime: 1);
+        backend.Inner.CreateEntry("https://example.com", ["b"], FileSystemHandleKind.Directory, modificationTime: 1);
+        var document = Load("""
+            <script>
+            (async () => {
+              const names = [];
+              for await (const name of (await navigator.storage.getDirectory()).keys()) names.push(name);
+              document.title = names.sort().join();
+            })().catch(e => { document.title = 'error: ' + e; });
+            </script>
+            """, fileSystem: backend);
+        Assert.Equal("a,b", await WaitForTitleAsync(document));
+    }
+
+    private sealed class GhostEntryBackend : FileSystemBackend
+    {
+        private int _readCount;
+
+        public InMemoryFileSystemBackend Inner { get; } = new();
+
+        public override IReadOnlyList<FileSystemEntry>? GetEntries(string origin, IReadOnlyList<string> path)
+        {
+            // An iteration that never ends reads the directory again and again
+            if (++_readCount > 100)
+                throw new InvalidOperationException("The directory is read too many times");
+
+            return Inner.GetEntries(origin, path) is { } entries ? [new FileSystemEntry("ghost", FileSystemHandleKind.File), .. entries] : null;
+        }
+
+        public override FileSystemHandleKind? GetEntryKind(string origin, IReadOnlyList<string> path) => Inner.GetEntryKind(origin, path);
+
+        public override bool CreateEntry(string origin, IReadOnlyList<string> path, FileSystemHandleKind kind, long modificationTime) => Inner.CreateEntry(origin, path, kind, modificationTime);
+
+        public override bool RemoveEntry(string origin, IReadOnlyList<string> path) => Inner.RemoveEntry(origin, path);
+
+        public override bool MoveFile(string origin, IReadOnlyList<string> path, IReadOnlyList<string> newPath) => Inner.MoveFile(origin, path, newPath);
+
+        public override FileSystemFileInfo? GetFileInfo(string origin, IReadOnlyList<string> path) => Inner.GetFileInfo(origin, path);
+
+        public override int ReadFile(string origin, IReadOnlyList<string> path, long position, Span<byte> buffer) => Inner.ReadFile(origin, path, position, buffer);
+
+        public override void WriteFile(string origin, IReadOnlyList<string> path, long position, ReadOnlySpan<byte> data, long modificationTime) => Inner.WriteFile(origin, path, position, data, modificationTime);
+
+        public override void SetFileSize(string origin, IReadOnlyList<string> path, long size, long modificationTime) => Inner.SetFileSize(origin, path, size, modificationTime);
+
+        public override bool ReplaceFileContent(string origin, IReadOnlyList<string> path, ReadOnlyMemory<byte> content, long modificationTime) => Inner.ReplaceFileContent(origin, path, content, modificationTime);
+    }
+
     private Document Load(string html, string url = "https://example.com/dir/page.html", bool scripting = true, FileSystemBackend? fileSystem = null, StorageOptions? storage = null, WebPlatformFeatures? features = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions
@@ -170,6 +290,34 @@ public sealed class FileSystemTests : IDisposable
 
             yield return enumerator.Current;
         }
+    }
+
+    [Fact]
+    public async Task Iteration_ReadsTheDirectoryOnce_AndReturnsTheEntriesAddedMeanwhile()
+    {
+        var document = Load("", scripting: false);
+        var root = await Run(Storage(document).GetDirectory());
+        for (var i = 0; i < 20; i++)
+        {
+            await Run(root.GetFileHandle("f" + i.ToString("00", System.Globalization.CultureInfo.InvariantCulture), new FileSystemGetFileOptions { Create = true }));
+        }
+
+        var names = new List<string>();
+        await foreach (var (name, _) in EnumerateAsync(root))
+        {
+            names.Add(name);
+            if (names.Count == 5)
+            {
+                // An entry that sorts before the current one is returned too; the removed entry is not
+                await Run(root.GetDirectoryHandle("a", new FileSystemGetDirectoryOptions { Create = true }));
+                await Run(root.RemoveEntry("f10"));
+            }
+        }
+
+        Assert.Equal(20, names.Count);
+        Assert.Equal(20, names.Distinct(StringComparer.Ordinal).Count());
+        Assert.Contains("a", names);
+        Assert.DoesNotContain("f10", names);
     }
 
     [Fact]

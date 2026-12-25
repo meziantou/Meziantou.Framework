@@ -96,8 +96,8 @@ internal sealed class NestedColumns
     /// <summary>The inline size of the content box.</summary>
     public double ContentInlineSize { get; init; }
 
-    /// <summary>Lays out another strip and returns its possible breaks: the breaker tries block sizes on it when the flow has parallel flows (whose state belongs to the placement in progress).</summary>
-    public Func<FragmentationFlow>? CreateTrialFlow { get; init; }
+    /// <summary>The block sizes tried for the columns of the container, shared by all the strips of the container (see <see cref="NestedColumnTrials"/>).</summary>
+    public required NestedColumnTrials Trials { get; init; }
 
     /// <summary>
     /// The absolutely positioned boxes of the strip whose containing block is the container or an ancestor (the outer
@@ -139,10 +139,8 @@ internal sealed class NestedColumns
     /// </summary>
     public Dictionary<int, (double Content, double Row)> ConsumedBlockSizes { get; } = [];
 
-    private FragmentationFlow? _trialFlow;
-
-    /// <summary>The flow the block size of balanced columns is computed on.</summary>
-    public FragmentationFlow BalanceFlow => Flow.Groups is null || CreateTrialFlow is null ? Flow : _trialFlow ??= CreateTrialFlow();
+    /// <summary>The flow the block size of balanced columns is computed on: another strip when the flow has parallel flows (whose state belongs to the placement in progress).</summary>
+    public FragmentationFlow BalanceFlow => Flow.Groups is null ? Flow : Trials.Flow;
 
     // The placement chosen by the breaker of the outer fragmentation context (its last run)
 
@@ -192,6 +190,50 @@ internal sealed class NestedColumns
     }
 }
 
+/// <summary>
+/// The block sizes tried for the columns of a nested multi-column container. The container has a strip in each strip of its outer
+/// fragmentation context: the one that is fragmented and the ones its block sizes are tried on. A trial runs to its end before
+/// the breaker continues, so all these strips share the strip that the block sizes of the container are tried on, instead of
+/// doubling the number of strips at each level of nesting. The outer trials also try the same portions of the container again
+/// and again, with other available block sizes: the results are kept.
+/// </summary>
+/// <param name="createFlow">Lays out the strip that the block sizes are tried on, and returns its possible breaks.</param>
+internal sealed class NestedColumnTrials(Func<FragmentationFlow> createFlow)
+{
+    private FragmentationFlow? _flow;
+
+    /// <summary>The strip that the block sizes are tried on.</summary>
+    public FragmentationFlow Flow => _flow ??= createFlow();
+
+    /// <summary>The balancing of the portions of the strip (see <c>ColumnBreaker.Balance</c>).</summary>
+    public Dictionary<NestedColumnPortion, BalanceProgress> Portions { get; } = [];
+
+    /// <summary>The number of columns that a portion of the strip fills without a break that violates more rules than an accepted one, by block size, maximum number of columns and accepted appeal.</summary>
+    public Dictionary<(NestedColumnPortion Portion, double BlockSize, int MaxColumns, BreakAppeal Accepted), int> ColumnCounts { get; } = [];
+}
+
+/// <summary>A portion of the strip of a nested multi-column container (see <see cref="NestedColumnTrials"/>).</summary>
+/// <param name="Start">The start of the portion.</param>
+/// <param name="StartOffset">The space at the start of its first column when the portion continues after a break (see <see cref="FragmentainerBreak.DisplayOffset"/>), e.g. a repeated table header.</param>
+/// <param name="End">The end of the portion.</param>
+/// <param name="ExtentEnd">The end of the content of the portion and of its parallel flows.</param>
+/// <param name="RepeatedSections">Whether the tables that started before the portion repeat their header and their footer (see <see cref="FragmentationFlow.GetRepeatedSectionsAt"/>).</param>
+/// <param name="Resumed">The container of the strip that continues from the previous outer fragmentainers (see <see cref="NestedColumns.BalanceResume"/>), or null.</param>
+/// <param name="Resume">The value of <see cref="NestedColumns.BalanceResume"/> of <paramref name="Resumed"/>.</param>
+/// <param name="ItemResumes">The positions where the items of the strip continue from the previous outer fragmentainers (see <see cref="ParallelItem.BalanceResume"/>).</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct NestedColumnPortion(double Start, double StartOffset, double End, double ExtentEnd, string RepeatedSections, NestedColumns? Resumed, (double Position, (double Content, double Row) Consumed) Resume, string ItemResumes);
+
+/// <summary>
+/// The progress of the balancing of the columns of a portion of a strip. The block sizes that are tried do not depend on the
+/// maximum block size: when they reach it, the balancing continues from the last one with a larger maximum block size.
+/// </summary>
+/// <param name="BlockSize">The balanced block size, or the next block size to try.</param>
+/// <param name="Iteration">The number of block sizes that were tried.</param>
+/// <param name="IsFinished">Whether <paramref name="BlockSize"/> is the balanced block size.</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct BalanceProgress(double BlockSize, int Iteration, bool IsFinished);
+
 /// <summary>A column of a nested multi-column container (see <see cref="NestedColumns"/>).</summary>
 internal sealed class NestedColumn
 {
@@ -205,6 +247,9 @@ internal sealed class NestedColumn
     public double End { get; set; } = double.PositiveInfinity;
 
     public double BlockSize { get; set; }
+
+    /// <summary>The block size that remained for the row of the column in the outer fragmentainer: a balanced column may be shorter.</summary>
+    public double AvailableBlockSize { get; init; }
 
     public double DisplayOffset { get; init; }
 

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.WebPlatform.Glsl;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Fuzz;
 
@@ -8,7 +9,8 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// The target of the GLSL ES compiler, linker and interpreter of WebGL. The input is a shader, or a vertex and a fragment shader
 /// separated by a <c>---</c> line. The shaders are compiled for WebGL 1 and WebGL 2: the compilation never throws, a failure
 /// has an info log, and the result is deterministic. The shaders that compile are linked (with a trivial shader of the other
-/// stage when needed), and the programs that link run a vertex and a fragment invocation.
+/// stage when needed), and the programs that link run a vertex and a fragment
+/// invocation within the budget of a draw call: the same invocation costs the same work.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -27,6 +29,9 @@ public static partial class WebPlatformFuzzTargets
         "+", "-", "*", "/", "%", "<<", ">>", "&", "|", "^", "~", "!", "&&", "||", "^^", "==", "!=", "<", ">=", "?", ":", "=", "+=", "*=", "++", "--", "0", "1", "1.0", "0.5",
         "1e10", "0x7FFFFFFF", "4294967295u", "true", "false",
     ];
+
+    /// <summary>The work of the invocations of the target: the loops stop quickly.</summary>
+    private const long GlslDrawBudget = 1_000_000;
 
     [FuzzTarget("webplatform-glsl")]
     [FuzzSeedSource(nameof(GetGlslSeeds))]
@@ -102,11 +107,37 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.Equal(attribute.Location, program.GetAttributeLocation(attribute.Name), $"The location of the attribute {attribute.Name} differs");
 
         var environment = new GlslFuzzEnvironment();
+        var work = GetWork(program, environment);
+        FuzzAssert.Equal(work, GetWork(program, environment), "The work of the invocations is not deterministic");
+        if (work is null)
+            return;
+
+        program.BeginDraw(new WorkBudget(GlslDrawBudget, checkInterrupt: null));
         var output = program.RunVertex([], 0, 0, environment);
         FuzzAssert.Equal(program.VaryingComponentCount, output.Varyings.Length, "The vertex output has the wrong number of varyings");
         FuzzAssert.Equal(program.VaryingComponentCount, program.VaryingIsFlat.Length, "The flat flags have the wrong length");
         var fragmentOutput = program.RunFragment(output.Varyings, new GlslFragmentInput(new Vector4(0.5f, 0.5f, 0.5f, 1), FrontFacing: true, new Vector2(0.5f)), environment);
         FuzzAssert.True(fragmentOutput.Discarded || fragmentOutput.Colors.Length > 0, "The fragment output has no color");
+    }
+
+    /// <summary>The work of a vertex and of a fragment invocation, or null when it exceeds the budget.</summary>
+    private static long? GetWork(GlslProgram program, GlslFuzzEnvironment environment)
+    {
+        var budget = new WorkBudget(GlslDrawBudget, checkInterrupt: null);
+        program.BeginDraw(budget);
+        try
+        {
+            var output = program.RunVertex([], 0, 0, environment);
+            program.RunFragment(output.Varyings, new GlslFragmentInput(new Vector4(0.5f, 0.5f, 0.5f, 1), FrontFacing: true, new Vector2(0.5f)), environment);
+        }
+        catch (WorkBudgetExceededException)
+        {
+            return null;
+        }
+
+        var work = GlslDrawBudget - budget.Remaining;
+        FuzzAssert.True(work is >= 2 and <= GlslDrawBudget, $"Invalid work: {work}");
+        return work;
     }
 
     private sealed class GlslFuzzEnvironment : IGlslEnvironment

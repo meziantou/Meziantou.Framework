@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Leek and potato soup</title>
+<style>
+  /* A recipe whose first page is narrower than the next ones, with a list floated inside the paragraph that crosses the end of the
+     first page: the list does not fit after the line that holds it, and starts the second page, beside the text laid out in the
+     width of that page (https://github.com/meziantou/Meziantou.Framework/pull/8978) */
+  @page { size: 520px 280px; margin: 20px }
+  @page :first { margin-right: 160px }
+  body { margin: 0; font-size: 13px; line-height: 20px }
+  h1 { font-size: 16px; line-height: 20px; margin: 0 0 20px }
+  p { margin: 0 0 20px }
+  .ingredients { float: left; width: 110px; break-inside: avoid }
+</style>
+</head>
+<body>
+<h1>Leek and potato soup</h1>
+<p>Wash the leeks with care, because the sand stays between the leaves, and keep the white part with a little of the green. Slice them in thin rings. Peel the potatoes and the onions, and cut them in small cubes so that they cook at the same speed. Melt the butter with a spoon of oil in a large pot, add the onions and the leeks, and let them soften for ten minutes on a low heat without any color. Add the potatoes, stir them for a minute, then pour the <span class="ingredients">Bread:<br>Stale bread<br>Garlic<br>Olive oil<br>Coarse salt</span>hot stock until it covers the vegetables. Cook the soup for half an hour with the lid on. Mix it until it is smooth, add the cream, the nutmeg and the pepper, and taste it before you add salt, because the stock already holds some. Rub the bread with the garlic, cut it in cubes and brown it in a pan. Serve the soup very hot with the bread and the chives on top.</p>
+<p>The soup keeps for three days in the refrigerator, without the cream. It is better the next day.</p>
+</body>
+</html>

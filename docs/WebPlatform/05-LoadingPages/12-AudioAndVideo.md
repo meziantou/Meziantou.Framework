@@ -172,7 +172,7 @@ The backend reads the MP4, WebM and Matroska, Ogg, MP3, ADTS, FLAC and WAVE file
 - A file whose chunks the codecs reject, or whose data is invalid after valid packets, fails with `MEDIA_ERR_DECODE`.
 - A response that arrives over time is played once the description of its tracks is received: `buffered` and `readyState` follow the packets received so far, and the playback waits at their end until more data arrives.
 
-`decodeAudioData()` also uses the codecs of [BrowsingContextOptions.MediaCodecs](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCodecs) for the formats other than WAVE and FLAC, which the library decodes itself.
+`decodeAudioData()` also uses the codecs of [BrowsingContextOptions.MediaCodecs](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCodecs) for the formats other than WAVE and FLAC, which the library decodes itself. The other tasks of the page run during the decoding of a long file. [BrowsingContextOptions.MaxDecodedAudioSize](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MaxDecodedAudioSize) limits the size of the decoded samples (see [Running untrusted pages](../06-Scripting/04-RunningUntrustedPages.md)).
 
 ## What works
 

@@ -146,7 +146,7 @@ Each template generates its own file, so the standard output cannot be used. The
 
 A glob pattern always follows these rules, even when it matches a single template. `--output` names the file of a single template, so it cannot be used with several templates.
 
-Before it renders anything, the tool checks the inputs: a pattern that matches no file, a template whose output file is unknown, two templates that generate the same file, and a generated file that would replace a template of the run are reported, and no file is written. A template that fails to compile or to run, or whose file cannot be written, does not stop the others: the tool renders them and exits with code 1.
+Before it renders anything, the tool checks the inputs: a pattern that matches no file, a `--root-directory` that does not exist when an input is a pattern, a template whose output file is unknown, two templates that generate the same file, and a generated file that would replace a template of the run are reported, and no file is written. A template that fails to compile or to run, or whose file cannot be written, does not stop the others: the tool renders them and exits with code 1.
 
 ## Use T4-style templates
 

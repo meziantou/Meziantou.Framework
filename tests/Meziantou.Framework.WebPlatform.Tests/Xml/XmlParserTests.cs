@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -254,6 +255,60 @@ public sealed class XmlParserTests
         }
     }
 
+    // The default attributes of a declaration are added to each element: a small document creates a large tree, in a time that
+    // is quadratic in the number of attributes of an element
+    [Theory(DisableParallelization = true)]
+    [InlineData(4_000, 4_000, "")]
+    [InlineData(100_000, 1, "")]
+    [InlineData(100_000, 1, "<!-- ' --><?p ' ?><!ENTITY e '<>'>")]
+    [InlineData(1_000, 100_000, "")]
+    public void DefaultAttributes_AreLimited(int attributeCount, int elementCount, string declarations)
+    {
+        var xml = CreateDocumentWithDefaultAttributes(attributeCount, elementCount, declarations);
+        CpuTimeBudget.Run("Parsing a document with many default attributes", TimeSpan.FromSeconds(10), () =>
+        {
+            Assert.Contains("default attributes", Assert.Throws<XmlException>(() => XmlDocumentParser.ParseDocument(xml)).Message, StringComparison.Ordinal);
+            Assert.Equal("parsererror", new DomParser().ParseFromString(xml, DomParserSupportedType.TextXml).GetElementsByTagName("parsererror")[0]?.LocalName);
+            return true;
+        });
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void DefaultAttributes_OfAParameterEntity_AreLimited()
+    {
+        var xml = CreateDocumentWithDefaultAttributes(100_000, elementCount: 1, "").Replace("<!ATTLIST", "<!ENTITY % p \"&#60;!ATTLIST", StringComparison.Ordinal).Replace(">]>", ">\"> %p; ]>", StringComparison.Ordinal);
+        CpuTimeBudget.Run("Parsing a document with many default attributes", TimeSpan.FromSeconds(10), () => Assert.Throws<XmlException>(() => XmlDocumentParser.ParseDocument(xml)));
+    }
+
+    // The subset is searched once for parameter entities, not once per declaration
+    [Fact(DisableParallelization = true)]
+    public void InternalSubset_ManyDeclarations_ParsedInLinearTime()
+    {
+        var xml = "<!DOCTYPE a [" + string.Concat(Enumerable.Repeat("<!ENTITY a \"b\">", 200_000)) + "]><a>&a;</a>";
+        var document = CpuTimeBudget.Run("Parsing many entity declarations", TimeSpan.FromSeconds(5), () => XmlDocumentParser.ParseDocument(xml));
+        Assert.Equal("b", document.DocumentElement!.TextContent);
+    }
+
+    [Fact]
+    public void DefaultAttributes_AreAddedToTheElements()
+    {
+        var document = XmlDocumentParser.ParseDocument(CreateDocumentWithDefaultAttributes(attributeCount: 900, elementCount: 100, "<!ATTLIST b x CDATA 'y'>"));
+        var elements = document.GetElementsByTagName("a");
+        Assert.Equal(100u, elements.Length);
+        Assert.All(elements, element => Assert.Equal(900u, element.Attributes.Length));
+    }
+
+    private static string CreateDocumentWithDefaultAttributes(int attributeCount, int elementCount, string declarations)
+    {
+        var xml = new StringBuilder("<!DOCTYPE r [").Append(declarations).Append("<!ATTLIST a ");
+        for (var i = 0; i < attributeCount; i++)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"a{i} CDATA '' ");
+        }
+
+        return xml.Append(">]><r>").Insert(xml.Length, "<a/>", elementCount).Append("</r>").ToString();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -423,6 +478,80 @@ public sealed class XmlParserTests
             cancellationToken.ThrowIfCancellationRequested();
             return 0;
         }
+    }
+
+    [Theory]
+    [InlineData("<svg xmlns=\"http://www.w3.org/2000/svg\" xml:space=\"nowrap\"/>")]
+    [InlineData("<a xml:space=\"\"><b xml:space=\"preserve\"> </b><c xml:space=\"default\"> </c> </a>")]
+    [InlineData("<a xml:space=\"x\" b=\"xml:space\">xml:space='y'<!--xml:space='y'--><![CDATA[xml:space='y']]><?p xml:space='y'?></a>")]
+    [InlineData("<a xml:space=\"x\"><xml:space/><xml:space b=\"c\"> </xml:space></a>")]
+    [InlineData("<axml:space xmlns:axml=\"u\" axml:space=\"y\" xml:space=\"x\"> </axml:space>")]
+    public void Parse_InvalidSpaceAttribute_KeepsTheValue(string xml)
+    {
+        var document = XmlDocumentParser.ParseDocument(xml);
+        Assert.Equal(xml, Serialize(document));
+        Assert.Equal(["space"], document.DocumentElement!.Attributes.Where(attribute => attribute.Prefix == "xml").Select(attribute => attribute.LocalName));
+        Assert.Throws<XmlException>(() => XmlDocumentParser.ParseDocument("<a xml:space='x' xml:space='default'/>"));
+    }
+
+    [Fact]
+    public void Serialize_PrefixDeclaredAgainForAnotherNamespace_IsNotUsedForAnAttributeWithTheSameLocalName()
+    {
+        // p:k would be there twice
+        var document = XmlDocumentParser.ParseDocument("<r xmlns:p=\"u:1\"><m xmlns:p=\"u:2\" p:k=\"2\"/></r>");
+        var element = document.DocumentElement!.FirstElementChild!;
+        element.SetAttributeNS("u:1", "k", "1");
+        element = XmlDocumentParser.ParseDocument(Serialize(document)).DocumentElement!.FirstElementChild!;
+        Assert.Equal("1", element.GetAttributeNS("u:1", "k"));
+        Assert.Equal("2", element.GetAttributeNS("u:2", "k"));
+
+        // The first attribute is written with the prefix declared by the parent: the second one cannot declare it again
+        document = XmlDocumentParser.ParseDocument("<r xmlns:p=\"u:2\"><m/></r>");
+        element = document.DocumentElement!.FirstElementChild!;
+        element.SetAttributeNS("u:2", "k", "2");
+        element.SetAttributeNS("u:1", "p:k", "1");
+        Assert.Equal("<r xmlns:p=\"u:2\"><m p:k=\"2\" xmlns:ns1=\"u:1\" ns1:k=\"1\"/></r>", Serialize(document));
+
+        // (also when it has another prefix)
+        document = XmlDocumentParser.ParseDocument("<r xmlns:p=\"u:2\"><m/></r>");
+        element = document.DocumentElement!.FirstElementChild!;
+        element.SetAttributeNS("u:2", "q:k", "2");
+        element.SetAttributeNS("u:1", "p:k", "1");
+        Assert.Equal("<r xmlns:p=\"u:2\"><m p:k=\"2\" xmlns:ns1=\"u:1\" ns1:k=\"1\"/></r>", Serialize(document));
+    }
+
+    [Fact]
+    public void Serialize_GeneratedPrefix_IsNotDeclaredTwice()
+    {
+        const string Xmlns = "http://www.w3.org/2000/xmlns/";
+        var element = XmlDocumentParser.ParseDocument("<r/>").DocumentElement!;
+        element.SetAttributeNS("u:1", "a", "1");
+        Assert.Equal("<r xmlns:ns1=\"u:1\" ns1:a=\"1\"/>", Serialize(element));
+
+        // The prefixes generated by a previous serialization
+        element = XmlDocumentParser.ParseDocument(Serialize(element)).DocumentElement!;
+        element.SetAttributeNS("u:2", "b", "2");
+        Assert.Equal("<r xmlns:ns1=\"u:1\" ns1:a=\"1\" xmlns:ns2=\"u:2\" ns2:b=\"2\"/>", Serialize(element));
+
+        // An element whose prefix is bound to another namespace by its own attribute
+        element = XmlDocumentParser.ParseDocument("<r xmlns:ns1=\"u:1\"><ns1:c/></r>").DocumentElement!;
+        element.FirstElementChild!.SetAttributeNS(Xmlns, "xmlns:ns1", "u:2");
+        Assert.Equal("<r xmlns:ns1=\"u:1\"><ns2:c xmlns:ns2=\"u:1\" xmlns:ns1=\"u:2\"/></r>", Serialize(element));
+
+        // The prefix of the element, declared by the element or by an ancestor, is not the one of the attribute
+        element = element.OwnerDocument!.CreateElementNS("u:3", "p:a");
+        element.SetAttributeNS("u:2", "p:y", "1");
+        Assert.Equal("<p:a xmlns:p=\"u:3\" xmlns:ns1=\"u:2\" ns1:y=\"1\"/>", Serialize(element));
+        element = XmlDocumentParser.ParseDocument("<p:a xmlns:p=\"u:3\"><p:b/></p:a>").DocumentElement!;
+        element.FirstElementChild!.SetAttributeNS("u:2", "p:y", "1");
+        Assert.Equal("<p:a xmlns:p=\"u:3\"><p:b xmlns:ns1=\"u:2\" ns1:y=\"1\"/></p:a>", Serialize(element));
+
+        // The declaration of an ancestor, repeated by an attribute of an element that needs another one
+        element = XmlDocumentParser.ParseDocument("<p:a xmlns:p=\"u:3\"/>").DocumentElement!;
+        var child = element.OwnerDocument!.CreateElementNS("u:1", "p:b");
+        child.SetAttributeNS(Xmlns, "xmlns:p", "u:3");
+        element.AppendChild(child);
+        Assert.Equal("<p:a xmlns:p=\"u:3\"><p:b xmlns:p=\"u:1\"/></p:a>", Serialize(element));
     }
 
     [Theory]

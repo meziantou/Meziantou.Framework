@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Letter to the members</title>
+<style>
+  /* A letter template with a text area of a fixed height, whose first page is narrower than the next ones: the text is longer than
+     its area, and continues in the second page, in the width of that page. The signature below the area is in the first page only,
+     and the text is printed once (https://github.com/meziantou/Meziantou.Framework/pull/8978) */
+  @page { size: 520px 280px; margin: 20px }
+  @page :first { margin-right: 220px }
+  body { margin: 0; font-size: 13px; line-height: 20px }
+  h1 { font-size: 16px; line-height: 20px; margin: 0 0 20px }
+  p { margin: 0 0 20px }
+  .text { height: 140px; padding-right: 100px }
+  .signature { margin: 0 0 0 180px }
+</style>
+</head>
+<body>
+<h1>Spring meeting</h1>
+<div class="text">
+<p>The members of the club meet in April, in the large room of the town hall. The treasurer presents the accounts of the year, and the members vote on the budget of the next one.</p>
+<p>The committee also presents the calendar of the walks. The first one follows the river to the old mill, where a lunch is served in the garden when the weather allows it. The second one crosses the forest, and a guide explains how the oaks are chosen and cut.</p>
+<p>The members who cannot come to the meeting give their vote to another member with the form of the last page. The form is returned to the office one week before the meeting.</p>
+</div>
+<p class="signature">The chair</p>
+</body>
+</html>

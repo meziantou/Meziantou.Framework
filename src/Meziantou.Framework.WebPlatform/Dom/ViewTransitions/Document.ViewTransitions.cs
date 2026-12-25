@@ -406,6 +406,9 @@ public partial class Document
         }
     }
 
+    /// <summary>Whether the document has a view transition in any phase, scoped or not.</summary>
+    internal bool HasViewTransition => _activeViewTransition is not null || _scopedViewTransitions is { Count: > 0 };
+
     /// <summary>Whether the elements captured by an active view transition are painted by its pseudo-elements (its phase is "animating").</summary>
     internal bool IsViewTransitionAnimating
     {

@@ -48,7 +48,7 @@ namespace Meziantou.Framework.WebPlatform.Imaging;
 internal sealed class ImagingImageDecoder : RenderingImageDecoder
 {
     /// <summary>The number of pixels of the largest image that is decoded: the one of the largest surface of the backend.</summary>
-    private const int MaxPixelCount = 268_435_456;
+    internal const int MaxPixelCount = 268_435_456;
 
     /// <summary>The number of pixels whose colors are converted at once.</summary>
     private const int ColorBlockSize = 1024;
@@ -60,7 +60,12 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
     /// limited: an animation is decoded frame by frame as it is played, with the memory of one frame. The decoding is lenient,
     /// as in the browsers.
     /// </summary>
-    internal static ImageConfiguration Configuration { get; } = new()
+    /// <remarks>They are also the limits of the images that the backend creates from pixels, which it only reads and draws.</remarks>
+    internal static ImageConfiguration Configuration { get; } = CreateConfiguration(16L * MaxPixelCount);
+
+    /// <summary>Creates a configuration with the limits of <see cref="Configuration"/>, but the one of the memory.</summary>
+    /// <param name="maxLiveAllocationBytes">The most bytes of the pixels of an image and of the buffers of the operations on it.</param>
+    internal static ImageConfiguration CreateConfiguration(long maxLiveAllocationBytes) => new()
     {
         DecodingStrictness = DecodingStrictness.Lenient,
         Limits = new ImageResourceLimits
@@ -71,7 +76,7 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
             MaxFrames = int.MaxValue,
             MaxTotalPixels = long.MaxValue,
             MaxEncodedBytes = long.MaxValue,
-            MaxLiveAllocationBytes = 16L * MaxPixelCount,
+            MaxLiveAllocationBytes = maxLiveAllocationBytes,
         },
     };
 

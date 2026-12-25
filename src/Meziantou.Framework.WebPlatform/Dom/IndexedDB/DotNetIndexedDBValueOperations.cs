@@ -18,9 +18,10 @@ internal sealed class DotNetIndexedDBValueOperations : IIndexedDBValueOperations
         if (multiEntry && value is IEnumerable<object?> items)
         {
             var keys = new List<IdbKey>();
+            var uniqueKeys = new HashSet<IdbKey>();
             foreach (var item in items)
             {
-                if (ConvertToKey(item, depth: 1) is { } key && !keys.Contains(key))
+                if (ConvertToKey(item, depth: 1) is { } key && uniqueKeys.Add(key))
                 {
                     keys.Add(key);
                 }
@@ -131,6 +132,8 @@ internal sealed class DotNetIndexedDBValueOperations : IIndexedDBValueOperations
         IStructuredSerializable serializable => new ExportedPlatformObject(serializable.CloneForStructuredSerialization()),
         _ => throw new DomException($"An object of type '{value.GetType().Name}' could not be cloned", "DataCloneError"),
     });
+
+    public bool IsTerminationException(Exception exception) => false;
 
     public bool IsNullOrUndefined(object? value) => value is null or NullValue;
 

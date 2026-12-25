@@ -10,12 +10,21 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// <c>:has()</c> with a sibling combinator), whose indexes are cached for the large parents: each character of the input
 /// appends a child to a parent (<c>p</c>, <c>s</c> for a span, <c>i</c>, <c>b</c>, or a space for a text node), removes one
 /// (<c>-</c>) or moves the last one first (<c>&lt;</c>). The matching is compared with the siblings counted one by one before
-/// each mutation and at the end, and the queries (whose elements share the results of their siblings) with the elements
-/// matched one by one.
+/// each mutation and at the end, and the queries and the computed styles (whose elements share the results of their siblings)
+/// with the elements matched one by one.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
     private const int SiblingSelectorsMaxLength = 256;
+
+    private static readonly string[] SharedSiblingSelectors =
+    [
+        "p:last-of-type", "span:nth-of-type(odd)", "div > :has(~ b)", ":only-of-type", "p ~ span", "i ~ b ~ p", ":nth-child(odd of p, i)", ":nth-last-child(2 of span)", ":has(~ p)", ":has(~ b ~ i)", ":has(~ i + b)", ":not(:has(~ span))",
+        "b + p ~ i", "div > b ~ :nth-child(even of i ~ p)",
+    ];
+
+    /// <summary>The style sheet whose rule n sets the custom property <c>--n</c> of the elements that match the n-th selector.</summary>
+    private static readonly string SharedSiblingSelectorsStyleSheet = string.Concat(SharedSiblingSelectors.Select((selector, i) => string.Create(CultureInfo.InvariantCulture, $"div {selector.Replace("div > ", "", StringComparison.Ordinal)} {{ --{i}: 1 }} ")));
 
     private static string[] SiblingSelectorsTokens => ["p", "s", "i", "b", " ", "-", "<", "pppppppppppppppppppppppppppppppp"];
 
@@ -29,7 +38,7 @@ public static partial class WebPlatformFuzzTargets
             input = input[..SiblingSelectorsMaxLength];
         }
 
-        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><div></div>");
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>" + SharedSiblingSelectorsStyleSheet + "</style><div></div>");
         var parent = document.QuerySelector("div")!;
         for (var i = 0; i < input.Length; i++)
         {
@@ -102,11 +111,16 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.Equal(children.Skip(i + 2).Any(e => e.LocalName == "p"), child.Matches(":has(+ * ~ p)"), ":has(+ * ~ p) " + position);
         }
 
-        // The queries match the same elements as the elements one by one
-        foreach (var selector in (string[])["p:last-of-type", "span:nth-of-type(odd)", "div > :has(~ b)", ":only-of-type", "p ~ span", "i ~ b ~ p", ":nth-child(odd of p, i)", ":nth-last-child(2 of span)", ":has(~ p)", ":has(~ b ~ i)", ":has(~ i + b)", ":not(:has(~ span))"])
+        // The queries and the rules of the style sheet match the same elements as the elements one by one
+        var engine = parent.OwnerDocument!.GetStyleEngine();
+        for (var i = 0; i < SharedSiblingSelectors.Length; i++)
         {
-            var expected = children.Where(e => e.Matches(selector));
+            var selector = SharedSiblingSelectors[i];
+            var expected = children.Where(e => e.Matches(selector)).ToArray();
             FuzzAssert.True(expected.SequenceEqual(parent.QuerySelectorAll(selector).Cast<Element>()), $"The query {selector} does not match the elements that match it");
+
+            var property = "--" + i.ToString(CultureInfo.InvariantCulture);
+            FuzzAssert.True(expected.SequenceEqual(children.Where(e => engine.GetStyle(e).GetCustomPropertyValue(property) is not null)), $"The rule {selector} does not apply to the elements that match it");
         }
     }
 

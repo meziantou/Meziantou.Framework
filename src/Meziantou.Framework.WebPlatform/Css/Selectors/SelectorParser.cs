@@ -321,8 +321,14 @@ internal sealed class SelectorParser
         }
     }
 
+    private SelectorList? ParseListCoreOnNewStack(List<CssComponentValue> values, ListKind kind) => StackGuard.RunOnNewStack(() => ParseListCore(values, kind));
+
     private SelectorList? ParseListCore(List<CssComponentValue> values, ListKind kind)
     {
+        // The selector lists nested in pseudo-classes (up to CssParser.MaxNestingDepth levels) are parsed by recursion
+        if (!StackGuard.HasSufficientStack)
+            return ParseListCoreOnNewStack(values, kind);
+
         var resultStart = _complexBuffer.Count;
         try
         {
@@ -1243,9 +1249,14 @@ internal sealed class SelectorParser
         return null;
     }
 
+    private SelectorList? ParseSingleCompoundOnNewStack(List<CssComponentValue> arguments) => StackGuard.RunOnNewStack(() => ParseSingleCompound(arguments));
+
     /// <summary>Parses the argument of :host(), :host-context() and ::slotted(): a single compound selector.</summary>
     private SelectorList? ParseSingleCompound(List<CssComponentValue> arguments)
     {
+        if (!StackGuard.HasSufficientStack)
+            return ParseSingleCompoundOnNewStack(arguments);
+
         var index = 0;
         SkipWhitespace(arguments, ref index);
         var outerCompoundOnly = _compoundOnly;

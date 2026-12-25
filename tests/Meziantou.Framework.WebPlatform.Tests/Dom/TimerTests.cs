@@ -288,6 +288,36 @@ public sealed class TimerTests : IDisposable
         Assert.True(signal.Aborted);
     }
 
+    [Theory]
+    [InlineData(5_000_000_000)]
+    [InlineData(10_000_000_000_000)]
+    [InlineData(9_007_199_254_740_991)]
+    public async Task AbortSignalTimeout_LongerThanATimer(long milliseconds)
+    {
+        var signal = AbortSignal.Timeout(CreateWindow(), (ulong)milliseconds);
+
+        // The other timers of the page end
+        Advance(3_600_000);
+        Assert.False(signal.Aborted);
+
+        // The wait is longer than the longest one of a .NET timer (about 49.7 days): the event loop waits several times
+        var wait = _contexts.EventLoop.WaitForNextTimerAsync(TestContext.Current.CancellationToken);
+        _clock.Advance(TimeSpan.FromDays(49));
+        RunUntilIdle();
+        Assert.False(signal.Aborted);
+        _clock.Advance(TimeSpan.FromDays(1));
+        await Task.Delay(20, TestContext.Current.CancellationToken);
+        Assert.False(wait.IsCompleted);
+
+        if (milliseconds == 5_000_000_000)
+        {
+            _clock.Advance(TimeSpan.FromDays(8));
+            Assert.True(await wait.WaitAsync(TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken));
+            RunUntilIdle();
+            Assert.True(signal.Aborted);
+        }
+    }
+
     [Fact]
     public async Task WaitForNextTimerAsync_WaitsUntilTheClockIsAdvanced()
     {

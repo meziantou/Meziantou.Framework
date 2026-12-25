@@ -4,6 +4,7 @@ using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.WebPlatform.Urls;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Dom;
 
@@ -103,6 +104,28 @@ public sealed class ReportingTests : IDisposable
         // (an escaped lone surrogate in a member name or a string)
         Assert.Null(NetworkErrorLoggingPolicyHeader.Parse("""{"report_to": "nel", "max_ag\udddd": 9}"""));
         Assert.Null(NetworkErrorLoggingPolicyHeader.Parse("""{"report_to": "\udddd", "max_age": 9}"""));
+    }
+
+    [Fact]
+    public void NetworkErrorLogging_ReportsTheElapsedTimeOfTheRequest()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        Load("<img src='/image.png'>", [
+            new("NEL", """{"report_to": "nel", "max_age": 86400, "success_fraction": 1.0}"""),
+            new("Reporting-Endpoints", "nel=\"/reports\""),
+        ], new NetworkErrorLoggingCache(), clock, onRequest: request =>
+        {
+            if (request.Url == "https://example.com/image.png")
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(250));
+            }
+        });
+
+        var report = _requests
+            .Where(request => request.Url == "https://example.com/reports" && request.Method == "POST")
+            .SelectMany(request => JsonDocument.Parse(request.Body!.Value).RootElement.EnumerateArray().Select(report => report.Clone()))
+            .First(report => report.GetProperty("url").GetString() == "https://example.com/image.png");
+        Assert.Equal(250, report.GetProperty("body").GetProperty("elapsed_time").GetDouble());
     }
 
     [Theory]
@@ -717,20 +740,21 @@ public sealed class ReportingTests : IDisposable
         document.Body!.AppendChild(script);
     }
 
-    private Document Load(string html, IReadOnlyList<KeyValuePair<string, string>> headers, NetworkErrorLoggingCache? networkErrorLogging = null)
+    private Document Load(string html, IReadOnlyList<KeyValuePair<string, string>> headers, NetworkErrorLoggingCache? networkErrorLogging = null, TimeProvider? timeProvider = null, Action<DocumentRequest>? onRequest = null)
     {
-        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, DocumentLoader = new Loader(this, html, headers), NetworkErrorLogging = networkErrorLogging });
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, DocumentLoader = new Loader(this, html, headers, onRequest), NetworkErrorLogging = networkErrorLogging, TimeProvider = timeProvider ?? TimeProvider.System });
         context.Navigate("https://example.com/");
         _contexts.EventLoop.RunUntilIdle();
         return context.Document;
     }
 
     /// <summary>Serves the document for the navigation, a PNG for the .png URLs, a script that appends its name to the title for the .js URLs, and accepts the reports.</summary>
-    private sealed class Loader(ReportingTests test, string html, IReadOnlyList<KeyValuePair<string, string>> headers) : DocumentLoader
+    private sealed class Loader(ReportingTests test, string html, IReadOnlyList<KeyValuePair<string, string>> headers, Action<DocumentRequest>? onRequest) : DocumentLoader
     {
         public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
         {
             test._requests.Add(request);
+            onRequest?.Invoke(request);
             var path = request.Url.Split('?')[0];
             var name = path[(path.LastIndexOf('/', StringComparison.Ordinal) + 1)..];
             DocumentResource resource = request.Destination switch

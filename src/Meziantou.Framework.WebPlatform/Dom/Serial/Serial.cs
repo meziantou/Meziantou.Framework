@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -276,7 +277,11 @@ public sealed class SerialPort : EventTarget
     private readonly GlobalSerial _state;
     private SerialPortState _portState = SerialPortState.Closed;
     private SerialConnection? _connection;
+    private HostSessionOpening<SerialConnection>? _opening;
     private uint _bufferSize;
+
+    /// <summary>The buffer of the last read of the connection, for the next one, or null while a read uses it.</summary>
+    private byte[]? _readBuffer;
     private PlatformReadableStream? _readable;
     private PlatformWritableStream? _writable;
     private CancellationTokenSource? _readCancellation;
@@ -373,6 +378,12 @@ public sealed class SerialPort : EventTarget
     public Task Open(SerialOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (!Global.CanOpenDevices)
+            return Task.FromException(DomException.InvalidState("The document is not fully active, or the worker is closing."));
+
+        if (_portState is SerialPortState.Forgetting or SerialPortState.Forgotten)
+            return Task.FromException(DomException.InvalidState("The port was forgotten."));
+
         if (_portState != SerialPortState.Closed)
             return Task.FromException(DomException.InvalidState("The port is already open"));
 
@@ -401,35 +412,25 @@ public sealed class SerialPort : EventTarget
         _portState = SerialPortState.Opening;
         var result = new TaskCompletionSource();
         var parameters = new SerialConnectionOptions(options.BaudRate, options.DataBits, options.StopBits, options.Parity, options.BufferSize, options.FlowControl);
-        Task<SerialConnection> opening;
-        try
-        {
-            opening = HostPort.OpenAsync(parameters, CancellationToken.None);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            opening = Task.FromException<SerialConnection>(exception);
-        }
-
-        _ = opening.ContinueWith(
-            task => Global.QueueGlobalTask(() =>
+        _opening = HostSessionOpening<SerialConnection>.Start(
+            token => HostPort.OpenAsync(parameters, token),
+            new CancellationTokenSource(),
+            static connection => _ = connection.CloseAsync(),
+            Global.QueueGlobalTask,
+            (opening, connection, error) =>
             {
-                if (!task.IsCompletedSuccessfully)
+                // The port was forgotten, or its permission was revoked, during the opening
+                if (opening.IsAbandoned)
                 {
-                    if (_portState == SerialPortState.Opening)
-                    {
-                        _portState = SerialPortState.Closed;
-                    }
-
-                    result.TrySetException(new DomException("Failed to open serial port.", "NetworkError"));
+                    result.TrySetException(new DomException(_portState == SerialPortState.Forgotten ? "The port was forgotten" : "Failed to open serial port.", "NetworkError"));
                     return;
                 }
 
-                // The port was forgotten during the opening
-                if (_portState != SerialPortState.Opening)
+                _opening = null;
+                if (connection is null)
                 {
-                    _ = task.Result.CloseAsync();
-                    result.TrySetException(new DomException("The port was forgotten", "NetworkError"));
+                    _portState = SerialPortState.Closed;
+                    result.TrySetException(new DomException("Failed to open serial port.", "NetworkError"));
                     return;
                 }
 
@@ -437,19 +438,16 @@ public sealed class SerialPort : EventTarget
                 if (!_state.IsAllowed(HostPort))
                 {
                     _portState = SerialPortState.Closed;
-                    _ = SafeRun(task.Result.CloseAsync);
+                    _ = SafeRun(connection.CloseAsync);
                     result.TrySetException(new DomException("Failed to open serial port.", "NetworkError"));
                     return;
                 }
 
-                _connection = task.Result;
+                _connection = connection;
                 _bufferSize = options.BufferSize;
                 _portState = SerialPortState.Opened;
                 result.TrySetResult();
-            }),
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+            });
         return result.Task;
     }
 
@@ -529,7 +527,7 @@ public sealed class SerialPort : EventTarget
                     Global.QueueGlobalTask(() =>
                     {
                         // As in Chromium, the port stays open when a stream cannot be canceled (it is locked)
-                        _pendingClose = null;
+                        ClearPendingClose();
                         if (_portState == SerialPortState.Closing)
                         {
                             _portState = SerialPortState.Opened;
@@ -549,7 +547,7 @@ public sealed class SerialPort : EventTarget
                 _ = CloseConnection().ContinueWith(
                     _ => Global.QueueGlobalTask(() =>
                     {
-                        _pendingClose = null;
+                        ClearPendingClose();
                         result.TrySetResult();
                     }),
                     CancellationToken.None,
@@ -560,6 +558,15 @@ public sealed class SerialPort : EventTarget
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
         return result.Task;
+
+        // The page can open the port and close it again before the end of this close
+        void ClearPendingClose()
+        {
+            if (ReferenceEquals(_pendingClose, pendingClose))
+            {
+                _pendingClose = null;
+            }
+        }
     }
 
     /// <summary>
@@ -573,7 +580,7 @@ public sealed class SerialPort : EventTarget
     {
         var result = new TaskCompletionSource();
         _portState = SerialPortState.Forgetting;
-        _state.Forget(HostPort);
+        _state.Forget(this);
         ReleaseStreams(new DomException("The port was forgotten", "NetworkError"));
         _ = CloseConnection();
         _portState = SerialPortState.Forgotten;
@@ -608,7 +615,7 @@ public sealed class SerialPort : EventTarget
     /// </summary>
     internal void OnPermissionRevoked()
     {
-        if (_portState != SerialPortState.Opened)
+        if (_portState is not (SerialPortState.Opened or SerialPortState.Opening))
             return;
 
         ReleaseStreams(PermissionRevokedError());
@@ -671,7 +678,9 @@ public sealed class SerialPort : EventTarget
             return Task.FromException(PermissionRevokedError());
         }
 
-        var buffer = new byte[_bufferSize];
+        // The host can still write in the buffer of a read that was canceled: this buffer is not used again
+        var buffer = _readBuffer ?? new byte[_bufferSize];
+        _readBuffer = null;
         var cancellation = new CancellationTokenSource();
         _readCancellation = cancellation;
         var result = new TaskCompletionSource();
@@ -695,7 +704,9 @@ public sealed class SerialPort : EventTarget
                 var allowed = _state.IsAllowed(HostPort);
                 if (task.IsCompletedSuccessfully && task.Result > 0 && allowed)
                 {
-                    stream.Enqueue(new JsBufferSource(JsBufferKind.Uint8Array, buffer.AsMemory(0, Math.Min(task.Result, buffer.Length)).ToArray()));
+                    var data = buffer.AsMemory(0, Math.Min(task.Result, buffer.Length)).ToArray();
+                    _readBuffer = buffer;
+                    stream.Enqueue(new JsBufferSource(JsBufferKind.Uint8Array, data));
                     return;
                 }
 
@@ -863,11 +874,14 @@ public sealed class SerialPort : EventTarget
 
     private Task CloseConnection()
     {
+        _opening?.Abandon();
+        _opening = null;
         var connection = _connection;
         _connection = null;
+        _readBuffer = null;
         _readFatal = false;
         _writeFatal = false;
-        if (_portState is SerialPortState.Closing or SerialPortState.Opened)
+        if (_portState is SerialPortState.Closing or SerialPortState.Opened or SerialPortState.Opening)
         {
             _portState = SerialPortState.Closed;
         }
@@ -1103,8 +1117,19 @@ internal sealed class GlobalSerial
         return result.Task;
     }
 
-    /// <summary>https://serial.spec.whatwg.org/#forget-method: the origin is not allowed to use the port anymore.</summary>
-    public void Forget(SerialHostPort port) => Provider?.Revoke(port, Origin);
+    /// <summary>
+    /// https://serial.spec.whatwg.org/#forget-method: the origin is not allowed to use the port anymore. If it is allowed to
+    /// use it again (by the user or by the host), it gets a new object.
+    /// </summary>
+    public void Forget(SerialPort port)
+    {
+        if (_ports.TryGetValue(port.HostPort, out var current) && ReferenceEquals(current, port))
+        {
+            _ports.Remove(port.HostPort);
+        }
+
+        Provider?.Revoke(port.HostPort, Origin);
+    }
 
     /// <summary>
     /// The permission of the origin to use a port was revoked: the <c>SerialPort</c> object of the port is closed, unless the

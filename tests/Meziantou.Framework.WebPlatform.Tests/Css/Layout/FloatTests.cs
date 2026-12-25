@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Microsoft.Extensions.Time.Testing;
@@ -376,6 +377,23 @@ public sealed class FloatTests : IDisposable
         Assert.Equal(0, GetRect(document, "f").X, 1d);
     }
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(1500)]
+    public void ShapeOutside_PolygonWithManyVertices(int count)
+    {
+        // The vertices are on the edge of a triangle, from (0, 0) to (100px, 100px): the lines start at their bottom
+        var vertices = string.Join(", ", Enumerable.Range(0, count + 1).Select(i => string.Create(CultureInfo.InvariantCulture, $"{100d * i / count:0.####}px {100d * i / count:0.####}px")));
+        var document = Parse($"""
+            <div style='width: 200px'>
+              <div style='float: left; width: 100px; height: 100px; shape-outside: polygon({vertices}, 0px 100px)'></div>
+              <span id=a>XX</span><br><span id=b>XX</span>
+            </div>
+            """);
+        Assert.Equal(10, GetRect(document, "a").X, 0.1);
+        Assert.Equal(20, GetRect(document, "b").X, 0.1);
+    }
+
     [Fact]
     public void ShapeOutside_PolygonEdgesThatTouchTheLine()
     {
@@ -660,6 +678,128 @@ public sealed class FloatTests : IDisposable
         Assert.Equal(new PhysicalRect(0, 110, 30, 30), GetRect(document, "b"));
         Assert.Equal(new PhysicalRect(70, 110, 30, 30), GetRect(document, "c"));
     }
+
+    [Fact]
+    public void BoxOfFixedSize_IsNotLaidOutNextToEachFloatItGoesPast()
+    {
+        // Each box starts above the floats, and goes down below all of them but the narrowest ones
+        var count = Count(30);
+        Assert.InRange(Count(120), count, count * 5);
+
+        long Count(int n)
+        {
+            var document = Parse($"<style>i {{ float: left; clear: left; height: 1px }} b {{ display: flow-root; width: 999px; height: 1px; margin-bottom: -{n + 1}px }}</style><div style='width: 1000px'>"
+                + string.Concat(Enumerable.Range(0, n).Select(i => $"<i style='width: {n + 2 - i}px'></i>")) + string.Concat(Enumerable.Repeat("<b></b>", n)) + "<b id=last></b></div>");
+            Assert.Equal(n, GetRect(document, "last").Y);
+            return document.GetLayoutEngine().BoxLayoutCount;
+        }
+    }
+
+    [Theory]
+    [InlineData("inset(0)", 1_000_010)]
+    [InlineData("polygon(0 0, 100% 0, 100% 100%, 0 100%)", 1_000_010)]
+    [InlineData("inset(0 100px 999500px 0)", 510)]
+    public void LineThatDoesNotFitNextToAShape_SkipsTheShape(string shape, double y)
+    {
+        var document = Parse($"<div style='width: 300px'><div style='float: left; width: 295px; height: 1000000px; margin-top: 10px; shape-outside: {shape}'></div>"
+            + string.Concat(Enumerable.Repeat("<p style='margin: 0'>verylongwordthatdoesnotfit</p>", 40)) + "<p style='margin: 0'><span id=last>verylongwordthatdoesnotfit</span></p></div>");
+        Assert.Equal(y + 400, GetRect(document, "last").Y, 1);
+    }
+
+    [Fact]
+    public void LinesThatDoNotFitNextToShapesWithManyVertices_AreBelowTheFloatsOnceTheWorkOfThePassIsUsedUp()
+    {
+        // Each line is tried at each pixel of its float, where the extent of the shape is the one of its 2000 edges with their margin
+        const int FloatCount = 60;
+        var vertices = string.Concat(Enumerable.Range(0, 2000).Select(i => $"L{290 + (i % 5)} {i}"));
+        var document = Parse($"<style>section {{ display: flow-root; width: 300px }} i {{ float: left; width: 300px; height: 2000px; shape-margin: 400px; shape-outside: path('M0 0{vertices}L0 2000Z') }} p {{ margin: 0 }}</style>"
+            + string.Concat(Enumerable.Range(0, FloatCount).Select(i => $"<section><i></i><p><span id=s{i}>verylongword</span></p></section>")));
+        var height = GetRect(document, "s1").Y - GetRect(document, "s0").Y;
+        Assert.True(height is > 2000 and < 2030, height.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(GetRect(document, "s0").Y + ((FloatCount - 1) * height), GetRect(document, $"s{FloatCount - 1}").Y, 1);
+
+        // (the last read may start just before the limit)
+        Assert.InRange(document.GetLayoutEngine().ShapeReadCount, LayoutContext.MaxShapeWork, LayoutContext.MaxShapeWork + 200_000);
+    }
+
+#pragma warning disable CA5394 // Random is not used for security
+    [Fact]
+    public void PolygonShape_WithAMargin_HasTheExtentOfThePointsWithinTheMargin()
+    {
+        var random = new Random(3591);
+        for (var iteration = 0; iteration < 300; iteration++)
+        {
+            var vertices = Enumerable.Range(0, random.Next(1, 5)).Select(_ => ((double)random.Next(40), (double)random.Next(40))).ToArray();
+            var margin = random.Next(1, 12);
+            var shape = new PolygonShape([vertices], margin);
+            var start = random.Next(-10, 50);
+            var end = start + (random.Next(3) == 0 ? 0 : random.Next(20));
+
+            // The extent of the circles around the points of the edges in the band
+            var left = double.PositiveInfinity;
+            var right = double.NegativeInfinity;
+            for (var i = 0; i < vertices.Length; i++)
+            {
+                var (x1, y1) = vertices[i];
+                var (x2, y2) = vertices[(i + 1) % vertices.Length];
+                for (var step = 0; step <= 2000; step++)
+                {
+                    var x = x1 + ((x2 - x1) * step / 2000);
+                    var y = y1 + ((y2 - y1) * step / 2000);
+                    var distance = Math.Max(0, Math.Max(start - y, y - end));
+                    if (distance < margin)
+                    {
+                        var extent = Math.Sqrt((margin * margin) - (distance * distance));
+                        left = Math.Min(left, x - extent);
+                        right = Math.Max(right, x + extent);
+                    }
+                }
+            }
+
+            Assert.Equal(right >= left, shape.TryGetLineExtent(start, end, out var lineLeft, out var lineRight));
+            if (right >= left)
+            {
+                Assert.True(Math.Abs(left - lineLeft) < 0.1 && Math.Abs(right - lineRight) < 0.1, $"{lineLeft}-{lineRight} instead of {left}-{right}: {string.Join(' ', vertices)}, margin {margin}, band {start}-{end}");
+            }
+        }
+    }
+
+    [Fact]
+    public void ExclusionSpace_IndexedFloats_GiveTheSpaceOfTheFloatsReadOneByOne()
+    {
+        var random = new Random(7860);
+        for (var iteration = 0; iteration < 50; iteration++)
+        {
+            var floats = new List<(FloatSide Side, LogicalRect Rect)>();
+            for (var i = 0; i < 40; i++)
+            {
+                floats.Add((random.Next(2) == 0 ? FloatSide.LineLeft : FloatSide.LineRight, new LogicalRect(new LogicalOffset(random.Next(60), random.Next(40)), new LogicalSize(random.Next(30), random.Next(12)))));
+            }
+
+            var indexed = Create();
+            for (var i = 0; i < 100; i++)
+            {
+                var start = random.Next(-2, 60) + (random.Next(3) == 0 ? 0.5 : 0);
+                var size = random.Next(3) == 0 ? 0 : random.Next(15);
+
+                // (a new space reads its floats one by one)
+                Assert.Equal(Create().GetOpportunity(start, size, 0, 100, useFloatAreas: false), indexed.GetOpportunity(start, size, 0, 100, useFloatAreas: false));
+                Assert.Equal(Create().GetFloatEdges(start, size), indexed.GetFloatEdges(start, size));
+            }
+
+            ExclusionSpace Create()
+            {
+                var result = new ExclusionSpace();
+                foreach (var (side, rect) in floats)
+                {
+                    result.Add(side, rect);
+                }
+
+                return result;
+            }
+        }
+    }
+#pragma warning restore CA5394
 
     [Fact]
     public void Floats_SumOfFloatingPointSizes_FitInTheContainingBlock()

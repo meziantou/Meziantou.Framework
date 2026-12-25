@@ -10,6 +10,9 @@ public partial class Document
     private (int Dom, int ElementState, int Style) _fontFacesBeforeLoadVersion = (-1, -1, -1);
     private int _cueRenderingVersion;
 
+    /// <summary>Whether cues were rendered over a video element of the document.</summary>
+    internal bool HasRenderedCues => _cueRenderingVersion != 0;
+
     /// <summary>Whether a STYLE block of the WebVTT file of a text track of the document may reference an image (a <c>data:</c> URL).</summary>
     internal bool CueStyleSheetsMayReferenceImages { get; set; }
     private HashSet<(string Url, bool Cors, Css.Values.CssRequestModifiers Modifiers)>? _fetchedCssImages;
@@ -19,6 +22,19 @@ public partial class Document
     private Dictionary<string, Css.Cascade.CssColorProfile?>? _colorProfilesByUrl;
     private Dictionary<string, Css.Cascade.CssColorProfile>? _colorProfiles;
     private int _colorProfilesVersion = -1;
+    private Dictionary<string, SharedStyleSheetFetch>? _sharedStyleSheetFetches;
+
+    /// <summary>The fetches of the @import rules of the document that the next @import rules of the same request share (see <see cref="CssImportFetching"/>).</summary>
+    internal Dictionary<string, SharedStyleSheetFetch> SharedStyleSheetFetches => _sharedStyleSheetFetches ??= new(StringComparer.Ordinal);
+
+    /// <summary>Forgets the shared fetches of the @import rules once the document is loaded, when none is in progress: the next @import rules fetch their style sheet again.</summary>
+    internal void ReleaseSharedStyleSheetFetches()
+    {
+        if (ReadyState == DocumentReadyState.Complete && StyleSheetImportsDelayingTheLoadEvent == 0)
+        {
+            _sharedStyleSheetFetches = null;
+        }
+    }
 
     /// <summary>Returns the ICC profile of a custom color space (https://drafts.csswg.org/css-color-5/#at-profile), or null when no @color-profile rule defines it or its profile is not loaded (or not valid).</summary>
     internal Css.Cascade.CssColorProfile? GetColorProfile(string name) => _colorProfiles?.GetValueOrDefault(name);

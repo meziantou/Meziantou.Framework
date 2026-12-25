@@ -296,7 +296,7 @@ internal sealed partial class Painter
                 continue;
 
             var items = new List<PaintItem>();
-            PaintOrder.CollectStackingContext(cue, items, markers: true);
+            PaintOrder.CollectStackingContext(cue, items, markers: true, _engine.BoxTreeIndex);
             var saveCount = _builder.SaveCount;
             _builder.Save();
             PaintItems(items);
@@ -337,7 +337,8 @@ internal sealed partial class Painter
         }
         else
         {
-            displayList = document.GetDisplayList();
+            // The whole document is also in the painting of a whole document (the texts of a printed page that are clipped can be extracted)
+            displayList = nestedEngine.GetDisplayList(wholeDocument: _viewportPaintOrder is null);
             paintsCrossOriginContent = !sameOrigin || nestedEngine.PaintsCrossOriginContent;
         }
 

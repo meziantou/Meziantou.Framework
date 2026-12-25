@@ -201,9 +201,9 @@ internal sealed class ServiceWorkerRecord
     /// https://w3c.github.io/ServiceWorker/#serviceworkerglobalscope-race-response-map: the network responses of the requests
     /// routed to the race-network-and-fetch-handler source whose fetch event is dispatched, by URL (see <see cref="GetRaceResponse"/>).
     /// </summary>
-    private readonly Dictionary<string, Task<FetchResponse>> _raceResponses = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RaceNetworkResponse> _raceResponses = new(StringComparer.Ordinal);
 
-    public void SetRaceResponse(string url, Task<FetchResponse> response)
+    public void SetRaceResponse(string url, RaceNetworkResponse response)
     {
         lock (_raceResponses)
         {
@@ -211,7 +211,7 @@ internal sealed class ServiceWorkerRecord
         }
     }
 
-    public void RemoveRaceResponse(string url, Task<FetchResponse> response)
+    public void RemoveRaceResponse(string url, RaceNetworkResponse response)
     {
         lock (_raceResponses)
         {
@@ -226,12 +226,15 @@ internal sealed class ServiceWorkerRecord
     /// https://w3c.github.io/ServiceWorker/#lookup-race-response-algorithm: the network response of the race of a request
     /// whose fetch event is dispatched, for a GET request of the worker to its URL (e.g. <c>fetch(event.request)</c>), or null.
     /// The request of the fetch event is a copy of the request (as the request of <c>fetch()</c>), so the race is found by URL.
+    /// The caller calls <see cref="RaceNetworkResponse.CloneAndReleaseAsync"/>.
     /// </summary>
-    public Task<FetchResponse>? GetRaceResponse(string url)
+    public RaceNetworkResponse? GetRaceResponse(string url)
     {
         lock (_raceResponses)
         {
-            return _raceResponses.GetValueOrDefault(url);
+            var response = _raceResponses.GetValueOrDefault(url);
+            response?.Acquire();
+            return response;
         }
     }
 

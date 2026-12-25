@@ -132,7 +132,7 @@ A small stylesheet can run for hours (two recursive calls with a counter of 40 m
 | --- | --- | --- |
 | [MaxSteps](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.MaxSteps) | 100,000,000 | The instructions instantiated, the expressions evaluated, the patterns matched and the nodes copied |
 | [MaxOutputNodes](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.MaxOutputNodes) | 2,000,000 | The nodes created, in the result and in the result tree fragments of the variables |
-| [MaxCharacters](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.MaxCharacters) | 100,000,000 | The characters of the strings the expressions return, and of the text, attribute values, comments and processing instructions created (a string that doubles at each call of a template reaches gigabytes in about 30 calls) |
+| [MaxCharacters](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.MaxCharacters) | 100,000,000 | The characters of the strings the expressions return, and of the text, attribute values, comments and processing instructions created (a string that doubles at each call of a template reaches gigabytes in about 30 calls). It is also the maximum length of a string created inside an expression, by `concat()` or `translate()` |
 | [Timeout](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.Timeout) | 10 seconds | The duration of the transformation, also checked while an expression navigates the trees, and the time allowed to the loads of `xsl:include`, `xsl:import` and `document()`; null for no limit |
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Dom/BrowsingContextTests.cs;region=WebPlatform_XsltLimits;format=md-fenced-code-block;dedent=true -->
@@ -180,9 +180,10 @@ Assert.Contains(messages, message => message.StartsWith("XSLT transformation fai
 <!-- endref -->
 
 - A transformation that exceeds a limit fails like any other transformation: [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor) throws a [DomException](cref:Meziantou.Framework.WebPlatform.Dom.DomException) whose name is `OperationError`, and the navigation to an XML document shows the XML document.
+- The compilation of a stylesheet copies the namespace declarations, the excluded prefixes and the extension prefixes in scope for each element that adds one. It fails when it copies more than 2,000,000 of them.
 - [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor) uses the options of the browsing context of the global object that created it, and [XsltOptions.Default](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.Default) without browsing context.
 - A transformation run by a script also stops when the script engine interrupts the script, as a loop of the script would: with `Meziantou.Framework.WebPlatform.JavaScript`, the time limit and the memory limit of the engine (the memory the transformation allocates counts), or the cancellation of the engine, terminate the script, which cannot catch it.
-- The duration is checked between the steps: a single XPath expression over a large document (such as nested `//` steps in predicates) runs to its end before the transformation stops.
+- The duration is checked between the steps, and while an XPath expression visits the nodes of a document or compares their values.
 
 Lower the limits when the stylesheets or the documents come from an untrusted source.
 

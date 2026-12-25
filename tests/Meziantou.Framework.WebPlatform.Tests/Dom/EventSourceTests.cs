@@ -314,6 +314,97 @@ public sealed class EventSourceTests : IDisposable
         Assert.Contains("\r\nOrigin: http://127.0.0.1\r\n", request, StringComparison.Ordinal);
     }
 
+    /// <summary>An endless event stream whose chunks are all available synchronously.</summary>
+    private sealed class EndlessEventStream : IAsyncEnumerable<ReadOnlyMemory<byte>>
+    {
+        private int _chunksRead;
+        private volatile bool _isDisposed;
+
+        public int ChunksRead => Volatile.Read(ref _chunksRead);
+
+        public bool IsDisposed => _isDisposed;
+
+        public async IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            try
+            {
+                while (true)
+                {
+                    Interlocked.Increment(ref _chunksRead);
+                    yield return "data:x\n\ndata:y\n\n"u8.ToArray();
+                }
+            }
+            finally
+            {
+                _isDisposed = true;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task EndlessStreamOfAvailableChunks_DispatchesTheEventsAndRunsTheTimers()
+    {
+        var stream = new EndlessEventStream();
+        var loader = new StubLoader(_ => new DocumentResource(ReadOnlyMemory<byte>.Empty) { Headers = [new("Content-Type", "text/event-stream")], RemainingContentBytes = stream });
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var maximumChunksWaiting = 0;
+        var events = 0;
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            DocumentLoader = loader,
+            ScriptEngine = _engine,
+            TimeProvider = TimeProvider.System,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+        var document = context.Navigate("https://example.com/", _ => """
+            <script>
+              setTimeout(() => { document.title = 'timer'; }, 20);
+              const source = new EventSource('/events');
+              source.onmessage = () => document.dispatchEvent(new Event('received'));
+            </script>
+            """);
+        document.AddEventListener("received", _ =>
+        {
+            events++;
+            maximumChunksWaiting = Math.Max(maximumChunksWaiting, stream.ChunksRead - ((events + 1) / 2));
+            if (document.Title == "timer" && events > 100)
+            {
+                cancellation.Cancel();
+            }
+        });
+
+        // The host stops the page with the token, while the stream never ends
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(cancellation.Token));
+        Assert.Empty(_errors);
+        Assert.Equal("timer", document.Title);
+        Assert.True(events > 100);
+
+        // A chunk is read once the events of the previous one are dispatched
+        Assert.True(maximumChunksWaiting <= 1, $"{maximumChunksWaiting} chunks");
+        context.Dispose();
+        Assert.True(stream.IsDisposed);
+    }
+
+    [Fact]
+    public void EndlessStreamOfAvailableChunks_CloseInAListener_StopsTheConnection()
+    {
+        var stream = new EndlessEventStream();
+        var loader = new StubLoader(_ => new DocumentResource(ReadOnlyMemory<byte>.Empty) { Headers = [new("Content-Type", "text/event-stream")], RemainingContentBytes = stream });
+        var document = Load(loader, """
+            <script>
+              let count = 0;
+              const source = new EventSource('/events');
+              source.onmessage = () => { count++; if (count === 5) source.close(); document.title = count; };
+            </script>
+            """);
+
+        Assert.Equal("5", document.Title);
+        Assert.Equal(3, stream.ChunksRead);
+        Assert.True(stream.IsDisposed);
+        Assert.True(loader.CancellationTokens[^1].IsCancellationRequested);
+    }
+
     [Fact]
     public async Task Fetch_OfAnEventStream_GetsTheCompleteBody()
     {

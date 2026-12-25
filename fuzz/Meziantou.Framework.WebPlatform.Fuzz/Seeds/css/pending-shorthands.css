@@ -1,0 +1,3 @@
+a { --a\:b: 1px; margin: var(--m); margin-top: 1px }
+@page { size: 10px 20px; margin: var(--m); margin-top: 1px }
+b { background: var(--b); background-color: red !important; border: 1px solid var(--c); border-top-width: 2px; --\30 : a/**/b }

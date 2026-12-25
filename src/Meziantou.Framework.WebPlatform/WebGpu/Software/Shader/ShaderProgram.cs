@@ -103,6 +103,39 @@ internal sealed class ShaderProgram
         return RegisterSizes.Count - 1;
     }
 
+    /// <summary>Whether the shader has a <c>discard</c> statement.</summary>
+    public bool UsesDiscard { get; set; }
+
+    /// <summary>Whether the shader calls a subgroup function: its results depend on the invocations that run with a lane.</summary>
+    public bool UsesSubgroups { get; set; }
+
+    /// <summary>Whether the shader uses a storage buffer or a storage texture that it can write.</summary>
+    public bool HasWritableBindings => Bindings.Exists(static binding => binding.Variable switch
+    {
+        { AddressSpace: WgslAddressSpace.Storage } variable => variable.AccessMode != WgslAccessMode.Read,
+        { StoreType: WgslTextureType { Kind: WgslTextureKind.Storage } texture } => texture.Access != WgslAccessMode.Read,
+        _ => false,
+    });
+
+    /// <summary>The number of masks that the statements use.</summary>
+    public int MaskCount { get; private set; }
+
+    /// <summary>The loops (true) and the switches (false).</summary>
+    public List<bool> ControlFrames { get; } = [];
+
+    /// <summary>Allocates a mask of lanes for a statement or an expression; returns its number.</summary>
+    public int AddMask() => MaskCount++;
+
+    /// <summary>Allocates the state of a loop or a switch; returns its number.</summary>
+    public int AddControlFrame(bool isLoop)
+    {
+        ControlFrames.Add(isLoop);
+        return ControlFrames.Count - 1;
+    }
+
+    /// <summary>The mask of the lanes that returned from the entry point.</summary>
+    public int ReturnedMask { get; set; }
+
     /// <summary>The executions released by the commands, reused by the next ones (a draw allocates the registers of the whole program).</summary>
     private readonly List<ShaderExecution> _releasedExecutions = [];
 
@@ -157,9 +190,9 @@ internal sealed class ShaderProgram
     public void Run(ShaderExecution execution, ulong[] mask)
     {
         Initialize(execution, mask);
-        execution.Function = new ShaderFunctionFrame(execution.Words);
+        execution.Returned = execution.Masks[ReturnedMask];
+        Array.Clear(execution.Returned);
         Body(execution, mask);
-        execution.Function = null;
         Array.Clear(execution.Dead);
     }
 }
@@ -170,6 +203,9 @@ internal sealed class ShaderFunction
     public required int[] ParameterRegisters { get; init; }
 
     public int ResultRegister { get; init; } = -1;
+
+    /// <summary>The mask of the lanes that returned from the function.</summary>
+    public required int ReturnedMask { get; init; }
 
     public ShaderStatement Body { get; set; } = static (_, _) => { };
 }
@@ -187,6 +223,8 @@ internal sealed partial class ShaderCompiler
     private readonly Dictionary<WgslVariableDeclaration, (int Root, int Offset)> _variables = [];
     private readonly Dictionary<WgslFunctionDeclaration, ShaderFunction> _functions = [];
     private readonly Dictionary<WgslType, ShaderTypeLayout> _layouts = [];
+    private readonly Dictionary<WgslCompositeConst, ShaderValue> _constants = [];
+    private readonly Dictionary<(WgslCompositeConst Value, WgslType Type), WgslConst> _convertedConstants = [];
     private ShaderFunction? _currentFunction;
 
     /// <summary>
@@ -197,6 +235,24 @@ internal sealed partial class ShaderCompiler
 
     /// <summary>The number of statements and expressions of the current function that contain the one being compiled.</summary>
     private int _nesting;
+
+    /// <summary>
+    /// The work that counts as a statement of the budget: the one of a statement such as <c>x += sin(y);</c>. A statement with a
+    /// larger expression counts as several statements, so that the budget bounds the time and not the number of semicolons.
+    /// </summary>
+    private const int WorkPerStep = 8;
+
+    // The work of each component of the results that cost much more than an operator
+    private const int AtomicWork = 8;
+    private const int EvaluationWork = 32;
+    private const int TexelWork = 8;
+    private const int SampleWork = 32;
+
+    /// <summary>
+    /// The work of an invocation that runs the statement being compiled, without the statements it contains: about 1 for each
+    /// component read or written, 2 for each component computed by an operator.
+    /// </summary>
+    private long _work;
 
     private ShaderCompiler(WgslFunctionDeclaration entryPoint, WgslOverrideValues overrides)
     {
@@ -210,6 +266,29 @@ internal sealed partial class ShaderCompiler
         compiler.CompileEntryPoint(entryPoint);
         return compiler._program;
     }
+
+    /// <summary>Allocates the register of the result of an expression, and counts the work of its evaluation.</summary>
+    /// <param name="componentCount">The number of components of the result.</param>
+    /// <param name="work">The work of each component.</param>
+    private int AddResult(int componentCount, int work)
+    {
+        // The copies of the components of the large values are counted when they run (ShaderExecution.ChargeComponents)
+        _work += (long)Math.Clamp(componentCount, 1, ShaderExecution.UncountedComponents) * work;
+        return _program.AddRegister(componentCount);
+    }
+
+    /// <summary>
+    /// Counts the work of the copies of many small values by an expression (the arguments of a call, the elements of an array):
+    /// <see cref="ShaderExecution.ChargeComponents"/> does not count each of them when it runs.
+    /// </summary>
+    private void AddSmallCopies(IEnumerable<int> componentCounts)
+    {
+        var count = componentCounts.Where(static count => count <= ShaderExecution.UncountedComponents).Sum();
+        _work += Math.Max(0, count - ShaderExecution.UncountedComponents);
+    }
+
+    /// <summary>The statements of the budget that <see cref="_work"/> counts as.</summary>
+    private int GetSteps() => (int)Math.Clamp(_work / WorkPerStep, 1, int.MaxValue);
 
     private ShaderTypeLayout GetLayout(WgslType type)
     {
@@ -228,7 +307,7 @@ internal sealed partial class ShaderCompiler
         // The module-scope variables: the resources get a root, the private and workgroup variables an offset
         var initializers = new List<ShaderStatement>();
         var bindingRoot = ShaderProgram.FirstBindingRoot;
-        foreach (var global in entryPoint.TransitiveGlobals.OfType<WgslVariableDeclaration>().OrderBy(static variable => variable.Offset))
+        foreach (var global in entryPoint.TransitiveUses.Globals.OfType<WgslVariableDeclaration>().OrderBy(static variable => variable.Offset))
         {
             var type = global.StoreType!;
             switch (global.AddressSpace)
@@ -262,8 +341,10 @@ internal sealed partial class ShaderCompiler
         }
 
         var initialize = initializers.ToArray();
+        var initializationSteps = _work / WorkPerStep;
         _program.Initialize = (execution, mask) =>
         {
+            execution.Charge(ShaderMask.Count(mask) * initializationSteps);
             foreach (var initializer in initialize)
             {
                 initializer(execution, mask);
@@ -273,6 +354,7 @@ internal sealed partial class ShaderCompiler
         var function = CompileFunction(entryPoint);
         _program.Body = function.Body;
         _program.ResultRegister = function.ResultRegister;
+        _program.ReturnedMask = function.ReturnedMask;
         foreach (var input in entryPoint.Inputs)
         {
             var register = function.ParameterRegisters[input.ParameterIndex];
@@ -312,13 +394,17 @@ internal sealed partial class ShaderCompiler
         var pointerType = new WgslPointerType(variable.AddressSpace, type, WgslAccessMode.ReadWrite);
         var pointer = AddConstant(pointerType, GetPointerComponents(pointerType, type, root, offset));
         var layout = GetLayout(type);
-        var value = variable.Initializer is { } initializer ? CompileValue(initializer) : AddConstant(type, WgslConst.Zero(type).ToComponents());
+        var value = variable.Initializer is { } initializer ? CompileValue(initializer) : AddConstant(WgslConst.Zero(type));
+        AddStoreWork(type);
         return (execution, mask) =>
         {
             value.Run(execution, mask);
             execution.Store(execution.Registers[pointer.Register], layout, execution.Registers[value.Register], 0, mask);
         };
     }
+
+    /// <summary>Counts the work of a store in the statement being compiled.</summary>
+    private void AddStoreWork(WgslType type) => _work += Math.Min(type.ComponentCount, ShaderExecution.UncountedComponents);
 
     private ShaderValue AddConstant(WgslType type, uint[] components)
     {
@@ -327,7 +413,20 @@ internal sealed partial class ShaderCompiler
         return new ShaderValue(register, type, null);
     }
 
-    private ShaderValue AddConstant(WgslConst value) => AddConstant(value.Type, value.ToComponents());
+    /// <summary>The register of a constant: the uses of a composite constant share it (the shaders do not write the registers of the constants).</summary>
+    private ShaderValue AddConstant(WgslConst value)
+    {
+        if (value is not WgslCompositeConst composite)
+            return AddConstant(value.Type, value.ToComponents());
+
+        if (!_constants.TryGetValue(composite, out var constant))
+        {
+            constant = AddConstant(value.Type, value.ToComponents());
+            _constants.Add(composite, constant);
+        }
+
+        return constant;
+    }
 
     private ShaderFunction CompileFunction(WgslFunctionDeclaration declaration)
     {
@@ -345,6 +444,7 @@ internal sealed partial class ShaderCompiler
         compiled = new ShaderFunction
         {
             ParameterRegisters = parameters,
+            ReturnedMask = _program.AddMask(),
             ResultRegister = declaration.ReturnType is { } returnType ? _program.AddRegister(returnType.ComponentCount) : -1,
         };
 
@@ -435,7 +535,7 @@ internal sealed partial class ShaderCompiler
         },
 
         // The invocation becomes a helper invocation (https://gpuweb.github.io/gpuweb/wgsl/#discard-statement)
-        WgslDiscardStatement => static (execution, mask) => ShaderMask.OrInPlace(execution.Helpers, mask),
+        WgslDiscardStatement => CompileDiscard(),
         WgslCallStatement call => CompileValue(call.Call).Evaluate ?? (static (_, _) => { }),
         WgslDeclarationStatement declaration => CompileDeclaration(declaration.Declaration),
         WgslAssignmentStatement assignment => CompileAssignment(assignment),
@@ -444,18 +544,35 @@ internal sealed partial class ShaderCompiler
         _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}"),
     };
 
+    private ShaderStatement CompileDiscard()
+    {
+        _program.UsesDiscard = true;
+        return static (execution, mask) => ShaderMask.OrInPlace(execution.Helpers, mask);
+    }
+
     private ShaderStatement CompileCompound(List<WgslStatement> statements)
     {
-        var compiled = statements.ConvertAll(CompileStatement).ToArray();
+        // The statements of the block are counted when they run, and not in the statement that contains the block
+        var outerWork = _work;
+        var compiled = new (ShaderStatement Run, int Steps)[statements.Count];
+        for (var i = 0; i < compiled.Length; i++)
+        {
+            _work = 0;
+            var run = CompileStatement(statements[i]);
+            compiled[i] = (run, GetSteps());
+        }
+
+        _work = outerWork;
+        var aliveMask = _program.AddMask();
         return (execution, mask) =>
         {
-            foreach (var statement in compiled)
+            var alive = execution.Masks[aliveMask];
+            foreach (var (statement, steps) in compiled)
             {
-                var alive = execution.Alive(mask);
-                if (ShaderMask.IsEmpty(alive))
+                if (!execution.TryGetAlive(mask, alive))
                     return;
 
-                execution.Step(alive);
+                execution.Step(alive, steps);
                 statement(execution, alive);
             }
         };
@@ -468,7 +585,7 @@ internal sealed partial class ShaderCompiler
         {
             return static (execution, mask) =>
             {
-                ShaderMask.OrInPlace(execution.Function!.Returned, mask);
+                ShaderMask.OrInPlace(execution.Returned, mask);
                 ShaderMask.OrInPlace(execution.Dead, mask);
             };
         }
@@ -480,7 +597,7 @@ internal sealed partial class ShaderCompiler
         {
             compiled.Run(execution, mask);
             CopyComponents(execution, mask, compiled.Register, 0, result, 0, count);
-            ShaderMask.OrInPlace(execution.Function!.Returned, mask);
+            ShaderMask.OrInPlace(execution.Returned, mask);
             ShaderMask.OrInPlace(execution.Dead, mask);
         };
     }
@@ -508,22 +625,24 @@ internal sealed partial class ShaderCompiler
         var condition = CompileValue(statement.Condition);
         var then = CompileStatement(statement.Then);
         var otherwise = statement.Else is { } elseStatement ? CompileStatement(elseStatement) : null;
+        var branch = _program.AddMask();
         return (execution, mask) =>
         {
             condition.Run(execution, mask);
             var register = execution.Registers[condition.Register];
-            var thenMask = ShaderMask.Where(mask, register, value: true);
-            if (!ShaderMask.IsEmpty(thenMask))
+            var branchMask = execution.Masks[branch];
+            ShaderMask.Where(mask, register, value: true, branchMask);
+            if (!ShaderMask.IsEmpty(branchMask))
             {
-                then(execution, thenMask);
+                then(execution, branchMask);
             }
 
             if (otherwise is not null)
             {
-                var elseMask = ShaderMask.Where(mask, register, value: false);
-                if (!ShaderMask.IsEmpty(elseMask))
+                ShaderMask.AndNot(mask, branchMask, branchMask);
+                if (!ShaderMask.IsEmpty(branchMask))
                 {
-                    otherwise(execution, elseMask);
+                    otherwise(execution, branchMask);
                 }
             }
         };
@@ -533,13 +652,18 @@ internal sealed partial class ShaderCompiler
     {
         var selector = CompileValue(statement.Selector);
         var clauses = statement.Clauses.ConvertAll(clause => (Values: clause.SelectorValues.Where(static value => value is not null).Select(static value => unchecked((uint)value!.Value)).ToArray(), clause.IsDefault, Body: CompileStatement(clause.Body))).ToArray();
+        var frameIndex = _program.AddControlFrame(isLoop: false);
+        var (remainingIndex, clauseIndex) = (_program.AddMask(), _program.AddMask());
         return (execution, mask) =>
         {
             selector.Run(execution, mask);
             var register = execution.Registers[selector.Register];
-            var frame = new ShaderControlFrame(execution.Control, isLoop: false, execution.Words);
+            var frame = execution.ControlFrames[frameIndex];
+            frame.Enter(execution.Control);
             execution.Control = frame;
-            var remaining = (ulong[])mask.Clone();
+            var remaining = execution.Masks[remainingIndex];
+            mask.CopyTo(remaining, 0);
+            var clauseMask = execution.Masks[clauseIndex];
             var defaultIndex = -1;
             for (var i = 0; i < clauses.Length; i++)
             {
@@ -549,7 +673,7 @@ internal sealed partial class ShaderCompiler
                     defaultIndex = i;
                 }
 
-                var clauseMask = new ulong[execution.Words];
+                Array.Clear(clauseMask);
                 foreach (var lane in ShaderMask.Lanes(remaining))
                 {
                     if (Array.IndexOf(clause.Values, register[lane]) >= 0)
@@ -582,10 +706,11 @@ internal sealed partial class ShaderCompiler
         if (initializer is null)
             return loop;
 
+        // The initializer is a declaration, an assignment or a call: all the lanes run the loop
         return (execution, mask) =>
         {
             initializer(execution, mask);
-            loop(execution, execution.Alive(mask));
+            loop(execution, mask);
         };
     }
 
@@ -594,27 +719,34 @@ internal sealed partial class ShaderCompiler
     {
         var compiledBody = CompileStatement(body);
         var compiledContinuing = continuing is not null ? CompileStatement(continuing) : null;
+
+        // The conditions are counted by each iteration
+        var outerWork = _work;
+        _work = 0;
         var compiledBreakIf = breakIf is not null ? CompileValue(breakIf) : null;
         var compiledCondition = condition is not null ? CompileValue(condition) : null;
+        var iterationSteps = GetSteps();
+        _work = outerWork;
+        var frameIndex = _program.AddControlFrame(isLoop: true);
+        var (runningIndex, exitIndex) = (_program.AddMask(), _program.AddMask());
         return (execution, mask) =>
         {
-            var frame = new ShaderControlFrame(execution.Control, isLoop: true, execution.Words);
+            var frame = execution.ControlFrames[frameIndex];
+            frame.Enter(execution.Control);
             execution.Control = frame;
-            var running = (ulong[])mask.Clone();
-            while (true)
+            var running = execution.Masks[runningIndex];
+            var exit = execution.Masks[exitIndex];
+            mask.CopyTo(running, 0);
+            while (execution.TryGetAlive(running, running))
             {
-                running = execution.Alive(running);
-                if (ShaderMask.IsEmpty(running))
-                    break;
-
-                execution.Step(running);
+                execution.Step(running, iterationSteps);
                 if (compiledCondition is not null)
                 {
                     compiledCondition.Run(execution, running);
-                    var exit = ShaderMask.Where(running, execution.Registers[compiledCondition.Register], value: false);
+                    ShaderMask.Where(running, execution.Registers[compiledCondition.Register], value: false, exit);
                     ShaderMask.OrInPlace(frame.Break, exit);
                     ShaderMask.OrInPlace(execution.Dead, exit);
-                    running = ShaderMask.AndNot(running, exit);
+                    ShaderMask.AndNotInPlace(running, exit);
                     if (ShaderMask.IsEmpty(running))
                         break;
                 }
@@ -624,17 +756,15 @@ internal sealed partial class ShaderCompiler
                 // The lanes that continued run the continuing block
                 ShaderMask.AndNotInPlace(execution.Dead, frame.Continue);
                 Array.Clear(frame.Continue);
-                running = execution.Alive(running);
-                if (compiledContinuing is not null && !ShaderMask.IsEmpty(running))
+                if (compiledContinuing is not null && execution.TryGetAlive(running, running))
                 {
                     compiledContinuing(execution, running);
-                    running = execution.Alive(running);
                 }
 
-                if (compiledBreakIf is not null && !ShaderMask.IsEmpty(running))
+                if (compiledBreakIf is not null && execution.TryGetAlive(running, running))
                 {
                     compiledBreakIf.Run(execution, running);
-                    var exit = ShaderMask.Where(running, execution.Registers[compiledBreakIf.Register], value: true);
+                    ShaderMask.Where(running, execution.Registers[compiledBreakIf.Register], value: true, exit);
                     ShaderMask.OrInPlace(frame.Break, exit);
                     ShaderMask.OrInPlace(execution.Dead, exit);
                 }
@@ -692,6 +822,7 @@ internal sealed partial class ShaderCompiler
             value = CompileValue(statement.Value);
         }
 
+        AddStoreWork(reference.StoreType);
         return (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -725,6 +856,7 @@ internal sealed partial class ShaderCompiler
 
         var vector = Load(evaluated, view.Vector);
         var layout = GetLayout(view.Vector);
+        AddStoreWork(view.Vector);
         return (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -747,6 +879,7 @@ internal sealed partial class ShaderCompiler
         var one = AddConstant(WgslScalarConst.CreateInt((WgslScalarType)reference.StoreType, 1));
         var value = CompileBinary(statement.Increment ? WgslBinaryOperator.Add : WgslBinaryOperator.Subtract, current, one, reference.StoreType, shortCircuit: false);
         var layout = GetLayout(reference.StoreType);
+        AddStoreWork(reference.StoreType);
         return (execution, mask) =>
         {
             pointer.Run(execution, mask);

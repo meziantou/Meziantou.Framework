@@ -29,6 +29,9 @@ public sealed class CanvasPattern
         };
     }
 
+    /// <summary>The image that is repeated.</summary>
+    internal PaintImage Image => _image;
+
     /// <summary>Whether the image of the pattern does not come from another origin (https://html.spec.whatwg.org/multipage/canvas.html#concept-canvaspattern-origin-clean).</summary>
     internal bool IsOriginClean { get; }
 

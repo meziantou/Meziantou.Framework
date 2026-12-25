@@ -202,6 +202,12 @@ internal abstract class RenderingSurface : IDisposable
     /// </summary>
     public virtual RenderingImage CreateRoundedSnapshot() => CreateSnapshot();
 
+    /// <summary>
+    /// Returns an immutable copy of the pixels of a rectangle of the surface (inside of it) as the ones of <see cref="CreateRoundedSnapshot()"/>,
+    /// or null when the surface only copies all its pixels.
+    /// </summary>
+    public virtual RenderingImage? CreateRoundedSnapshot(int x, int y, int width, int height) => null;
+
     /// <summary>Releases the pixels of the surface.</summary>
     public void Dispose()
     {

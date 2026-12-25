@@ -421,10 +421,17 @@ or `picture`, or the document has a content security policy or a connection allo
 source, completed by the default sizing algorithm with a 300x150 default object size). `width`/`height` are the rendered
 size of the image (from the layout), else the natural dimensions replaced by the `width` and `height` attributes. The
 `load` and `error` events are fired, `currentSrc`, `complete` and `decode()` reflect the state of the request (`decode()`
-also rejects when the backend cannot decode the pixels), and the images delay the load event of the document. The images of a document without browsing context are not loaded. The request is a CORS request when the
+also rejects when the backend cannot decode the pixels), and the images delay the load event of the document. Updating the
+image data (e.g. setting or removing `src`) while the previous image is being downloaded cancels its download (the token
+given to the `DocumentLoader`), without event. The images of a document without browsing context are not loaded. The request is a CORS request when the
 element has a `crossorigin` attribute, and its referrer policy is the one of the `referrerpolicy` attribute. The images
 with `loading="lazy"` are fetched when they are about to intersect the viewport and do not delay the load event (see
 [Lazy loading](#lazy-loading)).
+
+The [list of available images](https://html.spec.whatwg.org/multipage/images.html#list-of-available-images) of a document
+(`AvailableImageList`) has the images in use, and the encoded bytes of the ones used most recently, up to 16 MiB
+(`AvailableImageList.MaxRetainedBytes`): another image is fetched again. The decoded pixels of an image that nothing
+displays are not kept. The image of a `blob:` URL leaves the list when the URL is revoked, as in Chromium.
 
 ### Lazy loading
 
@@ -435,7 +442,8 @@ lazy load resumption steps of the element, and the element is observed by the la
 document, an `IntersectionObserver` of the user agent whose scroll margin is 1250px (`LazyLoading.LazyLoadScrollMargin`):
 the steps run when the element intersects the viewport of the top-level browsing context (or a scrollport) expanded by
 this margin, as computed by the layout at a rendering update, or when the attribute changes to `eager`. A document with
-lazy elements is therefore laid out by the rendering updates. With `WebPlatformFeatures.IntersectionObserverEnabled`
+lazy elements is therefore laid out by the rendering updates. The observer does not keep the elements in memory: an
+element that is removed before it loads can be collected, and one that is inserted again loads when it becomes visible. With `WebPlatformFeatures.IntersectionObserverEnabled`
 disabled, the `lazy` elements are loaded at once, as `eager` ones. The `audio` and `video` elements are loaded lazily
 too (see [Media elements](#media-elements)).
 
@@ -3698,6 +3706,12 @@ operation?.End(new DragPointerState(10, 10, Buttons: 0));           // drag, dro
   `relatedTarget`), the drop is accepted when `dragover` is canceled (or when text is dragged over a text control or
   editable content), and a `drop` event that is not canceled keeps the drag operation. The text dropped in a text control
   or in editable content is inserted at its end.
+- The pointer can move between the page and its frames during a drag. The positions of `DragPointerState` are relative to the
+  viewport of the top-level browsing context; the `clientX` and `clientY` of an event are relative to the viewport of the
+  document of its target, as for the other mouse events. The two sides, which may have different origins, only share the
+  data: the `relatedTarget` of `dragenter` and `dragleave` is an element of the document of the event (the frame that
+  contains the other element, or null when there is none), and a file added by a script of another window is given
+  as a copy.
 - A drag from outside the user agent (files and folders from the file manager) starts with
   `DragAndDropOperation.StartFromOutside(DragData, Document)`, or `Input.Mouse.BeginDrag(DragData)` and
   `Input.Drop(x, y, DragData)`: it has no source node, so no `dragstart`, `drag` or `dragend`. The drag data store holds
@@ -3710,7 +3724,8 @@ operation?.End(new DragPointerState(10, 10, Buttons: 0));           // drag, dro
   without `multiple`; the files of the folders with `webkitdirectory`, with their `webkitRelativePath`; `webkitEntries`
   has the entries) and fires the trusted `input` and `change` events. Escape cancels a drag.
 - There is no drag feedback (`setDragImage()` only records the image), no navigation to a file dropped outside of a drop
-  target, and no drag between documents.
+  target. Chromium cancels a drag from a page to a cross-site frame of the same page: it is allowed here, as in the
+  specification.
 
 ## Clipboard
 
@@ -3752,7 +3767,8 @@ kept when content follows it on its line, and, as in the browsers, the block-lev
 of an atomic inline (e.g. the items of an inline flex container) do not break the line (`innerText` keeps their line
 breaks, as specified)), and `cut` removes it from the editable
   context. As in the browsers, the `copy` command returns false and copies nothing when nothing is selected or when the
-  document is not the focused document (the event is still fired). `paste` inserts the plain text of the clipboard in a text control, and its HTML (sanitized), or else its plain text,
+  document is not the focused document (the event is still fired). Nothing is copied or cut from a password field, by the
+  command nor by the keyboard shortcuts: the events are fired, and only the data that a listener sets is written. `paste` inserts the plain text of the clipboard in a text control, and its HTML (sanitized), or else its plain text,
 in editable content (see [Editing](#editing)). The `clipboardData` of the events is only usable while they
   are dispatched. The WPT test driver runs the same actions for the Control/Meta + C, X and V keys (with Shift, V pastes as plain
 text).

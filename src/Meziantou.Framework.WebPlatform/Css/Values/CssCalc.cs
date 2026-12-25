@@ -12,6 +12,9 @@ internal sealed class CssCalcContext
     /// <summary>A context that resolves nothing: relative units are invalid and percentages are their own type.</summary>
     public static CssCalcContext Default { get; } = new();
 
+    /// <summary>The <see cref="PercentageBasis"/> of a context where the percentages have no meaning (https://drafts.csswg.org/css-values-4/#calc-context).</summary>
+    public static (double Value, string Unit) InvalidPercentages => (0, "none");
+
     /// <summary>
     /// Converts a relative dimension (the unit is ASCII-lowercased, e.g. (2, "em"), (50, "vw"), (1, "rem"), (3, "cqw")) to a canonical value, e.g. (32, "px").
     /// Returns null when the unit cannot be resolved (the math function is then invalid).
@@ -24,7 +27,8 @@ internal sealed class CssCalcContext
 
     /// <summary>
     /// When set, percentages are resolved against this value: p% is p / 100 * Value in Unit (e.g. the font-size or the line-height).
-    /// When the unit is "", the percentages resolve to numbers.
+    /// When the unit is "", the percentages resolve to numbers. A calculation that contains a percentage is invalid when the
+    /// unit is unknown (see <see cref="InvalidPercentages"/>).
     /// </summary>
     public (double Value, string Unit)? PercentageBasis { get; init; }
 
@@ -405,10 +409,19 @@ internal static class CssCalc
         /// <summary>True when percentages stand for another type and are not resolved: they block the simplification of the functions.</summary>
         public bool PercentagesAreUnresolved => !_hasBasis && _percentHint != CssCalcType.NoHint;
 
+        private CssCalcNode? ParseFunctionOnNewStack(CssFunction function, CssCalcFunctionKind kind, int depth)
+        {
+            var evaluator = this;
+            return CssSerializer.RunOnNewStack(() => evaluator.ParseFunction(function, kind, depth));
+        }
+
         public CssCalcNode? ParseFunction(CssFunction function, CssCalcFunctionKind kind, int depth)
         {
             if (depth > MaxDepth)
                 return null;
+
+            if (!StackGuard.HasSufficientStack)
+                return ParseFunctionOnNewStack(function, kind, depth);
 
             var values = function.Value;
             if (kind == CssCalcFunctionKind.Calc)
@@ -1082,6 +1095,17 @@ internal static class CssCalc
 
                     return true;
 
+                case CssCalcFunctionNode { Kind: CssCalcFunctionKind.CalcMix, Weights: { } weights } mix:
+                    for (var i = 0; i < mix.Arguments.Count; i++)
+                    {
+                        if (mix.Arguments[i] is not { } item || !TryResolve(item, out var itemValue))
+                            return false;
+
+                        value += itemValue * weights[i] / 100;
+                    }
+
+                    return true;
+
                 case CssCalcFunctionNode { Kind: not (CssCalcFunctionKind.Random or CssCalcFunctionKind.CalcSize or CssCalcFunctionKind.CalcMix) } function:
                 {
                     var arguments = new List<CssCalcNode?>(function.Arguments.Count);
@@ -1093,10 +1117,11 @@ internal static class CssCalc
                             continue;
                         }
 
-                        if (!TryResolve(argument, out var argumentValue) || GetUnitOfType(argument.Type) is not { } argumentUnit)
+                        if (!TryResolve(argument, out var argumentValue))
                             return false;
 
-                        arguments.Add(new CssCalcNumericNode(argumentValue, argumentUnit));
+                        // (the type of an intermediate value may not be a single unit, e.g. abs(1 / 2px): the arguments have the same type)
+                        arguments.Add(new CssCalcNumericNode(argumentValue, GetUnitOfType(argument.Type) ?? ""));
                     }
 
                     value = Compute(function.Kind, function.Strategy, arguments, function.NoClamp).Value;

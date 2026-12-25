@@ -28,7 +28,10 @@ See [Hosting the server](02-HostingTheServer.md) for what the server does with t
 | `--port` | `9222` | The port to listen on (`0` chooses a free port) |
 | `--allow-network` | off | The pages can load the documents and the resources of any URL |
 | `--system-fonts` | off | The pages can use the fonts installed on the machine |
+| `--allow-file-access` | off | The clients can give the pages the files of the machine by their path, and then read them (see [Files of the server](02-HostingTheServer.md#files-of-the-server)) |
 | `--max-connections` | none | The number of clients connected at the same time (the others wait) |
+
+When the server cannot start (the port is in use, an option is not valid), the tool prints the reason on the standard error, and exits with the code 1.
 
 The [command reference](04-CommandReference.md) lists them with the help of the tool.
 

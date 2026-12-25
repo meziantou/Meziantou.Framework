@@ -468,6 +468,14 @@ internal static class PositionedLayout
                 }
             }
 
+            // (a box printed in the pages before the strip of a page of another inline size, see LayoutContext.FinishedBoxes, has no
+            // fragment in it: it is only laid out for the boxes anchored to it and for its own descendants whose containing block is
+            // the host, which may be in the next pages)
+            if (context.FinishedBoxes is { } finishedBoxes)
+            {
+                laidOut.RemoveAll(result => finishedBoxes.Contains(result.Box));
+            }
+
             fragment.AppendOutOfFlowChildren(laidOut);
         }
 
@@ -664,7 +672,7 @@ internal static class PositionedLayout
             return AnchorPositioning.Layout(context, candidate, hostFragment, laidOut, containingBlockRect, containingBlock);
 
         AnchorPositioning.UpdateTransitionsOfFormerAnchoredBox(context, candidate.Box);
-        AnchorPositioning.UpdateInheritedStyles(candidate.Box);
+        AnchorPositioning.UpdateInheritedStyles(context, candidate.Box);
         return LayoutInContainingBlock(context, candidate, containingBlockRect, containingBlock, anchor: null).Fragment;
     }
 

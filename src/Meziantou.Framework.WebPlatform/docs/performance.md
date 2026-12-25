@@ -205,3 +205,8 @@ boxes, SVG clip paths and accessible names recurse on the stack. When the stack 
 continue on a new thread with a 16 MB stack while the caller waits (`StackGuard`), so deeply nested documents do not
 exhaust the caller's stack. The guards do not impose a fixed nesting-depth limit. Very deep documents still require memory
 and processing time proportional to their size, and remain subject to other resource limits.
+
+The layout has budgets for the constructs that lay out a box several times (`LayoutContext.ReachedRelayoutLimit`), and for
+the steps of the lines along the `shape-outside` areas. The [limitations](../../../docs/WebPlatform/09-Limitations.md) list them. The
+floats of a block formatting context are indexed by position (`ExclusionIndex`), so a page of many floats does not take a
+time cubic in their number.

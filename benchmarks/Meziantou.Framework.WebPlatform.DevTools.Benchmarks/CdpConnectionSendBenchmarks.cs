@@ -64,7 +64,7 @@ public class CdpConnectionSendBenchmarks
         }
         else
         {
-            _connection.SendResponse(1, SessionId, new JsonObject { ["data"] = _data });
+            _connection.Complete(new CdpMessage(1, "Page.captureScreenshot", default, SessionId), new JsonObject { ["data"] = _data });
         }
 
         return sent;

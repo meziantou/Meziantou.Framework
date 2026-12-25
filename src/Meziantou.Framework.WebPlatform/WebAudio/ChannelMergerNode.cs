@@ -51,6 +51,14 @@ public sealed class ChannelMergerNode : AudioNode
             throw new DomException("The channel count mode of a channel merger cannot be changed", "InvalidStateError");
     }
 
+    internal override int MaxIntrinsicOutputChannels => (int)NumberOfInputs;
+
+    internal override bool PassesInputChannels => false;
+
+    internal override long EstimateRenderingSamples(int channels) => (NumberOfInputs - 1) * (long)Context.RenderQuantumSizeInternal;
+
+    private protected override bool CanBeSuspended => true;
+
     private protected override void Process(long startFrame, int length)
     {
         var output = GetOutputBus(0);

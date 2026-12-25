@@ -388,6 +388,10 @@ and abort signals:
 - The operators that return an observable (`takeUntil()`, `map()`, `filter()`, `take()`, `drop()`, `flatMap()`,
   `switchMap()`, `inspect()`, `catch()`, `finally()`) and those that return a promise (`toArray()`, `forEach()`,
   `every()`, `first()`, `last()`, `find()`, `some()`, `reduce()`).
+- The memory limit of the scripts counts the allocations of these algorithms, which run for each value: the callbacks and the
+  intrinsics are called without an array of arguments (`uncurryThis` in `Intrinsics.js`), and the members of a subscription
+  that most subscriptions do not use (the `Subscriber` object, the abort controller, the teardowns) are created when they are
+  used. The inner subscriptions of `flatMap()` share one observer and one abort algorithm, as there is one at a time.
 - The subscribers and the abort signals are the ones of the DOM: an abort signal passed to `subscribe()` unsubscribes,
   and the teardowns run in the reverse order of their addition. An error that no observer handles is reported to the
   global object (an `error` event). Nothing happens in a window whose document is not fully active.

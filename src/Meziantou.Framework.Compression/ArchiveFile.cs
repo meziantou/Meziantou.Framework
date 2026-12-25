@@ -48,10 +48,25 @@ public static class ArchiveFile
     /// <returns>The format of the archive and its compression.</returns>
     public static ArchiveFormatInfo DetectFormat(Stream stream, ArchiveReaderOptions? options)
     {
+        return DetectFormatAsync(async: false, stream, options, CancellationToken.None).GetCompletedResult();
+    }
+
+    /// <summary>Detects the format of the data of a seekable stream, as <see cref="DetectFormat(Stream, ArchiveReaderOptions?)"/> does, with asynchronous reads.</summary>
+    /// <param name="stream">A seekable stream.</param>
+    /// <param name="options">The options to read the archive.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The format of the archive and its compression.</returns>
+    public static Task<ArchiveFormatInfo> DetectFormatAsync(Stream stream, ArchiveReaderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        return DetectFormatAsync(async: true, stream, options, cancellationToken).AsTask();
+    }
+
+    private static async ValueTask<ArchiveFormatInfo> DetectFormatAsync(bool async, Stream stream, ArchiveReaderOptions? options, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(stream);
         ThrowIfNotSeekable(stream);
-        var (format, compression) = FormatDetector.DetectOuter(stream);
-        if (compression is not CompressionFormat.None && FormatDetector.IsCompressedTar(compression, stream, (options ?? new ArchiveReaderOptions()).MaxMemoryUsage))
+        var (format, compression) = await FormatDetector.DetectOuterAsync(stream, async, cancellationToken).ConfigureAwait(false);
+        if (compression is not CompressionFormat.None && await FormatDetector.IsCompressedTarAsync(compression, stream, (options ?? new ArchiveReaderOptions()).MaxMemoryUsage, async, cancellationToken).ConfigureAwait(false))
         {
             format = ArchiveFormat.Tar;
         }
@@ -79,6 +94,23 @@ public static class ArchiveFile
         return DetectFormat(stream, options);
     }
 
+    /// <summary>Detects the format of a file, as <see cref="DetectFormat(string, ArchiveReaderOptions?)"/> does, with asynchronous reads.</summary>
+    /// <param name="path">The path of the file.</param>
+    /// <param name="options">The options to read the archive.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The format of the archive and its compression.</returns>
+    public static async Task<ArchiveFormatInfo> DetectFormatAsync(string path, ArchiveReaderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var stream = OpenFile(path, async: true);
+        await using (stream.ConfigureAwait(false))
+        {
+            return await DetectFormatAsync(async: true, stream, options, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static FileStream OpenFile(string path, bool async) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: async);
+
     /// <summary>
     /// Opens an archive file for random access. The other volumes of a multi-volume archive are found next to it (see
     /// <see cref="ArchiveReaderOptions.VolumeResolver"/>). A compressed tar archive is decompressed to a temporary file,
@@ -88,26 +120,43 @@ public static class ArchiveFile
     /// <param name="options">The options to read the archive.</param>
     /// <returns>The archive.</returns>
     /// <exception cref="InvalidDataException">The file is not an archive of a supported format, or it is corrupted.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The archive owns the stream, and the method disposes it when it throws")]
     public static Archive Open(string path, ArchiveReaderOptions? options = null)
     {
+        return OpenAsync(async: false, path, options, CancellationToken.None).GetCompletedResult();
+    }
+
+    /// <summary>Opens an archive file for random access, as <see cref="Open(string, ArchiveReaderOptions?)"/> does, and reads its index asynchronously.</summary>
+    /// <param name="path">The path of the archive, or of its first volume, or of the <c>.zip</c> file of a split zip archive.</param>
+    /// <param name="options">The options to read the archive.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The archive.</returns>
+    /// <exception cref="InvalidDataException">The file is not an archive of a supported format, or it is corrupted.</exception>
+    public static Task<Archive> OpenAsync(string path, ArchiveReaderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        return OpenAsync(async: true, path, options, cancellationToken).AsTask();
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The archive owns the stream, and the method disposes it when it throws")]
+    private static async ValueTask<Archive> OpenAsync(bool async, string path, ArchiveReaderOptions? options, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(path);
-        var stream = File.OpenRead(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        var stream = OpenFile(path, async);
         var disposeStream = true;
         try
         {
-            var (format, compression) = FormatDetector.DetectOuter(stream);
+            var (format, compression) = await FormatDetector.DetectOuterAsync(stream, async, cancellationToken).ConfigureAwait(false);
             switch (format)
             {
                 // The volumes are next to the file
                 case ArchiveFormat.Zip:
-                    return ZipFile.OpenRead(path, options);
+                    return async ? await ZipFile.OpenReadAsync(path, options, cancellationToken).ConfigureAwait(false) : ZipFile.OpenRead(path, options);
                 case ArchiveFormat.SevenZip:
-                    return SevenZipFile.OpenRead(path, options);
+                    return async ? await SevenZipFile.OpenReadAsync(path, options, cancellationToken).ConfigureAwait(false) : SevenZipFile.OpenRead(path, options);
                 case ArchiveFormat.Rar:
-                    return RarFile.OpenRead(path, options);
+                    return async ? await RarFile.OpenReadAsync(path, options, cancellationToken).ConfigureAwait(false) : RarFile.OpenRead(path, options);
                 default:
-                    var archive = Open(stream, format, compression, options, leaveOpen: false);
+                    var archive = await OpenAsync(async, stream, format, compression, options, leaveOpen: false, cancellationToken).ConfigureAwait(false);
                     disposeStream = false;
                     return archive;
             }
@@ -116,7 +165,7 @@ public static class ArchiveFile
         {
             if (disposeStream)
             {
-                stream.Dispose();
+                await stream.DisposeAsync(async).ConfigureAwait(false);
             }
         }
     }
@@ -132,13 +181,46 @@ public static class ArchiveFile
     /// <exception cref="InvalidDataException">The data are not an archive of a supported format, or they are corrupted.</exception>
     public static Archive Open(Stream stream, ArchiveReaderOptions? options = null, bool leaveOpen = false)
     {
+        return OpenAsync(async: false, stream, options, leaveOpen, CancellationToken.None).GetCompletedResult();
+    }
+
+    /// <summary>
+    /// Opens an archive for random access from a seekable stream, as <see cref="Open(Stream, ArchiveReaderOptions?, bool)"/>
+    /// does, and reads its index asynchronously: the synchronous methods of the stream that read it are not used.
+    /// </summary>
+    /// <param name="stream">A seekable stream, positioned at the start of the archive.</param>
+    /// <param name="options">The options to read the archive.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave the stream open when the archive is disposed.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The archive.</returns>
+    /// <exception cref="InvalidDataException">The data are not an archive of a supported format, or they are corrupted.</exception>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs" ref:region="ArchiveFile_OpenAsync" ref:dedent="true">
+    /// // The stream is seekable, but it may refuse synchronous reads
+    /// await using var archive = await ArchiveFile.OpenAsync(stream, cancellationToken: cancellationToken);
+    /// foreach (var entry in archive.Entries.Where(entry =&gt; !entry.IsDirectory))
+    /// {
+    ///     await using var content = await entry.OpenAsync(cancellationToken);
+    ///     using var copy = new MemoryStream();
+    ///     await content.CopyToAsync(copy, cancellationToken);
+    ///     names.Add(entry.FullName);
+    /// }
+    /// </code>
+    /// </example>
+    public static Task<Archive> OpenAsync(Stream stream, ArchiveReaderOptions? options = null, bool leaveOpen = false, CancellationToken cancellationToken = default)
+    {
+        return OpenAsync(async: true, stream, options, leaveOpen, cancellationToken).AsTask();
+    }
+
+    private static async ValueTask<Archive> OpenAsync(bool async, Stream stream, ArchiveReaderOptions? options, bool leaveOpen, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(stream);
         var disposeStream = !leaveOpen;
         try
         {
             ThrowIfNotSeekable(stream);
-            var (format, compression) = FormatDetector.DetectOuter(stream);
-            var archive = Open(stream, format, compression, options, leaveOpen);
+            var (format, compression) = await FormatDetector.DetectOuterAsync(stream, async, cancellationToken).ConfigureAwait(false);
+            var archive = await OpenAsync(async, stream, format, compression, options, leaveOpen, cancellationToken).ConfigureAwait(false);
             disposeStream = false;
             return archive;
         }
@@ -146,20 +228,20 @@ public static class ArchiveFile
         {
             if (disposeStream)
             {
-                stream.Dispose();
+                await stream.DisposeAsync(async).ConfigureAwait(false);
             }
         }
     }
 
-    private static Archive Open(Stream stream, ArchiveFormat format, CompressionFormat compression, ArchiveReaderOptions? options, bool leaveOpen)
+    private static async ValueTask<Archive> OpenAsync(bool async, Stream stream, ArchiveFormat format, CompressionFormat compression, ArchiveReaderOptions? options, bool leaveOpen, CancellationToken cancellationToken)
     {
         return format switch
         {
-            ArchiveFormat.Zip => new ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read, leaveOpen, options, compressionOptions: null),
-            ArchiveFormat.SevenZip => new SevenZipArchive(stream, SevenZipArchiveMode.Read, leaveOpen, options, compressionOptions: null),
-            ArchiveFormat.Rar => new RarArchive(stream, options, leaveOpen),
-            ArchiveFormat.Tar => new TarRandomAccessArchive(stream, leaveOpen, CompressionFormat.None, options ?? new ArchiveReaderOptions()),
-            _ when compression is not CompressionFormat.None => OpenCompressedTar(stream, compression, options ?? new ArchiveReaderOptions(), leaveOpen),
+            ArchiveFormat.Zip => await ZipArchive.CreateAsync(async, stream, System.IO.Compression.ZipArchiveMode.Read, leaveOpen, options, compressionOptions: null, options?.VolumeResolver, fileTarget: null, cancellationToken).ConfigureAwait(false),
+            ArchiveFormat.SevenZip => await SevenZipArchive.CreateAsync(async, stream, SevenZipArchiveMode.Read, leaveOpen, options, compressionOptions: null, fileTarget: null, cancellationToken).ConfigureAwait(false),
+            ArchiveFormat.Rar => await RarArchive.CreateAsync(async, stream, options, leaveOpen, volumeResolver: null, cancellationToken).ConfigureAwait(false),
+            ArchiveFormat.Tar => await TarRandomAccessArchive.CreateAsync(stream, leaveOpen, CompressionFormat.None, options ?? new ArchiveReaderOptions(), async, cancellationToken).ConfigureAwait(false),
+            _ when compression is not CompressionFormat.None => await OpenCompressedTarAsync(async, stream, compression, options ?? new ArchiveReaderOptions(), leaveOpen, cancellationToken).ConfigureAwait(false),
             _ => throw new InvalidDataException("The data are not an archive of a supported format."),
         };
     }
@@ -209,7 +291,7 @@ public static class ArchiveFile
     {
         ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
-        var archive = Open(sourceArchiveFileName, options);
+        var archive = await OpenAsync(sourceArchiveFileName, options, cancellationToken).ConfigureAwait(false);
         await using (archive.ConfigureAwait(false))
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, overwriteFiles, cancellationToken).ConfigureAwait(false);
@@ -229,28 +311,33 @@ public static class ArchiveFile
         ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
         ArgumentNullException.ThrowIfNull(extractionOptions);
-        var archive = Open(sourceArchiveFileName, options);
+        var archive = await OpenAsync(sourceArchiveFileName, options, cancellationToken).ConfigureAwait(false);
         await using (archive.ConfigureAwait(false))
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, extractionOptions, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private static TarRandomAccessArchive OpenCompressedTar(Stream stream, CompressionFormat compression, ArchiveReaderOptions options, bool leaveOpen)
+    private static async ValueTask<TarRandomAccessArchive> OpenCompressedTarAsync(bool async, Stream stream, CompressionFormat compression, ArchiveReaderOptions options, bool leaveOpen, CancellationToken cancellationToken)
     {
         var temporary = TemporaryFileStream.Create();
         try
         {
-            using (var decompressed = FormatDetector.CreateDecompressionStream(compression, stream, leaveOpen, options.MaxMemoryUsage))
+            var decompressed = FormatDetector.CreateDecompressionStream(compression, stream, leaveOpen, options.MaxMemoryUsage);
+            try
             {
-                FormatDetector.DecompressTar(decompressed, compression, temporary, options.MaxTemporaryFileSize);
+                await FormatDetector.DecompressTarAsync(decompressed, compression, temporary, options.MaxTemporaryFileSize, async, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await decompressed.DisposeAsync(async).ConfigureAwait(false);
             }
 
-            return new TarRandomAccessArchive(temporary, leaveOpen: false, compression, options);
+            return await TarRandomAccessArchive.CreateAsync(temporary, leaveOpen: false, compression, options, async, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
-            temporary.Dispose();
+            await temporary.DisposeAsync(async).ConfigureAwait(false);
             throw;
         }
     }

@@ -228,6 +228,32 @@ public sealed class ScreenshotTests : IDisposable
         Assert.Equal(Colors.Blue, screenshot.GetPixel(20, 10));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("html { scrollbar-gutter: stable both-edges }")]
+    [InlineData("html { overflow: scroll }")]
+    public void Element_OutsideOfAViewportWithScrollbars(string style)
+    {
+        var context = _pages.Load($$"""
+            <style>{{style}} body { margin: 0; height: 9000px } div { position: absolute; width: 40px; height: 20px; background: blue }</style>
+            <div id=below style='top: 5000px; left: 0'></div>
+            <div id=right style='top: 0; left: 3000px'></div>
+            <div id=corner style='top: 5000px; left: 3000px'></div>
+            """);
+        foreach (var id in (string[])["below", "right", "corner"])
+        {
+            using var screenshot = context.Document.GetElementById(id)!.TakeScreenshot();
+            Assert.Equal((40, 20), (screenshot.Width, screenshot.Height));
+            for (var y = 0; y < screenshot.Height; y++)
+            {
+                for (var x = 0; x < screenshot.Width; x++)
+                {
+                    Assert.Equal(Colors.Blue, screenshot.GetPixel(x, y));
+                }
+            }
+        }
+    }
+
     [Fact]
     public void Element_AfterALargerScreenshot()
     {

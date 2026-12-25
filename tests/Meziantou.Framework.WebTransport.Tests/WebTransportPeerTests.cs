@@ -537,41 +537,53 @@ public sealed class WebTransportPeerTests
     [Fact]
     public async Task Listener_DisposeClosesTheConnectionsAtTheSameTime()
     {
-        const int Count = 40;
+        const int Count = 20;
         var server = await LoopbackWebTransport.StartAsync();
         var relays = Enumerable.Range(0, Count).Select(_ => new UdpRelay(server.Listener.LocalEndPoint)).ToArray();
-        var connections = await Task.WhenAll(relays.Select(relay => server.ConnectQuicAsync(options => options.RemoteEndPoint = relay.EndPoint)));
+        var silentConnections = await Task.WhenAll(relays.Select(relay => server.ConnectQuicAsync(options => options.RemoteEndPoint = relay.EndPoint)));
         var sessions = new List<WebTransportSession>();
-        foreach (var connection in connections)
+        var requests = new List<WebTransportSessionRequest>();
+        foreach (var connection in silentConnections)
         {
             await LoopbackWebTransport.SendSessionRequestAsync(connection, "/");
             sessions.Add(await (await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10))).AcceptAsync());
+            await LoopbackWebTransport.SendSessionRequestAsync(connection, "/rejected");
+            requests.Add(await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
         }
 
-        // The clients do not answer anymore
+        // The listener closes the connections in the order it accepted them: this one is the last
+        var lastConnection = await server.ConnectQuicAsync();
+
+        // The clients do not answer anymore, so the listener waits 1 second for each of them to receive its response
         foreach (var relay in relays)
         {
             relay.Stop();
         }
 
-        // One after the other, the connections close in about 3 seconds
-        var stopwatch = Stopwatch.StartNew();
+        foreach (var request in requests)
+        {
+            await request.RejectAsync();
+        }
+
         var disposeTask = server.DisposeAsync().AsTask();
         foreach (var session in sessions)
         {
-            var exception = await Assert.ThrowsAsync<WebTransportException>(() => session.Closed.WaitAsync(TimeSpan.FromSeconds(1)));
+            var exception = await Assert.ThrowsAsync<WebTransportException>(() => session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
             Assert.Equal(WebTransportError.SessionReset, exception.Error);
         }
 
-        await disposeTask.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2), $"The disposal took {stopwatch.Elapsed}");
+        // One after the other, the silent connections delay the end of the last one by more than 20 seconds. The duration of the
+        // disposal is not checked: MsQuic waits for a silent client in proportion to the round-trip time it measured, which can
+        // be seconds on a busy machine.
+        await lastConnection.Closed.WaitAsync(TimeSpan.FromSeconds(10));
+        await disposeTask.WaitAsync(TimeSpan.FromSeconds(30));
 
         foreach (var relay in relays)
         {
             relay.Resume();
         }
 
-        await Task.WhenAll(connections.Select(connection => connection.DisposeAsync().AsTask()));
+        await Task.WhenAll(silentConnections.Append(lastConnection).Select(connection => connection.DisposeAsync().AsTask()));
         foreach (var relay in relays)
         {
             await relay.DisposeAsync();

@@ -1622,6 +1622,7 @@ internal static class Fetching
             StreamsResponseBody = request.StreamsBody && !request.Synchronous,
             UserActivation = request.UserActivation,
             Integrity = request.Integrity,
+            IsResponseBodyUnused = (status, responseHeaders) => IsBodyIgnored(request, status, responseHeaders) || IsBlockedByHeaders(request, responseHeaders),
         };
     }
 
@@ -1772,8 +1773,8 @@ internal static class Fetching
         // A body that arrives over time is interpreted as its bytes arrive by the HTML document of a navigation, by an event
         // source, by the media and track elements and by fetch() (a ReadableStream); the other requests, and the redirects
         // without location, wait for the complete body. A body that is never used is not waited for: it may never end. The one
-        // of a response that the CORS check blocks is discarded with the response (the HTTP cache only stores complete bodies).
-        if (resource is { RemainingContentBytes: { } unusedBody } && !isWebSocket && IsBodyIgnored(request, resource))
+        // of a response that the CORS check or its cross-origin resource policy blocks is discarded with the response (the HTTP cache only stores complete bodies).
+        if (resource is { RemainingContentBytes: { } unusedBody } && !isWebSocket && IsBodyIgnored(request, resource.StatusCode, resource.Headers))
         {
             ResponseBodies.Discard(unusedBody);
             request.ResponseBody = null;
@@ -1782,7 +1783,7 @@ internal static class Fetching
         else if (resource is { ContentBytes: not null, RemainingContentBytes: not null } streamedResource && !isWebSocket
             && (!request.StreamsBody || !CanHaveBody(request, resource.StatusCode))
             && (request.Mode != RequestMode.Navigate || request.IsBodyReadCompletely || (resource.MimeType?.Essence ?? "text/html") != "text/html")
-            && !IsBlockedByCorsCheck(request, documentRequest, resource))
+            && !((resource.Url is null || resource.Url == documentRequest.Url) && IsBlockedByHeaders(request, resource.Headers)))
         {
             resource = await LoadAsync(eventLoop, (_, token) => new ValueTask<DocumentResource?>(ReadCompleteBodyAsync(streamedResource, token)), documentRequest, request.Synchronous, cancellationToken).ConfigureAwait(false);
         }
@@ -2046,17 +2047,27 @@ internal static class Fetching
     /// request or to a CORS-preflight request, or a redirect to the URL of its <c>Location</c> header (a redirect without
     /// location is a response as another).
     /// </summary>
-    private static bool IsBodyIgnored(FetchRequest request, DocumentResource resource)
-        => request.IsCorsPreflight || (!CanHaveBody(request, resource.StatusCode)
-            && (resource.StatusCode is not (301 or 302 or 303 or 307 or 308) || HeaderList.Get(resource.Headers, "Location") is not null || request.Method is "HEAD" or "CONNECT"));
+    private static bool IsBodyIgnored(FetchRequest request, int status, IReadOnlyList<KeyValuePair<string, string>> headers)
+        => request.IsCorsPreflight || (!CanHaveBody(request, status)
+            && (status is not (301 or 302 or 303 or 307 or 308) || HeaderList.Get(headers, "Location") is not null || request.Method is "HEAD" or "CONNECT"));
 
     /// <summary>
-    /// Whether the CORS check of the response of the loader fails. The redirects followed by the loader change the response
-    /// tainting and the origin of the request: their response is checked later (see <see cref="ApplyLoaderRedirects"/>).
+    /// Whether the CORS check or the cross-origin resource policy check of a response of the loader fails (the checks are done, and
+    /// the violations are reported, by <see cref="HttpFetchAsync"/>). The redirects followed by the loader change the response tainting
+    /// and the origin of the request: their response is checked later (see <see cref="ApplyLoaderRedirects"/>).
     /// </summary>
-    private static bool IsBlockedByCorsCheck(FetchRequest request, DocumentRequest documentRequest, DocumentResource resource)
-        => request.ResponseTainting == FetchResponseTainting.Cors && (resource.Url is null || resource.Url == documentRequest.Url)
-            && !CorsCheck(request, [.. resource.Headers.Select(header => new KeyValuePair<string, string>(header.Key, FetchHeaders.Normalize(header.Value)))]);
+    private static bool IsBlockedByHeaders(FetchRequest request, IReadOnlyList<KeyValuePair<string, string>> headers)
+    {
+        if (request.ResponseTainting is not (FetchResponseTainting.Cors or FetchResponseTainting.Opaque))
+            return false;
+
+        List<KeyValuePair<string, string>> normalizedHeaders = [.. headers.Select(header => new KeyValuePair<string, string>(header.Key, FetchHeaders.Normalize(header.Value)))];
+        if (request.ResponseTainting == FetchResponseTainting.Cors)
+            return !CorsCheck(request, normalizedHeaders);
+
+        return request.Client is { } client && CrossOriginResourcePolicy.IsBlocked(client.Origin, client.SubresourceEmbedderPolicy, request.CurrentUrl, normalizedHeaders, forNavigation: false,
+            requestIncludesCredentials: request.CredentialsMode == FetchCredentialsMode.Include && client.SubresourceEmbedderPolicy != EmbedderPolicyValue.Credentialless);
+    }
 
     private static bool CanHaveBody(FetchRequest request, int status) => status is not (101 or 103 or 204 or 205 or 304 or 301 or 302 or 303 or 307 or 308) && request.Method is not ("HEAD" or "CONNECT");
 

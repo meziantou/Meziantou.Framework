@@ -1278,7 +1278,7 @@ internal static class MediaQueryEvaluator
                 "ch" or "rch" => fontSize * Fonts.BundledFonts.DefaultRatios.ZeroAdvance,
                 "cap" or "rcap" => fontSize * Fonts.BundledFonts.DefaultRatios.CapHeight,
                 "ic" or "ric" => fontSize * Fonts.BundledFonts.DefaultRatios.IdeographicAdvance,
-                "lh" or "rlh" => fontSize * Fonts.BundledFonts.DefaultRatios.NormalLineHeight,
+                "lh" or "rlh" => Fonts.BundledFonts.DefaultRatios.GetNormalLineHeight(fontSize),
 
                 // Horizontal writing mode: the inline axis is the horizontal axis
                 "vw" or "svw" or "lvw" or "dvw" or "vi" or "svi" or "lvi" or "dvi" or "cqw" or "cqi" => width,

@@ -264,16 +264,30 @@ internal sealed partial class BoxTreeBuilder
         if (tree.GetPrincipalBox(element) is not { Kind: ContainerBoxKind.Normal or ContainerBoxKind.TableWrapper } box || !element.IsConnected || !ReferenceEquals(element.NodeDocument, document) || HasAncestorIn(changes.Elements, element))
             return false;
 
+        // (the layout replaces the style of an anchor-positioned box, see AnchorPositioning)
         var engine = document.GetStyleEngine();
-        var previous = box.Style;
+        if (!(box.IsInlineBox ? CanRestyleInlineBox(box, element) : CanBePatchRoot(tree, engine, element)) || AnchorPositioning.IsAnchorPositioned(box))
+            return false;
+
+        // (the principal box of a fieldset has a style derived from the one of the element, see GetFieldsetStyles)
+        var fieldsetContent = element.TagId == TagId.Fieldset ? BlockFormattingContext.FindFieldsetContent(box) : null;
+        var previous = fieldsetContent is null ? box.Style : fieldsetContent.Style.Parent!;
         var style = engine.GetStyle(element);
         if (ReferenceEquals(previous, style))
             return true;
 
-        // (the layout replaces the style of an anchor-positioned box, see AnchorPositioning; the box of a fieldset has a style derived
-        // from the one of the element)
-        if (element.TagId == TagId.Fieldset || !CanBePatchRoot(tree, engine, element) || AnchorPositioning.IsAnchorPositioned(box) || style.Layout.Anchor.UsesAnchorFunctions
-            || !StyleEngine.OnlyPlacesElement(previous, style) || !previous.TryMoveDerivedStyles(style, AnonymousStyleKey))
+        if (style.Layout.Anchor.UsesAnchorFunctions || !StyleEngine.OnlyPlacesElement(previous, style))
+            return false;
+
+        var boxStyle = style;
+        if (fieldsetContent is not null)
+        {
+            if (MoveFieldsetStyles(previous, style, box.Style, fieldsetContent.Style) is not { } frameStyle)
+                return false;
+
+            boxStyle = frameStyle;
+        }
+        else if (!previous.TryMoveDerivedStyles(style, AnonymousStyleKey))
         {
             return false;
         }
@@ -290,8 +304,44 @@ internal sealed partial class BoxTreeBuilder
             }
         }
 
-        LayoutResultCache.SetPlacedBoxStyle(box, style);
+        if (box.IsInlineBox)
+        {
+            LayoutResultCache.SetPlacedInlineBoxStyle(box, boxStyle);
+        }
+        else
+        {
+            LayoutResultCache.SetPlacedBoxStyle(box, boxStyle);
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// Returns whether the inline box of an element can keep its descendants with a new style that only places it: it is the only box
+    /// of the element (it is not split around block-level boxes, which move with it but are in other boxes).
+    /// </summary>
+    private static bool CanRestyleInlineBox(ContainerBox box, Element element)
+        => element.IsHtmlNamespace && element.TagId is not (TagId.Html or TagId.Head or TagId.Body)
+            && box is { PseudoElement: null, Continuation: null, PreviousContinuation: null, IsInTopLayer: false, LayoutApi: null, Parent.LayoutApi: null }
+            && ReferenceEquals(box.Element, element) && box.Display.Outside != DisplayOutside.RunIn;
+
+    /// <summary>
+    /// Gives the style of the content box of a fieldset (see <see cref="GetFieldsetStyles"/>) to a new style of the fieldset that only
+    /// places it, and returns the new style of its principal box. Returns null, without moving it, when the content box has another style.
+    /// </summary>
+    private static ComputedStyle? MoveFieldsetStyles(ComputedStyle previous, ComputedStyle style, ComputedStyle frame, ComputedStyle content)
+    {
+        // (the content box is the containing block of the positioned descendants when the fieldset is one)
+        if (previous.Layout.EstablishesFixedPositionContainingBlock != style.Layout.EstablishesFixedPositionContainingBlock)
+            return null;
+
+        // (the content style inherits from the style of the fieldset, the frame style has its declarations)
+        var key = (FieldsetFrameStyleKey, GetFieldsetContentDisplay(style));
+        if (style.HasDerivedStyles || !previous.HasOnlyDerivedStyle(key, frame) || !frame.HasOnlyDerivedStyle(FieldsetContentStyleKey, content))
+            return null;
+
+        content.ReplaceParent(style);
+        return style.GetDerivedStyle(key, content, static (style, content) => CreateFieldsetFrameStyle(style, content));
     }
 
     /// <summary>

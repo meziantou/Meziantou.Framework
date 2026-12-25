@@ -29,6 +29,7 @@ internal static class SevenZipFolderDecoder
     {
         var growthMemory = GetGrowthMemory(folder, context.MaxMemoryUsage, maxDictionaryMemory);
         CheckInnerOutputs(folder);
+        CheckKeys(folder);
         memoryPool?.Trim(GetLargestPpmdModelSize(folder));
         return OpenCoder(archive, folder, folder.MainOutStream, context, growthMemory, sourceLock, memoryPool);
     }
@@ -101,6 +102,26 @@ internal static class SevenZipFolderDecoder
 
         if (total > MinInnerOutputSize + (expected * (folder.Coders.Length - 1)))
             throw new InvalidDataException($"The inner coders of a folder of the 7z archive decode {total} bytes, for a content of {folder.UnpackSize} bytes.");
+    }
+
+    /// <summary>
+    /// Rejects a folder whose AES coders do not use the same key. 7-Zip encrypts the 4 streams of BCJ2 with one key, and
+    /// deriving a key per coder would only make a small archive slow to open.
+    /// </summary>
+    private static void CheckKeys(SevenZipFolder folder)
+    {
+        (int CyclesPower, byte[] Salt)? first = null;
+        foreach (var coder in folder.Coders)
+        {
+            if (coder.MethodId is not SevenZipMethodId.Aes)
+                continue;
+
+            var (cyclesPower, salt, _) = SevenZipAes.ParseProperties(coder.Properties);
+            if (first is { } key && (key.CyclesPower != cyclesPower || !key.Salt.AsSpan().SequenceEqual(salt)))
+                throw new InvalidDataException("The AES coders of a folder of the 7z archive use several keys.");
+
+            first ??= (cyclesPower, salt);
+        }
     }
 
     private static SevenZipLimitedStream OpenCoder(Stream archive, SevenZipFolder folder, int coderIndex, SevenZipDecoderContext context, long growthMemory, Lock? sourceLock, PpmdMemoryPool? memoryPool)

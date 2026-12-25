@@ -14,18 +14,20 @@ internal static class SevenZipArchiveFormat
     /// <param name="stream">The archive.</param>
     /// <param name="context">The password and the limits.</param>
     /// <param name="allowStub">Whether the archive can be after an executable stub (a self-extracting archive): an update does not support it.</param>
-    public static SevenZipDatabase ReadDatabase(Stream stream, SevenZipDecoderContext context, bool allowStub)
+    /// <param name="async">Whether to read the stream asynchronously. Otherwise, the task is completed.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    public static async ValueTask<SevenZipDatabase> ReadDatabaseAsync(Stream stream, SevenZipDecoderContext context, bool allowStub, bool async, CancellationToken cancellationToken)
     {
         var streamLength = stream.Length;
         long start = 0;
-        Span<byte> signatureHeader = stackalloc byte[SevenZipConstants.SignatureHeaderSize];
+        var signatureHeader = new byte[SevenZipConstants.SignatureHeaderSize];
         stream.Position = 0;
-        if (stream.ReadAtLeast(signatureHeader, signatureHeader.Length, throwOnEndOfStream: false) != signatureHeader.Length)
+        if (await stream.ReadUpToAsync(signatureHeader, signatureHeader.Length, async, cancellationToken).ConfigureAwait(false) != signatureHeader.Length)
             throw new InvalidDataException("The data are not a 7z archive: they are too short.");
 
         if (!IsSignature(signatureHeader))
         {
-            start = SevenZipSignatureScanner.Find(stream, start: 0);
+            start = await SevenZipSignatureScanner.FindAsync(stream, start: 0, async, cancellationToken).ConfigureAwait(false);
             if (start < 0)
                 throw new InvalidDataException("The data are not a 7z archive: the signature does not match.");
 
@@ -33,19 +35,19 @@ internal static class SevenZipArchiveFormat
                 throw new NotSupportedException("A self-extracting 7z archive cannot be updated.");
 
             stream.Position = start;
-            stream.ReadExactlyOrThrow(signatureHeader);
+            await stream.ReadExactlyOrThrowAsync(signatureHeader, async, cancellationToken).ConfigureAwait(false);
         }
 
         if (signatureHeader[6] is not 0)
             throw new NotSupportedException($"The version {signatureHeader[6]}.{signatureHeader[7]} of the 7z format is not supported.");
 
-        var startHeaderCrc = BinaryPrimitives.ReadUInt32LittleEndian(signatureHeader[8..]);
-        if (System.IO.Hashing.Crc32.HashToUInt32(signatureHeader.Slice(12, 20)) != startHeaderCrc)
+        var startHeaderCrc = BinaryPrimitives.ReadUInt32LittleEndian(signatureHeader.AsSpan(8));
+        if (System.IO.Hashing.Crc32.HashToUInt32(signatureHeader.AsSpan(12, 20)) != startHeaderCrc)
             throw new InvalidDataException("The CRC-32 of the start header of the 7z archive does not match.");
 
-        var nextHeaderOffset = BinaryPrimitives.ReadUInt64LittleEndian(signatureHeader[12..]);
-        var nextHeaderSize = BinaryPrimitives.ReadUInt64LittleEndian(signatureHeader[20..]);
-        var nextHeaderCrc = BinaryPrimitives.ReadUInt32LittleEndian(signatureHeader[28..]);
+        var nextHeaderOffset = BinaryPrimitives.ReadUInt64LittleEndian(signatureHeader.AsSpan(12));
+        var nextHeaderSize = BinaryPrimitives.ReadUInt64LittleEndian(signatureHeader.AsSpan(20));
+        var nextHeaderCrc = BinaryPrimitives.ReadUInt32LittleEndian(signatureHeader.AsSpan(28));
         if (nextHeaderSize is 0)
             return new SevenZipDatabase();
 
@@ -59,7 +61,7 @@ internal static class SevenZipArchiveFormat
 
         var header = new byte[(int)nextHeaderSize];
         stream.Position = dataOffset + (long)nextHeaderOffset;
-        stream.ReadExactlyOrThrow(header);
+        await stream.ReadExactlyOrThrowAsync(header, async, cancellationToken).ConfigureAwait(false);
         if (System.IO.Hashing.Crc32.HashToUInt32(header) != nextHeaderCrc)
             throw new InvalidDataException("The CRC-32 of the headers of the 7z archive does not match.");
 
@@ -99,18 +101,19 @@ internal static class SevenZipArchiveFormat
                 throw CreateInvalidHeadersException(ex);
             }
 
-            header = DecodeHeader(stream, folder, context);
+            header = await DecodeHeaderAsync(stream, folder, context, async, cancellationToken).ConfigureAwait(false);
             encrypted |= folder.IsEncrypted;
             unverified = folder.UnpackCrc is null && (unverified || folder.IsEncrypted);
         }
     }
 
-    private static byte[] DecodeHeader(Stream stream, SevenZipFolder folder, SevenZipDecoderContext context)
+    private static async ValueTask<byte[]> DecodeHeaderAsync(Stream stream, SevenZipFolder folder, SevenZipDecoderContext context, bool async, CancellationToken cancellationToken)
     {
         var size = folder.UnpackSize;
         if (size > Array.MaxLength || size > context.MaxMemoryUsage)
             throw new InvalidDataException("The headers of the 7z archive are too large.");
 
+        // The decoders do nothing asynchronous when they are disposed
         using var decoder = SevenZipFolderDecoder.Open(stream, folder, context);
         try
         {
@@ -119,7 +122,7 @@ internal static class SevenZipArchiveFormat
             var length = 0;
             while (true)
             {
-                length += decoder.ReadAtLeast(header.AsSpan(length), header.Length - length, throwOnEndOfStream: false);
+                length += await decoder.ReadUpToAsync(header.AsMemory(length), header.Length - length, async, cancellationToken).ConfigureAwait(false);
                 if (length != header.Length)
                     throw new InvalidDataException("The encoded headers of the 7z archive are truncated.");
 

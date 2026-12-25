@@ -22,9 +22,10 @@ public static partial class WebPlatformFuzzTargets
     [FuzzDictionary(nameof(FormControlsTokens))]
     internal static void WebplatformFormControls(string text)
     {
-        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        // The parser associates the controls with a form that is not their ancestor
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><table><form><tr><td><input type=radio name=a><input type=radio name=a></table>");
         string[] names = ["form", "form", "select", "select", "optgroup", "optgroup", "option", "option", "option", "option", "input", "input", "input", "input", "label", "label", "div", "div"];
-        var nodes = names.Select(name => document.CreateElement(name)).ToArray();
+        Element[] nodes = [.. names.Select(name => document.CreateElement(name)), .. document.QuerySelectorAll<Element>("form, input")];
         foreach (var input in nodes.OfType<HtmlInputElement>())
         {
             input.Type = "radio";
@@ -151,6 +152,10 @@ public static partial class WebPlatformFuzzTargets
 
             // A form attribute, and the ID of a form that changes
             "aaa" + "aba" + "akc" + "ala" + "hkb" + "hlb" + "glb" + "gaa" + "gba" + "dla" + "gla",
+
+            // The controls that the parser associated with a form: checked, then in another form, moved, and the form is removed
+            "hsb" + "htb" + "aaa" + "akc" + "hkb" + "asc" + "ata" + "hsb" + "dra" + "hkb" + "hsb",
+            "aka" + "hkb" + "hsb" + "hta" + "gsd" + "gsb" + "esa" + "dta" + "ata" + "grb" + "dra" + "ara",
 
             // Several selected options, and a select that is not multiple any more
             "aca" + "fce" + "age" + "ahe" + "aie" + "hgb" + "hhb" + "hib" + "fce" + "fgb" + "jca" + "ice",

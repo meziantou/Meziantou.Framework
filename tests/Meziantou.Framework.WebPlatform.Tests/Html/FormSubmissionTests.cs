@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
@@ -96,6 +97,62 @@ public sealed class FormSubmissionTests : IDisposable
             action();
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("<form id=f{0}><input type=radio name=a checked></form>")]
+    [InlineData("<form id=f{0}></form><input type=radio name=a form=f{0} checked>")]
+    [InlineData("<table><form id=f{0}><tr><td><input type=radio name=a checked></td></tr></form></table>")]
+    public void RadioButton_ManyFormsAndControlsOutsideOfTheirForm_FindTheGroupsByForm(string form)
+    {
+        // The visit of the radio buttons with the same name for each one would check their form owners 600 million times
+        const int Count = 25_000;
+        var html = new StringBuilder("<!DOCTYPE html><form id=other></form><input form=other>");
+        for (var i = 0; i < Count; i++)
+        {
+            html.AppendFormat(CultureInfo.InvariantCulture, form, i);
+        }
+
+        var document = CpuTimeBudget.Run("Parsing many forms with a radio button", TimeSpan.FromSeconds(5), () => Load(html.ToString()));
+        Assert.Equal((uint)Count, document.QuerySelectorAll("input:checked").Length);
+    }
+
+    [Fact]
+    public void RadioButton_FormOwnerChanges_FindTheGroupOfTheNewFormOwner()
+    {
+        var document = Load("""
+            <form id=f1></form><form id=f2></form>
+            <input type=radio name=a id=a checked form=f1><input type=radio name=a id=b checked form=f2><input type=radio name=a id=c>
+            <table><form id=f3><tr><td><input type=radio name=a id=d checked></td></tr></form></table>
+            """);
+        var (a, b, c, d) = (GetInput("a"), GetInput("b"), GetInput("c"), GetInput("d"));
+        Assert.Equal([true, true, false, true], GetCheckedness());
+        Assert.True(c.Matches(":indeterminate"));
+
+        // The form of the parser is removed: the radio button has no form owner anymore
+        document.GetElementById("f3")!.Remove();
+        Assert.Null(d.Form);
+        Assert.False(c.Matches(":indeterminate"));
+        c.Checked = true;
+        Assert.Equal([true, true, true, false], GetCheckedness());
+
+        // The id of the form owner changes: the radio buttons with a form attribute get the form, or none
+        document.GetElementById("f2")!.Id = "f4";
+        Assert.Null(b.Form);
+        Assert.Equal([true, true, false, false], GetCheckedness());
+        b.SetAttribute("form", "f1");
+        Assert.Equal([false, true, false, false], GetCheckedness());
+
+        // The form attribute does not apply to a disconnected tree
+        var tree = document.CreateElement("form");
+        tree.Append(a, b, c);
+        a.Checked = true;
+        Assert.Equal([true, false, false, false], GetCheckedness());
+        c.Checked = true;
+        Assert.Equal([false, false, true, false], GetCheckedness());
+
+        HtmlInputElement GetInput(string id) => (HtmlInputElement)document.GetElementById(id)!;
+        bool[] GetCheckedness() => [a.Checked, b.Checked, c.Checked, d.Checked];
     }
 
     [Fact]

@@ -1943,6 +1943,10 @@ public sealed class DnsClientIntegrationTests
             catch (OperationCanceledException)
             {
             }
+            catch (SocketException) when (_cts.IsCancellationRequested)
+            {
+                // On Windows, an accept that starts while the token is canceled can fail with OperationAborted
+            }
 
             await Task.WhenAll(connections);
         }

@@ -35,7 +35,7 @@ public static partial class CompressionFuzzTargets
             Password = encrypted ? SevenZipPassword : null,
             EncryptHeaders = encrypted && (flags & 4) is not 0,
             CompressHeaders = (flags & 8) is 0,
-            Filters = [.. Enumerable.Range(0, flags >> 6).Select(i => FuzzReader.Pick(SevenZipChainFilters, (byte)(filtersByte >> (i * 2))))],
+            Filters = GetSevenZipFilters(flags >> 6, filtersByte),
             DeltaDistance = distance + 1,
             DictionarySize = 64 * 1024,
             FixedLastWriteTime = SevenZipWriterTime,
@@ -102,6 +102,13 @@ public static partial class CompressionFuzzTargets
         UpdateSevenZip(stream, expected, added, edits, appends, password, options).Dispose();
         expected.AddRange(added);
         AssertSevenZipEntries(stream.ToArray(), expected, options.Password is "" ? null : password);
+    }
+
+    /// <summary>Gets a chain of filters. BCJ2 can only be the last one.</summary>
+    private static SevenZipFilter[] GetSevenZipFilters(int count, byte value)
+    {
+        var filters = Enumerable.Range(0, count).Select(i => FuzzReader.Pick(SevenZipChainFilters, (byte)(value >> (i * 2)))).ToArray();
+        return [.. filters.Where((filter, i) => filter is not SevenZipFilter.Bcj2 || i == count - 1)];
     }
 
     /// <summary>Opens an archive, and applies the changes to it and to the expected entries. The caller disposes the archive.</summary>
@@ -217,6 +224,10 @@ public static partial class CompressionFuzzTargets
             yield return ($"{methods[i]}-delete-encrypted", [(byte)i, 0x01 | 0x02 | 0x04 | 0x80, (byte)(i * 5), 0, 0, .. operations, .. deletion]);
         }
 
+        var bcj2 = (byte)Array.IndexOf(SevenZipChainFilters, SevenZipFilter.Bcj2);
+        yield return ("bcj2", [0, 0x01 | 0x10 | 0x40, bcj2, 0, 2, .. operations]);
+        yield return ("bcj2-encrypted", [1, 0x02 | 0x04 | 0x40, bcj2, 0, 0, .. operations, .. deletion]);
+        yield return ("bcj2-chain", [5, 0x80, (byte)(bcj2 << 2), 1, 0, .. operations]);
         yield return ("append-encrypted", [0, 0x02 | 0x04 | 0x10, 0, 0, 5, .. operations]);
         yield return ("append-uncompressed-headers", [5, 0x08 | 0x10, 0, 0, 3, .. operations]);
         yield return ("remove-encryption", [0, 0x02 | 0x04 | 0x20 | 0xC0, 0x1B, 1, 0, .. operations]);

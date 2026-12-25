@@ -342,12 +342,11 @@ public static partial class HtmlToMarkdown
         private bool EnterList(Element element)
         {
             MarkCellBlock();
+
+            // The items of a list that is too deep and directly in another list are items of that list, whose blocks can
+            // only be written in items
             if (!CanWriteContainer)
-            {
-                EnterBlock(element);
-                _context.LeaveList();
-                return true;
-            }
+                return EnterBlock(element);
 
             EndParagraph();
             var list = new ListBlock(isOrdered: element.LocalName is "ol");

@@ -31,4 +31,33 @@ public sealed class FormattingElementTokenTests
 
         Assert.Equal("<a href=\"1\">1</a><a href=\"2\" class=\"c\">2</a><a href=\"3\">3</a>", document.Body!.InnerHtml);
     }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(40)]
+    public void ManyFormattingElements_KeepThreeEqualOnes(int otherCount)
+    {
+        // The elements are equal when they have the same attributes, in any order. Only the last three equal ones are reconstructed.
+        var others = string.Concat(Enumerable.Range(0, otherCount).Select(i => $"<font size=\"{i.ToString(CultureInfo.InvariantCulture)}\">"));
+        var othersEnd = string.Concat(Enumerable.Repeat("</font>", otherCount));
+        var document = HtmlDocumentParser.ParseDocument($"<p>{others}<b id=x class=y><b class=y id=x><b id=x class=y><b class=y id=x><b id=x><p>1");
+
+        Assert.Equal($"<p>{others}<b id=\"x\" class=\"y\"><b class=\"y\" id=\"x\"><b id=\"x\" class=\"y\"><b id=\"x\">1</b></b></b></b>{othersEnd}</p>".Replace("<b id=\"x\" class=\"y\"><b class=\"y\" id=\"x\"><b id=\"x\" class=\"y\">", "<b class=\"y\" id=\"x\"><b id=\"x\" class=\"y\"><b class=\"y\" id=\"x\">", StringComparison.Ordinal), document.Body!.LastElementChild!.OuterHtml);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(40)]
+    public void ManyFormattingElements_MarkersHideTheElementsBeforeThem(int count)
+    {
+        // The end tags in the cell do not close the elements before the table
+        var open = string.Concat(Enumerable.Repeat("<i><b>", count));
+        var document = HtmlDocumentParser.ParseDocument($"{open}<table><td><b>1</b></b></i>2</table></b>3");
+
+        var cell = document.QuerySelector("td")!;
+        Assert.Equal("<b>1</b>2", cell.InnerHtml);
+        var parent = cell.Closest("table")!.ParentElement!;
+        Assert.Equal("b", parent.LocalName);
+        Assert.Equal("3", parent.NextSibling!.TextContent);
+    }
 }

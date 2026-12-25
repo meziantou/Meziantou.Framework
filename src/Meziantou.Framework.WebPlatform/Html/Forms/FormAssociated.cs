@@ -89,14 +89,14 @@ public partial class HtmlElement
     }
 
     /// <summary>Associates the element with the form element pointer of the parser (https://html.spec.whatwg.org/multipage/parsing.html#create-an-element-for-the-token).</summary>
-    internal void AssociateWithFormFromParser(Element form, Node intendedParent)
+    internal void AssociateWithFormFromParser(Element form, bool isContained)
     {
         if (form is HtmlFormElement formElement)
         {
             ElementRareData.ParserFormOwner = formElement;
 
             // The element is reset when the form that does not contain it is removed
-            if (!formElement.Contains(intendedParent))
+            if (!isContained)
             {
                 formElement.AddExternalParserAssociatedElement(this);
             }

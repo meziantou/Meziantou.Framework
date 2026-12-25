@@ -940,6 +940,11 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
                 return ReferenceEquals(this, other) || ReferenceEquals(template.TemplateContents, other);
         }
 
+        // The host-including ancestors of a connected node are connected: a node removed from its parent to be moved is not one
+        // of them, whatever their number
+        if (other._isConnected && !_isConnected)
+            return false;
+
         if (IsInclusiveAncestorOf(other))
             return true;
 

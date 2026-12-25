@@ -34,6 +34,9 @@ internal sealed class DomXsltContext : XsltContext
         _functionPrefix = functionPrefix;
     }
 
+    /// <summary>The constants of the expression, for a single evaluation.</summary>
+    public XPathConstants? Constants { get; set; }
+
     public override bool Whitespace => true;
 
     public override string? LookupNamespace(string prefix)
@@ -79,6 +82,9 @@ internal sealed class DomXsltContext : XsltContext
         {
             if (name == XPathExpressionRewriter.AttributeFunctionName)
                 return AttributeNameMatchesFunction.Instance;
+
+            if (name == XPathConstants.FunctionName && Constants is { } constants)
+                return constants;
 
             if ((XPathStringFunction.Get(name) ?? (IXsltContextFunction?)XPathSiblingFunction.Get(name)) is { } function)
                 return function;

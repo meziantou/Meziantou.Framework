@@ -677,6 +677,13 @@ internal sealed class XPathNavigationCounter(Action check, Action<long> checkStr
         }
     }
 
+    /// <summary>Counts the nodes processed by a function.</summary>
+    public void CountMoves(int count)
+    {
+        _remaining -= count;
+        Count();
+    }
+
     /// <summary>Counts the characters processed by a function.</summary>
     public void Count(int characterCount)
     {

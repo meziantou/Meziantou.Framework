@@ -79,9 +79,10 @@ public partial class Document
     /// <param name="transparentCanvas">Whether the canvas is transparent.</param>
     /// <param name="fullPage">Whether the whole document is painted from its origin.</param>
     /// <param name="wholeDocument">Whether the content outside of the viewport is painted too, for a screenshot of an area that is not in the viewport.</param>
-    internal DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage, bool wholeDocument = false)
+    /// <param name="area">The area of the screenshot, in the coordinates of the viewport, when it may be outside of the viewport.</param>
+    internal DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage, bool wholeDocument = false, Css.Layout.PhysicalRect? area = null)
     {
-        var displayList = GetLayoutEngine().PaintScreenshot(transparentCanvas, fullPage, wholeDocument);
+        var displayList = GetLayoutEngine().PaintScreenshot(transparentCanvas, fullPage, wholeDocument, area);
         if (displayList is null || RelevantWindow?.NavigatorOrNull?.InkOrNull is not { } ink)
             return displayList;
 

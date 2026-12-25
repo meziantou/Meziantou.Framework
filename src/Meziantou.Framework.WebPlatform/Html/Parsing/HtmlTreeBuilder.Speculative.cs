@@ -54,7 +54,14 @@ internal sealed partial class HtmlTreeBuilder
 
         foreach (var entry in _activeFormatting)
         {
-            parser._activeFormatting.Add(entry.IsMarker ? entry : entry with { Element = (Element)Copy(entry.Element!)! });
+            if (entry.IsMarker)
+            {
+                parser._activeFormatting.AddMarker();
+            }
+            else
+            {
+                parser._activeFormatting.Add((Element)Copy(entry.Element!)!, entry.Token!);
+            }
         }
 
         parser._headElement = _headElement is null ? null : (Element)Copy(_headElement)!;

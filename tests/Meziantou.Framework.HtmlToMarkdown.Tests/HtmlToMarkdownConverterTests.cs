@@ -1066,6 +1066,26 @@ public sealed class HtmlToMarkdownConverterTests
             """);
     }
 
+    [Theory]
+    [InlineData("<ul>a</ul>", "- a")]
+    [InlineData("<ul><li>a</li><li>b</li></ul>", "- a\n- b")]
+    [InlineData("<li>a</li><ul><li>b</li></ul><li>c</li>", "- a\n- b\n- c")]
+    [InlineData("a<ul><ol><li>b</li></ol>c</ul>d", "- a\n- b\n- c\n- d")]
+    [InlineData("<ul><blockquote>a</blockquote></ul>", "- a")]
+    [InlineData("<ul><dl><dt>a</dt></dl></ul>", "- a")]
+    [InlineData("<ul><table><tr><td>a</td></tr></table></ul>", "- | a |\n  | --- |")]
+    [InlineData("<ul></ul>", "")]
+    public void NestedList_DirectlyInListAtMaximumDepth(string content, string expectedItems)
+    {
+        // The lists are nested in 64 levels at most: the items of the deeper lists are written in the last level
+        const int MaximumDepth = 64;
+        var html = string.Concat(Enumerable.Repeat("<ul>", MaximumDepth)) + content + string.Concat(Enumerable.Repeat("</ul>", MaximumDepth));
+
+        var parentMarkers = string.Concat(Enumerable.Repeat("- ", MaximumDepth - 1));
+        var expected = expectedItems is "" ? "" : parentMarkers + expectedItems.Replace("\n", "\n" + new string(' ', parentMarkers.Length), StringComparison.Ordinal);
+        Assert.Equal(expected, HtmlToMarkdown.Convert(html));
+    }
+
     // --- Loose lists (items containing paragraphs) ---
 
     [Fact]

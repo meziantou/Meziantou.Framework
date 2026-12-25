@@ -28,7 +28,7 @@ internal sealed class DeflateBitWriter : IDisposable
         _buffer = buffer;
     }
 
-    /// <summary>Writes at most 48 bits.</summary>
+    /// <summary>Writes at most 56 bits.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Write(ulong value, int bitCount)
     {

@@ -279,7 +279,7 @@ internal sealed class Bcj2DecoderStream : ReadOnlyStreamBase
     /// Returns the index of the first E8 or E9 byte of <paramref name="data"/>, or of the second byte of its first Jcc
     /// instruction (0F 80 to 0F 8F), or -1 when there is none. A Jcc whose 0F byte is before <paramref name="data"/> is ignored.
     /// </summary>
-    private static int IndexOfInstruction(ReadOnlySpan<byte> data)
+    internal static int IndexOfInstruction(ReadOnlySpan<byte> data)
     {
         if (IsCallOrJump(data[0]))
             return 0;
@@ -333,7 +333,7 @@ internal sealed class Bcj2DecoderStream : ReadOnlyStreamBase
 
     private static bool IsCallOrJump(byte b) => (b & 0xFE) == 0xE8;
 
-    private static bool IsJcc(byte previous, byte b) => previous == 0x0F && (b & 0xF0) == 0x80;
+    internal static bool IsJcc(byte previous, byte b) => previous == 0x0F && (b & 0xF0) == 0x80;
 
     private uint DecodeBit(int index)
     {

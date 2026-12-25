@@ -9,10 +9,10 @@ public sealed class DeflateEncoderTests
 {
     private const int SegmentLength = 1 << 18;
 
-    private static byte[] Encode(ReadOnlySpan<byte> data, DeflateEncoderSettings settings, int writeSize = int.MaxValue)
+    private static byte[] Encode(ReadOnlySpan<byte> data, DeflateEncoderSettings settings, int writeSize = int.MaxValue, bool deflate64 = false)
     {
         using var output = new MemoryStream();
-        using (var encoder = new DeflateEncoderStream(output, settings, leaveOpen: true))
+        using (var encoder = new DeflateEncoderStream(output, settings, leaveOpen: true, deflate64))
         {
             while (!data.IsEmpty)
             {
@@ -33,15 +33,16 @@ public sealed class DeflateEncoderTests
     }
 
     /// <summary>Encodes the data, and decodes them with <see cref="DeflateStream"/> and with the decoder of the library, which must read all the encoded data.</summary>
-    private static byte[] AssertRoundTrip(byte[] data, DeflateEncoderSettings settings, int writeSize = int.MaxValue)
+    private static byte[] AssertRoundTrip(byte[] data, DeflateEncoderSettings settings, int writeSize = int.MaxValue, bool deflate64 = false)
     {
-        var encoded = Encode(data, settings, writeSize);
-        using (var decoder = new DeflateStream(new MemoryStream(encoded), CompressionMode.Decompress))
+        var encoded = Encode(data, settings, writeSize, deflate64);
+        if (!deflate64)
         {
+            using var decoder = new DeflateStream(new MemoryStream(encoded), CompressionMode.Decompress);
             Assert.True(data.AsSpan().SequenceEqual(ReadToEnd(decoder)));
         }
 
-        using (var decoder = new Deflate64DecoderStream(new MemoryStream(encoded), deflate64: false, leaveOpen: false))
+        using (var decoder = new Deflate64DecoderStream(new MemoryStream(encoded), deflate64, leaveOpen: false))
         {
             Assert.True(data.AsSpan().SequenceEqual(ReadToEnd(decoder)));
             Assert.True(decoder.IsCompleted);
@@ -122,6 +123,60 @@ public sealed class DeflateEncoderTests
         }
 
         AssertRoundTrip(data.ToArray(), DeflateEncoderSettings.FromSevenZipLevel(level));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(7)]
+    [InlineData(9)]
+    public void Deflate64_RoundTrip(int level)
+    {
+        var settings = DeflateEncoderSettings.FromSevenZipLevel(level);
+        for (var length = 0; length <= 600; length = length < 20 ? length + 1 : length + 37)
+        {
+            AssertRoundTrip(CreateText(length), settings, deflate64: true);
+            AssertRoundTrip(new byte[length], settings, deflate64: true);
+        }
+
+        foreach (var length in new[] { 65535, 65536, 65537, SegmentLength - 1, SegmentLength, SegmentLength + 1, SegmentLength + 259 })
+        {
+            AssertRoundTrip(CreateText(length), settings, deflate64: true);
+            AssertRoundTrip(new byte[length], settings, deflate64: true);
+        }
+
+        // The buffer moves several times
+        using var data = new MemoryStream();
+        for (var i = 0; i < 8; i++)
+        {
+            data.Write(CreateText(150_000 + i));
+            data.Write(CreateRandomData(60_000 + i));
+            data.Write(new byte[40_000 + i]);
+            data.Write(CreateRandomData(45_000));
+            data.Write(CreateRandomData(45_000));
+        }
+
+        AssertRoundTrip(data.ToArray(), settings, deflate64: true);
+        Assert.Equal(Encode(data.ToArray(), settings, deflate64: true), Encode(data.ToArray(), settings, writeSize: 5000, deflate64: true));
+    }
+
+    [Theory]
+    [InlineData(32768, true)]
+    [InlineData(49152, true)]
+    [InlineData(65535, true)]
+    [InlineData(65536, false)]
+    [InlineData(65537, false)]
+    public void Deflate64_LongestDistance(int distance, bool found)
+    {
+        var block = CreateRandomData(distance);
+
+        // At the start of the data, then after the buffer has moved
+        foreach (var prefixLength in new[] { 0, 1_300_000 })
+        {
+            byte[] prefix = new byte[prefixLength];
+            var encoded = AssertRoundTrip([.. prefix, .. block, .. block.AsSpan(0, 20_000)], DeflateEncoderSettings.FromSevenZipLevel(9), deflate64: true);
+            Assert.Equal(found, encoded.Length < distance + 13_000);
+        }
     }
 
     [Theory]

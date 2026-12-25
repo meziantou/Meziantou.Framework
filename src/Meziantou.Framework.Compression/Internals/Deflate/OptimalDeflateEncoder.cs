@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 namespace Meziantou.Framework.Compression.Internals.Deflate;
 
 /// <summary>
-/// Encodes Deflate data that is smaller than that of zlib, more slowly. The input is encoded by segments: the matches of every
+/// Encodes Deflate or Deflate64 data that is smaller than that of zlib, more slowly. The input is encoded by segments: the matches of every
 /// position are found once, then the cheapest sequence of literals and matches is computed several times, with prices that get
 /// closer to the Huffman codes. The segment is split where the statistics of its symbols change, and each block is stored, or
 /// uses the fixed Huffman codes or its own ones, whichever is the smallest.
@@ -53,10 +53,12 @@ internal sealed class OptimalDeflateEncoder : IDisposable
     private int _segmentStart;
     private bool _disposed;
 
-    public OptimalDeflateEncoder(DeflateEncoderSettings settings)
+    /// <param name="settings">The parameters.</param>
+    /// <param name="deflate64">Whether to encode Deflate64 data: the window has 64 KiB.</param>
+    public OptimalDeflateEncoder(DeflateEncoderSettings settings, bool deflate64)
     {
         _settings = settings;
-        _matchFinder = new DeflateMatchFinder(MaxSegmentLength, settings.NiceLength, settings.Depth);
+        _matchFinder = DeflateMatchFinder.Create(deflate64, MaxSegmentLength, settings.NiceLength, settings.Depth);
         _prices.SetDefault();
         var maxUnitCount = MaxSegmentLength / settings.SplitUnitLength;
         _unitCounts = ArrayPool<int>.Shared.Rent((maxUnitCount + 1) * DeflateSymbolCounts.Length);
@@ -399,7 +401,7 @@ internal sealed class OptimalDeflateEncoder : IDisposable
                 continue;
             }
 
-            // At most 15 + 5 + 15 + 13 bits
+            // At most 15 + 5 + 15 + 14 bits
             var lengthSlot = lengthSlots[length];
             var symbol = DeflateConstants.FirstLengthSymbol + lengthSlot;
             ulong bits = literalCodes[symbol];

@@ -470,6 +470,22 @@ public sealed class HardeningTests
         Assert.Equal("1", document.Body.GetAttribute("b99999"));
     }
 
+    // The searches in the list of active formatting elements, and the descendants of the current form
+    [Theory(DisableParallelization = true)]
+    [InlineData("<b><div>x</b>", "div", 40_000)]
+    [InlineData("<b class=c{0}><div>x</b>", "div", 40_000)]
+    [InlineData("<font color=c{0}>", "font", 40_000)]
+    [InlineData("<form><div><input>", "input", 60_000)]
+    [InlineData("<table><form></table><div><input>", "input", 60_000)]
+    public void Html_ManyMisnestedElements_AreParsedInLinearTime(string repeated, string selector, int count)
+    {
+        var html = "<!DOCTYPE html>" + string.Concat(Enumerable.Range(0, count).Select(i => repeated.Replace("{0}", i.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)));
+
+        var document = CpuTimeBudget.Run($"Parsing many {repeated}", TimeSpan.FromSeconds(3), () => HtmlDocumentParser.ParseDocument(html));
+
+        Assert.Equal((uint)count, document.QuerySelectorAll(selector).Length);
+    }
+
     [Theory(DisableParallelization = true)]
     [InlineData("<svg>", "<g>", "</x>")]
     [InlineData("<math>", "<mrow>", "</x>")]

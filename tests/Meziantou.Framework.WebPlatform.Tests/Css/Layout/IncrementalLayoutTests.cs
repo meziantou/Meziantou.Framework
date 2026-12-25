@@ -1143,6 +1143,119 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Theory]
+    [InlineData("<div>text <span id=a style='position: relative; left: 1px'>text <i>a</i> <b>b <i>c</i></b></span></div>")]
+    [InlineData("<div style='width: 60px'>text <b>b <span id=a style='position: relative; left: 1px'>text text <i>a a a a a</i> b b b b</span></b></div>")]
+    [InlineData("<fieldset id=a style='position: relative; left: 1px'><legend>legend</legend>text<p>a</p>text<span>b</span></fieldset>")]
+    [InlineData("<fieldset id=a style='position: relative; left: 1px; display: flex; overflow: auto'><p>a</p><p>b</p></fieldset>")]
+    public void Layout_PlacementOfAnInlineBoxOrOfAFieldset_KeepsTheBoxes(string html)
+    {
+        var document = Parse("<div>" + html + "</div>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        var element = (HtmlElement)Find(document, "#a");
+        var rect = element.GetBoundingClientRect();
+        foreach (var (property, value) in new[] { ("left", "5px"), ("top", "-3px"), ("opacity", "0.5"), ("z-index", "3"), ("left", "auto"), ("right", "0.1px"), ("left", "7.3px") })
+        {
+            var previousBox = engine.BoxTree!.GetPrincipalBox(element);
+            AssertIncremental(document, () => element.Style.SetProperty(property, value), checkPatchedTree: () => Assert.Same(previousBox, engine.BoxTree!.GetPrincipalBox(element)));
+        }
+
+        Assert.Equal(rect.X + 6.3, element.GetBoundingClientRect().X, 0.001);
+        Assert.Equal(rect.Y - 3, element.GetBoundingClientRect().Y, 0.001);
+
+        // The boxes and the fragments are kept: only the boxes that contain the block container or the fieldset are laid out (the
+        // viewport, the html and body elements, the div)
+        var descendants = GetDescendants(engine.BoxTree!.GetPrincipalBox(element)!);
+        var child = element.LastElementChild!;
+        var fragments = engine.GetFragments(child).ToArray();
+        var count = engine.BoxLayoutCount;
+        element.Style.SetProperty("left", "9px");
+        engine.EnsureLayout();
+        Assert.InRange(engine.BoxLayoutCount - count, 1, 4);
+        Assert.Equal(descendants, GetDescendants(engine.BoxTree!.GetPrincipalBox(element)!));
+        Assert.Equal(fragments, engine.GetFragments(child));
+        Assert.Equal("9px", document.DefaultView!.GetComputedStyle(element).GetPropertyValue("left"));
+
+        static List<LayoutBox> GetDescendants(ContainerBox box)
+        {
+            var result = new List<LayoutBox>();
+            for (ContainerBox? container = box; container is not null; container = ContainerBox.GetNextContainerInTreeOrder(container, box))
+            {
+                result.Add(container);
+                foreach (var child in container.Children)
+                {
+                    result.Add(child);
+                }
+            }
+
+            return result;
+        }
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("<div><span id=a style='position: relative'>", "<i>text</i> ", "</span></div>")]
+    [InlineData("<div>text <b><span id=a style='position: relative'>", "<i>text</i> ", "</span></b></div>")]
+    [InlineData("<div style='overflow: hidden; white-space: nowrap'><span id=a style='position: relative'>", "<i>text</i> ", "</span></div>")]
+    [InlineData("<fieldset id=a style='position: relative'><legend>legend</legend>", "<p>text</p>", "</fieldset>")]
+    [InlineData("<fieldset id=a style='position: relative'>", "<i>text</i> ", "</fieldset>")]
+    [InlineData("<fieldset id=a style='position: absolute; display: grid'>", "<p>text</p>", "</fieldset>")]
+    public void Layout_PlacementOfAnInlineBoxOrOfAFieldset_DoesNotDependOnTheNumberOfItsChildren(string start, string child, string end)
+    {
+        foreach (var (property, value1, value2) in new[] { ("left", "1px", "2px"), ("top", "1px", "2px"), ("z-index", "1", "2"), ("transform", "translateX(1px)", "translateX(2px)"), ("opacity", "0.5", "0.6") })
+        {
+            var small = Measure(20);
+            var large = Measure(1000);
+            Assert.True(large < small + 8000, $"{property}: {small} bytes with 20 children, {large} bytes with 1000 children");
+
+            long Measure(int count)
+            {
+                var document = Parse(start + string.Concat(Enumerable.Repeat(child, count)) + end);
+                var element = (HtmlElement)Find(document, "#a");
+                var engine = document.GetLayoutEngine();
+                var minimum = long.MaxValue;
+                for (var i = 0; i < 8; i++)
+                {
+                    element.Style.SetProperty(property, i % 2 == 0 ? value1 : value2);
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    engine.EnsureLayout();
+                    minimum = Math.Min(minimum, GC.GetAllocatedBytesForCurrentThread() - before);
+                }
+
+                return minimum;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("<div><span id=a style='position: relative'>text <span style='float: left'>float</span> text</span></div>")]
+    [InlineData("<div><span id=a style='position: relative'>text <span style='position: absolute; top: 3px; right: 0'>absolute</span> text</span></div>")]
+    [InlineData("<div><span id=a style='position: relative'>text <span style='position: absolute'>absolute</span> text</span></div>")]
+    [InlineData("<div><span id=a style='position: relative'>text <span style='position: fixed'>fixed</span> text</span></div>")]
+    [InlineData("<div><b><span id=a style='position: relative'>text <span style='display: inline-block'>a <i style='position: fixed'>fixed</i></span> text</span></b></div>")]
+    [InlineData("<div><span id=a style='position: relative'>text <span style='display: inline-block; position: relative; left: 3px'>a <i style='position: fixed'>fixed</i></span> text</span></div>")]
+    [InlineData("<div style='position: relative'><b id=a>text <span style='position: absolute'>absolute</span> text</b></div>")]
+    [InlineData("<div><span id=a style='position: relative'>text <span style='display: inline-block'><i style='position: absolute; right: 0'>absolute</i></span> text</span></div>")]
+    [InlineData("<div style='overflow: auto; width: 100px; height: 40px'><span id=a style='position: relative'>text</span></div>")]
+    [InlineData("<style>div::first-line { font-size: 30px }</style><div><span id=a style='position: relative'>text <i>text</i></span></div>")]
+    [InlineData("<div style='line-clamp: 1; width: 60px'>text <span id=a style='position: relative'>text text text</span></div>")]
+    [InlineData("<div><span id=a style='position: relative'>text <p>block</p> text</span></div>")]
+    [InlineData("<div>text <span id=a style='position: sticky'>text</span></div><p style='height: 2000px'>")]
+    [InlineData("<div style='writing-mode: vertical-lr; height: 60px'>text <span id=a style='position: relative'>text text text</span></div>")]
+    [InlineData("<div style='columns: 2; width: 200px'>text <span id=a style='position: relative'>text text text text text text</span></div>")]
+    [InlineData("<div style='position: relative'>text <span id=a style='position: relative; anchor-name: --a'>anchor</span><div style='position: absolute; position-anchor: --a; left: anchor(right); top: anchor(bottom)'>x</div></div>")]
+    [InlineData("<div>text <span id=a style='position: relative; anchor-name: --a'>anchor</span></div><div style='position: absolute; position-anchor: --a; left: anchor(right); top: anchor(bottom)'>x</div>")]
+    [InlineData("<fieldset id=a><div style='position: absolute; top: 2px'>absolute</div><div style='position: fixed; top: 5px'>fixed</div></fieldset>")]
+    public void Layout_PlacementOfAnInlineBoxOrOfAFieldset_MovesWhatDependsOnIt(string html)
+    {
+        var document = Parse(html);
+        var element = (HtmlElement)Find(document, "#a");
+        foreach (var (property, value) in new[] { ("left", "50px"), ("left", "10%"), ("top", "30px"), ("position", "static"), ("left", "20px"), ("position", "relative"), ("transform", "translate(3px)"), ("left", "300px"), ("transform", "none"), ("bottom", "20%"), ("top", "auto"), ("left", "0") })
+        {
+            AssertVerified(document, () => element.Style.SetProperty(property, value), patched: null);
+        }
+    }
+
+    [Theory]
     [InlineData("transform", "translate(10px)", "none")]
     [InlineData("position", "relative", "static")]
     public void Layout_ContainingBlockOfPositionedDescendants_FollowsTheStyleOfTheBox(string property, string value, string initialValue)
@@ -1509,16 +1622,122 @@ public sealed class IncrementalLayoutTests : IDisposable
             ("width", ["auto", "120px"]),
         ];
 
+        AssertRandomPlacements(properties, "html, div", seedCount: 12, random =>
+        {
+            var count = 0;
+            var html = new System.Text.StringBuilder(Style);
+            AppendElements(html, random, depth: 0, ref count);
+            return (html, count);
+        });
+
+        void AppendElements(System.Text.StringBuilder html, Random random, int depth, ref int count)
+        {
+            for (var i = random.Next(1, 4); i > 0; i--)
+            {
+                html.Append("<div id=d").Append(count++).Append(" class='").Append(classes[random.Next(classes.Length)]).Append("'>text <span>inline</span> ");
+                if (depth < 3)
+                {
+                    AppendElements(html, random, depth + 1, ref count);
+                }
+
+                html.Append("</div>");
+            }
+        }
+    }
+
+    [Fact]
+    public void Layout_RandomPlacementsOfInlineBoxesAndFieldsets_AreTheLayoutOfANewDocument()
+    {
+        const string Style = "<style>.f { float: left } .a { position: absolute } .q { position: fixed } .i { display: inline-block } .n { display: contents } .p { padding: 2px; border: 1px solid } .r { direction: rtl } .v { writing-mode: vertical-rl; height: 90px } .u { writing-mode: vertical-lr; height: 90px } .o { overflow: auto; height: 60px; width: 150px } .h { overflow: hidden; width: 90px; white-space: nowrap; text-overflow: ellipsis } .k { line-clamp: 2; width: 120px } .e::first-line { font-size: 20px } .j { text-align: justify; width: 130px } .m { columns: 2; width: 300px } .x { display: flex } .g { display: grid } .t { display: table-cell } .b::before { content: 'b'; position: relative; top: 2px; left: inherit } .y { container-type: inline-size; width: 110px }</style>";
+        string[] inlineClasses = ["", "", "", "f", "a", "q", "i", "n", "p", "r", "b"];
+        string[] blockClasses = ["", "", "r", "v", "u", "o", "h", "k", "e", "j", "m", "x", "g", "t", "p", "y"];
+        (string Property, string[] Values)[] properties =
+        [
+            ("position", ["static", "relative", "relative", "relative", "sticky"]),
+            ("left", ["auto", "3px", "0.1px", "10%", "400px", "780px"]),
+            ("right", ["auto", "5px", "30%"]),
+            ("top", ["auto", "4px", "-0.7px", "5%", "300px"]),
+            ("inset-block-end", ["auto", "6px"]),
+            ("z-index", ["auto", "1", "-1"]),
+            ("opacity", ["1", "0.5"]),
+            ("transform", ["none", "translate(5px, 3px)"]),
+        ];
+
+        AssertRandomPlacements(properties, "html, [id]", seedCount: 40, random =>
+        {
+            var count = 0;
+            var html = new System.Text.StringBuilder(Style);
+            for (var i = 0; i < 3; i++)
+            {
+                AppendBlock(html, random, depth: 0, ref count);
+            }
+
+            return (html, count);
+        });
+
+        void AppendBlock(System.Text.StringBuilder html, Random random, int depth, ref int count)
+        {
+            var tag = random.Next(3) == 0 ? "fieldset" : "div";
+            html.Append('<').Append(tag).Append(" id=d").Append(count++).Append(" class='").Append(blockClasses[random.Next(blockClasses.Length)]).Append("'>");
+            if (tag == "fieldset" && random.Next(2) == 0)
+            {
+                html.Append("<legend id=d").Append(count++).Append(">legend</legend>");
+            }
+
+            AppendInlines(html, random, depth: 0, ref count);
+            if (depth < 2)
+            {
+                AppendBlock(html, random, depth + 1, ref count);
+            }
+
+            html.Append("</").Append(tag).Append('>');
+        }
+
+        void AppendInlines(System.Text.StringBuilder html, Random random, int depth, ref int count)
+        {
+            for (var i = random.Next(1, 4); i > 0; i--)
+            {
+                html.Append("some text <span id=d").Append(count++).Append(" style='position: relative' class='").Append(inlineClasses[random.Next(inlineClasses.Length)]).Append("'>word \u05d0\u05d1 ");
+                switch (random.Next(9))
+                {
+                    case 0:
+                        html.Append("<br>");
+                        break;
+                    case 1:
+                        html.Append("<ruby id=d").Append(count++).Append(">ab<rt id=d").Append(count++).Append(">annotation</rt></ruby>");
+                        break;
+                    case 2 when depth > 0:
+                        html.Append("<div>block</div>");
+                        break;
+                    case 3:
+                        html.Append("<img width=10 height=20>");
+                        break;
+                }
+
+                if (depth < 2)
+                {
+                    AppendInlines(html, random, depth + 1, ref count);
+                }
+
+                html.Append("</span> ");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Changes random properties of the elements of random documents, whose identifiers are <c>d0</c>, <c>d1</c>..., and checks that the
+    /// geometry, the used values, the layout and the painting are the ones of a new document after each change.
+    /// </summary>
+    private void AssertRandomPlacements((string Property, string[] Values)[] properties, string selector, int seedCount, Func<Random, (System.Text.StringBuilder Html, int Count)> createDocument)
+    {
         var previous = LayoutEngine.VerifyIncrementalLayout;
         LayoutEngine.VerifyIncrementalLayout = true;
         try
         {
-            for (var seed = 0; seed < 12; seed++)
+            for (var seed = 0; seed < seedCount; seed++)
             {
                 var random = new Random(seed);
-                var count = 0;
-                var html = new System.Text.StringBuilder(Style);
-                AppendElements(html, random, depth: 0, ref count);
+                var (html, count) = createDocument(random);
                 var document = Parse(html.ToString());
                 for (var i = 0; i < 40; i++)
                 {
@@ -1538,24 +1757,10 @@ public sealed class IncrementalLayoutTests : IDisposable
             LayoutEngine.VerifyIncrementalLayout = previous;
         }
 
-        void AppendElements(System.Text.StringBuilder html, Random random, int depth, ref int count)
-        {
-            for (var i = random.Next(1, 4); i > 0; i--)
-            {
-                html.Append("<div id=d").Append(count++).Append(" class='").Append(classes[random.Next(classes.Length)]).Append("'>text <span>inline</span> ");
-                if (depth < 3)
-                {
-                    AppendElements(html, random, depth + 1, ref count);
-                }
-
-                html.Append("</div>");
-            }
-        }
-
-        static string Describe(Document document)
+        string Describe(Document document)
         {
             var result = new System.Text.StringBuilder();
-            foreach (var element in document.QuerySelectorAll("html, div").Cast<Element>())
+            foreach (var element in document.QuerySelectorAll(selector).Cast<Element>())
             {
                 var rect = element.GetBoundingClientRect();
                 var style = document.DefaultView!.GetComputedStyle(element);

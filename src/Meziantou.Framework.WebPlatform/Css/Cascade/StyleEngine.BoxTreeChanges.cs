@@ -16,6 +16,9 @@ internal sealed partial class StyleEngine
     /// <summary>Starts recording the changes for the box tree of the document, discarding the changes recorded so far.</summary>
     internal void TrackBoxTreeChanges() => _boxTreeChanges = new BoxTreeChanges();
 
+    /// <summary>Whether the changes are recorded and no box changed since <see cref="TrackBoxTreeChanges"/>.</summary>
+    internal bool HasNoBoxTreeChange => _boxTreeChanges is { IsFull: false, Elements.Count: 0, RestyledElements.Count: 0, SvgContents.Count: 0 };
+
     /// <summary>Returns the changes recorded since <see cref="TrackBoxTreeChanges"/> (null when they were not recorded), and stops recording them.</summary>
     internal BoxTreeChanges? TakeBoxTreeChanges()
     {

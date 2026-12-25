@@ -2,7 +2,7 @@ using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Deflate;
 
-/// <summary>Encodes raw Deflate data with <see cref="OptimalDeflateEncoder"/>. The data ends when the encoder is disposed.</summary>
+/// <summary>Encodes raw Deflate or Deflate64 data with <see cref="OptimalDeflateEncoder"/>. The data ends when the encoder is disposed.</summary>
 internal sealed class DeflateEncoderStream : WriteOnlyStreamBase
 {
     private readonly Stream _output;
@@ -13,11 +13,12 @@ internal sealed class DeflateEncoderStream : WriteOnlyStreamBase
     /// <param name="output">The stream the compressed data are written to.</param>
     /// <param name="settings">The parameters of the encoder.</param>
     /// <param name="leaveOpen">Whether <paramref name="output"/> stays open when the encoder is disposed.</param>
-    public DeflateEncoderStream(Stream output, DeflateEncoderSettings settings, bool leaveOpen)
+    /// <param name="deflate64">Whether to encode Deflate64 data, which a Deflate decoder cannot read.</param>
+    public DeflateEncoderStream(Stream output, DeflateEncoderSettings settings, bool leaveOpen, bool deflate64 = false)
     {
         _output = output;
         _leaveOpen = leaveOpen;
-        _encoder = new OptimalDeflateEncoder(settings);
+        _encoder = new OptimalDeflateEncoder(settings, deflate64);
     }
 
     public override void Write(ReadOnlySpan<byte> buffer)

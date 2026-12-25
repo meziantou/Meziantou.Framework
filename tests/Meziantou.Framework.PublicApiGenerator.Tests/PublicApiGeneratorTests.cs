@@ -12512,6 +12512,72 @@ public sealed class PublicApiGeneratorTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocatedBytes, 0, 10_000_000);
     }
 
+    [Theory]
+    [InlineData('\u0001', (byte)SignatureTypeCode.Char, "1")]
+    [InlineData(';', (byte)SignatureTypeCode.Char, "59")]
+    [InlineData('\uD800', (byte)SignatureTypeCode.Char, "55296")]
+    [InlineData(true, (byte)SignatureTypeCode.Boolean, "1")]
+    [InlineData(-1, (byte)SignatureTypeCode.Int32, "-1")]
+    public async Task Generate_ConstantOfEnumWithAnyUnderlyingType(object value, byte underlyingType, string expectedValue)
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var assemblyPath = temporaryDirectory / "Sample.dll";
+        File.WriteAllBytes(assemblyPath, CreateModuleWithEnumConstants(value, underlyingType));
+
+        var castValue = expectedValue.StartsWith('-', StringComparison.Ordinal) ? $"({expectedValue})" : expectedValue;
+        var files = PublicApi.Generate(new[] { new AssemblySource(assemblyPath, "net10.0") }, new PublicApiOptions { FileLayout = PublicApiFileLayout.SingleFile });
+        var content = Assert.Single(files).Content;
+        Assert.Contains($"public const Level Named = Level.A /* {expectedValue} */;", content, StringComparison.Ordinal);
+        Assert.Contains($"public const Missing.Level Unnamed = (Missing.Level){castValue};", content, StringComparison.Ordinal);
+
+        var field = PublicApi.ReadAssembly(assemblyPath).FindType("Sample")!.Members.Single(member => member.Name == "Unnamed");
+        Assert.Equal($"public const Missing.Level Unnamed = (Missing.Level){castValue}", PublicApiFormatter.Format(field, new PublicApiFormattingOptions { QualifyTypeNames = true }).Text);
+    }
+
+    [Fact]
+    public async Task Generate_StringConstantOfValueType()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var assemblyPath = temporaryDirectory / "Sample.dll";
+        File.WriteAllBytes(assemblyPath, CreateModuleWithEnumConstants("a\n;", (byte)SignatureTypeCode.Int32));
+
+        var files = PublicApi.Generate(new[] { new AssemblySource(assemblyPath, "net10.0") }, new PublicApiOptions { FileLayout = PublicApiFileLayout.SingleFile });
+        Assert.Contains("""public const Missing.Level Unnamed = "a\n;";""", Assert.Single(files).Content, StringComparison.Ordinal);
+
+        var field = PublicApi.ReadAssembly(assemblyPath).FindType("Sample")!.Members.Single(member => member.Name == "Unnamed");
+        Assert.Equal("public const Missing.Level Unnamed = (Missing.Level)\"a\\n;\"", PublicApiFormatter.Format(field, new PublicApiFormattingOptions { QualifyTypeNames = true }).Text);
+    }
+
+    // An internal enum "Level" with a member "A", and a type with a constant of this enum and a constant of an enum that cannot be found. All the constants have the same value.
+    private static byte[] CreateModuleWithEnumConstants(object value, byte underlyingType)
+    {
+        return CreateModule(isAssembly: true, metadata =>
+        {
+            const FieldAttributes ConstantAttributes = FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.Literal | FieldAttributes.HasDefault;
+            var core = metadata.AddAssemblyReference(metadata.GetOrAddString("System.Runtime"), new Version(10, 0), default, default, default, default);
+            var missing = metadata.AddAssemblyReference(metadata.GetOrAddString("Missing"), new Version(1, 0), default, default, default, default);
+            var enumBaseType = metadata.AddTypeReference(core, metadata.GetOrAddString("System"), metadata.GetOrAddString("Enum"));
+            var missingEnum = metadata.AddTypeReference(missing, metadata.GetOrAddString("Missing"), metadata.GetOrAddString("Level"));
+            var level = metadata.AddTypeDefinition(TypeAttributes.NotPublic | TypeAttributes.Sealed, default, metadata.GetOrAddString("Level"), enumBaseType, MetadataTokens.FieldDefinitionHandle(1), MetadataTokens.MethodDefinitionHandle(1));
+            metadata.AddTypeDefinition(TypeAttributes.Public, default, metadata.GetOrAddString("Sample"), default, MetadataTokens.FieldDefinitionHandle(3), MetadataTokens.MethodDefinitionHandle(1));
+
+            var underlyingTypeSignature = new BlobBuilder();
+            underlyingTypeSignature.WriteByte(0x06); // FIELD
+            underlyingTypeSignature.WriteByte(underlyingType);
+            metadata.AddFieldDefinition(FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName, metadata.GetOrAddString("value__"), metadata.GetOrAddBlob(underlyingTypeSignature));
+            AddConstant("A", level);
+            AddConstant("Named", level);
+            AddConstant("Unnamed", missingEnum);
+
+            void AddConstant(string name, EntityHandle type)
+            {
+                var signature = new BlobBuilder();
+                new BlobEncoder(signature).Field().Type().Type(type, isValueType: true);
+                metadata.AddConstant(metadata.AddFieldDefinition(ConstantAttributes, metadata.GetOrAddString(name), metadata.GetOrAddBlob(signature)), value);
+            }
+        });
+    }
+
     private static byte[] CreateModule(bool isAssembly, Action<MetadataBuilder> addTypes)
     {
         var metadata = new MetadataBuilder();

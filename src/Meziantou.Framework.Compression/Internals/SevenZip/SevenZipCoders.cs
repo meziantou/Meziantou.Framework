@@ -134,6 +134,19 @@ internal static class SevenZipCoders
         return CreateLzmaSpec(settings);
     }
 
+    /// <summary>Gets the coder of the addresses of the calls and of the jumps of BCJ2: LZMA for values of 4 bytes, as 7-Zip.</summary>
+    /// <param name="level">The compression level.</param>
+    /// <param name="contentLength">The maximum length of the content of the folder when it is known: the streams are shorter.</param>
+    public static SevenZipEncoderSpec CreateBcj2AddressEncoderSpec(int level, long? contentLength)
+    {
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(level);
+        settings.DictionarySize = (int)Math.Clamp(contentLength ?? long.MaxValue, LzmaConstants.MinDictionarySize, Math.Min(settings.DictionarySize, 1 << 20));
+        settings.NiceLength = 128;
+        settings.LiteralContextBits = 0;
+        settings.LiteralPositionBits = 2;
+        return CreateLzmaSpec(settings);
+    }
+
     /// <param name="filter">The filter.</param>
     /// <param name="deltaDistance">The distance of <see cref="SevenZipFilter.Delta"/>, from 1 to 256.</param>
     public static SevenZipEncoderSpec CreateFilterEncoderSpec(SevenZipFilter filter, int deltaDistance)

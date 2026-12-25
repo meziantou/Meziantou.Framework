@@ -366,6 +366,19 @@ public class HtmlToolTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(expected, encoding.GetString(await File.ReadAllBytesAsync(htmlPath, XunitCancellationToken)));
     }
 
+    [Theory]
+    [InlineData("\0<?xmlfoo encoding=\"iso-8859-2\"?><p>é</p><i>0</i>", "\n<?xmlfoo encoding=\"iso-8859-2\"?><p>é</p><i>1</i>")]
+    [InlineData("</b><?xmlfoo?><p>é</p><i>0</i>", "\n<?xmlfoo ?><p>é</p><i>1</i>")]
+    [InlineData("\n<?xmlfoo encoding=\"iso-8859-2\"?><p>é</p><i>0</i>", "\n<?xmlfoo encoding=\"iso-8859-2\"?><p>é</p><i>1</i>")]
+    [InlineData(" <?xmlfoo encoding=\"iso-8859-2\"?><!DOCTYPE html><html><head></head><body><p>é</p><i>0</i></body></html>", "\n<?xmlfoo encoding=\"iso-8859-2\"?><!DOCTYPE html><html><head></head><body><p>é</p><i>1</i></body></html>")]
+    [InlineData("<?xmlfoo encoding=\"utf-8\"?><p>é</p><i>0</i>", "<?xmlfoo encoding=\"utf-8\"?><p>é</p><i>1</i>")]
+    [InlineData("\0<?foo?><p>é</p><i>0</i>", "<?foo ?><p>é</p><i>1</i>")]
+    public async Task Encoding_ProcessingInstruction_DoesNotBecomeTheXmlDeclaration(string content, string expected)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        Assert.Equal(expected, await ReplaceValue(temp, content, "//i", "1"));
+    }
+
     [Fact]
     public async Task Encoding_NotSupported_Error()
     {

@@ -1178,6 +1178,12 @@ public sealed class DocumentRequest
     /// <summary>Whether the request goes on when its page is closed (e.g. a keepalive request).</summary>
     internal bool OutlivesPage { get; init; }
 
+    /// <summary>
+    /// Gets the function that returns whether the body of a response is never used, given the status and the headers of the response
+    /// (e.g. the CORS check blocks it), or null: the loader of the library does not wait for this body. It may be called from any thread.
+    /// </summary>
+    internal Func<int, IReadOnlyList<KeyValuePair<string, string>>, bool>? IsResponseBodyUnused { get; init; }
+
     /// <summary>Creates a request.</summary>
     /// <param name="url">The absolute URL of the document, serialized as specified by the WHATWG URL Standard.</param>
     public DocumentRequest(string url)

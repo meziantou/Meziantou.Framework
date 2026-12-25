@@ -50,6 +50,14 @@ public static partial class WebPlatformFuzzTargets
                 var opportunity = indexed.GetOpportunity(position, size, 0, ContainerSize, useFloatAreas: false);
                 FuzzAssert.Equal(Create(floats).GetOpportunity(position, size, 0, ContainerSize, useFloatAreas: false), opportunity, "The space next to the floats");
                 FuzzAssert.Equal(Create(floats).GetFloatEdges(position, size), indexed.GetFloatEdges(position, size), "The edges of the floats");
+
+                // A line box, which only the floats that narrow its container shorten (with the index, its next position may be the
+                // end of another float)
+                var line = indexed.GetOpportunity(position, size, ContainerSize / 4, ContainerSize / 2, useFloatAreas: true, isLine: true);
+                var expectedLine = Create(floats).GetOpportunity(position, size, ContainerSize / 4, ContainerSize / 2, useFloatAreas: true, isLine: true);
+                FuzzAssert.Equal(expectedLine with { NextBlockOffset = 0 }, line with { NextBlockOffset = 0 }, "The space of a line next to the floats");
+                FuzzAssert.True(line.NextBlockOffset > position && line.NextBlockOffset <= expectedLine.NextBlockOffset, "The next position of a line is not below the first float that narrows its container");
+                FuzzAssert.Equal(line.InlineSize < ContainerSize / 2, line.IsShortened, "A shortened line is narrower than its container");
                 if (double.IsPositiveInfinity(opportunity.NextBlockOffset))
                     break;
 

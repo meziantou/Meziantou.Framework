@@ -14,12 +14,16 @@ internal sealed class HtmlFile
     // The error of a fragment that the parser cannot read without a loss, or null
     private readonly HtmlParseError? _ignoredContentError;
 
-    private HtmlFile(Node root, HtmlFileEncoding encoding, HtmlFileFormatter formatter, HtmlParseError? ignoredContentError)
+    // Whether the source starts as an XML declaration
+    private readonly bool _startsWithXmlDeclaration;
+
+    private HtmlFile(Node root, HtmlFileEncoding encoding, HtmlFileFormatter formatter, HtmlParseError? ignoredContentError, bool startsWithXmlDeclaration)
     {
         Root = root;
         Encoding = encoding;
         _formatter = formatter;
         _ignoredContentError = ignoredContentError;
+        _startsWithXmlDeclaration = startsWithXmlDeclaration;
     }
 
     /// <summary>The document, or the document fragment.</summary>
@@ -55,8 +59,9 @@ internal sealed class HtmlFile
         }
 
         // The parser reads the XML declaration of an XHTML page as a comment, like the comment that contains the same text
-        var xmlDeclaration = text.StartsWith("<?xml", StringComparison.Ordinal) && text.Contains('>', StringComparison.Ordinal) ? root.FirstChild as Comment : null;
-        return new HtmlFile(root, encoding, new HtmlFileFormatter(encoding, xmlDeclaration, hasEmptySystemId), ignoredContentError);
+        var startsWithXmlDeclaration = StartsWithXmlDeclaration(text);
+        var xmlDeclaration = startsWithXmlDeclaration && text.Contains('>', StringComparison.Ordinal) ? root.FirstChild as Comment : null;
+        return new HtmlFile(root, encoding, new HtmlFileFormatter(encoding, xmlDeclaration, hasEmptySystemId), ignoredContentError, startsWithXmlDeclaration);
     }
 
     /// <summary>Returns the bytes of the file.</summary>
@@ -66,8 +71,22 @@ internal sealed class HtmlFile
         if (_ignoredContentError is { } error)
             throw new HtmlToolException(string.Create(CultureInfo.InvariantCulture, $"The content at line {error.Line}, column {error.Column} would be removed: the HTML parser ignores the content that follows a col element which is not in a table"));
 
-        return Encoding.Encode(_formatter.Format(Root));
+        var content = _formatter.Format(Root);
+        if (!_startsWithXmlDeclaration && StartsWithXmlDeclaration(content))
+        {
+            // The parser ignored what precedes a processing instruction such as <?xmlfoo?>, which must not become the declaration of
+            // the encoding of the file
+            content = "\n" + content;
+        }
+
+        return Encoding.Encode(content);
     }
+
+    /// <summary>
+    /// Returns whether the browsers search the encoding of the file in its first markup. They only compare the first characters, so
+    /// it can also be a processing instruction whose name starts with <c>xml</c>.
+    /// </summary>
+    private static bool StartsWithXmlDeclaration(string text) => text.StartsWith("<?xml", StringComparison.Ordinal);
 
     public IEnumerable<Node> SelectNodes(XPathExpression expression)
     {

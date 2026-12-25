@@ -8,7 +8,7 @@ namespace Meziantou.Framework.Compression;
 /// A 7z archive, read, created or updated as <see cref="System.IO.Compression.ZipArchive"/>. Reading supports every method
 /// of 7-Zip but the RAR ones (LZMA, LZMA2, PPMd, BZip2, Deflate, Deflate64, the branch filters, BCJ2, Delta, Swap2, Swap4,
 /// AES-256), solid archives, encrypted headers, multi-volume archives and self-extracting archives. Writing supports
-/// LZMA2, LZMA, PPMd, BZip2, Deflate and Copy, the branch filters, Delta, solid folders and AES-256.
+/// LZMA2, LZMA, PPMd, BZip2, Deflate, Deflate64 and Copy, the branch filters, BCJ2, Delta, solid folders and AES-256.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -54,11 +54,11 @@ public sealed partial class SevenZipArchive : Archive
 {
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
-    private readonly long _baseOffset;
+    private long _baseOffset;
     private readonly ArchiveEntryList<SevenZipArchiveEntry> _entries = new();
     private readonly SevenZipDecoderContext _decoderContext;
     private readonly SevenZipWriterSettings? _writerSettings;
-    private readonly SevenZipDatabase? _database;
+    private SevenZipDatabase? _database;
     private readonly SevenZipCursorSlot _cursorSlot = new();
     private SevenZipParallelExtractor? _parallelExtractor;
 
@@ -102,6 +102,13 @@ public sealed partial class SevenZipArchive : Archive
     /// </exception>
     /// <exception cref="ArgumentException">The compression options are not valid.</exception>
     public SevenZipArchive(Stream stream, SevenZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions)
+        : this(stream, mode, leaveOpen, readerOptions, compressionOptions, fileTarget: null)
+    {
+        InitializeAsync(readerOptions?.Password, async: false, CancellationToken.None).GetCompletedResult();
+    }
+
+    /// <summary>Sets the fields of the archive, without reading or writing it (<see cref="InitializeAsync"/>).</summary>
+    private SevenZipArchive(Stream stream, SevenZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions, ArchiveFileTarget? fileTarget)
     {
         ArgumentNullException.ThrowIfNull(stream);
         if (mode is not (SevenZipArchiveMode.Read or SevenZipArchiveMode.Create or SevenZipArchiveMode.Update))
@@ -117,6 +124,7 @@ public sealed partial class SevenZipArchive : Archive
             throw new ArgumentException("The stream must be writable.", nameof(stream));
 
         Mode = mode;
+        FileTarget = fileTarget;
         _leaveOpen = leaveOpen;
         _decoderContext = new SevenZipDecoderContext(readerOptions ?? new ArchiveReaderOptions());
         if (mode is SevenZipArchiveMode.Read && readerOptions?.VolumeResolver is { } resolver)
@@ -132,15 +140,74 @@ public sealed partial class SevenZipArchive : Archive
             {
                 _writerSettings = new SevenZipWriterSettings(compressionOptions ?? new SevenZipCompressionOptions());
             }
-
-            if (mode is SevenZipArchiveMode.Create)
+        }
+        catch
+        {
+            if (!_leaveOpen)
             {
-                _baseOffset = stream.Position;
-                _writer = CreateFolderWriter(stream);
+                stream.Dispose();
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Opens an archive, and reads its headers asynchronously: the synchronous methods of the stream that read it are not used.</summary>
+    /// <param name="stream">The archive. It must be seekable, readable to read or update an archive, and writable to create or update one.</param>
+    /// <param name="mode">The mode of the archive.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when the archive is disposed.</param>
+    /// <param name="readerOptions">The options to read the archive, or <see langword="null"/> for the default options.</param>
+    /// <param name="compressionOptions">The options to write the archive, or <see langword="null"/> for the default options.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The archive. Dispose it with <see cref="Archive.DisposeAsync"/> to write it asynchronously.</returns>
+    /// <exception cref="InvalidDataException">The archive is corrupted.</exception>
+    /// <exception cref="ArchivePasswordException">The headers are encrypted and the password is missing or wrong.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The archive uses a feature that is not supported, or it is opened in <see cref="SevenZipArchiveMode.Update"/> mode and it
+    /// is a self-extracting archive, or has data that an update would lose, such as comments.
+    /// </exception>
+    /// <exception cref="ArgumentException">The stream does not support the operations of the mode, or the compression options are not valid.</exception>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Compression.Tests/SevenZipArchiveTests.cs" ref:region="SevenZipArchive_CreateAsync" ref:dedent="true">
+    /// // The stream may refuse synchronous reads and writes
+    /// await using (var archive = await SevenZipArchive.CreateAsync(stream, SevenZipArchiveMode.Create, leaveOpen: true, cancellationToken: cancellationToken))
+    /// {
+    ///     await using var content = archive.CreateEntry("hello.txt").Open();
+    ///     await content.WriteAsync("Hello from 7z"u8.ToArray(), cancellationToken);
+    /// }
+    ///
+    /// await using (var archive = await SevenZipArchive.CreateAsync(stream, leaveOpen: true, cancellationToken: cancellationToken))
+    /// {
+    ///     using var reader = new StreamReader(await archive.GetEntry("hello.txt")!.OpenAsync(cancellationToken));
+    ///     Assert.Equal("Hello from 7z", await reader.ReadToEndAsync(cancellationToken));
+    /// }
+    /// </code>
+    /// </example>
+    public static Task<SevenZipArchive> CreateAsync(Stream stream, SevenZipArchiveMode mode = SevenZipArchiveMode.Read, bool leaveOpen = false, ArchiveReaderOptions? readerOptions = null, SevenZipCompressionOptions? compressionOptions = null, CancellationToken cancellationToken = default)
+    {
+        return CreateAsync(async: true, stream, mode, leaveOpen, readerOptions, compressionOptions, fileTarget: null, cancellationToken).AsTask();
+    }
+
+    internal static async ValueTask<SevenZipArchive> CreateAsync(bool async, Stream stream, SevenZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions, ArchiveFileTarget? fileTarget, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var archive = new SevenZipArchive(stream, mode, leaveOpen, readerOptions, compressionOptions, fileTarget);
+        await archive.InitializeAsync(readerOptions?.Password, async, cancellationToken).ConfigureAwait(false);
+        return archive;
+    }
+
+    private async ValueTask InitializeAsync(string? password, bool async, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (Mode is SevenZipArchiveMode.Create)
+            {
+                _baseOffset = _stream.Position;
+                _writer = CreateFolderWriter(_stream);
                 return;
             }
 
-            _database = SevenZipArchiveFormat.ReadDatabase(stream, _decoderContext, allowStub: mode is SevenZipArchiveMode.Read);
+            _database = await SevenZipArchiveFormat.ReadDatabaseAsync(_stream, _decoderContext, allowStub: Mode is SevenZipArchiveMode.Read, async, cancellationToken).ConfigureAwait(false);
             foreach (var item in _database.Files)
             {
                 if (item.IsAnti)
@@ -154,9 +221,9 @@ public sealed partial class SevenZipArchive : Archive
                 _entries.Add(new SevenZipArchiveEntry(this, item, isNew: false));
             }
 
-            if (mode is SevenZipArchiveMode.Update)
+            if (Mode is SevenZipArchiveMode.Update)
             {
-                InitializeUpdate(readerOptions?.Password);
+                InitializeUpdate(password);
             }
             else
             {
@@ -168,7 +235,7 @@ public sealed partial class SevenZipArchive : Archive
         {
             if (!_leaveOpen)
             {
-                stream.Dispose();
+                await _stream.DisposeAsync(async).ConfigureAwait(false);
             }
 
             throw;

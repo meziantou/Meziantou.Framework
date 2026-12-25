@@ -1,6 +1,6 @@
 namespace Meziantou.Framework.Compression;
 
-/// <summary>The compression method of the content of a new 7z archive. The Deflate64 method can only be read.</summary>
+/// <summary>The compression method of the content of a new 7z archive.</summary>
 public enum SevenZipCompressionMethod
 {
     /// <summary>LZMA2, the default method of 7-Zip.</summary>
@@ -20,4 +20,7 @@ public enum SevenZipCompressionMethod
 
     /// <summary>No compression.</summary>
     Copy,
+
+    /// <summary>Deflate64: Deflate with a window of 64 KiB, instead of 32 KiB. Fewer programs can read it.</summary>
+    Deflate64,
 }

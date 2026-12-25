@@ -9,7 +9,7 @@ namespace Meziantou.Framework.Compression.Internals.SevenZip;
 /// enter each coder, which are the unpack sizes of the folder.
 /// </summary>
 [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Complete disposes the encoders, which dispose the counter of the packed stream")]
-internal sealed class SevenZipEncoderChain
+internal sealed class SevenZipEncoderChain : ISevenZipFolderEncoder
 {
     private readonly SevenZipEncoderSpec[] _specs;
     private readonly CountingWriteStream[] _counters;
@@ -18,9 +18,17 @@ internal sealed class SevenZipEncoderChain
     private readonly long _packOffset;
 
     public SevenZipEncoderChain(Stream output, IReadOnlyList<SevenZipEncoderSpec> specs)
+        : this(output, specs, output.Position)
+    {
+    }
+
+    /// <param name="output">The stream of the packed data.</param>
+    /// <param name="specs">The coders, at least one.</param>
+    /// <param name="outputOffset">The offset of the packed stream in the archive.</param>
+    public SevenZipEncoderChain(Stream output, IReadOnlyList<SevenZipEncoderSpec> specs, long outputOffset)
     {
         _specs = [.. specs];
-        _packOffset = output.Position;
+        _packOffset = outputOffset;
         _packCounter = new CountingWriteStream(output, leaveOpen: true);
         _counters = new CountingWriteStream[_specs.Length];
         _properties = new Func<byte[]>[_specs.Length];
@@ -36,12 +44,10 @@ internal sealed class SevenZipEncoderChain
         Input = current;
     }
 
-    /// <summary>Gets the stream to write the unpacked data to.</summary>
     public Stream Input { get; }
 
     public long UnpackedLength => _counters[0].Count;
 
-    /// <summary>Releases the encoders, whose output rejects the writes.</summary>
     public void Abandon()
     {
         try
@@ -54,7 +60,6 @@ internal sealed class SevenZipEncoderChain
         }
     }
 
-    /// <summary>Flushes the encoders and returns the folder they wrote.</summary>
     public SevenZipFolder Complete()
     {
         Input.Dispose();

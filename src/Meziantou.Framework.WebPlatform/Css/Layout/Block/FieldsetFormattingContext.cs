@@ -34,7 +34,7 @@ internal sealed class FieldsetState
 /// <para>
 /// The box is sized as a block container (<see cref="FormattingContext.Layout"/>), with its paddings, which are the ones of the
 /// content box: the content box is laid out in the padding box of the fieldset and inherits its paddings (the style of the
-/// principal box has no overflow and no columns, see <c>StyleEngine.CreateFieldsetStyles</c>).
+/// principal box has no overflow and no columns, see <c>StyleEngine.CreateFieldsetFrameStyle</c>).
 /// </para>
 /// <para>
 /// The rendered legend: "If the computed value of 'inline-size' is 'auto', then the used value is the fit-content inline size"

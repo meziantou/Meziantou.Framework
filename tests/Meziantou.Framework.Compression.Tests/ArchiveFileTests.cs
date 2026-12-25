@@ -472,6 +472,93 @@ public sealed class ArchiveFileTests
         Assert.IsType<ZipArchive>(zip);
     }
 
+    [Theory]
+    [InlineData("Archive")]
+    [InlineData("Rar")]
+    [InlineData("SevenZip")]
+    [InlineData("Zip")]
+    public async Task OpenAsync_AgreesWithOpen(string directory)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var options = new ArchiveReaderOptions { Password = "password" };
+        var opened = 0;
+        foreach (var path in Directory.GetFiles(GetPath(directory)))
+        {
+            var data = await File.ReadAllBytesAsync(path, cancellationToken);
+            foreach (var chunkSize in new[] { int.MaxValue, 1000 })
+            {
+                using var expectedStream = new MemoryStream(data);
+                await using var stream = new ScriptedReadStream(data) { Seekable = true, AsyncOnly = true, ChunkSize = chunkSize };
+                Assert.Equal(Capture(() => ArchiveFile.DetectFormat(expectedStream, options), out var exception), await CaptureAsync(() => ArchiveFile.DetectFormatAsync(stream, options, cancellationToken), exception));
+                Assert.Equal(expectedStream.Position, stream.Position);
+
+                using var expected = Capture(() => ArchiveFile.Open(expectedStream, options, leaveOpen: true), out exception);
+                await using var archive = await CaptureAsync(() => ArchiveFile.OpenAsync(stream, options, leaveOpen: true, cancellationToken), exception);
+                AssertSameEntries(expected, archive);
+                opened += archive is null ? 0 : 1;
+            }
+
+            using var expectedFile = Capture(() => ArchiveFile.Open(path, options), out var fileException);
+            await using var file = await CaptureAsync(() => ArchiveFile.OpenAsync(path, options, cancellationToken), fileException);
+            AssertSameEntries(expectedFile, file);
+            Assert.Equal(ArchiveFile.DetectFormat(path, options), await ArchiveFile.DetectFormatAsync(path, options, cancellationToken));
+        }
+
+        Assert.True(opened > 0);
+
+        static void AssertSameEntries(Archive? expected, Archive? actual)
+        {
+            Assert.Equal(expected?.GetType(), actual?.GetType());
+            Assert.Equal(expected?.Entries.Select(entry => (entry.FullName, entry.Length)), actual?.Entries.Select(entry => (entry.FullName, entry.Length)));
+        }
+
+        static T? Capture<T>(Func<T> func, out Exception? exception)
+        {
+            try
+            {
+                exception = null;
+                return func();
+            }
+            catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+            {
+                exception = ex;
+                return default;
+            }
+        }
+
+        static async Task<T?> CaptureAsync<T>(Func<Task<T>> func, Exception? expected)
+        {
+            if (expected is null)
+                return await func();
+
+            var exception = await Assert.ThrowsAnyAsync<Exception>(async () => await func());
+            Assert.Equal((expected.GetType(), expected.Message), (exception.GetType(), exception.Message));
+            return default;
+        }
+    }
+
+    [Fact]
+    public async Task OpenAsync_LeaveOpen()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        foreach (var name in new[] { "Archive/sample.tar", "Archive/sample.tar.gz", "SevenZip/lzma2.7z", "Rar/libarchive-rar.rar", "Zip/deflate.zip", "Archive/README.md" })
+        {
+            foreach (var leaveOpen in new[] { false, true })
+            {
+                var stream = new MemoryStream(await File.ReadAllBytesAsync(GetPath(name), cancellationToken));
+                try
+                {
+                    await using var archive = await ArchiveFile.OpenAsync(stream, leaveOpen: leaveOpen, cancellationToken: cancellationToken);
+                }
+                catch (InvalidDataException) when (name is "Archive/README.md")
+                {
+                }
+
+                Assert.Equal(leaveOpen, stream.CanRead);
+            }
+        }
+    }
+
     [Fact]
     public void Open_MultiVolumeFromPath()
     {
@@ -2239,6 +2326,28 @@ public sealed class ArchiveFileTests
         Assert.Equal("Content of b.txt", contents["b.txt"]);
         #endregion
         Assert.HasCount(2, contents);
+    }
+
+    [Fact]
+    public async Task Documentation_OpenAsync()
+    {
+        var names = new List<string>();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var stream = new ScriptedReadStream(await File.ReadAllBytesAsync(GetPath("Archive/sample.tar.gz"), cancellationToken)) { Seekable = true, AsyncOnly = true };
+
+        #region ArchiveFile_OpenAsync
+        // The stream is seekable, but it may refuse synchronous reads
+        await using var archive = await ArchiveFile.OpenAsync(stream, cancellationToken: cancellationToken);
+        foreach (var entry in archive.Entries.Where(entry => !entry.IsDirectory))
+        {
+            await using var content = await entry.OpenAsync(cancellationToken);
+            using var copy = new MemoryStream();
+            await content.CopyToAsync(copy, cancellationToken);
+            names.Add(entry.FullName);
+        }
+        #endregion
+
+        Assert.Equal(["hello.txt", "docs/lines.txt", "docs/sub/nested.txt", "link-to-hello"], names);
     }
 
     [Fact]

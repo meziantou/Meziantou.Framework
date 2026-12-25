@@ -56,6 +56,39 @@ public sealed class SevenZipInteropTests
     }
 
     [Theory]
+    [InlineData(SevenZipCompressionMethod.Lzma2, null)]
+    [InlineData(SevenZipCompressionMethod.Copy, null)]
+    [InlineData(SevenZipCompressionMethod.Deflate64, "secret")]
+    public async Task Writer_Bcj2IsExtractedBy7Zip(SevenZipCompressionMethod method, string? password)
+    {
+        await AssertWriterAsync(new SevenZipCompressionOptions { Method = method, Filter = SevenZipFilter.Bcj2, Solid = false, Password = password }, password);
+        await AssertWriterAsync(new SevenZipCompressionOptions { Method = method, Filters = [SevenZipFilter.Delta, SevenZipFilter.Bcj2], Password = password }, password);
+    }
+
+    [Fact]
+    public async Task Writer_Bcj2_InstructionAtTheEndIsExtractedBy7Zip()
+    {
+        var tools = await CompressionTools.GetAsync();
+        using var folder = TestFiles.CreateTemporaryFolder();
+        byte[][] ends = [[0xE8], [0xE9], [0x0F, 0x84], [0xE8, 1], [0xE8, 1, 2, 3], [0xE8, 1, 0, 0, 0], [0xE8, 0xE8, 0xE8, 0xE8, 0xE8, 0xE8]];
+        for (var i = 0; i < ends.Length; i++)
+        {
+            foreach (var prefixLength in new[] { 0, 1000 })
+            {
+                var archive = folder.GetPath($"end{i}-{prefixLength}.7z");
+                using (var writer = SevenZipFile.Open(archive, SevenZipArchiveMode.Create, compressionOptions: new SevenZipCompressionOptions { Filter = SevenZipFilter.Bcj2 }))
+                {
+                    using var stream = writer.CreateEntry("a.exe").Open();
+                    stream.Write(new byte[prefixLength]);
+                    stream.Write(ends[i]);
+                }
+
+                await tools.RunSevenZipAsync("t", archive);
+            }
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(ReaderCases))]
     public async Task Reader_ExtractsArchivesOf7Zip(string switches, string? password)
     {

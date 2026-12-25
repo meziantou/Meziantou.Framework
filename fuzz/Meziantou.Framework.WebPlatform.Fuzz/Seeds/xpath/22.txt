@@ -1,0 +1,1 @@
+//*[//a[last()] = . or count(//b[position() < 3]) = 2]

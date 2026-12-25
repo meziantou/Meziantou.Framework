@@ -12,6 +12,7 @@ The tool does not edit the text of a file: it parses the file, changes the nodes
 - the character references that do not need escaping are written as characters, and the ones that do are written in their standard form (`&amp;`, `&lt;`...);
 - the name of the doctype is in lowercase, and its public and system identifiers are kept, since browsers select the rendering mode from them;
 - the XML declaration at the start of the file (`<?xml version="1.0"?>`) is kept, and the other ones become comments, as in a browser;
+- a line break is added before a processing instruction whose name starts with `xml`, such as `<?xmlfoo?>`, when it becomes the start of the file because the parser ignored what precedes it: browsers would read the encoding of the file from it;
 - a `pre`, `textarea` or `listing` element whose content starts with an empty line keeps it, but the single line break that a browser ignores after the start tag is removed;
 - the elements that the parser adds are written, such as a missing `tbody` of a table;
 - the whitespace between the elements stays, except where the parser moves it: the line break after the doctype is removed, and the whitespace after `</body>` moves into the body.

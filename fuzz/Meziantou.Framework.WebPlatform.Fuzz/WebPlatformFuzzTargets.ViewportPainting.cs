@@ -13,7 +13,8 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// The target of the painting of the viewport, which skips the content outside of it: the input is decoded to nested boxes, texts and tables with
 /// what moves the pixels out of the boxes (shadows, outlines, filters, transforms...) or the boxes themselves (positions, scroll containers). For
 /// several scroll positions, the viewport has the same pixels as when the whole document is painted, and the display list is not larger.
-/// Painting the document again gives the same display list, also with the print media type.
+/// Painting the document again gives the same display list, also with the print media type. The hit testing finds the same boxes with
+/// and without the index of the fragments.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -159,9 +160,31 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.True(actual.Items.Length <= expected.Items.Length, $"the viewport is painted with {actual.Items.Length} items, and the document with {expected.Items.Length}: {markup}");
             var expectedPixels = Rasterize(expected);
             var index = expectedPixels.AsSpan().CommonPrefixLength(Rasterize(actual));
+            CompareHitTesting();
             FuzzAssert.True(index == expectedPixels.Length, $"the pixel ({index % ViewportPaintingWidth}, {index / ViewportPaintingWidth}) of the viewport scrolled to {engine.ViewportScrollState.Offset} is not the one of the document: {markup}");
 
             DisplayList Paint(PhysicalRect? part) => Painter.Paint(engine, document, fragment, engine.ViewportScrollState.Offset, DisplayColor.White, hidesAnimatedCaret: false, out _, out _, part);
+        }
+
+        void CompareHitTesting()
+        {
+            // (the index is created by the second hit testing, and used after the document is scrolled)
+            var expected = new List<HitTestResult>();
+            var actual = new List<HitTestResult>();
+            for (var y = 0.5; y < ViewportPaintingHeight; y += 22)
+            {
+                for (var x = 0.5; x < ViewportPaintingWidth; x += 21)
+                {
+                    foreach (var all in (ReadOnlySpan<bool>)[true, false])
+                    {
+                        expected.Clear();
+                        actual.Clear();
+                        HitTesting.HitTest(engine, new PhysicalOffset(x, y), expected, all, minIndexedItemCount: int.MaxValue);
+                        HitTesting.HitTest(engine, new PhysicalOffset(x, y), actual, all, minIndexedItemCount: 0);
+                        FuzzAssert.True(expected.SequenceEqual(actual), $"the {actual.Count} boxes hit at ({x}, {y}) with the index are not the {expected.Count} ones hit without it, scrolled to {engine.ViewportScrollState.Offset}: {markup}");
+                    }
+                }
+            }
         }
 
         static Rgba64[] Rasterize(DisplayList displayList)

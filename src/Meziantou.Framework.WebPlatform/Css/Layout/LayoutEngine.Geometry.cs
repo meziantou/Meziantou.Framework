@@ -10,6 +10,8 @@ internal sealed partial class LayoutEngine
 {
     private List<PaintItem>? _paintOrder;
     private int _paintOrderVersion = -1;
+    private HitTestIndex? _hitTestIndex;
+    private (int Layout, int Paint, int Dom)? _hitTestIndexVersion;
     private BoxTreeIndex? _boxTreeIndex;
     private int _boxTreeIndexVersion = -1;
 
@@ -47,6 +49,29 @@ internal sealed partial class LayoutEngine
         }
 
         return _paintOrder;
+    }
+
+    /// <summary>
+    /// Returns the index of <see cref="GetPaintOrder"/> for the hit testing, or null when it is short. The creation of the index
+    /// visits all the fragments, as a hit testing without index: it is created by the second hit testing of a layout.
+    /// </summary>
+    /// <param name="minItemCount">The number of items from which a painting order is indexed (for the tests).</param>
+    internal HitTestIndex? GetHitTestIndex(int minItemCount = HitTestIndex.MinItemCount)
+    {
+        var paintOrder = GetPaintOrder();
+        if (paintOrder.Count < minItemCount)
+            return null;
+
+        // (the transforms can change without a layout)
+        var version = (_fragmentIndexVersion, _contentPaintVersion, _document.DomVersion);
+        if (_hitTestIndexVersion != version)
+        {
+            _hitTestIndexVersion = version;
+            _hitTestIndex = null;
+            return null;
+        }
+
+        return _hitTestIndex ??= new HitTestIndex(paintOrder);
     }
 
     /// <summary>

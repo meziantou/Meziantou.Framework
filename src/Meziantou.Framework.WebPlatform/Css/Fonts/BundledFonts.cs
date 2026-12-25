@@ -145,7 +145,9 @@ internal static class BundledFonts
             (metrics.CapHeight ?? metrics.Ascent) / unitsPerEm,
             zero != 0 ? font.GetAdvanceWidth(zero) / unitsPerEm : 0.5,
             water != 0 ? font.GetAdvanceWidth(water) / unitsPerEm : 1,
-            (metrics.Ascent + metrics.Descent + metrics.LineGap) / unitsPerEm);
+            metrics.Ascent / unitsPerEm,
+            metrics.Descent / unitsPerEm,
+            metrics.LineGap / unitsPerEm);
     }, LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>
@@ -183,6 +185,14 @@ internal static class BundledFonts
     };
 }
 
-/// <summary>The ratios to the font size of the font-relative units of a font (ex, cap, ch, ic, and line-height: normal).</summary>
+/// <summary>The ratios to the font size of the font-relative units of a font (ex, cap, ch and ic), and of the metrics of <c>line-height: normal</c>.</summary>
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
-internal readonly record struct DefaultFontRatios(double XHeight, double CapHeight, double ZeroAdvance, double IdeographicAdvance, double NormalLineHeight);
+internal readonly record struct DefaultFontRatios(double XHeight, double CapHeight, double ZeroAdvance, double IdeographicAdvance, double Ascent, double Descent, double LineGap)
+{
+    /// <summary>Returns the used value of <c>line-height: normal</c>, with the metrics rounded as the ones of the elements (<see cref="MatchedFont.RoundMetrics"/>).</summary>
+    public double GetNormalLineHeight(double fontSize)
+    {
+        var (ascent, descent, lineGap) = MatchedFont.RoundMetrics(Ascent * fontSize, Descent * fontSize, LineGap * fontSize, hasOverrides: false);
+        return ascent + descent + lineGap;
+    }
+}

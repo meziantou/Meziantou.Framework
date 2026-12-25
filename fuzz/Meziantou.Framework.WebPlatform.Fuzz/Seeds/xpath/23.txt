@@ -1,0 +1,1 @@
+//b[contains(//a, 'a') and not(//zz)][//b[//a][1]]

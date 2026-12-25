@@ -243,22 +243,28 @@ public static class ImagingScreenshotExtensions
         ArgumentNullException.ThrowIfNull(element);
         var document = element.OwnerDocument ?? throw new InvalidOperationException("The element has no document.");
 
-        // (the element may be outside of the viewport)
-        var displayList = GetDisplayList(document, options?.OmitBackground ?? false, fullPage: false, wholeDocument: true);
+        if (document.BrowsingContext is null)
+            throw CreateNotRenderedException();
+
         var rect = element.GetBoundingClientRect();
         var area = new PhysicalRect(Math.Min(rect.Left, rect.Right), Math.Min(rect.Top, rect.Bottom), Math.Abs(rect.Width), Math.Abs(rect.Height));
+
+        // (the element may be outside of the viewport)
+        var displayList = GetDisplayList(document, options?.OmitBackground ?? false, fullPage: false, wholeDocument: true, area);
         if (area.IsEmpty)
             throw new InvalidOperationException("The element is not rendered or its border box is empty.");
 
         return Render(document, displayList, area, options, pool, pageScale: document.GetPageScale());
     }
 
-    private static DisplayList GetDisplayList(Document document, bool transparentCanvas, bool fullPage, bool wholeDocument)
+    private static InvalidOperationException CreateNotRenderedException() => new("The document is not rendered: it is not the active document of a browsing context.");
+
+    private static DisplayList GetDisplayList(Document document, bool transparentCanvas, bool fullPage, bool wholeDocument, PhysicalRect? area = null)
     {
         if (document.BrowsingContext is null)
-            throw new InvalidOperationException("The document is not rendered: it is not the active document of a browsing context.");
+            throw CreateNotRenderedException();
 
-        return document.PaintScreenshot(transparentCanvas, fullPage, wholeDocument) ?? throw new InvalidOperationException("The document is not rendered.");
+        return document.PaintScreenshot(transparentCanvas, fullPage, wholeDocument, area) ?? throw new InvalidOperationException("The document is not rendered.");
     }
 
     /// <summary>

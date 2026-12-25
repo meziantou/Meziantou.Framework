@@ -629,6 +629,11 @@ internal sealed class BlockFormattingContext : FormattingContext
             var size = writingDirection.ToLogical(fragment.Size);
             var blockOffset = collapsesMargins ? placement.Place(childMargins, size.Block + extraBlockSize) : placement.PlaceWithoutCollapsing(childMargins, size.Block);
             builder.AddChild(fragment, new LogicalOffset(inlineOffset, content.Offset.Block + blockOffset));
+            if (childMargins.Clearance is { } childClearance && childBox.SplitInlineParent is not null)
+            {
+                (builder.ClearanceExtents ??= [])[childBox] = childClearance + childMargins.Start.Sum;
+            }
+
             fragment.IsHiddenForPaint = clamped is not null;
             lineClamp?.EndBox(startsAfterMaxLines, hasContent: !childMargins.CollapsedThrough);
 

@@ -738,6 +738,163 @@ public sealed class PositionedLayoutTests : IDisposable
         Assert.Same(document.GetElementById("green"), document.ElementFromPoint(50, 50));
     }
 
+    [Theory]
+    [InlineData("position: relative")]
+    [InlineData("position: relative; z-index: 0")]
+    [InlineData("opacity: 0.5")]
+    public void FloatInInlineLayer_IsPaintedInTheLayerOfTheInlineBox(string style)
+    {
+        // https://drafts.csswg.org/css2/#elaborate-stacking-contexts: the positioned inline box is painted, with its float, above the
+        // in-flow inline content that follows it and above the positioned box that precedes it
+        var document = Parse($"""
+            <div id=before style='position: relative; width: 40px; height: 40px'></div>
+            <span style='{style}'><div id=float style='float: left; width: 50px; height: 50px; margin-top: -20px'></div></span><b id=after style='display: inline-block; width: 40px; height: 20px; margin-left: -30px'></b>
+            """);
+        Assert.Equal("float", document.ElementFromPoint(10, 30)!.Id);
+        Assert.Equal("float", document.ElementFromPoint(30, 45)!.Id);
+        Assert.Equal("after", document.ElementFromPoint(55, 45)!.Id);
+    }
+
+    [Fact]
+    public void FloatInNestedInlineLayers_IsPaintedInTheInnermostOne()
+    {
+        // The float belongs to the inner inline box, which is painted below the positioned box that follows it
+        var document = Parse("""
+            <span style='position: relative'><span style='position: relative'><div id=float style='float: left; width: 50px; height: 50px'></div></span><b id=inside style='display: inline-block; position: relative; width: 20px; height: 20px; margin-left: -40px'></b></span>
+            """);
+        Assert.Equal("float", document.ElementFromPoint(5, 5)!.Id);
+        Assert.Equal("inside", document.ElementFromPoint(15, 5)!.Id);
+        Assert.Equal("float", document.ElementFromPoint(35, 5)!.Id);
+    }
+
+    [Fact]
+    public void FloatBetweenTheBlocksOfAnInlineLayer_IsPaintedBetweenTheirBackgroundsAndTheirInlineContent()
+    {
+        var document = Parse("""
+            <span style='position: relative'><div style='height: 20px'></div><div id=float style='float: left; width: 50px; height: 50px'></div><div id=block style='height: 20px'><b id=inline style='display: inline-block; width: 20px; height: 20px; margin-left: -30px'></b></div></span>
+            """);
+        Assert.Equal("float", document.ElementFromPoint(10, 30)!.Id);
+        Assert.Equal("inline", document.ElementFromPoint(30, 30)!.Id);
+        Assert.Equal("float", document.ElementFromPoint(45, 30)!.Id);
+        Assert.Equal("block", document.ElementFromPoint(100, 30)!.Id);
+    }
+
+    [Fact]
+    public void BlockInInline_BandMovesWithTheRelativePositioningOfTheInlineBoxes()
+    {
+        // https://drafts.csswg.org/css2/#anonymous-block-level: the area of the inline box beside the block moves with the inline
+        // box, not with the relative positioning of the block
+        var document = Parse("""
+            <div id=a><span id=outer style='position: relative; left: 100px'><span id=inner style='position: relative; top: 30px'><div id=block style='position: relative; top: 50px; width: 50px; height: 20px'></div></span></span></div>
+            """);
+        Assert.Equal("a", document.ElementFromPoint(50, 10)!.Id);
+        Assert.Equal("outer", document.ElementFromPoint(150, 10)!.Id);
+        Assert.Equal("inner", document.ElementFromPoint(110, 40)!.Id);
+        Assert.Equal("inner", document.ElementFromPoint(300, 40)!.Id);
+        Assert.Equal("block", document.ElementFromPoint(110, 90)!.Id);
+        Assert.DoesNotContain(document.ElementsFromPoint(50, 40), element => element.Id is "inner" or "outer");
+    }
+
+    [Fact]
+    public void BlockInInline_BandDoesNotContainTheMarginsAroundTheBlocks()
+    {
+        // The area is the border box of the anonymous block box around the adjacent blocks: the margins that collapse through it
+        // belong to the block container, the ones between the blocks to the inline box
+        var document = Parse("""
+            <div id=a style='height: 200px; padding-top: 1px'><span id=s><div style='width: 50px; height: 20px; margin: 19px 0 -5px'></div></span></div>
+            <div id=b style='height: 200px; padding-top: 1px'><span id=t><div style='width: 50px; height: 20px; margin: 19px 0'></div><div style='width: 50px; height: 20px; margin: 19px 0'></div></span></div>
+            """);
+        Assert.Equal("a", document.ElementFromPoint(100, 10)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(100, 25)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(100, 38)!.Id);
+        Assert.Equal("a", document.ElementFromPoint(100, 45)!.Id);
+        Assert.Equal("b", document.ElementFromPoint(100, 211)!.Id);
+        Assert.Equal("t", document.ElementFromPoint(100, 230)!.Id);
+        Assert.Equal("t", document.ElementFromPoint(100, 250)!.Id);
+        Assert.Equal("t", document.ElementFromPoint(100, 270)!.Id);
+        Assert.Equal("b", document.ElementFromPoint(100, 290)!.Id);
+    }
+
+    [Theory]
+    [InlineData("position: relative")]
+    [InlineData("position: relative; z-index: 0")]
+    [InlineData("opacity: 0.5")]
+    public void InlineLayer_IsPaintedAboveItsBlocksAndItsFloats(string style)
+    {
+        // https://drafts.csswg.org/css2/#elaborate-stacking-contexts, step 6: the box of the inline element is painted with its inline
+        // content, after its in-flow blocks and its floats
+        var document = Parse($"""
+            <div style='height: 100px; padding-top: 20px'><span id=s1 style='padding: 15px; margin-left: -50px; {style}'><div id=float style='float: left; width: 50px; height: 50px'></div>XX</span></div>
+            <div style='padding-top: 20px'><span id=s2 style='padding: 15px; {style}'>XX<div id=block style='height: 30px; margin-top: -10px'></div></span></div>
+            """);
+        Assert.Equal("s1", document.ElementFromPoint(5, 40)!.Id);
+        Assert.Equal("float", document.ElementFromPoint(45, 65)!.Id);
+        Assert.Equal("s2", document.ElementFromPoint(5, 150)!.Id);
+        Assert.Equal("block", document.ElementFromPoint(300, 150)!.Id);
+    }
+
+    [Theory]
+    [InlineData("position: relative")]
+    [InlineData("opacity: 0.5")]
+    public void SplitInlineLayer_IsPaintedBelowItsPositionedDescendants(string style)
+    {
+        // The content of the inline box after the block is in the layer of the inline box, which precedes its positioned descendants
+        // in tree order
+        var document = Parse($"""
+            <span style='{style}'><div id=block style='position: relative; width: 60px; height: 20px'></div><b id=after style='display: inline-block; vertical-align: top; width: 40px; height: 20px; margin-top: -15px'></b></span>
+            """);
+        Assert.Equal("block", document.ElementFromPoint(10, 15)!.Id);
+        Assert.Contains(document.ElementsFromPoint(10, 15), element => element.Id == "after");
+        Assert.Equal("after", document.ElementFromPoint(10, 22)!.Id);
+    }
+
+    [Fact]
+    public void InlineStackingContext_IsPaintedAboveItsNegativeLayers()
+    {
+        var document = Parse("""
+            <span id=s style='padding: 15px; opacity: 0.5'>XX<b id=negative style='display: inline-block; position: relative; z-index: -1; width: 40px; height: 10px; margin-left: -15px'></b></span>
+            """);
+        Assert.Equal("s", document.ElementFromPoint(25, 5)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(40, 5)!.Id);
+        Assert.Contains(document.ElementsFromPoint(40, 5), element => element.Id == "negative");
+    }
+
+    [Theory]
+    // (the area starts where the block would be without its clearance and its margin, below the margins before it)
+    [InlineData("", "clear: both; height: 20px", 0)]
+    [InlineData("", "clear: both; height: 20px; margin-top: 15px", 0)]
+    [InlineData("<div style='height: 10px; margin-bottom: 20px'></div>", "clear: both; height: 20px; margin-top: 10px", 30)]
+    [InlineData("<div style='height: 10px; margin-bottom: 10px'></div>", "clear: both; height: 20px; margin-top: 30px", 20)]
+    [InlineData("<div style='height: 10px; margin-bottom: 20px'></div>", "overflow: hidden; width: 780px; height: 20px; margin-top: 10px", 30)]
+    public void BlockInInline_BandContainsTheAreaSkippedByTheClearance(string before, string style, double top)
+    {
+        var document = Parse($"<div id=a>{before}<span id=s><div style='float: left; width: 50px; height: 50px'></div><div id=block style='{style}'></div></span></div>");
+        var block = document.GetElementById("block")!.GetBoundingClientRect();
+        Assert.Equal(top + 50, block.Top);
+        Assert.Equal("s", document.ElementFromPoint(100, top + 1)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(100, top + 49)!.Id);
+        Assert.Equal("block", document.ElementFromPoint(100, top + 51)!.Id);
+        if (top > 0)
+        {
+            Assert.Equal("a", document.ElementFromPoint(100, top - 1)!.Id);
+        }
+    }
+
+    [Fact]
+    public void BlockInInline_AreaSkippedByTheClearance_FollowsTheChangesOfTheLayout()
+    {
+        var document = Parse("<div id=a><span id=s><div id=float style='float: left; width: 50px; height: 50px'></div><div id=block style='overflow: hidden; width: 780px; height: 20px'></div></span></div>");
+        Assert.Equal("s", document.ElementFromPoint(100, 40)!.Id);
+
+        document.GetElementById("float")!.SetAttribute("style", "float: left; width: 50px; height: 30px");
+        Assert.Equal("s", document.ElementFromPoint(100, 20)!.Id);
+        Assert.Equal("block", document.ElementFromPoint(100, 40)!.Id);
+
+        document.GetElementById("float")!.SetAttribute("style", "float: left; width: 5px; height: 30px");
+        Assert.Equal("block", document.ElementFromPoint(100, 10)!.Id);
+        Assert.NotEqual("s", document.ElementFromPoint(100, 25)!.Id);
+    }
+
     [Fact]
     public void AspectRatio_TheAxisWithAnAutomaticSizeIsRatioDependent()
     {

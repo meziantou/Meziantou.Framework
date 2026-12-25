@@ -233,15 +233,17 @@ internal sealed partial class LayoutEngine
     /// (<paramref name="fullPage"/>: the layout does not change, so the fixed positioned elements are painted where they are in
     /// the document at the current scroll position, and the scrollbars of the viewport are not painted). Without option, returns
     /// <see cref="GetDisplayList"/> (with the content outside of the viewport when <paramref name="wholeDocument"/> is set), or the frame of the last rendering update when its paint events changed the document. Returns null when the document is not rendered.
+    /// The content outside of the scrollport is clipped, unless the screenshot is the one of an <paramref name="area"/> that is not in the viewport.
     /// </summary>
-    public DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage, bool wholeDocument = false)
+    public DisplayList? PaintScreenshot(bool transparentCanvas, bool fullPage, bool wholeDocument = false, PhysicalRect? area = null)
     {
         if (!transparentCanvas && !fullPage)
         {
             if (_isFrameDisplayed && _frame is { } frame && _frameVersion == GetFrameVersion() && DisplayColor.PaintedGamut == RenderingColorSpace.Srgb && _document.RenderingBackend is { } backend)
                 return LiveCanvasImage.Draw(frame.Content, frame.Canvases, canvas => (canvas.GetDisplayedImage(backend, out var opaque), opaque));
 
-            return GetDisplayList(wholeDocument);
+            if (!IsOutsideOfViewport())
+                return GetDisplayList(wholeDocument);
         }
 
         if (EnsureLayout() is null)
@@ -254,9 +256,15 @@ internal sealed partial class LayoutEngine
 
         var baseColor = transparentCanvas ? DisplayColor.Transparent : GetCanvasBaseColor();
         if (!fullPage)
-            return Painter.Paint(this, _document, root, ViewportScrollState.Offset, baseColor, _isCaretBlinkedOff, out _, out _, wholeDocument ? null : GetViewportRect());
+            return Painter.Paint(this, _document, root, ViewportScrollState.Offset, baseColor, _isCaretBlinkedOff, out _, out _, wholeDocument ? null : GetViewportRect(), paintsOutsideOfViewport: IsOutsideOfViewport());
 
         return Painter.PaintFullPage(this, _document, root, GetFullPageSize(), baseColor, _isCaretBlinkedOff);
+
+        bool IsOutsideOfViewport()
+        {
+            var environment = _document.GetStyleEngine().Environment;
+            return area is { } rect && (rect.Left < 0 || rect.Top < 0 || rect.Right > environment.Width || rect.Bottom > environment.Height);
+        }
     }
 
     /// <summary>

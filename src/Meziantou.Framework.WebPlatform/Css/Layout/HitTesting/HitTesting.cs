@@ -43,7 +43,12 @@ internal static class HitTesting
     /// <paramref name="results"/>, the topmost first: all of them, or only the topmost one when <paramref name="all"/> is false.
     /// The layout is computed when it is out of date.
     /// </summary>
-    public static void HitTest(LayoutEngine engine, PhysicalOffset point, List<HitTestResult> results, bool all)
+    /// <param name="engine">The layout engine of the document.</param>
+    /// <param name="point">The point of the viewport.</param>
+    /// <param name="results">The list that receives the fragments.</param>
+    /// <param name="all">Whether all the fragments are needed.</param>
+    /// <param name="minIndexedItemCount">The number of fragments from which the <see cref="HitTestIndex"/> is used (for the tests).</param>
+    public static void HitTest(LayoutEngine engine, PhysicalOffset point, List<HitTestResult> results, bool all, int minIndexedItemCount = HitTestIndex.MinItemCount)
     {
         if (engine.EnsureLayout() is null)
             return;
@@ -72,7 +77,7 @@ internal static class HitTesting
                 SkipsCapturedElements = document.IsViewTransitionAnimating && document.HasElementsCapturedInViewTransition,
                 SkipsFrozenContents = document.HasFrozenViewTransitionScopes,
             };
-            HitTest(context, engine.GetPaintOrder());
+            HitTest(context, engine.GetPaintOrder(), engine.GetHitTestIndex(minIndexedItemCount));
         }
         finally
         {
@@ -126,8 +131,9 @@ internal static class HitTesting
     }
 
     /// <summary>Hit tests the items of a painting order, from the topmost. Returns whether the hit testing must stop (a fragment was hit and only the topmost one is needed).</summary>
-    private static bool HitTest(HitTestContext context, List<PaintItem> paintOrder)
+    private static bool HitTest(HitTestContext context, List<PaintItem> paintOrder, HitTestIndex? index = null)
     {
+        Func<int, HitTestIndex.Space, PhysicalOffset?>? getPointInSpace = index is null ? null : (spaceIndex, space) => GetPointInSpace(context, spaceIndex, space);
         var localPoints = context.LocalPoints;
         var results = context.Results;
         var all = context.All;
@@ -138,6 +144,13 @@ internal static class HitTesting
         var best3DDepth = double.NegativeInfinity;
         for (var i = paintOrder.Count - 1; i >= 0; i--)
         {
+            if (index is not null && index.IsEndOfBlock(i))
+            {
+                i = index.SkipBlocks(i, getPointInSpace!);
+                if (i < 0)
+                    break;
+            }
+
             var (fragment, isSplitInlineBand) = paintOrder[i];
             if (isSplitInlineBand)
             {
@@ -232,6 +245,22 @@ internal static class HitTesting
         }
 
         return false;
+    }
+
+    /// <summary>Returns the point in the coordinates of a space of the index, or null when nothing can be hit in the space.</summary>
+    private static PhysicalOffset? GetPointInSpace(HitTestContext context, int index, HitTestIndex.Space space)
+    {
+        if (context.PointsInSpaces.TryGetValue(index, out var point))
+            return point;
+
+        point = GetLocalPoint(context, space.Fragment);
+        if (space.IsScrolledContents && point is { } scroller)
+        {
+            point = IsClippedOut(context, space.Fragment, scroller) ? null : scroller + ((BoxFragment)space.Fragment).ScrollState!.Offset;
+        }
+
+        context.PointsInSpaces.Add(index, point);
+        return point;
     }
 
     /// <summary>
@@ -352,8 +381,11 @@ internal static class HitTesting
     }
 
     /// <summary>
-    /// Hit tests the band of a block split out of inline boxes (see <see cref="PaintItem.IsSplitInlineBand"/>): the margin box
-    /// of the block in the block axis, across the content box of the block container in the inline axis. The inline boxes are
+    /// Hit tests the band of a block split out of inline boxes (see <see cref="PaintItem.IsSplitInlineBand"/>): the border box
+    /// of the block in the block axis, with its margins next to an adjacent block of the same inline box (the border box of the
+    /// anonymous block box that contains the blocks: as in the browsers, the margins that collapse through it belong to the block
+    /// container), and the area skipped by its clearance, across the content box of the block container in the inline axis. The relative positioning of the block does not
+    /// move the band, the one of the inline boxes does (https://drafts.csswg.org/css2/#anonymous-block-level). The inline boxes are
     /// hit from the innermost. Returns whether one was hit.
     /// </summary>
     private static bool HitTestSplitInlineBand(HitTestContext context, BoxFragment fragment)
@@ -364,16 +396,27 @@ internal static class HitTesting
             return false;
 
         var content = container.ContentBoxRect;
-        var margin = fragment.MarginBoxRect.Translate(fragment.Offset - fragment.RelativeOffset);
-        var inBand = container.WritingDirection.IsHorizontal
-            ? point.X >= content.Left && point.X < content.Right && point.Y >= margin.Top && point.Y < margin.Bottom
-            : point.Y >= content.Top && point.Y < content.Bottom && point.X >= margin.Left && point.X < margin.Right;
-        if (!inBand)
-            return false;
+        var isAfterBlock = IsInSameAnonymousBlock(fragment.Box.PreviousSibling);
+        var isBeforeBlock = IsInSameAnonymousBlock(fragment.Box.NextSibling);
+        var margin = fragment.Margin;
+        var (blockStart, blockEnd) = (container.WritingDirection.BlockStart, container.WritingDirection.BlockEnd);
+        var area = fragment.BorderBoxRect
+            .Expand(new Sides<double>(GetMargin(PhysicalSide.Top, margin.Top), GetMargin(PhysicalSide.Right, margin.Right), GetMargin(PhysicalSide.Bottom, margin.Bottom), GetMargin(PhysicalSide.Left, margin.Left)))
+            .Translate(fragment.Offset - fragment.RelativeOffset);
+        var band = container.WritingDirection.IsHorizontal
+            ? new PhysicalRect(content.Left, area.Top, content.Width, area.Height)
+            : new PhysicalRect(area.Left, content.Top, area.Width, content.Height);
 
+        // The relative offset of the innermost inline box and of its ancestors (the one of the fragment includes its own offset)
+        var inlineOffset = fragment.RelativeOffset - GetRelativeOffset(fragment.Box);
         var hit = false;
         for (var inline = fragment.Box.SplitInlineParent; inline is { IsInlineBox: true, Element: { } element } && !ReferenceEquals(inline, container.Box); inline = inline.Parent)
         {
+            var inBand = band.Translate(inlineOffset).Contains(point.X, point.Y);
+            inlineOffset -= GetRelativeOffset(inline);
+            if (!inBand)
+                continue;
+
             if (inline.PseudoElement is not null || !IsHitTestTarget(inline.Style, element))
                 continue;
 
@@ -384,6 +427,23 @@ internal static class HitTesting
         }
 
         return hit;
+
+        bool IsInSameAnonymousBlock(LayoutBox? sibling)
+            => sibling is ContainerBox { SplitInlineParent: { } parent, IsBlockLevel: true, IsInFlow: true } && ReferenceEquals(parent.FirstContinuation, fragment.Box.SplitInlineParent!.FirstContinuation);
+
+        // (the anonymous block box starts where the block would be without its clearance, below the margins before it)
+        double GetMargin(PhysicalSide side, double value)
+        {
+            if (side == blockStart && fragment.IsFirstFragment && container.ClearanceExtents is { } extents && extents.TryGetValue(fragment.Box, out var extent))
+                return Math.Max(0, extent);
+
+            return (side == blockStart && isAfterBlock) || (side == blockEnd && isBeforeBlock) ? Math.Max(0, value) : 0;
+        }
+
+        PhysicalOffset GetRelativeOffset(ContainerBox box)
+            => box is { IsAnonymous: false, Style.Layout: { Position: PositionKind.Relative } layout }
+                ? PositionedLayout.GetRelativeOffset(layout, container.WritingDirection, content.Width, content.Height, out _)
+                : PhysicalOffset.Zero;
     }
 
     /// <summary>
@@ -744,6 +804,9 @@ internal static class HitTesting
         /// <summary>The ancestors walked by <see cref="GetLocalPoint(HitTestContext, Fragment, bool)"/> (above the count of the stack when it is called).</summary>
         public Stack<Fragment> WalkedFragments => points.WalkedFragments;
 
+        /// <summary>The point in the spaces of the <see cref="HitTestIndex"/>, or null when an ancestor clips it out.</summary>
+        public Dictionary<int, PhysicalOffset?> PointsInSpaces => points.PointsInSpaces;
+
         /// <summary>The last box that clips both axes whose children were tested, and whether the point is outside the shape of its overflow clip edge (see <see cref="IsClippedOut"/>).</summary>
         public BoxFragment? ShapedClipper { get; set; }
 
@@ -767,8 +830,12 @@ internal static class HitTesting
 
         public Stack<Fragment> WalkedFragments { get; } = new();
 
+        /// <summary>The point in the spaces of the <see cref="HitTestIndex"/>.</summary>
+        public Dictionary<int, PhysicalOffset?> PointsInSpaces { get; } = [];
+
         public void Clear()
         {
+            PointsInSpaces.Clear();
             LocalPoints.Clear();
             UnclippedLocalPoints.Clear();
             ClippingBoxes.Clear();

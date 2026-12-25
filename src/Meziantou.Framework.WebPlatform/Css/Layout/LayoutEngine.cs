@@ -283,6 +283,12 @@ internal sealed partial class LayoutEngine
         if (!_needsLayout && styleVersion == _boxTreeStyleVersion && _boxTree is not null)
             return;
 
+        if (TryKeepLayout(styleEngine))
+        {
+            _boxTreeStyleVersion = styleVersion;
+            return;
+        }
+
         _inLayout = true;
         var suspension = styleEngine.SuspendUpdates();
         var anchoring = false;
@@ -346,6 +352,7 @@ internal sealed partial class LayoutEngine
                 }
 
                 _boxTreeStyleVersion = styleVersion;
+                _boxTreeDocumentVersions = GetDocumentVersions();
                 if (_elementsWithLastRememberedSize is { Count: > 0 } remembered)
                 {
                     LastRememberedSizes.ForgetWithoutAutoKeyword(_boxTree, remembered);
@@ -500,6 +507,39 @@ internal sealed partial class LayoutEngine
             {
                 _snapshotRelayoutCount--;
             }
+        }
+    }
+
+    /// <summary>The versions of the document and of its animations when the box tree was last built or patched (see <see cref="TryKeepLayout"/>).</summary>
+    private (int Dom, long Animations) _boxTreeDocumentVersions;
+
+    private (int Dom, long Animations) GetDocumentVersions() => (_document.DomVersion, _document.AnimationsOrNull?.Version ?? 0);
+
+    /// <summary>
+    /// Returns whether the last layout is still the one of the document when only states of elements changed (e.g. the pointer
+    /// moved to another element) and no style of a box did. The documents whose layout depends on something else than their
+    /// styles (the relevance of the skipped contents, the scroll markers, the scroll state, the anchors) are laid out again.
+    /// </summary>
+    private bool TryKeepLayout(Cascade.StyleEngine styleEngine)
+    {
+        if (_needsLayout || _boxTree is not { ScrollControls: null, ContentVisibilityAutoBoxes.Count: 0 } || _root is null || _printSession is not null
+            || _boxesLayingOutSkippedContents is not null || _elementsWithLastRememberedSize is { Count: > 0 } || _scrollStateQueried || _anchorPositionedBoxes is { Count: > 0 }
+            || _boxTreeDocumentVersions != GetDocumentVersions())
+        {
+            return false;
+        }
+
+        _inLayout = true;
+        var suspension = styleEngine.SuspendUpdates();
+        try
+        {
+            styleEngine.ComputeReplacedStyles();
+            return styleEngine.HasNoBoxTreeChange;
+        }
+        finally
+        {
+            suspension.Dispose();
+            _inLayout = false;
         }
     }
 

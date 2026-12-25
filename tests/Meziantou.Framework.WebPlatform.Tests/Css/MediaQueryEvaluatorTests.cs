@@ -155,6 +155,8 @@ public sealed class MediaQueryEvaluatorTests
     [InlineData("(width: 100ch)", true)]
     [InlineData("(width: 50ic)", true)]
     [InlineData("(max-width: 41lh)", false)]
+    [InlineData("(width: calc(800 / 18 * 1lh))", true)] // The line height of the default font is rounded to 18px, as for the elements
+    [InlineData("(width: calc(800 / 18 * 1rlh))", true)]
     [InlineData("(width: 100vw)", true)]
     [InlineData("(width: 100vi)", true)]
     [InlineData("(width: 100svw)", true)]

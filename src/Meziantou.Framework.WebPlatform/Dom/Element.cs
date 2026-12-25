@@ -130,8 +130,8 @@ public partial class Element : Node
     }
 
     // The custom element state (3 bits), how the custom element registry is stored (2 bits), whether the element is on the
-    // stack of open elements of a parser (1 bit), and whether the parser knows the names of its attributes (1 bit), packed in
-    // a single byte so that the elements do not get bigger
+    // stack of open elements of a parser (1 bit), and whether the parser knows the names of its attributes (1 bit), and
+    // whether the element is in the list of active formatting elements of a parser (1 bit), packed in a single byte so that the elements do not get bigger
     private byte _customElementData;
 
     /// <summary>https://dom.spec.whatwg.org/#concept-element-custom-element-state</summary>
@@ -163,6 +163,13 @@ public partial class Element : Node
     {
         get => (_customElementData & 0b1000000) != 0;
         set => _customElementData = (byte)(value ? _customElementData | 0b1000000 : _customElementData & ~0b1000000);
+    }
+
+    /// <summary>Whether the element is in the list of active formatting elements of the HTML parser that created it (see <see cref="Html.Parsing.ActiveFormattingElements"/>).</summary>
+    internal bool IsInActiveFormattingElements
+    {
+        get => (_customElementData & 0b10000000) != 0;
+        set => _customElementData = (byte)(value ? _customElementData | 0b10000000 : _customElementData & ~0b10000000);
     }
 
     /// <summary>

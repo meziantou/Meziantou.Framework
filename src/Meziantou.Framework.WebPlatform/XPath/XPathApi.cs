@@ -194,7 +194,7 @@ public sealed class XPathResult
 [IdlInterface("XPathExpression", "https://dom.spec.whatwg.org/#xpathexpression")]
 public sealed class XPathExpression
 {
-    private sealed record CompiledXPathExpression(ClrXPathExpression Expression, string HtmlPrefix, string FunctionPrefix);
+    private sealed record CompiledXPathExpression(ClrXPathExpression Expression, string HtmlPrefix, string FunctionPrefix, ClrXPathExpression[] Constants);
 
     private const int MaxCachedExpressionLength = 1000;
     private const int MaxCachedExpressionCount = 1024;
@@ -240,14 +240,14 @@ public sealed class XPathExpression
         try
         {
             // The constructor compiles the expression for the XML documents first: its syntax is checked before it is rewritten
-            var rewritten = XPathExpressionRewriter.RewriteWithNamespaces(key.Expression, key.Html);
+            var rewritten = XPathExpressionRewriter.RewriteWithNamespaces(key.Expression, key.Html, replaceConstants: true);
             var expression = key.Html ? null : ClrXPathExpression.Compile(key.Expression);
             if (expression is null || rewritten.Expression != key.Expression)
             {
                 expression = ClrXPathExpression.Compile(rewritten.Expression);
             }
 
-            return new CompiledXPathExpression(expression, rewritten.HtmlPrefix, rewritten.FunctionPrefix);
+            return new CompiledXPathExpression(expression, rewritten.HtmlPrefix, rewritten.FunctionPrefix, [.. rewritten.Constants.Select(ClrXPathExpression.Compile)]);
         }
         catch (XPathException ex)
         {
@@ -262,7 +262,18 @@ public sealed class XPathExpression
         var clone = compiled.Expression.Clone();
         try
         {
-            clone.SetContext(new DomXsltContext(_resolver, compiled.HtmlPrefix, compiled.FunctionPrefix));
+            var context = new DomXsltContext(_resolver, compiled.HtmlPrefix, compiled.FunctionPrefix);
+            if (compiled.Constants.Length > 0)
+            {
+                var constants = Array.ConvertAll(compiled.Constants, constant => constant.Clone());
+                context.Constants = new XPathConstants(constants);
+                foreach (var constant in constants)
+                {
+                    constant.SetContext(context);
+                }
+            }
+
+            clone.SetContext(context);
         }
         catch (Exception ex)
         {

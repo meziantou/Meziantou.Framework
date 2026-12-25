@@ -124,7 +124,7 @@ internal sealed partial class ComputedStyle
 
     /// <summary>
     /// Creates a style of the same element with the cascaded values of this style, some of them being replaced: the style of a
-    /// box of the element that does not use all its properties (see <see cref="StyleEngine.CreateFieldsetStyles"/>). The values
+    /// box of the element that does not use all its properties (see <see cref="StyleEngine.CreateFieldsetFrameStyle"/>). The values
     /// win over the logical properties of their group.
     /// </summary>
     internal ComputedStyle CreateOverriddenStyle(ReadOnlySpan<(string Name, string Value)> overrides)
@@ -646,6 +646,13 @@ internal sealed partial class ComputedStyle
         _rareData.DerivedStyles = null;
         return true;
     }
+
+    /// <summary>Whether styles derived from this style are kept with it (see <see cref="GetDerivedStyle"/>).</summary>
+    internal bool HasDerivedStyles => _rareData?.DerivedStyles is not null;
+
+    /// <summary>Returns whether a style is the only one derived from this style (see <see cref="GetDerivedStyle"/>).</summary>
+    internal bool HasOnlyDerivedStyle(object key, ComputedStyle style)
+        => _rareData?.DerivedStyles is [var (derivedKey, derived)] && ReferenceEquals(derived, style) && derivedKey.Equals(key);
 
     /// <summary>
     /// Returns the style of the element with declarations that replace its cascaded values (see <see cref="WithOverrides"/>), kept

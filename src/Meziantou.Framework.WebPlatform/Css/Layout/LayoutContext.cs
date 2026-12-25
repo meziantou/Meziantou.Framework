@@ -96,7 +96,7 @@ internal sealed class LayoutContext
         var usesFloatAreas = ShapeWork < MaxShapeWork;
         ReachedRelayoutLimit |= !usesFloatAreas;
         var readCount = exclusions.ShapeReadCount;
-        var opportunity = exclusions.GetOpportunity(blockStart, blockSize, lineLeft, inlineSize, usesFloatAreas, skipsConstantShape);
+        var opportunity = exclusions.GetOpportunity(blockStart, blockSize, lineLeft, inlineSize, usesFloatAreas, skipsConstantShape, isLine: true);
         readCount = exclusions.ShapeReadCount - readCount;
         ShapeWork += readCount;
         Engine.ShapeReadCount += readCount;

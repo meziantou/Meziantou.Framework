@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.WebPlatform.Compression;
 using Meziantou.Framework.WebPlatform.Cryptography;
@@ -18,9 +19,11 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     private readonly FakeTimeProvider _clock = new();
     private readonly List<ScriptError> _errors = [];
     private readonly JavaScriptScriptEngine _engine = new(TestScriptEngines.DefaultOptions);
+    private readonly TaskCompletionSource<RSAParameters> _endlessRsaGeneration = new();
 
     public void Dispose()
     {
+        _endlessRsaGeneration.TrySetCanceled();
         _contexts.Dispose();
         _engine.Dispose();
     }
@@ -174,10 +177,10 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [Fact(DisableParallelization = true)]
     public void XPathEvaluate_ScriptTimeout()
     {
-        // Nested predicates that count all the elements: about 10^10 moves
+        // Nested predicates that depend on their context node (the ones that do not are evaluated once): about 10^10 moves
         var script = "<div>" + string.Concat(Enumerable.Repeat("<p></p>", 100)) + "</div>" + """
             <script>
-              try { document.evaluate('count(//*[count(//*[count(//*[count(//*[count(//*) > 0]) > 0]) > 0]) > 0])', document, null, XPathResult.NUMBER_TYPE, null); document.title = 'done'; } catch (e) { document.title = e.name; }
+              try { document.evaluate('count(//*[count(ancestor::*/descendant::*[count(ancestor::*/descendant::*[count(ancestor::*/descendant::*[count(ancestor::*/descendant::*) > 0]) > 0]) > 0]) > 0])', document, null, XPathResult.NUMBER_TYPE, null); document.title = 'done'; } catch (e) { document.title = e.name; }
             </script>
             <script>document.title += '|next'</script>
             """;
@@ -1561,6 +1564,9 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             },
         });
 
+        // The operating system can find the primes of a long key before the timeout, by chance: its generation only ends with the test
+        context.EventLoop.RsaKeyGenerator.GenerateKey = _ => _endlessRsaGeneration.Task.GetAwaiter().GetResult();
+
         // The timeout stops the operation, and the page goes on. It is set once the scripts of the Web Crypto API are loaded, as
         // their first evaluation can be long on a busy machine.
         var document = await context.NavigateAsync("https://example.com/", _ => "<p></p>", TestContext.Current.CancellationToken);
@@ -1640,7 +1646,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         var errorCount = 0;
         using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine, DocumentLoader = loader, UnhandledScriptError = (_, _) => Interlocked.Increment(ref errorCount) });
 
-        using var rsa = System.Security.Cryptography.RSA.Create(1024);
+        using var rsa = RSA.Create(1024);
         var parameters = rsa.ExportParameters(includePrivateParameters: true);
         using var generationsCanEnd = new ManualResetEventSlim();
         var startedGenerations = 0;

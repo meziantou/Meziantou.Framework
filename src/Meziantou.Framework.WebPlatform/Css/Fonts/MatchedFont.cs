@@ -243,23 +243,8 @@ internal sealed class MatchedFont
         var descent = DescentOverride is { } descentOverride ? descentOverride * emSize : metrics.Descent * scale;
         var lineGap = LineGapOverride is { } lineGapOverride ? lineGapOverride * emSize : metrics.LineGap * scale;
 
-        // As in the browsers (Blink rounds the ascent, the descent and the line gap of the fonts to integer pixels, except for
-        // the tiny fonts), the line boxes of the normal line height and the baselines are on whole pixels when the font size is
-        // an integer: the text is laid out and painted on the device pixels (the line-height: normal of a 16px Times-like font
-        // is 18px instead of 18.4px)
         var capHeight = metrics.CapHeight is { } capHeightUnits ? capHeightUnits * scale : ascent;
-        if (ascent >= 3 && ascent + descent >= 2)
-        {
-            // The metrics of the descriptors of the @font-face rule are exact fractions of the em size: the normal line height is
-            // their sum, rounded as a whole (the line gap takes the rounding of the ascent and of the descent), as in the browsers:
-            // overrides of 25%, 12.5% and 12.5% give a 50px line for a 100px font, not 51px (WPT css/css-fonts/metrics-override-small-lineheight.html)
-            var lineSpacing = Math.Round(ascent + descent + lineGap, MidpointRounding.AwayFromZero);
-            ascent = Math.Round(ascent, MidpointRounding.AwayFromZero);
-            descent = Math.Round(descent, MidpointRounding.AwayFromZero);
-            lineGap = AscentOverride is not null || DescentOverride is not null || LineGapOverride is not null
-                ? Math.Max(0, lineSpacing - ascent - descent)
-                : Math.Round(lineGap, MidpointRounding.AwayFromZero);
-        }
+        (ascent, descent, lineGap) = RoundMetrics(ascent, descent, lineGap, hasOverrides: AscentOverride is not null || DescentOverride is not null || LineGapOverride is not null);
 
         return new UsedFontMetrics
         {
@@ -272,6 +257,27 @@ internal sealed class MatchedFont
             CapHeight = capHeight,
             FontUnitMetrics = metrics,
         };
+    }
+
+    /// <summary>
+    /// Rounds the metrics of a font, in CSS px. As in the browsers (Blink rounds the ascent, the descent and the line gap of the
+    /// fonts to integer pixels, except for the tiny fonts), the line boxes of the normal line height and the baselines are on
+    /// whole pixels when the font size is an integer: the text is laid out and painted on the device pixels (the
+    /// line-height: normal of a 16px Times-like font is 18px instead of 18.4px).
+    /// </summary>
+    internal static (double Ascent, double Descent, double LineGap) RoundMetrics(double ascent, double descent, double lineGap, bool hasOverrides)
+    {
+        if (ascent < 3 || ascent + descent < 2)
+            return (ascent, descent, lineGap);
+
+        // The metrics of the descriptors of the @font-face rule are exact fractions of the em size: the normal line height is
+        // their sum, rounded as a whole (the line gap takes the rounding of the ascent and of the descent), as in the browsers:
+        // overrides of 25%, 12.5% and 12.5% give a 50px line for a 100px font, not 51px (WPT css/css-fonts/metrics-override-small-lineheight.html)
+        var lineSpacing = Math.Round(ascent + descent + lineGap, MidpointRounding.AwayFromZero);
+        ascent = Math.Round(ascent, MidpointRounding.AwayFromZero);
+        descent = Math.Round(descent, MidpointRounding.AwayFromZero);
+        lineGap = hasOverrides ? Math.Max(0, lineSpacing - ascent - descent) : Math.Round(lineGap, MidpointRounding.AwayFromZero);
+        return (ascent, descent, lineGap);
     }
 
     /// <summary>

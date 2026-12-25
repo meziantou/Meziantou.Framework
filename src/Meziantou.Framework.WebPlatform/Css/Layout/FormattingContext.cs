@@ -1369,6 +1369,7 @@ internal abstract class FormattingContext
             fragment.InFlowStart = result.InFlowStart;
         }
 
+        fragment.ClearanceExtents = builder.ClearanceExtents;
         if (builder.GapGeometry is { } gaps)
         {
             if (contentAlignmentOffset != 0)

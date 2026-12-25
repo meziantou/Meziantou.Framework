@@ -744,16 +744,19 @@ internal sealed partial class StyleEngine
     ];
 
     /// <summary>
-    /// Creates the styles of the two boxes of a fieldset (https://html.spec.whatwg.org/multipage/rendering.html#the-fieldset-and-legend-elements):
-    /// the style of its principal box, where the properties of the contents do not apply (overflow, the columns, the content
-    /// alignment; it keeps the paddings for its sizing, but they are the ones of the content box, which is laid out in its
-    /// padding box, see <see cref="Layout.FieldsetFormattingContext"/>), and the style of its anonymous fieldset content box,
-    /// which inherits these properties from the fieldset and is a containing block of the absolutely positioned descendants
-    /// when the fieldset is one (as in Blink). <paramref name="contentDisplay"/> is the display of the content box: grid, flex or flow-root.
+    /// Creates the style of the principal box of a fieldset (https://html.spec.whatwg.org/multipage/rendering.html#the-fieldset-and-legend-elements),
+    /// where the properties of the contents do not apply (overflow, the columns, the content alignment; it keeps the paddings for its
+    /// sizing, but they are the ones of the content box, which is laid out in its padding box, see <see cref="Layout.FieldsetFormattingContext"/>).
     /// </summary>
-    internal (ComputedStyle Frame, ComputedStyle Content) CreateFieldsetStyles(ComputedStyle style, string contentDisplay)
+    internal static ComputedStyle CreateFieldsetFrameStyle(ComputedStyle style) => style.CreateOverriddenStyle(FieldsetFrameOverrides);
+
+    /// <summary>
+    /// Creates the style of the anonymous fieldset content box of a fieldset, which inherits the properties of the contents from the
+    /// fieldset and is a containing block of the absolutely positioned descendants when the fieldset is one (as in Blink).
+    /// <paramref name="contentDisplay"/> is the display of the content box: grid, flex or flow-root.
+    /// </summary>
+    internal ComputedStyle CreateFieldsetContentStyle(ComputedStyle style, string contentDisplay)
     {
-        var frame = style.CreateOverriddenStyle(FieldsetFrameOverrides);
         var cascaded = new Dictionary<string, CascadedValue>(FieldsetContentProperties.Length + 2, StringComparer.Ordinal);
         foreach (var name in FieldsetContentProperties)
         {
@@ -774,7 +777,7 @@ internal sealed partial class StyleEngine
             cascaded["position"] = new CascadedValue(new CssLonghandValue("position", "relative"), 0, source: null);
         }
 
-        return (frame, new ComputedStyle(this, style.Element, AnonymousBoxPseudoElement, style, cascaded) { IncludeTransitions = false });
+        return new ComputedStyle(this, style.Element, AnonymousBoxPseudoElement, style, cascaded) { IncludeTransitions = false };
     }
 
     /// <summary>

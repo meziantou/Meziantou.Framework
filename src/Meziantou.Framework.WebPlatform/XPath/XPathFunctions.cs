@@ -4,6 +4,7 @@ using System.Xml;
 using System.Xml.XPath;
 using System.Xml.Xsl;
 using Meziantou.Framework.WebPlatform.Dom;
+using ClrXPathExpression = System.Xml.XPath.XPathExpression;
 
 namespace Meziantou.Framework.WebPlatform.XPath;
 
@@ -302,4 +303,48 @@ internal sealed class XPathSiblingFunction : IXsltContextFunction
         "processing-instruction()" => node.NodeType is XPathNodeType.ProcessingInstruction,
         _ => node.NodeType is XPathNodeType.Element && node.LocalName == nodeTest && node.NamespaceURI == _elementNamespace,
     };
+}
+
+/// <summary>
+/// The parts of an expression that have the same value for all the nodes: an absolute path in a predicate
+/// (<c>//a[count(//b) > 1]</c>). System.Xml.XPath evaluates them again for each node, and collects their nodes when a predicate
+/// needs their number (<c>last()</c>): the function returns the value computed by its first call.
+/// </summary>
+internal sealed class XPathConstants(ClrXPathExpression[] expressions) : IXsltContextFunction
+{
+    public const string FunctionName = "constant";
+
+    private readonly object?[] _values = new object?[expressions.Length];
+
+    public int Minargs => 1;
+
+    public int Maxargs => 1;
+
+    // The type depends on the argument
+    public XPathResultType ReturnType => XPathResultType.Any;
+
+    public XPathResultType[] ArgTypes => [];
+
+    public object Invoke(XsltContext xsltContext, object[] args, XPathNavigator docContext)
+    {
+        var index = (int)(double)args[0];
+        var value = _values[index];
+        if (value is null)
+        {
+            value = docContext.Evaluate(expressions[index]);
+            if (value is XPathNodeIterator iterator)
+            {
+                value = Xslt.XsltNodeSet.FromIterator(iterator);
+            }
+
+            _values[index] = value;
+        }
+
+        if (value is not Xslt.XsltNodeSet nodes)
+            return value;
+
+        // System.Xml.XPath copies the nodes
+        (docContext as DomXPathNavigator)?.Counter?.CountMoves(nodes.Count);
+        return nodes.CreateIterator();
+    }
 }

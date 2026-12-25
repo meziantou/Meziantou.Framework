@@ -382,8 +382,10 @@ with their kind, style and display (the fixups of their parent give the same box
   place a box without changing its contents (`CssPropertyDependencies.OnlyPlacesElement`: `left`, `top`, `right`, `bottom`,
   `z-index`, `opacity` and the transform properties), keeps its box: `TryRestyle` gives the new style to the box, to its text
   runs and to its anonymous boxes, and `LayoutResultCache.SetPlacedBoxStyle` marks its layout results. The cost of moving a
-  container (a drag, an animation) does not depend on the number of its descendants. The boxes of the inline elements, of
-  the fieldsets (their style is derived from the one of the element) and of the anchor-positioned elements are built again.
+  container (a drag, an animation) does not depend on the number of its descendants. The principal box of a fieldset gets a new
+  style derived from the one of the element, and its content box keeps its style, which inherits the same values
+  (`MoveFieldsetStyles`), unless the fieldset starts or stops being the containing block of fixed positioned descendants. The boxes of
+  the inline elements split around block-level boxes and of the anchor-positioned elements are built again.
 - The SVG elements generate no box, except the outermost `svg` elements and the `foreignObject` elements: a change of the
   content of an outermost `svg` that contains no `foreignObject` (`Document.ContainsForeignObject`) keeps the boxes, whatever
   the number of SVG elements.
@@ -438,6 +440,9 @@ the output that the geometry APIs, the observers and the painting read.
   being rendered as its alternative text, an `object` starts or stops showing its fallback content); the results of the
   previous passes are not used by the next pass. `NeedsLayout` tells whether the next read recomputes the layout,
   `LayoutCount` counts the passes (tests).
+- When only states of elements changed (e.g. the pointer moves to another element) and no box is recorded in the changes of the
+  styles, the last layout is kept (`LayoutEngine.TryKeepLayout`), unless the layout depends on something else than the styles
+  (`content-visibility: auto`, scroll markers, scroll-state queries, last remembered sizes, anchor-positioned boxes).
 - The first `EnsureLayout()` registers the document with its event loop (`DomEventLoop.AddDocumentWithLayout`): the
   rendering steps ([update the rendering](https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering)) then
   update its layout after the styles (after the animation frame callbacks, the CSS animations and the CSS resources, before
@@ -516,6 +521,13 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   computed from the new style. The size of an absolutely positioned box whose width is not limited by the available width does not
   depend on its insets: its result is used again when `left` changes the available width. A shrink-to-fit box that the available width
   limits is laid out again, as its width changes.
+- **Inline boxes that only move.** The relative offset of an inline box does not change the line boxes. `SetPlacedInlineBoxStyle`
+  keeps the results of the block container of the inline box, and moves the fragments of the inline box in their lines, from their
+  position without relative offset (`BoxFragment.InlineFlowOffset`: the rounding errors of the moves do not add up). The boxes that
+  contain the block container place it again. The results of the block container are dropped, and its lines laid out again, when they
+  depend on the inline box in another way: it contains floats, initial letters or absolutely positioned boxes placed by the block
+  container, an inset is a percentage, the inline box is sticky, the block container may display scrollbars, has a `::first-line` style
+  on its first line or a block ellipsis.
 - **Floats.** `ExclusionSpace` links the floats of a child after the ones of its container (`AddFrom`) and makes the list of the
   exclusions when a layout reads it: a formatting context whose contents are kept does not copy its floats.
 - **Fragments used again.** The parents set the offsets of their child fragments and change some of their properties (the
@@ -589,6 +601,12 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   new fragments, the direct children of the new fragments and the replaced ones, instead of the whole tree. The verification
   of the incremental layout also indexes the tree again and compares the links and the collected fragments
   (`LayoutEngine.VerifyFragmentIndex`).
+- **Hit testing index.** The hit testing walks the painting order from the topmost item. From `HitTestIndex.MinItemCount` items,
+  the second hit test of a layout creates a `HitTestIndex`: the bounds of each block of 16 items (then of 16 blocks, and so on),
+  so that the blocks that do not contain the point are skipped. The bounds are in the coordinates of a space: the contents of a
+  scroll container, or a box that moves without a new layout (transformed, fixed, sticky...), so the index is still valid after a
+  scroll. The items whose area is not their border box (`border-shape`, the band of a block split out of an inline box) are always
+  tested. The fuzz target `webplatform-viewport-painting` compares the results with the ones found without the index.
 
 ### Formatting contexts
 
@@ -1437,7 +1455,7 @@ not implemented yet (the grid lanes): their children are stacked without collaps
   a `legend` element that is in flow and block-level: not a floating nor an absolutely positioned legend), and its
   **anonymous fieldset content box** (`ContainerBox.IsFieldsetContent`), which holds its other contents, `::before` and
   `::after` included.
-  - Styles (`StyleEngine.CreateFieldsetStyles`): the content box inherits from the fieldset the properties of the list of
+  - Styles (`StyleEngine.CreateFieldsetFrameStyle`, `StyleEngine.CreateFieldsetContentStyle`): the content box inherits from the fieldset the properties of the list of
     the specification (the paddings, `overflow`, the columns, the flex and grid container properties, the content and item
     alignment, `border-radius`, `text-overflow`, `unicode-bidi`) and, as in Blink, the properties of the scroll containers
     and of the gap decorations that were added to CSS since; its `display` is `grid`, `flex` or `flow-root` after the one of
@@ -1536,7 +1554,9 @@ formatting context (`ExclusionSpace`, owned by `BlockFormattingContextState`).
   space at its position; once its height is known, the floats that intrude into the band of the line shorten it too (it is
   laid out again in the narrower space). "If a shortened line box is too small to contain any content, then the line box is
   shifted downward": a line whose first unbreakable content does not fit next to the floats is moved down below the first
-  float that ends. The floats in the inline content are met by the line breaking (`LineEnd.StopsAtFloat`): a float that fits
+  float that ends. Only the floats that narrow the content box shorten the line: a line whose content is wider than its
+  container stays beside a float that is outside of the container or that has no inline size (as in the browsers), while a
+  float or a box that avoids the floats must not overlap them. The floats in the inline content are met by the line breaking (`LineEnd.StopsAtFloat`): a float that fits
   next to the content before it on the line is placed at the top of the line (the line is then broken again in the space that
   remains), else below the line (`_deferredFloats`), with the floats after it on the line (rule 5: a float is not higher than
   the floats before it). A float deferred below a line that is then broken before it is a float of the next line (rule 6:
@@ -5177,14 +5197,20 @@ read the fragment tree (a forced layout):
   content, the positioned boxes and z-index 0 layers, the positive layers; the positioned descendants and the floats that do
   not establish a stacking context are painted atomically as pseudo stacking contexts; the top layer is painted last (with
   the fixed boxes it contains, which are children of the root fragment). A `PaintItem` is a fragment, or the band of an
-  inline box split around blocks (`IsSplitInlineBand`: the anonymous block area belongs to the inline box). A block split out
-  of an inline box that is a layer (a stacking context or a positioned box) is painted in the layer of the inline box, with
-  its floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the `z-index`, the opacity and the filters
-  of the inline box apply to it. A block-level replaced box has two items (`PaintItem.Part`): its background and borders with
-  the in-flow blocks, its replaced content with the inline content (a block after it covers its background, not its content).
-  The background and the borders of a table grid box are painted before its captions. The `z-index` values outside of the
-  range of the 32-bit integers are clamped. The painting
-  collects it with the bounds of the stacking contexts (`PaintItem.Marker`, see [Painting](#painting-csslayoutpainting)).
+  inline box split around blocks (`IsSplitInlineBand`: the area of the anonymous block belongs to the inline box: the border
+  box of the block in the block axis, with its margins next to an adjacent block of the same inline box and the area skipped by
+  its clearance (`BoxFragment.ClearanceExtents`, kept by the block container, which places the block), across the block
+  container, moved by the relative positioning of the inline boxes but not by the one of the block). A block split out of an
+  inline box that is a layer (a stacking context or a positioned box) is painted in the layer of the inline box, with its
+  floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the `z-index`, the opacity and the filters of
+  the inline box apply to it. The floats inside such an inline box, whose fragments are children of the fragment of the block
+  container, are painted in its layer too (`PaintFloatsOfInlineLayer`), between the backgrounds and the inline content of its
+  blocks. The box of an inline box that establishes a stacking context is painted above its negative z-index layers, its
+  blocks and its floats (step 6 of Appendix E, as in Chromium; Firefox paints it below). A block-level replaced box has two
+  items (`PaintItem.Part`): its background and borders with the in-flow blocks, its replaced content with the inline content
+  (a block after it covers its background, not its content). The background and the borders of a table grid box are painted
+  before its captions. The `z-index` values outside of the range of the 32-bit integers are clamped. The painting collects it
+  with the bounds of the stacking contexts (`PaintItem.Marker`, see [Painting](#painting-csslayoutpainting)).
 - **Hit testing** (`HitTesting.HitTest(engine, point, results, all)`): walks the paint order backwards; for each fragment,
   maps the point (memoized per fragment for the query), skips it when an ancestor clips the point (`OverflowClipRect`, the
   root excepted, with the rounded corners of the overflow clip edge of a box that has a `border-radius` and clips both axes: the
@@ -5484,24 +5510,23 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
 
 - **Order.** `PaintOrder.Collect(root, items, markers: true)`: the painting order of the hit testing with the bounds of the
   stacking contexts (`PaintItem.Marker` = `BeginStackingContext` / `EndStackingContext`, the root item follows the begin
-  marker; without `markers` the list is unchanged for the hit testing). The top layer is painted after the viewport group.
-  The outlines are collected per stacking context and painted at the `Outlines` markers, which follow the in-flow content of
-  each stacking context and of each positioned box (as in Blink and WebKit, rather than at the end of the stacking context,
-  CSS 2 Appendix E step 10: an outline is below the positioned boxes that follow its box). A box painted atomically (an
-  atomic inline, a flex or grid item, a float) is followed by an `AtomicOutlines` marker that paints the pending outlines of
-  its subtree only (as in Blink, its outline is below the outline of a block that follows it). The layers with the
-  same `z-index` are sorted in tree order of their boxes (`TreeOrder`: a preorder index of the box tree; the flex and grid
-  items keep their order-modified document order, the absolutely positioned children of the container being ordered as
-  `order: 0`), and a layer whose containing block chain skips its nearest ancestor
-  stacking context in the DOM (an absolutely positioned box whose containing block is outside of an element with `opacity`,
-  or the initial containing block: the root element is the root stacking context) is collected by that stacking context
-  (`ComputeAdoptions`: `Moved` / `Adopted`). The non-replaced inline boxes are stacking contexts only for their filters
-  (not for the transforms and the containment, which do not apply to them). The stacking contexts of the fragments of an
-  inline box split over several lines are nested in the one of its first fragment when the effects of the box only
-  composite it (`PaintOrder.IsCompositedAsOneGroup`: opacity, blend mode, isolation; `Painter.ApplyEffects` then applies
-  them once, to the group of the first fragment), and the floats of an inline box that establishes a stacking context,
-  whose fragments are children of the fragment of the block container, are painted in that stacking context
-  (`PaintFloatsOfInlineStackingContext`), not with the floats of the block container.
+  marker, except the one of an inline box, painted with its inline content; without `markers` the list is unchanged for the
+  hit testing). The top layer is painted after the viewport group. The outlines are collected per stacking context and
+  painted at the `Outlines` markers, which follow the in-flow content of each stacking context and of each positioned box (as
+  in Blink and WebKit, rather than at the end of the stacking context, CSS 2 Appendix E step 10: an outline is below the
+  positioned boxes that follow its box). A box painted atomically (an atomic inline, a flex or grid item, a float) is
+  followed by an `AtomicOutlines` marker that paints the pending outlines of its subtree only (as in Blink, its outline is
+  below the outline of a block that follows it). The layers with the same `z-index` are sorted in tree order of their boxes
+  (`TreeOrder`: a preorder index of the box tree; the flex and grid items keep their order-modified document order, the
+  absolutely positioned children of the container being ordered as `order: 0`), and a layer whose containing block chain
+  skips its nearest ancestor stacking context in the DOM (an absolutely positioned box whose containing block is outside of
+  an element with `opacity`, or the initial containing block: the root element is the root stacking context) is collected by
+  that stacking context (`ComputeAdoptions`: `Moved` / `Adopted`). The non-replaced inline boxes are stacking contexts only
+  for their filters (not for the transforms and the containment, which do not apply to them). The stacking contexts of the
+  fragments of an inline box split over several lines are nested in the one of its first fragment when the effects of the box
+  only composite it (`PaintOrder.IsCompositedAsOneGroup`: opacity, blend mode, isolation; `Painter.ApplyEffects` then applies
+  them once, to the group of the first fragment), and the floats of an inline box that is a stacking context or a positioned
+  box are painted in its layer (`PaintFloatsOfInlineLayer`), not with the floats of the block container.
 - **Groups.** A stacking context saves the state, applies its `clip` rectangle and its transform
   (`LayoutTransforms.GetMatrixWithPerspective`: with the `perspective` of its parent, translated to its position: the
   coordinates of its contents become its border box; a 3D transform outside of a 3D rendering context is flattened with a

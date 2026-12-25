@@ -92,6 +92,9 @@ public static partial class WebPlatformFuzzTargets
             // A block in an inline box, and its positioned contents
             [(17, "s"), (19, "a"), (18, "e"), (17, "e"), (13, "g"), (17, "j"), (18, "l"), (17, "x"), (17, "x"), (15, "e")],
 
+            // The clearance of a block in an inline box
+            [(15, "l"), (15, "w"), (15, "h"), (18, "c"), (13, "e"), (18, "b"), (18, "c"), (17, "e"), (15, "h"), (12, "h"), (18, "m")],
+
             // Intrinsic minimum and maximum block sizes
             [(14, "z"), (15, "z"), (16, "q"), (6, "z"), (7, "q"), (12, "b"), (12, "q"), (15, "x")],
 

@@ -498,7 +498,12 @@ internal sealed class ExclusionSpace
     /// Whether the step along a float area goes to the last step where the space is the same (see <see cref="FloatShape.GetConstantExtentEnd"/>),
     /// for a single position: a line that does not fit at the position does not fit until there.
     /// </param>
-    public LayoutOpportunity GetOpportunity(double blockStart, double blockSize, double lineLeft, double inlineSize, bool useFloatAreas, bool skipsConstantShape = false)
+    /// <param name="isLine">
+    /// Whether the space is the one of a line box: only the floats that narrow the containing block shorten it. A line whose
+    /// content is wider than its containing block stays beside a float that is outside of it, or that has no inline size (as in
+    /// the browsers), while a float or a box that avoids the floats must not overlap the ones outside of its containing block.
+    /// </param>
+    public LayoutOpportunity GetOpportunity(double blockStart, double blockSize, double lineLeft, double inlineSize, bool useFloatAreas, bool skipsConstantShape = false, bool isLine = false)
     {
         RecordRead(blockStart);
         var left = lineLeft;
@@ -519,10 +524,26 @@ internal sealed class ExclusionSpace
         if (GetIndex(useFloatAreas) is { } index)
         {
             var band = index.GetBand(bandStart, bandEnd);
-            left = Math.Max(left, band.LineLeft);
-            right = Math.Min(right, band.LineRight);
-            next = band.BlockEnd;
-            shortened = !double.IsPositiveInfinity(next);
+            if (isLine)
+            {
+                // (the first float that ends may not narrow the containing block: the line is then tried again at its end, beside
+                // the ones that do)
+                shortened = Narrows(FloatSide.LineLeft, band.FloatLineLeft) || Narrows(FloatSide.LineRight, band.FloatLineRight);
+                if (shortened)
+                {
+                    left = Math.Max(left, band.FloatLineLeft);
+                    right = Math.Min(right, band.FloatLineRight);
+                    next = band.BlockEnd;
+                }
+            }
+            else
+            {
+                left = Math.Max(left, band.LineLeft);
+                right = Math.Min(right, band.LineRight);
+                next = band.BlockEnd;
+                shortened = !double.IsPositiveInfinity(next);
+            }
+
             exclusions = index.Unindexed;
             if (exclusions.Length > 0 && constantEnd > blockStart)
             {
@@ -584,6 +605,9 @@ internal sealed class ExclusionSpace
                 edge = exclusion.Side == FloatSide.LineLeft ? rect.InlineEnd : rect.InlineStart;
             }
 
+            if (isLine && (rect.InlineEnd <= rect.InlineStart || !Narrows(exclusion.Side, edge)))
+                continue;
+
             shortened = true;
             if (nextOffset < next)
             {
@@ -608,6 +632,9 @@ internal sealed class ExclusionSpace
         }
 
         return new LayoutOpportunity(left, right, shortened, next) { StepsAlongShape = stepsAlongShape, HasFloatArea = hasFloatArea };
+
+        bool Narrows(FloatSide side, double edge)
+            => side == FloatSide.LineLeft ? edge > lineLeft + PositionEpsilon : edge < lineLeft + inlineSize - PositionEpsilon;
     }
 
     /// <summary>The number of vertices and rows of the float areas read by <see cref="GetOpportunity"/> (see <see cref="FloatShape.ReadCount"/>).</summary>

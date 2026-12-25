@@ -635,6 +635,54 @@ public sealed class FloatTests : IDisposable
         Assert.Equal(new PhysicalRect(0, 0, 200, 100), GetRect(document, "a"));
     }
 
+    [Theory]
+    [InlineData("<div style='float: right; height: 60px'></div>")]
+    [InlineData("<div style='float: left; height: 60px'></div>")]
+    [InlineData("<div style='float: left; width: 20px; margin-right: -20px; height: 60px'></div>")]
+    [InlineData("<div style='float: right; margin-left: -10px; height: 60px'></div>")]
+    [InlineData("<div style='float: right; width: 10px; margin-right: -10px; height: 60px'></div>")]
+    [InlineData("<div style='float: right; width: 10px; margin-right: -15px; height: 60px'></div>")]
+    [InlineData("<div style='float: left; width: 10px; margin-left: -20px; height: 60px'></div>")]
+    [InlineData("<div style='float: right; width: 10px; margin-right: -10px; height: 60px; shape-outside: inset(0)'></div>")]
+    public void Line_WiderThanItsContainer_StaysBesideTheFloatsThatDoNotNarrowIt(string floatBox)
+    {
+        var document = Parse($"<div style='width: 60px; margin-left: 100px'>{floatBox}<b id=a style='display: inline-block; vertical-align: top; width: 95px; height: 10px'></b></div>");
+        Assert.Equal(new PhysicalRect(100, 0, 95, 10), GetRect(document, "a"));
+    }
+
+    [Fact]
+    public void Line_WiderThanItsContainer_StaysBesideAFloatOutsideOfTheContainer()
+    {
+        var document = Parse("""
+            <div style='float: left; width: 50px; height: 60px'></div><div style='float: right; width: 50px; height: 60px'></div>
+            <div style='width: 60px; margin-left: 50px'><b id=a style='display: inline-block; vertical-align: top; width: 95px; height: 10px'></b></div>
+            """);
+        Assert.Equal(new PhysicalRect(50, 0, 95, 10), GetRect(document, "a"));
+    }
+
+    [Fact]
+    public void Line_WiderThanItsContainer_IsBelowTheFloatsThatNarrowIt()
+    {
+        var document = Parse("""
+            <div style='width: 60px'>
+              <div style='float: left; width: 20px; height: 20px'></div><div style='float: left; height: 60px'></div>
+              <b id=a style='display: inline-block; vertical-align: top; width: 95px; height: 10px'></b>
+            </div>
+            """);
+        Assert.Equal(new PhysicalRect(0, 20, 95, 10), GetRect(document, "a"));
+    }
+
+    [Fact]
+    public void Float_ThatClears_AfterALineWithAnEarlierFloat_IsBelowTheFloatOnly()
+    {
+        // https://drafts.csswg.org/css2/#float-position: "a floating box must be placed as high as possible": below the float it
+        // clears, beside the line box (as in Firefox; Chromium places it below the line box)
+        var document = Parse("""
+            <b style='display: inline-block; vertical-align: top; width: 10px; height: 50px'></b><div style='float: right; width: 10px; height: 25px'></div><div id=a style='float: left; clear: both; width: 10px; height: 10px'></div>
+            """);
+        Assert.Equal(new PhysicalRect(0, 25, 10, 10), GetRect(document, "a"));
+    }
+
     [Fact]
     public void BlockFormattingContextRoot_RightToLeft_StartsAtTheInlineStartEdgeOfTheSpace()
     {
@@ -785,6 +833,12 @@ public sealed class FloatTests : IDisposable
                 // (a new space reads its floats one by one)
                 Assert.Equal(Create().GetOpportunity(start, size, 0, 100, useFloatAreas: false), indexed.GetOpportunity(start, size, 0, 100, useFloatAreas: false));
                 Assert.Equal(Create().GetFloatEdges(start, size), indexed.GetFloatEdges(start, size));
+
+                // (with the index, the next position of a line may be the end of a float that does not narrow the container)
+                var expected = Create().GetOpportunity(start, size, 20, 60, useFloatAreas: true, isLine: true);
+                var actual = indexed.GetOpportunity(start, size, 20, 60, useFloatAreas: true, isLine: true);
+                Assert.Equal(expected with { NextBlockOffset = 0 }, actual with { NextBlockOffset = 0 });
+                Assert.True(actual.NextBlockOffset > start && actual.NextBlockOffset <= expected.NextBlockOffset);
             }
 
             ExclusionSpace Create()

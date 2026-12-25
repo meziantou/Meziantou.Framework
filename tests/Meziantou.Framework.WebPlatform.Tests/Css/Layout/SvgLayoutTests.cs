@@ -1017,9 +1017,17 @@ public sealed class SvgLayoutTests : IDisposable
             var commands = SvgPathData.Parse("M0 0" + string.Concat(Enumerable.Repeat(segment, count)));
             Assert.Equal(count + 1, commands.Count);
             SvgBoundingBox.GetFillBox(commands);
-            var allocated = GC.GetAllocatedBytesForCurrentThread();
-            SvgBoundingBox.GetFillBox(commands);
-            return GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+            // The lowest value of the rounds only has the allocations of each call, not the ones that are made once
+            var lowest = long.MaxValue;
+            for (var round = 0; round < 5; round++)
+            {
+                var allocated = GC.GetAllocatedBytesForCurrentThread();
+                SvgBoundingBox.GetFillBox(commands);
+                lowest = Math.Min(lowest, GC.GetAllocatedBytesForCurrentThread() - allocated);
+            }
+
+            return lowest;
         }
     }
 

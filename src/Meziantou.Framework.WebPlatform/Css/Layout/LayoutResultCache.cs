@@ -385,8 +385,6 @@ internal static class LayoutResultCache
         return HasPercentage(inset.Top) || HasPercentage(inset.Right) || HasPercentage(inset.Bottom) || HasPercentage(inset.Left);
 
         static bool IsIndependent(Size size) => size.IsAuto || size.IsNone || size is { IsLengthPercentage: true, Value.HasPercentage: false };
-
-        static bool HasPercentage(LengthPercentageAuto value) => !value.IsAuto && value.Value.HasPercentage;
     }
 
     /// <summary>Returns the state of the block formatting context before the layout of a box, to keep its result (see <see cref="Store"/>).</summary>
@@ -538,6 +536,116 @@ internal static class LayoutResultCache
         }
     }
 
+    /// <summary>
+    /// Replaces the style of an inline box by a new one that only differs by the properties that place the box (see
+    /// <see cref="SetPlacedBoxStyle"/>). The relative offset of an inline box does not change the line boxes: the results of its block
+    /// container are kept, and the fragments of the inline box are moved in their lines. They are dropped when they depend on the
+    /// position of the inline box in another way (see <see cref="TryMoveInlineBox"/>).
+    /// </summary>
+    public static void SetPlacedInlineBoxStyle(ContainerBox box, Cascade.ComputedStyle style)
+    {
+        box.Style = style;
+        var block = box.Parent!;
+        while (block is { IsInlineBox: true, Parent: { } parent })
+        {
+            block = parent;
+        }
+
+        if ((block.LayoutResult is not null || block.MeasureLayoutResult is not null)
+            && !(CanMoveInlineBox(block, box) && TryMoveInlineBox(block.LayoutResult, box) && TryMoveInlineBox(block.MeasureLayoutResult, box)))
+        {
+            Drop(block);
+        }
+
+        Invalidate(block.Parent);
+    }
+
+    /// <summary>
+    /// Returns whether the layout of a block container does not depend on the insets of an inline box in it, beyond the position of the
+    /// fragments of the inline box: a scroll container may display scrollbars for its overflow, the styles of the first formatted line are
+    /// derived from the ones of the inline boxes, and the basis of the percentages is not kept with the results.
+    /// </summary>
+    private static bool CanMoveInlineBox(ContainerBox block, ContainerBox box)
+    {
+        var inset = box.Style.Layout.Insets.Inset;
+        return block.ChildrenAreInline
+            && FormattingContext.GetKind(block) == FormattingContextKind.Inline
+            && box.Style.Layout.Position is PositionKind.Static or PositionKind.Relative
+            && !HasPercentage(inset.Top) && !HasPercentage(inset.Right) && !HasPercentage(inset.Bottom) && !HasPercentage(inset.Left)
+            && ScrollContainers.GetUsedOverflow(block) is (OverflowKind.Visible or OverflowKind.Clip or OverflowKind.Hidden, OverflowKind.Visible or OverflowKind.Clip or OverflowKind.Hidden)
+            && InlineLayoutAlgorithm.GetFirstLineStyles(block) is null;
+    }
+
+    /// <summary>
+    /// Moves the fragments of an inline box in the lines of a result of its block container. Returns false when the result must be
+    /// dropped: it has floats, initial letters or absolutely positioned boxes of the inline box, whose fragments are children of the
+    /// fragment of the block container and whose positions depend on the inline box, or a line with a block ellipsis.
+    /// </summary>
+    private static bool TryMoveInlineBox(LayoutResultCacheEntry? entry, ContainerBox box)
+    {
+        if (entry is null)
+            return true;
+
+        foreach (var child in entry.Fragment.ChildrenSpan)
+        {
+            if (child is LineBoxFragment line ? line.BlockEllipsis is not null : child.Box is not { } childBox || IsInclusiveAncestor(box, childBox))
+                return false;
+        }
+
+        // The inline boxes that contain the inline box: their fragments contain its fragments
+        HashSet<ContainerBox>? ancestors = null;
+        for (var ancestor = box.Parent; ancestor is { IsInlineBox: true }; ancestor = ancestor.Parent)
+        {
+            (ancestors ??= new(ReferenceEqualityComparer.Instance)).Add(ancestor);
+        }
+
+        // (an inline box is positioned in the content box of the block container; the sizes are only used by the percentages)
+        var space = entry.Space with { WritingDirection = entry.Fragment.WritingDirection };
+        var pending = ancestors is null ? null : new Stack<Fragment>();
+        foreach (var line in entry.Fragment.ChildrenSpan)
+        {
+            if (line is not LineBoxFragment)
+                continue;
+
+            var parent = line;
+            do
+            {
+                foreach (var child in parent.ChildrenSpan)
+                {
+                    if (child is not BoxFragment inline)
+                        continue;
+
+                    if (ReferenceEquals(inline.Box, box))
+                    {
+                        inline.MoveInlineBox(space);
+                    }
+                    else if (ancestors is not null && ancestors.Contains(inline.Box))
+                    {
+                        inline.InvalidateOverflow();
+                        pending!.Push(inline);
+                    }
+                }
+            }
+            while (pending is not null && pending.TryPop(out parent));
+        }
+
+        entry.Fragment.InvalidateOverflow();
+        return true;
+    }
+
+    private static bool IsInclusiveAncestor(ContainerBox ancestor, LayoutBox box)
+    {
+        for (var current = box; current is not null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, ancestor))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasPercentage(LengthPercentageAuto value) => !value.IsAuto && value.Value.HasPercentage;
+
     private static void Drop(ContainerBox box)
     {
         box.LayoutResult = null;
@@ -616,6 +724,9 @@ internal static class LayoutResultCache
                 if (box.ResolvedInsets != fullBox.ResolvedInsets && box.Box.Style.Layout.Position != PositionKind.Sticky)
                     return $"{Describe(full)}: the insets are {box.ResolvedInsets} instead of {fullBox.ResolvedInsets}";
 
+                if (!HaveSameClearance(box.ClearanceExtents, fullBox.ClearanceExtents))
+                    return $"{Describe(full)}: the areas skipped by the clearance of the children are [{DescribeClearance(box)}] instead of [{DescribeClearance(fullBox)}]";
+
                 if (GridContainerState.GetTrackSizes(box) is { } tracks && GridContainerState.GetTrackSizes(fullBox) is { } fullTracks
                     && (tracks.Columns.Serialize(1) != fullTracks.Columns.Serialize(1) || tracks.Rows.Serialize(1) != fullTracks.Rows.Serialize(1)))
                 {
@@ -639,6 +750,12 @@ internal static class LayoutResultCache
                 (TextRun run, TextRun otherRun) => run.Kind == otherRun.Kind && ReferenceEquals(run.Node, otherRun.Node) && run.PseudoElement == otherRun.PseudoElement && run.Start == otherRun.Start && run.Data == otherRun.Data,
                 _ => false,
             };
+
+        // (the children are added in tree order)
+        static bool HaveSameClearance(Dictionary<ContainerBox, double>? extents, Dictionary<ContainerBox, double>? others)
+            => (extents?.Count ?? 0) == (others?.Count ?? 0) && (extents is null || others is null || extents.Values.Zip(others.Values).All(static pair => Equal(pair.First, pair.Second)));
+
+        static string DescribeClearance(BoxFragment box) => box.ClearanceExtents is { } extents ? string.Join(", ", extents.Values) : "";
 
         static bool Equal(double x, double y) => Math.Abs(x - y) <= Tolerance || (double.IsNaN(x) && double.IsNaN(y)) || x == y;
     }

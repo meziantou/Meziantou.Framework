@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -89,11 +90,15 @@ internal sealed partial class HtmlTreeBuilder
 
     private readonly List<InsertionMode> _templateModes = [];
 
-    // List of active formatting elements. A null element is a marker.
-    private readonly List<FormattingEntry> _activeFormatting = [];
+    private readonly ActiveFormattingElements _activeFormatting = new();
 
     private Element? _headElement;
     private Element? _formElement;
+
+    // Whether nodes are descendants of _formDescendantsForm (see IsInFormElement)
+    private Dictionary<Node, bool>? _formDescendants;
+    private Element? _formDescendantsForm;
+    private int _formDescendantsVersion;
     private bool _framesetOk = true;
     private bool _fosterParenting;
     private bool _ignoreNextLineFeed;
@@ -120,11 +125,6 @@ internal sealed partial class HtmlTreeBuilder
         _errorHandler = errorHandler;
         ScriptingMode = scriptingMode;
         _tokenizer.IsAdjustedCurrentNodeInForeignContent = () => AdjustedCurrentNode is { IsHtmlNamespace: false };
-    }
-
-    private readonly record struct FormattingEntry(Element? Element, HtmlTagToken? Token)
-    {
-        public bool IsMarker => Element is null;
     }
 
     /// <summary>The maximum number of elements the parser creates (see <see cref="HtmlParserOptions.MaxElementCount"/>), or null for no limit.</summary>
@@ -1173,11 +1173,69 @@ internal sealed partial class HtmlTreeBuilder
             if (_formElement is not null && !IsParsingTemplateContents && ContextElement is null && htmlElement.IsFormAssociated &&
                 !(htmlElement.IsListed && htmlElement.HasAttribute("form")) && ReferenceEquals(intendedParent.GetRoot(), _formElement.GetRoot()))
             {
-                htmlElement.AssociateWithFormFromParser(_formElement, intendedParent);
+                htmlElement.AssociateWithFormFromParser(_formElement, isContained: IsInFormElement(intendedParent));
             }
         }
 
         return element;
+    }
+
+    /// <summary>
+    /// Whether a node is an inclusive descendant of the form element pointer. The results are kept until a node is
+    /// removed from the document, so that the ancestors of each form control are not visited again in deeply nested elements.
+    /// </summary>
+    private bool IsInFormElement(Node node)
+    {
+        // Most of the controls are near their form
+        const int MaxVisitedAncestors = 32;
+        var form = _formElement!;
+        var ancestor = node;
+        for (var i = 0; i < MaxVisitedAncestors; i++)
+        {
+            if (ancestor is null || ReferenceEquals(ancestor, form))
+                return ancestor is not null;
+
+            ancestor = ancestor.ParentNode;
+        }
+
+        var version = form.NodeDocument.RemovalVersion;
+        if (_formDescendants is null || !ReferenceEquals(_formDescendantsForm, form) || _formDescendantsVersion != version)
+        {
+            _formDescendants?.Clear();
+            _formDescendants ??= new(ReferenceEqualityComparer.Instance);
+            _formDescendantsForm = form;
+            _formDescendantsVersion = version;
+        }
+
+        bool isInForm;
+        ancestor = node;
+        while (!_formDescendants.TryGetValue(ancestor, out isInForm))
+        {
+            if (ReferenceEquals(ancestor, form))
+            {
+                isInForm = true;
+                break;
+            }
+
+            if (ancestor.ParentNode is not { } parent)
+            {
+                // The root of another tree can be inserted in the form, which removes no node
+                if (ancestor is not Dom.Document)
+                    return false;
+
+                break;
+            }
+
+            ancestor = parent;
+        }
+
+        for (var current = node; !ReferenceEquals(current, ancestor); current = current.ParentNode!)
+        {
+            _formDescendants.Add(current, isInForm);
+        }
+
+        Debug.Assert(_formDescendants.Count > 256 || isInForm == form.Contains(node));
+        return isInForm;
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#insert-an-element-at-the-adjusted-insertion-location</summary>
@@ -1426,14 +1484,21 @@ internal sealed partial class HtmlTreeBuilder
     // List of active formatting elements
     // ----------------------------------------------------------------------------------------------------------------
 
-    private void InsertMarker() => _activeFormatting.Add(new FormattingEntry(null, null));
+    private void InsertMarker() => _activeFormatting.AddMarker();
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#push-onto-the-list-of-active-formatting-elements</summary>
     private void PushActiveFormattingElement(Element element, HtmlTagToken token)
     {
+        token.Retained = true;
+        if (_activeFormatting.HasFewerThan(3, element, token))
+        {
+            _activeFormatting.Add(element, token);
+            return;
+        }
+
         var count = 0;
         var earliest = -1;
-        for (var i = _activeFormatting.Count - 1; i >= 0; i--)
+        for (var i = _activeFormatting.Count - 1; i >= 0 && count < 3; i--)
         {
             var entry = _activeFormatting[i];
             if (entry.IsMarker)
@@ -1451,14 +1516,13 @@ internal sealed partial class HtmlTreeBuilder
             _activeFormatting.RemoveAt(earliest);
         }
 
-        token.Retained = true;
-        _activeFormatting.Add(new FormattingEntry(element, token));
+        _activeFormatting.Add(element, token);
     }
 
     // The Noah's Ark clause compares the new element with each entry of the list up to the last marker: the entries are
     // rejected by the number of attributes or by their hash code, and the attributes are not compared pairwise (quadratic
     // in their number)
-    private static bool HaveSameAttributes(HtmlTagToken a, HtmlTagToken b)
+    internal static bool HaveSameAttributes(HtmlTagToken a, HtmlTagToken b)
     {
         var attributes = a.Attributes;
         var others = b.Attributes;
@@ -1540,32 +1604,12 @@ internal sealed partial class HtmlTreeBuilder
         {
             var token = _activeFormatting[entryIndex].Token!;
             var newElement = InsertHtmlElement(token);
-            _activeFormatting[entryIndex] = new FormattingEntry(newElement, token);
+            _activeFormatting.Replace(entryIndex, newElement);
         }
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#clear-the-list-of-active-formatting-elements-up-to-the-last-marker</summary>
-    private void ClearActiveFormattingElementsUpToLastMarker()
-    {
-        while (_activeFormatting.Count > 0)
-        {
-            var entry = _activeFormatting[^1];
-            _activeFormatting.RemoveAt(_activeFormatting.Count - 1);
-            if (entry.IsMarker)
-                return;
-        }
-    }
-
-    private int IndexOfActiveFormattingElement(Element element)
-    {
-        for (var i = _activeFormatting.Count - 1; i >= 0; i--)
-        {
-            if (ReferenceEquals(_activeFormatting[i].Element, element))
-                return i;
-        }
-
-        return -1;
-    }
+    private void ClearActiveFormattingElementsUpToLastMarker() => _activeFormatting.ClearUpToLastMarker();
 
     // ----------------------------------------------------------------------------------------------------------------
     // Insertion mode

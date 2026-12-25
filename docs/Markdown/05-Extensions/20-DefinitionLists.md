@@ -22,7 +22,9 @@ Assert.Equal("<dl>\n<dt>Apple</dt>\n<dt>Pear</dt>\n<dd>A fruit.</dd>\n<dd>A tree
 
 - The marker is followed by at least one space or tab, such as `: definition`: `:definition` is not a definition. The content starts after this whitespace, at most four columns from the start of the line.
 - The next lines of a definition are indented by four columns, so that a definition can have several blocks.
+- A blank line in a definition ends the blocks that are open in it, such as a list: a list item after the blank line starts another list, which is in the definition when the line is indented, and after the definition list when it is not.
 - Another marker starts the next definition of the same terms.
+- The only paragraph of a definition is rendered without `<p>`. The paragraphs of a definition that has several blocks or a blank line are rendered with `<p>`, also in a tight list. A blank line in the definition makes the list around it loose, unless the definition list ends the last item.
 
 ## Syntax tree
 

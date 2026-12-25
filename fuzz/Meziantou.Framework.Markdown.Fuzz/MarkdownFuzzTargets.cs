@@ -1252,10 +1252,14 @@ public static class MarkdownFuzzTargets
         "-\0a\n",
     ];
 
-    // The inputs of the unit tests of the definition lists nested in each other, and of the attributes of the lists
+    // The inputs of the unit tests of the definition lists nested in each other and in lists, and of the attributes of the lists
     private static readonly string[] NestedDefinitionListSeeds =
     [
         "a\n:   x\n    :   y\n\nbc\n", "a\n:   x\n    :   y\n\n# b\n", "a\n:   x\n    :   y\n\nb\n:   c\n", "a\n:   x\n    :   y\n        :   z\n\nb\n\nc\n",
+        "a\n:   - b\n\n- c\n", "a\n:   - b\n- c\n", "a\n:   - b\n\n1. c\n", "a\n:   - b\n\n    - c\n",
+        "a\n:   - - b\n\n- c\n", "a\n:   x\n\n    - b\n\n- c\n- d\n", "- t\n  :   d\n\n      a\n", "- t\n  :   d\n\n      a\n- x\n",
+        "> - t\n>   :   d\n>\n>       a\n> - x\n", "- x\n- t\n  :   d\n\n      a\n", "- t\n  :   d\n- x\n", "- t\n  :   d\n      > q\n- x\n",
+        "- t\n  :   d\n\n  :   e\n- x\n", "- t\n  :   d\n\n  u\n  :   e\n- x\n", "- - t\n    :   d\n\n        a\n- x\n",
         "{type=A start=9}\na. x\n", "{type=A start=9}\nb. x\n", "{.a type=b}\n- x\n", "# h {id=foo}\n",
     ];
 

@@ -2969,6 +2969,46 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal(text, MarkdownFormatter.FormatText(tree, options: null));
     }
 
+    // As Markdig 1.8.0, a blank line in a definition closes its blocks: a list after it is another list
+    [Theory]
+    [InlineData("a\n:   - b\n\n- c\n", "<dl>\n<dt>a</dt>\n<dd>\n<ul>\n<li>b</li>\n</ul>\n</dd>\n</dl>\n<ul>\n<li>c</li>\n</ul>\n")]
+    [InlineData("a\n:   - b\n- c\n", "<dl>\n<dt>a</dt>\n<dd>\n<ul>\n<li>b</li>\n<li>c</li>\n</ul>\n</dd>\n</dl>\n")]
+    [InlineData("a\n:   - b\n\n1. c\n", "<dl>\n<dt>a</dt>\n<dd>\n<ul>\n<li>b</li>\n</ul>\n</dd>\n</dl>\n<ol>\n<li>c</li>\n</ol>\n")]
+    [InlineData("a\n:   - b\n\n    - c\n", "<dl>\n<dt>a</dt>\n<dd>\n<ul>\n<li>b</li>\n</ul>\n<ul>\n<li>c</li>\n</ul>\n</dd>\n</dl>\n")]
+    [InlineData("a\n:   - - b\n\n- c\n", "<dl>\n<dt>a</dt>\n<dd>\n<ul>\n<li>\n<ul>\n<li>b</li>\n</ul>\n</li>\n</ul>\n</dd>\n</dl>\n<ul>\n<li>c</li>\n</ul>\n")]
+    [InlineData("a\n:   x\n\n    - b\n\n- c\n- d\n", "<dl>\n<dt>a</dt>\n<dd><p>x</p>\n<ul>\n<li>b</li>\n</ul>\n</dd>\n</dl>\n<ul>\n<li>c</li>\n<li>d</li>\n</ul>\n")]
+    public void ABlankLineInADefinitionClosesItsLists(string text, string expected)
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.DefinitionLists | MarkdownExtensions.PipeTables };
+        var tree = MarkdownSyntaxTree.ParseText(text, options);
+
+        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(text, tree.GetRoot().ToFullString());
+        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(MarkdownFormatter.FormatText(tree, options: null), options)));
+    }
+
+    // As Markdig 1.8.0, the paragraphs of a definition do not follow the tightness of the list around it, which a blank line in the
+    // definition makes loose unless it is in the last block of the list
+    [Theory]
+    [InlineData("- t\n  :   d\n\n      a\n", "<ul>\n<li>\n<dl>\n<dt>t</dt>\n<dd><p>d</p>\n<p>a</p>\n</dd>\n</dl>\n</li>\n</ul>\n")]
+    [InlineData("- t\n  :   d\n\n      a\n- x\n", "<ul>\n<li>\n<dl>\n<dt>t</dt>\n<dd><p>d</p>\n<p>a</p>\n</dd>\n</dl>\n</li>\n<li>\n<p>x</p>\n</li>\n</ul>\n")]
+    [InlineData("> - t\n>   :   d\n>\n>       a\n> - x\n", "<blockquote>\n<ul>\n<li>\n<dl>\n<dt>t</dt>\n<dd><p>d</p>\n<p>a</p>\n</dd>\n</dl>\n</li>\n<li>\n<p>x</p>\n</li>\n</ul>\n</blockquote>\n")]
+    [InlineData("- x\n- t\n  :   d\n\n      a\n", "<ul>\n<li>x</li>\n<li>\n<dl>\n<dt>t</dt>\n<dd><p>d</p>\n<p>a</p>\n</dd>\n</dl>\n</li>\n</ul>\n")]
+    [InlineData("- t\n  :   d\n- x\n", "<ul>\n<li>\n<dl>\n<dt>t</dt>\n<dd>d</dd>\n</dl>\n</li>\n<li>x</li>\n</ul>\n")]
+    [InlineData("- t\n  :   d\n      > q\n- x\n", "<ul>\n<li>\n<dl>\n<dt>t</dt>\n<dd><p>d</p>\n<blockquote>\n<p>q</p>\n</blockquote>\n</dd>\n</dl>\n</li>\n<li>x</li>\n</ul>\n")]
+    [InlineData("- t\n  :   d\n\n  :   e\n- x\n", "<ul>\n<li>\n<dl>\n<dt>t</dt>\n<dd><p>d</p>\n</dd>\n<dd>e</dd>\n</dl>\n</li>\n<li>\n<p>x</p>\n</li>\n</ul>\n")]
+    [InlineData("- t\n  :   d\n\n  u\n  :   e\n- x\n", "<ul>\n<li>\n<dl>\n<dt>t</dt>\n<dd>d</dd>\n<dt>u</dt>\n<dd>e</dd>\n</dl>\n</li>\n<li>x</li>\n</ul>\n")]
+    [InlineData("- - t\n    :   d\n\n        a\n- x\n", "<ul>\n<li>\n<ul>\n<li>\n<dl>\n<dt>t</dt>\n<dd><p>d</p>\n<p>a</p>\n</dd>\n</dl>\n</li>\n</ul>\n</li>\n<li>\n<p>x</p>\n</li>\n</ul>\n")]
+    public void TheParagraphsOfADefinitionInATightListKeepTheirTags(string text, string expected)
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.DefinitionLists | MarkdownExtensions.PipeTables };
+        var tree = MarkdownSyntaxTree.ParseText(text, options);
+
+        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(text, tree.GetRoot().ToFullString());
+        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(MarkdownFormatter.FormatText(tree, options: null), options)));
+    }
+
     // A note that only an unused note refers to is written
     [Fact]
     public void ANoteThatAnUnusedNoteRefersToIsWritten()

@@ -646,6 +646,31 @@ public sealed class PdfTrustedListTests
     }
 
     [Fact]
+    public void AMalformedCertificateDoesNotPreventTheLookups()
+    {
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        using var malformed = CreateCertificate("Malformed CA", authority: true);
+        using var signer = CreateSigner(authority, "Jane Doe");
+
+        // The last byte of the object identifier of the key algorithm (rsaEncryption) says that another byte follows
+        var malformedData = malformed.RawData;
+        byte[] rsaEncryption = [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01];
+        var index = malformedData.AsSpan().IndexOf(rsaEncryption);
+        Assert.True(index >= 0);
+        malformedData[index + rsaEncryption.Length - 1] = 0x81;
+
+        var xml = CreateList("FR", [new Service(malformed, Granted, LongAgo), new Service(authority, Granted, LongAgo) { AdditionalInformation = [ForeSignatures] }]);
+        var malformedXml = xml.Replace(Convert.ToBase64String(malformed.RawData), Convert.ToBase64String(malformedData), StringComparison.Ordinal);
+        Assert.NotEqual(xml, malformedXml);
+
+        var list = PdfTrustedList.Load(new MemoryStream(Encoding.UTF8.GetBytes(malformedXml)));
+        var status = list.GetTrustService(signer, [], DateTimeOffset.UtcNow);
+
+        Assert.NotNull(status);
+        Assert.Equal(authority.Thumbprint, Assert.Single(status.TrustAnchors).Thumbprint);
+    }
+
+    [Fact]
     public void ALookupDoesNotDependOnTheNumberOfServices()
     {
         using var unknown = CreateCertificate("Unknown CA", authority: true);

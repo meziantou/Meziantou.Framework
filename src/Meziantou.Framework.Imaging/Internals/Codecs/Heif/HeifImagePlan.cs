@@ -254,6 +254,10 @@ internal sealed class HeifImagePlan
             if (reference.Type is not HeifFormat.Cdsc || !meta.Items.TryGetValue(reference.FromItemId, out var item))
                 continue;
 
+            // An item whose metadata were removed
+            if (item.IsEmpty)
+                continue;
+
             if (item.Type is HeifFormat.Exif)
             {
                 Exif ??= item;

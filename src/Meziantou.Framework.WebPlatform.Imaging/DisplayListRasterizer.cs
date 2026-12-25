@@ -5,6 +5,7 @@ using AffineTransform = Meziantou.Framework.Imaging.AffineTransform;
 using D = Meziantou.Framework.Imaging.Drawing;
 using ImageFrame = Meziantou.Framework.Imaging.ImageFrame;
 using PointD = Meziantou.Framework.Imaging.PointD;
+using Rectangle = Meziantou.Framework.Imaging.Rectangle;
 using RectangleD = Meziantou.Framework.Imaging.RectangleD;
 
 namespace Meziantou.Framework.WebPlatform.Imaging;
@@ -54,7 +55,13 @@ internal sealed partial class DisplayListRasterizer
     /// the frame are skipped unless <paramref name="cull"/> is false (the pixels are the same); returns the number of drawings and
     /// of scopes of clips that were skipped.
     /// </summary>
-    public static int Rasterize(ImagingRenderingBackend backend, ImageFrame frame, DisplayList displayList, RenderingColorSpace colorSpace, bool cull = true)
+    /// <param name="backend">The backend.</param>
+    /// <param name="frame">The frame.</param>
+    /// <param name="displayList">The display list.</param>
+    /// <param name="colorSpace">The color space of the pixels.</param>
+    /// <param name="cull">Whether the drawings outside of the frame are skipped.</param>
+    /// <param name="wholeBitmap">The bitmap that the frame is a band of, in the pixels of the frame, or null: the band has the pixels of the bitmap.</param>
+    public static int Rasterize(ImagingRenderingBackend backend, ImageFrame frame, DisplayList displayList, RenderingColorSpace colorSpace, bool cull = true, Rectangle? wholeBitmap = null)
     {
         var floatTarget = frame.PixelFormat is Meziantou.Framework.Imaging.PixelFormat.RgbaFloat or Meziantou.Framework.Imaging.PixelFormat.RgbaHalf;
         var wideTarget = frame.PixelFormat is not Meziantou.Framework.Imaging.PixelFormat.Rgba32;
@@ -64,7 +71,15 @@ internal sealed partial class DisplayListRasterizer
             rasterizer.EnableCulling(frame.Width, frame.Height);
         }
 
-        frame.Draw((rasterizer, displayList), static (canvas, state) => state.rasterizer.Draw(canvas, state.displayList, DisplayMatrix.Identity));
+        frame.Draw((rasterizer, displayList, wholeBitmap), static (canvas, state) =>
+        {
+            if (state.wholeBitmap is { } whole)
+            {
+                canvas.GetSession().SetWholeCanvas(whole);
+            }
+
+            state.rasterizer.Draw(canvas, state.displayList, DisplayMatrix.Identity);
+        });
         return rasterizer._culledCount;
     }
 

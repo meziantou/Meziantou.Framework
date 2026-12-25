@@ -203,6 +203,7 @@ internal sealed partial class DrawingSession
             InheritRendering(session);
             session._originX = _originX + left;
             session._originY = _originY + top;
+            InheritWholeCanvas(session, left, top);
             session._clipsGeometry = _clipsGeometry;
             session._isLayerFrame = true;
             session._tracksDrawn = true;

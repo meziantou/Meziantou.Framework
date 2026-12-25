@@ -1373,6 +1373,29 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(index == expectedPixels.Length, index == expectedPixels.Length ? "" : $"The pixel ({index % width}, {index / width}) differs: {expectedPixels[index]}, {actualPixels[index]}");
     }
 
+    [Theory]
+    [InlineData("<div class=t style='border-radius: 30px; background: teal; outline: 6px solid orange; outline-offset: 5px'></div>")]
+    [InlineData("<div class=t style='border: 9px dashed purple; border-radius: 50px; opacity: 0.7'></div>")]
+    [InlineData("<div class=t style='font: 40px sans-serif; -webkit-text-stroke: 2px navy'>S8g&amp;</div>")]
+    [InlineData("<div class=t style='font: 40px sans-serif'><div style='opacity: 0.5'>S8g&amp;<div style='mix-blend-mode: multiply; border-radius: 40%; background: gold'>O</div></div></div>")]
+    public void FullPage_BandsHaveThePixelsOfTheCurvesInPerspective(string html)
+    {
+        // The curves are cut into chords for their size where they are seen: in each band, as in the whole bitmap
+        var context = _pages.Load("<style>.t { position: absolute; left: 40px; top: 20px; width: 120px; height: 120px; transform: perspective(80px) rotateX(60deg) rotateZ(10deg); transform-origin: top }</style>" + html, width: 240, height: 180);
+        var backend = (ImagingRenderingBackend)context.Options.RenderingBackend!;
+        var displayList = context.Document.PaintScreenshot(transparentCanvas: false, fullPage: false)!;
+        using var expected = new Image<Rgba64>(240, 180);
+        using var actual = new Image<Rgba64>(240, 180);
+        DisplayListRasterizer.Rasterize(backend, expected.Frames[0], displayList, RenderingColorSpace.Srgb);
+        DisplayListRasterizer.RasterizeInBands<Rgba64>(backend, source: null, 240, 180, displayList, RenderingColorSpace.Srgb, (frame, frameRow, row, count) => DisplayListRasterizer.CopyRows(frame, frameRow, (ImageFrame<Rgba64>)actual.Frames[0], row, count), maxBandHeight: 17);
+        var expectedPixels = new Rgba64[240 * 180];
+        var actualPixels = new Rgba64[240 * 180];
+        expected.Frames[0].CopyPixelDataTo(expectedPixels);
+        actual.Frames[0].CopyPixelDataTo(actualPixels);
+        var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
+        Assert.True(index == expectedPixels.Length, index == expectedPixels.Length ? "" : $"The pixel ({index % 240}, {index / 240}) differs: {expectedPixels[index]}, {actualPixels[index]}");
+    }
+
     [Fact]
     public void FullPage_HigherThanTheDefaultLimitOfTheImages()
     {

@@ -55,6 +55,7 @@ on:
           - globbing
           - graphviz
           - hashing
+          - html
           - html-sanitizer
           - html-to-markdown
           - http-caching

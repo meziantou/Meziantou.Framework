@@ -33,11 +33,11 @@ The tool writes `Updated 3 nodes in 'index.html'`, and the page becomes:
 ```
 <!-- endref -->
 
-- A `script` element loses its `src` attribute and gets the content of the file as its text.
+- A `script` element loses its `src` attribute (`href` in an SVG) and gets the content of the file as its text. When this would change how the script runs, it gets a `data:` URL instead: see [Scripts](#scripts).
 - A `link` element is replaced by a `style` element that holds the content of the file. Its other attributes, such as `media`, are not kept.
-- Any other element gets a `data:` URL, with the content of the file encoded in base64 and the media type of its extension (`application/octet-stream` for an unknown extension).
+- Any other element gets a `data:` URL, with the content of the file encoded in base64 and the media type of its extension (`application/octet-stream` for an unknown extension). The fragment of the URL is kept: `sprite.svg#icon` becomes `data:image/svg+xml;base64,…#icon`.
 
-The script and the style sheet are copied as they are, their final line break included.
+The final line break of the script and of the style sheet is kept.
 
 ## Options
 
@@ -50,7 +50,21 @@ The script and the style sheet are copied as they are, their final line break in
 
 ## Which references are inlined
 
-As for [appending versions](05-AppendingVersions.md#which-urls-get-a-version), the tool reads the `src`, `href` and `poster` attributes of all the elements, and inlines the files that exist, relative to the folder of the HTML file. External URLs, anchors and missing files are not changed. A file is written only when at least one reference was inlined.
+As for [appending versions](05-AppendingVersions.md#which-urls-get-a-version), the tool reads the `src`, `href` and `poster` attributes of all the elements, and inlines the files that exist in the [folder of the resources](03-SelectingFiles.md#the-folder-of-the-resources). External URLs, anchors and missing files are not changed. A file is written only when at least one reference was inlined.
+
+The SVG `use` elements (`<use href="sprite.svg#icon">`) are not changed either: browsers do not display a `use` element that references a `data:` URL.
+
+## Scripts
+
+A script keeps its `src` attribute, with a `data:` URL that holds the content of the file, when it cannot be the text of the element:
+
+- it has a `defer` or an `async` attribute, which browsers ignore on a script without `src`: the script would run before the page is parsed. A module (`type="module"`) is always deferred, so its text is inlined;
+- it contains `</script`, or `<!--` followed by `<script`, which change where the element ends;
+- it contains a character that the [encoding of the page](07-OutputFormatAndEncoding.md#encoding) cannot represent.
+
+## Style sheets
+
+In a style sheet, `</style` is written `<\/style`, and a character that the encoding of the page cannot represent is written as a CSS escape, such as `\65E5`. Both have the same meaning in the strings, URLs and comments of CSS.
 
 ## Pitfalls
 
@@ -58,3 +72,5 @@ As for [appending versions](05-AppendingVersions.md#which-urls-get-a-version), t
 - A link to another local page (`<a href="about.html">`) gets a `data:` URL with the content of that page.
 - The URLs inside the inlined files are not changed: a style sheet that references `../fonts/font.woff2` resolves it from the page, not from the folder of the style sheet.
 - A large image makes a large page: base64 is a third larger than the file.
+- A module that is inlined as a `data:` URL cannot import another module with a relative URL.
+- A content security policy that does not allow the `data:` URLs or the inline scripts blocks the inlined resources.

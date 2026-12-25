@@ -21,5 +21,5 @@ Append version to style / script URLs
 | --- | --- |
 | `--single-file <single-file>` | Path of the file to update |
 | `--file-pattern <file-pattern>` | Glob pattern to find files to update |
-| `--root-directory <root-directory>` | Root directory for glob pattern |
+| `--root-directory <root-directory>` | Root directory for glob pattern, and for the resources of the pages: root-relative URLs start from it, and files outside of it are ignored |
 | `-?`, `-h`, `--help` | Show help and usage information |

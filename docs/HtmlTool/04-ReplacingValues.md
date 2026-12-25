@@ -72,6 +72,7 @@ The new value is text, not markup: a `<b>` in the value stays the text `<b>`, es
 
 ## Pitfalls
 
-- A file is written again even when the expression selects no node (`Updated 0 nodes`): its markup is re-serialized.
+- A file is not written when the expression selects no node (`Updated 0 nodes`).
 - Quote the expression for your shell. In a shell that reads `'` and `"`, wrap it in `"` and use `'` for the strings of the expression, as in the example.
 - An attribute that does not exist cannot be selected, so it is not created: give it a placeholder value in the source.
+- The text of a `script` or a `style` element is written as is: a new value that contains `</script>` or `</style>` ends the element.

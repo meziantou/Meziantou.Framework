@@ -25,6 +25,10 @@ internal static class AsfFields
     public const string AlbumArtist = "WM/AlbumArtist";
     public const string Genre = "WM/Genre";
     public const string Year = "WM/Year";
+
+    /// <summary>The name ffmpeg writes the year to. It is read into the same property as <see cref="Year"/>, which is the name written.</summary>
+    public const string Date = "Date";
+
     public const string TrackNumber = "WM/TrackNumber";
     public const string ZeroBasedTrack = "WM/Track";
     public const string TrackTotal = "TotalTracks";
@@ -66,7 +70,8 @@ internal static class AsfFields
     {
         int? zeroBasedTrack = null;
 
-        // The attributes that follow the first one of the same name
+        // The attributes that follow the first one of the same property or custom field. The ones of a property are indexed by the
+        // name it is written to, as several names can be read into it.
         var propertyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var otherProperties = new Dictionary<string, List<AsfAttribute>>(StringComparer.OrdinalIgnoreCase);
         var otherCustomFields = new Dictionary<string, List<AsfAttribute>>(StringComparer.OrdinalIgnoreCase);
@@ -101,8 +106,8 @@ internal static class AsfFields
 
             if (attribute.Type != AsfDataType.String)
             {
-                if (AsfAttributes.TryReadNumber(attribute, out var number) && ApplyNumber(attribute.Name, number, tags) && !propertyNames.Add(attribute.Name))
-                    AddOther(otherProperties, attribute);
+                if (AsfAttributes.TryReadNumber(attribute, out var number) && ApplyNumber(attribute.Name, number, tags) && !propertyNames.Add(GetWrittenName(attribute.Name)))
+                    AddOther(otherProperties, GetWrittenName(attribute.Name), attribute);
 
                 continue;
             }
@@ -114,12 +119,12 @@ internal static class AsfFields
 
             if (TryApplyText(attribute.Name, value, tags))
             {
-                if (!propertyNames.Add(attribute.Name))
-                    AddOther(otherProperties, attribute);
+                if (!propertyNames.Add(GetWrittenName(attribute.Name)))
+                    AddOther(otherProperties, GetWrittenName(attribute.Name), attribute);
             }
             else if (attribute.Name.Length > 0 && !tags.CustomFields.TryAdd(attribute.Name, value))
             {
-                AddOther(otherCustomFields, attribute);
+                AddOther(otherCustomFields, attribute.Name, attribute);
             }
         }
 
@@ -127,12 +132,28 @@ internal static class AsfFields
         RetainRepeatedAttributes(tags, otherProperties, otherCustomFields);
     }
 
-    private static void AddOther(Dictionary<string, List<AsfAttribute>> others, AsfAttribute attribute)
+    /// <summary>Gets the name of the attribute that the property an attribute is read into is written to.</summary>
+    private static string GetWrittenName(string name)
     {
-        if (!others.TryGetValue(attribute.Name, out var list))
+        if (Matches(name, Date))
+            return Year;
+
+        return TagFieldMapping.GetMusicBrainzProperty(name) switch
+        {
+            nameof(MediaTagInfo.MusicBrainzTrackId) => MusicBrainzTrackId,
+            nameof(MediaTagInfo.MusicBrainzArtistId) => MusicBrainzArtistId,
+            nameof(MediaTagInfo.MusicBrainzAlbumId) => MusicBrainzAlbumId,
+            nameof(MediaTagInfo.MusicBrainzReleaseGroupId) => MusicBrainzReleaseGroupId,
+            _ => name,
+        };
+    }
+
+    private static void AddOther(Dictionary<string, List<AsfAttribute>> others, string name, AsfAttribute attribute)
+    {
+        if (!others.TryGetValue(name, out var list))
         {
             list = [];
-            others.Add(attribute.Name, list);
+            others.Add(name, list);
         }
 
         list.Add(attribute);
@@ -148,7 +169,7 @@ internal static class AsfFields
         // a valid one, is not written: the property wins. It is not read either, so the tags read are the ones a write keeps.
         foreach (var key in tags.CustomFields.Keys.Where(writtenNames.Contains).ToList())
         {
-            AddOther(otherProperties, AsfAttributes.CreateString(key, tags.CustomFields[key]));
+            AddOther(otherProperties, key, AsfAttributes.CreateString(key, tags.CustomFields[key]));
             tags.CustomFields.Remove(key);
         }
 
@@ -156,7 +177,7 @@ internal static class AsfFields
         {
             foreach (var attribute in attributes)
             {
-                AddOther(otherProperties, attribute);
+                AddOther(otherProperties, name, attribute);
             }
         }
 
@@ -249,8 +270,7 @@ internal static class AsfFields
         if (Matches(name, MusicBrainzAlbumId)) { tags.MusicBrainzAlbumId ??= value; return true; }
         if (Matches(name, MusicBrainzReleaseGroupId)) { tags.MusicBrainzReleaseGroupId ??= value; return true; }
 
-        // ffmpeg writes the year as "date"
-        if (Matches(name, Year) || Matches(name, "Date"))
+        if (Matches(name, Year) || Matches(name, Date))
             return RecordingDate.TryApply(tags, value, RecordingDateSource.Asf);
 
         if (Matches(name, TrackNumber))

@@ -1554,7 +1554,9 @@ formatting context (`ExclusionSpace`, owned by `BlockFormattingContextState`).
   space at its position; once its height is known, the floats that intrude into the band of the line shorten it too (it is
   laid out again in the narrower space). "If a shortened line box is too small to contain any content, then the line box is
   shifted downward": a line whose first unbreakable content does not fit next to the floats is moved down below the first
-  float that ends. The floats in the inline content are met by the line breaking (`LineEnd.StopsAtFloat`): a float that fits
+  float that ends. Only the floats that narrow the content box shorten the line: a line whose content is wider than its
+  container stays beside a float that is outside of the container or that has no inline size (as in the browsers), while a
+  float or a box that avoids the floats must not overlap them. The floats in the inline content are met by the line breaking (`LineEnd.StopsAtFloat`): a float that fits
   next to the content before it on the line is placed at the top of the line (the line is then broken again in the space that
   remains), else below the line (`_deferredFloats`), with the floats after it on the line (rule 5: a float is not higher than
   the floats before it). A float deferred below a line that is then broken before it is a float of the next line (rule 6:

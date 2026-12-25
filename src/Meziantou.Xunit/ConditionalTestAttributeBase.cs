@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Security.Principal;
 using Xunit.v3;
 
 namespace Meziantou.Xunit;
@@ -10,6 +9,10 @@ namespace Meziantou.Xunit;
 /// <remarks>
 /// <para>
 /// Conditions are combined with a logical AND: the attribute matches only when every condition it defines matches.
+/// </para>
+/// <para>
+/// When a derived attribute can be applied to a test class, set <see cref="AttributeUsageAttribute.AllowMultiple"/> to
+/// <see langword="true"/>. Otherwise, .NET ignores the attribute of a base class when the derived class has the same attribute.
 /// </para>
 /// <para>
 /// Conditions are evaluated by <see cref="Before(MethodInfo, IXunitTest)"/>, which xUnit calls after the test class instance
@@ -101,26 +104,36 @@ public abstract class ConditionalTestAttributeBase : BeforeAfterTestAttribute
     /// <param name="test">The test that is about to run.</param>
     public override void Before(MethodInfo methodUnderTest, IXunitTest test)
     {
-        if (!HasCondition)
-            return;
-
-        var evaluation = EvaluateConditions();
-        var shouldSkip = InvertCondition ? evaluation.IsMatch : !evaluation.IsMatch;
-        if (!shouldSkip)
-            return;
-
-        var reason = InvertCondition
-            ? "Skip due to matching condition: " + evaluation.MatchDescription
-            : evaluation.FailureReason ?? "Condition is not met";
-
-        throw new InvalidOperationException(DynamicSkipToken.Value + reason);
+        var reason = GetSkipReason(HostEnvironment.Current);
+        if (reason is not null)
+            throw new InvalidOperationException(DynamicSkipToken.Value + reason);
     }
 
-    private ConditionEvaluation EvaluateConditions()
+    /// <summary>
+    /// Evaluates the condition in the specified environment.
+    /// </summary>
+    /// <param name="environment">The environment to evaluate the condition in.</param>
+    /// <returns>The reason why the test is skipped, or <see langword="null"/> when the test runs.</returns>
+    internal string? GetSkipReason(HostEnvironment environment)
+    {
+        if (!HasCondition)
+            return null;
+
+        var evaluation = EvaluateConditions(environment);
+        var shouldSkip = InvertCondition ? evaluation.IsMatch : !evaluation.IsMatch;
+        if (!shouldSkip)
+            return null;
+
+        return InvertCondition
+            ? "Skip due to matching condition: " + evaluation.MatchDescription
+            : evaluation.FailureReason ?? "Condition is not met";
+    }
+
+    private ConditionEvaluation EvaluateConditions(HostEnvironment environment)
     {
         if (GlobalizationMode is not TestGlobalizationMode.Any)
         {
-            var isInvariant = TestEnvironment.IsGlobalizationInvariant();
+            var isInvariant = environment.IsGlobalizationInvariant;
             if (GlobalizationMode is TestGlobalizationMode.Invariant && !isInvariant)
                 return new ConditionEvaluation(IsMatch: false, MatchDescription: string.Empty, FailureReason: "Run only in invariant globalization mode");
 
@@ -128,18 +141,18 @@ public abstract class ConditionalTestAttributeBase : BeforeAfterTestAttribute
                 return new ConditionEvaluation(IsMatch: false, MatchDescription: string.Empty, FailureReason: "Run only in non-invariant globalization mode");
         }
 
-        if (OperatingSystem is not TestOperatingSystems.None && !IsMatchingOperatingSystem(OperatingSystem))
+        if (OperatingSystem is not TestOperatingSystems.None && !IsMatchingOperatingSystem(environment, OperatingSystem))
             return new ConditionEvaluation(IsMatch: false, MatchDescription: string.Empty, FailureReason: "Run only on " + OperatingSystem);
 
-        if (ContinuousIntegration is not ContinuousIntegrationEnvironments.None && !TestEnvironment.IsOnContinuousIntegration(ContinuousIntegration))
+        if (ContinuousIntegration is not ContinuousIntegrationEnvironments.None && !environment.IsOnContinuousIntegration(ContinuousIntegration))
             return new ConditionEvaluation(IsMatch: false, MatchDescription: string.Empty, FailureReason: "Run only on " + ContinuousIntegration);
 
         if (WindowsGroup is not WindowsGroups.Any)
         {
-            if (!global::System.OperatingSystem.IsWindows())
+            if (!environment.IsWindows)
                 return new ConditionEvaluation(IsMatch: false, MatchDescription: string.Empty, FailureReason: "Run only on Windows");
 
-            if (!IsMatchingWindowsGroup(WindowsGroup))
+            if (!IsMatchingWindowsGroup(environment, WindowsGroup))
             {
                 var failureReason = WindowsGroup switch
                 {
@@ -174,33 +187,27 @@ public abstract class ConditionalTestAttributeBase : BeforeAfterTestAttribute
         return string.Join(", ", conditions);
     }
 
-    private static bool IsMatchingOperatingSystem(TestOperatingSystems operatingSystem)
+    private static bool IsMatchingOperatingSystem(HostEnvironment environment, TestOperatingSystems operatingSystem)
     {
-        if (operatingSystem.HasFlag(TestOperatingSystems.Windows) && global::System.OperatingSystem.IsWindows())
+        if (operatingSystem.HasFlag(TestOperatingSystems.Windows) && environment.IsWindows)
             return true;
 
-        if (operatingSystem.HasFlag(TestOperatingSystems.Linux) && global::System.OperatingSystem.IsLinux())
+        if (operatingSystem.HasFlag(TestOperatingSystems.Linux) && environment.IsLinux)
             return true;
 
-        if (operatingSystem.HasFlag(TestOperatingSystems.MacOS) && global::System.OperatingSystem.IsMacOS())
+        if (operatingSystem.HasFlag(TestOperatingSystems.MacOS) && environment.IsMacOS)
             return true;
 
         return false;
     }
 
-    private static bool IsMatchingWindowsGroup(WindowsGroups windowsGroup)
+    private static bool IsMatchingWindowsGroup(HostEnvironment environment, WindowsGroups windowsGroup)
     {
-        // Also required by the platform compatibility analyzer for WindowsIdentity
-        if (!global::System.OperatingSystem.IsWindows())
-            return false;
-
-        using var identity = WindowsIdentity.GetCurrent();
-        var principal = new WindowsPrincipal(identity);
         return windowsGroup switch
         {
             // Administrators are members of the built-in Users group, so they must be excluded explicitly
-            WindowsGroups.User => principal.IsInRole(WindowsBuiltInRole.User) && !principal.IsInRole(WindowsBuiltInRole.Administrator),
-            WindowsGroups.Administrator => principal.IsInRole(WindowsBuiltInRole.Administrator),
+            WindowsGroups.User => environment.IsInWindowsUsersGroup && !environment.IsInWindowsAdministratorsGroup,
+            WindowsGroups.Administrator => environment.IsInWindowsAdministratorsGroup,
             _ => false,
         };
     }

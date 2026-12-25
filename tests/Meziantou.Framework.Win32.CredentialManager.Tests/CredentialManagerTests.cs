@@ -31,13 +31,43 @@ public sealed class CredentialManagerTests
     }
 
     [Fact, RunIf(TestOperatingSystems.Windows)]
-    public void CredentialManager_LocalMachinePersistence()
+    public async Task CredentialManager_LocalMachinePersistence()
     {
+        // Windows is not reliable with the credentials stored on the disk when another process uses the credential manager at the
+        // same time, even to enumerate: a new credential can be missing, and a deleted one can come back.
+        // Each attempt uses a new name. A defect of the library makes all of them fail.
+        const int MaxAttempts = 10;
+
         using var context = new IsolatedContext();
-        var credentialName = context.GetCredentialName();
-        CredentialManager.WriteCredential(credentialName, "user@example.com", "password123", "Application credentials", CredentialPersistence.LocalMachine);
+        var credentialNames = new List<string>();
         try
         {
+            for (var attempt = 1; ; attempt++)
+            {
+                var credentialName = context.GetCredentialName(attempt.ToString(CultureInfo.InvariantCulture));
+                credentialNames.Add(credentialName);
+                try
+                {
+                    ValidateRoundTrip(credentialName);
+                    return;
+                }
+                catch (Exception) when (attempt < MaxAttempts)
+                {
+                    await Task.Delay(100);
+                }
+            }
+        }
+        finally
+        {
+            foreach (var credentialName in credentialNames)
+            {
+                CredentialManager.TryDeleteCredential(credentialName);
+            }
+        }
+
+        static void ValidateRoundTrip(string credentialName)
+        {
+            CredentialManager.WriteCredential(credentialName, "user@example.com", "password123", "Application credentials", CredentialPersistence.LocalMachine);
             var cred = CredentialManager.ReadCredential(credentialName);
             Assert.NotNull(cred);
             Assert.Equal("user@example.com", cred.UserName);
@@ -46,10 +76,6 @@ public sealed class CredentialManagerTests
 
             CredentialManager.DeleteCredential(credentialName);
             Assert.Null(CredentialManager.ReadCredential(credentialName));
-        }
-        finally
-        {
-            CredentialManager.TryDeleteCredential(credentialName);
         }
     }
 

@@ -5177,18 +5177,19 @@ read the fragment tree (a forced layout):
   content, the positioned boxes and z-index 0 layers, the positive layers; the positioned descendants and the floats that do
   not establish a stacking context are painted atomically as pseudo stacking contexts; the top layer is painted last (with
   the fixed boxes it contains, which are children of the root fragment). A `PaintItem` is a fragment, or the band of an
-  inline box split around blocks (`IsSplitInlineBand`: the area of the anonymous block belongs to the inline box: the border box
-  of the block in the block axis, with its margins next to an adjacent block of the same inline box, across the block container,
-  moved by the relative positioning of the inline boxes but not by the one of the block). A block split out of an inline box that is a layer (a stacking context or a positioned box) is painted
-  in the layer of the inline box, with its floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the
-  `z-index`, the opacity and the filters of the inline box apply to it. The floats inside such an inline box, whose fragments are
-  children of the fragment of the block container, are painted in its layer too (`PaintFloatsOfInlineLayer`), between the
-  backgrounds and the inline content of its blocks. The box of an inline box that establishes a stacking context is painted
-  above its negative z-index layers, its blocks and its floats (step 6 of Appendix E, as in Chromium; Firefox paints it below). A block-level replaced box has two items (`PaintItem.Part`): its background and borders with
-  the in-flow blocks, its replaced content with the inline content (a block after it covers its background, not its content).
-  The background and the borders of a table grid box are painted before its captions. The `z-index` values outside of the
-  range of the 32-bit integers are clamped. The painting
-  collects it with the bounds of the stacking contexts (`PaintItem.Marker`, see [Painting](#painting-csslayoutpainting)).
+  inline box split around blocks (`IsSplitInlineBand`: the area of the anonymous block belongs to the inline box: the border
+  box of the block in the block axis, with its margins next to an adjacent block of the same inline box, across the block
+  container, moved by the relative positioning of the inline boxes but not by the one of the block). A block split out of an
+  inline box that is a layer (a stacking context or a positioned box) is painted in the layer of the inline box, with its
+  floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the `z-index`, the opacity and the filters of
+  the inline box apply to it. The floats inside such an inline box, whose fragments are children of the fragment of the block
+  container, are painted in its layer too (`PaintFloatsOfInlineLayer`), between the backgrounds and the inline content of its
+  blocks. The box of an inline box that establishes a stacking context is painted above its negative z-index layers, its
+  blocks and its floats (step 6 of Appendix E, as in Chromium; Firefox paints it below). A block-level replaced box has two
+  items (`PaintItem.Part`): its background and borders with the in-flow blocks, its replaced content with the inline content
+  (a block after it covers its background, not its content). The background and the borders of a table grid box are painted
+  before its captions. The `z-index` values outside of the range of the 32-bit integers are clamped. The painting collects it
+  with the bounds of the stacking contexts (`PaintItem.Marker`, see [Painting](#painting-csslayoutpainting)).
 - **Hit testing** (`HitTesting.HitTest(engine, point, results, all)`): walks the paint order backwards; for each fragment,
   maps the point (memoized per fragment for the query), skips it when an ancestor clips the point (`OverflowClipRect`, the
   root excepted, with the rounded corners of the overflow clip edge of a box that has a `border-radius` and clips both axes: the
@@ -5488,21 +5489,21 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
 
 - **Order.** `PaintOrder.Collect(root, items, markers: true)`: the painting order of the hit testing with the bounds of the
   stacking contexts (`PaintItem.Marker` = `BeginStackingContext` / `EndStackingContext`, the root item follows the begin
-  marker, except the one of an inline box, painted with its inline content; without `markers` the list is unchanged for the hit testing). The top layer is painted after the viewport group.
-  The outlines are collected per stacking context and painted at the `Outlines` markers, which follow the in-flow content of
-  each stacking context and of each positioned box (as in Blink and WebKit, rather than at the end of the stacking context,
-  CSS 2 Appendix E step 10: an outline is below the positioned boxes that follow its box). A box painted atomically (an
-  atomic inline, a flex or grid item, a float) is followed by an `AtomicOutlines` marker that paints the pending outlines of
-  its subtree only (as in Blink, its outline is below the outline of a block that follows it). The layers with the
-  same `z-index` are sorted in tree order of their boxes (`TreeOrder`: a preorder index of the box tree; the flex and grid
-  items keep their order-modified document order, the absolutely positioned children of the container being ordered as
-  `order: 0`), and a layer whose containing block chain skips its nearest ancestor
-  stacking context in the DOM (an absolutely positioned box whose containing block is outside of an element with `opacity`,
-  or the initial containing block: the root element is the root stacking context) is collected by that stacking context
-  (`ComputeAdoptions`: `Moved` / `Adopted`). The non-replaced inline boxes are stacking contexts only for their filters
-  (not for the transforms and the containment, which do not apply to them). The stacking contexts of the fragments of an
-  inline box split over several lines are nested in the one of its first fragment when the effects of the box only
-  composite it (`PaintOrder.IsCompositedAsOneGroup`: opacity, blend mode, isolation; `Painter.ApplyEffects` then applies
+  marker, except the one of an inline box, painted with its inline content; without `markers` the list is unchanged for the
+  hit testing). The top layer is painted after the viewport group. The outlines are collected per stacking context and
+  painted at the `Outlines` markers, which follow the in-flow content of each stacking context and of each positioned box (as
+  in Blink and WebKit, rather than at the end of the stacking context, CSS 2 Appendix E step 10: an outline is below the
+  positioned boxes that follow its box). A box painted atomically (an atomic inline, a flex or grid item, a float) is
+  followed by an `AtomicOutlines` marker that paints the pending outlines of its subtree only (as in Blink, its outline is
+  below the outline of a block that follows it). The layers with the same `z-index` are sorted in tree order of their boxes
+  (`TreeOrder`: a preorder index of the box tree; the flex and grid items keep their order-modified document order, the
+  absolutely positioned children of the container being ordered as `order: 0`), and a layer whose containing block chain
+  skips its nearest ancestor stacking context in the DOM (an absolutely positioned box whose containing block is outside of
+  an element with `opacity`, or the initial containing block: the root element is the root stacking context) is collected by
+  that stacking context (`ComputeAdoptions`: `Moved` / `Adopted`). The non-replaced inline boxes are stacking contexts only
+  for their filters (not for the transforms and the containment, which do not apply to them). The stacking contexts of the
+  fragments of an inline box split over several lines are nested in the one of its first fragment when the effects of the box
+  only composite it (`PaintOrder.IsCompositedAsOneGroup`: opacity, blend mode, isolation; `Painter.ApplyEffects` then applies
   them once, to the group of the first fragment), and the floats of an inline box that is a stacking context or a positioned
   box are painted in its layer (`PaintFloatsOfInlineLayer`), not with the floats of the block container.
 - **Groups.** A stacking context saves the state, applies its `clip` rectangle and its transform

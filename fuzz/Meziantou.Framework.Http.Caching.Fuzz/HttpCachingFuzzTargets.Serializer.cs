@@ -9,7 +9,7 @@ public static partial class HttpCachingFuzzTargets
     private static readonly string[] SerializerTokens =
     [
         "{", "}", "[", "]", ",", ":", "\"", "null", "true", "false", "0", "-1", "200", "999", "1000", "1e3", "\"\"", "\\n", "\\r", "\\u0000",
-        "\"HttpStatusCode\":", "\"ReasonPhrase\":", "\"Headers\":", "\"ContentHeaders\":", "\"TrailingHeaders\":", "\"Content\":", "\"Key\":", "\"Value\":",
+        "\"HttpStatusCode\":", "\"ReasonPhrase\":", "\"Headers\":", "\"ContentHeaders\":", "\"TrailingHeaders\":", "\"Content\":", "\"HttpVersion\":\"2.0\"", "\"Key\":", "\"Value\":",
         "\"AAAA\"", "\"YWJj\"", "\"Content-Type\"", "\"Content-Length\"", "\"ETag\"", "\"Cache-Control\"",
     ];
 
@@ -20,9 +20,11 @@ public static partial class HttpCachingFuzzTargets
     ];
 
     /// <summary>
-    /// The first byte selects the mode. A corrupted entry: the input is the persisted payload of a response, and when
+    /// The first byte selects the mode. A corrupted entry: the input is the persisted payload of a response (in the current format,
+    /// or in the JSON one of the earlier versions), and when
     /// <c>CacheEntry.FromPersistenceEntry</c> accepts it (a <see cref="JsonException"/> is the cache miss the cache turns
-    /// it into), building the response from it never throws. A response: the input describes a response (status, reason
+    /// it into), building the response from it never throws, nor does the payload without its last byte or with another one: a
+    /// truncated payload is rejected. A response: the input describes a response (status, reason
     /// phrase, headers of the three collections, body). Either way, serializing the response and deserializing it gives
     /// the same response, and serializing it again gives the same payload (after a first round for a corrupted entry,
     /// whose JSON escapes can hold unpaired surrogates).
@@ -45,16 +47,19 @@ public static partial class HttpCachingFuzzTargets
                 return;
             }
 
-            // The first response reuses the payload decoded by FromPersistenceEntry, and the next ones decode it again
-            using var stored = entry.CreateResponse(out var storedContent);
-            using var storedAgain = entry.CreateResponse(out var storedAgainContent);
-            FuzzAssert.Equal(DescribeResponse(storedAgain), DescribeResponse(stored), "The response built from the decoded payload differs from the one built from the bytes");
-            // An empty body is the shared Array.Empty<byte>() instance, which nobody can modify
-            FuzzAssert.True(storedContent is null ? storedAgainContent is null : storedAgainContent is not null && (storedContent.Length is 0 || !ReferenceEquals(storedContent, storedAgainContent)), "Two responses built from an entry share their body");
+            if (data[0] is 1)
+            {
+                FuzzAssert.False(IsValidPayload(data[..^1].ToArray()), "A payload without its last byte is accepted");
+                FuzzAssert.False(IsValidPayload([.. data, 0]), "A payload with an additional byte is accepted");
+            }
+
+            using var stored = entry.CreateResponse();
+            using var storedAgain = entry.CreateResponse();
+            FuzzAssert.Equal(DescribeResponse(storedAgain), DescribeResponse(stored), "Two responses built from an entry differ");
 
             // A JSON string escape can decode to an unpaired surrogate, which the serializer writes as U+FFFD: the
             // payload is a fixed point after one round
-            using var normalized = ResponseSerializer.Deserialize(Serialize(stored));
+            using var normalized = Deserialize(Serialize(stored));
             CheckSerializerRoundTrip(normalized);
             return;
         }
@@ -125,28 +130,52 @@ public static partial class HttpCachingFuzzTargets
         return builder.ToString();
     }
 
+    private static bool IsValidPayload(byte[] payload)
+    {
+        try
+        {
+            ResponseSerializer.Deserialize(payload);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private static void CheckSerializerRoundTrip(HttpResponseMessage response)
     {
         var expected = DescribeResponse(response);
         var payload = Serialize(response);
-        using var fromMessage = ResponseSerializer.Deserialize(ResponseSerializer.DeserializeValidated(payload), out _);
-        using var roundTripped = ResponseSerializer.Deserialize(payload);
+        using var roundTripped = Deserialize(payload);
         FuzzAssert.Equal(expected, DescribeResponse(roundTripped), "The deserialized response differs from the serialized one");
-        FuzzAssert.Equal(expected, DescribeResponse(fromMessage), "The response built from the validated message differs from the serialized one");
+        FuzzAssert.Equal(response.Version, roundTripped.Version, "The deserialized response has another HTTP version");
+
+        // The size limit is exact, and does not change the payload
+        var message = ResponseSerializer.CreateMessage(response, ReadBody(response), excludedHeaders: null);
+        FuzzAssert.True(ResponseSerializer.Serialize(message, payload.Length - 1) is null, "A payload over the maximum size is created");
+        FuzzAssert.True(ResponseSerializer.Serialize(message, payload.Length) is { } limited && limited.AsSpan().SequenceEqual(payload), "A payload of the maximum size is not created");
 
         var secondPayload = Serialize(roundTripped);
         FuzzAssert.Equal(Encoding.UTF8.GetString(payload), Encoding.UTF8.GetString(secondPayload), "Serializing the deserialized response gives a different payload");
     }
 
-    private static byte[] Serialize(HttpResponseMessage response) => ResponseSerializer.SerializeAsync(response, CancellationToken.None).GetAwaiter().GetResult();
+    private static byte[] Serialize(HttpResponseMessage response) => ResponseSerializer.Serialize(ResponseSerializer.CreateMessage(response, ReadBody(response), excludedHeaders: null), maximumSize: null)!;
 
-    private static string DescribeResponse(HttpResponseMessage response)
+    private static HttpResponseMessage Deserialize(byte[] payload) => ResponseSerializer.CreateResponse(ResponseSerializer.Deserialize(payload));
+
+    private static byte[] ReadBody(HttpResponseMessage response)
     {
         // ReadAsByteArrayAsync rejects a Content-Length over int.MaxValue, as a stored response to a HEAD request can have,
         // while copying the content does not check it
         using var bodyStream = new MemoryStream();
         response.Content.CopyToAsync(bodyStream).GetAwaiter().GetResult();
-        var body = bodyStream.ToArray();
+        return bodyStream.ToArray();
+    }
+
+    private static string DescribeResponse(HttpResponseMessage response)
+    {
+        var body = ReadBody(response);
 
         // HttpContent computes Content-Length from the body once the body is read, so only a different value tells something
         var computedContentLength = body.Length.ToString(CultureInfo.InvariantCulture);
@@ -182,7 +211,9 @@ public static partial class HttpCachingFuzzTargets
             yield return ("payload", [0, .. Serialize(response)]);
         }
 
+        yield return FuzzSeed.FromText("payload-json", [0], """{"HttpStatusCode":200,"ReasonPhrase":"OK","Headers":[{"Key":"Cache-Control","Value":["max-age=60"]}],"ContentHeaders":[{"Key":"Content-Type","Value":["text/plain"]}],"TrailingHeaders":[],"Content":"aGVsbG8="}""");
         yield return FuzzSeed.FromText("payload-minimal", [0], "{\"HttpStatusCode\":404}");
+        yield return FuzzSeed.FromText("payload-truncated", [0, 1, 50, 0, 0, 0, 0, 0, 0, 0], "{\"HttpStatusCode\":404}");
         yield return FuzzSeed.FromText("payload-not-json", [0], "{ this is not valid json");
         yield return FuzzSeed.FromText("payload-empty", [0], "");
         // Status (2 bytes), options, reason phrase, header count, then a collection byte (which also picks the name), a name

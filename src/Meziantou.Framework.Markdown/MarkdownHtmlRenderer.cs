@@ -68,8 +68,10 @@ public static class MarkdownHtmlRenderer
     /// </remarks>
     internal static bool RenderAsTheSameHtml(MarkdownSyntaxTree tree, MarkdownSyntaxTree other)
     {
-        using var writer = Write(tree, options: null, plainText: false, unreferencedFootnotes: true);
-        using var otherWriter = Write(other, options: null, plainText: false, unreferencedFootnotes: true);
+        // The limits depend on the length of the text, which is not the same: the documents get the ones of the longest
+        var length = Math.Max(tree.GetText().Length, other.GetText().Length);
+        using var writer = Write(tree, options: null, plainText: false, unreferencedFootnotes: true, length);
+        using var otherWriter = Write(other, options: null, plainText: false, unreferencedFootnotes: true, length);
         return EqualsIgnoringLineEndings(writer.Written, otherWriter.Written);
     }
 
@@ -124,9 +126,10 @@ public static class MarkdownHtmlRenderer
     }
 
     // Writes the HTML, or the plain text, into a writer that the caller disposes
-    private static Writer Write(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options, bool plainText, bool unreferencedFootnotes = false)
+    private static Writer Write(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options, bool plainText, bool unreferencedFootnotes = false, int? limitLength = null)
     {
-        var writer = new Writer(tree.GetText().Length, tree.Options, options ?? MarkdownHtmlRendererOptions.Default) { PlainText = plainText, WritesUnreferencedFootnotes = unreferencedFootnotes };
+        var length = tree.GetText().Length;
+        var writer = new Writer(length, tree.Options, options ?? MarkdownHtmlRendererOptions.Default, new MarkdownRenderingLimits(limitLength ?? length)) { PlainText = plainText, WritesUnreferencedFootnotes = unreferencedFootnotes };
         try
         {
             writer.CollectAllAttributes(tree);
@@ -157,7 +160,7 @@ public static class MarkdownHtmlRenderer
         }
     }
 
-    internal sealed class Writer(int sourceLength, MarkdownParseOptions options, MarkdownHtmlRendererOptions rendererOptions) : IDisposable
+    internal sealed class Writer(int sourceLength, MarkdownParseOptions options, MarkdownHtmlRendererOptions rendererOptions, MarkdownRenderingLimits limits) : IDisposable
     {
         // The node renderers of the options, and the writer they write with, created for the first node they are offered
         private readonly ImmutableArray<MarkdownHtmlNodeRenderer> _nodeRenderers = rendererOptions.NodeRenderers;
@@ -174,10 +177,6 @@ public static class MarkdownHtmlRenderer
 
         // The generic attributes of the nodes, merged as Markdig merges them, and the classes of the attributes of the first line of a
         // block, which come before the classes of the block
-        // The empty cells added to the short rows of the pipe tables of the document, at most MaximumAutocompletedCells as in Markdig
-        private const long MaximumAutocompletedCells = 0x80000;
-        private long _autocompletedCells;
-
         private Dictionary<SyntaxNode, ParsedAttributes>? _attributes;
         private Dictionary<SyntaxNode, List<string>>? _blockLineClasses;
         private Dictionary<MarkdownParagraphSyntax, MarkdownBlockSyntax>? _nextBlocks;
@@ -661,10 +660,21 @@ public static class MarkdownHtmlRenderer
                     merged = new ParsedAttributes(null, [], []);
                 }
 
-                // The properties are all kept, in order: AppendAttributes writes the first one of each name
+                // The properties are all kept, in order: AppendAttributes writes the first one of each name. An id is the
+                // identifier of the element, which has the prefix of the ids, unless a #id gives another one.
+                string? idProperty = null;
                 foreach (var property in attributes.Properties)
                 {
-                    if (rendererOptions.AttributeFilter(property.Key))
+                    if (!rendererOptions.AttributeFilter(property.Key))
+                    {
+                        continue;
+                    }
+
+                    if (property.Key.Equals("id", StringComparison.OrdinalIgnoreCase))
+                    {
+                        idProperty ??= property.Value;
+                    }
+                    else
                     {
                         merged.Properties.Add(property);
                     }
@@ -680,7 +690,7 @@ public static class MarkdownHtmlRenderer
                     merged.Classes.AddRange(attributes.Classes);
                 }
 
-                _attributes![target] = merged with { Id = attributes.Id ?? merged.Id };
+                _attributes![target] = merged with { Id = attributes.Id ?? merged.Id ?? idProperty };
             }
         }
 
@@ -980,64 +990,15 @@ public static class MarkdownHtmlRenderer
                     break;
 
                 case MarkdownParagraphSyntax paragraph:
-                {
-                    var parent = GetParagraphContainer(paragraph);
-                    var tight = IsTight(parent);
-                    // In a footer, Markdig does not start a heading, a thematic break or HTML on a new line after a paragraph
-                    var inFooter = parent is MarkdownFooterSyntax;
-                    if (tight)
-                    {
-                        _firstInContainer = false;
-                    }
-                    else
-                    {
-                        CrUnlessFirstInContainer(paragraph: true);
-                        Markup.Append("<p");
-                        AppendAttributes(paragraph);
-                        Markup.Append('>');
-                    }
-
-                    if (_pendingCheckbox is not null)
-                    {
-                        _output.Append(_pendingCheckbox);
-                        _pendingCheckbox = null;
-                    }
-
-                    WriteInlines(paragraph.Inlines, keepTrailingLineBreak: paragraph == _backLinksParagraph);
-                    if (paragraph == _backLinksParagraph)
-                    {
-                        Markup.Append(_backLinks);
-                        _backLinks = null;
-                    }
-
-                    if (inFooter)
-                    {
-                        _firstInContainer = true;
-                    }
-
-                    if (!tight)
-                    {
-                        Markup.Append("</p>");
-                        Cr();
-                    }
-
+                    WriteParagraph(paragraph);
                     break;
-                }
 
                 case MarkdownHeadingSyntax heading:
-                    CrUnlessFirstInContainer();
-                    Markup.Append("<h").Append(heading.Level);
-                    AppendAttributes(heading, id: _autoIdentifiers ? heading.Identifier : null);
-                    Markup.Append('>');
-                    // Most documents have no pragma lines: the inlines are not enumerated for them
-                    if (_pragmaAnchors is not null && HasPragmaAnchorInside(heading))
-                    {
-                        AppendPragmaAnchor(heading);
-                    }
+                    WriteHeading(heading);
+                    break;
 
-                    WriteInlines(heading.ChildNodesAndTokens(), keepTrailingLineBreak: true, skippedKind: SyntaxKind.AtxHeadingMarkerToken, otherSkippedKind: SyntaxKind.AtxHeadingClosingSequenceToken, lastSkippedKind: SyntaxKind.SetextHeadingUnderlineToken);
-                    Markup.Append("</h").Append(heading.Level).Append('>');
-                    Cr();
+                case MarkdownListSyntax list:
+                    WriteList(list);
                     break;
 
                 case MarkdownThematicBreakSyntax:
@@ -1127,45 +1088,140 @@ public static class MarkdownHtmlRenderer
                     Cr();
                     break;
 
-                case MarkdownListSyntax list:
-                    Cr();
-                    if (list.StartNumber is { } start)
-                    {
-                        Markup.Append("<ol");
-                        Markup.Append(list.OrderedStyle switch
-                        {
-                            MarkdownOrderedListStyle.LowerAlpha => " type=\"a\"",
-                            MarkdownOrderedListStyle.UpperAlpha => " type=\"A\"",
-                            MarkdownOrderedListStyle.LowerRoman => " type=\"i\"",
-                            MarkdownOrderedListStyle.UpperRoman => " type=\"I\"",
-                            _ => "",
-                        });
-                        if (start != 1)
-                        {
-                            Markup.Append(" start=\"").Append(start.ToString(CultureInfo.InvariantCulture)).Append('"');
-                        }
-
-                        AppendAttributes(list);
-                        Markup.Append('>');
-                    }
-                    else
-                    {
-                        Markup.Append("<ul");
-                        AppendAttributes(list);
-                        Markup.Append('>');
-                    }
-
-                    Cr();
-                    foreach (var item in list.Items)
-                    {
-                        WriteListItem(item);
-                    }
-
-                    Cr();
-                    Markup.Append(list.IsOrdered ? "</ol>" : "</ul>");
-                    Cr();
+                case MarkdownGridTableSyntax grid:
+                    WriteGridTable(grid);
                     break;
 
+                case MarkdownTableSyntax table:
+                    WriteTable(table);
+                    break;
+
+                case MarkdownExtensionBlockSyntax extension:
+                    WriteExtensionBlock(extension);
+                    break;
+
+                default:
+                    WriteLeafBlock(block);
+                    break;
+            }
+        }
+
+        private void WriteParagraph(MarkdownParagraphSyntax paragraph)
+        {
+            var parent = GetParagraphContainer(paragraph);
+            var tight = IsTight(parent);
+            // In a footer, a heading, a thematic break or HTML does not start on a new line after a paragraph
+            var inFooter = parent is MarkdownFooterSyntax;
+            if (tight)
+            {
+                _firstInContainer = false;
+            }
+            else
+            {
+                CrUnlessFirstInContainer(paragraph: true);
+                Markup.Append("<p");
+                AppendAttributes(paragraph);
+                Markup.Append('>');
+            }
+
+            if (_pendingCheckbox is not null)
+            {
+                _output.Append(_pendingCheckbox);
+                _pendingCheckbox = null;
+            }
+
+            WriteInlines(paragraph.Inlines, keepTrailingLineBreak: paragraph == _backLinksParagraph);
+            if (paragraph == _backLinksParagraph)
+            {
+                Markup.Append(_backLinks);
+                _backLinks = null;
+            }
+
+            if (inFooter)
+            {
+                _firstInContainer = true;
+            }
+
+            if (!tight)
+            {
+                Markup.Append("</p>");
+                Cr();
+            }
+        }
+
+        private void WriteHeading(MarkdownHeadingSyntax heading)
+        {
+            CrUnlessFirstInContainer();
+            Markup.Append("<h").Append(heading.Level);
+            AppendAttributes(heading, id: _autoIdentifiers ? heading.Identifier : null);
+            Markup.Append('>');
+            // Most documents have no pragma lines: the inlines are not enumerated for them
+            if (_pragmaAnchors is not null && HasPragmaAnchorInside(heading))
+            {
+                AppendPragmaAnchor(heading);
+            }
+
+            WriteInlines(heading.ChildNodesAndTokens(), keepTrailingLineBreak: true, skippedKind: SyntaxKind.AtxHeadingMarkerToken, otherSkippedKind: SyntaxKind.AtxHeadingClosingSequenceToken, lastSkippedKind: SyntaxKind.SetextHeadingUnderlineToken);
+            Markup.Append("</h").Append(heading.Level).Append('>');
+            Cr();
+        }
+
+        private void WriteList(MarkdownListSyntax list)
+        {
+            WriteListStartTag(list);
+            Cr();
+            foreach (var item in list.Items)
+            {
+                WriteListItem(item);
+            }
+
+            Cr();
+            Markup.Append(list.IsOrdered ? "</ol>" : "</ul>");
+            Cr();
+        }
+
+        private void WriteListStartTag(MarkdownListSyntax list)
+        {
+            Cr();
+            if (list.StartNumber is { } start)
+            {
+                Markup.Append("<ol");
+                var type = list.OrderedStyle switch
+                {
+                    MarkdownOrderedListStyle.LowerAlpha => " type=\"a\"",
+                    MarkdownOrderedListStyle.UpperAlpha => " type=\"A\"",
+                    MarkdownOrderedListStyle.LowerRoman => " type=\"i\"",
+                    MarkdownOrderedListStyle.UpperRoman => " type=\"I\"",
+                    _ => "",
+                };
+                Markup.Append(type);
+                if (start != 1)
+                {
+                    Markup.Append(" start=\"").Append(start.ToString(CultureInfo.InvariantCulture)).Append('"');
+                }
+
+                AppendAttributes(list, renderedAttributes: (type.Length > 0, start != 1) switch
+                {
+                    (true, true) => ListAttributesWithTypeAndStart,
+                    (true, false) => ListAttributesWithType,
+                    (false, true) => ListAttributesWithStart,
+                    _ => [],
+                });
+                Markup.Append('>');
+            }
+            else
+            {
+                Markup.Append("<ul");
+                AppendAttributes(list);
+                Markup.Append('>');
+            }
+        }
+
+        // The blocks that contain no other block and no inline
+        private void WriteLeafBlock(MarkdownBlockSyntax block)
+        {
+            switch (block)
+            {
                 case MarkdownCodeBlockSyntax code:
                 {
                     var language = code.Language;
@@ -1213,18 +1269,6 @@ public static class MarkdownHtmlRenderer
                     CrUnlessFirstInContainer();
                     AppendHtmlBlock(html);
                     Cr();
-                    break;
-
-                case MarkdownGridTableSyntax grid:
-                    WriteGridTable(grid);
-                    break;
-
-                case MarkdownTableSyntax table:
-                    WriteTable(table);
-                    break;
-
-                case MarkdownExtensionBlockSyntax extension:
-                    WriteExtensionBlock(extension);
                     break;
             }
         }
@@ -1609,15 +1653,22 @@ public static class MarkdownHtmlRenderer
             Markup.Append("<table");
             AppendAttributes(table);
             Markup.Append(">\n<thead>\n");
-            WriteTableRow(table.HeaderRow!, "th", alignments);
+            WriteTableRow(table.HeaderRow!, "th", alignments, alignments.Count);
             Markup.Append("</thead>\n");
             var rows = table.Rows;
+            long missingCells = 0;
+            foreach (var row in rows)
+            {
+                missingCells += Math.Max(0, alignments.Count - row.Cells.Length);
+            }
+
+            var completeShortRows = limits.TryCompleteTable(missingCells);
             if (rows.Length > 0)
             {
                 Markup.Append("<tbody>\n");
                 foreach (var row in rows)
                 {
-                    WriteTableRow(row, "td", alignments);
+                    WriteTableRow(row, "td", alignments, completeShortRows ? alignments.Count : Math.Min(alignments.Count, row.Cells.Length));
                 }
 
                 Markup.Append("</tbody>\n");
@@ -1657,11 +1708,7 @@ public static class MarkdownHtmlRenderer
                 missingCells += Math.Max(0, columnCount - row.Cells.Length);
             }
 
-            var completeShortRows = missingCells <= MaximumAutocompletedCells - _autocompletedCells;
-            if (completeShortRows)
-            {
-                _autocompletedCells += missingCells;
-            }
+            var completeShortRows = limits.TryCompletePipeTable(missingCells);
 
             Cr();
             Markup.Append("<table");
@@ -1831,14 +1878,10 @@ public static class MarkdownHtmlRenderer
 
         private bool WritesMathML => !PlainText && rendererOptions.MathRendering is not MarkdownMathRendering.Latex;
 
-        // The macro expansions of the formulas of the document, which the writers of the cells of the tables share
-        private LatexMacroBudget? _macroBudget;
-
         // The formula is converted before it is written
         private void WriteMathML(MarkdownSyntaxNode node, string math, bool block)
         {
-            _macroBudget ??= new LatexMacroBudget();
-            var nodes = LatexMathParser.Parse(math, rendererOptions.MathRendering is MarkdownMathRendering.MathMLStrict, node.Span, block, _macroBudget);
+            var nodes = LatexMathParser.Parse(math, rendererOptions.MathRendering is MarkdownMathRendering.MathMLStrict, node.Span, block, limits.Macros);
             Markup.Append("<math");
             AppendAttributes(node, leadingClasses: "math", renderedAttributes: MathAttributes);
             Markup.Append(block ? " display=\"block\">" : ">");
@@ -1854,9 +1897,8 @@ public static class MarkdownHtmlRenderer
         {
             var content = cell.Content;
 
-            // The footnotes of the document, which the references of the cell are numbered with, are found once for all the cells. The
-            // formulas of the cells count in the macro expansions of the document.
-            using var writer = new Writer(content.GetText().Length, content.Options, rendererOptions) { PlainText = PlainText, _footnotes = _footnotes, _macroBudget = _macroBudget };
+            // The footnotes of the document, which the references of the cell are numbered with, are found once for all the cells
+            using var writer = new Writer(content.GetText().Length, content.Options, rendererOptions, limits) { PlainText = PlainText, _footnotes = _footnotes };
             try
             {
                 return RenderCell(writer, content);
@@ -1869,7 +1911,6 @@ public static class MarkdownHtmlRenderer
             finally
             {
                 _footnotes ??= writer._footnotes;
-                _macroBudget ??= writer._macroBudget;
             }
         }
 
@@ -1941,13 +1982,13 @@ public static class MarkdownHtmlRenderer
             Markup.Append("</tr>\n");
         }
 
-        private void WriteTableRow(MarkdownTableRowSyntax row, string tag, List<string> alignments)
+        private void WriteTableRow(MarkdownTableRowSyntax row, string tag, List<string> alignments, int cellCount)
         {
             Markup.Append("<tr");
             AppendAttributes(row);
             Markup.Append(">\n");
             var cells = row.Cells;
-            for (var i = 0; i < alignments.Count; i++)
+            for (var i = 0; i < cellCount; i++)
             {
                 Markup.Append('<').Append(tag).Append(alignments[i]).Append('>');
                 if (i < cells.Length)
@@ -2074,11 +2115,17 @@ public static class MarkdownHtmlRenderer
             return (start, end);
         }
 
+        private string GetSmartyPantHtml(SyntaxToken token)
+        {
+            var pant = (MarkdownSmartyPant)(int)token.Value!;
+            return rendererOptions.SmartyPants.GetValueOrDefault(pant) ?? MarkdownHtmlRendererOptions.DefaultSmartyPants[pant];
+        }
+
         private void WriteToken(SyntaxToken token)
         {
             switch ((SyntaxKind)token.RawKind)
             {
-                case SyntaxKind.TextToken or SyntaxKind.OpenBracketToken or SyntaxKind.ExclamationOpenBracketToken or SyntaxKind.CloseBracketToken or SyntaxKind.ExtendedAutolinkToken or SyntaxKind.ExtensionTextToken:
+                case SyntaxKind.TextToken or SyntaxKind.OpenBracketToken or SyntaxKind.ExclamationOpenBracketToken or SyntaxKind.CloseBracketToken or SyntaxKind.LinkLabelToken or SyntaxKind.ExtendedAutolinkToken or SyntaxKind.ExtensionTextToken:
                     AppendEscaped(GetText(token));
                     break;
                 case SyntaxKind.EscapedCharacterToken:
@@ -2091,9 +2138,8 @@ public static class MarkdownHtmlRenderer
                     AppendEscaped(options.EmojiMapping.TryGetEmoji(token.Text, out var emoji) ? emoji : token.Text);
                     break;
                 case SyntaxKind.SmartyPantToken:
-                    var pant = (MarkdownSmartyPant)(int)token.Value!;
-                    var pantText = rendererOptions.SmartyPants.GetValueOrDefault(pant) ?? MarkdownHtmlRendererOptions.DefaultSmartyPants[pant];
-                    _output.Append(PlainText ? HtmlEntities.Decode(pantText) : pantText);
+                    var pantText = GetSmartyPantHtml(token);
+                    _output.Append(PlainText ? GetSmartyPantText(pantText) : pantText);
                     break;
                 case SyntaxKind.LineEndingToken when !_hardLineBreaks:
                     // As in Markdig, a line ending after a line ending, which only generic attributes separate, is not written
@@ -2131,20 +2177,16 @@ public static class MarkdownHtmlRenderer
                 case MarkdownEmphasisSyntax emphasis:
                 {
                     var tag = emphasis.IsStrong ? "strong" : "em";
-                    Markup.Append('<').Append(tag);
-                    AppendAttributes(emphasis);
-                    Markup.Append('>');
+                    WriteStartTag(tag, emphasis);
                     WriteInlines(emphasis.ChildNodesAndTokens(), skippedKind: SyntaxKind.EmphasisDelimiterToken);
-                    Markup.Append("</").Append(tag).Append('>');
+                    WriteEndTag(tag);
                     break;
                 }
 
                 case MarkdownStrikethroughSyntax strikethrough:
-                    Markup.Append("<del");
-                    AppendAttributes(strikethrough);
-                    Markup.Append('>');
+                    WriteStartTag("del", strikethrough);
                     WriteInlines(strikethrough.ChildNodesAndTokens(), skippedKind: SyntaxKind.StrikethroughDelimiterToken);
-                    Markup.Append("</del>");
+                    WriteEndTag("del");
                     break;
 
                 case MarkdownEmphasisExtraSyntax extra:
@@ -2159,16 +2201,86 @@ public static class MarkdownHtmlRenderer
                         _ => "mark",
                     };
 
-                    Markup.Append('<').Append(tag);
-                    AppendAttributes(extra);
-                    Markup.Append('>');
+                    WriteStartTag(tag, extra);
                     // The inlines are between the two delimiters
                     var children = extra.ChildNodesAndTokens();
                     WriteInlines(children, start: 1, end: children.Count - 1);
-                    Markup.Append("</").Append(tag).Append('>');
+                    WriteEndTag(tag);
                     break;
                 }
 
+                case MarkdownExtensionInlineSyntax extension:
+                    // The construct of a syntax extension that no node renderer writes: its text and its inlines, without its markers
+                    WriteInlines(extension.ChildNodesAndTokens(), keepTrailingLineBreak: true, skippedKind: SyntaxKind.ExtensionMarkerToken);
+                    break;
+
+                case MarkdownLinkSyntax reference when !PlainText && !limits.TryAddReference(reference):
+                    WriteLinkAsText(reference);
+                    break;
+
+                case MarkdownLinkSyntax { IsImage: true } image:
+                    if (!_mediaLinks || PlainText || !TryWriteMedia(image))
+                    {
+                        WriteImage(image);
+                    }
+
+                    break;
+
+                case MarkdownLinkSyntax link:
+                    // The text is between the opening bracket and the closing one
+                    WriteLinkStartTag(link);
+                    WriteInlines(link.ChildNodesAndTokens(), start: 1, end: link.CloseIndex);
+                    WriteEndTag("a");
+                    break;
+
+                default:
+                    WriteLeafInline(inline);
+                    break;
+            }
+        }
+
+        // The methods that write the inlines and the blocks nested in each other are recursive: what they write around their content is
+        // in other methods, so that their frames are small and the deepest documents need less than 1 MB of stack, even before the JIT
+        // optimizes them (fuzz regression)
+        private void WriteStartTag(string tag, MarkdownSyntaxNode node)
+        {
+            Markup.Append('<').Append(tag);
+            AppendAttributes(node);
+            Markup.Append('>');
+        }
+
+        private void WriteEndTag(string tag) => Markup.Append("</").Append(tag).Append('>');
+
+        private void WriteLinkStartTag(MarkdownLinkSyntax link)
+        {
+            Markup.Append("<a href=\"");
+            AppendAttributeEscaped(NormalizeUrl(rendererOptions.IdPrefix is { Length: > 0 } idPrefix && link.Heading is { Identifier: { } headingId } ? "#" + idPrefix + headingId : link.Destination));
+            Markup.Append('"');
+            ParsedAttributes? attributes = null;
+            _ = _attributes?.TryGetValue(link, out attributes);
+            AppendLinkAttributes(link, attributes, link.Title, optionsRel: true);
+            Markup.Append('>');
+        }
+
+        private void WriteImage(MarkdownLinkSyntax image)
+        {
+            var title = image.Title;
+            Markup.Append("<img src=\"");
+            AppendAttributeEscaped(NormalizeUrl(image.Destination));
+            Markup.Append('"');
+            AppendAttributes(image, renderedAttributes: string.IsNullOrEmpty(title) ? ImageAttributes : ImageAttributesWithTitle);
+            Markup.Append(" alt=\"");
+            WriteAltText(image);
+            Markup.Append('"');
+            AppendTitle(title);
+            Markup.Append(" />");
+        }
+
+        // The inlines that contain no other inline
+        private void WriteLeafInline(MarkdownInlineSyntax inline)
+        {
+            switch (inline)
+            {
                 case MarkdownCodeSpanSyntax code:
                     Markup.Append("<code");
                     AppendAttributes(code);
@@ -2218,20 +2330,15 @@ public static class MarkdownHtmlRenderer
                     break;
                 }
 
-                case MarkdownExtensionInlineSyntax extension:
-                    // The construct of a syntax extension that no node renderer writes: its text and its inlines, without its markers
-                    WriteInlines(extension.ChildNodesAndTokens(), keepTrailingLineBreak: true, skippedKind: SyntaxKind.ExtensionMarkerToken);
-                    break;
-
                 case MarkdownRawHtmlSyntax html:
                     AppendHtml(html.Html);
                     break;
 
                 case MarkdownAbbreviationSyntax abbreviation:
-                    if (abbreviation.Definition is { } definition)
+                    if (abbreviation.Definition?.Title is { } abbreviationTitle && limits.TryAddAbbreviation(abbreviationTitle))
                     {
                         Markup.Append("<abbr title=\"");
-                        AppendAttributeEscaped(definition.Title);
+                        AppendAttributeEscaped(abbreviationTitle);
                         Markup.Append("\">");
                         AppendEscaped(abbreviation.Label);
                         Markup.Append("</abbr>");
@@ -2274,39 +2381,21 @@ public static class MarkdownHtmlRenderer
                     AppendEscaped(math.Math);
                     Markup.Append("\\)</span>");
                     break;
+            }
+        }
 
-                case MarkdownLinkSyntax { IsImage: true } image when _mediaLinks && !PlainText && TryWriteMedia(image):
-                    break;
-
-                case MarkdownLinkSyntax { IsImage: true } image:
+        // A reference that would copy more from its definition than the limits allow: the brackets, the text and the label
+        private void WriteLinkAsText(MarkdownLinkSyntax link)
+        {
+            foreach (var child in link.ChildNodesAndTokens())
+            {
+                if (child.AsNode() is MarkdownInlineSyntax inline)
                 {
-                    var title = image.Title;
-                    Markup.Append("<img src=\"");
-                    AppendAttributeEscaped(NormalizeUrl(image.Destination));
-                    Markup.Append('"');
-                    AppendAttributes(image, renderedAttributes: string.IsNullOrEmpty(title) ? ImageAttributes : ImageAttributesWithTitle);
-                    Markup.Append(" alt=\"");
-                    WriteAltText(image);
-                    Markup.Append('"');
-                    AppendTitle(title);
-                    Markup.Append(" />");
-                    break;
+                    WriteInline(inline);
                 }
-
-                case MarkdownLinkSyntax link:
+                else
                 {
-                    var title = link.Title;
-                    Markup.Append("<a href=\"");
-                    AppendAttributeEscaped(NormalizeUrl(rendererOptions.IdPrefix is { Length: > 0 } idPrefix && link.Heading is { Identifier: { } headingId } ? "#" + idPrefix + headingId : link.Destination));
-                    Markup.Append('"');
-                    ParsedAttributes? attributes = null;
-                    _ = _attributes?.TryGetValue(link, out attributes);
-                    AppendLinkAttributes(link, attributes, title, optionsRel: true);
-                    Markup.Append('>');
-                    // The text is between the opening bracket and the closing one
-                    WriteInlines(link.ChildNodesAndTokens(), start: 1, end: link.CloseIndex);
-                    Markup.Append("</a>");
-                    break;
+                    WriteToken(child.AsToken());
                 }
             }
         }
@@ -2370,6 +2459,9 @@ public static class MarkdownHtmlRenderer
         // The attributes that the renderer writes for an image and for a link, which generic attributes cannot write again
         private static readonly string[] ImageAttributes = ["src", "alt"];
 
+        private static readonly string[] ListAttributesWithType = ["type"];
+        private static readonly string[] ListAttributesWithStart = ["start"];
+        private static readonly string[] ListAttributesWithTypeAndStart = ["type", "start"];
         private static readonly string[] MathAttributes = ["display", "xmlns"];
         private static readonly string[] FrameAttributes = ["src"];
         private static readonly string[] ImageAttributesWithTitle = ["src", "alt", "title"];
@@ -2503,6 +2595,21 @@ public static class MarkdownHtmlRenderer
             }
         }
 
+        // The text of the HTML that replaces a character of SmartyPants, without its tags
+        private static string GetSmartyPantText(string html)
+        {
+            var text = new StringBuilder(html.Length);
+            var remaining = html.AsSpan();
+            while (remaining.IndexOf('<') is >= 0 and var start && remaining[start..].IndexOf('>') is >= 0 and var length)
+            {
+                text.Append(remaining[..start]);
+                remaining = remaining[(start + length + 1)..];
+            }
+
+            text.Append(remaining);
+            return MarkdownText.DecodeEntities(text.ToString());
+        }
+
         // The plain text of the description of an image, where Markdig writes the characters of SmartyPants as they are rendered,
         // and raw HTML as text, as cmark does
         private void WriteAltText(IEnumerable<SyntaxNodeOrToken> children)
@@ -2537,7 +2644,17 @@ public static class MarkdownHtmlRenderer
         {
             if (child.IsToken && child.AsToken().RawKind == (int)SyntaxKind.SmartyPantToken)
             {
-                WriteToken(child.AsToken());
+                // The default replacements are entities, which an attribute can have as they are
+                var smartyPant = GetSmartyPantHtml(child.AsToken());
+                if (PlainText || smartyPant.AsSpan().ContainsAny('<', '>', '"'))
+                {
+                    AppendEscaped(GetSmartyPantText(smartyPant));
+                }
+                else
+                {
+                    Markup.Append(smartyPant);
+                }
+
                 return;
             }
 
@@ -2759,28 +2876,29 @@ public static class MarkdownHtmlRenderer
             return builder.ToString();
         }
 
-        // The lines of an HTML block, as MarkdownHtmlBlockSyntax.Html joins them, without building the string
-        // Each line is written when the next one shows that a line ending follows it, which ends a tag for the tag filter
+        // The lines of an HTML block, as MarkdownHtmlBlockSyntax.Html joins them, without building the string. A line ending follows
+        // each of them, the last one included, as the renderer ends the line of the block: it ends a tag for the tag filter.
         private void AppendHtmlBlock(MarkdownHtmlBlockSyntax html)
         {
-            string? previous = null;
+            var first = true;
             foreach (var child in html.ChildNodesAndTokens())
             {
                 if (child.AsToken(out var token) && token.RawKind == (int)SyntaxKind.HtmlLineToken)
                 {
-                    if (previous is not null)
+                    if (!first)
                     {
-                        AppendHtml(MarkdownText.TrimLineEnding(previous), followedByLineEnding: true);
                         Markup.Append('\n');
                     }
 
-                    previous = token.Text;
-                }
-            }
+                    // The columns of a tab that a container took part of are spaces of the HTML
+                    if (token.Value is int virtualSpaces)
+                    {
+                        Markup.Append(' ', virtualSpaces);
+                    }
 
-            if (previous is not null)
-            {
-                AppendHtml(MarkdownText.TrimLineEnding(previous));
+                    AppendHtml(MarkdownText.TrimLineEnding(token.Text), followedByLineEnding: true);
+                    first = false;
+                }
             }
         }
 

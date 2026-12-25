@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.Unix.ControlGroups.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.Unix.ControlGroups.Fuzz" />
   </ItemGroup>
 
 </Project>

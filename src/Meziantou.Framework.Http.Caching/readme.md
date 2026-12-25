@@ -164,13 +164,14 @@ var response2 = await httpClient.GetAsync("https://api.example.com/data");
 The handler follows these rules when processing requests:
 
 1. **Only GET and HEAD requests are cached** (per RFC 7234 Section 4), each under its own cache key, so a stored `HEAD` response is never served for a `GET`
+1. **Requests with a content** do not use the cache: the content is not part of the cache key
 1. **Requests that carry their own validators** (`If-None-Match`, `If-Modified-Since`, `If-Match`, `If-Unmodified-Since`) are forwarded to the origin unchanged, so the caller receives the `304` or `200` it asked for, unless they have `only-if-cached`
 1. **Range requests are answered from stored complete responses** (`If-Range` is evaluated against them); when nothing is stored they are forwarded to the origin, and `206 Partial Content` responses are never stored
 2. **Checks request directives** like `no-store`, `no-cache`, `max-age`, `min-fresh`, `max-stale`, `only-if-cached`
 3. **Evaluates cache freshness** using `Cache-Control: max-age` and `Expires` headers (and `s-maxage` in shared cache mode)
 4. **Validates stale entries** using conditional requests with `If-None-Match` (ETag) or `If-Modified-Since`
 5. **Handles 304 Not Modified** responses by updating and serving the cached entry
-6. **Stores new responses** according to caching rules
+6. **Stores new responses** according to caching rules, when they can be used again (they have a lifetime, a validator or `stale-if-error`). The body of such a response is read before the response is returned. The other ones, such as `text/event-stream` responses, are streamed to the caller
 
 ### Cache Invalidation
 
@@ -201,6 +202,8 @@ using var response2 = await httpClient.SendAsync(request2); // Fetches new respo
 Assert.Null(response2.Headers.Age); // The cache adds the Age header only to the responses it serves
 ```
 <!-- endref -->
+
+The cache only sees the headers of the `HttpRequestMessage`, not the ones an inner handler adds, such as the cookies of a `CookieContainer`. A response that varies on `Cookie`, `Authorization` or `Proxy-Authorization` is not stored when the message does not have that header, unless `HttpCachingOptions.AllowVaryOnAbsentCredentials` is set.
 
 ### No-Vary-Search Support
 
@@ -307,7 +310,7 @@ var options = new HttpCachingOptions
 ```
 <!-- endref -->
 
-A cancellation requested by the caller is not a store failure and still propagates.
+A cancellation requested by the caller is not a store failure and still propagates. Neither is an origin that fails before the end of its response: the caller gets that error when it reads the response.
 
 ## Synchronous Requests
 
@@ -319,7 +322,7 @@ request to the origin without caching it. Use `SendAsync`, or one of the `GetAsy
 
 The `HttpCachingDelegateHandler` is thread-safe and can be used concurrently across multiple threads.
 
-There is no request coalescing: concurrent misses for the same URL each result in a request to the origin, and each stores its own response. The last one written wins. If you need a single origin request per URL, coordinate that above the handler.
+By default, concurrent misses for the same URL each result in a request to the origin, and each stores its own response. The last one written wins. Set `HttpCachingOptions.CoalesceRequests` to send a single request to the origin instead.
 
 ## Examples
 

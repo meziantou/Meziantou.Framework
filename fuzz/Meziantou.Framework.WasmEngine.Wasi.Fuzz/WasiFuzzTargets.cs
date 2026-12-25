@@ -21,6 +21,9 @@ public static class WasiFuzzTargets
 {
     private const int MemorySize = 64 * 1024;
     private const int MaxCalls = 256;
+    private const int MaxOpenFiles = 32;
+    private const int MaxOutputSize = 1000;
+    private const int MaxTransferSize = 500;
 
     // The segments of the paths: the separators, the parents, the names of the files and links of the targets, and the names reserved by Windows
     /// <summary>The runtime of the stores whose interruption the sleeps check.</summary>
@@ -52,24 +55,45 @@ public static class WasiFuzzTargets
         if (directoryPath.Length > 0 && fileSystem.GetStat(directoryPath) is not { Type: WasiFileType.Directory })
             return;
 
-        var directory = new WasiDirectoryFd(fileSystem, directoryPath, preopenName: null, WasiRights.Directory, WasiRights.DirectoryInheriting);
         var path = lines[^1];
-        string resolved;
-        try
-        {
-            (resolved, _) = WasiImplementation.Resolve(directory, path, followFinalLink: (options & 1) != 0);
-        }
-        catch (WasiException ex)
-        {
-            FuzzAssert.True(Enum.IsDefined(ex.Errno) && ex.Errno != WasiErrno.Success, "The resolution failed with an unknown code: " + FuzzAssert.Format(ex.Errno));
-            return;
-        }
+        var followFinalLink = (options & 1) != 0;
+        var (errno, resolved, stat) = Resolve(fileSystem, directoryPath, path, followFinalLink);
+        FuzzAssert.True(Enum.IsDefined(errno), "The resolution failed with an unknown code: " + FuzzAssert.Format(errno));
 
+        // The in-memory file system keeps its directories open, and the checked one gives them by their paths: the result is
+        // the same, but the path is relative to the directory of the descriptor in the first case
+        var (openErrno, openResolved, openStat) = Resolve(fileSystem.Inner, directoryPath.Length == 0 ? CheckedFileSystem.Jail : WasiPaths.Combine(CheckedFileSystem.Jail, directoryPath), path, followFinalLink);
+        FuzzAssert.True(errno == openErrno, "The resolution gives " + FuzzAssert.Format(errno) + " with the paths, and " + FuzzAssert.Format(openErrno) + " with the open directories");
+        if (errno != WasiErrno.Success)
+            return;
+
+        FuzzAssert.True(string.Equals(resolved, openResolved.Length == 0 ? directoryPath : WasiPaths.Combine(directoryPath, openResolved), StringComparison.Ordinal), "The path " + FuzzAssert.Format(resolved) + " is " + FuzzAssert.Format(openResolved) + " with the open directories");
+        FuzzAssert.True(stat == openStat, "The two resolutions give different entries for " + FuzzAssert.Format(resolved));
+        FuzzAssert.True(stat == fileSystem.GetStat(resolved), "The resolution gives another entry than the path " + FuzzAssert.Format(resolved));
         FuzzAssert.True(WasiPaths.IsCanonical(resolved), "The resolved path is not canonical: " + FuzzAssert.Format(resolved));
         FuzzAssert.True(WasiPaths.IsSameOrInside(resolved, directoryPath), "The resolved path " + FuzzAssert.Format(resolved) + " is outside of the directory " + FuzzAssert.Format(directoryPath));
         if (resolved.Length > 0)
         {
             FuzzAssert.True(fileSystem.GetStat(WasiPaths.GetParent(resolved)) is { Type: WasiFileType.Directory }, "The parent of the resolved path " + FuzzAssert.Format(resolved) + " is not a directory");
+        }
+    }
+
+    private static (WasiErrno Errno, string Path, WasiFileStat? Stat) Resolve(WasiFileSystem fileSystem, string directoryPath, string path, bool followFinalLink)
+    {
+        var directory = new WasiDirectoryFd(fileSystem, directoryPath, preopenName: null, WasiRights.Directory, WasiRights.DirectoryInheriting);
+        try
+        {
+            using var entry = WasiPathResolver.Resolve(directory, path, followFinalLink, store: null);
+            return (WasiErrno.Success, entry.GetPath(), entry.Stat);
+        }
+        catch (WasiException ex)
+        {
+            FuzzAssert.True(ex.Errno != WasiErrno.Success, "The resolution failed with the code of the success");
+            return (ex.Errno, "", null);
+        }
+        finally
+        {
+            directory.Close();
         }
     }
 
@@ -123,11 +147,17 @@ public static class WasiFuzzTargets
             (1, "loop1=loop2\nloop2=loop1\nloop1"),
             (1, "dangling=missing\ndangling"),
             (1, "new/\nnew/./"),
+            (1, "self=.\nself/../secret.txt"),
+            (3, "dir/self=.\nself/../file.txt"),
+            (1, "missing/../file.txt"),
+            (1, "file.txt/../file.txt"),
+            (0, "dir/link=../file.txt\ndir/link"),
+            (1, string.Concat(Enumerable.Repeat("d/", 70)) + "\n" + string.Concat(Enumerable.Repeat("d/", 70)) + string.Concat(Enumerable.Repeat("../", 69)) + "d"),
         ];
 
         foreach (var (options, text) in seeds)
         {
-            yield return (text.Replace('\n', '_').Replace('/', '-'), [options, .. FuzzText.Encode(text)]);
+            yield return (text.Length > 100 ? "many-directories" : text.Replace('\n', '_').Replace('/', '-'), [options, .. FuzzText.Encode(text)]);
         }
     }
 
@@ -213,7 +243,11 @@ public static class WasiFuzzTargets
             PreopenedDirectories = [new WasiPreopenedDirectory("/", fileSystem), new WasiPreopenedDirectory("/other", other)],
             TimeProvider = time,
             RandomSource = buffer => buffer.Fill(1),
+            MaxOpenFiles = MaxOpenFiles,
+            MaxOutputSize = MaxOutputSize,
+            MaxTransferSize = MaxTransferSize,
         });
+        wasi.CurrentStore = store;
 
         for (var i = 0; i < MaxCalls && !reader.End; i++)
         {
@@ -234,7 +268,8 @@ public static class WasiFuzzTargets
             }
 
             FuzzAssert.True(Enum.IsDefined(errno), call.ToString() + " returned an unknown code: " + FuzzAssert.Format(errno));
-            FuzzAssert.True(wasi.FileDescriptorCount <= WasiImplementation.MaxFileDescriptors, "There are too many file descriptors");
+            FuzzAssert.True(wasi.FileDescriptorCount <= MaxOpenFiles, "There are too many file descriptors");
+            FuzzAssert.True(output.Length <= MaxOutputSize, call.ToString() + " wrote more bytes than the limit to the standard output");
             FuzzAssert.True(other.Size >= 0 && other.Size <= other.MaxSize, call.ToString() + " left the files holding " + other.Size.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes");
             FuzzAssert.True(other.EntryCount >= 0 && other.EntryCount <= other.MaxEntryCount, call.ToString() + " left " + other.EntryCount.ToString(System.Globalization.CultureInfo.InvariantCulture) + " entries");
             FuzzAssert.True(interruptionChecks >= time.TimerCount, "A sleep did not check the interruption of the store");
@@ -266,8 +301,19 @@ public static class WasiFuzzTargets
         }
     }
 
+    private static WasiErrno CheckTransfer(byte[] memory, WasiErrno errno, uint result)
+    {
+        if (errno == WasiErrno.Success)
+        {
+            FuzzAssert.True(BinaryPrimitives.ReadUInt32LittleEndian(memory.AsSpan((int)result)) <= MaxTransferSize, "A call transferred more bytes than the limit");
+        }
+
+        return errno;
+    }
+
     private static WasiErrno Invoke(WasiImplementation wasi, WasmStore store, byte[] memory, Call call, ref CallReader reader)
     {
+        uint result;
         switch (call)
         {
             case Call.ArgsGet:
@@ -319,7 +365,7 @@ public static class WasiFuzzTargets
                 return wasi.FdFilestatSetTimes(reader.Fd(), reader.U64(), reader.U64(), reader.U16());
 
             case Call.FdPread:
-                return wasi.FdPread(memory, reader.Fd(), reader.Pointer(), reader.Length(), reader.U32(), reader.Pointer());
+                return CheckTransfer(memory, wasi.FdPread(memory, reader.Fd(), reader.Pointer(), reader.Length(), reader.U32(), result = reader.Pointer()), result);
 
             case Call.FdPrestatGet:
                 return wasi.FdPrestatGet(memory, reader.Fd(), reader.Pointer());
@@ -328,10 +374,10 @@ public static class WasiFuzzTargets
                 return wasi.FdPrestatDirName(memory, reader.Fd(), reader.Pointer(), reader.Length());
 
             case Call.FdPwrite:
-                return wasi.FdPwrite(memory, reader.Fd(), reader.Pointer(), reader.Length(), reader.U32(), reader.Pointer());
+                return CheckTransfer(memory, wasi.FdPwrite(memory, reader.Fd(), reader.Pointer(), reader.Length(), reader.U32(), result = reader.Pointer()), result);
 
             case Call.FdRead:
-                return wasi.FdRead(memory, reader.Fd(), reader.Pointer(), reader.Length(), reader.Pointer());
+                return CheckTransfer(memory, wasi.FdRead(memory, reader.Fd(), reader.Pointer(), reader.Length(), result = reader.Pointer()), result);
 
             case Call.FdReaddir:
             {
@@ -372,7 +418,7 @@ public static class WasiFuzzTargets
                 return wasi.FdTell(memory, reader.Fd(), reader.Pointer());
 
             case Call.FdWrite:
-                return wasi.FdWrite(memory, reader.Fd(), reader.Pointer(), reader.Length(), reader.Pointer());
+                return CheckTransfer(memory, wasi.FdWrite(memory, reader.Fd(), reader.Pointer(), reader.Length(), result = reader.Pointer()), result);
 
             case Call.PathCreateDirectory:
                 return wasi.PathCreateDirectory(memory, reader.Fd(), reader.Pointer(), reader.Length());

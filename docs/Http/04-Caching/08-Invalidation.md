@@ -33,7 +33,9 @@ Assert.Equal("after", await httpClient.GetStringAsync("https://example.com/items
 - The stored responses of the URLs in the `Location` and `Content-Location` headers of the response, when they have the same origin (scheme, host and port) as the request: a server cannot evict the responses of another one.
 - The responses stored with `No-Vary-Search` for the same paths, whatever their query (see [Vary and No-Vary-Search](05-VaryAndNoVarySearch.md#no-vary-search)).
 
-Every variant of these URLs is removed, whatever their `Vary` headers.
+Every variant of these URLs is removed, whatever their `Vary` headers. When the request sets a `Host` header, only the responses stored for that host are removed.
+
+The responses are removed even when the caller cancels the request after the server answered: the server has applied the change by then. The canceled request does not wait for the store.
 
 The cache only sees the requests sent through it. A resource changed by another client, or by another `HttpClient`, is only refreshed when its stored response becomes stale.
 

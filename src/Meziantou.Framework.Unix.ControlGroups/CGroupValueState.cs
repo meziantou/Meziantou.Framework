@@ -6,7 +6,7 @@ public enum CGroupValueState
     /// <summary>The interface file does not exist: the controller is not enabled on the parent cgroup, or the running kernel does not support the feature.</summary>
     Unavailable = 0,
 
-    /// <summary>The interface file exists and holds no limit (<c>max</c>).</summary>
+    /// <summary>The interface file exists and holds no limit (usually <c>max</c>).</summary>
     NotConfigured = 1,
 
     /// <summary>The interface file exists and holds a value.</summary>

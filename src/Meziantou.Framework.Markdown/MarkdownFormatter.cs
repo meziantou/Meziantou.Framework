@@ -137,7 +137,7 @@ public static class MarkdownFormatter
         // The text of the tree is the text of its root: the tree does not need to write it again
         var text = tree.GetText().Text;
         original = text;
-        var lines = new Writer(tree.Options, options, text).WriteBlocks(tree.GetRoot().Blocks, BlankLines.Always);
+        var lines = new Writer(tree, options, text).WriteBlocks(tree.GetRoot().Blocks, BlankLines.Always);
         if (lines.Count == 0)
         {
             return "";
@@ -209,13 +209,25 @@ public static class MarkdownFormatter
 
     private sealed record ContinuedBlock(string Text, SyntaxKind Kind);
 
-    private sealed class Writer(MarkdownParseOptions parseOptions, MarkdownFormattingOptions options, string source)
+    private sealed class Writer(MarkdownSyntaxTree tree, MarkdownFormattingOptions options, string source)
     {
+        // The most characters that an aligned table can have for each character of the table without padding. A table with a longer
+        // form has a few long cells and many short ones: the padding would be the most of the text.
+        private const int MaximumAlignmentRatio = 16;
+
+        private readonly MarkdownParseOptions _parseOptions = tree.Options;
+
         // The inlines of Markdig that depend on the character before or after them, which a pipe or a space can be
         private const MarkdownExtensions ContextSensitiveInlines = MarkdownExtensions.JiraLinks | MarkdownExtensions.MarkdigAutolinks | MarkdownExtensions.SmartyPants | MarkdownExtensions.Emoji;
 
         // The results of the parses that check a bullet marker, as the items of a list often have the same content
         private readonly Dictionary<(string Text, SyntaxKind Kind, bool Shallow), bool> _bulletMarkerChecks = [];
+
+        // The content of the items of the lists whose content is written again. The items of the lists nested in them would be
+        // written twice at each level otherwise, an exponential number of times. The content only depends on the tab stops, which
+        // are every 4 columns.
+        private readonly Dictionary<(MarkdownListItemSyntax Item, int FirstLineColumn, int Column), (List<string> Lines, int FirstBlockLineCount)> _itemContents = [];
+        private bool _writesItemsAgain;
 
         // The columns of the formatted text where the first line and the other lines of the blocks being written start: a tab
         // after the marker of a list item reaches the next tab stop from the column the marker is written at, not the one of the
@@ -512,8 +524,8 @@ public static class MarkdownFormatter
                     break;
 
                 case MarkdownTableSyntax table:
-                    var aligned = options.AlignTables && CanAlign(table);
-                    var tableLines = aligned ? GetAlignedTableLines(table) : GetTableLines(table);
+                    var alignedLines = options.AlignTables && CanAlign(table) ? GetAlignedTableLines(table) : null;
+                    var tableLines = alignedLines ?? GetTableLines(table);
                     if (!blankLine && previous is not null && tableLines.Count > 0)
                     {
                         var continuedBlock = new ContinuedBlock(string.Join('\n', lines.Skip(previousStart)), previous.Kind());
@@ -533,13 +545,19 @@ public static class MarkdownFormatter
                             // a table after the block, are written instead, or a blank line between them
                             if (!indented || !IsTableAfter(continuedBlock, tableLines, table))
                             {
-                                var sourceLines = aligned ? GetTableLines(table) : null;
+                                var sourceLines = alignedLines is not null ? GetTableLines(table) : null;
                                 if (sourceLines is not null && IsTableAfter(continuedBlock, sourceLines, table))
                                 {
                                     tableLines = sourceLines;
                                 }
                                 else
                                 {
+                                    // The table is not in the paragraph anymore: its first row is not indented (fuzz regression)
+                                    if (indented)
+                                    {
+                                        tableLines[0] = tableLines[0][4..];
+                                    }
+
                                     // The blank line ends the paragraph of a block quote before the table, as the empty line of
                                     // the block quote written for it does: only one of them is written, as formatting the text
                                     // again writes it (fuzz regression)
@@ -571,7 +589,7 @@ public static class MarkdownFormatter
 
         private bool IsStartOfFrontMatter(MarkdownBlockSyntax block)
         {
-            return (parseOptions.Extensions & MarkdownExtensions.YamlFrontMatter) != MarkdownExtensions.None && block.Parent is MarkdownDocumentSyntax document && document.Blocks[0] == block;
+            return (_parseOptions.Extensions & MarkdownExtensions.YamlFrontMatter) != MarkdownExtensions.None && block.Parent is MarkdownDocumentSyntax document && document.Blocks[0] == block;
         }
 
         private static bool HasOnlyTokens(SyntaxNode node, params ReadOnlySpan<SyntaxKind> kinds)
@@ -659,7 +677,7 @@ public static class MarkdownFormatter
             return IsSingleParagraph("a\n" + line) && IsSingleParagraph("a\n" + previous + "\n" + line);
         }
 
-        private bool IsSingleParagraph(string text) => IsSingleParagraph(text, parseOptions);
+        private bool IsSingleParagraph(string text) => IsSingleParagraph(text, _parseOptions);
 
         // Whether the lines of a paragraph are its text in the document, without indentation or the markers of a container between
         // them: the parser read them as a single paragraph already
@@ -703,7 +721,7 @@ public static class MarkdownFormatter
 
         private bool IsContinuation(ContinuedBlock continuedBlock, string text, SyntaxKind kind, string? underline)
         {
-            var blocks = MarkdownSyntaxTree.ParseText(continuedBlock.Text + "\n" + text + (underline is null ? "" : "\n" + underline), parseOptions).GetRoot().Blocks;
+            var blocks = MarkdownSyntaxTree.ParseText(continuedBlock.Text + "\n" + text + (underline is null ? "" : "\n" + underline), _parseOptions).GetRoot().Blocks;
             return blocks.Length >= 2 && blocks[^2].Kind() == continuedBlock.Kind && blocks[^1].Kind() == kind;
         }
 
@@ -711,14 +729,14 @@ public static class MarkdownFormatter
 
         private static bool IsTableAfter(ImmutableArray<MarkdownBlockSyntax> blocks, SyntaxKind kind, MarkdownTableSyntax table) => blocks.Length >= 2 && blocks[^2].Kind() == kind && blocks[^1].Kind() == table.Kind();
 
-        private ImmutableArray<MarkdownBlockSyntax> ParseWithTable(ContinuedBlock continuedBlock, List<string> tableLines) => MarkdownSyntaxTree.ParseText(continuedBlock.Text + "\n" + string.Join('\n', tableLines), parseOptions).GetRoot().Blocks;
+        private ImmutableArray<MarkdownBlockSyntax> ParseWithTable(ContinuedBlock continuedBlock, List<string> tableLines) => MarkdownSyntaxTree.ParseText(continuedBlock.Text + "\n" + string.Join('\n', tableLines), _parseOptions).GetRoot().Blocks;
 
         // The block before the table can be written as another kind, such as a setext heading as an ATX heading, or an indented
         // code block as a fenced one: the blocks of the block and the table are checked with the kind of the block that the lines
         // are. A paragraph is written as one.
         private bool IsTableAfterWrittenBlock(ref ContinuedBlock continuedBlock, ImmutableArray<MarkdownBlockSyntax> blocks, MarkdownTableSyntax table)
         {
-            if (continuedBlock.Kind == SyntaxKind.Paragraph || MarkdownSyntaxTree.ParseText(continuedBlock.Text, parseOptions).GetRoot().Blocks is not [.., var written] || written.Kind() == continuedBlock.Kind)
+            if (continuedBlock.Kind == SyntaxKind.Paragraph || MarkdownSyntaxTree.ParseText(continuedBlock.Text, _parseOptions).GetRoot().Blocks is not [.., var written] || written.Kind() == continuedBlock.Kind)
             {
                 return false;
             }
@@ -766,11 +784,11 @@ public static class MarkdownFormatter
             return true;
         }
 
-        private MarkdownParseOptions WithoutTables => field ??= parseOptions with { Extensions = parseOptions.Extensions & ~(MarkdownExtensions.Tables | MarkdownExtensions.PipeTables) };
+        private MarkdownParseOptions WithoutTables => field ??= _parseOptions with { Extensions = _parseOptions.Extensions & ~(MarkdownExtensions.Tables | MarkdownExtensions.PipeTables) };
 
         // The options that read the blocks only a few levels deep, enough for the kind of the first block of a list item: it is in
         // the item and the list, and an alert is a block quote whose first paragraph starts with its kind
-        private MarkdownParseOptions ShallowOptions => field ??= parseOptions with { MaximumNestingDepth = Math.Min(parseOptions.MaximumNestingDepth, 8) };
+        private MarkdownParseOptions ShallowOptions => field ??= _parseOptions with { MaximumNestingDepth = Math.Min(_parseOptions.MaximumNestingDepth, 8) };
 
         // The lines of the link reference definitions or of the pipe table whose paragraph the block continues
         private static ContinuedBlock? GetContinuedBlock(List<string> lines, int previousStart, MarkdownBlockSyntax? previous, bool blankLine)
@@ -872,6 +890,10 @@ public static class MarkdownFormatter
                 case MarkdownBlockQuoteSyntax or MarkdownAlertSyntax or MarkdownFootnoteDefinitionSyntax or MarkdownFooterSyntax:
                     return 0;
 
+                // The first line of a definition list is a term, which is written without indentation, or the marker of a definition
+                case MarkdownDefinitionListSyntax:
+                    return 0;
+
                 case MarkdownCustomContainerSyntax container:
                     next = GetFencedContainerOpening(container, container.Blocks, container.ClosingFenceToken);
                     break;
@@ -907,7 +929,7 @@ public static class MarkdownFormatter
             for (var i = 0; i < items.Length; i++)
             {
                 taskMarkers[i] = items[i].IsTask ? items[i].TaskListItemMarkerToken.Text + " " : "";
-                contents[i] = WriteBlocks(items[i].Blocks, blankLines, GetMarkerColumn(i) + GetWidth(i) + taskMarkers[i].Length, _column + GetWidth(i), out firstBlockLineCounts[i]);
+                contents[i] = WriteItem(items[i], blankLines, GetMarkerColumn(i) + GetWidth(i) + taskMarkers[i].Length, _column + GetWidth(i), out firstBlockLineCounts[i]);
             }
 
             char? bulletMarker = null;
@@ -941,7 +963,10 @@ public static class MarkdownFormatter
                     var itemWidth = Math.Max(contentWidth, width);
                     if (contentWidth != width)
                     {
-                        content = WriteBlocks(items[i].Blocks, blankLines, GetMarkerColumn(i) + contentWidth + taskMarkers[i].Length, _column + itemWidth);
+                        var writesItemsAgain = _writesItemsAgain;
+                        _writesItemsAgain = true;
+                        content = WriteItem(items[i], blankLines, GetMarkerColumn(i) + contentWidth + taskMarkers[i].Length, _column + itemWidth, out _);
+                        _writesItemsAgain = writesItemsAgain;
                     }
 
                     AddPrefixed(lines, content, marker + spacing + taskMarkers[i], new string(' ', itemWidth));
@@ -968,6 +993,25 @@ public static class MarkdownFormatter
             return bulletMarker;
         }
 
+        // The lines of the blocks of an item, which the caller does not change
+        private List<string> WriteItem(MarkdownListItemSyntax item, BlankLines blankLines, int firstLineColumn, int column, out int firstBlockLineCount)
+        {
+            if (!_writesItemsAgain)
+            {
+                return WriteBlocks(item.Blocks, blankLines, firstLineColumn, column, out firstBlockLineCount);
+            }
+
+            var key = (item, firstLineColumn % 4, column % 4);
+            if (!_itemContents.TryGetValue(key, out var content))
+            {
+                content.Lines = WriteBlocks(item.Blocks, blankLines, firstLineColumn, column, out content.FirstBlockLineCount);
+                _itemContents.Add(key, content);
+            }
+
+            firstBlockLineCount = content.FirstBlockLineCount;
+            return content.Lines;
+        }
+
         // The spaces that start the content, such as the ones of an HTML block, would be read as the spaces after the marker (an
         // indented code block is after the marker and one space), a text that starts with [ ] would be a task, and Markdig reads
         // the columns of a definition list differently on the line of the marker: the content starts on the next line
@@ -989,8 +1033,8 @@ public static class MarkdownFormatter
                 return true;
             }
 
-            return (parseOptions.Extensions & MarkdownExtensions.TaskLists) != MarkdownExtensions.None && firstLine is ['[', _, ']', ..]
-                && MarkdownSyntaxTree.ParseText("- " + firstLine, parseOptions).GetRoot().Blocks is [MarkdownListSyntax { Items: [{ IsTask: true }, ..] }, ..];
+            return (_parseOptions.Extensions & MarkdownExtensions.TaskLists) != MarkdownExtensions.None && firstLine is ['[', _, ']', ..]
+                && MarkdownSyntaxTree.ParseText("- " + firstLine, _parseOptions).GetRoot().Blocks is [MarkdownListSyntax { Items: [{ IsTask: true }, ..] }, ..];
         }
 
         // The marker must not be the one of the list before, or the lists would be one, and each item must stay a list item
@@ -1009,7 +1053,7 @@ public static class MarkdownFormatter
             foreach (var candidate in (ReadOnlySpan<char>)[preferred, '-', '*', '+'])
             {
                 // A line that starts with + can be a row of a grid table
-                if (candidate == previousBulletMarker || (candidate == '+' && candidate != items[0].MarkerToken.Text[0] && (parseOptions.Extensions & MarkdownExtensions.GridTables) != MarkdownExtensions.None))
+                if (candidate == previousBulletMarker || (candidate == '+' && candidate != items[0].MarkerToken.Text[0] && (_parseOptions.Extensions & MarkdownExtensions.GridTables) != MarkdownExtensions.None))
                 {
                     continue;
                 }
@@ -1048,7 +1092,9 @@ public static class MarkdownFormatter
                     var key = (item.ToString(), kind, shallow);
                     if (!_bulletMarkerChecks.TryGetValue(key, out valid))
                     {
-                        valid = MarkdownSyntaxTree.ParseText(key.Item1, shallow ? ShallowOptions : parseOptions).GetRoot().Blocks is [.., MarkdownListSyntax { Items: [var parsedItem, ..] }]
+                        // The definitions of the document can change what the first block is: a pipe in the text of a reference link is
+                        // not one of a table
+                        valid = tree.ParseWithDefinitions(key.Item1, shallow ? ShallowOptions : _parseOptions).Blocks is [.., MarkdownListSyntax { Items: [var parsedItem, ..] }]
                             && GetFirstBlockKind(parsedItem) == kind;
                         _bulletMarkerChecks.Add(key, valid);
                     }
@@ -1149,13 +1195,6 @@ public static class MarkdownFormatter
             }
         }
 
-        private static List<string> GetAlignedTableLines(MarkdownTableSyntax table)
-        {
-            var lines = new List<string>();
-            WriteTable(lines, table);
-            return lines;
-        }
-
         // The rows of the table as they are in the text
         private List<string> GetTableLines(MarkdownTableSyntax table)
         {
@@ -1181,7 +1220,7 @@ public static class MarkdownFormatter
 
         private bool CanAlign(MarkdownTableSyntax table)
         {
-            if (table.HeaderRow is null || table.DelimiterRow is null || (table.IsPipeTable && parseOptions.PipeTableOptions.InferColumnWidthsFromSeparator))
+            if (table.HeaderRow is null || table.DelimiterRow is null || (table.IsPipeTable && _parseOptions.PipeTableOptions.InferColumnWidthsFromSeparator))
             {
                 return false;
             }
@@ -1196,7 +1235,7 @@ public static class MarkdownFormatter
             // A cell whose text is on several lines, such as a link of Markdig that spans rows, is kept as it is, and so is a
             // cell next to a pipe when what is next to its text changes what it is
             // An inline extension reads the character before its trigger character too
-            var contextSensitive = (parseOptions.Extensions & ContextSensitiveInlines) != MarkdownExtensions.None || parseOptions.SyntaxExtensions.Length > 0;
+            var contextSensitive = (_parseOptions.Extensions & ContextSensitiveInlines) != MarkdownExtensions.None || _parseOptions.SyntaxExtensions.Length > 0;
             foreach (var row in table.ChildNodes().OfType<MarkdownTableRowSyntax>())
             {
                 foreach (var cell in row.Cells)
@@ -1251,7 +1290,8 @@ public static class MarkdownFormatter
             return false;
         }
 
-        private static void WriteTable(List<string> lines, MarkdownTableSyntax table)
+        // The rows of the table, whose cells are padded to the width of their column, or null when the padding would be too long
+        private static List<string>? GetAlignedTableLines(MarkdownTableSyntax table)
         {
             var rows = new List<string[]>();
             var delimiterIndex = -1;
@@ -1281,6 +1321,25 @@ public static class MarkdownFormatter
                 }
             }
 
+            // The length is checked before the lines are built: it is the number of rows multiplied by the length of the longest cells.
+            // It is compared with the length of the cells without padding, and not with the one of the table in the text, which has the
+            // markers of its containers: formatting changes them, and formatting the text again would align the table.
+            var length = 0L;
+            var lengthWithoutPadding = 0L;
+            foreach (var cells in rows)
+            {
+                for (var i = 0; i < cells.Length; i++)
+                {
+                    length += widths[i] + 3;
+                    lengthWithoutPadding += (cells[i]?.Length ?? 0) + 3;
+                }
+            }
+
+            if (length > lengthWithoutPadding * MaximumAlignmentRatio)
+            {
+                return null;
+            }
+
             var alignments = table.Alignments;
             var delimiterCells = rows[delimiterIndex];
             for (var i = 0; i < delimiterCells.Length; i++)
@@ -1295,6 +1354,7 @@ public static class MarkdownFormatter
                 };
             }
 
+            var lines = new List<string>(rows.Count);
             var builder = new StringBuilder();
             foreach (var cells in rows)
             {
@@ -1307,6 +1367,8 @@ public static class MarkdownFormatter
 
                 lines.Add(builder.ToString());
             }
+
+            return lines;
         }
 
         // The number of columns of a monospace editor that the text uses, so that the pipes of the rows of a table are aligned
@@ -1450,7 +1512,7 @@ public static class MarkdownFormatter
             public void AddToken(GreenToken token)
             {
                 AddTrivia(token.LeadingTrivia);
-                if (token.RawKind is (int)SyntaxKind.CodeLineToken or (int)SyntaxKind.MathLineToken && token.GetValue() is int virtualSpaces)
+                if (token.RawKind is (int)SyntaxKind.CodeLineToken or (int)SyntaxKind.MathLineToken or (int)SyntaxKind.HtmlLineToken && token.GetValue() is int virtualSpaces)
                 {
                     _line.Append(' ', virtualSpaces);
                 }

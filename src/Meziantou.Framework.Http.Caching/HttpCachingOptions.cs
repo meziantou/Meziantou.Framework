@@ -44,6 +44,19 @@ public sealed class HttpCachingOptions
     public bool IsSharedCache { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether a response that varies on <c>Cookie</c>, <c>Authorization</c> or
+    /// <c>Proxy-Authorization</c> can be stored and reused when the request message does not have that header.
+    /// </summary>
+    /// <remarks>
+    /// The cache only sees the headers of the <see cref="HttpRequestMessage"/>. An inner handler can send others, such as the
+    /// cookies of <see cref="SocketsHttpHandler.CookieContainer"/> or the header computed from
+    /// <see cref="SocketsHttpHandler.Credentials"/>, so by default such a response is not stored: it may belong to another user.
+    /// Set this property to <see langword="true"/> only when no inner handler adds these headers.
+    /// Default is <see langword="false"/>.
+    /// </remarks>
+    public bool AllowVaryOnAbsentCredentials { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether concurrent requests for the same URL share a single request to the server.
     /// </summary>
     /// <remarks>

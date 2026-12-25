@@ -60,7 +60,7 @@ Assert.Equal("<h1 id=\"comment-1-notes\">Notes</h1>\n<p>See<a id=\"comment-1-fnr
 
 ## Render plain text
 
-[MarkdownPlainTextRenderer.ToPlainText](cref:Meziantou.Framework.Markdown.MarkdownPlainTextRenderer.ToPlainText(Meziantou.Framework.Markdown.MarkdownSyntaxTree)) writes the text of the document, as `MarkdownConverter.ToPlainText` of `Meziantou.Framework.Markdown` 1.x does: the text of the HTML without its tags, not escaped. Each block ends its line, HTML is not written, an image is its text, a footnote reference is its number, a task is `[x]` or `[ ]`, and the cells of a table are followed by a space. Unlike 1.x, the text after a table starts on a new line, the characters of SmartyPants are not entities, and an alert has no title.
+[MarkdownPlainTextRenderer.ToPlainText](cref:Meziantou.Framework.Markdown.MarkdownPlainTextRenderer.ToPlainText(Meziantou.Framework.Markdown.MarkdownSyntaxTree)) writes the text of the document, as `MarkdownConverter.ToPlainText` of `Meziantou.Framework.Markdown` 1.x does: the text of the HTML without its tags, not escaped. Each block ends its line, HTML is not written, an image is its text, a footnote reference is its number, a task is `[x]` or `[ ]`, and the cells of a table are followed by a space. Unlike 1.x, the text after a table starts on a new line, the characters of SmartyPants are the text of their HTML, not entities, and an alert has no title.
 
 <!-- ref:../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownPlainTextRenderer_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp

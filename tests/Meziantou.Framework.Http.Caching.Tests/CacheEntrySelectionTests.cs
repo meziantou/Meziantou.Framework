@@ -85,6 +85,23 @@ public sealed class CacheEntrySelectionTests
     }
 
     [Fact]
+    public async Task WhenAStoredResponseDoesNotHaveItsWholeBodyThenTheRequestGoesToTheOrigin()
+    {
+        var truncated = await CreateEntryAsync("truncated body");
+        truncated.SerializedResponse = truncated.SerializedResponse[..^1];
+        var extended = await CreateEntryAsync("extended body");
+        extended.SerializedResponse = (byte[])[.. extended.SerializedResponse.Span, (byte)'!'];
+        var prefixOnly = await CreateEntryAsync("ignored");
+        prefixOnly.SerializedResponse = prefixOnly.SerializedResponse[..3];
+
+        using var innerHandler = new StubHandler();
+        using var handler = new HttpCachingDelegateHandler(innerHandler, new FixedStore(truncated, extended, prefixOnly));
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("from-origin", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+    }
+
+    [Fact]
     public async Task WhenAStoredEntryVariesOnNamesThatOnlyDifferByCaseThenItMatchesNoRequest()
     {
         // The dictionary of an entry deserialized by a store is case-sensitive, and can hold both names

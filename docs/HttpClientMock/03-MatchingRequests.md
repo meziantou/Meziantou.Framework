@@ -21,7 +21,9 @@ Assert.Equal("results for dotnet", await httpClient.GetStringAsync(new Uri("/sea
 ```
 <!-- endref -->
 
-Route constraints (`{id:int}`), optional parameters (`{id?}`) and catch-all parameters (`{**path}`) work the same way. Route parameters only work in relative URLs: an absolute URL with a route parameter, such as `https://example.com/users/{id}`, matches no request.
+Route constraints (`{id:int}`), optional parameters (`{id?}`) and catch-all parameters (`{**path}`) work the same way. Route parameters also work in [absolute URLs](#absolute-urls).
+
+The template of a relative URL is compared with the decoded path of the request: write `/café` or `/a b`, not `/a%20b`. To match a brace, double it: `/{{id}}` matches the path `/{id}`.
 
 ## Query strings
 
@@ -60,18 +62,23 @@ await using var mock = new HttpClientMock();
 mock.MapGet("https://api.example.com/status", () => "api");
 mock.MapGet("https://www.example.com/status", () => "www");
 mock.MapGet("http://www.example.com/status", () => "www over http");
+mock.MapGet("https://api.example.com/users/{id}", (string id) => "user " + id);
 mock.MapGet("/status", () => "any other host");
 
 using var httpClient = mock.CreateHttpClient();
 Assert.Equal("api", await httpClient.GetStringAsync(new Uri("https://api.example.com/status")));
 Assert.Equal("www", await httpClient.GetStringAsync(new Uri("https://www.example.com/status")));
 Assert.Equal("www over http", await httpClient.GetStringAsync(new Uri("http://www.example.com/status")));
+Assert.Equal("user 42", await httpClient.GetStringAsync(new Uri("https://api.example.com/users/42")));
 Assert.Equal("any other host", await httpClient.GetStringAsync(new Uri("https://cdn.example.com/status")));
 ```
 <!-- endref -->
 
-- `https://api.example.com/status` only matches HTTPS requests to `api.example.com`. Write the port when the service uses a specific one: `http://localhost:5000/status`.
-- An endpoint with a scheme takes precedence over a relative one, so `/status` here only gets the requests that no absolute URL matches.
+- `https://api.example.com/status` only matches HTTPS requests to `api.example.com`. A URL without a port only matches the requests to the default port of its scheme: write the port when the service uses another one, as in `http://localhost:5000/status`.
+- The host can be an IPv6 address: `http://[::1]:5000/status`. It cannot contain a wildcard.
+- The path can contain route parameters, as in a relative URL: `https://api.example.com/users/{id}`.
+- The path can be escaped or not: `https://example.com/a%20b` and `https://example.com/a b` match the same requests. `%7B` and `%7D` are braces that do not start a route parameter. `%2F` only matches `%2F`, not the `/` separator. A path that contains `%3F` is rejected when you map it, because an ASP.NET Core route cannot contain a `?`.
+- An absolute URL takes precedence over a relative one, even when the relative one has a query string or a more specific path. `/status` here only gets the requests that no absolute URL matches.
 - An absolute URL can contain a query string, matched as above: `https://example.com/path?search=text`.
 
 Use absolute URLs when the code under test calls several services through the same client, or when one mock stands for several hosts.

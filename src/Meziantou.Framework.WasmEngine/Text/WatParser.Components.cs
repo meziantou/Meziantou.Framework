@@ -3,27 +3,16 @@ namespace Meziantou.Framework.WasmEngine.Text;
 // The encoding of the core types of a component (the core type definitions and the declarations of the core module types)
 internal sealed partial class WatParser
 {
-    /// <summary>Creates a parser that encodes core types: the type indices are resolved with <paramref name="typeNames"/>, and a new type has the index <paramref name="typeCount"/>.</summary>
-    public static WatParser ForCoreTypes(Dictionary<string, uint> typeNames, uint typeCount)
-    {
-        var parser = new WatParser();
-        foreach (var (name, index) in typeNames)
-        {
-            parser._typeSpace.Names[name] = (int)Math.Min(index, int.MaxValue);
-        }
-
-        parser._typeSpace.Count = (int)Math.Min(typeCount, int.MaxValue);
-        return parser;
-    }
+    /// <summary>Creates a parser that encodes core types: the type indices are resolved in <paramref name="typeSpace"/>, where the new types are added.</summary>
+    public static WatParser ForCoreTypes(IndexSpace typeSpace, CancellationToken cancellationToken) => new(typeSpace, info: null, cancellationToken);
 
     /// <summary>
-    /// Encodes a type definition <c>(type $id? ...)</c> or a recursion group <c>(rec (type ...)*)</c>, and returns the names of the
-    /// types (null for a type without name). In a type definition of a component, a non-final sub type is prefixed by <c>0x00</c> to
-    /// distinguish it from a module type (<paramref name="prefixNonFinalSubType"/>).
+    /// Encodes a type definition <c>(type $id? ...)</c> or a recursion group <c>(rec (type ...)*)</c>, and adds its types to the
+    /// index space. In a type definition of a component, a non-final sub type is prefixed by <c>0x00</c> to distinguish it from a
+    /// module type (<paramref name="prefixNonFinalSubType"/>).
     /// </summary>
-    public List<string?> EncodeCoreTypes(SNode node, ByteWriter writer, bool prefixNonFinalSubType)
+    public void EncodeCoreTypes(SNode node, ByteWriter writer, bool prefixNonFinalSubType)
     {
-        var start = _types.Count;
         if (node.IsListOf("rec"))
         {
             var items = node.Items!;
@@ -32,36 +21,35 @@ internal sealed partial class WatParser
                 if (!items[i].IsListOf("type"))
                     throw new WatException("expected a type definition", items[i].Position);
 
-                DeclareType(items[i], inRecGroup: true);
+                DeclareType(items[i]);
             }
 
             writer.Byte(0x4E);
-            writer.U32((uint)(_types.Count - start));
-            for (var i = start; i < _types.Count; i++)
-            {
-                EncodeTypeDefinition(_types[i], writer);
-            }
+            writer.U32((uint)_types.Count);
         }
         else
         {
-            DeclareType(node, inRecGroup: false);
-            var type = _types[^1];
-            if (prefixNonFinalSubType && !type.Final)
+            DeclareType(node);
+            if (prefixNonFinalSubType && !_types[0].Final)
             {
                 writer.Byte(0x00);
             }
+        }
 
+        foreach (var type in _types)
+        {
             EncodeTypeDefinition(type, writer);
         }
 
-        var names = new List<string?>();
-        for (var i = start; i < _types.Count; i++)
-        {
-            names.Add(_types[i].Name);
-        }
-
-        return names;
+        // The types are only needed for their encoding
+        _types.Clear();
     }
+
+    /// <summary>
+    /// Reads the signature of a function type, <c>(param ...)* (result ...)*</c>, and moves after it. The returned text is the
+    /// same for two signatures only when they have the same types.
+    /// </summary>
+    public string ReadCoreSignature(List<SNode> items, ref int index) => ReadSignature(items, ref index, allowNames: true).Key;
 
     public void EncodeCoreValueType(SNode node, ByteWriter writer) => WriteValType(node, writer);
 

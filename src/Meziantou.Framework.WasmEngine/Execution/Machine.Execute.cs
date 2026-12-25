@@ -154,7 +154,7 @@ internal sealed unsafe partial class Machine
                     var payload = count == 0 ? [] : new Slot[count];
                     Array.Copy(stack, (int)sp - count, payload, 0, count);
                     sp -= count;
-                    exception = new ManagedException(tag, payload);
+                    exception = CreateException(tag, payload);
                     goto HandleException;
                 }
 
@@ -1401,6 +1401,13 @@ internal sealed unsafe partial class Machine
                     goto HandleException;
 
                 sp = calleeFp + callee.DefinedType.Results.Length;
+                if (Volatile.Read(ref _interruptRequested))
+                {
+                    // The host functions and the small compiled functions do not check the interruption
+                    CheckInterruptSlow();
+                    stack = _stack;
+                }
+
                 continue;
             }
 

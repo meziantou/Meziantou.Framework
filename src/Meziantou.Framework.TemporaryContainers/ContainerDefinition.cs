@@ -90,6 +90,7 @@ public class ContainerDefinition
         _exposedPorts = new FreezableList<ContainerExposedPort>(other._exposedPorts);
         _additionalCreateArguments = new FreezableList<string>(other._additionalCreateArguments);
         SessionOwned = other.SessionOwned;
+        AutoRemove = other.AutoRemove;
         Identity = other.Identity;
         _generatedEnvironmentValues = new Dictionary<string, string>(other._generatedEnvironmentValues, StringComparer.Ordinal);
     }
@@ -328,11 +329,20 @@ public class ContainerDefinition
     /// <summary>Whether the container belongs to the current run. The reaper container is the only one that does not: it must outlive the session it watches, so it is not labelled with it and does not remove itself.</summary>
     internal bool SessionOwned { get; set; } = true;
 
+    /// <summary>Whether the runtime removes the container as soon as it exits. Only the reaper needs it: nobody is left to remove its container once its work is done.</summary>
+    internal bool AutoRemove { get; set; }
+
+    /// <summary>The creation of the container that owns this definition.</summary>
+    internal ContainerCreation? Creation { get; set; }
+
     /// <summary>The run recorded in the labels of the container. Defaults to the current one; the tests use it to create a container that looks like the leftover of a run that is over.</summary>
     internal SessionIdentity? Identity { get; set; }
 
     /// <summary>The hash of the configuration, computed once the definition can no longer change.</summary>
     internal string? ConfigurationHash { get; private set; }
+
+    /// <summary>The hash of the content of the Dockerfile, for a container that is reused.</summary>
+    internal string? DockerfileHash { get; private set; }
 
     /// <summary>The host ports the runtime picked for the ports that asked for a random one, for the runtimes that cannot pick them on their own.</summary>
     internal Dictionary<int, int> AllocatedHostPorts { get; } = [];
@@ -398,5 +408,7 @@ public class ContainerDefinition
         _exposedPorts.MakeReadOnly();
         _additionalCreateArguments.MakeReadOnly();
         ConfigurationHash = ContainerConfigurationHash.Compute(this);
+        if (ReuseId is not null)
+            DockerfileHash = ContainerConfigurationHash.ComputeDockerfileHash(this);
     }
 }

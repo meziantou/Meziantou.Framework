@@ -26,144 +26,19 @@ internal sealed partial class WasiImplementation
         }
     }
 
-    /// <summary>
-    /// Resolves a path of the module relative to a directory: the result is a canonical path of the file system of the
-    /// directory, inside the directory. The entries before the last one are directories, or symbolic links that are
-    /// followed; the last entry is followed when <paramref name="followFinalLink"/> is true or when the path ends with a
-    /// slash. The absolute paths, the paths and the links that leave the directory, and the absolute links fail with
-    /// <see cref="WasiErrno.NotCapable"/>.
-    /// </summary>
-    /// <returns>The path, and whether the path ends with a slash (the entry must be a directory).</returns>
-    internal static (string Path, bool TrailingSlash) Resolve(WasiDirectoryFd directory, string path, bool followFinalLink)
-    {
-        if (path.Length == 0)
-            throw new WasiException(WasiErrno.NoEntry);
-
-        if (path[0] == '/')
-            throw new WasiException(WasiErrno.NotCapable);
-
-        // ReadPath rejects them too: the file systems never receive a null character
-        if (path.Contains('\0', StringComparison.Ordinal))
-            throw new WasiException(WasiErrno.InvalidArgument);
-
-        // The path of the directory is checked again: it prefixes the paths given to the file system
-        directory.EnsureDirectory();
-        var fileSystem = directory.FileSystem;
-        var resolved = new List<string>();
-        var pending = new List<string>();
-        var trailingSlash = PushSegments(pending, path);
-        var links = 0;
-        while (pending.Count > 0)
-        {
-            var segment = pending[^1];
-            pending.RemoveAt(pending.Count - 1);
-            if (segment == ".")
-                continue;
-
-            if (segment == "..")
-            {
-                if (resolved.Count == 0)
-                    throw new WasiException(WasiErrno.NotCapable);
-
-                resolved.RemoveAt(resolved.Count - 1);
-                continue;
-            }
-
-            var isLast = pending.Count == 0;
-            var candidate = Combine(directory.Path, resolved, segment);
-            var stat = fileSystem.GetStat(candidate);
-            if (stat is { Type: WasiFileType.SymbolicLink } && (!isLast || followFinalLink || trailingSlash))
-            {
-                if (++links > MaxSymbolicLinks)
-                    throw new WasiException(WasiErrno.Loop);
-
-                var target = fileSystem.ReadSymbolicLink(candidate);
-                if (target.Length == 0)
-                    throw new WasiException(WasiErrno.NoEntry);
-
-                if (target[0] == '/')
-                    throw new WasiException(WasiErrno.NotCapable);
-
-                if (target.Contains('\0', StringComparison.Ordinal))
-                    throw new WasiException(WasiErrno.InvalidArgument);
-
-                // The target is relative to the directory of the link: its segments replace the link
-                var targetTrailingSlash = PushSegments(pending, target);
-                if (isLast)
-                {
-                    trailingSlash |= targetTrailingSlash;
-                }
-
-                continue;
-            }
-
-            if (!isLast)
-            {
-                if (stat is null)
-                    throw new WasiException(WasiErrno.NoEntry);
-
-                if (stat.Value.Type != WasiFileType.Directory)
-                    throw new WasiException(WasiErrno.NotDirectory);
-            }
-
-            resolved.Add(segment);
-        }
-
-        return (Combine(directory.Path, resolved, segment: null), trailingSlash);
-    }
-
-    /// <summary>Pushes the segments of a path in reverse order (the first segment is the last item), and returns whether the path designates a directory (a trailing slash, or a last segment <c>.</c> or <c>..</c>).</summary>
-    private static bool PushSegments(List<string> pending, string path)
-    {
-        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        for (var i = segments.Length - 1; i >= 0; i--)
-        {
-            pending.Add(segments[i]);
-        }
-
-        return path.EndsWith('/', StringComparison.Ordinal) || segments is [.., "." or ".."];
-    }
-
-    private static string Combine(string directory, List<string> segments, string? segment)
-    {
-        var builder = new StringBuilder(directory);
-        foreach (var item in segments)
-        {
-            if (builder.Length > 0)
-            {
-                builder.Append('/');
-            }
-
-            builder.Append(item);
-        }
-
-        if (segment is not null)
-        {
-            if (builder.Length > 0)
-            {
-                builder.Append('/');
-            }
-
-            builder.Append(segment);
-        }
-
-        return builder.ToString();
-    }
-
-    private static (string Path, bool TrailingSlash) Resolve(WasiMemory memory, WasiDirectoryFd directory, uint pathAddress, uint pathLength, bool followFinalLink) => Resolve(directory, ReadPath(memory, pathAddress, pathLength), followFinalLink);
+    private WasiPathEntry Resolve(WasiMemory memory, WasiDirectoryFd directory, uint pathAddress, uint pathLength, bool followFinalLink) => WasiPathResolver.Resolve(directory, ReadPath(memory, pathAddress, pathLength), followFinalLink, CurrentStore);
 
     public WasiErrno PathCreateDirectory(Span<byte> bytes, int fd, uint pathAddress, uint pathLength)
     {
         var memory = new WasiMemory(bytes);
         var directory = GetDirectory(fd);
         directory.Require(WasiRights.PathCreateDirectory);
-        var (path, _) = Resolve(memory, directory, pathAddress, pathLength, followFinalLink: false);
-        var fileSystem = directory.FileSystem;
-        if (fileSystem.GetStat(path) is not null)
+        using var entry = Resolve(memory, directory, pathAddress, pathLength, followFinalLink: false);
+        if (entry.Stat is not null || entry.Name is null)
             return WasiErrno.Exists;
 
-        ThrowIfReadOnly(fileSystem);
-        fileSystem.CreateDirectory(path);
+        ThrowIfReadOnly(directory.FileSystem);
+        entry.Directory.CreateDirectory(entry.Name);
         return WasiErrno.Success;
     }
 
@@ -173,9 +48,9 @@ internal sealed partial class WasiImplementation
         _ = memory.Slice(statAddress, FilestatSize);
         var directory = GetDirectory(fd);
         directory.Require(WasiRights.PathFilestatGet);
-        var (path, trailingSlash) = Resolve(memory, directory, pathAddress, pathLength, (flags & WasiRights.LookupSymlinkFollow) != 0);
-        var stat = directory.FileSystem.GetStat(path) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (trailingSlash && stat.Type != WasiFileType.Directory)
+        using var entry = Resolve(memory, directory, pathAddress, pathLength, (flags & WasiRights.LookupSymlinkFollow) != 0);
+        var stat = entry.GetRequiredStat();
+        if (entry.TrailingSlash && stat.Type != WasiFileType.Directory)
             return WasiErrno.NotDirectory;
 
         WriteFilestat(memory, statAddress, directory.FileSystem.Device, stat);
@@ -188,14 +63,12 @@ internal sealed partial class WasiImplementation
         var directory = GetDirectory(fd);
         directory.Require(WasiRights.PathFilestatSetTimes);
         var (access, write) = GetTimes(accessTime, writeTime, timeFlags);
-        var (path, trailingSlash) = Resolve(memory, directory, pathAddress, pathLength, (flags & WasiRights.LookupSymlinkFollow) != 0);
-        var fileSystem = directory.FileSystem;
-        var stat = fileSystem.GetStat(path) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (trailingSlash && stat.Type != WasiFileType.Directory)
+        using var entry = Resolve(memory, directory, pathAddress, pathLength, (flags & WasiRights.LookupSymlinkFollow) != 0);
+        if (entry.GetRequiredStat().Type != WasiFileType.Directory && entry.TrailingSlash)
             return WasiErrno.NotDirectory;
 
-        ThrowIfReadOnly(fileSystem);
-        fileSystem.SetTimes(path, access, write);
+        ThrowIfReadOnly(directory.FileSystem);
+        entry.Directory.SetTimes(entry.Name, access, write);
         return WasiErrno.Success;
     }
 
@@ -206,28 +79,27 @@ internal sealed partial class WasiImplementation
         var newDirectory = GetDirectory(newFd);
         oldDirectory.Require(WasiRights.PathLinkSource);
         newDirectory.Require(WasiRights.PathLinkTarget);
-        var (source, sourceTrailingSlash) = Resolve(memory, oldDirectory, oldPathAddress, oldPathLength, (oldFlags & WasiRights.LookupSymlinkFollow) != 0);
-        var (destination, destinationTrailingSlash) = Resolve(memory, newDirectory, newPathAddress, newPathLength, followFinalLink: false);
+        using var source = Resolve(memory, oldDirectory, oldPathAddress, oldPathLength, (oldFlags & WasiRights.LookupSymlinkFollow) != 0);
+        using var destination = Resolve(memory, newDirectory, newPathAddress, newPathLength, followFinalLink: false);
         var fileSystem = oldDirectory.FileSystem;
-        var stat = fileSystem.GetStat(source) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (stat.Type == WasiFileType.Directory)
+        if (source.GetRequiredStat().Type == WasiFileType.Directory || source.Name is null)
             return WasiErrno.NotPermitted;
 
-        if (sourceTrailingSlash)
+        if (source.TrailingSlash)
             return WasiErrno.NotDirectory;
 
-        if (fileSystem.GetStat(destination) is not null)
+        if (destination.Stat is not null || destination.Name is null)
             return WasiErrno.Exists;
 
         // A trailing slash designates a directory, which a hard link cannot be
-        if (destinationTrailingSlash)
+        if (destination.TrailingSlash)
             return WasiErrno.NoEntry;
 
         if (newDirectory.FileSystem != fileSystem)
             return WasiErrno.CrossDevice;
 
         ThrowIfReadOnly(fileSystem);
-        fileSystem.CreateHardLink(destination, source);
+        destination.Directory.CreateHardLink(destination.Name, source.Directory, source.Name, CurrentStore);
         return WasiErrno.Success;
     }
 
@@ -254,9 +126,9 @@ internal sealed partial class WasiImplementation
             directory.Require(WasiRights.PathFilestatSetSize);
         }
 
-        var (path, trailingSlash) = Resolve(memory, directory, pathAddress, pathLength, (lookupFlags & WasiRights.LookupSymlinkFollow) != 0);
+        using var resolved = Resolve(memory, directory, pathAddress, pathLength, (lookupFlags & WasiRights.LookupSymlinkFollow) != 0);
         var fileSystem = directory.FileSystem;
-        var stat = fileSystem.GetStat(path);
+        var stat = resolved.Stat;
 
         // The rights of the new descriptor are the rights that the directory gives to the files opened from it
         rightsBase &= directory.RightsInheriting;
@@ -273,7 +145,8 @@ internal sealed partial class WasiImplementation
             if (truncate || (rightsBase & WasiRights.FdWrite) != 0 || append)
                 return WasiErrno.IsDirectory;
 
-            entry = new WasiDirectoryFd(fileSystem, path, preopenName: null, rightsBase & WasiRights.Directory, rightsInheriting);
+            ThrowIfTooManyFiles();
+            entry = WasiDirectoryFd.Open(directory, resolved, rightsBase & WasiRights.Directory, rightsInheriting);
         }
         else if (stat is { Type: WasiFileType.SymbolicLink })
         {
@@ -287,7 +160,7 @@ internal sealed partial class WasiImplementation
                 if (create && exclusive)
                     return WasiErrno.Exists;
 
-                if (mustBeDirectory || trailingSlash)
+                if (mustBeDirectory || resolved.TrailingSlash)
                     return WasiErrno.NotDirectory;
             }
             else
@@ -298,7 +171,7 @@ internal sealed partial class WasiImplementation
                 if (mustBeDirectory)
                     return WasiErrno.InvalidArgument;
 
-                if (trailingSlash)
+                if (resolved.TrailingSlash)
                     return WasiErrno.IsDirectory;
             }
 
@@ -324,8 +197,13 @@ internal sealed partial class WasiImplementation
                 _ => FileMode.Open,
             };
 
-            var stream = fileSystem.OpenFile(path, mode, access);
-            entry = new WasiFileFd(fileSystem, path, stream, rightsBase & WasiRights.RegularFile, rightsInheriting);
+            if (resolved.Name is null)
+                return WasiErrno.NoEntry;
+
+            // The limit is checked before the file is created or truncated
+            ThrowIfTooManyFiles();
+            var stream = resolved.Directory.OpenFile(resolved.Name, mode, access);
+            entry = WasiFileFd.Create(fileSystem, resolved, stream, rightsBase & WasiRights.RegularFile, rightsInheriting);
         }
 
         entry.Flags = fdFlags;
@@ -340,13 +218,11 @@ internal sealed partial class WasiImplementation
         _ = memory.Slice(usedAddress, 4);
         var directory = GetDirectory(fd);
         directory.Require(WasiRights.PathReadlink);
-        var (path, _) = Resolve(memory, directory, pathAddress, pathLength, followFinalLink: false);
-        var fileSystem = directory.FileSystem;
-        var stat = fileSystem.GetStat(path) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (stat.Type != WasiFileType.SymbolicLink)
+        using var entry = Resolve(memory, directory, pathAddress, pathLength, followFinalLink: false);
+        if (entry.GetRequiredStat().Type != WasiFileType.SymbolicLink || entry.Name is null)
             return WasiErrno.InvalidArgument;
 
-        var target = Encoding.UTF8.GetBytes(fileSystem.ReadSymbolicLink(path));
+        var target = Encoding.UTF8.GetBytes(entry.Directory.ReadSymbolicLink(entry.Name));
         var used = CopyTruncated(target, buffer);
         memory.WriteUInt32(usedAddress, (uint)used);
         return WasiErrno.Success;
@@ -357,21 +233,8 @@ internal sealed partial class WasiImplementation
         var memory = new WasiMemory(bytes);
         var directory = GetDirectory(fd);
         directory.Require(WasiRights.PathRemoveDirectory);
-        var (path, _) = Resolve(memory, directory, pathAddress, pathLength, followFinalLink: false);
-        var fileSystem = directory.FileSystem;
-        var stat = fileSystem.GetStat(path) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (stat.Type != WasiFileType.Directory)
-            return WasiErrno.NotDirectory;
-
-        // The directory of the descriptor (".") or the root cannot be removed
-        if (path.Length == 0 || string.Equals(path, directory.Path, StringComparison.Ordinal))
-            return WasiErrno.Busy;
-
-        if (fileSystem.EnumerateDirectory(path).Any())
-            return WasiErrno.NotEmpty;
-
-        ThrowIfReadOnly(fileSystem);
-        fileSystem.DeleteDirectory(path);
+        using var entry = Resolve(memory, directory, pathAddress, pathLength, followFinalLink: false);
+        WasiPathOperations.RemoveDirectory(entry, () => ThrowIfReadOnly(directory.FileSystem));
         return WasiErrno.Success;
     }
 
@@ -382,51 +245,17 @@ internal sealed partial class WasiImplementation
         var newDirectory = GetDirectory(newFd);
         oldDirectory.Require(WasiRights.PathRenameSource);
         newDirectory.Require(WasiRights.PathRenameTarget);
-        var (source, sourceTrailingSlash) = Resolve(memory, oldDirectory, oldPathAddress, oldPathLength, followFinalLink: false);
-        var (destination, destinationTrailingSlash) = Resolve(memory, newDirectory, newPathAddress, newPathLength, followFinalLink: false);
+        using var source = Resolve(memory, oldDirectory, oldPathAddress, oldPathLength, followFinalLink: false);
+        using var destination = Resolve(memory, newDirectory, newPathAddress, newPathLength, followFinalLink: false);
         var fileSystem = oldDirectory.FileSystem;
         if (newDirectory.FileSystem != fileSystem)
             return WasiErrno.CrossDevice;
 
-        var sourceStat = fileSystem.GetStat(source) ?? throw new WasiException(WasiErrno.NoEntry);
-        var isDirectory = sourceStat.Type == WasiFileType.Directory;
-        if (!isDirectory && (sourceTrailingSlash || destinationTrailingSlash))
-            return WasiErrno.NotDirectory;
-
-        if (source.Length == 0 || destination.Length == 0 || string.Equals(source, oldDirectory.Path, StringComparison.Ordinal) || string.Equals(destination, newDirectory.Path, StringComparison.Ordinal))
-            return WasiErrno.Busy;
-
-        if (string.Equals(source, destination, StringComparison.Ordinal))
+        if (!WasiPathOperations.CheckRename(fileSystem, source, destination))
             return WasiErrno.Success;
 
-        if (WasiPaths.IsSameOrInside(destination, source))
-            return WasiErrno.InvalidArgument;
-
         ThrowIfReadOnly(fileSystem);
-        if (fileSystem.GetStat(destination) is { } destinationStat)
-        {
-            // As POSIX: a file replaces a file, and a directory replaces an empty directory
-            if (isDirectory)
-            {
-                if (destinationStat.Type != WasiFileType.Directory)
-                    return WasiErrno.NotDirectory;
-
-                if (fileSystem.EnumerateDirectory(destination).Any())
-                    return WasiErrno.NotEmpty;
-
-                fileSystem.DeleteDirectory(destination);
-            }
-            else
-            {
-                if (destinationStat.Type == WasiFileType.Directory)
-                    return WasiErrno.IsDirectory;
-
-                fileSystem.Replace(source, destination);
-                return WasiErrno.Success;
-            }
-        }
-
-        fileSystem.Move(source, destination);
+        WasiPathOperations.Rename(fileSystem, source, destination, CurrentStore);
         return WasiErrno.Success;
     }
 
@@ -436,23 +265,16 @@ internal sealed partial class WasiImplementation
         var target = ReadPath(memory, targetAddress, targetLength);
         var directory = GetDirectory(fd);
         directory.Require(WasiRights.PathSymlink);
-        var (path, trailingSlash) = Resolve(memory, directory, pathAddress, pathLength, followFinalLink: false);
-        var fileSystem = directory.FileSystem;
-        if (fileSystem.GetStat(path) is not null)
+        using var entry = Resolve(memory, directory, pathAddress, pathLength, followFinalLink: false);
+        if (entry.Stat is not null || entry.Name is null)
             return WasiErrno.Exists;
 
-        if (trailingSlash)
+        if (entry.TrailingSlash)
             return WasiErrno.NoEntry;
 
-        // An absolute link could designate a file outside of the file system: the links are relative
-        if (target.Length == 0)
-            return WasiErrno.NoEntry;
-
-        if (target[0] == '/')
-            return WasiErrno.NotPermitted;
-
-        ThrowIfReadOnly(fileSystem);
-        fileSystem.CreateSymbolicLink(path, target);
+        WasiPathOperations.CheckLinkTarget(target);
+        ThrowIfReadOnly(directory.FileSystem);
+        entry.Directory.CreateSymbolicLink(entry.Name, target, CurrentStore);
         return WasiErrno.Success;
     }
 
@@ -461,17 +283,15 @@ internal sealed partial class WasiImplementation
         var memory = new WasiMemory(bytes);
         var directory = GetDirectory(fd);
         directory.Require(WasiRights.PathUnlinkFile);
-        var (path, trailingSlash) = Resolve(memory, directory, pathAddress, pathLength, followFinalLink: false);
-        var fileSystem = directory.FileSystem;
-        var stat = fileSystem.GetStat(path) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (stat.Type == WasiFileType.Directory)
+        using var entry = Resolve(memory, directory, pathAddress, pathLength, followFinalLink: false);
+        if (entry.GetRequiredStat().Type == WasiFileType.Directory || entry.Name is null)
             return WasiErrno.IsDirectory;
 
-        if (trailingSlash)
+        if (entry.TrailingSlash)
             return WasiErrno.NotDirectory;
 
-        ThrowIfReadOnly(fileSystem);
-        fileSystem.DeleteFile(path);
+        ThrowIfReadOnly(directory.FileSystem);
+        entry.Directory.DeleteFile(entry.Name);
         return WasiErrno.Success;
     }
 }

@@ -1,4 +1,5 @@
 using Meziantou.Framework.WasmEngine.Components;
+using Meziantou.Framework.WasmEngine.Wasi.Internal;
 using static Meziantou.Framework.WasmEngine.Wasi.Components.WasiComponentValues;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Components;
@@ -16,7 +17,7 @@ internal sealed class WasiPreview2
     private readonly ComponentResourceType _terminalInput = new("terminal-input");
     private readonly ComponentResourceType _terminalOutput = new("terminal-output");
     private readonly ComponentResourceType _descriptor;
-    private readonly ComponentResourceType _directoryEntryStream = new("directory-entry-stream");
+    private readonly ComponentResourceType _directoryEntryStream = new("directory-entry-stream", resource => ((WasiDirectoryListing)resource.Representation!).Dispose());
 
     public WasiPreview2(WasiComponentState state)
     {
@@ -69,14 +70,53 @@ internal sealed class WasiPreview2
         public override void Block(WasmStore store) => state.SleepUntil(deadline, store);
     }
 
+    /// <summary>The pollable of the standard input when its reads can wait: it is ready when bytes are available, or the end of the stream.</summary>
+    private sealed class InputPollable(WasiStandardInput input) : Pollable
+    {
+        public override bool Ready() => input.IsReady();
+
+        public override void Block(WasmStore store)
+        {
+            while (!input.IsReady())
+            {
+                CheckInterrupt(store);
+                WaitUntilReady(WasiSleep.InterruptionCheckInterval);
+            }
+        }
+
+        public void WaitUntilReady(TimeSpan timeout)
+        {
+            if (OperatingSystem.IsBrowser())
+                throw new PlatformNotSupportedException("The streams cannot block on the browser");
+
+            input.WaitUntilReady(timeout);
+        }
+    }
+
+    /// <summary>Checks the interruption of a store, and throws the exception of its interruption action.</summary>
+    private static void CheckInterrupt(WasmStore store)
+    {
+        try
+        {
+            WasiSleep.CheckInterrupt(store);
+        }
+        catch (WasiSleep.InterruptedException ex)
+        {
+            ex.Interruption.Throw();
+            throw;
+        }
+    }
+
     /// <summary>An input stream: a .NET stream, read until its end (a null stream is empty).</summary>
     private sealed class InputStream(Stream? stream, bool ownsStream) : IDisposable
     {
         public bool Closed { get; private set; }
 
-        public byte[] Read(ulong length, bool blocking)
+        public Pollable Subscribe() => stream is WasiStandardInput input && !Closed ? new InputPollable(input) : ReadyPollable.Instance;
+
+        /// <summary>Reads up to <paramref name="length"/> bytes. A read that is not blocking returns no byte when it would have to wait for them.</summary>
+        public byte[] Read(ulong length, bool blocking, WasmStore store)
         {
-            _ = blocking;
             if (Closed || stream is null)
             {
                 Closed = true;
@@ -87,7 +127,20 @@ internal sealed class WasiPreview2
             if (buffer.Length == 0)
                 return [];
 
-            var read = stream.Read(buffer);
+            int read;
+            if (stream is not WasiStandardInput input || OperatingSystem.IsBrowser())
+            {
+                read = stream.Read(buffer);
+            }
+            else if (blocking)
+            {
+                read = input.Read(buffer, store);
+            }
+            else if (!input.TryRead(buffer, out read))
+            {
+                return [];
+            }
+
             if (read == 0)
             {
                 Closed = true;
@@ -117,13 +170,21 @@ internal sealed class WasiPreview2
 
         public void Dispose()
         {
-            if (ownsStream)
+            // The component can drop the descriptor of the file, which closes it, before the stream. The drop of a resource
+            // returns no error: the component flushes the stream to know that the bytes are written
+            try
             {
-                stream?.Dispose();
+                if (ownsStream)
+                {
+                    stream?.Dispose();
+                }
+                else
+                {
+                    stream?.Flush();
+                }
             }
-            else
+            catch (Exception ex) when (IsStreamError(ex))
             {
-                stream?.Flush();
             }
         }
     }
@@ -147,12 +208,7 @@ internal sealed class WasiPreview2
         }
     }
 
-    private sealed class DirectoryEntryStream(IReadOnlyList<WasiDirectoryEntry> entries)
-    {
-        private int _index;
-
-        public WasiDirectoryEntry? Next() => _index < entries.Count ? entries[_index++] : null;
-    }
+    private static bool IsStreamError(Exception exception) => exception is IOException or WasiException or NotSupportedException or UnauthorizedAccessException or ObjectDisposedException;
 
     /// <summary>Converts the exceptions of a stream operation to a <c>stream-error</c>.</summary>
     private ComponentValue StreamResult(Func<ComponentValue?> operation)
@@ -165,7 +221,12 @@ internal sealed class WasiPreview2
         {
             return ComponentValue.Error(ComponentValue.FromCase("closed"));
         }
-        catch (Exception ex) when (ex is IOException or WasiException or NotSupportedException or UnauthorizedAccessException or ObjectDisposedException)
+        catch (WasiSleep.InterruptedException ex)
+        {
+            ex.Interruption.Throw();
+            throw;
+        }
+        catch (Exception ex) when (IsStreamError(ex))
         {
             return ComponentValue.Error(ComponentValue.FromCase("last-operation-failed", Resource(_error, ex)));
         }
@@ -196,24 +257,33 @@ internal sealed class WasiPreview2
         imports.Define(Name("wasi:io/streams"), new ComponentImports()
             .Define("input-stream", _inputStream)
             .Define("output-stream", _outputStream)
-            .Define("[method]input-stream.read", Function((context, arguments) => ReadStream(arguments, blocking: false)))
-            .Define("[method]input-stream.blocking-read", Function((context, arguments) => ReadStream(arguments, blocking: true)))
-            .Define("[method]input-stream.skip", Function((context, arguments) => SkipStream(arguments, blocking: false)))
-            .Define("[method]input-stream.blocking-skip", Function((context, arguments) => SkipStream(arguments, blocking: true)))
-            .Define("[method]input-stream.subscribe", Function((context, arguments) => Resource(_pollable, ReadyPollable.Instance)))
+            .Define("[method]input-stream.read", Function((context, arguments) => ReadStream(arguments, blocking: false, context.Store)))
+            .Define("[method]input-stream.blocking-read", Function((context, arguments) => ReadStream(arguments, blocking: true, context.Store)))
+            .Define("[method]input-stream.skip", Function((context, arguments) => SkipStream(arguments, blocking: false, context.Store)))
+            .Define("[method]input-stream.blocking-skip", Function((context, arguments) => SkipStream(arguments, blocking: true, context.Store)))
+            .Define("[method]input-stream.subscribe", Function((context, arguments) => Resource(_pollable, Get<InputStream>(arguments[0]).Subscribe())))
             .Define("[method]output-stream.check-write", Function((context, arguments) => StreamResult(() => ComponentValue.FromU64(OutputStream.WriteBudget))))
             .Define("[method]output-stream.write", Function((context, arguments) => WriteStream(arguments[0], arguments[1].AsBytes(), flush: false)))
             .Define("[method]output-stream.blocking-write-and-flush", Function((context, arguments) => WriteStream(arguments[0], arguments[1].AsBytes(), flush: true)))
             .Define("[method]output-stream.flush", Function((context, arguments) => FlushStream(arguments[0])))
             .Define("[method]output-stream.blocking-flush", Function((context, arguments) => FlushStream(arguments[0])))
             .Define("[method]output-stream.subscribe", Function((context, arguments) => Resource(_pollable, ReadyPollable.Instance)))
-            .Define("[method]output-stream.write-zeroes", Function((context, arguments) => WriteStream(arguments[0], new byte[(int)Math.Min(arguments[1].AsU64(), OutputStream.WriteBudget)], flush: false)))
-            .Define("[method]output-stream.blocking-write-zeroes-and-flush", Function((context, arguments) => WriteStream(arguments[0], new byte[(int)Math.Min(arguments[1].AsU64(), OutputStream.WriteBudget)], flush: true)))
-            .Define("[method]output-stream.splice", Function((context, arguments) => Splice(arguments)))
-            .Define("[method]output-stream.blocking-splice", Function((context, arguments) => Splice(arguments))));
+            .Define("[method]output-stream.write-zeroes", Function((context, arguments) => WriteStream(arguments[0], Zeroes(arguments[1].AsU64()), flush: false)))
+            .Define("[method]output-stream.blocking-write-zeroes-and-flush", Function((context, arguments) => WriteStream(arguments[0], Zeroes(arguments[1].AsU64()), flush: true)))
+            .Define("[method]output-stream.splice", Function((context, arguments) => Splice(arguments, blocking: false, context.Store)))
+            .Define("[method]output-stream.blocking-splice", Function((context, arguments) => Splice(arguments, blocking: true, context.Store))));
     }
 
-    private static ComponentValue Poll(ComponentValue pollables, WasmStore store)
+    /// <summary>Returns the bytes of <c>write-zeroes</c>: WASI forbids to write more bytes than <c>check-write</c> allows, and the call traps then.</summary>
+    private static byte[] Zeroes(ulong length)
+    {
+        if (length > OutputStream.WriteBudget)
+            throw new WasmTrapException("The component writes " + length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " zeroes, more than the " + OutputStream.WriteBudget.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes that check-write allows");
+
+        return new byte[(int)length];
+    }
+
+    private ComponentValue Poll(ComponentValue pollables, WasmStore store)
     {
         var items = pollables.AsList().Select(Get<Pollable>).ToArray();
         if (items.Length == 0)
@@ -233,8 +303,18 @@ internal sealed class WasiPreview2
             if (ready.Count > 0)
                 return ComponentValue.FromList(ready);
 
-            // Every pollable that is not ready is a deadline: wait for the earliest one
+            // Every pollable that is not ready is a deadline or the standard input: wait for the earliest deadline, or for the
+            // input, whose wait is short enough to check the deadline and the interruption
             var earliest = items.OfType<DeadlinePollable>().MinBy(pollable => pollable.Deadline);
+            if (earliest is not null && items.OfType<InputPollable>().FirstOrDefault() is { } input)
+            {
+                CheckInterrupt(store);
+                var remaining = earliest.Deadline - Math.Min(_state.MonotonicNow(), earliest.Deadline);
+                var timeout = TimeSpan.FromTicks((long)Math.Min((remaining / 100) + 1, (ulong)WasiSleep.InterruptionCheckInterval.Ticks));
+                input.WaitUntilReady(timeout);
+                continue;
+            }
+
             if (earliest is null)
             {
                 items[0].Block(store);
@@ -245,18 +325,18 @@ internal sealed class WasiPreview2
         }
     }
 
-    private ComponentValue ReadStream(ReadOnlySpan<ComponentValue> arguments, bool blocking)
+    private ComponentValue ReadStream(ReadOnlySpan<ComponentValue> arguments, bool blocking, WasmStore store)
     {
         var stream = Get<InputStream>(arguments[0]);
         var length = arguments[1].AsU64();
-        return StreamResult(() => ComponentValue.FromBytes(stream.Read(length, blocking)));
+        return StreamResult(() => ComponentValue.FromBytes(stream.Read(length, blocking, store)));
     }
 
-    private ComponentValue SkipStream(ReadOnlySpan<ComponentValue> arguments, bool blocking)
+    private ComponentValue SkipStream(ReadOnlySpan<ComponentValue> arguments, bool blocking, WasmStore store)
     {
         var stream = Get<InputStream>(arguments[0]);
         var length = arguments[1].AsU64();
-        return StreamResult(() => ComponentValue.FromU64((ulong)stream.Read(length, blocking).Length));
+        return StreamResult(() => ComponentValue.FromU64((ulong)stream.Read(length, blocking, store).Length));
     }
 
     private ComponentValue WriteStream(ComponentValue resource, byte[] bytes, bool flush)
@@ -284,14 +364,14 @@ internal sealed class WasiPreview2
         });
     }
 
-    private ComponentValue Splice(ReadOnlySpan<ComponentValue> arguments)
+    private ComponentValue Splice(ReadOnlySpan<ComponentValue> arguments, bool blocking, WasmStore store)
     {
         var output = Get<OutputStream>(arguments[0]);
         var input = Get<InputStream>(arguments[1]);
         var length = arguments[2].AsU64();
         return StreamResult(() =>
         {
-            var bytes = input.Read(length, blocking: true);
+            var bytes = input.Read(length, blocking, store);
             output.Write(bytes);
             return ComponentValue.FromU64((ulong)bytes.Length);
         });
@@ -377,6 +457,11 @@ internal sealed class WasiPreview2
         try
         {
             return ComponentValue.Ok(operation());
+        }
+        catch (WasiSleep.InterruptedException ex)
+        {
+            ex.Interruption.Throw();
+            throw;
         }
         catch (Exception ex) when (WasiComponentFiles.IsError(ex))
         {
@@ -485,23 +570,7 @@ internal sealed class WasiPreview2
             .Define("[method]descriptor.get-flags", Function((context, arguments) =>
             {
                 var descriptor = D(arguments[0]);
-                var flags = new List<string>();
-                if (descriptor.CanRead)
-                {
-                    flags.Add("read");
-                }
-
-                if (descriptor.CanWrite)
-                {
-                    flags.Add("write");
-                }
-
-                if (descriptor.CanMutate)
-                {
-                    flags.Add("mutate-directory");
-                }
-
-                return ComponentValue.Ok(ComponentValue.FromFlags(flags));
+                return ComponentValue.Ok(ComponentValue.FromFlags(WasiComponentFiles.GetFlags(descriptor)));
             }))
             .Define("[method]descriptor.get-type", Function((context, arguments) =>
             {
@@ -542,7 +611,7 @@ internal sealed class WasiPreview2
             .Define("[method]descriptor.read-directory", Function((context, arguments) =>
             {
                 var descriptor = D(arguments[0]);
-                return Result(() => Resource(_directoryEntryStream, new DirectoryEntryStream(WasiComponentFiles.ReadDirectory(descriptor))));
+                return Result(() => Resource(_directoryEntryStream, WasiComponentFiles.ListDirectory(descriptor)));
             }))
             .Define("[method]descriptor.create-directory-at", Function((context, arguments) =>
             {
@@ -597,7 +666,8 @@ internal sealed class WasiPreview2
                     truncate: HasFlag(openFlags, "truncate"),
                     read: HasFlag(flags, "read"),
                     write: HasFlag(flags, "write"),
-                    mutate: HasFlag(flags, "mutate-directory"))));
+                    mutate: HasFlag(flags, "mutate-directory"),
+                    WasiComponentFiles.GetSyncFlags(flags.AsFlags()))));
             }))
             .Define("[method]descriptor.readlink-at", Function((context, arguments) =>
             {
@@ -647,7 +717,7 @@ internal sealed class WasiPreview2
             }))
             .Define("[method]directory-entry-stream.read-directory-entry", Function((context, arguments) =>
             {
-                var stream = Get<DirectoryEntryStream>(arguments[0]);
+                var stream = Get<WasiDirectoryListing>(arguments[0]);
                 return Result(() => stream.Next() is { } entry
                     ? ComponentValue.Some(ComponentValue.FromRecord(ComponentValue.FromEnum(GetType(entry.Type)), String(entry.Name)))
                     : ComponentValue.NoneValue);
@@ -660,8 +730,8 @@ internal sealed class WasiPreview2
 
         imports.Define(Name("wasi:filesystem/types"), types);
         imports.Define(Name("wasi:filesystem/preopens"), new ComponentImports()
-            .Define("get-directories", Function((context, arguments) => ComponentValue.FromList(_state.Preopens.Select(preopen => ComponentValue.FromTuple(
-                Resource(_descriptor, new WasiFileDescriptor(preopen.FileSystem, "", isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: !preopen.FileSystem.IsReadOnly)),
+            .Define("get-directories", Function((context, arguments) => ComponentValue.FromList(_state.OpenPreopens(context.Store, context.StoreDisposedToken).Select(preopen => ComponentValue.FromTuple(
+                Resource(_descriptor, preopen.Descriptor),
                 String(preopen.GuestPath)))))));
     }
 
@@ -672,6 +742,6 @@ internal sealed class WasiPreview2
         if (!descriptor.CanWrite)
             throw new WasiException(WasiErrno.BadFileDescriptor);
 
-        return Resource(_outputStream, new OutputStream(new WasiFileRangeStream(stream, offset, append), ownsStream: false));
+        return Resource(_outputStream, new OutputStream(new WasiFileRangeStream(stream, offset, append, descriptor.IsSynchronized), ownsStream: false));
     }
 }

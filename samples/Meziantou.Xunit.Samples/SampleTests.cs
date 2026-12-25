@@ -1,5 +1,5 @@
 // The readme example (src/Meziantou.Xunit/readme.md) is a test class. This project only compiles it, to keep the
-// documentation in sync with the API; the attributes are exercised by the test projects of the repository.
+// documentation in sync with the API; tests/Meziantou.Xunit.Tests tests the attributes.
 #region SampleTests
 using Meziantou.Xunit;
 using Xunit;

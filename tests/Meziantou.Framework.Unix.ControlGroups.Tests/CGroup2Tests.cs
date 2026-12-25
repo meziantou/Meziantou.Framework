@@ -16,7 +16,7 @@ public sealed class CGroup2Tests : IDisposable
             throw new Exception("$XunitDynamicSkip$Test runs only on Linux");
         }
 
-        if (!Directory.Exists("/sys/fs/cgroup"))
+        if (!File.Exists("/sys/fs/cgroup/cgroup.controllers"))
         {
             throw new Exception("$XunitDynamicSkip$cgroup v2 not available");
         }
@@ -81,6 +81,42 @@ public sealed class CGroup2Tests : IDisposable
         Assert.Equal(child1.Path, child2.Path);
 
         child1.Delete();
+    }
+
+    [Fact]
+    public void CreateOrGetChild_ShouldNotCreateADeletedParent()
+    {
+        var parent = _testRoot.CreateOrGetChild("deleted_parent");
+        parent.Delete();
+
+        Assert.Throws<DirectoryNotFoundException>(() => parent.CreateOrGetChild("child"));
+        Assert.False(parent.Exists());
+    }
+
+    [Fact]
+    public void CreateOrGetChild_ShouldRejectTheNameOfAnInterfaceFile()
+    {
+        Assert.Throws<IOException>(() => _testRoot.CreateOrGetChild("cgroup.procs"));
+    }
+
+    [Fact]
+    public void GetProcesses_ShouldThrowWhenItIsCalledOnADeletedCGroup()
+    {
+        var child = _testRoot.CreateOrGetChild("deleted_child");
+        child.Delete();
+
+        Assert.Throws<DirectoryNotFoundException>(() => { _ = child.GetProcesses(); });
+        Assert.Throws<DirectoryNotFoundException>(() => { _ = child.GetThreads(); });
+    }
+
+    [Fact]
+    public void SetLimit_ShouldThrowWhenTheControllerIsNotEnabled()
+    {
+        var child = _testRoot.CreateOrGetChild("no_controller");
+
+        Assert.Throws<FileNotFoundException>(() => child.SetPidsMax(10));
+
+        child.Delete();
     }
 
     [Fact]
@@ -157,6 +193,68 @@ public sealed class CGroup2Tests : IDisposable
 
         child.SetMemoryMax(null);
         Assert.Equal(CGroupValueState.NotConfigured, child.GetMemoryMax().State);
+
+        child.Delete();
+    }
+
+    [Fact]
+    public void SetMemoryProtection_ShouldReportFullProtection()
+    {
+        var child = _testRoot.CreateOrGetChild("mem_protection_test");
+        _testRoot.SetControllers("memory");
+
+        Assert.Equal(0, child.GetMemoryLow().Value);
+        Assert.Equal(0, child.GetMemoryMin().Value);
+
+        child.SetMemoryLow(long.MaxValue);
+        child.SetMemoryMin(long.MaxValue);
+        Assert.Equal(long.MaxValue, child.GetMemoryLow().Value);
+        Assert.Equal(long.MaxValue, child.GetMemoryMin().Value);
+
+        child.Delete();
+    }
+
+    [Fact]
+    public void GetHugeTlbMax_ShouldReportNoLimit()
+    {
+        const string PageSize = "2MB";
+        if (!_testRoot.GetAvailableControllers().Contains("hugetlb", StringComparer.Ordinal))
+            throw new Exception("$XunitDynamicSkip$hugetlb controller not available");
+
+        var child = _testRoot.CreateOrGetChild("hugetlb_test");
+        _testRoot.SetControllers("hugetlb");
+        if (child.GetHugeTlbMax(PageSize).State is CGroupValueState.Unavailable)
+        {
+            child.Delete();
+            throw new Exception("$XunitDynamicSkip$The kernel has no huge page of 2 MB");
+        }
+
+        Assert.Equal(CGroupValueState.NotConfigured, child.GetHugeTlbMax(PageSize).State);
+
+        child.SetHugeTlbMax(PageSize, 4 * 1024 * 1024);
+        Assert.Equal(4 * 1024 * 1024, child.GetHugeTlbMax(PageSize).Value);
+
+        child.SetHugeTlbMax(PageSize, null);
+        Assert.Equal(CGroupValueState.NotConfigured, child.GetHugeTlbMax(PageSize).State);
+
+        child.Delete();
+    }
+
+    [Fact]
+    public void SetCpusetCpus_ShouldSetAndClearTheList()
+    {
+        if (!_testRoot.GetAvailableControllers().Contains("cpuset", StringComparer.Ordinal))
+            throw new Exception("$XunitDynamicSkip$cpuset controller not available");
+
+        var child = _testRoot.CreateOrGetChild("cpuset_test");
+        _testRoot.SetControllers("cpuset");
+
+        child.SetCpusetCpus(0);
+        Assert.Equal([0], child.GetCpusetCpus().Value);
+        Assert.True(child.GetCpusetCpus() == child.GetCpusetCpus());
+
+        child.SetCpusetCpus();
+        Assert.Empty(child.GetCpusetCpus().Value);
 
         child.Delete();
     }

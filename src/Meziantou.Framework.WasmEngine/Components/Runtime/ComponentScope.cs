@@ -100,6 +100,9 @@ internal sealed class ComponentTypeSubstitution
 {
     private readonly Dictionary<ComponentResourceType, ComponentResourceType> _resources = new(ReferenceEqualityComparer.Instance);
 
+    // A type can refer to the same type several times, at each level: each type is replaced once
+    private readonly Dictionary<ComponentType, ComponentType> _substituted = new(ReferenceEqualityComparer.Instance);
+
     public bool IsEmpty => _resources.Count == 0;
 
     public void Add(ComponentResourceType abstractType, ComponentResourceType concreteType)
@@ -107,54 +110,67 @@ internal sealed class ComponentTypeSubstitution
         if (!ReferenceEquals(abstractType, concreteType))
         {
             _resources[abstractType] = concreteType;
+            _substituted.Clear();
         }
     }
 
     public ComponentResourceType Substitute(ComponentResourceType type) => _resources.TryGetValue(type, out var concrete) ? concrete : type;
 
-    public ComponentType Substitute(ComponentType type) => type switch
+    public ComponentType Substitute(ComponentType type)
     {
-        ComponentValueType value => Substitute(value),
-        ComponentFunctionType function => Substitute(function),
-        ComponentResourceType resource => Substitute(resource),
-        ComponentInstanceType instance => Substitute(instance),
-        ComponentComponentType component => new ComponentComponentType(component.Imports.Select(Substitute), component.Exports.Select(Substitute)),
-        _ => type,
-    };
+        if (type is ComponentResourceType resource)
+            return Substitute(resource);
 
-    public ComponentInstanceType Substitute(ComponentInstanceType type) => IsEmpty ? type : new ComponentInstanceType(type.Exports.Select(Substitute));
+        // The types that do not refer to resources do not change
+        if (IsEmpty || (type.Features & ComponentTypeFeatures.AnyResource) == ComponentTypeFeatures.None)
+            return type;
+
+        if (!_substituted.TryGetValue(type, out var result))
+        {
+            result = type switch
+            {
+                ComponentValueType value => SubstituteCore(value),
+                ComponentFunctionType function => new ComponentFunctionType(function.Parameters.Select(parameter => new ComponentField(parameter.Name, Substitute(parameter.Type))), function.Result is null ? null : Substitute(function.Result), function.IsAsync),
+                ComponentInstanceType instance => new ComponentInstanceType(instance.Exports.Select(Substitute)),
+                ComponentComponentType component => new ComponentComponentType(component.Imports.Select(Substitute), component.Exports.Select(Substitute)),
+                _ => type,
+            };
+
+            _substituted.Add(type, result);
+        }
+
+        return result;
+    }
+
+    public ComponentInstanceType Substitute(ComponentInstanceType type) => (ComponentInstanceType)Substitute((ComponentType)type);
+
+    public ComponentFunctionType Substitute(ComponentFunctionType type) => (ComponentFunctionType)Substitute((ComponentType)type);
+
+    public ComponentValueType Substitute(ComponentValueType type) => (ComponentValueType)Substitute((ComponentType)type);
 
     private ComponentExternDescriptor Substitute(ComponentExternDescriptor descriptor) => new(descriptor.Name, Substitute(descriptor.Type));
 
-    public ComponentExternType Substitute(ComponentExternType type) => IsEmpty ? type : new ComponentExternType(type.Kind, type.Type is null ? null : Substitute(type.Type), type.ValueType is null ? null : Substitute(type.ValueType), type.ModuleType);
-
-    public ComponentFunctionType Substitute(ComponentFunctionType type)
+    public ComponentExternType Substitute(ComponentExternType type)
     {
-        if (IsEmpty)
+        if (IsEmpty || (type.Features & ComponentTypeFeatures.AnyResource) == ComponentTypeFeatures.None)
             return type;
 
-        return new ComponentFunctionType(type.Parameters.Select(parameter => new ComponentField(parameter.Name, Substitute(parameter.Type))), type.Result is null ? null : Substitute(type.Result), type.IsAsync);
+        return new ComponentExternType(type.Kind, type.Type is null ? null : Substitute(type.Type), type.ValueType is null ? null : Substitute(type.ValueType), type.ModuleType);
     }
 
-    public ComponentValueType Substitute(ComponentValueType type)
+    private ComponentValueType SubstituteCore(ComponentValueType type) => type switch
     {
-        if (IsEmpty)
-            return type;
-
-        return type switch
-        {
-            ComponentListType list => new ComponentListType(Substitute(list.ElementType), list.FixedLength),
-            ComponentRecordType record => new ComponentRecordType(record.Fields.Select(field => new ComponentField(field.Name, Substitute(field.Type)))),
-            ComponentTupleType tuple => new ComponentTupleType(tuple.Types.Select(Substitute)),
-            ComponentVariantType variant => new ComponentVariantType(variant.Cases.Select(@case => new ComponentCase(@case.Name, @case.Type is null ? null : Substitute(@case.Type)))),
-            ComponentOptionType option => new ComponentOptionType(Substitute(option.Type)),
-            ComponentResultType result => new ComponentResultType(result.Ok is null ? null : Substitute(result.Ok), result.Error is null ? null : Substitute(result.Error)),
-            ComponentOwnType own => new ComponentOwnType(Substitute(own.Resource)),
-            ComponentBorrowType borrow => new ComponentBorrowType(Substitute(borrow.Resource)),
-            ComponentStreamType stream => new ComponentStreamType(stream.ElementType is null ? null : Substitute(stream.ElementType)),
-            ComponentFutureType future => new ComponentFutureType(future.ElementType is null ? null : Substitute(future.ElementType)),
-            ComponentMapType map => new ComponentMapType(Substitute(map.KeyType), Substitute(map.ValueType)),
-            _ => type,
-        };
-    }
+        ComponentListType list => new ComponentListType(Substitute(list.ElementType), list.FixedLength),
+        ComponentRecordType record => new ComponentRecordType(record.Fields.Select(field => new ComponentField(field.Name, Substitute(field.Type)))),
+        ComponentTupleType tuple => new ComponentTupleType(tuple.Types.Select(Substitute)),
+        ComponentVariantType variant => new ComponentVariantType(variant.Cases.Select(@case => new ComponentCase(@case.Name, @case.Type is null ? null : Substitute(@case.Type)))),
+        ComponentOptionType option => new ComponentOptionType(Substitute(option.Type)),
+        ComponentResultType result => new ComponentResultType(result.Ok is null ? null : Substitute(result.Ok), result.Error is null ? null : Substitute(result.Error)),
+        ComponentOwnType own => new ComponentOwnType(Substitute(own.Resource)),
+        ComponentBorrowType borrow => new ComponentBorrowType(Substitute(borrow.Resource)),
+        ComponentStreamType stream => new ComponentStreamType(stream.ElementType is null ? null : Substitute(stream.ElementType)),
+        ComponentFutureType future => new ComponentFutureType(future.ElementType is null ? null : Substitute(future.ElementType)),
+        ComponentMapType map => new ComponentMapType(Substitute(map.KeyType), Substitute(map.ValueType)),
+        _ => type,
+    };
 }

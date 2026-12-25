@@ -15,13 +15,25 @@ internal interface IComponentBuffer
 /// <summary>A buffer that a copy reads values from.</summary>
 internal interface IReadableBuffer : IComponentBuffer
 {
+    /// <summary>Whether the elements are in a memory, as the canonical ABI stores them: <see cref="ReadBytes"/> can be used.</summary>
+    bool HasBytes { get; }
+
     ComponentValue[] Read(int count);
+
+    /// <summary>Reads elements without converting them to values: the bytes are valid until the memory changes.</summary>
+    ReadOnlySpan<byte> ReadBytes(int count);
 }
 
 /// <summary>A buffer that a copy writes values to.</summary>
 internal interface IWritableBuffer : IComponentBuffer
 {
+    /// <summary>Whether the elements are written to a memory, as the canonical ABI stores them: <see cref="WriteBytes"/> can be used.</summary>
+    bool HasBytes { get; }
+
     void Write(ComponentValue[] values);
+
+    /// <summary>Writes elements that are not converted to values. The bytes can overlap the memory of the buffer.</summary>
+    void WriteBytes(ReadOnlySpan<byte> bytes, int count);
 }
 
 /// <summary>A buffer in the memory of a component (canonical ABI "GuestBuffer").</summary>
@@ -53,10 +65,31 @@ internal abstract class GuestBuffer : IComponentBuffer
     public int Progress { get; protected set; }
 
     public int Remain => Length - Progress;
+
+    /// <summary>
+    /// The integers have the same bytes in every memory, and the elements of a stream without element type have none. The other
+    /// types are converted: a NaN and a Boolean have several representations, and the other values have pointers or handles.
+    /// </summary>
+    public bool HasBytes => ElementType is null || ElementType.Kind is ComponentValueTypeKind.U8 or ComponentValueTypeKind.S8 or ComponentValueTypeKind.U16 or ComponentValueTypeKind.S16 or ComponentValueTypeKind.U32 or ComponentValueTypeKind.S32 or ComponentValueTypeKind.U64 or ComponentValueTypeKind.S64;
+
+    /// <summary>Returns the bytes of the next elements, and moves after them.</summary>
+    protected Span<byte> AdvanceBytes(int count)
+    {
+        Progress += count;
+        if (ElementType is null)
+            return [];
+
+        var length = count * (int)CanonicalAbi.ElemSize(Context, ElementType);
+        var bytes = Context.Bytes.Slice((int)Pointer, length);
+        Pointer += (ulong)length;
+        return bytes;
+    }
 }
 
 internal sealed class ReadableGuestBuffer(ComponentValueType? elementType, LiftLowerContext cx, ulong pointer, ulong length) : GuestBuffer(elementType, cx, pointer, length), IReadableBuffer
 {
+    public ReadOnlySpan<byte> ReadBytes(int count) => AdvanceBytes(count);
+
     public ComponentValue[] Read(int count)
     {
         ComponentValue[] values;
@@ -86,6 +119,8 @@ internal sealed class ReadableGuestBuffer(ComponentValueType? elementType, LiftL
 
 internal sealed class WritableGuestBuffer(ComponentValueType? elementType, LiftLowerContext cx, ulong pointer, ulong length) : GuestBuffer(elementType, cx, pointer, length), IWritableBuffer
 {
+    public void WriteBytes(ReadOnlySpan<byte> bytes, int count) => bytes.CopyTo(AdvanceBytes(count));
+
     public void Write(ComponentValue[] values)
     {
         if (ElementType is { } type)
@@ -133,6 +168,15 @@ internal abstract class StreamOrFutureEnd(ComponentValueType? elementType, Compo
     /// <summary>Called when the other end is dropped: the host ends stop their operations.</summary>
     public Action? OtherDropped { get; set; }
 
+    /// <summary>Called when the other end starts a read that waits for elements (see <see cref="IsWaiting"/>).</summary>
+    public Action? OtherWaits { get; set; }
+
+    /// <summary>
+    /// Whether the end has a copy that waits for the other end. A copy that made progress is over for its component, which
+    /// did not receive the event yet, even when its buffer has room for more elements.
+    /// </summary>
+    public bool IsWaiting => Buffer is not null && !HasPendingEvent();
+
     public abstract bool IsReadable { get; }
 
     public abstract void Notify(int progress);
@@ -146,6 +190,7 @@ internal abstract class StreamOrFutureEnd(ComponentValueType? elementType, Compo
         if (Other.Buffer is null)
         {
             Buffer = buffer;
+            Other.OtherWaits?.Invoke();
             return;
         }
 
@@ -156,11 +201,11 @@ internal abstract class StreamOrFutureEnd(ComponentValueType? elementType, Compo
             var count = Math.Min(buffer.Remain, otherBuffer.Remain);
             if (IsReadable)
             {
-                ((IWritableBuffer)buffer).Write(((IReadableBuffer)otherBuffer).Read(count));
+                Transfer((IReadableBuffer)otherBuffer, (IWritableBuffer)buffer, count);
             }
             else
             {
-                ((IWritableBuffer)otherBuffer).Write(((IReadableBuffer)buffer).Read(count));
+                Transfer((IReadableBuffer)buffer, (IWritableBuffer)otherBuffer, count);
             }
 
             Notify(buffer.Progress);
@@ -175,10 +220,23 @@ internal abstract class StreamOrFutureEnd(ComponentValueType? elementType, Compo
             Other.Notify(0);
             Other.Buffer = null;
             Buffer = buffer;
+            Other.OtherWaits?.Invoke();
         }
         else
         {
             Notify(0);
+        }
+    }
+
+    private static void Transfer(IReadableBuffer source, IWritableBuffer destination, int count)
+    {
+        if (source.HasBytes && destination.HasBytes)
+        {
+            destination.WriteBytes(source.ReadBytes(count), count);
+        }
+        else
+        {
+            destination.Write(source.Read(count));
         }
     }
 
@@ -210,6 +268,10 @@ internal abstract class StreamOrFutureEnd(ComponentValueType? elementType, Compo
             var smallerBuffer = smallerEnd.Buffer!;
             smallerEnd.Buffer = null;
             smallerEnd.Copy(smallerBuffer);
+        }
+        else if (readableEnd.IsWaiting)
+        {
+            writableEnd.OtherWaits?.Invoke();
         }
     }
 

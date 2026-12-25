@@ -8,24 +8,22 @@ namespace Meziantou.Framework.WasmEngine.Components.Runtime;
 internal delegate Action ComponentFuncInst(Func<ComponentValue[]> onStart, Action<ComponentValue[]?> onResolve);
 
 /// <summary>A function of the component model: its type and its implementation.</summary>
-internal sealed class ComponentFunctionValue(ComponentFunctionType type, ComponentFuncInst invoke)
+/// <param name="type">The type of the function.</param>
+/// <param name="invoke">The implementation of the function.</param>
+/// <param name="implementation">The instance that implements the function, or null for a function of the host.</param>
+internal sealed class ComponentFunctionValue(ComponentFunctionType type, ComponentFuncInst invoke, ComponentInstanceState? implementation = null)
 {
     public ComponentFunctionType Type { get; } = type;
 
     public ComponentFuncInst Invoke { get; } = invoke;
+
+    public ComponentInstanceState? Implementation { get; } = implementation;
 }
 
 /// <summary>The canonical definitions: <c>canon lift</c>, <c>canon lower</c>, and the built-ins.</summary>
 internal static class Canon
 {
     private const uint Blocked = 0xffff_ffff;
-
-    private enum CallbackCode
-    {
-        Exit = 0,
-        Yield = 1,
-        Wait = 2,
-    }
 
     // ------------------------------------------------------------------------------------------------------------
     // canon lift
@@ -52,141 +50,61 @@ internal static class Canon
     private static Action CanonLift(WasmFunction callee, ComponentFunctionType type, CanonicalOptions options, ComponentInstanceState instance, Func<ComponentValue[]> onStart, Action<ComponentValue[]?> onResolve)
     {
         var task = new ComponentTask(type, options, instance, onStart, onResolve);
-        if (!type.IsAsync)
+        if (type.IsAsync)
         {
-            // A synchronous call cannot return before its result: it runs on the stack of its caller
-            var thread = ComponentThread.CreateInline(task);
-            var previous = ComponentThread.Current;
-            ComponentThread.Current = thread;
-            try
-            {
-                ThreadFunc(task, thread, callee);
-            }
-            finally
-            {
-                thread.MarkExited();
-                ComponentThread.Current = previous;
-            }
-
-            if (task.State != ComponentTask.TaskState.Resolved)
-            {
-                RunUntilResolved(task, instance);
-            }
-
+            ComponentThread.Create(task, new LiftedCall(task, callee)).Resume();
             return task.RequestCancellation;
         }
 
-        StartAsyncThread(task, callee);
+        // A synchronous call cannot return before its result: it runs on the stack of its caller. Its function has the
+        // synchronous ABI (the validation rejects the other one), and it does not wait to enter the instance.
+        var thread = ComponentThread.CreateInline(task);
+        var previous = ComponentThread.Current;
+        ComponentThread.Current = thread;
+        try
+        {
+            task.TryEnterImplicitThread(thread);
+            CallSynchronousFunction(task, callee);
+        }
+        finally
+        {
+            thread.MarkExited();
+            ComponentThread.Current = previous;
+        }
+
         return task.RequestCancellation;
     }
 
-    // The lambdas are in their own methods: the object of their captured variables is created when the method starts, so in
-    // CanonLift it would be created by each synchronous call
-    private static void RunUntilResolved(ComponentTask task, ComponentInstanceState instance) => instance.Store.RunUntil(() => task.State == ComponentTask.TaskState.Resolved, instance);
-
-    private static void StartAsyncThread(ComponentTask task, WasmFunction callee)
+    /// <summary>Calls a core function with the synchronous ABI: the function returns the result of the call. The implicit thread of the task entered the instance.</summary>
+    public static void CallSynchronousFunction(ComponentTask task, WasmFunction callee)
     {
-        ComponentThread? asyncThread = null;
-        asyncThread = ComponentThread.CreateContinuation(task, () => ThreadFunc(task, asyncThread!, callee));
-        asyncThread.Resume();
-    }
-
-    private static void ThreadFunc(ComponentTask task, ComponentThread thread, WasmFunction callee)
-    {
-        if (!task.EnterImplicitThread(thread))
-            return;
-
         var options = task.Options;
         var instance = task.Instance;
         var type = task.Type;
         var cx = new LiftLowerContext(LiftLowerDirection.Lift, options, instance, task);
         var arguments = task.Start();
         var flatArguments = LowerFlatValues(cx.ReverseDirection(), MaxFlatParams, arguments, type, results: false);
-        if (!options.Async)
+        var flatResults = CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments));
+        var result = LiftFlatValues(cx, MaxFlatResults, new CoreValueIterator(flatResults), type, results: true);
+        task.Return(result);
+        if (options.PostReturn is { } postReturn)
         {
-            var flatResults = CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments));
-            var result = LiftFlatValues(cx, MaxFlatResults, new CoreValueIterator(flatResults), type, results: true);
-            task.Return(result);
-            if (options.PostReturn is { } postReturn)
+            instance.MayLeave = false;
+            try
             {
-                instance.MayLeave = false;
-                try
-                {
-                    CallAndTrapOnThrow(postReturn, flatResults);
-                }
-                finally
-                {
-                    instance.MayLeave = true;
-                }
+                CallAndTrapOnThrow(postReturn, flatResults);
             }
-
-            task.ExitImplicitThread();
-            return;
+            finally
+            {
+                instance.MayLeave = true;
+            }
         }
 
-        if (options.Callback is not { } callback)
-        {
-            CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments));
-            task.ExitImplicitThread();
-            return;
-        }
-
-        RunCallbackLoop(task, thread, callee, callback, flatArguments);
         task.ExitImplicitThread();
     }
 
-    /// <summary>Runs an asynchronous call whose function has a callback (in its own method: see <see cref="RunUntilResolved"/>).</summary>
-    private static void RunCallbackLoop(ComponentTask task, ComponentThread thread, WasmFunction callee, WasmFunction callback, List<WasmValue> flatArguments)
-    {
-        var instance = task.Instance;
-        var packed = (uint)CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments))[0].I32;
-        var (code, setIndex) = UnpackCallbackResult(packed);
-        while (code != CallbackCode.Exit)
-        {
-            (EventCode Code, uint Index, uint Payload) @event;
-            if (task.DeliverPendingCancel())
-            {
-                @event = (EventCode.TaskCancelled, 0u, 0u);
-            }
-            else
-            {
-                instance.ExclusiveThread = null;
-                thread.Cancellable = true;
-                switch (code)
-                {
-                    case CallbackCode.Yield:
-                        thread.WaitUntil(() => instance.ExclusiveThread is null);
-                        @event = task.DeliverPendingCancel() ? (EventCode.TaskCancelled, 0u, 0u) : (EventCode.None, 0u, 0u);
-                        break;
-
-                    case CallbackCode.Wait:
-                        var set = instance.Handles.Get(setIndex) as WaitableSet ?? throw ComponentTrap.Create("handle is not a waitable set");
-                        @event = set.WaitFromCallback();
-                        break;
-
-                    default:
-                        throw ComponentTrap.Create("unsupported callback code");
-                }
-
-                thread.Cancellable = false;
-                instance.ExclusiveThread = task.ImplicitThread;
-            }
-
-            var results = CallAndTrapOnThrow(callback, [WasmValue.FromI32((int)@event.Code), WasmValue.FromI32((int)@event.Index), WasmValue.FromI32((int)@event.Payload)]);
-            (code, setIndex) = UnpackCallbackResult((uint)results[0].I32);
-        }
-    }
-
-    private static (CallbackCode Code, uint SetIndex) UnpackCallbackResult(uint packed)
-    {
-        var code = packed & 0xf;
-        ComponentTrap.ThrowIf(code > 2, "unsupported callback code: " + code.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return ((CallbackCode)code, packed >> 4);
-    }
-
-
-
-    private static WasmValue[] CallAndTrapOnThrow(WasmFunction callee, ReadOnlySpan<WasmValue> arguments)
+    /// <summary>Calls the code of a component: a WebAssembly exception does not cross the boundary of the component.</summary>
+    public static WasmValue[] CallAndTrapOnThrow(WasmFunction callee, ReadOnlySpan<WasmValue> arguments)
     {
         try
         {
@@ -194,7 +112,7 @@ internal static class Canon
         }
         catch (WasmThrowException ex)
         {
-            throw ComponentTrap.Create("an exception escaped a component function: " + ex.Message);
+            throw ComponentTrap.CreateFromException(ex);
         }
     }
 
@@ -243,7 +161,7 @@ internal static class Canon
         {
             if (!subtask.Resolved())
             {
-                thread!.WaitUntil(subtask.Resolved);
+                subtask.WaitUntilResolved();
             }
 
             subtask.DeliverResolve();
@@ -293,6 +211,15 @@ internal static class Canon
             {
                 result = callback(context, arguments);
             }
+            catch (WasmThrowException ex)
+            {
+                // The component that called the function cannot catch an exception of the host
+                throw ComponentTrap.CreateFromException(ex);
+            }
+            catch (Exception) when (store.LockDownOnException())
+            {
+                throw;
+            }
             finally
             {
                 SynchronizationContext.SetSynchronizationContext(previous);
@@ -313,18 +240,33 @@ internal static class Canon
             var previous = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(store.SynchronizationContext);
             ValueTask<ComponentValue?> pending;
+            bool isCompleted;
+            ComponentValue? completedResult = null;
             try
             {
                 pending = callback(context, arguments);
+                isCompleted = pending.IsCompleted;
+                if (isCompleted)
+                {
+                    completedResult = pending.GetAwaiter().GetResult();
+                }
+            }
+            catch (WasmThrowException ex)
+            {
+                throw ComponentTrap.CreateFromException(ex);
+            }
+            catch (Exception) when (store.LockDownOnException())
+            {
+                throw;
             }
             finally
             {
                 SynchronizationContext.SetSynchronizationContext(previous);
             }
 
-            if (pending.IsCompleted)
+            if (isCompleted)
             {
-                onResolve(ToResults(type, pending.Result));
+                onResolve(ToResults(type, completedResult));
                 return () => { };
             }
 
@@ -389,12 +331,11 @@ internal static class Canon
             // The host operations that completed during the call (such as the copies of the outputs) and the calls parked
             // under it run before it returns
             store.RunParked();
-            store.RunPosted();
+            store.RunRemainingPosted();
         }
-        catch
+        catch (Exception) when (store.LockDownOnException())
         {
             // A call that fails leaves the instances in an unknown state: they cannot be called anymore
-            store.LockDown();
             throw;
         }
         finally
@@ -427,7 +368,7 @@ internal static class Canon
     {
         CheckMayLeave(CurrentInstance(instance));
         var resource = new ComponentResource(type, type.Is64 ? representation.I64 : (uint)representation.I32);
-        return WasmValue.FromI32(instance.Handles.Add(new ResourceHandle(resource, own: true, borrowScope: null)));
+        return WasmValue.FromI32(instance.AddOwnedResource(resource));
     }
 
     public static void ResourceDrop(ComponentInstanceState instance, ComponentResourceType type, uint index)
@@ -441,7 +382,11 @@ internal static class Canon
         ComponentTrap.ThrowIf(handle.LendCount != 0, "cannot drop a resource while it is borrowed");
         if (handle.Own)
         {
-            RunDestructor(instance, handle.Resource);
+            instance.Store.RemoveOwnedResource(handle);
+            if (!handle.Destroyed)
+            {
+                RunDestructor(instance, handle.Resource);
+            }
         }
         else if (handle.BorrowScope is { } scope)
         {
@@ -456,7 +401,19 @@ internal static class Canon
         resource.Dropped = true;
         if (type.HostDestructor is { } hostDestructor)
         {
-            hostDestructor(resource);
+            try
+            {
+                hostDestructor(resource);
+            }
+            catch (WasmThrowException ex)
+            {
+                throw ComponentTrap.CreateFromException(ex);
+            }
+            catch (Exception) when (caller.Store.LockDownOnException())
+            {
+                throw;
+            }
+
             return;
         }
 
@@ -466,7 +423,7 @@ internal static class Canon
         var destructorType = new ComponentFunctionType([], null);
         WasmValue[] arguments = [type.Is64 ? WasmValue.FromI64(resource.GuestRepresentation) : WasmValue.FromI32((int)resource.GuestRepresentation)];
         var callee = Lift(new DestructorFunction(destructor, arguments), destructorType, CanonicalOptions.Default, implementation);
-        var function = new ComponentFunctionValue(destructorType, callee);
+        var function = new ComponentFunctionValue(destructorType, callee, implementation);
         if (ComponentThread.Current is null)
         {
             Call(caller.Store, function, []);
@@ -556,27 +513,28 @@ internal static class Canon
         return WasmValue.FromI32(instance.Handles.Add(new WaitableSet()));
     }
 
-    public static WasmValue WaitableSetWait(ComponentInstanceState instance, WasmMemory memory, uint setIndex, uint pointer)
+    public static WasmValue WaitableSetWait(ComponentInstanceState instance, WasmMemory memory, uint setIndex, ulong pointer)
     {
         CheckMayLeave(CurrentInstance(instance));
         var set = instance.Handles.Get(setIndex) as WaitableSet ?? throw ComponentTrap.Create("handle is not a waitable set");
         return UnpackEvent(memory, pointer, set.Wait());
     }
 
-    public static WasmValue WaitableSetPoll(ComponentInstanceState instance, WasmMemory memory, uint setIndex, uint pointer)
+    public static WasmValue WaitableSetPoll(ComponentInstanceState instance, WasmMemory memory, uint setIndex, ulong pointer)
     {
         CheckMayLeave(CurrentInstance(instance));
         var set = instance.Handles.Get(setIndex) as WaitableSet ?? throw ComponentTrap.Create("handle is not a waitable set");
         return UnpackEvent(memory, pointer, set.Poll());
     }
 
-    private static WasmValue UnpackEvent(WasmMemory memory, uint pointer, (EventCode Code, uint Index, uint Payload) @event)
+    private static WasmValue UnpackEvent(WasmMemory memory, ulong pointer, (EventCode Code, uint Index, uint Payload) @event)
     {
-        var bytes = memory.GetSpan();
+        var bytes = memory.GetEngineSpan();
         ComponentTrap.ThrowIf(pointer % 4 != 0, "unaligned pointer");
-        ComponentTrap.ThrowIf((ulong)pointer + 8 > (ulong)bytes.Length, "pointer out of bounds of memory");
+        ComponentTrap.ThrowIf(pointer > (ulong)bytes.Length || pointer + 8 > (ulong)bytes.Length, "pointer out of bounds of memory");
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes[(int)pointer..], @event.Index);
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes[((int)pointer + 4)..], @event.Payload);
+        GC.KeepAlive(memory);
         return WasmValue.FromI32((int)@event.Code);
     }
 
@@ -617,7 +575,7 @@ internal static class Canon
             subtask.OnCancel!();
             if (!isAsync && !subtask.Resolved())
             {
-                thread.WaitUntil(subtask.Resolved);
+                subtask.WaitUntilResolved();
             }
 
             subtask.HasSyncWaiter = false;
@@ -665,7 +623,7 @@ internal static class Canon
         CheckMayLeave(CurrentInstance(instance));
         var item = instance.Handles.Get(index);
         var end = item as StreamOrFutureEnd;
-        ComponentTrap.ThrowIf(end is null || end.IsReadable != read || (end is StreamEnd) != stream, "handle is not the expected end of a " + (stream ? "stream" : "future"));
+        ComponentTrap.ThrowIf(end is null || end.IsReadable != read || (end is StreamEnd) != stream, stream ? "handle is not the expected end of a stream" : "handle is not the expected end of a future");
         ComponentTrap.ThrowIf(!ComponentValueType.AreEqual(end!.ElementType, elementType), "the element type does not match");
         ComponentTrap.ThrowIf(end.State != StreamOrFutureEnd.EndState.Idle, end.State == StreamOrFutureEnd.EndState.Done ? "cannot copy to an end that is done" : "cannot copy to an end that is busy");
         ComponentTrap.ThrowIf(end.InWaitableSet && !options.Async, "cannot synchronously copy to an end in a waitable set");
@@ -693,7 +651,7 @@ internal static class Canon
     {
         CheckMayLeave(CurrentInstance(instance));
         var end = instance.Handles.Get(index) as StreamOrFutureEnd;
-        ComponentTrap.ThrowIf(end is null || end.IsReadable != read || (end is StreamEnd) != stream, "handle is not the expected end of a " + (stream ? "stream" : "future"));
+        ComponentTrap.ThrowIf(end is null || end.IsReadable != read || (end is StreamEnd) != stream, stream ? "handle is not the expected end of a stream" : "handle is not the expected end of a future");
         ComponentTrap.ThrowIf(!ComponentValueType.AreEqual(end!.ElementType, elementType), "the element type does not match");
         ComponentTrap.ThrowIf(end.State != StreamOrFutureEnd.EndState.Copying, "cannot cancel a copy that is not pending");
         ComponentTrap.ThrowIf(end.HasSyncWaiter, "cannot cancel a copy with a synchronous waiter");
@@ -719,7 +677,7 @@ internal static class Canon
     {
         CheckMayLeave(CurrentInstance(instance));
         var end = instance.Handles.Remove(index) as StreamOrFutureEnd;
-        ComponentTrap.ThrowIf(end is null || end.IsReadable != readable || (end is StreamEnd) != stream, "handle is not the expected end of a " + (stream ? "stream" : "future"));
+        ComponentTrap.ThrowIf(end is null || end.IsReadable != readable || (end is StreamEnd) != stream, stream ? "handle is not the expected end of a stream" : "handle is not the expected end of a future");
         ComponentTrap.ThrowIf(!ComponentValueType.AreEqual(end!.ElementType, elementType), "the element type does not match");
         ComponentTrap.ThrowIf(end.CopyingOrCancelling, "cannot drop an end with a pending copy");
         ComponentTrap.ThrowIf(end is WritableFutureEnd && end.State != StreamOrFutureEnd.EndState.Done, "cannot drop the writable end of a future before writing it");
@@ -748,23 +706,18 @@ internal static class Canon
         return WasmValue.FromI32(thread.Index ?? 0);
     }
 
-    public static WasmValue ThreadNewIndirect(ComponentInstanceState instance, WasmTable table, CoreFunctionTypeExpr functionType, uint functionIndex, WasmValue context)
+    public static WasmValue ThreadNewIndirect(ComponentInstanceState instance, WasmTable table, CoreFunctionTypeExpr functionType, ulong functionIndex, WasmValue context)
     {
         var task = CurrentThread().Task;
         CheckMayLeave(CurrentInstance(instance));
+        ComponentTrap.ThrowIf(functionIndex >= table.Size, "undefined element");
         var element = table.Get(functionIndex);
         if (element.Reference is not WasmFunction function)
             throw ComponentTrap.Create("uninitialized element");
 
         var parameters = function.Type.Parameters;
         ComponentTrap.ThrowIf(parameters.Length != 1 || function.Type.Results.Length != 0 || CanonicalAbi.GetKind(parameters[0]) != functionType.Parameters[0], "indirect call type mismatch");
-        ComponentThread? newThread = null;
-        newThread = ComponentThread.CreateContinuation(task, () =>
-        {
-            CallAndTrapOnThrow(function, [context]);
-            instance.Threads.Remove(newThread!.Index!.Value);
-        });
-
+        var newThread = ComponentThread.Create(task, new IndirectCall(function, context));
         newThread.Index = instance.Threads.Add(newThread);
         return WasmValue.FromI32(newThread.Index.Value);
     }
@@ -823,7 +776,7 @@ internal static class Canon
         CheckMayLeave(CurrentInstance(instance));
         var cx = new LiftLowerContext(LiftLowerDirection.Lift, options, instance);
         var message = LoadStringFromRange(cx, pointer, taggedCodeUnits).AsString();
-        return WasmValue.FromI32(instance.Handles.Add(new ErrorContextHandle(new ComponentErrorContext(message))));
+        return WasmValue.FromI32(instance.AddErrorContext(new ComponentErrorContext(message)));
     }
 
     public static void ErrorContextDebugMessage(ComponentInstanceState instance, CanonicalOptions options, uint index, ulong pointer)
@@ -839,7 +792,18 @@ internal static class Canon
     public static void ErrorContextDrop(ComponentInstanceState instance, uint index)
     {
         CheckMayLeave(CurrentInstance(instance));
-        _ = instance.Handles.Remove(index) as ErrorContextHandle ?? throw ComponentTrap.Create("handle is not an error-context");
+        var handle = instance.Handles.Remove(index) as ErrorContextHandle ?? throw ComponentTrap.Create("handle is not an error-context");
+        instance.ReleaseErrorContext(handle);
+    }
+
+    /// <summary>The code of a thread created by <c>thread.new-indirect</c>.</summary>
+    private sealed class IndirectCall(WasmFunction function, WasmValue context) : IComponentThreadBody
+    {
+        public void Run(ComponentThread thread)
+        {
+            CallAndTrapOnThrow(function, [context]);
+            thread.Task.Instance.Threads.Remove(thread.Index!.Value);
+        }
     }
 
     /// <summary>A destructor bound to the representation of a resource: a function without parameters that calls the destructor.</summary>

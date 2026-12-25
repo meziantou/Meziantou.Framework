@@ -36,6 +36,9 @@ internal static class DockerCreateArgumentBuilder
         foreach (var ulimit in definition.Resources.Ulimits)
             AddOption(args, "--ulimit", ulimit.Format());
 
+        if (definition.AutoRemove)
+            args.Add("--rm");
+
         if (definition.Privileged)
             args.Add("--privileged");
 

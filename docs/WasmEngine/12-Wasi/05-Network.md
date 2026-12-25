@@ -28,9 +28,16 @@ var wasi = new WasiComponentContext(new WasiOptions { Network = network });
 ```
 <!-- endref -->
 
-- [AddressCheck](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AddressCheck) decides each address that the component binds to, connects to, or sends a datagram to ([WasiSocketAddressUse](cref:Meziantou.Framework.WasmEngine.Wasi.WasiSocketAddressUse)): a denied address fails with `access-denied`. `null` denies every address. [AllowLoopback](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AllowLoopback) allows the services of the machine only, and [AllowAll](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AllowAll) every address.
-- [AllowNameLookup](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AllowNameLookup) lets the component look up host names (`ip-name-lookup`). An IP address given as a name is always returned: it is not looked up.
+- [AddressCheck](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AddressCheck) decides each address that the component binds to, connects to, or exchanges data with ([WasiSocketAddressUse](cref:Meziantou.Framework.WasmEngine.Wasi.WasiSocketAddressUse)): a denied address fails with `access-denied`. `null` denies every address. [AllowLoopback](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AllowLoopback) allows the services of the machine only, [AllowPublicAddresses](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AllowPublicAddresses) the addresses of the Internet, and [AllowAll](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AllowAll) every address.
+- The check also receives the address of the peer of each accepted connection (`TcpAccept`) and the source of each received datagram (`UdpIncomingDatagram`): a denied connection is closed, and a denied datagram is ignored, without an error for the component. A check that depends on the use must handle these values.
+- [AllowNameLookup](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AllowNameLookup) lets the component look up host names (`ip-name-lookup`). An IP address given as a name is always returned: it is not looked up. A lookup sends the name to the DNS servers, so a component can send data in the names: [NameLookupCheck](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.NameLookupCheck) decides each name, and [AllowNames](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AllowNames) allows a list of names.
 - [AllowTcp](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AllowTcp) and [AllowUdp](cref:Meziantou.Framework.WasmEngine.Wasi.WasiHostNetworkOptions.AllowUdp) disable a protocol.
+
+The check receives the address that the socket uses: an IPv4-mapped IPv6 address is the IPv4 address, and the scope id of an IPv6 address is removed when the address does not use it (`::1%7` is `::1`).
+
+When the component can listen, limit the ports in the check: another program of the machine can already use the port on another address. Windows and macOS let a socket bind to `127.0.0.1` on a port that another program uses on all the addresses (`0.0.0.0`), and the socket then receives the local connections of this program. On Windows, the system only refuses it when the socket of the other program is exclusive ([ExclusiveAddressUse](https://learn.microsoft.com/dotnet/api/system.net.sockets.socket.exclusiveaddressuse)): set it on the sockets of your own services. The sockets of the component are exclusive on Windows, which prevents the other programs from taking their port, not the opposite.
+
+The buffers of a socket have 4 MiB at most: a larger size (`set-receive-buffer-size`, `set-send-buffer-size`) is reduced.
 
 The IPv6 sockets only use IPv6, as WASI requires. The sockets of the machine are not supported on the browser.
 
@@ -62,6 +69,13 @@ var wasi = new WasiComponentContext(new WasiOptions { Network = network });
 - [HostNames](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryNetwork.HostNames) gives the addresses of the names: `localhost` is the loopback addresses.
 - [ConnectAsync](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryNetwork.ConnectAsync) connects the host to a socket that a component listens on, and [Listen](cref:Meziantou.Framework.WasmEngine.Wasi.WasiInMemoryNetwork.Listen) accepts the connections of the components: the connections are .NET streams.
 
+## Limits
+
+- [MaxOpenSockets](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.MaxOpenSockets) limits the sockets that a component has open at the same time (1,024 by default): creating another one fails with `out-of-memory`. The accepted connections count too: the next ones wait in the queue of the listener until the component closes a socket.
+- [MaxConcurrentNameLookups](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.MaxConcurrentNameLookups) limits the lookups that run at the same time (64 by default): another one fails with `temporary-resolver-failure`.
+
+An unexpected error of the network (`other`) gives the component the code of the error or the type of the .NET exception, never its message.
+
 ## What is supported
 
 - `wasi:sockets/types`: the TCP sockets (bind, connect, listen with the stream of the connections, the streams of the data, the options) and the UDP sockets (bind, connect, disconnect, the datagrams, the options).
@@ -70,4 +84,4 @@ var wasi = new WasiComponentContext(new WasiOptions { Network = network });
 
 A TCP socket and the streams of its data and of its connections share the socket: it is closed when the component drops all of them. A component that drops a stream can bind to the same address right away.
 
-Disposing the store closes the TCP and UDP sockets of its components, even when an operation still waits for the peer, such as a send whose peer does not read: a component cannot keep a socket of the host open after its store.
+Disposing the store closes the TCP and UDP sockets of its components and cancels their lookups, even when an operation still waits for the peer, such as a send whose peer does not read: a component cannot keep a socket of the host open after its store.

@@ -9,11 +9,12 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// whose cache is small (so that the modules of the previous inputs are removed) and with a runtime without cache, together
 /// with variants of the module (a byte changed, the last byte removed). The two runtimes agree on whether a binary is valid
 /// and on its imports and exports, the same bytes give the same compiled module (when the binary is large enough to be
-/// kept), other bytes give another module, and the size of the cache does not exceed its capacity.
+/// kept), other bytes or another partition give another module, and the cache does not exceed its capacities.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
     private const int WasmModuleCacheCapacity = 4096;
+    private const string WasmModuleCachePartition = "https://example.com";
 
     private static readonly WasmWebAssemblyRuntime CachedWasmRuntime = new() { ModuleCacheCapacity = WasmModuleCacheCapacity };
     private static readonly WasmWebAssemblyRuntime UncachedWasmRuntime = new() { ModuleCacheCapacity = 0 };
@@ -58,8 +59,8 @@ public static partial class WebPlatformFuzzTargets
         for (var i = 0; i < inputs.Length; i++)
         {
             var input = inputs[i];
-            var uncached = TryCompile(UncachedWasmRuntime, [.. input]);
-            var cached = TryCompile(CachedWasmRuntime, [.. input]);
+            var uncached = TryCompile(UncachedWasmRuntime, [.. input], WasmModuleCachePartition);
+            var cached = TryCompile(CachedWasmRuntime, [.. input], WasmModuleCachePartition);
             FuzzAssert.True((uncached is null) == (cached is null), $"the runtime with a cache and the runtime without agree on whether the module {i} is valid");
             if (cached is null || uncached is null)
                 continue;
@@ -71,6 +72,7 @@ public static partial class WebPlatformFuzzTargets
 
         var cache = CachedWasmRuntime.ModuleCache;
         FuzzAssert.True(cache.Size <= cache.Capacity, $"the size of the cache ({cache.Size}) does not exceed its capacity ({cache.Capacity})");
+        FuzzAssert.True(cache.MemorySize <= cache.MemoryCapacity, $"the memory of the cache ({cache.MemorySize}) does not exceed its capacity ({cache.MemoryCapacity})");
         for (var i = 0; i < inputs.Length; i++)
         {
             for (var j = i + 1; j < inputs.Length; j++)
@@ -82,12 +84,20 @@ public static partial class WebPlatformFuzzTargets
                 {
                     FuzzAssert.True(!ReferenceEquals(first, second), $"the modules {i} and {j} have different bytes and are different modules");
                 }
-                else if (j == i + 1 && inputs[i].Length is >= WasmModuleCache.MinimumModuleSize and <= WasmModuleCacheCapacity)
+                else if (j == i + 1 && inputs[i].Length is >= WasmModuleCache.MinimumModuleSize and <= WasmModuleCacheCapacity && first.EstimatedMemorySize <= cache.MemoryCapacity)
                 {
                     // The module compiled just before is the most recently used module: it is still in the cache
                     FuzzAssert.True(ReferenceEquals(first, second), $"the modules {i} and {j} have the same bytes and are the same compiled module");
                 }
             }
+        }
+
+        // The last module that was compiled is in the cache: another site does not get it
+        if (modules[^1] is { } last)
+        {
+            var other = TryCompile(CachedWasmRuntime, [.. inputs[^1]], "https://example.org");
+            FuzzAssert.True(other is not null, "the module is valid in another partition");
+            FuzzAssert.True(!ReferenceEquals(last, ((AdapterModule)other).Value), "the partitions do not share their modules");
         }
 
         static byte[] Changed(byte[] bytes)
@@ -100,11 +110,11 @@ public static partial class WebPlatformFuzzTargets
             return changed;
         }
 
-        static WasmModule? TryCompile(WebAssemblyRuntime runtime, byte[] bytes)
+        static WasmModule? TryCompile(WebAssemblyRuntime runtime, byte[] bytes, string partition)
         {
             try
             {
-                return runtime.Compile(bytes);
+                return runtime.Compile(bytes, partition);
             }
             catch (WasmCompileException)
             {

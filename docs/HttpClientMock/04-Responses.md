@@ -100,7 +100,9 @@ Assert.Equal("orders from the upstream server", await httpClient.GetStringAsync(
 
 The request is sent to the URL it was sent to, with its method, headers and body, and the response of the upstream server is returned to the client. The hop-by-hop headers, such as `Connection` or `Transfer-Encoding`, are not forwarded.
 
-The overloads without an argument send the request with an `HttpClient` from the `IHttpClientFactory` of the mock, which reaches the network. The overloads that take an `HttpClient` send it with that client instead, as in the example.
+The overloads without an argument send the request with the default `HttpClient` of the `IHttpClientFactory` of the mock, which reaches the network. This client does not follow the redirects and does not keep the cookies: the client under test gets the `302` response of the upstream server, with its `Location` and `Set-Cookie` headers, and the cookies of a response are not added to the next requests. To configure it, use `services.AddHttpClient("")`, or `ConfigureHttpClientDefaults` as below. When you replace its primary handler, the new handler decides whether to follow the redirects and keep the cookies. A handler of the mock that uses the default client gets the same behavior: use a named client to follow the redirects.
+
+The overloads that take an `HttpClient` send the request with that client instead, as in the example. That client keeps its own configuration: a `new HttpClient()` follows the redirects and has a cookie container. To return the response of the upstream server as is, create it from a handler that sets `AllowAutoRedirect` and `UseCookies` to `false`.
 
 Forwarded requests go to a real service, which can fail. To retry them, configure resilience on the clients that the `IHttpClientFactory` of the mock creates, here with the `Microsoft.Extensions.Http.Resilience` package. This applies to the overloads without an `HttpClient` argument:
 

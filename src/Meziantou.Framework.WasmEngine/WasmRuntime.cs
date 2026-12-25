@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.WasmEngine;
@@ -33,13 +34,18 @@ public sealed class WasmRuntime : IDisposable
 
     /// <summary>Creates a runtime.</summary>
     /// <param name="options">The options, or null for the default options.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The interval of the interruption checks or the maximum sizes are not positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The interval of the interruption checks or the maximum sizes are not positive, or a maximum number is negative.</exception>
     public WasmRuntime(WasmRuntimeOptions? options = null)
     {
         Options = options ?? new WasmRuntimeOptions();
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Options.InterruptionCheckInterval, TimeSpan.Zero, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Options.MaxStackSize, 0, nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegative(Options.MaxMemorySize, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Options.MaxModuleSize, 0, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(Options.MaxModuleTypes, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(Options.MaxModuleFunctions, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(Options.MaxModuleTables, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(Options.MaxModuleMemories, nameof(options));
         _telemetry = WasmEngineTelemetry.Get(Options.MeterFactory);
 
         Interruptions = new InterruptionTimer(Options.InterruptionCheckInterval);
@@ -61,12 +67,23 @@ public sealed class WasmRuntime : IDisposable
     /// <param name="bytes">The binary of the module.</param>
     /// <returns>Whether the module is valid.</returns>
     /// <exception cref="ObjectDisposedException">The runtime is disposed.</exception>
-    public bool Validate(ReadOnlySpan<byte> bytes)
+    public bool Validate(ReadOnlySpan<byte> bytes) => Validate(bytes, CancellationToken.None);
+
+    /// <summary>Validates a module, as <see cref="Validate(ReadOnlySpan{byte})"/> does. It can be called from any thread.</summary>
+    /// <param name="bytes">The binary of the module.</param>
+    /// <param name="cancellationToken">The token that cancels the validation.</param>
+    /// <returns>Whether the module is valid.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is cancelled.</exception>
+    /// <exception cref="ObjectDisposedException">The runtime is disposed.</exception>
+    public bool Validate(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
+        if (bytes.Length > Options.MaxModuleSize)
+            return false;
+
         try
         {
-            Decode(bytes.ToArray());
+            Decode(bytes.ToArray(), cancellationToken);
             return true;
         }
         catch (WasmDecodeException)
@@ -75,14 +92,23 @@ public sealed class WasmRuntime : IDisposable
         }
     }
 
-    private ModuleInfo Decode(byte[] bytes) => ModuleDecoder.Decode(bytes, Registry);
+    private ModuleInfo Decode(byte[] bytes, CancellationToken cancellationToken) => ModuleDecoder.Decode(bytes, Registry, new CompilationContext(Options, cancellationToken));
 
     /// <summary>Compiles a module. It can be called from any thread.</summary>
     /// <param name="bytes">The binary of the module. The module keeps the array: do not change it.</param>
     /// <returns>The module, which can be instantiated by the stores of the runtime.</returns>
     /// <exception cref="WasmCompileException">The module is not valid.</exception>
     /// <exception cref="ObjectDisposedException">The runtime is disposed.</exception>
-    public WasmModule Compile(byte[] bytes) => Compile(bytes, codeCache: default);
+    public WasmModule Compile(byte[] bytes) => Compile(bytes, codeCache: default, CancellationToken.None);
+
+    /// <summary>Compiles a module, as <see cref="Compile(byte[])"/> does. It can be called from any thread.</summary>
+    /// <param name="bytes">The binary of the module. The module keeps the array: do not change it.</param>
+    /// <param name="cancellationToken">The token that cancels the compilation.</param>
+    /// <returns>The module, which can be instantiated by the stores of the runtime.</returns>
+    /// <exception cref="WasmCompileException">The module is not valid.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is cancelled.</exception>
+    /// <exception cref="ObjectDisposedException">The runtime is disposed.</exception>
+    public WasmModule Compile(byte[] bytes, CancellationToken cancellationToken) => Compile(bytes, codeCache: default, cancellationToken);
 
     /// <summary>
     /// Compiles a module, with the code of its functions from a code cache (<see cref="WasmModule.CreateCodeCache"/>)
@@ -100,7 +126,20 @@ public sealed class WasmRuntime : IDisposable
     /// <returns>The module, which can be instantiated by the stores of the runtime.</returns>
     /// <exception cref="WasmCompileException">The module is not valid.</exception>
     /// <exception cref="ObjectDisposedException">The runtime is disposed.</exception>
-    public WasmModule Compile(byte[] bytes, ReadOnlySpan<byte> codeCache)
+    public WasmModule Compile(byte[] bytes, ReadOnlySpan<byte> codeCache) => Compile(bytes, codeCache, CancellationToken.None);
+
+    /// <summary>
+    /// Compiles a module, with the code of its functions from a code cache, as <see cref="Compile(byte[], ReadOnlySpan{byte})"/>
+    /// does. It can be called from any thread.
+    /// </summary>
+    /// <param name="bytes">The binary of the module. The module keeps the array: do not change it.</param>
+    /// <param name="codeCache">The code cache of the module, or an empty span.</param>
+    /// <param name="cancellationToken">The token that cancels the compilation.</param>
+    /// <returns>The module, which can be instantiated by the stores of the runtime.</returns>
+    /// <exception cref="WasmCompileException">The module is not valid.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is cancelled.</exception>
+    /// <exception cref="ObjectDisposedException">The runtime is disposed.</exception>
+    public WasmModule Compile(byte[] bytes, ReadOnlySpan<byte> codeCache, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ThrowIfDisposed();
@@ -108,13 +147,14 @@ public sealed class WasmRuntime : IDisposable
         var start = Stopwatch.GetTimestamp();
         try
         {
-            var module = TryLoadFromCodeCache(bytes, codeCache);
+            CheckSize(bytes.Length, "module");
+            var module = TryLoadFromCodeCache(bytes, codeCache, cancellationToken);
             if (module is null)
             {
                 ModuleInfo info;
                 try
                 {
-                    info = Decode(bytes);
+                    info = Decode(bytes, cancellationToken);
                 }
                 catch (WasmDecodeException ex)
                 {
@@ -127,7 +167,7 @@ public sealed class WasmRuntime : IDisposable
             _telemetry.RecordCompile(Stopwatch.GetElapsedTime(start), bytes.Length, exception: null);
             return module;
         }
-        catch (WasmCompileException ex)
+        catch (Exception ex) when (ex is WasmCompileException or OperationCanceledException)
         {
             WasmEngineTelemetry.SetError(activity, ex);
             _telemetry.RecordCompile(Stopwatch.GetElapsedTime(start), bytes.Length, ex);
@@ -135,15 +175,22 @@ public sealed class WasmRuntime : IDisposable
         }
     }
 
-    private ManagedModule? TryLoadFromCodeCache(byte[] bytes, ReadOnlySpan<byte> codeCache)
+    private void CheckSize(int size, string kind)
+    {
+        if (size > Options.MaxModuleSize)
+            throw new WasmCompileException("The size of the " + kind + " is larger than the maximum size of the modules (" + Options.MaxModuleSize.ToString(CultureInfo.InvariantCulture) + " bytes)");
+    }
+
+    private ManagedModule? TryLoadFromCodeCache(byte[] bytes, ReadOnlySpan<byte> codeCache, CancellationToken cancellationToken)
     {
         if (codeCache.IsEmpty || !CodeCache.IsValid(bytes, codeCache))
             return null;
 
         try
         {
-            var info = ModuleDecoder.DecodeWithoutCode(bytes, Registry);
-            CodeCache.ReadCode(codeCache, info);
+            var context = new CompilationContext(Options, cancellationToken);
+            var info = ModuleDecoder.DecodeWithoutCode(bytes, Registry, context);
+            CodeCache.ReadCode(codeCache, info, context);
             return new ManagedModule(this, info, bytes) { LoadedFromCodeCache = true };
         }
         catch (Exception ex) when (ex is WasmDecodeException or CodeCacheFormatException)
@@ -161,11 +208,21 @@ public sealed class WasmRuntime : IDisposable
     /// <returns>The component.</returns>
     /// <exception cref="WasmCompileException">The component is not valid.</exception>
     /// <exception cref="ObjectDisposedException">The runtime is disposed.</exception>
-    public Components.WasmComponent CompileComponent(byte[] bytes)
+    public Components.WasmComponent CompileComponent(byte[] bytes) => CompileComponent(bytes, CancellationToken.None);
+
+    /// <summary>Compiles a component, as <see cref="CompileComponent(byte[])"/> does. It can be called from any thread.</summary>
+    /// <param name="bytes">The binary of the component. The component keeps the array: do not change it.</param>
+    /// <param name="cancellationToken">The token that cancels the compilation.</param>
+    /// <returns>The component.</returns>
+    /// <exception cref="WasmCompileException">The component is not valid.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is cancelled.</exception>
+    /// <exception cref="ObjectDisposedException">The runtime is disposed.</exception>
+    public Components.WasmComponent CompileComponent(byte[] bytes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ThrowIfDisposed();
-        return Components.WasmComponent.Compile(this, bytes);
+        CheckSize(bytes.Length, "component");
+        return Components.WasmComponent.Compile(this, bytes, new CompilationContext(Options, cancellationToken));
     }
 
     /// <summary>Returns whether a binary is a component (and not a core module): the layer of its preamble is 1.</summary>
@@ -177,7 +234,12 @@ public sealed class WasmRuntime : IDisposable
     /// <returns>The module, which can be instantiated by the stores of the runtime.</returns>
     /// <exception cref="WasmCompileException">The module is not valid.</exception>
     /// <exception cref="ObjectDisposedException">The runtime is disposed.</exception>
-    public WasmModule Compile(ReadOnlySpan<byte> bytes) => Compile(bytes.ToArray());
+    public WasmModule Compile(ReadOnlySpan<byte> bytes)
+    {
+        ThrowIfDisposed();
+        CheckSize(bytes.Length, "module");
+        return Compile(bytes.ToArray());
+    }
 
     /// <summary>Creates a store, where the modules of the runtime are instantiated. A store is used by one thread at a time.</summary>
     /// <param name="options">The options of the store, or null for the default options.</param>
@@ -186,7 +248,13 @@ public sealed class WasmRuntime : IDisposable
     public WasmStore CreateStore(WasmStoreOptions? options = null)
     {
         ThrowIfDisposed();
-        return new ManagedStore(this, options ?? DefaultStoreOptions);
+        options ??= DefaultStoreOptions;
+        ArgumentOutOfRangeException.ThrowIfNegative(options.MaxTableElements, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.MaxTotalMemorySize, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.MaxTotalTableElements, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.MaxInstances, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.MaxGcObjectsSize, nameof(options));
+        return new ManagedStore(this, options);
     }
 
     /// <summary>
@@ -198,17 +266,29 @@ public sealed class WasmRuntime : IDisposable
     /// The binary of the module, or the binary of the component when the text is a component. It is not validated: a module
     /// in the binary form, <c>(module binary "...")</c>, gives its bytes as they are.
     /// </returns>
+    /// <remarks>
+    /// The nesting of the text is limited to 10,000 lists and 10,000 instructions, whatever the stack of the thread, and to 100
+    /// components and types in a component.
+    /// </remarks>
+    /// <exception cref="FormatException">The text is not valid, or its nesting is too deep.</exception>
+    public static byte[] WatToWasm(string text) => WatToWasm(text, CancellationToken.None);
+
+    /// <summary>Converts the text format of a module or of a component to its binary format, as <see cref="WatToWasm(string)"/> does.</summary>
+    /// <param name="text">The text of the module or of the component.</param>
+    /// <param name="cancellationToken">The token that cancels the conversion.</param>
+    /// <returns>The binary of the module or of the component. It is not validated.</returns>
     /// <exception cref="FormatException">The text is not valid.</exception>
-    public static byte[] WatToWasm(string text)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is cancelled.</exception>
+    public static byte[] WatToWasm(string text, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(text);
         try
         {
-            var nodes = Text.SExpressionReader.Parse(text);
+            var nodes = Text.SExpressionReader.Parse(text, cancellationToken);
             if (nodes is [var node] && node.IsListOf("component"))
-                return Text.ComponentWatParser.ParseComponent(node);
+                return Text.ComponentWatParser.ParseComponent(node, cancellationToken);
 
-            return Text.WatParser.ParseModule(nodes);
+            return Text.WatParser.ParseModule(nodes, cancellationToken: cancellationToken);
         }
         catch (Text.WatException ex)
         {

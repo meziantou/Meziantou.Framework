@@ -820,6 +820,7 @@
     <Project Path="tests/Meziantou.Framework.Yaml.AotTests/Meziantou.Framework.Yaml.AotTests.csproj" />
     <Project Path="tests/Meziantou.Framework.Yaml.FeatureSwitchSmoke/Meziantou.Framework.Yaml.FeatureSwitchSmoke.csproj" />
     <Project Path="tests/Meziantou.Framework.Yaml.Tests/Meziantou.Framework.Yaml.Tests.csproj" />
+    <Project Path="tests/Meziantou.Xunit.Tests/Meziantou.Xunit.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/SourceGenerators/">
     <Project Path="tests/Meziantou.AspNetCore.ServiceDefaults.AutoRegister.GeneratorTests/Meziantou.AspNetCore.ServiceDefaults.AutoRegister.GeneratorTests.csproj" />
@@ -877,6 +878,7 @@
     <Project Path="fuzz/Meziantou.Framework.DependencyScanning.Tool.Fuzz/Meziantou.Framework.DependencyScanning.Tool.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Diagnostics.ContextSnapshot.Fuzz/Meziantou.Framework.Diagnostics.ContextSnapshot.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Diagrams.Fuzz/Meziantou.Framework.Diagrams.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.DiffEngine.Fuzz/Meziantou.Framework.DiffEngine.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Dns.Fuzz/Meziantou.Framework.Dns.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Email.Fuzz/Meziantou.Framework.Email.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.EmbeddedConstantsGenerator.Fuzz/Meziantou.Framework.EmbeddedConstantsGenerator.Fuzz.csproj" />
@@ -909,6 +911,7 @@
     <Project Path="fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Http.Recording.Fuzz/Meziantou.Framework.Http.Recording.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HttpArchive.Fuzz/Meziantou.Framework.HttpArchive.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.HttpClientMock.Fuzz/Meziantou.Framework.HttpClientMock.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HumanReadableSerializer.Html.Fuzz/Meziantou.Framework.HumanReadableSerializer.Html.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Iconify.Fuzz/Meziantou.Framework.Iconify.Fuzz.csproj" />
@@ -961,6 +964,7 @@
     <Project Path="fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Unicode.Fuzz/Meziantou.Framework.Unicode.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Unicode.Hyphenation.Fuzz/Meziantou.Framework.Unicode.Hyphenation.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Unix.ControlGroups.Fuzz/Meziantou.Framework.Unix.ControlGroups.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Uri.Fuzz/Meziantou.Framework.Uri.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.ValueStringBuilder.Fuzz/Meziantou.Framework.ValueStringBuilder.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.VectorGraphics.Fuzz/Meziantou.Framework.VectorGraphics.Fuzz.csproj" />

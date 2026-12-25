@@ -2,6 +2,9 @@ namespace Meziantou.Framework.Unix.ControlGroups;
 
 public sealed partial class CGroup2
 {
+    // Linux supports at most 8192 CPUs and 1024 memory nodes, so a longer list is not one the kernel writes
+    private const int MaxCpuListLength = 65536;
+
     /// <summary>Sets the CPUs that tasks in this cgroup can use.</summary>
     /// <param name="cpus">Array of CPU numbers (e.g., [0, 1, 2] for CPUs 0-2).</param>
     public void SetCpusetCpus(params ReadOnlySpan<int> cpus)
@@ -93,7 +96,10 @@ public sealed partial class CGroup2
             return CGroupValue<int[]>.Unavailable();
 
         content = content.Trim();
-        return CGroupValue<int[]>.Configured(ParseCpuList(content), content);
+        if (TryParseCpuList(content, out var numbers))
+            return CGroupValue<int[]>.Configured(numbers, content);
+
+        return CGroupValue<int[]>.Invalid(content);
     }
 
     internal static string ConvertToRanges(ReadOnlySpan<int> numbers)
@@ -142,36 +148,43 @@ public sealed partial class CGroup2
         }
     }
 
-    internal static int[] ParseCpuList(string cpuList)
+    /// <summary>Parses a cgroup list, such as "0-3,6,8-10". An empty text is an empty list.</summary>
+    /// <param name="cpuList">The list to parse.</param>
+    /// <param name="numbers">The numbers of the list, in the order of the text.</param>
+    /// <returns><see langword="false"/> when the text is malformed, or has more numbers than a list of the kernel can have.</returns>
+    internal static bool TryParseCpuList(string cpuList, [NotNullWhen(returnValue: true)] out int[]? numbers)
     {
-        if (string.IsNullOrWhiteSpace(cpuList))
-            return [];
+        numbers = null;
+        if (cpuList.Length is 0)
+        {
+            numbers = [];
+            return true;
+        }
 
         var result = new List<int>();
-        var parts = cpuList.Split(',', StringSplitOptions.RemoveEmptyEntries);
-
-        foreach (var part in parts)
+        foreach (var part in cpuList.Split(','))
         {
-            var trimmed = part.Trim();
-            if (trimmed.Contains('-', StringComparison.Ordinal))
+            var separatorIndex = part.IndexOf('-', StringComparison.Ordinal);
+            var startText = separatorIndex < 0 ? part : part.AsSpan(0, separatorIndex);
+            if (!int.TryParse(startText, NumberStyles.None, CultureInfo.InvariantCulture, out var start))
+                return false;
+
+            var end = start;
+            if (separatorIndex >= 0 && !int.TryParse(part.AsSpan(separatorIndex + 1), NumberStyles.None, CultureInfo.InvariantCulture, out end))
+                return false;
+
+            // Neither number is negative, so the subtraction does not overflow
+            if (end < start || end - start >= MaxCpuListLength - result.Count)
+                return false;
+
+            var count = end - start + 1;
+            for (var i = 0; i < count; i++)
             {
-                var range = trimmed.Split('-', 2);
-                if (range.Length == 2 &&
-                    int.TryParse(range[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var start) &&
-                    int.TryParse(range[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var end))
-                {
-                    for (var i = start; i <= end; i++)
-                    {
-                        result.Add(i);
-                    }
-                }
-            }
-            else if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var cpu))
-            {
-                result.Add(cpu);
+                result.Add(start + i);
             }
         }
 
-        return [.. result];
+        numbers = [.. result];
+        return true;
     }
 }

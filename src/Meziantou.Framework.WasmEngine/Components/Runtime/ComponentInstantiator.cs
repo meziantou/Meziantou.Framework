@@ -5,20 +5,38 @@ namespace Meziantou.Framework.WasmEngine.Components.Runtime;
 /// <summary>Instantiates a component: evaluates its definitions in order, in the index spaces of a new component instance.</summary>
 internal sealed class ComponentInstantiator
 {
+    /// <summary>
+    /// The depth of the components that instantiate each other. The instantiation is recursive, and the depth is not the
+    /// nesting of the binary: a component can instantiate a component defined before it, which instantiates the previous one.
+    /// </summary>
+    private const int MaxDepth = 200;
+
     private readonly ManagedStore _store;
     private readonly ComponentStoreState _components;
     private readonly IReadOnlyDictionary<CoreModuleDefinition, WasmModule> _modules;
+    private readonly InstantiationLimits _limits;
+    private readonly int _depth;
 
     public ComponentInstantiator(ManagedStore store, IReadOnlyDictionary<CoreModuleDefinition, WasmModule> modules)
+        : this(store, modules, new InstantiationLimits { RemainingInstances = store.Options.MaxComponentInstances }, depth: 1)
+    {
+    }
+
+    private ComponentInstantiator(ManagedStore store, IReadOnlyDictionary<CoreModuleDefinition, WasmModule> modules, InstantiationLimits limits, int depth)
     {
         _store = store;
         _components = store.Components;
         _modules = modules;
+        _limits = limits;
+        _depth = depth;
     }
 
     /// <summary>Instantiates a component, with the imports that <paramref name="resolveImport"/> returns by name.</summary>
     public ComponentInstanceValue Instantiate(ComponentAst ast, ComponentScope? definitionScope, Func<string, object?> resolveImport)
     {
+        ComponentTrap.ThrowIf(_depth > MaxDepth, "the components instantiate each other too deeply");
+        ComponentTrap.ThrowIf(--_limits.RemainingInstances < 0, "the component has too many instances");
+        _store.Machine.JitCheckStack();
         var state = new ComponentInstanceState(_components);
         var scope = new ComponentScope(definitionScope, state);
         var exports = new List<(string, ComponentExternValue)>();
@@ -32,6 +50,7 @@ internal sealed class ComponentInstantiator
         {
             foreach (var definition in ast.Definitions)
             {
+                _components.CheckInterrupt();
                 Evaluate(definition, scope, resolveImport, exports);
             }
         }
@@ -41,6 +60,7 @@ internal sealed class ComponentInstantiator
             ComponentThread.Current = previous;
         }
 
+        state.MarkInstantiated();
         return new ComponentInstanceValue(state, exports);
     }
 
@@ -221,7 +241,16 @@ internal sealed class ComponentInstantiator
             imports.Add(value);
         }
 
-        var instance = _store.Instantiate(module, imports);
+        WasmInstance instance;
+        try
+        {
+            instance = _store.Instantiate(module, imports);
+        }
+        catch (WasmThrowException ex)
+        {
+            throw ComponentTrap.CreateFromException(ex);
+        }
+
         var exports = new Dictionary<string, WasmExtern>(StringComparer.Ordinal);
         foreach (var (name, value) in instance.Exports)
         {
@@ -257,7 +286,7 @@ internal sealed class ComponentInstantiator
         }
 
         var modules = component.Compiled?.ModuleMap ?? _modules;
-        return new ComponentInstantiator(_store, modules).Instantiate(component.Ast, component.DefinitionScope, name => arguments.TryGetValue(name, out var value) ? value : null);
+        return new ComponentInstantiator(_store, modules, _limits, _depth + 1).Instantiate(component.Ast, component.DefinitionScope, name => arguments.TryGetValue(name, out var value) ? value : null);
     }
 
     private static void EvaluateAlias(AliasDefinition alias, ComponentScope scope)
@@ -692,6 +721,14 @@ internal sealed class ComponentInstantiator
         var i32 = CoreValKind.I32;
         WasmFunction Create(WasmFunctionType type, WasmHostCallback callback) => store.CreateFunction(type, callback);
 
+        void AddBlockingFunction(bool isAsync)
+        {
+            if (!isAsync)
+            {
+                instance.AddBlockingFunction();
+            }
+        }
+
         switch (canon.Kind)
         {
             case CanonKind.Lift:
@@ -702,7 +739,7 @@ internal sealed class ComponentInstantiator
                 var cx = new LiftLowerContext(LiftLowerDirection.Lift, options, instance);
                 var (parameters, results) = CanonicalAbi.FlattenFunctionType(cx, type);
                 CheckCoreType(callee, parameters, results, "lifted");
-                scope.Functions.Add(new ComponentFunctionValue(type, Canon.Lift(callee, type, options, instance)));
+                scope.Functions.Add(new ComponentFunctionValue(type, Canon.Lift(callee, type, options, instance), instance));
                 break;
             }
 
@@ -713,6 +750,18 @@ internal sealed class ComponentInstantiator
                 var options = ResolveOptions(canon.Options, scope);
                 var cx = new LiftLowerContext(LiftLowerDirection.Lower, options, instance);
                 var (parameters, results) = CanonicalAbi.FlattenFunctionType(cx, type);
+                if (!type.IsAsync)
+                {
+                    if (callee.Implementation is { } implementation)
+                    {
+                        instance.AddSyncCallee(implementation);
+                    }
+                }
+                else if (!options.Async)
+                {
+                    instance.AddBlockingFunction();
+                }
+
                 scope.CoreFunctions.Add(Create(CoreType(parameters, results), (arguments, output) => Canon.Lower(callee, type, options, instance, arguments, output)));
                 break;
             }
@@ -727,6 +776,11 @@ internal sealed class ComponentInstantiator
             case CanonKind.ResourceDrop or CanonKind.ResourceDropAsync:
             {
                 var resource = GetResource(scope, canon.Index);
+                if (resource is { Destructor: not null, Implementation: { } implementation })
+                {
+                    instance.AddSyncCallee(implementation);
+                }
+
                 scope.CoreFunctions.Add(Create(CoreType([i32], []), (arguments, _) => Canon.ResourceDrop(instance, resource, (uint)arguments[0].I32)));
                 break;
             }
@@ -788,6 +842,7 @@ internal sealed class ComponentInstantiator
             case CanonKind.SubtaskCancel:
             {
                 var isAsync = canon.Async;
+                AddBlockingFunction(isAsync);
                 scope.CoreFunctions.Add(Create(CoreType([i32], [i32]), (arguments, output) => output[0] = Canon.SubtaskCancel(instance, isAsync, (uint)arguments[0].I32)));
                 break;
             }
@@ -811,6 +866,7 @@ internal sealed class ComponentInstantiator
                 var elementType = GetAsyncElementType(scope, canon.Index, stream);
                 var options = ResolveOptions(canon.Options, scope);
                 var pointer = options.Is64 ? CoreValKind.I64 : i32;
+                AddBlockingFunction(options.Async);
                 if (stream)
                 {
                     scope.CoreFunctions.Add(Create(CoreType([i32, pointer, pointer], [pointer]), (arguments, output) =>
@@ -833,6 +889,7 @@ internal sealed class ComponentInstantiator
                 var read = canon.Kind is CanonKind.StreamCancelRead or CanonKind.FutureCancelRead;
                 var elementType = GetAsyncElementType(scope, canon.Index, stream);
                 var isAsync = canon.Async;
+                AddBlockingFunction(isAsync);
                 scope.CoreFunctions.Add(Create(CoreType([i32], [i32]), (arguments, output) => output[0] = Canon.CancelCopy(instance, stream, read, elementType, isAsync, (uint)arguments[0].I32)));
                 break;
             }
@@ -883,9 +940,10 @@ internal sealed class ComponentInstantiator
                 var memory = ComponentScope.Get(scope.CoreMemories, canon.Options.Memory!.Value, "core memory");
                 var pointer = memory.Type.Is64 ? CoreValKind.I64 : i32;
                 var wait = canon.Kind == CanonKind.WaitableSetWait;
+                AddBlockingFunction(isAsync: !wait);
                 scope.CoreFunctions.Add(Create(CoreType([i32, pointer], [i32]), (arguments, output) =>
                 {
-                    var address = memory.Type.Is64 ? (uint)arguments[1].I64 : (uint)arguments[1].I32;
+                    var address = memory.Type.Is64 ? (ulong)arguments[1].I64 : (uint)arguments[1].I32;
                     output[0] = wait ? Canon.WaitableSetWait(instance, memory, (uint)arguments[0].I32, address) : Canon.WaitableSetPoll(instance, memory, (uint)arguments[0].I32, address);
                 }));
                 break;
@@ -913,7 +971,7 @@ internal sealed class ComponentInstantiator
                 var index = table.Type.Is64 ? CoreValKind.I64 : i32;
                 scope.CoreFunctions.Add(Create(CoreType([index, functionType.Parameters[0]], [i32]), (arguments, output) =>
                 {
-                    var functionIndex = table.Type.Is64 ? (uint)arguments[0].I64 : (uint)arguments[0].I32;
+                    var functionIndex = table.Type.Is64 ? (ulong)arguments[0].I64 : (uint)arguments[0].I32;
                     output[0] = Canon.ThreadNewIndirect(instance, table, functionType, functionIndex, arguments[1]);
                 }));
                 break;
@@ -926,6 +984,7 @@ internal sealed class ComponentInstantiator
             case CanonKind.ThreadSuspend or CanonKind.ThreadYield:
             {
                 var kind = canon.Kind;
+                instance.AddThreadSwitch();
                 scope.CoreFunctions.Add(Create(CoreType([], [i32]), (_, output) => output[0] = Canon.ThreadSwitch(instance, kind, 0)));
                 break;
             }
@@ -933,6 +992,7 @@ internal sealed class ComponentInstantiator
             default:
             {
                 var kind = canon.Kind;
+                instance.AddThreadSwitch();
                 scope.CoreFunctions.Add(Create(CoreType([i32], [i32]), (arguments, output) => output[0] = Canon.ThreadSwitch(instance, kind, (uint)arguments[0].I32)));
                 break;
             }
@@ -957,6 +1017,12 @@ internal sealed class ComponentInstantiator
         var actualResults = type.Results.Select(CanonicalAbi.GetKind).ToArray();
         if (!actualParameters.SequenceEqual(parameters) || !actualResults.SequenceEqual(results))
             throw new WasmLinkException("type mismatch with the " + kind + " function: expected " + Format(parameters, results) + ", found " + Format(actualParameters, actualResults));
+    }
+
+    /// <summary>What the instantiation of a component and of its nested components can still create.</summary>
+    private sealed class InstantiationLimits
+    {
+        public int RemainingInstances { get; set; }
     }
 
     private static string Format(CoreValKind[] parameters, CoreValKind[] results) => "(func (param" + string.Concat(parameters.Select(parameter => " " + parameter.ToString().ToLowerInvariant())) + ") (result" + string.Concat(results.Select(result => " " + result.ToString().ToLowerInvariant())) + "))";

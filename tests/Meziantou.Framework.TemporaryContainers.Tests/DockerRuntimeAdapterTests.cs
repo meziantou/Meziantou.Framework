@@ -260,6 +260,37 @@ public sealed class DockerRuntimeAdapterTests
         }
     }
 
+    [Theory]
+    [InlineData("Podman", true, "/created/", "/created")]
+    [InlineData("Podman", true, "/created", "/created")]
+    [InlineData("Podman", true, "/", "/")]
+    [InlineData("Podman", true, "//", "/")]
+    [InlineData("Podman", false, "/missing/", "/missing/")]
+    [InlineData("Docker", true, "/created/", "/created/")]
+    public async Task CopyToContainerAsync_PodmanCreatesTheDirectoryOfTheDestination(string flavor, bool isDirectory, string destination, string expected)
+    {
+        global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows(), "The CLI is replaced by a POSIX shell script.");
+
+        // podman does not create a destination that ends with a slash. A file must still fail when the directory is missing.
+        var executable = CreateScriptCli(posix: "echo \"$3\" > \"$0.out\"", windows: "");
+        try
+        {
+            using var directory = TemporaryDirectory.Create();
+            var file = directory.FullPath / "file.txt";
+            await File.WriteAllTextAsync(file, "", XunitCancellationToken);
+
+            var runtime = new DockerContainerRuntime(flavor, Enum.Parse<DockerContainerRuntime.Flavor>(flavor), executable);
+            await runtime.CopyToContainerAsync("abc", isDirectory ? directory.FullPath : file, destination, XunitCancellationToken);
+
+            Assert.Equal("abc:" + expected, (await File.ReadAllTextAsync(executable + ".out", XunitCancellationToken)).Trim());
+        }
+        finally
+        {
+            File.Delete(executable);
+            File.Delete(executable + ".out");
+        }
+    }
+
     [Fact]
     public async Task IsSupportedAsync_ReportsWhyTheProbeCommandFailed()
     {
@@ -387,12 +418,49 @@ public sealed class DockerRuntimeAdapterTests
         Assert.NotNull(environmentFile);
         Assert.Equal(environmentFile.Path, args[args.ToList().IndexOf("--env-file") + 1]);
         Assert.DoesNotContain(args, arg => arg.Contains("hunter2", StringComparison.Ordinal));
-        Assert.Equal("PASSWORD=hunter2\n", File.ReadAllText(environmentFile.Path));
+        Assert.Equal("PASSWORD=hunter2\n", File.ReadAllText(environmentFile.Path!));
         if (!OperatingSystem.IsWindows())
-            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(environmentFile.Path));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(environmentFile.Path!));
 
-        // A value that spans lines cannot be written to the file, so it stays on the command line.
-        Assert.Contains("MULTILINE=first\nsecond", args);
+        // A value that spans lines cannot be written to the file, so docker finds it in its own environment.
+        Assert.Contains("MULTILINE", args);
+        Assert.DoesNotContain(args, arg => arg.Contains("second", StringComparison.Ordinal));
+        Assert.Equal("first\nsecond", environmentFile.ProcessVariables["MULTILINE"]);
+    }
+
+    [Fact]
+    public void EnvironmentFile_PassesTheNamesThatOnlyDifferByTheirCaseSeparatelyOnWindows()
+    {
+        KeyValuePair<string, string>[] variables = [new("Multiline", "first\nvalue"), new("MULTILINE", "second\nvalue")];
+
+        using var windows = EnvironmentFile.Create(variables, StringComparer.OrdinalIgnoreCase);
+        var args = new List<string>();
+        EnvironmentFile.AddArguments(args, variables, windows);
+        Assert.Equal(["--env", "Multiline", "--env", "MULTILINE=second\nvalue"], args);
+        Assert.Equal("first\nvalue", Assert.Single(windows!.ProcessVariables).Value);
+
+        using var unix = EnvironmentFile.Create(variables, StringComparer.Ordinal);
+        args.Clear();
+        EnvironmentFile.AddArguments(args, variables, unix);
+        Assert.Equal(["--env", "Multiline", "--env", "MULTILINE"], args);
+        Assert.HasCount(2, unix!.ProcessVariables);
+    }
+
+    [Theory]
+    [InlineData("tcp://docker.example.com:2376", "tcp://docker.example.com:2376")]
+    [InlineData("tcp://docker.example.com", "tcp://docker.example.com:2375")]
+    [InlineData("unix:///var/run/docker.sock", "unix:///var/run/docker.sock")]
+    [InlineData("npipe:////./pipe/docker_engine", "npipe:////./pipe/docker_engine")]
+    public void TryParseDockerHost_KeepsTheAddressTheDockerCliUses(string dockerHost, string expected)
+    {
+        Assert.True(DockerApiTransport.TryParseDockerHost(dockerHost, tls: null, out var endpoint));
+        Assert.Equal(expected, endpoint.DockerHost);
+    }
+
+    [Fact]
+    public void NamedPipeEndpoint_HasTheAddressTheDockerCliUses()
+    {
+        Assert.Equal("npipe:////./pipe/docker_engine", DockerApiTransport.Endpoint.ForNamedPipe(".", "docker_engine").DockerHost);
     }
 
     [Theory]
@@ -991,6 +1059,128 @@ public sealed class DockerRuntimeAdapterTests
         Assert.Equal(IntPtr.Zero, authority.Handle);
     }
 
+    [Theory]
+    [InlineData("1.3.6.1.5.5.7.3.1", true)]
+    [InlineData("1.3.6.1.5.5.7.3.2", false)]
+    [InlineData(null, true)]
+    public void TlsCredentials_OnlyTrustsTheCertificateOfAServer(string? purpose, bool expected)
+    {
+        using var root = CreateAuthority("CN=Root", issuer: null);
+        using var server = CreateServerCertificate(root, purpose);
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("ca.pem", root.ExportCertificatePem());
+
+        using var credentials = DockerApiTransport.TlsCredentials.Load(new DockerApiTransport.TlsSettings(directory.FullPath));
+
+        Assert.Equal(expected, credentials.IsTrusted(server, chain: null, SslPolicyErrors.RemoteCertificateChainErrors));
+    }
+
+    [Fact]
+    public async Task SendUpgradeRequestAsync_SendsTheIntermediateCertificatesOfTheClient()
+    {
+        using var root = CreateAuthority("CN=Root", issuer: null);
+        using var intermediate = CreateAuthority("CN=Intermediate", root);
+        using var client = CreateServerCertificate(intermediate, "1.3.6.1.5.5.7.3.2");
+        using var server = CreateServerCertificate(root);
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("ca.pem", root.ExportCertificatePem());
+        directory.CreateTextFile("cert.pem", client.ExportCertificatePem() + "\n" + intermediate.ExportCertificatePem());
+        directory.CreateTextFile("key.pem", client.GetECDsaPrivateKey()!.ExportPkcs8PrivateKeyPem());
+        using var credentials = DockerApiTransport.TlsCredentials.Load(new DockerApiTransport.TlsSettings(directory.FullPath, VerifyServerCertificate: false));
+
+        var received = new List<string>();
+        var (statusCode, request) = await SendUpgradeRequestToTlsServerAsync(server, credentials, chain => received.AddRange(chain.ChainPolicy.ExtraStore.Select(certificate => certificate.Subject)));
+
+        Assert.Equal(HttpStatusCode.SwitchingProtocols, statusCode);
+        Assert.Equal("POST /exec/x/start HTTP/1.1", request);
+        Assert.Contains("CN=Intermediate", received);
+    }
+
+    [Fact]
+    public async Task SendUpgradeRequestAsync_UsesTlsForAnHttpsAddressWithoutCredentials()
+    {
+        using var root = CreateAuthority("CN=Root", issuer: null);
+        using var server = CreateServerCertificate(root);
+
+        // The machine does not trust the certificate: what matters is that the client starts a TLS connection
+        await Assert.ThrowsAsync<System.Security.Authentication.AuthenticationException>(() => SendUpgradeRequestToTlsServerAsync(server, credentials: null, onClientChain: null));
+    }
+
+    [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation", Justification = "The server only records the certificates of the client")]
+    private static async Task<(HttpStatusCode StatusCode, string? RequestLine)> SendUpgradeRequestToTlsServerAsync(X509Certificate2 certificate, DockerApiTransport.TlsCredentials? credentials, Action<X509Chain>? onClientChain)
+    {
+        // SChannel cannot use an ephemeral key
+        using var serverCertificate = X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), password: null);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var server = Task.Run(async () =>
+        {
+            using var client = await listener.AcceptTcpClientAsync(XunitCancellationToken);
+            await using var stream = new SslStream(client.GetStream());
+            await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+            {
+                ServerCertificate = serverCertificate,
+                ClientCertificateRequired = onClientChain is not null,
+                RemoteCertificateValidationCallback = (_, _, chain, _) =>
+                {
+                    if (chain is not null)
+                        onClientChain?.Invoke(chain);
+
+                    return true;
+                },
+            }, XunitCancellationToken);
+            using var reader = new StreamReader(stream, leaveOpen: true);
+            var requestLine = await reader.ReadLineAsync(XunitCancellationToken);
+            while (await reader.ReadLineAsync(XunitCancellationToken) is { Length: > 0 })
+            {
+            }
+
+            await stream.WriteAsync("HTTP/1.1 101 UPGRADED\r\n\r\n"u8.ToArray(), XunitCancellationToken);
+            return requestLine;
+        }, XunitCancellationToken);
+
+        Assert.True(DockerApiTransport.TryParseDockerHost($"https://localhost:{((IPEndPoint)listener.LocalEndpoint).Port}", tls: null, out var endpoint));
+        try
+        {
+            var (connection, statusCode, _) = await DockerApiTransport.SendUpgradeRequestAsync(endpoint, credentials, "/exec/x/start", "{}", XunitCancellationToken);
+            await using (connection)
+                return (statusCode, await server);
+        }
+        catch
+        {
+            // The handshake can be complete for the server when the client rejects its certificate
+            await ((Task)server).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            throw;
+        }
+    }
+
+    [Theory]
+    [InlineData("tcp://localhost:2375", false)]
+    [InlineData("tcp://127.0.0.1:2375", false)]
+    [InlineData("tcp://[::1]:2375", false)]
+    [InlineData("unix:///var/run/docker.sock", false)]
+    [InlineData("tcp://docker.example.com:2375", true)]
+    public void UsesProxy_OnlyForARemoteDaemon(string dockerHost, bool expected)
+    {
+        Assert.True(DockerApiTransport.TryParseDockerHost(dockerHost, tls: null, out var endpoint));
+
+        Assert.Equal(expected, DockerApiTransport.UsesProxy(endpoint));
+    }
+
+    [Fact]
+    public void GetAbsoluteHostPath_KeepsTheContentOfADirectory()
+    {
+        var directory = Directory.GetCurrentDirectory();
+
+        // On Windows, this is a file of the drive 'a:'
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(Path.Combine(directory, "a:b.txt"), ExecutableContainerRuntime.GetAbsoluteHostPath("a:b.txt"));
+
+        Assert.Equal(Path.Combine(directory, "dir") + Path.DirectorySeparatorChar + ".", ExecutableContainerRuntime.GetAbsoluteHostPath("dir/."));
+        Assert.Equal(directory + Path.DirectorySeparatorChar + ".", ExecutableContainerRuntime.GetAbsoluteHostPath("./."));
+        Assert.Equal(directory + Path.DirectorySeparatorChar + ".", ExecutableContainerRuntime.GetAbsoluteHostPath("."));
+    }
+
     private static DockerEndpointDiscovery CreateDiscovery(TemporaryDirectory home, Dictionary<string, string> environment, IEnumerable<FullPath>? sockets = null, DockerHostPlatform platform = DockerHostPlatform.Linux)
     {
         var existingSockets = new HashSet<FullPath>(sockets ?? []);
@@ -1031,13 +1221,16 @@ public sealed class DockerRuntimeAdapterTests
         return certificate.CopyWithPrivateKey(key);
     }
 
-    private static X509Certificate2 CreateServerCertificate(X509Certificate2 issuer)
+    private static X509Certificate2 CreateServerCertificate(X509Certificate2 issuer, string? purpose = "1.3.6.1.5.5.7.3.1")
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=docker", key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: false, hasPathLengthConstraint: false, pathLengthConstraint: 0, critical: false));
-        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], critical: false));
-        return request.Create(issuer, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(12), RandomNumberGenerator.GetBytes(8));
+        if (purpose is not null)
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(purpose)], critical: false));
+
+        using var certificate = request.Create(issuer, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(12), RandomNumberGenerator.GetBytes(8));
+        return certificate.CopyWithPrivateKey(key);
     }
 
     [Fact]
@@ -1189,6 +1382,27 @@ public sealed class DockerRuntimeAdapterTests
         var container = runtime.ParseInspect(inspectOutput);
 
         Assert.Equal(unchecked((int)3221225786u), container.ExitCode);
+    }
+
+    [Fact]
+    public void ParseInspect_AcceptsNullsInTheLists()
+    {
+        var container = Assert.Single(DockerContainerInfoParser.ParseInspectOutputs("""
+            [null, { "Id": "id", "Config": { "Env": [null, "A=1"] }, "State": { "Health": { "Status": "healthy", "Log": [null] } }, "Ports": { "80/tcp": [null, { "HostPort": "8080" }] } }]
+            """));
+
+        Assert.Equal("1", container.Environment["A"]);
+        Assert.Equal(8080, container.Ports[80]);
+        Assert.Null(container.HealthCheckOutput);
+        Assert.Throws<InvalidOperationException>(() => DockerContainerInfoParser.ParseInspectOutput("[null]"));
+    }
+
+    [Fact]
+    public void ParseInspect_ReadsANegativeExitCode()
+    {
+        var runtime = Assert.IsAssignableTo<DockerContainerRuntime>(ContainerRuntime.Docker);
+
+        Assert.Equal(-1, runtime.ParseInspect("""[{ "Id": "id", "Name": "test", "State": { "Status": "exited", "ExitCode": -1 } }]""").ExitCode);
     }
 
     [Theory]
@@ -1390,7 +1604,7 @@ public sealed class DockerRuntimeAdapterTests
         return path;
     }
 
-    private static string CreateScriptCli(string posix, string windows)
+    internal static string CreateScriptCli(string posix, string windows)
     {
         var path = Path.Combine(Path.GetTempPath(), "MezTC-stub-" + Guid.NewGuid().ToString("N"));
         if (OperatingSystem.IsWindows())

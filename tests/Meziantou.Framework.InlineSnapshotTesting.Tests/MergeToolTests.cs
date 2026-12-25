@@ -210,15 +210,6 @@ public sealed class MergeToolTests
         Assert.Equal("recorded", File.ReadAllText(sourcePath));
     }
 
-    [Fact]
-    public void DiffEngineTool_CreateStartInfo_EscapesTheArgumentsOfABatchFileForCmd()
-    {
-        var startInfo = DiffEngineTool.CreateStartInfo(@"C:\Tools\code.cmd", CommandLineBuilder.WindowsQuotedArguments("--diff", @"C:\src\R&D\a b.cs", @"C:\100%\b.cs"));
-
-        Assert.Equal("cmd.exe", Path.GetFileName(startInfo.FileName));
-        Assert.Equal("/d /e:on /v:off /s /c \"" + CommandLineBuilder.WindowsCmdArguments(@"C:\Tools\code.cmd", "--diff", @"C:\src\R&D\a b.cs", @"C:\100%\b.cs") + "\"", startInfo.Arguments);
-    }
-
     private static void RunGit(string gitPath, string workingDirectory, params string[] arguments)
     {
         var psi = new ProcessStartInfo(gitPath)

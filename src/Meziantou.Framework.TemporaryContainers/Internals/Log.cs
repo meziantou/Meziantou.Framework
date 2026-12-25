@@ -46,6 +46,51 @@ internal static partial class Log
     [LoggerMessage(EventId = 22, Level = LogLevel.Debug, Message = "Building '{Dockerfile}': {Output}")]
     public static partial void ImageBuildOutput(ILogger logger, string dockerfile, string output);
 
+    [LoggerMessage(EventId = 23, Level = LogLevel.Debug, Message = "Building '{Dockerfile}': the unix socket '{Path}' is not sent to the daemon.")]
+    public static partial void SocketSkipped(ILogger logger, string dockerfile, string path);
+
+    [LoggerMessage(EventId = 24, Level = LogLevel.Warning, Message = "The proxies of the docker configuration are not used. {Reason}")]
+    private static partial void ProxiesIgnoredCore(ILogger logger, string reason);
+
+    [LoggerMessage(EventId = 25, Level = LogLevel.Warning, Message = "Building '{Dockerfile}': the image '{Image}' could not be pulled before the build. If the build needs it, it uses the one of the machine, and fails when there is none.")]
+    private static partial void BaseImageNotPulledCore(ILogger logger, string dockerfile, string image);
+
+    [LoggerMessage(EventId = 26, Level = LogLevel.Warning, Message = "Building '{Dockerfile}': the base images whose name depends on a value that only the builder knows are not pulled again if they are on the machine. The builder cannot pull the base images of this Dockerfile again, because some of them are private.")]
+    private static partial void BaseImagesNotRefreshedCore(ILogger logger, string dockerfile);
+
+    public static void ProxiesIgnored(ILogger logger, string reason)
+    {
+        try
+        {
+            ProxiesIgnoredCore(logger, reason);
+        }
+        catch
+        {
+        }
+    }
+
+    public static void BaseImageNotPulled(ILogger logger, string dockerfile, string image)
+    {
+        try
+        {
+            BaseImageNotPulledCore(logger, dockerfile, image);
+        }
+        catch
+        {
+        }
+    }
+
+    public static void BaseImagesNotRefreshed(ILogger logger, string dockerfile)
+    {
+        try
+        {
+            BaseImagesNotRefreshedCore(logger, dockerfile);
+        }
+        catch
+        {
+        }
+    }
+
     public static Action<Exception, int, TimeSpan>? CreateImagePullRetryCallback(ILogger? logger, string image)
     {
         if (logger is not { } imageLogger)

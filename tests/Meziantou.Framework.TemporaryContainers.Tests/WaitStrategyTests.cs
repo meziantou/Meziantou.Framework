@@ -91,6 +91,47 @@ public sealed class WaitStrategyTests
     }
 
     [Fact]
+    public async Task ForHttp_ReportsTheStatusCodeOfARedirection()
+    {
+        await using var server = new TestHttpServer(_ => (302, ""));
+        var strategy = (HttpWaitStrategy)Wait.ForHttp(8080, "/", options => options.StatusCodes.Add(HttpStatusCode.Redirect));
+
+        await strategy.WaitCoreAsync(server.GetUri("http", "/"), XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.Equal(1, server.RequestCount);
+    }
+
+    [Fact]
+    public async Task ForHttp_IgnoresTheProxyOfTheApplication()
+    {
+        await using var server = new TestHttpServer(_ => (200, ""));
+        await using var proxy = new TestHttpServer(_ => (200, "proxy"));
+        var strategy = (HttpWaitStrategy)Wait.ForHttp(8080, "/");
+        var defaultProxy = HttpClient.DefaultProxy;
+        HttpClient.DefaultProxy = new FixedProxy(proxy.GetUri("http", "/"));
+        try
+        {
+            await strategy.WaitCoreAsync(server.GetUri("http", "/"), XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken);
+        }
+        finally
+        {
+            HttpClient.DefaultProxy = defaultProxy;
+        }
+
+        Assert.Equal(1, server.RequestCount);
+        Assert.Equal(0, proxy.RequestCount);
+    }
+
+    private sealed class FixedProxy(Uri address) : IWebProxy
+    {
+        public ICredentials? Credentials { get; set; }
+
+        public Uri GetProxy(Uri destination) => address;
+
+        public bool IsBypassed(Uri host) => false;
+    }
+
+    [Fact]
     public async Task ForHttp_AcceptsASelfSignedCertificateWhenValidationIsDisabled()
     {
         using var certificate = CreateSelfSignedCertificate();

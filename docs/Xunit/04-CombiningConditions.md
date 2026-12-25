@@ -31,7 +31,14 @@ public sealed class FormattingTests
 ```
 <!-- endref -->
 
-A target accepts one `RunIf` and one `SkipIf` at most. To run a test on several operating systems, combine the values in one condition with `|`. To skip a test in two unrelated environments, put a `SkipIf` on the class and another one on the test, or add an [attribute of your own](#write-your-own-attribute).
+## Several attributes on one test
+
+Each attribute decides on its own, and one attribute is enough to skip the test:
+
+- with several `RunIf`, the test runs only when all of them match;
+- with several `SkipIf`, the test is skipped when any of them matches. Use this to skip a test in two unrelated environments.
+
+To run a test on several operating systems, combine the values in one condition with `|`. Two attributes, `[RunIf(TestOperatingSystems.Windows)]` and `[RunIf(TestOperatingSystems.Linux)]`, never match together: the test is always skipped.
 
 ## Attributes on the class and on its tests
 
@@ -61,6 +68,38 @@ public sealed class DesktopTests
 ```
 <!-- endref -->
 
+## Attributes on a base class
+
+A test class inherits the attributes of its base classes. They apply to all its tests: the ones it declares, and the ones it inherits. An attribute on the derived class adds a condition to the ones of the base class, and does not replace them. They combine like the attributes of a class and of its tests.
+
+<!-- ref:../../tests/Meziantou.Xunit.Tests/ConditionalTestAttributeTests.cs;region=RunIf_BaseClass;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The tests of the derived classes need Windows too
+[RunIf(TestOperatingSystems.Windows)]
+public abstract class RegistryTests
+{
+    [Fact]
+    public void Opens_the_registry()
+    {
+    }
+}
+
+// Both tests run only on Windows, on GitHub Actions
+[RunIf(ContinuousIntegration = ContinuousIntegrationEnvironments.GitHubActions)]
+public sealed class RegistryUploadTests : RegistryTests
+{
+    [Fact]
+    public void Uploads_the_values()
+    {
+    }
+}
+```
+<!-- endref -->
+
+A derived class therefore cannot remove a condition of its base class. Put the condition on the classes or the tests that need it when some derived classes must run elsewhere.
+
+A test method that overrides another one follows the same rule: the attributes of the two methods apply.
+
 ## Write your own attribute
 
 `RunIf` and `SkipIf` derive from [ConditionalTestAttributeBase](cref:Meziantou.Xunit.ConditionalTestAttributeBase). Derive from it to give a name to a condition you use in many places: set the conditions in the constructor, and override [InvertCondition](cref:Meziantou.Xunit.ConditionalTestAttributeBase.InvertCondition). `false` runs the test when the conditions match, like `RunIf`; `true` skips it when they match, like `SkipIf`.
@@ -68,7 +107,7 @@ public sealed class DesktopTests
 <!-- ref:../../samples/Meziantou.Xunit.Samples/ConditionSamples.cs;region=ConditionalTestAttributeBase_CustomAttribute;format=md-fenced-code-block;dedent=true -->
 ```csharp
 // A condition you use in many places, under a name of your own
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false)]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
 public sealed class RunOnLinuxCIAttribute : ConditionalTestAttributeBase
 {
     public RunOnLinuxCIAttribute()
@@ -93,3 +132,5 @@ public sealed class DeploymentTests
 <!-- endref -->
 
 The base class has the constructors of `RunIf` and `SkipIf`, as protected constructors, and their four condition properties. It evaluates the conditions the same way, and reports the same skip reasons.
+
+Set `AllowMultiple = true` on an attribute that applies to classes. Without it, .NET ignores the attribute of a base class when the derived class has the same attribute, so the condition of the base class is lost.

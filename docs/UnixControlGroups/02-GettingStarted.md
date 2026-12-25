@@ -37,7 +37,7 @@ parent.Delete();
 ```
 <!-- endref -->
 
-- [CreateOrGetChild](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.CreateOrGetChild) creates a control group, a folder of `/sys/fs/cgroup`, or returns the existing one.
+- [CreateOrGetChild](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.CreateOrGetChild) creates a control group, a folder of `/sys/fs/cgroup`, or returns the existing one. It throws an exception when `/sys/fs/cgroup` is not a cgroups v2 file system, instead of creating a group that limits nothing: see [Troubleshooting](06-Troubleshooting.md).
 - [SetControllers](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetControllers) enables the controllers on `parent`, so its children get the files that set the limits. The controllers must be enabled on the parent of `parent` too: the root enables the common controllers on most distributions.
 - `parent` holds no process, and `worker` holds no child: a control group cannot do both, except the root.
 - The limits apply to all the processes of `worker`, together, including the processes they start.

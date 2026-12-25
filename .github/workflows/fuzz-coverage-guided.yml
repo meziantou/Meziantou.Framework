@@ -38,6 +38,7 @@ on:
           - dependency-scanning
           - diagnostics
           - diagrams
+          - diff-engine
           - dns
           - email
           - embedded-constants-generator
@@ -59,6 +60,7 @@ on:
           - http-caching
           - http
           - http-archive
+          - http-client-mock
           - human-readable-serializer
           - iconify
           - imaging
@@ -99,6 +101,7 @@ on:
           - type-converter
           - undo-redo
           - unicode
+          - unix-control-groups
           - uri
           - value-string-builder
           - vector-graphics

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Pipelines;
 using System.Text;
 using Meziantou.Framework.WasmEngine.Wasi.Internal;
 using Microsoft.Extensions.Time.Testing;
@@ -159,6 +160,40 @@ public sealed class WasiContextTests
     }
 
     [Fact]
+    public void Documentation_UntrustedProgram()
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var directory = temporaryDirectory.FullPath.Value;
+
+        #region Wasi_UntrustedProgram
+        // The program can add 10 MiB and 1,000 files to the directory, and cannot create links
+        var files = new WasiHostFileSystem(directory)
+        {
+            MaxSize = 10 * 1024 * 1024,
+            MaxEntryCount = 1000,
+            AllowSymbolicLinkCreation = false,
+        };
+
+        // Its output is kept in memory: the writes beyond 1 MiB fail
+        using var output = new MemoryStream();
+        using var wasi = new WasiContext(new WasiOptions
+        {
+            StandardOutput = output,
+            MaxOutputSize = 1024 * 1024,
+            MaxOpenFiles = 100,
+            PreopenedDirectories = [new WasiPreopenedDirectory("/", files)],
+        });
+        #endregion
+
+        using (var stream = files.OpenFile("file.txt", FileMode.CreateNew, FileAccess.Write))
+        {
+            Assert.Equal(WasiErrno.NoSpace, Assert.Throws<WasiException>(() => stream.SetLength(files.MaxSize + 1)).Errno);
+        }
+
+        Assert.Equal(WasiErrno.NotSupported, Assert.Throws<WasiException>(() => files.CreateSymbolicLink("link", "file.txt")).Errno);
+    }
+
+    [Fact]
     public void Documentation_HostFileSystemWithoutSymbolicLinks()
     {
         using var temporaryDirectory = TemporaryDirectory.Create();
@@ -261,6 +296,66 @@ public sealed class WasiContextTests
         Assert.Equal("OK", Encoding.UTF8.GetString(output.ToArray()));
     }
 
+    [Fact]
+    public void Run_LargeMemory_IsNotCopiedToAnArray()
+    {
+        using var runtime = new WasmRuntime();
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "wasi_snapshot_preview1" "fd_write" (func $fd_write (param i32 i32 i32 i32) (result i32)))
+              (memory (export "memory") 1000)
+              (data (i32.const 0) "\10\00\00\00\02\00\00\00")
+              (data (i32.const 16) "OK")
+              (func (export "_start") (drop (call $fd_write (i32.const 1) (i32.const 0) (i32.const 1) (i32.const 8)))))
+            """));
+
+        using var output = new MemoryStream();
+        using var wasi = new WasiContext(new WasiOptions { StandardOutput = output });
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module, wasi.DefineImports(store));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, wasi.Run(instance));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 16 * 1024 * 1024);
+        Assert.Equal("OK", Encoding.UTF8.GetString(output.ToArray()));
+    }
+
+    /// <summary>The interruption action runs while a function waits: the memory that it grows moves, but the function still has its bytes.</summary>
+    [Fact]
+    public void Run_MemoryGrownByTheInterruptionAction_IsWrittenSafely()
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { InterruptionCheckInterval = TimeSpan.FromMilliseconds(1) });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll_oneoff (param i32 i32 i32 i32) (result i32)))
+              (memory (export "memory") 1 100)
+              (func (export "_start")
+                ;; A subscription to the monotonic clock: 50 ms
+                (i32.store (i32.const 16) (i32.const 1))
+                (i64.store (i32.const 24) (i64.const 50000000))
+                (if (call $poll_oneoff (i32.const 0) (i32.const 1024) (i32.const 1) (i32.const 2048)) (then (unreachable)))))
+            """));
+
+        using var wasi = new WasiContext(new WasiOptions());
+        WasmMemory? memory = null;
+        var growths = 0;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (memory is not null && growths < 5)
+                {
+                    growths++;
+                    memory.Grow(5);
+                }
+            },
+        });
+        var instance = store.Instantiate(module, wasi.DefineImports(store));
+        memory = instance.GetMemory("memory")!;
+        Assert.Equal(0, wasi.Run(instance));
+        Assert.Equal(1UL + (5UL * (ulong)growths), memory.Size);
+        Assert.Equal(1, memory.GetSpan()[16]);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -299,6 +394,174 @@ public sealed class WasiContextTests
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Run_ReadOfTheStandardInput_IsInterruptedByTheStore(bool poll)
+    {
+        // The program waits for the standard input, with fd_read or with poll_oneoff, then writes what it read
+        using var runtime = new WasmRuntime();
+        var module = runtime.Compile(WasmRuntime.WatToWasm($$"""
+            (module
+              (import "wasi_snapshot_preview1" "fd_read" (func $fd_read (param i32 i32 i32 i32) (result i32)))
+              (import "wasi_snapshot_preview1" "fd_write" (func $fd_write (param i32 i32 i32 i32) (result i32)))
+              (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll_oneoff (param i32 i32 i32 i32) (result i32)))
+              (memory (export "memory") 1)
+              (func (export "_start")
+                ;; A subscription at 256: the descriptor 0 has bytes to read (1)
+                (i32.store8 (i32.const 264) (i32.const 1))
+                {{(poll ? "(if (call $poll_oneoff (i32.const 256) (i32.const 512) (i32.const 1) (i32.const 128)) (then unreachable))" : "")}}
+                ;; A buffer of 100 bytes at 1024
+                (i32.store (i32.const 0) (i32.const 1024))
+                (i32.store (i32.const 4) (i32.const 100))
+                (if (call $fd_read (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 4)) (then unreachable))
+                (drop (call $fd_write (i32.const 1) (i32.const 0) (i32.const 1) (i32.const 8)))))
+            """));
+
+        var pipe = new Pipe();
+        using var input = pipe.Reader.AsStream();
+        using var output = new MemoryStream();
+        var options = new WasiOptions { StandardInput = input, StandardOutput = output };
+        using (var wasi = new WasiContext(options))
+        {
+            using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => throw new IOException("The program is stopped") });
+            var instance = store.Instantiate(module, wasi.DefineImports(store));
+            Assert.Throws<IOException>(() => wasi.Run(instance));
+        }
+
+        // The bytes that the first program asked for are for the next one
+        await pipe.Writer.WriteAsync("hello"u8.ToArray());
+        using (var wasi = new WasiContext(options))
+        {
+            using var store = runtime.CreateStore();
+            var instance = store.Instantiate(module, wasi.DefineImports(store));
+            Assert.Equal(0, wasi.Run(instance));
+        }
+
+        Assert.Equal("hello", Encoding.UTF8.GetString(output.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(int.MaxValue)]
+    public void Run_LongPath_IsInterruptedByTheStore(int threshold)
+    {
+        // The engine checks the interruption a few times: the action throws during the resolution of the 1,000 segments of the
+        // path, with an exception that WASI converts to an error code when a file throws it
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm($$"""
+            (module
+              (import "wasi_snapshot_preview1" "path_filestat_get" (func $stat (param i32 i32 i32 i32 i32) (result i32)))
+              (memory (export "memory") 1)
+              (data (i32.const 1024) "{{string.Concat(Enumerable.Repeat("./", 1000))}}")
+              (func (export "_start")
+                (drop (call $stat (i32.const 3) (i32.const 0) (i32.const 1024) (i32.const 2000) (i32.const 0)))))
+            """));
+
+        using var wasi = new WasiContext(new WasiOptions { PreopenedDirectories = [new WasiPreopenedDirectory("/", new WasiInMemoryFileSystem())] });
+        var checks = 0;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (++checks >= 500)
+                    throw new IOException("Interrupted");
+            },
+        });
+        var instance = store.Instantiate(module, wasi.DefineImports(store));
+        Assert.Throws<IOException>(() => wasi.Run(instance));
+        Assert.Equal(500, checks);
+    }
+
+    [Fact]
+    public async Task Run_InterruptionActionThatCallsWasi_KeepsTheInterruptionOfTheOuterCall()
+    {
+        // The interruption action writes a log with a function of the module, then the read of the standard input fills its
+        // first buffer and waits for the second one
+        using var runtime = new WasmRuntime();
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "wasi_snapshot_preview1" "fd_read" (func $fd_read (param i32 i32 i32 i32) (result i32)))
+              (import "wasi_snapshot_preview1" "fd_write" (func $fd_write (param i32 i32 i32 i32) (result i32)))
+              (memory (export "memory") 1)
+              (data (i32.const 0) "\00\01\00\00\04\00\00\00" "\00\02\00\00\04\00\00\00")
+              (func (export "log")
+                (drop (call $fd_write (i32.const 1) (i32.const 0) (i32.const 1) (i32.const 32))))
+              (func (export "_start")
+                (drop (call $fd_read (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 16)))))
+            """));
+
+        var pipe = new System.IO.Pipelines.Pipe();
+        using var input = new ObservedInput(pipe.Reader.AsStream());
+        using var output = new MemoryStream();
+        using var wasi = new WasiContext(new WasiOptions { StandardInput = input, StandardOutput = output });
+        WasmFunction? log = null;
+        var isLogging = false;
+        var checks = 0;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                // The engine also checks the interruption, before the read
+                if (log is null || isLogging || !input.IsReading)
+                    return;
+
+                if (++checks > 1)
+                    throw new IOException("Interrupted");
+
+                isLogging = true;
+                log.Invoke([], []);
+                isLogging = false;
+                pipe.Writer.WriteAsync("abcd"u8.ToArray()).AsTask().GetAwaiter().GetResult();
+            },
+        });
+        var instance = store.Instantiate(module, wasi.DefineImports(store));
+        log = instance.GetFunction("log");
+        await Assert.ThrowsAsync<IOException>(() => Task.Run(() => wasi.Run(instance)).WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Equal(2, checks);
+        Assert.Equal(4, output.Length);
+    }
+
+    /// <summary>A standard input that tells when the module started to read it.</summary>
+    private sealed class ObservedInput(Stream stream) : Stream
+    {
+        private volatile bool _isReading;
+
+        public bool IsReading => _isReading;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            _isReading = true;
+            return stream.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     internal static void ThrowIfInterrupted(bool exceptionOfWasi, CancellationToken cancellationToken)
     {
         if (!cancellationToken.IsCancellationRequested)
@@ -335,7 +598,8 @@ public sealed class WasiContextTests
         using var store = runtime.CreateStore();
         var instance = store.Instantiate(module, wasi.DefineImports(store));
 
-        Assert.Throws<InvalidOperationException>(() => wasi.Run(instance));
+        // The module is at fault: the host catches the error as the other traps of the module
+        Assert.Throws<WasmTrapException>(() => wasi.Run(instance));
     }
 
     [Fact]
@@ -395,6 +659,9 @@ public sealed class WasiContextTests
         Assert.Throws<ArgumentException>(() => new WasiContext(new WasiOptions { EnvironmentVariables = new Dictionary<string, string>(StringComparer.Ordinal) { ["A=B"] = "" } }));
         Assert.Throws<ArgumentException>(() => new WasiContext(new WasiOptions { EnvironmentVariables = new Dictionary<string, string>(StringComparer.Ordinal) { [""] = "" } }));
         Assert.Throws<ArgumentException>(() => new WasiPreopenedDirectory("", new WasiInMemoryFileSystem()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiOptions { MaxOpenFiles = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiOptions { MaxTransferSize = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiOptions { MaxOutputSize = -1 });
     }
 
     [Fact]

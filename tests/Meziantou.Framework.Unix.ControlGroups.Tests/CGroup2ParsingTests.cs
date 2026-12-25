@@ -127,13 +127,50 @@ public sealed class CGroup2ParsingTests
     [InlineData("5", new[] { 5 })]
     [InlineData("0-2", new[] { 0, 1, 2 })]
     [InlineData("3,1,2", new[] { 3, 1, 2 })]
+    [InlineData("2147483647", new[] { int.MaxValue })]
+    [InlineData("2147483646-2147483647", new[] { int.MaxValue - 1, int.MaxValue })]
     [InlineData("", new int[0])]
-    [InlineData("   ", new int[0])]
-    [InlineData("5-3", new int[0])]
-    [InlineData("bogus", new int[0])]
-    public void ParseCpuList_ShouldExpandRanges(string cpuList, int[] expected)
+    public void TryParseCpuList_ShouldExpandRanges(string cpuList, int[] expected)
     {
-        Assert.Equal(expected, CGroup2.ParseCpuList(cpuList));
+        Assert.True(CGroup2.TryParseCpuList(cpuList, out var numbers));
+        Assert.Equal(expected, numbers);
+    }
+
+    [Theory]
+    [InlineData("bogus")]
+    [InlineData("5-3")]
+    [InlineData("-1")]
+    [InlineData("1-")]
+    [InlineData("1--2")]
+    [InlineData("1-2-3")]
+    [InlineData("+1")]
+    [InlineData(",")]
+    [InlineData("0,,1")]
+    [InlineData("0,1,")]
+    [InlineData("0-2,bogus")]
+    [InlineData("2147483648")]
+    [InlineData("0-65536")]
+    [InlineData("0-65535,65536")]
+    [InlineData("0-99999999")]
+    [InlineData("0-2147483647")]
+    [InlineData("0-65535,0-2147483647")]
+    public void ParseCpuListValue_ShouldReportMalformedAndTooLongListsAsInvalid(string content)
+    {
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var value = CGroup2.ParseCpuListValue(content + "\n");
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        Assert.Equal(CGroupValueState.Invalid, value.State);
+        Assert.Equal(content, value.RawValue);
+        Assert.True(allocatedBytes < 2 * 1024 * 1024, $"The parser allocated {allocatedBytes} bytes");
+    }
+
+    [Fact]
+    public void TryParseCpuList_ShouldAcceptTheLongestList()
+    {
+        Assert.True(CGroup2.TryParseCpuList("0-65535", out var numbers));
+        Assert.HasCount(65536, numbers);
+        Assert.Equal(65535, numbers[^1]);
     }
 
     [Theory]
@@ -148,10 +185,11 @@ public sealed class CGroup2ParsingTests
     }
 
     [Fact]
-    public void ConvertToRanges_ShouldRoundTripThroughParseCpuList()
+    public void ConvertToRanges_ShouldRoundTripThroughTryParseCpuList()
     {
         int[] cpus = [0, 1, 2, 5, 7, 8];
-        Assert.Equal(cpus, CGroup2.ParseCpuList(CGroup2.ConvertToRanges(cpus)));
+        Assert.True(CGroup2.TryParseCpuList(CGroup2.ConvertToRanges(cpus), out var numbers));
+        Assert.Equal(cpus, numbers);
     }
 
     [Fact]
@@ -189,6 +227,60 @@ public sealed class CGroup2ParsingTests
 
         Assert.Equal(CGroupValueState.Invalid, value.State);
         Assert.Equal("something-new", value.RawValue);
+    }
+
+    [Fact]
+    public void ParseMemoryProtection_ShouldReportMaxAsFullProtection()
+    {
+        // For memory.low and memory.min, "max" is the highest protection, and "0" is the absence of protection
+        var value = CGroup2.ParseMemoryProtection("max\n");
+
+        Assert.Equal(CGroupValueState.Configured, value.State);
+        Assert.Equal(long.MaxValue, value.Value);
+        Assert.Equal("max", value.RawValue);
+    }
+
+    [Fact]
+    public void ParseMemoryProtection_ShouldParseTheOtherContents()
+    {
+        Assert.Equal(0, CGroup2.ParseMemoryProtection("0\n").Value);
+        Assert.Equal(4096, CGroup2.ParseMemoryProtection("4096\n").Value);
+        Assert.Equal(CGroupValueState.Invalid, CGroup2.ParseMemoryProtection("bogus\n").State);
+        Assert.Equal(CGroupValueState.Unavailable, CGroup2.ParseMemoryProtection(null).State);
+    }
+
+    [Theory]
+    [InlineData("max")]
+    [InlineData("9223372036854771712")] // pages of 4 KiB
+    [InlineData("9223372036854759424")] // pages of 16 KiB
+    [InlineData("9223372036854710272")] // pages of 64 KiB
+    [InlineData("9223372036854775807")]
+    public void ParseHugeTlbMax_ShouldReportAnUnlimitedValueAsNotConfigured(string content)
+    {
+        // The file of a new cgroup holds long.MaxValue rounded down to a page, not "max"
+        var value = CGroup2.ParseHugeTlbMax(content + "\n");
+
+        Assert.Equal(CGroupValueState.NotConfigured, value.State);
+        Assert.Equal(content, value.RawValue);
+    }
+
+    [Fact]
+    public void ParseHugeTlbMax_ShouldParseTheOtherContents()
+    {
+        Assert.Equal(0, CGroup2.ParseHugeTlbMax("0\n").Value);
+        Assert.Equal(104857600, CGroup2.ParseHugeTlbMax("104857600\n").Value);
+        Assert.Equal(9223372036852678656, CGroup2.ParseHugeTlbMax("9223372036852678656\n").Value);
+        Assert.Equal(CGroupValueState.Invalid, CGroup2.ParseHugeTlbMax("bogus\n").State);
+        Assert.Equal(CGroupValueState.Unavailable, CGroup2.ParseHugeTlbMax(null).State);
+    }
+
+    [Theory]
+    [InlineData("", new int[0])]
+    [InlineData("12\n", new[] { 12 })]
+    [InlineData("12\n7\n0\n", new[] { 12, 7, 0 })]
+    public void ParseIds_ShouldParseOneIdPerLine(string content, int[] expected)
+    {
+        Assert.Equal(expected, CGroup2.ParseIds(content));
     }
 
     [Theory]
@@ -329,5 +421,22 @@ public sealed class CGroup2ParsingTests
         Assert.Equal(CGroup2.ParseLimit("1024"), CGroup2.ParseLimit("1024"));
         Assert.NotEqual(CGroup2.ParseLimit("1024"), CGroup2.ParseLimit("2048"));
         Assert.NotEqual(CGroup2.ParseLimit("max"), CGroup2.ParseLimit(null));
+        Assert.NotEqual(CGroup2.ParseLimit("max"), CGroup2.ParseMemoryProtection("max"));
+    }
+
+    [Fact]
+    public void CGroupValue_ShouldCompareListsAndStatisticsByContent()
+    {
+        AssertEqual(CGroup2.ParseCpuListValue("0-2,5"), CGroup2.ParseCpuListValue("0-2,5\n"));
+        AssertEqual(CGroupValue<CpuStat>.Configured(CpuStat.Parse("usage_usec 1"), "usage_usec 1"), CGroupValue<CpuStat>.Configured(CpuStat.Parse("usage_usec 1"), "usage_usec 1"));
+        AssertEqual(CGroupValue<MemoryStat>.Configured(MemoryStat.Parse("anon 1"), "anon 1"), CGroupValue<MemoryStat>.Configured(MemoryStat.Parse("anon 1"), "anon 1"));
+
+        Assert.True(CGroup2.ParseCpuListValue("0-2,5") != CGroup2.ParseCpuListValue("0-2"));
+
+        static void AssertEqual<T>(CGroupValue<T> left, CGroupValue<T> right)
+        {
+            Assert.True(left == right);
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
     }
 }

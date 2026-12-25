@@ -1,3 +1,5 @@
+using Meziantou.Framework.TemporaryContainers.Strategies;
+
 namespace Meziantou.Framework.TemporaryContainers;
 
 /// <summary>
@@ -28,7 +30,9 @@ public static class ContainerDefinitionSqlServerExtensions
             definition.Ports.Add(1433);
             definition.WaitStrategies.Add(Wait.ForLogMessage("SQL Server is now ready for client connections"));
             definition.WaitStrategies.Add(Wait.ForLogMessage("Recovery is complete."));
-            definition.WaitStrategies.Add(Wait.ForPort(1433));
+
+            // The messages show that the server listens, so only the port forwarder can still be missing
+            definition.WaitStrategies.Add(new PortWaitStrategy(1433, PortWaitStrategy.ShortProbeDuration));
             return definition;
         }
     }

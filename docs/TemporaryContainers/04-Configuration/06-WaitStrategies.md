@@ -36,7 +36,7 @@ definition.StartupTimeout = TimeSpan.FromMinutes(2); // 5 minutes by default
 ## How the built-in strategies behave
 
 - **Log messages of the current run only.** A container that was stopped and started again keeps the logs of its earlier runs; those are counted and skipped, so the ready message of the earlier run does not make the container look ready.
-- **A container that exits fails fast.** When the container stops while a log message strategy waits, [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) throws an `InvalidOperationException` that gives the exit code and the last lines the container printed, without waiting for the timeout.
+- **A container that exits fails fast.** When the container stops while a log message, port, HTTP or command strategy waits, [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) throws an `InvalidOperationException` that gives the exit code and the last lines the container printed, without waiting for the timeout.
 - **A port is open when a service listens.** The port forwarders of the runtimes accept connections before the service listens; [ForPort](cref:Meziantou.Framework.TemporaryContainers.Wait.ForPort) only completes once the connection reaches the service.
 - **Counting occurrences.** Some images start the service twice, for instance a temporary server that initializes the data, then the real one: count the occurrences of the message, or combine it with [ForPort](cref:Meziantou.Framework.TemporaryContainers.Wait.ForPort). When the number of occurrences depends on the state of the data, check the service itself instead, with [ForCommand](cref:Meziantou.Framework.TemporaryContainers.Wait.ForCommand) or [ForHttp](cref:Meziantou.Framework.TemporaryContainers.Wait.ForHttp).
 - **A command is checked from inside the container.** [ForCommand](cref:Meziantou.Framework.TemporaryContainers.Wait.ForCommand) runs the command with [ExecAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.ExecAsync), so it can use the tools of the image, such as `pg_isready` or `redis-cli ping`, and reach the service on `127.0.0.1` without a published port.
@@ -75,6 +75,8 @@ definition.WaitStrategies.Add(Wait.ForHttp(8443, "/api/status", options =>
 
 A connection that fails or is reset, and a response that does not match, are not errors: the request is sent again until it matches or the timeout elapses.
 
+The request goes to the container directly: the proxies of the environment (`HTTP_PROXY`) are not used. Redirects are followed, so the status code and the body are the ones of the final response. When [StatusCodes](cref:Meziantou.Framework.TemporaryContainers.HttpWaitStrategyOptions.StatusCodes) contains a 3xx status code, they are not: add `HttpStatusCode.Found` to wait for a service that redirects to an address that only exists inside the container.
+
 ## Combine strategies
 
 [ForAll](cref:Meziantou.Framework.TemporaryContainers.Wait.ForAll) and [ForAny](cref:Meziantou.Framework.TemporaryContainers.Wait.ForAny) run several strategies at the same time, and [WithTimeout](cref:Meziantou.Framework.TemporaryContainers.WaitStrategyExtensions.WithTimeout) gives a single strategy a timeout of its own:
@@ -101,7 +103,7 @@ definition.WaitStrategies.Add(Wait.ForAny(
 
 The strategies have [StartupTimeout](cref:Meziantou.Framework.TemporaryContainers.ContainerDefinition.StartupTimeout) to complete, 5 minutes by default. Past it, [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) throws a `TimeoutException` whose message names the strategy that did not complete, the state of the container, and the last lines it logged. The time to pull the image is not part of it: the timeout starts once the container is started.
 
-[StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) also takes a `CancellationToken`, which stops it whatever stage it is at.
+[StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) also takes a `CancellationToken`, which stops it whatever stage it is at. When the container is being created, the runtime can still create it after the cancellation: the method waits for its answer to remove the container, then throws an `OperationCanceledException`. It takes about 10 seconds at most, when the daemon does not answer.
 
 ## Write your own strategy
 

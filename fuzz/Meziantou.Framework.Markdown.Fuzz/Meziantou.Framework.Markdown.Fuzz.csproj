@@ -10,6 +10,7 @@
     <!-- The invariants every tree of Meziantou.Framework.Language shares -->
     <Compile Include="..\Meziantou.Framework.Language.Fuzz\SyntaxTreeInvariants.cs" Link="SyntaxTreeInvariants.cs" />
     <Compile Include="..\Meziantou.Framework.Language.Fuzz\TreeShape.cs" Link="TreeShape.cs" />
+    <Compile Include="..\..\common\ThreadCpuStopwatch.cs" Link="ThreadCpuStopwatch.cs" />
   </ItemGroup>
 
   <ItemGroup>

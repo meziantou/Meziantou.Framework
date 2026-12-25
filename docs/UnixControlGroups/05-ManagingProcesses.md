@@ -8,7 +8,7 @@ description: Move processes and threads into a control group, list them, freeze,
 | Member | What it does |
 | --- | --- |
 | [CGroup2.Root](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.Root) | The root control group, `/sys/fs/cgroup` |
-| `CreateOrGetChild(name)` | Creates a child control group, or returns the existing one |
+| `CreateOrGetChild(name)` | Creates a child control group, or returns the existing one. Throws a `DirectoryNotFoundException` when the parent was deleted |
 | `GetChild(name)` | Returns an existing child control group, or `null` |
 | [Exists()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.Exists) | Tells whether the control group still exists |
 | [Name](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.Name), [Parent](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.Parent) | The name of the control group and its parent, `null` for the root |
@@ -20,7 +20,7 @@ A name is a single folder name: an empty name, `.`, `..` or a name containing `/
 
 - `AssociateProcess(process)` and `AssociateProcess(pid)` move a process, with all its threads. The processes it starts afterward start in the same control group.
 - `AssociateThread(tid)` moves a single thread, within the rules of the thread mode of the kernel (Linux 4.14 or later).
-- [GetProcesses()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetProcesses) and [GetThreads()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetThreads) list the process and thread identifiers of the control group.
+- [GetProcesses()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetProcesses) and [GetThreads()](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetThreads) list the process and thread identifiers of the control group, as they are when you call the method.
 
 A process belongs to exactly one control group: moving it removes it from the previous one.
 

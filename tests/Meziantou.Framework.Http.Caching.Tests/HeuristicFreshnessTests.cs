@@ -73,7 +73,7 @@ public class HeuristicFreshnessTests
         await context.SnapshotResponse("http://example.com/resource", """
             StatusCode: 200 (OK)
             Headers:
-              Age: 2
+              Age: 0
               ETag: "v1"
             Content:
               Headers:

@@ -40,6 +40,12 @@ public sealed class MarkdownHtmlBlockSyntax : MarkdownBlockSyntax
                     builder.Append('\n');
                 }
 
+                // The columns of a tab that a container took part of are spaces of the HTML
+                if (token.Value is int virtualSpaces)
+                {
+                    builder.Append(' ', virtualSpaces);
+                }
+
                 builder.Append(MarkdownText.TrimLineEnding(token.Text));
                 first = false;
             }

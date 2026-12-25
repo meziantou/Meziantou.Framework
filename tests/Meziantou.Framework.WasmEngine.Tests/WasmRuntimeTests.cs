@@ -19,6 +19,38 @@ public sealed class WasmRuntimeTests
 
     private static WasmModule Compile(string text) => Runtime.Compile(WasmRuntime.WatToWasm(text));
 
+    /// <summary>Creates the binary of a module from its sections (the text format would be too large for the modules near the limits).</summary>
+    private static byte[] CreateModule(params (byte Id, byte[] Content)[] sections)
+    {
+        var result = new List<byte> { 0x00, 0x61, 0x73, 0x6D, 1, 0, 0, 0 };
+        foreach (var (id, content) in sections)
+        {
+            result.Add(id);
+            result.AddRange(U32(content.Length));
+            result.AddRange(content);
+        }
+
+        return [.. result];
+    }
+
+    /// <summary>The binary of a vector whose items are the same.</summary>
+    private static byte[] Repeat(int count, params byte[] item) => [.. U32(count), .. Enumerable.Repeat(item, count).SelectMany(bytes => bytes)];
+
+    /// <summary>The binary of a code section with a function.</summary>
+    private static byte[] CodeSection(params byte[] body) => [1, .. U32(body.Length), .. body];
+
+    private static byte[] U32(int value)
+    {
+        var result = new List<byte>();
+        for (; value >= 0x80; value >>= 7)
+        {
+            result.Add((byte)(value | 0x80));
+        }
+
+        result.Add((byte)value);
+        return [.. result];
+    }
+
     [Fact]
     public void Documentation_GettingStarted()
     {
@@ -172,15 +204,21 @@ public sealed class WasmRuntimeTests
         });
         var module = runtime.Compile(WasmRuntime.WatToWasm("""(module (func (export "loop") (loop $l (br $l))))"""));
 
-        // The running code calls CheckInterrupt periodically: the exception it throws stops the code
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        // The running code calls CheckInterrupt periodically: the exception it throws stops the code. The action compares the
+        // time, so the timeout does not need a thread of the thread pool
+        var timeout = TimeSpan.FromMilliseconds(100);
+        var start = Stopwatch.GetTimestamp();
         using var store = runtime.CreateStore(new WasmStoreOptions
         {
-            CheckInterrupt = cancellation.Token.ThrowIfCancellationRequested,
+            CheckInterrupt = () =>
+            {
+                if (Stopwatch.GetElapsedTime(start) > timeout)
+                    throw new TimeoutException("The WebAssembly code runs for too long");
+            },
         });
 
         var loop = store.Instantiate(module).GetFunction("loop")!;
-        Assert.Throws<OperationCanceledException>(() => loop.Call());
+        Assert.Throws<TimeoutException>(() => loop.Call());
         #endregion
     }
 
@@ -541,6 +579,245 @@ public sealed class WasmRuntimeTests
         Assert.False(runtime.Interruptions.IsRunning);
     }
 
+    /// <summary>The stores leave the timer in any order, by their index in its list.</summary>
+    [Fact]
+    public void Interruption_Timer_StoresDisposedInAnyOrder_NotifiesTheOtherOnes()
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { InterruptionCheckInterval = TimeSpan.FromMilliseconds(1) });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""(module (func (export "loop") (loop $l (br $l))))"""));
+        var stores = Enumerable.Range(0, 20).Select(_ => runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => throw new TimeoutException("Interrupted") })).ToList();
+        foreach (var index in (int[])[0, 18, 7, 7, 0, 14, 3])
+        {
+            stores[index].Dispose();
+            stores[index].Dispose();
+            stores.RemoveAt(index);
+        }
+
+        foreach (var store in stores)
+        {
+            Assert.Throws<TimeoutException>(() => store.Instantiate(module).GetFunction("loop")!.Call());
+        }
+
+        while (stores.Count > 0)
+        {
+            Assert.True(runtime.Interruptions.IsRunning);
+            stores[stores.Count / 2].Dispose();
+            stores.RemoveAt(stores.Count / 2);
+        }
+
+        Assert.False(runtime.Interruptions.IsRunning);
+    }
+
+    [Fact]
+    public void Interruption_WhenTheThreadPoolIsBusy_IsInterrupted()
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { InterruptionCheckInterval = TimeSpan.FromMilliseconds(1) });
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => throw new TimeoutException("Interrupted") });
+        var loop = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""(module (func (export "loop") (loop $l (br $l))))"""))).GetFunction("loop")!;
+
+        // The blocked work items use the threads of the pool, which adds a few threads per second
+        using var release = new ManualResetEventSlim();
+        ThreadPool.GetMinThreads(out var threads, out _);
+        using var blocked = new CountdownEvent(threads + 1000);
+        for (var i = 0; i < blocked.InitialCount; i++)
+        {
+            ThreadPool.UnsafeQueueUserWorkItem(_ =>
+            {
+                release.Wait();
+                blocked.Signal();
+            }, state: null);
+        }
+
+        try
+        {
+            Assert.Throws<TimeoutException>(() => loop.Call());
+        }
+        finally
+        {
+            release.Set();
+            blocked.Wait();
+        }
+    }
+
+    /// <summary>The thread of the interruptions references neither the runtimes nor the stores.</summary>
+    [Fact]
+    public void Interruption_StoresAndRuntimesThatAreNotDisposed_AreCollected()
+    {
+        var (runtime, store) = Create();
+        for (var i = 0; i < 100 && (runtime.IsAlive || store.IsAlive); i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            Thread.Sleep(10);
+        }
+
+        Assert.False(store.IsAlive);
+        Assert.False(runtime.IsAlive);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static (WeakReference Runtime, WeakReference Store) Create()
+        {
+#pragma warning disable CA2000 // Dispose objects before losing scope: the test collects objects that are not disposed
+            var runtime = new WasmRuntime(new WasmRuntimeOptions { InterruptionCheckInterval = TimeSpan.FromMilliseconds(1) });
+#pragma warning restore CA2000
+            var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = () => { } });
+            return (new WeakReference(runtime), new WeakReference(store));
+        }
+    }
+
+    /// <summary>On the platforms that have no threads, the running code reads the clock.</summary>
+    [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(int.MaxValue, 1)]
+    public void Interruption_WithoutThreads_ReadsTheClock(int threshold, int? osrThreshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, OsrThreshold = osrThreshold, InterruptionCheckInterval = TimeSpan.FromMilliseconds(5), PollsInterruptions = true });
+        var start = Stopwatch.GetTimestamp();
+        var calls = new List<TimeSpan>();
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                calls.Add(Stopwatch.GetElapsedTime(start));
+                if (calls.Count == 4)
+                    throw new TimeoutException("Interrupted");
+            },
+        });
+        Assert.False(runtime.Interruptions.IsRunning);
+        var loop = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""(module (func (export "loop") (loop $l (br $l))))"""))).GetFunction("loop")!;
+        Assert.Throws<TimeoutException>(() => loop.Call());
+        Assert.HasCount(4, calls);
+        Assert.True(calls[3] >= TimeSpan.FromMilliseconds(20));
+    }
+
+    /// <summary>A function without loops that calls the action after its bulk instructions, whose results are the ones of a function that is not interrupted.</summary>
+    [Theory]
+    [InlineData(-1, "memory.fill")]
+    [InlineData(0, "memory.fill")]
+    [InlineData(-1, "memory.fill64")]
+    [InlineData(0, "memory.fill64")]
+    [InlineData(-1, "memory.copy")]
+    [InlineData(0, "memory.copy")]
+    [InlineData(-1, "memory.copy2")]
+    [InlineData(0, "memory.copy2")]
+    [InlineData(-1, "memory.init")]
+    [InlineData(0, "memory.init")]
+    [InlineData(-1, "memory.grow")]
+    [InlineData(0, "memory.grow")]
+    [InlineData(-1, "table.fill")]
+    [InlineData(0, "table.fill")]
+    [InlineData(-1, "table.copy")]
+    [InlineData(0, "table.copy")]
+    [InlineData(-1, "table.init")]
+    [InlineData(0, "table.init")]
+    [InlineData(-1, "table.grow")]
+    [InlineData(0, "table.grow")]
+    [InlineData(-1, "array.new")]
+    [InlineData(0, "array.new")]
+    [InlineData(-1, "array.new-ref")]
+    [InlineData(0, "array.new-ref")]
+    [InlineData(-1, "array.new_default")]
+    [InlineData(0, "array.new_default")]
+    [InlineData(-1, "array.new_data")]
+    [InlineData(0, "array.new_data")]
+    [InlineData(-1, "array.new_elem")]
+    [InlineData(0, "array.new_elem")]
+    [InlineData(-1, "array.fill")]
+    [InlineData(0, "array.fill")]
+    [InlineData(-1, "array.copy")]
+    [InlineData(0, "array.copy")]
+    [InlineData(-1, "array.init_data")]
+    [InlineData(0, "array.init_data")]
+    [InlineData(-1, "array.init_elem")]
+    [InlineData(0, "array.init_elem")]
+    public void Interruption_AfterTheBulkInstructions_CallsTheAction(int threshold, string name)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, InterruptsAllLoops = true });
+        var module = runtime.Compile(WasmRuntime.WatToWasm($$"""
+            (module
+              (type $bytes (array (mut i8)))
+              (type $refs (array (mut funcref)))
+              (memory $m (export "memory") 1 1000)
+              (memory $m2 1)
+              (memory $m64 i64 1)
+              (table $t 1000 100000 funcref)
+              (table $t2 1000 funcref)
+              (data $d "{{new string('a', 600)}}")
+              (elem $e func {{string.Join(' ', Enumerable.Repeat("$action", 600))}})
+              (global $a (ref $bytes) (array.new_default $bytes (i32.const 1000)))
+              (global $r (ref $refs) (array.new_default $refs (i32.const 1000)))
+              (func $action (export "action")
+                (drop (memory.grow $m (i32.const 1)))
+                (i32.store $m (i32.const 0) (i32.add (i32.load $m (i32.const 0)) (i32.const 1))))
+              (func $store (param i32) (i32.store $m (i32.const 4) (local.get 0)))
+              (func (export "empty") (param $n i32) (result i32) (i32.const 1000) (call $store (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "memory.fill") (param $n i32) (result i32) (i32.const 1000) (memory.fill $m (i32.const 100) (i32.const 1) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "memory.fill64") (param $n i32) (result i32) (i32.const 1000) (memory.fill $m64 (i64.const 100) (i32.const 1) (i64.extend_i32_u (local.get $n))) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "memory.copy") (param $n i32) (result i32) (i32.const 1000) (memory.copy $m $m (i32.const 100) (i32.const 1000) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "memory.copy2") (param $n i32) (result i32) (i32.const 1000) (memory.copy $m $m2 (i32.const 100) (i32.const 1000) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "memory.init") (param $n i32) (result i32) (i32.const 1000) (memory.init $m $d (i32.const 100) (i32.const 0) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "memory.grow") (param $n i32) (result i32) (i32.const 1000) (drop (memory.grow $m (i32.const 1))) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "table.fill") (param $n i32) (result i32) (i32.const 1000) (table.fill $t (i32.const 0) (ref.null func) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "table.copy") (param $n i32) (result i32) (i32.const 1000) (table.copy $t $t2 (i32.const 0) (i32.const 0) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "table.init") (param $n i32) (result i32) (i32.const 1000) (table.init $t $e (i32.const 0) (i32.const 0) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "table.grow") (param $n i32) (result i32) (i32.const 1000) (drop (table.grow $t (ref.null func) (local.get $n))) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "array.new") (param $n i32) (result i32) (i32.const 1000) (drop (array.new $bytes (i32.const 1) (local.get $n))) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "array.new-ref") (param $n i32) (result i32) (i32.const 1000) (drop (array.new $refs (ref.null func) (local.get $n))) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "array.new_default") (param $n i32) (result i32) (i32.const 1000) (drop (array.new_default $bytes (local.get $n))) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "array.new_data") (param $n i32) (result i32) (i32.const 1000) (drop (array.new_data $bytes $d (i32.const 0) (local.get $n))) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "array.new_elem") (param $n i32) (result i32) (i32.const 1000) (drop (array.new_elem $refs $e (i32.const 0) (local.get $n))) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "array.fill") (param $n i32) (result i32) (i32.const 1000) (array.fill $bytes (global.get $a) (i32.const 0) (i32.const 1) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "array.copy") (param $n i32) (result i32) (i32.const 1000) (array.copy $bytes $bytes (global.get $a) (i32.const 0) (global.get $a) (i32.const 1) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "array.init_data") (param $n i32) (result i32) (i32.const 1000) (array.init_data $bytes $d (global.get $a) (i32.const 0) (i32.const 0) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add))
+              (func (export "array.init_elem") (param $n i32) (result i32) (i32.const 1000) (array.init_elem $refs $e (global.get $r) (i32.const 0) (i32.const 0) (local.get $n)) (i32.load $m (i32.const 0)) (i32.add)))
+            """));
+        WasmInstance? instance = null;
+        var isRunning = false;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (instance is null || isRunning)
+                    return;
+
+                // The action grows the memory, whose address is in the locals of the compiled code
+                isRunning = true;
+                instance.GetFunction("action")!.Call();
+                isRunning = false;
+            },
+        });
+        var created = store.Instantiate(module);
+        var count = WasmValue.FromI32(600);
+
+        // The start of a function that makes calls checks the interruption: the ones without calls and loops do not
+        created.GetFunction(name)!.Call(count);
+        instance = created;
+        var checksOfTheStart = threshold < 0 ? 1 : 0;
+        Assert.Equal(1000 + checksOfTheStart + 1, created.GetFunction(name)!.Call(count)[0].I32);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Interruption_BulkInstructionsWithoutLoops_AreInterrupted(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, InterruptsAllLoops = true });
+        var checks = 0;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (++checks == 4)
+                    throw new TimeoutException("Interrupted");
+            },
+        });
+        var fills = string.Concat(Enumerable.Range(1, 40).Select(i => $"(memory.fill (i32.const 0) (i32.const {i}) (i32.const 65536))"));
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm($"""(module (memory (export "memory") 1) (func (export "f") {fills}))""")));
+        Assert.Throws<TimeoutException>(() => instance.GetFunction("f")!.Call());
+        Assert.Equal(threshold < 0 ? 3 : 4, instance.GetMemory("memory")!.GetSpan()[0]);
+    }
+
     [Fact]
     public void Interruption_OnlyTheStoresWithAnAction_AreInterrupted()
     {
@@ -577,10 +854,15 @@ public sealed class WasmRuntimeTests
               (func (export "run") (call $wait)))
             """));
 
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        var timeout = TimeSpan.FromMilliseconds(100);
+        var start = Stopwatch.GetTimestamp();
         using var store = runtime.CreateStore(new WasmStoreOptions
         {
-            CheckInterrupt = cancellation.Token.ThrowIfCancellationRequested,
+            CheckInterrupt = () =>
+            {
+                if (Stopwatch.GetElapsedTime(start) > timeout)
+                    throw new TimeoutException("The WebAssembly code runs for too long");
+            },
         });
 
         // A host function that waits calls CheckInterrupt while it waits: the exception of the action stops the code
@@ -593,7 +875,7 @@ public sealed class WasmRuntimeTests
             }
         });
         var run = store.Instantiate(module, [wait]).GetFunction("run")!;
-        Assert.Throws<OperationCanceledException>(() => run.Call());
+        Assert.Throws<TimeoutException>(() => run.Call());
         #endregion
     }
 
@@ -746,7 +1028,7 @@ public sealed class WasmRuntimeTests
             Assert.Equal(expectedStack.Heights, actualStack.Heights);
             Assert.Equal(expectedStack.Pops, actualStack.Pops);
             Assert.Equal(expected.BranchTables, actual.BranchTables);
-            Assert.HasCount(expected.Locals.Length, actual.Locals);
+            Assert.Equal(expected.Locals.Length, actual.Locals.Length);
             for (var j = 0; j < expected.Locals.Length; j++)
             {
                 Assert.Equal(expected.Locals[j].Code, actual.Locals[j].Code);
@@ -786,6 +1068,83 @@ public sealed class WasmRuntimeTests
             Assert.Equal(53, run.Call(WasmValue.FromI32(5))[0].I32);
             Assert.Equal(-81985529216486896L, instance.GetFunction("big")!.Call()[0].I64);
         }
+    }
+
+    [Fact]
+    public void CodeCache_DecodesTheFunctionsWhenTheyAreUsed()
+    {
+        var bytes = WasmRuntime.WatToWasm(CodeCacheModule);
+        using var runtime = new WasmRuntime();
+        var cache = runtime.Compile(bytes).CreateCodeCache();
+        var module = (ManagedModule)runtime.Compile(bytes, cache);
+
+        // The module keeps a copy of the cache
+        cache.AsSpan().Clear();
+        Assert.True(module.Info.ThrowsExceptions);
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        Assert.All(module.Info.Code, code => Assert.False(code.IsDecoded));
+
+        Assert.Equal(3, instance.GetFunction("run")!.Call(WasmValue.FromI32(0))[0].I32);
+        Assert.Equal([true, false, true, false], module.Info.Code.Select(code => code.IsDecoded));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void CodeCache_FunctionsDecodedBySeveralThreads(int threshold)
+    {
+        var bytes = WasmRuntime.WatToWasm(CodeCacheModule);
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var cache = runtime.Compile(bytes).CreateCodeCache();
+        for (var i = 0; i < 20; i++)
+        {
+            var module = runtime.Compile(bytes, cache);
+            Assert.True(module.IsLoadedFromCodeCache);
+            using var barrier = new Barrier(4);
+            var results = new int[4][];
+            var threads = Enumerable.Range(0, results.Length).Select(index => new Thread(() =>
+            {
+                using var store = runtime.CreateStore();
+                var run = store.Instantiate(module).GetFunction("run")!;
+                barrier.SignalAndWait();
+                results[index] = [run.Call(WasmValue.FromI32(0))[0].I32, run.Call(WasmValue.FromI32(1))[0].I32, run.Call(WasmValue.FromI32(5))[0].I32];
+            })).ToList();
+            threads.ForEach(thread => thread.Start());
+            threads.ForEach(thread => thread.Join());
+            Assert.All(results, result => Assert.Equal([3, 5, 53], result));
+        }
+    }
+
+    [Fact]
+    public void CodeCache_MalformedCodeWithAValidHash_Throws()
+    {
+        var bytes = WasmRuntime.WatToWasm("""(module (func (export "f") (result i32) (i32.const 1)))""");
+        using var runtime = new WasmRuntime();
+        var cache = runtime.Compile(bytes).CreateCodeCache();
+
+        // The number of instructions is the first byte of the code, which is the end of the cache
+        var instructions = cache.AsSpan().LastIndexOf([(byte)2, (byte)Op.I32Const]);
+        cache[instructions] = 1;
+        System.Security.Cryptography.SHA256.HashData(cache.AsSpan(..^CodeCache.HashSize), cache.AsSpan(^CodeCache.HashSize..));
+        using var store = runtime.CreateStore();
+        var function = store.Instantiate(runtime.Compile(bytes, cache)).GetFunction("f")!;
+        Assert.Throws<InvalidOperationException>(() => function.Call());
+    }
+
+    [Fact]
+    public void EstimatedMemorySize_DependsOnTheContentOfTheModule()
+    {
+        // 1,000 functions of 1,000 instructions, of 16 bytes each
+        byte[] body = [0, .. Enumerable.Repeat<byte[]>([0x41, 0, 0x1A], 500).SelectMany(bytes => bytes), 0x0B];
+        var bytes = CreateModule((1, [1, 0x60, 0, 0]), (3, Repeat(1000, 0)), (10, Repeat(1000, [.. U32(body.Length), .. body])));
+        using var runtime = new WasmRuntime();
+        var module = runtime.Compile(bytes);
+        Assert.InRange(module.EstimatedMemorySize, bytes.Length + 16_000_000, bytes.Length + 17_000_000);
+        Assert.Equal(module.EstimatedMemorySize, runtime.Compile(bytes, module.CreateCodeCache()).EstimatedMemorySize);
+
+        var empty = runtime.Compile(WasmRuntime.WatToWasm("(module)"));
+        Assert.InRange(empty.EstimatedMemorySize, 8, 1000);
     }
 
     [Theory]
@@ -881,11 +1240,328 @@ public sealed class WasmRuntimeTests
     }
 
     [Fact]
+    public void Documentation_CompilationLimits()
+    {
+        #region WasmEngine_CompilationLimits
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions
+        {
+            MaxModuleSize = 10 * 1024 * 1024,
+            MaxModuleFunctions = 50_000,
+            MaxModuleMemories = 1,
+        });
+
+        // The token cancels a compilation that takes too long
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var module = runtime.Compile(WasmRuntime.WatToWasm("(module (memory 1))"), cancellation.Token);
+        Assert.True(module.EstimatedMemorySize < 10_000);
+
+        // A module that exceeds a limit is not valid
+        var twoMemories = WasmRuntime.WatToWasm("(module (memory 1) (memory 1))");
+        Assert.False(runtime.Validate(twoMemories));
+        Assert.Throws<WasmCompileException>(() => runtime.Compile(twoMemories, cancellation.Token));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Locals_RunsOfSeveralTypes(int threshold)
+    {
+        // The locals are 2 parameters, then runs of 1, 299, 1, 700 and 10 locals
+        static string Local(string type, int count) => "(local " + string.Join(' ', Enumerable.Repeat(type, count)) + ")";
+        var bytes = WasmRuntime.WatToWasm($$"""
+            (module
+              (type $s (struct (field i32)))
+              (func (export "run") (param i32 f64) (result i32 i64 f64 i64 i32 i32)
+                {{Local("i32", 1)}} {{Local("i64", 299)}} {{Local("f64", 1)}} {{Local("i64", 700)}} {{Local("(ref $s)", 10)}}
+                (local.set 2 (i32.add (local.get 2) (local.get 0)))
+                (local.set 3 (i64.const 3))
+                (local.set 301 (i64.add (local.get 301) (local.get 3)))
+                (local.set 302 (f64.add (local.get 302) (local.get 1)))
+                (local.set 303 (i64.const 303))
+                (local.set 1002 (i64.add (local.get 1002) (local.get 303)))
+                (local.set 1012 (struct.new $s (i32.const 1012)))
+                (local.get 2) (local.get 301) (local.get 302) (local.get 1002)
+                (struct.get $s 0 (local.get 1012))
+                (i64.eqz (local.get 1001))))
+            """);
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var compiled = runtime.Compile(bytes);
+        foreach (var module in new[] { compiled, runtime.Compile(bytes, compiled.CreateCodeCache()) })
+        {
+            var code = Assert.Single(((ManagedModule)module).Info.Code);
+            Assert.Equal(1013, code.Locals.Length);
+            Assert.Equal([3, 302, 303, 1003, 1013], code.Locals.Runs.ToArray().Select(run => run.End));
+            Assert.Equal([ValueCode.I32, ValueCode.F64, ValueCode.I32, ValueCode.I64, ValueCode.I64, ValueCode.F64, ValueCode.I64, ValueCode.I64, ValueCode.Ref, ValueCode.Ref], new[] { 0, 1, 2, 3, 301, 302, 303, 1002, 1003, 1012 }.Select(index => code.Locals[index].Code));
+
+            using var store = runtime.CreateStore();
+            var run = store.Instantiate(module).GetFunction("run")!;
+            for (var i = 0; i < 2; i++)
+            {
+                var results = run.Call(WasmValue.FromI32(7), WasmValue.FromF64(1.5));
+                Assert.Equal((7, 3L, 1.5, 303L, 1012, 1), (results[0].I32, results[1].I64, results[2].F64, results[3].I64, results[4].I32, results[5].I32));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("(local.get 300)", false)]
+    [InlineData("(local.set 300 (local.get 0)) (local.get 300)", true)]
+    [InlineData("(local.get 0)", true)]
+    [InlineData("(local.set 300 (local.get 0)) (local.get 299)", false)]
+    [InlineData("(block (local.set 300 (local.get 0))) (local.get 300)", false)]
+    [InlineData("(local.set 301 (local.get 0)) (local.get 0)", false)]
+    public void Validate_LocalsWithoutDefaultValue_AreSetBeforeTheyAreRead(string code, bool expected)
+    {
+        // The locals 1 to 300 are not nullable. The validator reuses the state of the locals: the previous functions do not change it
+        var locals = string.Concat(Enumerable.Repeat(" (ref $s)", 300));
+        var bytes = WasmRuntime.WatToWasm($"(module (type $s (struct)) (func (param (ref $s)) (result (ref $s)) (local{locals}) {code}))");
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(expected, Runtime.Validate(bytes));
+        }
+    }
+
+    [Fact]
+    public void Compile_FunctionsWithManyLocals_UseTheMemoryOfTheirDeclarations()
+    {
+        // 5,000 functions of 50,000 locals in 40 KB: an array of the types of the locals would use 4 GB
+        const int Count = 5000;
+        byte[] function = [6, 1, .. U32(50_000), 0x7F, 0x0B];
+        var bytes = CreateModule((1, [1, 0x60, 0, 0]), (3, Repeat(Count, 0)), (10, Repeat(Count, function)));
+        using var runtime = new WasmRuntime();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.True(runtime.Validate(bytes));
+        var module = runtime.Compile(bytes);
+        var cache = module.CreateCodeCache();
+        Assert.True(runtime.Compile(bytes, cache).IsLoadedFromCodeCache);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 100_000_000);
+        Assert.InRange(cache.Length, 0, 200_000);
+        Assert.InRange(module.EstimatedMemorySize, 0, 10_000_000);
+
+        // The maximum is 50,000 locals by function
+        Assert.False(runtime.Validate(CreateModule((1, [1, 0x60, 0, 0]), (3, [1, 0]), (10, CodeSection([1, .. U32(50_001), 0x7F, 0x0B])))));
+    }
+
+    [Theory]
+    [InlineData("parameters", 1000)]
+    [InlineData("results", 1000)]
+    [InlineData("fields", 10_000)]
+    [InlineData("supertypes", 63)]
+    [InlineData("supertypes-of-a-group", 63)]
+    [InlineData("supertypes-of-two-groups", 63)]
+    [InlineData("tables", 100_000)]
+    [InlineData("memories", 100)]
+    [InlineData("data-segments", 100_000)]
+    public void Compile_LimitsOfTheJavaScriptApi(string kind, int maximum)
+    {
+        Assert.True(Runtime.Validate(Create(maximum)));
+        _ = Runtime.Compile(Create(maximum));
+
+        Assert.False(Runtime.Validate(Create(maximum + 1)));
+        Assert.Throws<WasmCompileException>(() => Runtime.Compile(Create(maximum + 1)));
+
+        byte[] Create(int count)
+        {
+            // A struct type without fields, whose supertype is the previous type, except for the first one
+            byte[] SubTypes(int start, int count) => [.. Enumerable.Range(start, count).SelectMany(index => index == 0 ? (byte[])[0x50, 0, 0x5F, 0] : [0x50, 1, .. U32(index - 1), 0x5F, 0])];
+            return kind switch
+            {
+                "parameters" => CreateModule((1, [1, 0x60, .. Repeat(count, 0x7F), 0])),
+                "results" => CreateModule((1, [1, 0x60, 0, .. Repeat(count, 0x7F)])),
+                "fields" => CreateModule((1, [1, 0x5F, .. Repeat(count, 0x7F, 0)])),
+                "supertypes" => CreateModule((1, [.. U32(count + 1), .. SubTypes(0, count + 1)])),
+                "supertypes-of-a-group" => CreateModule((1, [1, 0x4E, .. U32(count + 1), .. SubTypes(0, count + 1)])),
+                "supertypes-of-two-groups" => CreateModule((1, [2, 0x4E, 40, .. SubTypes(0, 40), 0x4E, .. U32(count + 1 - 40), .. SubTypes(40, count + 1 - 40)])),
+                "tables" => CreateModule((4, Repeat(count, 0x70, 0, 0))),
+                "memories" => CreateModule((5, Repeat(count, 0, 0))),
+                _ => CreateModule((11, Repeat(count, 1, 0))),
+            };
+        }
+    }
+
+    [Theory]
+    [InlineData("size")]
+    [InlineData("types")]
+    [InlineData("types-of-a-group")]
+    [InlineData("functions")]
+    [InlineData("imported-functions")]
+    [InlineData("tables")]
+    [InlineData("imported-tables")]
+    [InlineData("memories")]
+    [InlineData("imported-memories")]
+    public void Compile_LimitsOfTheOptions(string kind)
+    {
+        // Each module has 3 items of its kind
+        var text = kind switch
+        {
+            "types" => "(type (func)) (type (struct)) (type (array i32))",
+            "types-of-a-group" => "(rec (type (func)) (type (struct)) (type (array i32)))",
+            "functions" => "(func) (func) (func)",
+            "imported-functions" => """(import "a" "b" (func)) (import "a" "c" (func)) (func)""",
+            "tables" => "(table 1 funcref) (table 1 funcref) (table 1 funcref)",
+            "imported-tables" => """(import "a" "b" (table 1 funcref)) (import "a" "c" (table 1 funcref)) (table 1 funcref)""",
+            "memories" => "(memory 1) (memory 1) (memory 1)",
+            "imported-memories" => """(import "a" "b" (memory 1)) (import "a" "c" (memory 1)) (memory 1)""",
+            _ => "",
+        };
+        var bytes = WasmRuntime.WatToWasm("(module " + text + ")");
+        var component = WasmRuntime.WatToWasm("(component (core module " + text + "))");
+        var cache = Runtime.Compile(bytes).CreateCodeCache();
+
+        using var allowed = new WasmRuntime(CreateOptions(3, component.Length));
+        Assert.True(allowed.Validate(bytes));
+        Assert.True(allowed.Compile(bytes, cache).IsLoadedFromCodeCache);
+        _ = allowed.CompileComponent(component);
+
+        using var limited = new WasmRuntime(CreateOptions(2, bytes.Length - 1));
+        Assert.False(limited.Validate(bytes));
+        Assert.Throws<WasmCompileException>(() => limited.Compile(bytes));
+        Assert.Throws<WasmCompileException>(() => limited.Compile(bytes.AsSpan()));
+        Assert.Throws<WasmCompileException>(() => limited.Compile(bytes, cache));
+        Assert.Throws<WasmCompileException>(() => limited.CompileComponent(component));
+
+        WasmRuntimeOptions CreateOptions(int count, long size) => kind switch
+        {
+            "types" or "types-of-a-group" => new() { MaxModuleTypes = count },
+            "functions" or "imported-functions" => new() { MaxModuleFunctions = count },
+            "tables" or "imported-tables" => new() { MaxModuleTables = count },
+            "memories" or "imported-memories" => new() { MaxModuleMemories = count },
+            _ => new() { MaxModuleSize = size },
+        };
+    }
+
+    [Fact]
+    public void Validate_CallsThatPushManyResults_HaveAMaximumNumberOfOperands()
+    {
+        // Each call of 2 bytes pushes 1,000 values. The unreachable instruction removes them: only their number is not valid
+        var types = (byte[])[1, 0x60, 0, .. Repeat(1000, 0x7F)];
+        byte[] CreateCalls(int count) => CreateModule((1, types), (3, [1, 0]), (10, CodeSection([0, .. Enumerable.Repeat<byte[]>([0x10, 0], count).SelectMany(bytes => bytes), 0x00, 0x0B])));
+        Assert.True(Runtime.Validate(CreateCalls(500)));
+        Assert.False(Runtime.Validate(CreateCalls(3000)));
+        Assert.Contains("too many operands", Assert.Throws<WasmCompileException>(() => Runtime.Compile(CreateCalls(3000))).Message);
+
+        // The values that are dropped are not on the stack
+        Assert.True(Runtime.Validate(CreateModule((1, types), (3, [1, 0]), (10, CodeSection([0, .. Enumerable.Repeat<byte[]>([0x10, 0, .. Enumerable.Repeat((byte)0x1A, 1000)], 1000).SelectMany(bytes => bytes), 0x10, 0, 0x0B])))));
+    }
+
+    [Fact]
+    public void Validate_BranchTableWithManyTargets_ChecksEachLabelOnce()
+    {
+        // 100,000 targets, whose label has 1,000 values: checking them for each target would allocate 1.6 GB
+        byte[] body =
+        [
+            0, 0x02, 0,
+            .. Enumerable.Repeat<byte[]>([0x41, 0], 1001).SelectMany(bytes => bytes),
+            0x0E, .. Repeat(100_000, 0), 0,
+            0x0B, 0x0B,
+        ];
+        var bytes = CreateModule((1, [1, 0x60, 0, .. Repeat(1000, 0x7F)]), (3, [1, 0]), (10, CodeSection(body)));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.True(Runtime.Validate(bytes));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 100_000_000);
+    }
+
+    [Theory]
+    [InlineData("(block $a (result i32) (block $b (result i64) (br_table $a $a (i32.const 1) (i32.const 0))) (drop) (i32.const 1)) (drop)", true)]
+    [InlineData("(block $a (result i32) (block $b (result i64) (br_table $a $a $b (i32.const 1) (i32.const 0))) (drop) (i32.const 1)) (drop)", false)]
+    [InlineData("(block $a (result i32) (block $b (result i64) (br_table $a $b $a (unreachable))) (drop) (i32.const 1)) (drop)", true)]
+    [InlineData("(block $a (result i32) (block $b (result i64) (br_table $a $b $a (unreachable) (i32.const 1) (i32.const 0))) (drop) (i32.const 1)) (drop)", false)]
+    [InlineData("(block $a (result i32) (block $b (br_table $a $b (i32.const 1) (i32.const 0))) (i32.const 1)) (drop)", false)]
+    [InlineData("(block $a (result i32 i64) (br_table $a $a (i64.const 1) (i32.const 0))) (drop) (drop)", false)]
+    [InlineData("(block $a (result i32 i64) (br_table $a $a (unreachable) (i64.const 1) (i32.const 0))) (drop) (drop)", true)]
+    [InlineData("(block $a (result i32 i64) (br_table $a $a (unreachable) (i32.const 1) (i32.const 0))) (drop) (drop)", false)]
+    [InlineData("(block $a (result i32) (i32.const 1) (block $b (br_table $a $a (i32.const 0))) (drop) (i32.const 1)) (drop)", false)]
+    public void Validate_BranchTable_ChecksTheOperandsOfTheLabels(string code, bool expected)
+        => Assert.Equal(expected, Runtime.Validate(WasmRuntime.WatToWasm("(module (func " + code + "))")));
+
+    [Fact]
+    public void Compile_CancelledInAFunction_Throws()
+    {
+        // A function and a constant expression of 10,000 instructions
+        var nops = Enumerable.Repeat((byte)0x01, 10_000).ToArray();
+        var module = ((ManagedModule)Compile("(module (func))")).Info;
+        Assert.Throws<OperationCanceledException>(() =>
+        {
+            var reader = new WasmReader([.. nops, 0x0B], 0, nops.Length + 1);
+            FunctionCompiler.CompileFunction(module, ref reader, module.Functions[0], LocalTypes.Empty, new CancellationToken(canceled: true));
+        });
+
+        byte[] additions = [0x41, 0, .. Enumerable.Repeat<byte[]>([0x41, 1, 0x6A], 5000).SelectMany(bytes => bytes), 0x0B];
+        Assert.Throws<OperationCanceledException>(() =>
+        {
+            var reader = new WasmReader(additions, 0, additions.Length);
+            FunctionCompiler.CompileConstant(module, ref reader, ValType.I32, globalLimit: 0, new CancellationToken(canceled: true));
+        });
+    }
+
+    [Fact]
+    public void Compile_Cancelled_Throws()
+    {
+        var bytes = WasmRuntime.WatToWasm(CodeCacheModule);
+        var cache = Runtime.Compile(bytes).CreateCodeCache();
+        var token = new CancellationToken(canceled: true);
+        Assert.Throws<OperationCanceledException>(() => Runtime.Validate(bytes, token));
+        Assert.Throws<OperationCanceledException>(() => Runtime.Compile(bytes, token));
+        Assert.Throws<OperationCanceledException>(() => Runtime.Compile(bytes, cache, token));
+    }
+
+    [Fact]
+    public void Compile_DataSegments_AreNotCopied()
+    {
+        const int Size = 50_000_000;
+        var bytes = CreateModule((11, [2, 1, .. U32(Size), .. new byte[Size], 1, 0]));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var module = Runtime.Compile(bytes);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 5_000_000);
+        Assert.Equal([Size, 0], ((ManagedModule)module).Info.Data.Select(segment => segment.Bytes.Length));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Casts_DeepHierarchyOfSeveralModules(int threshold)
+    {
+        // The types have 63 supertypes, in groups that both modules have; the second hierarchy has another root
+        static string Types(string name, string field) => $"(type ${name}0 (sub (struct (field {field}))))" + string.Concat(Enumerable.Range(1, 63).Select(index => $"(type ${name}{index} (sub ${name}{index - 1} (struct (field {field}))))"));
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var values = runtime.Compile(WasmRuntime.WatToWasm($$"""
+            (module {{Types("a", "i32")}} {{Types("b", "i64")}}
+              (func (export "a63") (result anyref) (struct.new_default $a63))
+              (func (export "a31") (result anyref) (struct.new_default $a31))
+              (func (export "b63") (result anyref) (struct.new_default $b63)))
+            """));
+        var tests = runtime.Compile(WasmRuntime.WatToWasm($$"""
+            (module {{Types("b", "i64")}} {{Types("a", "i32")}}
+              (func (export "test") (param anyref) (result i32 i32 i32 i32)
+                (ref.test (ref $a0) (local.get 0)) (ref.test (ref $a31) (local.get 0)) (ref.test (ref $a32) (local.get 0)) (ref.test (ref $a63) (local.get 0))))
+            """));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(values);
+        var test = store.Instantiate(tests).GetFunction("test")!;
+        Assert.Equal([1, 1, 1, 1], Test("a63"));
+        Assert.Equal([1, 1, 0, 0], Test("a31"));
+        Assert.Equal([0, 0, 0, 0], Test("b63"));
+
+        IEnumerable<int> Test(string name) => test.Call(instance.GetFunction(name)!.Call()[0]).Select(value => value.I32).ToArray();
+    }
+
+    [Fact]
     public void Options_WhenNotValid_Throw()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new WasmRuntime(new WasmRuntimeOptions { InterruptionCheckInterval = TimeSpan.Zero }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new WasmRuntime(new WasmRuntimeOptions { MaxStackSize = 0 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new WasmRuntime(new WasmRuntimeOptions { MaxMemorySize = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasmRuntime(new WasmRuntimeOptions { MaxModuleSize = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasmRuntime(new WasmRuntimeOptions { MaxModuleTypes = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasmRuntime(new WasmRuntimeOptions { MaxModuleFunctions = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasmRuntime(new WasmRuntimeOptions { MaxModuleTables = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasmRuntime(new WasmRuntimeOptions { MaxModuleMemories = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Runtime.CreateStore(new WasmStoreOptions { MaxTableElements = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Runtime.CreateStore(new WasmStoreOptions { MaxTotalMemorySize = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Runtime.CreateStore(new WasmStoreOptions { MaxTotalTableElements = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Runtime.CreateStore(new WasmStoreOptions { MaxInstances = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Runtime.CreateStore(new WasmStoreOptions { MaxGcObjectsSize = -1 }));
     }
 
     [Theory]
@@ -916,6 +1592,50 @@ public sealed class WasmRuntimeTests
         var run = store.Instantiate(module).GetFunction("run")!;
         Assert.Equal(5050, run.Call(WasmValue.FromI32(100))[0].I32);
         Assert.Equal(threshold >= 0 && System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported, ((CodeFunction)run).Code.Compiled is not null);
+    }
+
+    /// <summary>The exception of a host function is not the one of a compiled function that is not valid: the function does not run again.</summary>
+    [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(int.MaxValue, 1)]
+    public void HostFunction_ThrowingInvalidProgramException_IsCalledOnce(int threshold, int? osrThreshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, OsrThreshold = osrThreshold });
+        using var store = runtime.CreateStore();
+        var calls = 0;
+        var host = store.CreateFunction(new WasmFunctionType([], []), (arguments, results) =>
+        {
+            calls++;
+#pragma warning disable MA0012 // Do not raise reserved exception type: the test needs the exception that the runtime throws for invalid code
+            throw new InvalidProgramException("The exception of the host");
+#pragma warning restore MA0012
+        });
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "env" "host" (func $host))
+              (func $call (export "call") (call $host))
+              (func (export "nested") (call $call))
+              (func (export "loop") (param i32)
+                (loop $next
+                  (if (i32.eqz (local.get 0)) (then (call $host)))
+                  (local.set 0 (i32.sub (local.get 0) (i32.const 1)))
+                  (br $next))))
+            """)), [host]);
+        JitOps.ThrowOnInvalidProgram = false;
+        try
+        {
+            foreach (var (name, arguments) in ((string, WasmValue[])[])[("call", []), ("nested", []), ("loop", [WasmValue.FromI32(10)]), ("call", [])])
+            {
+                calls = 0;
+                Assert.Equal("The exception of the host", Assert.Throws<InvalidProgramException>(() => instance.GetFunction(name)!.Call(arguments)).Message);
+                Assert.Equal(1, calls);
+            }
+        }
+        finally
+        {
+            JitOps.ThrowOnInvalidProgram = true;
+        }
     }
 
     [Fact]
@@ -1956,16 +2676,305 @@ public sealed class WasmRuntimeTests
     }
 
     [Theory]
+    // A string or an identifier is not a number
+    [InlineData("(module (func (drop (i32.const \"5\"))))")]
+    [InlineData("(module (func (drop (i32.const $5))))")]
+    [InlineData("(module (func (drop (i64.const \"5\"))))")]
+    [InlineData("(module (func (drop (f32.const \"5\"))))")]
+    [InlineData("(module (func (drop (f64.const $nan))))")]
+    [InlineData("(module (func (drop (v128.const \"i64x2\" 1 2))))")]
+    [InlineData("(module (func (drop (v128.const i64x2 1 $2))))")]
+    [InlineData("(module (func (drop (i8x16.extract_lane_s \"1\" (v128.const i64x2 1 2)))))")]
+    [InlineData("(module (memory 1) (func (drop (i32.load \"offset=1\" (i32.const 0)))))")]
+    [InlineData("(module (memory 1) (func (drop (i32.load $offset=1 (i32.const 0)))))")]
+    [InlineData("(module (func $f) (func (call \"0\")))")]
+    [InlineData("(module (memory $m $1))")]
+    [InlineData("(module (memory \"1\"))")]
+    [InlineData("(module (memory 1 \"2\"))")]
+    [InlineData("(module (table \"1\" funcref))")]
+    [InlineData("(module (type $a (array i32)) (func (drop (array.new_fixed $a \"1\" (i32.const 0)))))")]
+    // The rest of a field
+    [InlineData("(module (func (import \"a\" \"b\") (param i32) (local i32) (this is ignored) 1 2 3))")]
+    [InlineData("(module (func (import \"a\" \"b\") nop))")]
+    [InlineData("(module (global (import \"a\" \"b\") i32 (i32.const 0)))")]
+    [InlineData("(module (tag (import \"a\" \"b\") (param i32) nop))")]
+    [InlineData("(module (tag (param i32) nop))")]
+    [InlineData("(module (table (import \"a\" \"b\") 1 funcref (ref.null func)))")]
+    [InlineData("(module (table (import \"a\" \"b\") funcref (elem)))")]
+    [InlineData("(module (memory (import \"a\" \"b\") 1 (data \"x\")))")]
+    [InlineData("(module (memory (import \"a\" \"b\") (data \"x\")))")]
+    [InlineData("(module (memory 1 (data \"x\")))")]
+    [InlineData("(module (memory (data \"x\") 1))")]
+    [InlineData("(module (func) (table funcref (elem 0) 1))")]
+    [InlineData("(module (import \"a\" \"b\" (func (param i32) nop)))")]
+    [InlineData("(module (import \"a\" \"b\" (global i32 i32)))")]
+    [InlineData("(module (import \"a\" \"b\" (memory 1 2 3)))")]
+    [InlineData("(module (import \"a\" \"b\" (table 1 funcref 2)))")]
+    [InlineData("(module (import \"a\" \"b\" (tag (param i32) 1)))")]
+    [InlineData("(module (func (import \"a\" \"b\") (export \"c\")))")]
+    [InlineData("(module (func (export \"c\" \"d\")))")]
+    [InlineData("(module (type (struct (field $a i32 i32))))")]
+    // A segment with a memory or a table is active
+    [InlineData("(module (memory 1) (data (memory 0) \"abc\"))")]
+    [InlineData("(module (func) (table 1 funcref) (elem (i32.const 0) func (ref.func 0)))")]
+    [InlineData("(module (func) (table 1 funcref) (elem (i32.const 0) funcref 0))")]
+    public void WatToWasm_InvalidText_ThrowsFormatException(string text)
+    {
+        Assert.Throws<FormatException>(() => WasmRuntime.WatToWasm(text));
+    }
+
+    [Fact]
+    public void WatToWasm_UnpairedSurrogate_ThrowsFormatException()
+    {
+        Assert.Throws<FormatException>(() => WasmRuntime.WatToWasm("(module (memory 1) (data (i32.const 0) \"\ud800\"))"));
+        Assert.Throws<FormatException>(() => WasmRuntime.WatToWasm("(module (func (export \"a\udc00\")))"));
+        Assert.Throws<FormatException>(() => WasmRuntime.WatToWasm("(module (func (export \"\ud800a\")))"));
+    }
+
+    [Theory]
+    [InlineData("(module (func (drop (f32.const nan))))")]
+    [InlineData("(module (func (drop (f64.const -inf))))")]
+    [InlineData("(module (func (drop (v128.const f32x4 inf nan:0x1 0x1p-1 -1))))")]
+    [InlineData("(module (memory 1) (data 0 (i32.const 0) \"a\"))")]
+    [InlineData("(module (func) (table 1 funcref) (elem 0 (i32.const 0) 0))")]
+    [InlineData("(module (func) (table 1 funcref) (elem (i32.const 0) 0))")]
+    [InlineData("(module (func) (table 1 funcref) (elem (i32.const 0) (ref.func 0)))")]
+    [InlineData("(module (func (export \"a\") (export \"b\") (import \"c\" \"d\") (param i32)))")]
+    [InlineData("(module (memory 1) (data (i32.const 0) \"\ud83d\ude00\"))")]
+    public void WatToWasm_ValidText_IsAValidModule(string text)
+    {
+        Assert.True(Runtime.Validate(WasmRuntime.WatToWasm(text)));
+    }
+
+    [Fact]
+    public void WatToWasm_LocalsOfAFunctionWhoseTypeIsImplicit()
+    {
+        // (type 0) is the type of the parameters and results of $a
+        AssertLocalIsZero("(module (func $a (param i32) (result i32) (local.get 0)) (func (export \"f\") (type 0) (local $x i32) (local.get $x)))");
+
+        // The type is added by a function that follows, and by a block
+        AssertLocalIsZero("(module (func (export \"f\") (type 0) (local $x i32) (local.get $x)) (func $a (param i32) (result i32) (local.get 0)))");
+        AssertLocalIsZero("(module (func (export \"f\") (type 1) (local $x i32) (local.get $x)) (func (i32.const 1) (block (param i32) (result i32)) drop))");
+
+        static void AssertLocalIsZero(string text)
+        {
+            using var store = Runtime.CreateStore();
+            var function = store.Instantiate(Compile(text)).GetFunction("f")!;
+            Assert.Equal(0, function.Call(WasmValue.FromI32(5))[0].I32);
+        }
+    }
+
+    [Theory]
+    [InlineData("(module (func (param i32)) (func (type 0) (param i64)))")]
+    [InlineData("(module (func (type 0) (param i64)) (func (param i32)))")]
+    public void WatToWasm_InlineTypeThatIsNotTheImplicitType_Throws(string text)
+    {
+        var exception = Assert.Throws<FormatException>(() => WasmRuntime.WatToWasm(text));
+        Assert.Contains("inline function type", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("0x1", 25_001, "p-100004", 1.0)]
+    [InlineData("0x1", 25_001, "p-100005", 0.5)]
+    [InlineData("0x1", 50_000, "p-200000", 1.0)]
+    [InlineData("0x0.", 25_000, "1p100004", 1.0)]
+    [InlineData("0x1", 25_001, "p-99999999999999999999999999", 0.0)]
+    public void WatToWasm_HexadecimalFloatWithALargeExponent(string prefix, int zeros, string suffix, double expected)
+    {
+        var number = prefix + new string('0', zeros) + suffix;
+        using var store = Runtime.CreateStore();
+        var function = store.Instantiate(Compile("(module (func (export \"f\") (result f64 f32) (f64.const " + number + ") (f32.const " + number + ")))")).GetFunction("f")!;
+
+        var results = function.Call();
+        Assert.Equal(expected, results[0].F64);
+        Assert.Equal((float)expected, results[1].F32);
+    }
+
+    [Theory]
     [InlineData("(", ")")]
     [InlineData("(block ", ")")]
     [InlineData("block ", "end ")]
     public void WatToWasm_DeeplyNestedText_Throws(string open, string close)
     {
-        // The nesting is limited by the stack: deeper text is malformed, instead of a stack overflow
         const int Depth = 1_000_000;
         var text = "(module (func " + string.Concat(Enumerable.Repeat(open, Depth)) + string.Concat(Enumerable.Repeat(close, Depth)) + "))";
         var exception = Assert.Throws<FormatException>(() => WasmRuntime.WatToWasm(text));
         Assert.Contains("nesting too deep", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("(module (func ", "(block ", ")", "))", 9_998)]
+    [InlineData("(module (func ", "block ", "end ", "))", 10_000)]
+    [InlineData("(module (func ", "(if (i32.const 1) (then ", "))", "))", 4_999)]
+    [InlineData("(module (func (drop ", "(i32.eqz ", ")", ")))", 9_997)]
+    [InlineData("(module (global i32 (i32.const 0)) (func (local i32) (local.set 0 ", "(i32.add (global.get 0) ", ")", ")))", 9_997)]
+    public void WatToWasm_Nesting_DoesNotDependOnTheStack(string prefix, string open, string close, string suffix, int maximumDepth)
+    {
+        var content = open.StartsWith("(i32", StringComparison.Ordinal) ? "i32.const 1" : "";
+        if (content.Length > 0)
+        {
+            // The innermost operand is a list too
+            content = "(" + content + ")";
+            maximumDepth--;
+        }
+
+        var result = RunWithStack(256 * 1024, () => WasmRuntime.WatToWasm(CreateText(maximumDepth)));
+        Assert.Equal(RunWithStack(16 * 1024 * 1024, () => WasmRuntime.WatToWasm(CreateText(maximumDepth))), result);
+        Assert.True(Runtime.Validate(result));
+
+        // The same text is not valid with any stack
+        var exception = RunWithStack(16 * 1024 * 1024, () => Assert.Throws<FormatException>(() => WasmRuntime.WatToWasm(CreateText(maximumDepth + 1))));
+        Assert.Contains("nesting too deep", exception.Message, StringComparison.Ordinal);
+
+        string CreateText(int depth) => prefix + string.Concat(Enumerable.Repeat(open, depth)) + content + string.Concat(Enumerable.Repeat(close, depth)) + suffix;
+    }
+
+    private static T RunWithStack<T>(int stackSize, Func<T> action)
+    {
+        T? value = default;
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                value = action();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        }, stackSize);
+        thread.Start();
+        thread.Join();
+        Assert.Null(error);
+        return value!;
+    }
+
+    [Theory]
+    [InlineData("types")]
+    [InlineData("parameters")]
+    [InlineData("integer")]
+    [InlineData("hexadecimal float")]
+    [InlineData("custom sections")]
+    [InlineData("labels")]
+    public void WatToWasm_LargeText_IsLinear(string kind)
+    {
+        // Each text takes minutes, or gigabytes, when the time is quadratic
+        const int Count = 40_000;
+        var text = new StringBuilder("(module ");
+        string? error = null;
+        switch (kind)
+        {
+            case "types":
+                for (var i = 0; i < Count; i++)
+                {
+                    // The types of the functions are not the ones of the module
+                    text.Append("(type (func (param ").Append(CreateTypes(i)).Append("))) (func (param ").Append(CreateTypes(i)).Append(") (result i32) unreachable)");
+                }
+
+                break;
+
+            case "parameters":
+                text.Append("(type $t (func (param").Insert(text.Length, " i32", 5 * Count).Append(")))").Insert(text.Length, "(func (type $t))", Count);
+                break;
+
+            case "integer":
+                text.Append("(func (drop (i32.const ").Append('9', 200 * Count).Append(")))");
+                error = "constant out of range";
+                break;
+
+            case "hexadecimal float":
+                text.Append("(func (drop (f64.const 0x1.").Append('f', 200 * Count).Append(")))");
+                break;
+
+            case "custom sections":
+                text.Insert(text.Length, "(@custom \"a\" (before code) \"b\")", 15 * Count);
+                break;
+
+            default:
+                text.Append("(func block $outer ").Insert(text.Length, "block $a ", 9_000).Insert(text.Length, "br $outer ", 50 * Count).Insert(text.Length, "end $a ", 9_000).Append("end)");
+                break;
+        }
+
+        text.Append(')');
+        if (error is not null)
+        {
+            var exception = Assert.Throws<FormatException>(() => WasmRuntime.WatToWasm(text.ToString()));
+            Assert.Contains(error, exception.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.NotEmpty(WasmRuntime.WatToWasm(text.ToString()));
+        }
+
+        static string CreateTypes(int value)
+        {
+            string[] types = ["i32", "i64", "f32", "f64"];
+            var result = "";
+            for (var i = 0; i < 8; i++, value /= 4)
+            {
+                result += " " + types[value % 4];
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
+    public async Task WatToWasm_CanBeCancelled()
+    {
+        Assert.Throws<OperationCanceledException>(() => WasmRuntime.WatToWasm("(module)", new CancellationToken(canceled: true)));
+
+        // A conversion without check of the token during the reading of the text ends normally, at each attempt
+        var text = "(module " + string.Concat(Enumerable.Repeat("(func (drop (i32.const 1)))", 1_000_000)) + ")";
+        for (var i = 0; i < 100; i++)
+        {
+            using var cancellation = new CancellationTokenSource();
+            using var started = new ManualResetEventSlim();
+            var conversion = Task.Factory.StartNew(() =>
+            {
+                started.Set();
+                try
+                {
+                    Text.SExpressionReader.Parse(text, cancellation.Token);
+                    return false;
+                }
+                catch (OperationCanceledException)
+                {
+                    return true;
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            started.Wait(TestContext.Current.CancellationToken);
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            await cancellation.CancelAsync();
+            if (await conversion)
+                return;
+        }
+
+        Assert.Fail("The reading of the text was not cancelled");
+    }
+
+    [Theory]
+    [InlineData("(module (func ", "(block ", "(drop (i32.const 1))", ")", "))")]
+    [InlineData("(module (func ", "(loop ", "br_table 0 0", ")", "))")]
+    [InlineData("(component ", "(component ", "(core type (func (param i32)))", ")", ")")]
+    [InlineData("(component ", "(component ", "(type (tuple u8 (list u8)))", ")", ")")]
+    public void WatToWasm_EncodingCanBeCancelled(string prefix, string open, string item, string close, string suffix)
+    {
+        // Each list has 1,000 times the same node, on 6 levels: without a check of the token, the encoding never ends
+        const int Levels = 6;
+        var text = prefix + string.Concat(Enumerable.Repeat(open, Levels)) + item + string.Concat(Enumerable.Repeat(close, Levels)) + suffix;
+        var root = Assert.Single(Text.SExpressionReader.Parse(text));
+        var list = root.IsListOf("module") ? root.Items![1] : root;
+        for (var i = 0; i < Levels; i++)
+        {
+            var nested = list.Items![^1];
+            list.Items.AddRange(Enumerable.Repeat(nested, 1000));
+            list = nested;
+        }
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        Assert.Throws<OperationCanceledException>(() => root.IsListOf("component") ? Text.ComponentWatParser.ParseComponent(root, cancellation.Token) : Text.WatParser.EncodeModule(root, cancellationToken: cancellation.Token));
     }
 
     [Fact]
@@ -3777,6 +4786,271 @@ public sealed class WasmRuntimeTests
         Assert.Throws<WasmAllocationException>(() => memory.Grow(1));
     }
 
+    /// <summary>The spans and the array that the host has stay valid when the memory grows, and do not give access to the spare bytes.</summary>
+    [Fact]
+    public void Memory_GrowsAfterTheHostReadsIt_KeepsItsBytes()
+    {
+        using var store = Runtime.CreateStore();
+        var instance = store.Instantiate(Compile("""
+            (module
+              (memory (export "memory") 1 20)
+              (func (export "grow") (result i32) (memory.grow (i32.const 1)))
+              (func (export "store") (param i32 i32) (i32.store8 (local.get 0) (local.get 1))))
+            """));
+        var memory = instance.GetMemory("memory")!;
+        for (var pages = 1; pages < 10; pages++)
+        {
+            var span = memory.GetSpan();
+            Assert.HasCount(pages * 65536, span);
+            Assert.False(span[^65536..].ContainsAnyExcept((byte)0));
+            span[^1] = (byte)pages;
+            Assert.Equal(pages, instance.GetFunction("grow")!.Call()[0].I32);
+            span[0] = 0;
+        }
+
+        // Data is an array of the size of the memory, which another one replaces when the memory grows
+        var data = memory.Data;
+        Assert.HasCount(10 * 65536, data);
+        Assert.Same(data, memory.Data);
+        Assert.Equal(Enumerable.Range(1, 9), Enumerable.Range(1, 9).Select(pages => (int)data[(pages * 65536) - 1]));
+        instance.GetFunction("store")!.Call(WasmValue.FromI32(1), WasmValue.FromI32(42));
+        Assert.Equal(42, data[1]);
+        Assert.Equal(42, memory.GetSpan()[1]);
+        Assert.Equal(10UL, memory.Grow(1));
+        Assert.HasCount(11 * 65536, memory.Data);
+        Assert.HasCount(10 * 65536, data);
+        Assert.Equal(42, memory.Data[1]);
+        Assert.Throws<WasmAllocationException>(() => memory.Grow(10));
+        Assert.Equal(11UL, memory.Grow(9));
+        Assert.HasCount(20 * 65536, memory.Data);
+    }
+
+    /// <summary>The engine and WASI read the native memory: only the host needs an array.</summary>
+    [Fact]
+    public void Memory_LeaseOfTheEngine_KeepsTheNativeMemory()
+    {
+        using var store = Runtime.CreateStore();
+        var memory = store.Instantiate(Compile("""(module (memory (export "memory") 1 100) (data (i32.const 1) "\2a"))""")).GetMemory("memory")!;
+        using (var lease = memory.Lease())
+        {
+            using (var other = memory.Lease())
+            {
+                other.Bytes[2] = 43;
+            }
+
+            // The bytes of the lease are the ones before the growth, and are still allocated
+            memory.Grow(50);
+            memory.GetEngineSpan()[2] = 44;
+            Assert.Equal(43, lease.Bytes[2]);
+            _ = memory.Data;
+            Assert.Equal(43, lease.Bytes[2]);
+            Assert.HasCount(65536, lease.Bytes);
+        }
+
+        Assert.Equal(42, memory.GetEngineSpan()[1]);
+        Assert.Equal(44, memory.Data[2]);
+
+        // The memory of a store that is disposed is released at the end of the lease
+        var second = store.Instantiate(Compile("""(module (memory (export "memory") 1) (data (i32.const 1) "\2a"))""")).GetMemory("memory")!;
+        using (var lease = second.Lease())
+        {
+            store.Dispose();
+            Assert.Equal(42, lease.Bytes[1]);
+        }
+
+        Assert.Throws<ObjectDisposedException>(() => { _ = second.GetEngineSpan(); });
+        Assert.Throws<ObjectDisposedException>(() => { using var lease = second.Lease(); });
+        Assert.Equal(1UL, second.Size);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Store_MaxTotalMemorySize_LimitsAllTheMemories(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore(new WasmStoreOptions { MaxTotalMemorySize = 20 * 65536 });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory $a 5)
+              (memory $b 1 10 shared)
+              (func (export "a") (param i32) (result i32) (memory.grow $a (local.get 0)))
+              (func (export "b") (param i32) (result i32) (memory.grow $b (local.get 0))))
+            """));
+        var instance = store.Instantiate(module);
+
+        // The array of the small shared memory has its maximum size
+        Assert.Equal(5, Grow("a", 4));
+        Assert.Equal(-1, Grow("a", 2));
+        Assert.Equal(9, Grow("a", 1));
+        Assert.Equal(-1, Grow("a", 1));
+        Assert.Equal(1, Grow("b", 9));
+        Assert.Throws<WasmAllocationException>(() => store.CreateMemory(new WasmMemoryType(1, maximum: null)));
+        Assert.Throws<WasmAllocationException>(() => store.Instantiate(module));
+        Assert.Equal(0UL, store.CreateMemory(new WasmMemoryType(0, maximum: null)).Size);
+
+        using var other = runtime.CreateStore(new WasmStoreOptions { MaxTotalMemorySize = 20 * 65536 });
+        other.Instantiate(module);
+
+        int Grow(string name, int delta) => instance.GetFunction(name)!.Call(WasmValue.FromI32(delta))[0].I32;
+    }
+
+    /// <summary>The unused instances, memories and tables do not count.</summary>
+    [Fact]
+    public void Store_LimitsOfTheStore_CountTheObjectsThatAreUsed()
+    {
+        using var store = Runtime.CreateStore(new WasmStoreOptions { MaxInstances = 5, MaxTotalMemorySize = 5 * 65536, MaxTotalTableElements = 500 });
+        var module = Compile("""(module (memory (export "m") 1) (table (export "t") 100 funcref))""");
+        CreateUnusedInstances();
+        var used = new List<WasmMemory>();
+        var exception = Assert.Throws<WasmAllocationException>(() =>
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                used.Add(store.Instantiate(module).GetMemory("m")!);
+            }
+        });
+        Assert.Contains("327680 bytes", exception.Message);
+        Assert.HasCount(5, used);
+        GC.KeepAlive(used);
+
+        // (the variables of a method that is not optimized keep their objects until it returns)
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        void CreateUnusedInstances()
+        {
+            for (var i = 0; i < 50; i++)
+            {
+                store.Instantiate(module);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Store_MaxTotalTableElements_LimitsAllTheTables(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore(new WasmStoreOptions { MaxTotalTableElements = 100 });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (table $a 50 funcref)
+              (table $b 20 funcref)
+              (func (export "a") (param i32) (result i32) (table.grow $a (ref.null func) (local.get 0)))
+              (func (export "b") (param i32) (result i32) (table.grow $b (ref.null func) (local.get 0))))
+            """));
+        var instance = store.Instantiate(module);
+        Assert.Equal(50, Grow("a", 10));
+        Assert.Equal(-1, Grow("b", 21));
+        Assert.Equal(20, Grow("b", 20));
+        Assert.Equal(-1, Grow("a", 1));
+        Assert.Throws<WasmAllocationException>(() => store.CreateTable(new WasmTableType(WasmValueType.FuncRef, 1, maximum: null), WasmValue.FromReference(null)));
+        Assert.Throws<WasmAllocationException>(() => store.Instantiate(module));
+        GC.KeepAlive(instance);
+
+        int Grow(string name, int delta) => instance.GetFunction(name)!.Call(WasmValue.FromI32(delta))[0].I32;
+    }
+
+    [Fact]
+    public void Store_MaxInstances_LimitsTheInstances()
+    {
+        using var store = Runtime.CreateStore(new WasmStoreOptions { MaxInstances = 3 });
+        var module = Compile("(module)");
+        var instances = Enumerable.Range(0, 3).Select(_ => store.Instantiate(module)).ToArray();
+        Assert.Throws<WasmAllocationException>(() => store.Instantiate(module));
+        GC.KeepAlive(instances);
+    }
+
+    /// <summary>The objects that the code uses are limited, whatever their kind; the size of the unused ones is not.</summary>
+    [Theory]
+    [InlineData(-1, "struct")]
+    [InlineData(0, "struct")]
+    [InlineData(-1, "default")]
+    [InlineData(0, "default")]
+    [InlineData(-1, "array")]
+    [InlineData(0, "array")]
+    [InlineData(-1, "large")]
+    [InlineData(0, "large")]
+    [InlineData(-1, "i31")]
+    [InlineData(0, "i31")]
+    [InlineData(-1, "exception")]
+    [InlineData(0, "exception")]
+    public void Store_MaxGcObjectsSize_LimitsTheObjectsThatAreUsed(int threshold, string name)
+    {
+        const long Limit = 4 * 1024 * 1024;
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore(new WasmStoreOptions { MaxGcObjectsSize = Limit });
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (type $node (struct (field (mut anyref)) (field i64)))
+              (type $bytes (array (mut i8)))
+              (tag $tag (param i64 i64 i64))
+              (table $exceptions 200000 exnref)
+              (table $any 200000 anyref)
+              (func $struct (export "struct") (param $i i32)
+                (table.set $any (local.get $i) (struct.new $node (ref.null any) (i64.const 1))))
+              (func $default (export "default") (param $i i32)
+                (table.set $any (local.get $i) (struct.new_default $node)))
+              (func $array (export "array") (param $i i32)
+                (table.set $any (local.get $i) (array.new_default $bytes (i32.const 100))))
+              (func $large (export "large") (param $i i32)
+                (table.set $any (local.get $i) (array.new $bytes (i32.const 1) (i32.const 100000))))
+              (func $i31 (export "i31") (param $i i32)
+                (table.set $any (local.get $i) (ref.i31 (i32.add (local.get $i) (i32.const 100000)))))
+              (func $exception (export "exception") (param $i i32)
+                (table.set $exceptions (local.get $i)
+                  (block $handler (result exnref)
+                    (try_table (catch_all_ref $handler) (throw $tag (i64.const 1) (i64.const 2) (i64.const 3)))
+                    (unreachable)))))
+            """)));
+        var function = instance.GetFunction(name)!;
+
+        // The unused objects: ten times the limit, except the small i31 references
+        for (var i = 0; i < 500_000 && (name != "large" || i < 500); i++)
+        {
+            function.Call(WasmValue.FromI32(0));
+        }
+
+        var count = 0;
+        var trap = Assert.Throws<WasmTrapException>(() =>
+        {
+            for (; count < 200_000; count++)
+            {
+                function.Call(WasmValue.FromI32(count));
+            }
+        });
+        Assert.Equal("allocation failure: the objects of the store are too large", trap.Message);
+        var size = (long)count * name switch
+        {
+            "struct" or "default" => GcStruct.GetSize(1),
+            "array" => 64 + 100,
+            "large" => 64 + 100_000,
+            "i31" => 24,
+            _ => ManagedException.GetSize(3),
+        };
+        Assert.True(size is > Limit / 2 and < Limit * 2, $"The size of the {count} objects is {size}");
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Store_ArrayLargerThanMaxGcObjectsSize_IsNotAllocated(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore(new WasmStoreOptions { MaxGcObjectsSize = 1024 * 1024 });
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (type $longs (array (mut i64)))
+              (func (export "new") (param i32) (result i32) (array.len (array.new_default $longs (local.get 0)))))
+            """)));
+        var function = instance.GetFunction("new")!;
+        Assert.Equal(1000, function.Call(WasmValue.FromI32(1000))[0].I32);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<WasmTrapException>(() => function.Call(WasmValue.FromI32(1 << 28)));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 1024 * 1024);
+        Assert.Equal(100_000, function.Call(WasmValue.FromI32(100_000))[0].I32);
+    }
+
     [Fact]
     public void SharedMemory_UsesTheAllocatorOfTheStore()
     {
@@ -3850,6 +5124,217 @@ public sealed class WasmRuntimeTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => store.CreateMemory(new WasmMemoryType(minimum: 1, maximum: 1, shared: true)));
         Assert.Equal("no shared memory", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void AtomicWait_WithoutNotification_IsInterrupted(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, InterruptionCheckInterval = TimeSpan.FromMilliseconds(1) });
+        var checks = 0;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (++checks == 5)
+                    throw new TimeoutException("Interrupted");
+            },
+        });
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory (export "memory") 1 1 shared)
+              (func (export "wait32") (result i32) (memory.atomic.wait32 (i32.const 0) (i32.const 0) (i64.const -1)))
+              (func (export "wait64") (result i32) (memory.atomic.wait64 (i32.const 8) (i64.const 0) (i64.const 0x7fffffffffffffff))))
+            """)));
+        Assert.Throws<TimeoutException>(() => instance.GetFunction("wait32")!.Call());
+        checks = 0;
+        Assert.Throws<TimeoutException>(() => instance.GetFunction("wait64")!.Call());
+
+        // The interrupted threads are not waiters anymore
+        var memory = instance.GetMemory("memory")!;
+        Assert.Equal(0U, memory.AtomicNotify(0, 10));
+        Assert.Equal(0U, memory.AtomicNotify(8, 10));
+    }
+
+    /// <summary>A thread keeps its place between two calls of the action, and the notifications during the action are not lost.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void AtomicWait_NotifiedDuringTheInterruptionAction_ReturnsInTheOrderOfTheWaiters(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, InterruptionCheckInterval = TimeSpan.FromMilliseconds(1) });
+        WasmInstance? instance = null;
+        var checks = 0;
+        var signal = new WasmWaitSignal();
+        var secondResult = WasmWaitResult.TimedOut;
+        Thread? second = null;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (instance is null || second?.IsAlive == false)
+                    return;
+
+                var memory = instance.GetMemory("memory")!;
+                checks++;
+                if (checks == 2)
+                {
+                    second = new Thread(() => secondResult = memory.AtomicWait(0, expected: 0, size: 4, timeout: null, signal)) { IsBackground = true };
+                    second.Start();
+                    SpinWait.SpinUntil(() => signal.IsSet);
+                }
+                else if (checks == 4)
+                {
+                    Assert.Equal(1U, memory.AtomicNotify(0, 1));
+
+                    // The function replaces the stack of the machine
+                    Assert.Equal(300, instance.GetFunction("recursion")!.Call(WasmValue.FromI32(300))[0].I32);
+                }
+            },
+        });
+        instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory (export "memory") 1 1 shared)
+              (func $recursion (export "recursion") (param i32) (result i32) (local i64 i64 i64 i64 i64 i64 i64 i64)
+                (if (result i32) (local.get 0)
+                  (then (i32.add (i32.const 1) (call $recursion (i32.sub (local.get 0) (i32.const 1)))))
+                  (else (i32.const 0))))
+              (func (export "wait") (result i32)
+                (i32.const 1000)
+                (memory.atomic.wait32 (i32.const 0) (i32.const 0) (i64.const -1))
+                (i32.add)))
+            """)));
+        Assert.Equal(1000, instance.GetFunction("wait")!.Call()[0].I32);
+        Assert.True(second!.IsAlive);
+        Assert.Equal(1U, instance.GetMemory("memory")!.AtomicNotify(0, 10));
+        second.Join();
+        Assert.Equal(WasmWaitResult.Ok, secondResult);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void AtomicWait_WhenBlockingWaitsAreNotAllowed_Traps(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore(new WasmStoreOptions { AllowBlockingWaits = false });
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory 1 1 shared)
+              (memory $notShared 1)
+              (func (export "wait32") (result i32) (memory.atomic.wait32 (i32.const 0) (i32.const 0) (i64.const -1)))
+              (func (export "wait64") (result i32) (memory.atomic.wait64 (i32.const 0) (i64.const 1) (i64.const 0)))
+              (func (export "unaligned") (result i32) (memory.atomic.wait32 (i32.const 1) (i32.const 0) (i64.const -1)))
+              (func (export "notShared") (result i32) (memory.atomic.wait32 $notShared (i32.const 0) (i32.const 0) (i64.const -1)))
+              (func (export "notify") (result i32) (memory.atomic.notify (i32.const 0) (i32.const 1))))
+            """)));
+        Assert.Equal("atomic wait is not allowed on this thread", Assert.Throws<WasmTrapException>(() => instance.GetFunction("wait32")!.Call()).Message);
+        Assert.Equal("atomic wait is not allowed on this thread", Assert.Throws<WasmTrapException>(() => instance.GetFunction("wait64")!.Call()).Message);
+        Assert.Equal("unaligned atomic", Assert.Throws<WasmTrapException>(() => instance.GetFunction("unaligned")!.Call()).Message);
+        Assert.Equal("expected shared memory", Assert.Throws<WasmTrapException>(() => instance.GetFunction("notShared")!.Call()).Message);
+        Assert.Equal(0, instance.GetFunction("notify")!.Call()[0].I32);
+    }
+
+    [Fact]
+    public void AtomicWait_ConvertsTheTimeouts()
+    {
+        Assert.Null(AtomicWaiters.GetTimeout(-1));
+        Assert.Equal(TimeSpan.Zero, AtomicWaiters.GetTimeout(0));
+        Assert.Equal(TimeSpan.FromTicks(1), AtomicWaiters.GetTimeout(1));
+        Assert.Equal(TimeSpan.FromTicks(1), AtomicWaiters.GetTimeout(100));
+        Assert.Equal(TimeSpan.FromTicks(2), AtomicWaiters.GetTimeout(101));
+        Assert.Equal(TimeSpan.FromTicks((long.MaxValue / 100) + 1), AtomicWaiters.GetTimeout(long.MaxValue));
+
+        // The clocks of Windows, and of Linux and macOS
+        foreach (var frequency in (long[])[10_000_000, 1_000_000_000])
+        {
+            Assert.Equal(0, AtomicWaiters.GetMilliseconds(-1, frequency, int.MaxValue));
+            Assert.Equal(0, AtomicWaiters.GetMilliseconds(0, frequency, int.MaxValue));
+            Assert.Equal(1, AtomicWaiters.GetMilliseconds(1, frequency, int.MaxValue));
+            Assert.Equal(1, AtomicWaiters.GetMilliseconds(frequency / 2000, frequency, int.MaxValue));
+            Assert.Equal(1, AtomicWaiters.GetMilliseconds(frequency / 1000, frequency, int.MaxValue));
+            Assert.Equal(2, AtomicWaiters.GetMilliseconds((frequency / 1000) + 1, frequency, int.MaxValue));
+            Assert.Equal(3_600_500, AtomicWaiters.GetMilliseconds((3600 * frequency) + (frequency / 2), frequency, int.MaxValue));
+            Assert.Equal(10, AtomicWaiters.GetMilliseconds(frequency, frequency, 10));
+            Assert.Equal(int.MaxValue - 1, AtomicWaiters.GetMilliseconds(long.MaxValue, frequency, int.MaxValue - 1));
+        }
+    }
+
+    [Theory]
+    [InlineData(500_000)]
+    [InlineData(1)]
+    public void AtomicWait_ShortTimeout_DoesNotReturnBeforeTheTimeout(long nanoseconds)
+    {
+        using var store = Runtime.CreateStore();
+        var wait = store.Instantiate(Compile("""
+            (module
+              (memory 1 1 shared)
+              (func (export "wait") (param i64) (result i32) (memory.atomic.wait32 (i32.const 0) (i32.const 0) (local.get 0))))
+            """)).GetFunction("wait")!;
+        for (var i = 0; i < 20; i++)
+        {
+            var start = Stopwatch.GetTimestamp();
+            Assert.Equal(2, wait.Call(WasmValue.FromI64(nanoseconds))[0].I32);
+            Assert.True(Stopwatch.GetElapsedTime(start).TotalNanoseconds >= nanoseconds);
+        }
+    }
+
+    /// <summary>The waiters of several addresses, some of which leave before they are notified, are notified in their order.</summary>
+    [Fact]
+    public void AtomicWait_ManyWaiters_AreNotifiedInTheirOrder()
+    {
+        using var store = Runtime.CreateStore();
+        var memory = store.CreateMemory(new WasmMemoryType(minimum: 1, maximum: 1, is64: false, shared: true));
+        const int Count = 12;
+        var notified = new List<int>();
+        var threads = new List<Thread>();
+        var signals = new List<WasmWaitSignal>();
+        for (var i = 0; i < Count; i++)
+        {
+            var index = i;
+            var signal = new WasmWaitSignal();
+            var thread = new Thread(() =>
+            {
+                // The first, the last and a middle waiter leave the list
+                var leaves = index is 0 or 5 or (Count - 1);
+                var result = memory.AtomicWait((ulong)(index % 2) * 4, expected: 0, size: 4, leaves ? TimeSpan.FromMilliseconds(1) : null, signal);
+                lock (notified)
+                {
+                    notified.Add(result == WasmWaitResult.Ok ? index : -1);
+                    Monitor.PulseAll(notified);
+                }
+            }) { IsBackground = true };
+            thread.Start();
+            SpinWait.SpinUntil(() => signal.IsSet);
+            threads.Add(thread);
+        }
+
+        WaitForResults(3);
+        Assert.Equal([-1, -1, -1], notified);
+        var expected = new List<int> { -1, -1, -1 };
+        foreach (var index in (int[])[2, 4, 6, 8, 10, 1, 3, 7, 9])
+        {
+            Assert.Equal(1U, memory.AtomicNotify((ulong)(index % 2) * 4, 1));
+            expected.Add(index);
+            WaitForResults(expected.Count);
+            Assert.Equal(expected, notified);
+        }
+
+        Assert.Equal(0U, memory.AtomicNotify(0, uint.MaxValue));
+        Assert.Equal(0U, memory.AtomicNotify(4, uint.MaxValue));
+        threads.ForEach(thread => thread.Join());
+
+        void WaitForResults(int count)
+        {
+            lock (notified)
+            {
+                while (notified.Count < count)
+                {
+                    Monitor.Wait(notified);
+                }
+            }
+        }
     }
 
     private static bool CanReserveVirtualMemory => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
@@ -4074,6 +5559,233 @@ public sealed class WasmRuntimeTests
         Assert.Equal(-5, Assert.IsType<WasmI31Reference>(instance.GetFunction("i31")!.Call()[0].Reference).Value);
     }
 
+    /// <summary>The objects of a store can give access to its functions: another store refuses them, wherever the host gives them.</summary>
+    [Fact]
+    public void GcObjects_OfAnotherStore_AreRefused()
+    {
+        var module = Compile("""
+            (module
+              (type $s (struct (field funcref)))
+              (type $a (array (mut anyref)))
+              (type $f (func (param anyref)))
+              (tag $e (export "tag") (param funcref))
+              (table (export "table") 1 10 anyref)
+              (table (export "externs") 1 10 externref)
+              (global (export "global") (mut anyref) (ref.null any))
+              (func $self (export "self"))
+              (elem declare func $self)
+              (func (export "struct") (result anyref) (struct.new $s (ref.func $self)))
+              (func (export "array") (result anyref) (array.new_default $a (i32.const 2)))
+              (func (export "extern") (result externref) (extern.convert_any (struct.new $s (ref.func $self))))
+              (func (export "exception") (result exnref)
+                (block $handler (result exnref)
+                  (try_table (catch_all_ref $handler) (throw $e (ref.func $self)))
+                  (unreachable)))
+              (func (export "i31") (result anyref) (ref.i31 (i32.const 100000)))
+              (func (export "any") (param anyref))
+              (func (export "externParameter") (param externref))
+              (func (export "exn") (param exnref))
+              (func (export "call") (param funcref)))
+            """);
+        using var storeA = Runtime.CreateStore();
+        using var storeB = Runtime.CreateStore();
+        var a = storeA.Instantiate(module);
+        var b = storeB.Instantiate(module);
+        var array = b.GetFunction("array")!.Call()[0];
+        foreach (var name in (string[])["struct", "array"])
+        {
+            var value = a.GetFunction(name)!.Call()[0];
+            var asExtern = WasmValue.FromReference(value.Reference);
+            Assert.Throws<WasmTypeMismatchException>(() => b.GetFunction("any")!.Call(value));
+            Assert.Throws<WasmTypeMismatchException>(() => b.GetFunction("externParameter")!.Call(asExtern));
+            Assert.Throws<WasmTypeMismatchException>(() => b.GetGlobal("global")!.Set(value));
+            Assert.Throws<WasmTypeMismatchException>(() => b.GetTable("table")!.Set(0, value));
+            Assert.Throws<WasmTypeMismatchException>(() => b.GetTable("table")!.Grow(1, value));
+            Assert.Throws<WasmTypeMismatchException>(() => b.GetTable("externs")!.Set(0, asExtern));
+            Assert.Throws<WasmTypeMismatchException>(() => storeB.CreateGlobal(new WasmGlobalType(WasmValueType.AnyRef, mutable: false), value));
+            Assert.Throws<WasmTypeMismatchException>(() => storeB.CreateTable(new WasmTableType(WasmValueType.AnyRef, 1, maximum: null), value));
+            Assert.Throws<WasmTypeMismatchException>(() => storeB.SetArrayElement((WasmGcObject)array.Reference!, 0, value, WasmValueType.AnyRef));
+
+            // The result of a host function
+            var importing = Compile("""(module (import "env" "f" (func $f (result anyref))) (func (export "run") (drop (call $f))))""");
+            var host = storeB.CreateFunction(new WasmFunctionType([], [WasmValueType.AnyRef]), (_, results) => results[0] = value);
+            Assert.Throws<WasmTypeMismatchException>(() => storeB.Instantiate(importing, [host]).GetFunction("run")!.Call());
+
+            // The store of the object accepts it
+            a.GetFunction("any")!.Call(value);
+            a.GetTable("externs")!.Set(0, asExtern);
+        }
+
+        Assert.Throws<WasmTypeMismatchException>(() => b.GetFunction("externParameter")!.Call(a.GetFunction("extern")!.Call()[0]));
+        var exception = a.GetFunction("exception")!.Call()[0];
+        Assert.Throws<WasmTypeMismatchException>(() => b.GetFunction("exn")!.Call(exception));
+        a.GetFunction("exn")!.Call(exception);
+
+        // The payload of an exception
+        var function = WasmValue.FromReference(a.GetFunction("self"));
+        Assert.Throws<WasmTypeMismatchException>(() => storeB.CreateException(b.GetTag("tag")!, [function]));
+
+        var arrayA = (WasmGcObject)a.GetFunction("array")!.Call()[0].Reference!;
+        Assert.Throws<WasmTrapException>(() => { storeB.GetArrayLength(arrayA); });
+        Assert.Throws<WasmTrapException>(() => { storeB.GetArrayElement(arrayA, 0); });
+        Assert.Throws<WasmTrapException>(() => storeB.SetArrayElement(arrayA, 0, WasmValue.FromReference(null), WasmValueType.AnyRef));
+
+        // The i31 references are values, and the objects of the host belong to no store
+        b.GetFunction("any")!.Call(a.GetFunction("i31")!.Call()[0]);
+        b.GetFunction("externParameter")!.Call(WasmValue.FromReference(new WasmHostReference(new object())));
+    }
+
+    /// <summary>A host function can throw an exception of another store: it crosses the code, whose clauses cannot read its values.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Exception_OfAnotherStore_IsNotCaughtByItsTag(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var storeA = runtime.CreateStore();
+        using var storeB = runtime.CreateStore();
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "env" "f" (func $f))
+              (tag $e (export "tag") (param i32))
+              (func (export "tagged") (result i32)
+                (block $handler (result i32) (try_table (catch $e $handler) (call $f)) (i32.const -1)))
+              (func (export "all") (result i32)
+                (block $handler (try_table (catch_all $handler) (call $f)) (return (i32.const -1)))
+                (i32.const 1)))
+            """));
+        var a = storeA.Instantiate(module, [storeA.CreateFunction(new WasmFunctionType([], []), (_, _) => { })]);
+        var exception = storeA.CreateException(a.GetTag("tag")!, [WasmValue.FromI32(5)]);
+        var b = storeB.Instantiate(module, [storeB.CreateFunction(new WasmFunctionType([], []), (_, _) => throw new WasmThrowException(exception))]);
+        Assert.Same(exception, Assert.Throws<WasmThrowException>(() => b.GetFunction("tagged")!.Call()).Exception);
+        Assert.Equal(1, b.GetFunction("all")!.Call()[0].I32);
+    }
+
+    /// <summary>The numbers and the references of a struct are stored apart, at the same positions in the subtypes.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void GcStructs_WithVectorsAndReferences_KeepTheirFields(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var fields = string.Concat(Enumerable.Range(0, 20).Select(i => i % 2 == 0 ? "(field i64)" : "(field anyref)"));
+        var values = string.Concat(Enumerable.Range(0, 20).Select(i => i % 2 == 0 ? $"(i64.const {i})" : $"(ref.i31 (i32.const {i}))"));
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm($$"""
+            (module
+              (type $base (sub (struct (field $a (mut i32)) (field $r (mut anyref)) (field $v (mut v128)) (field $b (mut i64)))))
+              (type $derived (sub $base (struct (field $a (mut i32)) (field $r (mut anyref)) (field $v (mut v128)) (field $b (mut i64)) (field $r2 (mut anyref)) (field $v2 (mut v128)) (field $r3 (mut anyref)))))
+              (type $large (struct {{fields}}))
+              (func $create (result (ref $derived))
+                (struct.new $derived (i32.const 1) (ref.i31 (i32.const 2)) (v128.const i64x2 3 4) (i64.const 5) (ref.i31 (i32.const 6)) (v128.const i64x2 7 8) (ref.i31 (i32.const 9))))
+              (func $i31 (param anyref) (result i64) (i64.extend_i32_s (i31.get_s (ref.cast i31ref (local.get 0)))))
+              (func $read (param $d (ref $derived)) (result i64) (local $s (ref $base)) (local $sum i64)
+                (local.set $s (local.get $d))
+                (local.set $sum (i64.extend_i32_s (struct.get $base $a (local.get $s))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 10)) (call $i31 (struct.get $base $r (local.get $s)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 10)) (i64x2.extract_lane 0 (struct.get $base $v (local.get $s)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 10)) (i64x2.extract_lane 1 (struct.get $base $v (local.get $s)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 10)) (struct.get $base $b (local.get $s))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 10)) (call $i31 (struct.get $derived $r2 (local.get $d)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 10)) (i64x2.extract_lane 0 (struct.get $derived $v2 (local.get $d)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 10)) (i64x2.extract_lane 1 (struct.get $derived $v2 (local.get $d)))))
+                (i64.add (i64.mul (local.get $sum) (i64.const 10)) (call $i31 (struct.get $derived $r3 (local.get $d)))))
+              (func (export "new") (result i64) (call $read (call $create)))
+              (func (export "set") (result i64) (local $d (ref $derived))
+                (local.set $d (call $create))
+                (struct.set $base $a (local.get $d) (i32.const 9))
+                (struct.set $base $r (local.get $d) (ref.i31 (i32.const 8)))
+                (struct.set $base $v (local.get $d) (v128.const i64x2 7 6))
+                (struct.set $base $b (local.get $d) (i64.const 5))
+                (struct.set $derived $r2 (local.get $d) (ref.i31 (i32.const 4)))
+                (struct.set $derived $v2 (local.get $d) (v128.const i64x2 3 2))
+                (struct.set $derived $r3 (local.get $d) (ref.i31 (i32.const 1)))
+                (call $read (local.get $d)))
+              (func (export "large") (result i64) (local $s (ref $large))
+                (local.set $s (struct.new $large {{values}}))
+                (i64.add (i64.mul (i64.const 100) (struct.get $large 18 (local.get $s))) (call $i31 (struct.get $large 19 (local.get $s))))))
+            """)));
+        Assert.Equal(123456789, instance.GetFunction("new")!.Call()[0].I64);
+        Assert.Equal(987654321, instance.GetFunction("set")!.Call()[0].I64);
+        Assert.Equal(1819, instance.GetFunction("large")!.Call()[0].I64);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void GcI31_OfTheCachedValues_HaveTheirValue(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (func (export "new") (param i32) (result i31ref) (ref.i31 (local.get 0)))
+              (func (export "eq") (param i32) (result i32) (ref.eq (ref.i31 (local.get 0)) (ref.i31 (local.get 0))))
+              (func (export "get") (param i32) (result i32 i32) (local i31ref)
+                (local.set 1 (ref.i31 (local.get 0)))
+                (i31.get_s (local.get 1)) (i31.get_u (local.get 1))))
+            """)));
+        foreach (var value in (int[])[int.MinValue, -(1 << 30), -129, -128, -1, 0, 1, 1022, 1023, 1024, 1025, (1 << 30) - 1, 1 << 30, int.MaxValue])
+        {
+            var signed = value << 1 >> 1;
+            var argument = WasmValue.FromI32(value);
+            Assert.Equal(signed, Assert.IsType<WasmI31Reference>(instance.GetFunction("new")!.Call(argument)[0].Reference).Value);
+            Assert.Equal(1, instance.GetFunction("eq")!.Call(argument)[0].I32);
+            Assert.Equal([signed, value & 0x7FFF_FFFF], instance.GetFunction("get")!.Call(argument).Select(result => result.I32));
+        }
+
+        Assert.Same(instance.GetFunction("new")!.Call(WasmValue.FromI32(5))[0].Reference, instance.GetFunction("new")!.Call(WasmValue.FromI32(5))[0].Reference);
+    }
+
+    /// <summary>The arrays created from a segment, at an offset that is not aligned, for each size of element.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void GcArrays_InitializedFromData_HaveTheBytesOfTheSegment(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        foreach (var (type, size) in ((string, int)[])[("i8", 1), ("i16", 2), ("i32", 4), ("i64", 8), ("f32", 4), ("f64", 8), ("v128", 16)])
+        {
+            // The bytes of a float are read as an integer, and a vector as its two halves
+            var get = type is "i8" or "i16" ? "array.get_u" : "array.get";
+            var read = type switch
+            {
+                "i64" => "",
+                "f32" => "(i64.extend_i32_u (i32.reinterpret_f32",
+                "f64" => "(i64.reinterpret_f64",
+                "v128" => "(i64x2.extract_lane 1",
+                _ => "(i64.extend_i32_u",
+            };
+            var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm($$"""
+                (module
+                  (type $a (array (mut {{type}})))
+                  (data $d "{{string.Concat(Enumerable.Range(0, 100).Select(i => $"\\{i:x2}"))}}")
+                  (func (export "new") (param $i i32) (result i64)
+                    {{read}} ({{get}} $a (array.new_data $a $d (i32.const 3) (i32.const 5)) (local.get $i)){{new string(')', read.Count(c => c == '('))}})
+                  (func (export "init") (param $i i32) (result i64) (local $r (ref $a))
+                    (local.set $r (array.new_default $a (i32.const 7)))
+                    (array.init_data $a $d (local.get $r) (i32.const 1) (i32.const 3) (i32.const 5))
+                    {{read}} ({{get}} $a (local.get $r) (local.get $i)){{new string(')', read.Count(c => c == '('))}}))
+                """)));
+            for (var i = 0; i < 5; i++)
+            {
+                var expected = 0L;
+                var length = Math.Min(size, 8);
+                for (var j = length - 1; j >= 0; j--)
+                {
+                    expected = (expected << 8) | (uint)(3 + ((i + 1) * size) - length + j);
+                }
+
+                Assert.Equal(expected, instance.GetFunction("new")!.Call(WasmValue.FromI32(i))[0].I64);
+                Assert.Equal(expected, instance.GetFunction("init")!.Call(WasmValue.FromI32(i + 1))[0].I64);
+            }
+
+            Assert.Equal(0, instance.GetFunction("init")!.Call(WasmValue.FromI32(0))[0].I64);
+            Assert.Equal(0, instance.GetFunction("init")!.Call(WasmValue.FromI32(6))[0].I64);
+        }
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(0)]
@@ -4157,6 +5869,57 @@ public sealed class WasmRuntimeTests
         Assert.Equal(11, instance.GetFunction("fromHandler")!.Call()[0].I32);
     }
 
+    [Fact]
+    public void LegacyExceptionHandling_ManyClausesAndNestedBlocks_AreValidatedInLinearTime()
+    {
+        // Copying the previous clauses for each clause would allocate 19 GB
+        var clauses = CreateModule((1, [1, 0x60, 0, 0]), (3, [1, 0]), (13, [1, 0, 0]), (10, CodeSection([0, 0x06, 0x40, .. Enumerable.Repeat<byte[]>([0x07, 0], 40_000).SelectMany(bytes => bytes), 0x0B, 0x0B])));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var module = (ManagedModule)Runtime.Compile(clauses);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 500_000_000);
+        Assert.HasCount(40_000, Assert.Single(Assert.Single(module.Info.Code).Handlers).Catches);
+
+        // 500,000 nested try without handler: searching each one in the list of the handlers takes minutes
+        const int Depth = 500_000;
+        var nested = CreateModule((1, [1, 0x60, 0, 0]), (3, [1, 0]), (10, CodeSection([0, .. Enumerable.Repeat<byte[]>([0x06, 0x40], Depth).SelectMany(bytes => bytes), .. Enumerable.Repeat((byte)0x0B, Depth + 1)])));
+        Assert.Empty(Assert.Single(((ManagedModule)Runtime.Compile(nested)).Info.Code).Handlers);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void LegacyExceptionHandling_HandlersInATryWithoutHandler(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var bytes = WasmRuntime.WatToWasm("""
+            (module
+              (tag $e (param i32))
+              (tag $f)
+              (func (export "run") (param i32) (result i32)
+                (try (result i32)
+                  (do
+                    (try (result i32)
+                      (do
+                        (try (result i32)
+                          (do
+                            (if (local.get 0) (then (throw $f)))
+                            (throw $e (i32.const 10)))
+                          (catch $e (i32.add (i32.const 1)))))))
+                  (catch $e)
+                  (catch $f (i32.const 20))
+                  (catch_all (i32.const 30)))))
+            """);
+        var compiled = runtime.Compile(bytes);
+        foreach (var module in new[] { compiled, runtime.Compile(bytes, compiled.CreateCodeCache()) })
+        {
+            Assert.Equal([3, 1], Assert.Single(((ManagedModule)module).Info.Code).Handlers.Select(handler => handler.Catches.Length));
+            using var store = runtime.CreateStore();
+            var run = store.Instantiate(module).GetFunction("run")!;
+            Assert.Equal(11, run.Call(WasmValue.FromI32(0))[0].I32);
+            Assert.Equal(20, run.Call(WasmValue.FromI32(1))[0].I32);
+        }
+    }
+
     [Theory]
     [InlineData("""(module (func (rethrow 0)))""")]
     [InlineData("""(module (func (block (rethrow 0))))""")]
@@ -4210,6 +5973,7 @@ public sealed class WasmRuntimeTests
         Assert.Throws<WasmCompileException>(() => runtime.Compile([1, 2, 3]));
         Assert.Equal(2, collector.Count(WasmEngineTelemetry.CompileDurationName));
         Assert.Equal(1, collector.Count(WasmEngineTelemetry.CompileDurationName, WasmEngineTelemetry.ErrorTypeTagName, typeof(WasmCompileException).FullName));
+        Assert.Equal(0, collector.Count(WasmEngineTelemetry.CompileDurationName, WasmEngineTelemetry.ErrorTypeTagName, tagValue: null));
         Assert.Equal(1, collector.Count(WasmEngineTelemetry.ModuleSizeName));
 
         var interrupt = false;
@@ -4227,6 +5991,7 @@ public sealed class WasmRuntimeTests
         Assert.Throws<WasmLinkException>(() => store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""(module (import "a" "b" (func)))""")), Array.Empty<WasmExtern>()));
         Assert.Equal(2, collector.Count(WasmEngineTelemetry.InstantiateDurationName));
         Assert.Equal(1, collector.Count(WasmEngineTelemetry.InstantiateDurationName, WasmEngineTelemetry.ErrorTypeTagName, typeof(WasmLinkException).FullName));
+        Assert.Equal(0, collector.Count(WasmEngineTelemetry.InstantiateDurationName, WasmEngineTelemetry.ErrorTypeTagName, tagValue: null));
         Assert.Equal(65536, collector.Sum(WasmEngineTelemetry.MemoryUsageName));
 
         instance.GetMemory("memory")!.Grow(1);
@@ -4258,14 +6023,17 @@ public sealed class WasmRuntimeTests
         Assert.Throws<WasmCompileException>(() => Runtime.Compile([1, 2, 3]));
         using var store = Runtime.CreateStore();
         Assert.Throws<WasmTrapException>(() => store.Instantiate(Compile("""(module (func unreachable) (start 0))""")));
+        Assert.Throws<OperationCanceledException>(() => Runtime.Compile(WasmRuntime.WatToWasm("(module (func))"), new CancellationToken(canceled: true)));
 
         var activities = listener.Activities.ToList();
-        Assert.Equal(["wasm.compile", "wasm.compile", "wasm.instantiate"], activities.Select(activity => activity.OperationName));
+        Assert.Equal(["wasm.compile", "wasm.compile", "wasm.instantiate", "wasm.compile"], activities.Select(activity => activity.OperationName));
         Assert.Equal(ActivityStatusCode.Error, activities[0].Status);
         Assert.Equal(typeof(WasmCompileException).FullName, activities[0].GetTagItem(WasmEngineTelemetry.ErrorTypeTagName));
         Assert.Equal(ActivityStatusCode.Unset, activities[1].Status);
         Assert.Equal(ActivityStatusCode.Error, activities[2].Status);
         Assert.Equal(typeof(WasmTrapException).FullName, activities[2].GetTagItem(WasmEngineTelemetry.ErrorTypeTagName));
+        Assert.Equal(ActivityStatusCode.Error, activities[3].Status);
+        Assert.Equal(typeof(OperationCanceledException).FullName, activities[3].GetTagItem(WasmEngineTelemetry.ErrorTypeTagName));
     }
 
     private sealed class TestSharedMemoryBlock : WasmSharedMemoryBlock

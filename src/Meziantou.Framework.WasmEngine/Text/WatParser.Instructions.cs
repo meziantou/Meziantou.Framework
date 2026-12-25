@@ -1,127 +1,242 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.WasmEngine.Text;
 
 internal sealed partial class WatParser
 {
     /// <summary>The locals and the labels of the code being encoded.</summary>
-    private sealed class FunctionContext(Dictionary<string, int> locals)
+    private sealed class FunctionContext
     {
-        public Dictionary<string, int> Locals { get; } = locals;
+        // A label is hidden by a label of a nested block that has the same name: Previous is the index of the hidden label, or -1
+        private readonly List<(string? Name, int Previous)> _labels = [];
+        private readonly Dictionary<string, int> _labelIndices = new(StringComparer.Ordinal);
 
-        public List<string?> Labels { get; } = [];
+        /// <summary>The indices of the named locals, or null when there is none.</summary>
+        public Dictionary<string, int>? Locals { get; private set; }
 
-        public int LocalCount { get; set; }
-    }
+        public int LocalCount { get; private set; }
 
-    private void EncodeFunctionBody(List<SNode> items, int index, int typeIndex, List<string?> parameterNames)
-    {
-        _ = typeIndex;
-        var locals = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < parameterNames.Count; i++)
+        /// <summary>Starts a function, or a constant expression.</summary>
+        public void Reset(int parameterCount)
         {
-            if (parameterNames[i] is { } name && !locals.TryAdd(name, i))
-                throw new WatException("duplicate local $" + name, items[0].Position);
+            Locals = null;
+            LocalCount = parameterCount;
         }
 
-        var context = new FunctionContext(locals) { LocalCount = parameterNames.Count };
-        var localTypes = new List<SNode>();
-        while (index < items.Count && items[index].IsListOf("local"))
+        public void NameLocal(string name, int index, int position)
+        {
+            Locals ??= new(StringComparer.Ordinal);
+            if (Locals.ContainsKey(name))
+                throw new WatException("duplicate local $" + name, position);
+
+            Locals.Add(name, index);
+        }
+
+        public void AddLocal() => LocalCount++;
+
+        public void PushLabel(string? name)
+        {
+            var previous = -1;
+            if (name is not null)
+            {
+                if (_labelIndices.TryGetValue(name, out var hidden))
+                {
+                    previous = hidden;
+                }
+
+                _labelIndices[name] = _labels.Count;
+            }
+
+            _labels.Add((name, previous));
+        }
+
+        public void PopLabel()
+        {
+            var (name, previous) = _labels[^1];
+            _labels.RemoveAt(_labels.Count - 1);
+            if (name is null)
+                return;
+
+            if (previous < 0)
+            {
+                _labelIndices.Remove(name);
+            }
+            else
+            {
+                _labelIndices[name] = previous;
+            }
+        }
+
+        /// <summary>Returns the number of blocks between the current instruction and the block of the label.</summary>
+        public bool TryGetLabelDepth(string name, out int depth)
+        {
+            var found = _labelIndices.TryGetValue(name, out var index);
+            depth = _labels.Count - 1 - index;
+            return found;
+        }
+    }
+
+    private enum FrameKind : byte
+    {
+        /// <summary>The instructions up to the end of a list.</summary>
+        Instructions,
+
+        /// <summary>The operands of a folded instruction, up to the end of its list: the instruction follows them.</summary>
+        Operands,
+
+        // The blocks that end at the keyword end. The items are the ones of the list that contains the block.
+        Block,
+        If,
+        Try,
+        TryCatchAll,
+
+        // The folded blocks
+        FoldedBlock,
+        FoldedIfCondition,
+        FoldedIfThen,
+        FoldedIfElse,
+        FoldedTry,
+    }
+
+    /// <summary>A list of instructions being encoded. The nesting of the instructions is on a stack of frames, not on the stack of the thread.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct Frame
+    {
+        public FrameKind Kind;
+        public List<SNode> Items;
+
+        /// <summary>The index of the next item.</summary>
+        public int Index;
+
+        /// <summary>The instruction that starts the block, or the folded instruction.</summary>
+        public SNode? Start;
+
+        public string? Label;
+
+        /// <summary>The start of the bytes of the frame in <see cref="_pending"/>: the instruction of the operands, or the type of an if.</summary>
+        public int PendingStart;
+    }
+
+    private readonly FunctionContext _context = new();
+    private Frame[] _frames = new Frame[16];
+    private int _frameCount;
+
+    /// <summary>The bytes that follow the operands being encoded. It is a stack: the bytes of a nested frame follow the ones of the frame that contains it.</summary>
+    private readonly ByteWriter _pending = new();
+
+    private void PushFrame(FrameKind kind, List<SNode> items, int index, SNode? start = null, string? label = null, int pendingStart = 0)
+    {
+        if (_frameCount > SExpressionReader.MaxNesting)
+            throw new WatException("nesting too deep", start?.Position ?? 0);
+
+        if (_frameCount == _frames.Length)
+        {
+            Array.Resize(ref _frames, _frames.Length * 2);
+        }
+
+        _frames[_frameCount++] = new Frame { Kind = kind, Items = items, Index = index, Start = start, Label = label, PendingStart = pendingStart };
+    }
+
+    private void EncodeFunctionBody(List<SNode> items, int index, TypeUse typeUse)
+    {
+        _context.Reset(typeUse.ParameterCount);
+        if (typeUse.ParameterNames is { } parameterNames)
+        {
+            for (var i = 0; i < parameterNames.Count; i++)
+            {
+                if (parameterNames[i] is { } name)
+                {
+                    _context.NameLocal(name, i, items[0].Position);
+                }
+            }
+        }
+
+        // The consecutive locals of the same type are a run
+        var runs = new ByteWriter();
+        var runCount = 0;
+        var runLength = 0;
+        var runType = new ByteWriter();
+        var type = new ByteWriter();
+        for (; index < items.Count && items[index].IsListOf("local"); index++)
         {
             var localItems = items[index].Items!;
-            var nameIndex = 1;
-            var name = GetId(localItems, ref nameIndex);
-            if (name is not null)
+            var typeIndex = 1;
+            if (GetId(localItems, ref typeIndex) is { } name)
             {
                 if (localItems.Count != 3)
                     throw new WatException("malformed local", items[index].Position);
 
-                if (!locals.TryAdd(name, context.LocalCount))
-                    throw new WatException("duplicate local $" + name, items[index].Position);
-
-                localTypes.Add(localItems[2]);
-                context.LocalCount++;
+                _context.NameLocal(name, _context.LocalCount, items[index].Position);
             }
-            else
+
+            for (; typeIndex < localItems.Count; typeIndex++)
             {
-                for (var i = 1; i < localItems.Count; i++)
+                _context.AddLocal();
+                type.Truncate(0);
+                WriteValType(localItems[typeIndex], type);
+                if (runLength > 0 && !type.WrittenSpan.SequenceEqual(runType.WrittenSpan))
                 {
-                    localTypes.Add(localItems[i]);
-                    context.LocalCount++;
+                    WriteRun();
                 }
-            }
 
-            index++;
+                if (runLength == 0)
+                {
+                    (runType, type) = (type, runType);
+                }
+
+                runLength++;
+            }
         }
 
-        var body = new ByteWriter();
-
-        // The locals, compressed in runs of the same type
-        var runs = new ByteWriter();
-        var runCount = 0;
-        var position = 0;
-        while (position < localTypes.Count)
+        if (runLength > 0)
         {
-            var type = new ByteWriter();
-            WriteValType(localTypes[position], type);
-            var encoding = type.ToArray();
-            var length = 1;
-            while (position + length < localTypes.Count)
-            {
-                var next = new ByteWriter();
-                WriteValType(localTypes[position + length], next);
-                if (!next.ToArray().AsSpan().SequenceEqual(encoding))
-                    break;
+            WriteRun();
+        }
 
-                length++;
-            }
+        _body.Truncate(0);
+        _body.Vector(runs, runCount);
+        EncodeInstructions(items, index, _body);
+        _body.Byte(0x0B);
+        _code.U32((uint)_body.Length);
+        _code.Append(_body);
 
-            runs.U32((uint)length);
-            runs.Bytes(encoding);
+        void WriteRun()
+        {
+            runs.U32((uint)runLength);
+            runs.Append(runType);
             runCount++;
-            position += length;
+            runLength = 0;
         }
-
-        body.Vector(runs, runCount);
-        while (index < items.Count)
-        {
-            EncodeInstruction(items, ref index, context, body);
-        }
-
-        body.Byte(0x0B);
-        _code.U32((uint)body.Length);
-        _code.Append(body);
     }
 
-    private static int ResolveLabel(SNode node, FunctionContext context)
+    private int ResolveLabel(SNode node)
     {
-        if (!node.IsList && node.Kind == TokenKind.Id)
+        if (node is { IsList: false, Kind: TokenKind.Id })
         {
-            for (var i = context.Labels.Count - 1; i >= 0; i--)
-            {
-                if (context.Labels[i] == node.Text)
-                    return context.Labels.Count - 1 - i;
-            }
+            if (!_context.TryGetLabelDepth(node.Text, out var labelDepth))
+                throw new WatException("unknown label $" + node.Text, node.Position);
 
-            throw new WatException("unknown label $" + node.Text, node.Position);
+            return labelDepth;
         }
 
-        if (!node.IsList && node.Kind == TokenKind.Number && WatNumbers.TryParseUnsigned(node.Text, uint.MaxValue, out var depth))
-            return (int)Math.Min(depth, int.MaxValue);
+        if (TryReadIndexNumber(node, out var depth))
+            return depth;
 
         throw new WatException("expected a label", node.Position);
     }
 
-    private static int ResolveLocal(SNode node, FunctionContext context)
+    private int ResolveLocal(SNode node)
     {
-        if (!node.IsList && node.Kind == TokenKind.Id)
+        if (node is { IsList: false, Kind: TokenKind.Id })
         {
-            if (!context.Locals.TryGetValue(node.Text, out var index))
+            if (_context.Locals is null || !_context.Locals.TryGetValue(node.Text, out var index))
                 throw new WatException("unknown local $" + node.Text, node.Position);
 
             return index;
         }
 
-        if (!node.IsList && node.Kind == TokenKind.Number && WatNumbers.TryParseUnsigned(node.Text, uint.MaxValue, out var value))
-            return (int)Math.Min(value, int.MaxValue);
+        if (TryReadIndexNumber(node, out var value))
+            return value;
 
         throw new WatException("expected a local", node.Position);
     }
@@ -131,33 +246,37 @@ internal sealed partial class WatParser
     {
         if (index < items.Count && items[index].IsListOf("type"))
         {
-            var (typeIndex, _) = ParseTypeUse(items, ref index);
-            writer.S64(typeIndex);
+            var typeUse = ParseTypeUse(items, ref index);
+            if (typeUse.ParameterNames is not null)
+                throw new WatException("malformed block type: named parameter", items[index - 1].Position);
+
+            writer.S64(typeUse.TypeIndex);
             return;
         }
 
-        var (parameters, results, names) = ParseSignature(items, index, allowNames: false, out var end);
-        if (names.Any(name => name is not null))
-            throw new WatException("malformed block type: named parameter", items[index].Position);
-
-        index = end;
-        if (parameters.Count == 0 && results.Count == 0)
+        if (index >= items.Count || (!items[index].IsListOf("param") && !items[index].IsListOf("result")))
         {
             writer.Byte(0x40);
+            return;
         }
-        else if (parameters.Count == 0 && results.Count == 1)
+
+        var start = index;
+        var signature = ReadSignature(items, ref index, allowNames: false);
+        if (signature.ParameterCount > 0 || signature.ResultCount > 1)
         {
-            WriteValType(results[0], writer);
+            writer.S64(GetImplicitType(signature, items, start));
+        }
+        else if (signature.FirstResult is { } result)
+        {
+            WriteValType(result, writer);
         }
         else
         {
-            writer.S64(GetImplicitType(parameters, results));
+            writer.Byte(0x40);
         }
     }
 
-    private static string? ReadLabelName(List<SNode> items, ref int index) => GetId(items, ref index);
-
-    /// <summary>Checks the optional label after <c>end</c>, <c>else</c>, <c>catch</c>...: it must be the label of the block.</summary>
+    /// <summary>Checks the optional label after <c>end</c> or <c>else</c>: it must be the label of the block.</summary>
     private static void CheckEndLabel(List<SNode> items, ref int index, string? label)
     {
         if (index < items.Count && items[index] is { IsList: false, Kind: TokenKind.Id } id)
@@ -169,128 +288,235 @@ internal sealed partial class WatParser
         }
     }
 
-    private static bool IsBlockEnd(SNode node) => !node.IsList && node.Kind == TokenKind.Keyword && node.Text is "end" or "else" or "catch" or "catch_all" or "delegate";
+    private static bool IsBlockEnd(SNode node) => node is { IsList: false, Kind: TokenKind.Keyword, Text: "end" or "else" or "catch" or "catch_all" or "delegate" };
 
-    /// <summary>Encodes the instruction at <paramref name="index"/> (plain or folded) and moves after it.</summary>
-    private void EncodeInstruction(List<SNode> items, ref int index, FunctionContext context, ByteWriter writer)
+    /// <summary>Encodes the instructions from <paramref name="index"/> to the end of the list, plain or folded.</summary>
+    private void EncodeInstructions(List<SNode> items, int index, ByteWriter writer)
     {
-        var node = items[index];
-        WatException.ThrowIfNestedTooDeeply(node.Position);
-        if (node.IsList)
+        PushFrame(FrameKind.Instructions, items, index);
+        while (_frameCount > 0)
         {
-            EncodeFolded(node, context, writer);
-            index++;
-            return;
+            CheckCancellation();
+            EncodeNext(ref _frames[_frameCount - 1], writer);
         }
+    }
 
-        if (node.Kind != TokenKind.Keyword)
-            throw new WatException("unexpected token " + node, node.Position);
-
-        index++;
-        switch (node.Text)
+    /// <summary>
+    /// Encodes the next instruction of a frame, or ends the frame. The frame must be updated before a frame is pushed, which
+    /// can move the frames.
+    /// </summary>
+    private void EncodeNext(ref Frame frame, ByteWriter writer)
+    {
+        var items = frame.Items;
+        var atEnd = frame.Index >= items.Count;
+        switch (frame.Kind)
         {
-            case "block" or "loop":
-            {
-                var label = ReadLabelName(items, ref index);
-                writer.Byte(node.Text == "block" ? (byte)0x02 : (byte)0x03);
-                WriteBlockType(items, ref index, writer);
-                context.Labels.Add(label);
-                EncodePlainBody(items, ref index, context, writer);
-                ExpectKeyword(items, ref index, "end", node);
-                CheckEndLabel(items, ref index, label);
-                context.Labels.RemoveAt(context.Labels.Count - 1);
-                writer.Byte(0x0B);
-                return;
-            }
-
-            case "if":
-            {
-                var label = ReadLabelName(items, ref index);
-                writer.Byte(0x04);
-                WriteBlockType(items, ref index, writer);
-                context.Labels.Add(label);
-                EncodePlainBody(items, ref index, context, writer);
-                if (index < items.Count && items[index].IsKeyword("else"))
+            case FrameKind.Instructions:
+                if (atEnd)
                 {
-                    index++;
-                    CheckEndLabel(items, ref index, label);
-                    writer.Byte(0x05);
-                    EncodePlainBody(items, ref index, context, writer);
-                }
-
-                ExpectKeyword(items, ref index, "end", node);
-                CheckEndLabel(items, ref index, label);
-                context.Labels.RemoveAt(context.Labels.Count - 1);
-                writer.Byte(0x0B);
-                return;
-            }
-
-            case "try_table":
-            {
-                var label = ReadLabelName(items, ref index);
-                writer.Byte(0x1F);
-                WriteBlockType(items, ref index, writer);
-                WriteCatchClauses(items, ref index, context, writer);
-                context.Labels.Add(label);
-                EncodePlainBody(items, ref index, context, writer);
-                ExpectKeyword(items, ref index, "end", node);
-                CheckEndLabel(items, ref index, label);
-                context.Labels.RemoveAt(context.Labels.Count - 1);
-                writer.Byte(0x0B);
-                return;
-            }
-
-            case "try":
-            {
-                // The legacy exception handling: try bt instr* (catch x instr*)* (catch_all instr*)? end, or try bt instr* delegate l
-                var label = ReadLabelName(items, ref index);
-                writer.Byte(0x06);
-                WriteBlockType(items, ref index, writer);
-                context.Labels.Add(label);
-                EncodePlainBody(items, ref index, context, writer);
-                while (index < items.Count && items[index].IsKeyword("catch"))
-                {
-                    index++;
-                    writer.Byte(0x07);
-                    writer.U32((uint)ResolveIndex(ExpectOperand(items, ref index, "a tag", node), _tagSpace));
-                    EncodePlainBody(items, ref index, context, writer);
-                }
-
-                if (index < items.Count && items[index].IsKeyword("catch_all"))
-                {
-                    index++;
-                    writer.Byte(0x19);
-                    EncodePlainBody(items, ref index, context, writer);
-                }
-
-                context.Labels.RemoveAt(context.Labels.Count - 1);
-                if (index < items.Count && items[index].IsKeyword("delegate"))
-                {
-                    index++;
-                    writer.Byte(0x18);
-                    writer.U32((uint)ResolveLabel(ExpectOperand(items, ref index, "a label", node), context));
+                    _frameCount--;
                     return;
                 }
 
-                ExpectKeyword(items, ref index, "end", node);
-                CheckEndLabel(items, ref index, label);
-                writer.Byte(0x0B);
+                break;
+
+            case FrameKind.Operands:
+                if (atEnd)
+                {
+                    WritePending(frame.PendingStart, writer);
+                    _frameCount--;
+                    return;
+                }
+
+                if (!items[frame.Index].IsList)
+                    throw new WatException("unexpected token " + items[frame.Index] + " in a folded instruction", items[frame.Index].Position);
+
+                break;
+
+            case FrameKind.FoldedBlock:
+                if (atEnd)
+                {
+                    EndBlock(writer);
+                    return;
+                }
+
+                break;
+
+            case FrameKind.FoldedIfCondition:
+                if (atEnd)
+                    throw new WatException("expected (then ...)", frame.Start!.Position);
+
+                if (!items[frame.Index].IsList)
+                    throw new WatException("unexpected token " + items[frame.Index], items[frame.Index].Position);
+
+                // The condition is the folded instructions before (then ...)
+                if (items[frame.Index].IsListOf("then"))
+                {
+                    writer.Byte(0x04);
+                    WritePending(frame.PendingStart, writer);
+                    _context.PushLabel(frame.Label);
+                    frame.Kind = FrameKind.FoldedIfThen;
+                    PushFrame(FrameKind.Instructions, items[frame.Index++].Items!, 1);
+                    return;
+                }
+
+                break;
+
+            case FrameKind.FoldedIfThen when !atEnd && items[frame.Index].IsListOf("else"):
+                writer.Byte(0x05);
+                frame.Kind = FrameKind.FoldedIfElse;
+                PushFrame(FrameKind.Instructions, items[frame.Index++].Items!, 1);
                 return;
-            }
+
+            case FrameKind.FoldedIfThen or FrameKind.FoldedIfElse:
+                if (!atEnd)
+                    throw new WatException("malformed if", frame.Start!.Position);
+
+                EndBlock(writer);
+                return;
+
+            case FrameKind.FoldedTry:
+                EncodeFoldedTryClause(ref frame, writer);
+                return;
+
+            default:
+                if (atEnd || IsBlockEnd(items[frame.Index]))
+                {
+                    EndPlainBlockPart(ref frame, writer);
+                    return;
+                }
+
+                break;
         }
 
+        var node = items[frame.Index++];
+        if (node.IsList)
+        {
+            EncodeFolded(node, writer);
+        }
+        else
+        {
+            EncodePlain(ref frame, node, writer);
+        }
+    }
+
+    /// <summary>Moves the bytes of <see cref="_pending"/> from <paramref name="start"/> to the writer.</summary>
+    private void WritePending(int start, ByteWriter writer)
+    {
+        writer.Bytes(_pending.WrittenSpan[start..]);
+        _pending.Truncate(start);
+    }
+
+    /// <summary>Ends the block of the current frame.</summary>
+    private void EndBlock(ByteWriter writer)
+    {
+        _context.PopLabel();
+        writer.Byte(0x0B);
+        _frameCount--;
+    }
+
+    /// <summary>Encodes the keyword that ends the instructions of a plain block: <c>end</c>, or the start of its next part.</summary>
+    private void EndPlainBlockPart(ref Frame frame, ByteWriter writer)
+    {
+        var items = frame.Items;
+        var start = frame.Start!;
+        var keyword = frame.Index < items.Count ? items[frame.Index].Text : "";
+        switch (keyword)
+        {
+            case "else" when frame.Kind == FrameKind.If:
+                frame.Index++;
+                CheckEndLabel(items, ref frame.Index, frame.Label);
+                writer.Byte(0x05);
+                frame.Kind = FrameKind.Block;
+                return;
+
+            case "catch" when frame.Kind == FrameKind.Try:
+                frame.Index++;
+                writer.Byte(0x07);
+                writer.U32((uint)ResolveIndex(ExpectOperand(items, ref frame.Index, "a tag", start), _tagSpace));
+                return;
+
+            case "catch_all" when frame.Kind == FrameKind.Try:
+                frame.Index++;
+                writer.Byte(0x19);
+                frame.Kind = FrameKind.TryCatchAll;
+                return;
+
+            case "delegate" when frame.Kind is FrameKind.Try or FrameKind.TryCatchAll:
+                frame.Index++;
+                _context.PopLabel();
+                writer.Byte(0x18);
+                writer.U32((uint)ResolveLabel(ExpectOperand(items, ref frame.Index, "a label", start)));
+                _frameCount--;
+                break;
+
+            case "end":
+                frame.Index++;
+                CheckEndLabel(items, ref frame.Index, frame.Label);
+                EndBlock(writer);
+                break;
+
+            default:
+                throw new WatException("expected end", frame.Index < items.Count ? items[frame.Index].Position : start.Position);
+        }
+
+        // The items of the block are the ones of the frame that contains it
+        _frames[_frameCount - 1].Index = frame.Index;
+    }
+
+    /// <summary>Encodes a plain instruction, whose keyword precedes the index of the frame.</summary>
+    private void EncodePlain(ref Frame frame, SNode node, ByteWriter writer)
+    {
+        if (node.Kind != TokenKind.Keyword)
+            throw new WatException("unexpected token " + node, node.Position);
+
+        var items = frame.Items;
+        var kind = node.Text switch
+        {
+            "block" or "loop" or "try_table" => FrameKind.Block,
+            "if" => FrameKind.If,
+            "try" => FrameKind.Try,
+            _ => FrameKind.Instructions,
+        };
+        if (kind == FrameKind.Instructions)
+        {
+            EncodePlainInstruction(node, GetInstruction(node), items, ref frame.Index, writer);
+            return;
+        }
+
+        var index = frame.Index;
+        var label = StartBlock(node, items, ref index, writer);
+        PushFrame(kind, items, index, node, label);
+    }
+
+    /// <summary>Encodes the start of a block: its opcode, its type and its catch clauses. Returns its label.</summary>
+    private string? StartBlock(SNode node, List<SNode> items, ref int index, ByteWriter writer)
+    {
+        var label = GetId(items, ref index);
+        writer.Byte(node.Text switch
+        {
+            "block" => 0x02,
+            "loop" => 0x03,
+            "if" => 0x04,
+            "try" => 0x06,
+            _ => 0x1F,
+        });
+        WriteBlockType(items, ref index, writer);
+        if (node.Text == "try_table")
+        {
+            WriteCatchClauses(items, ref index, writer);
+        }
+
+        _context.PushLabel(label);
+        return label;
+    }
+
+    private static InstructionInfo GetInstruction(SNode node)
+    {
         if (!WatInstructions.TryGet(node.Text, out var info))
             throw new WatException("unknown operator " + node.Text, node.Position);
 
-        EncodePlainInstruction(node, info, items, ref index, context, writer);
-    }
-
-    private static void ExpectKeyword(List<SNode> items, ref int index, string keyword, SNode start)
-    {
-        if (index >= items.Count || !items[index].IsKeyword(keyword))
-            throw new WatException("expected " + keyword, index < items.Count ? items[index].Position : start.Position);
-
-        index++;
+        return info;
     }
 
     /// <summary>Reads the immediate that follows a keyword (the tag of catch, the label of delegate): the text can end before it.</summary>
@@ -302,40 +528,31 @@ internal sealed partial class WatParser
         return items[index++];
     }
 
-    private void EncodePlainBody(List<SNode> items, ref int index, FunctionContext context, ByteWriter writer)
-    {
-        while (index < items.Count && !IsBlockEnd(items[index]))
-        {
-            EncodeInstruction(items, ref index, context, writer);
-        }
-    }
-
-    private void WriteCatchClauses(List<SNode> items, ref int index, FunctionContext context, ByteWriter writer)
+    private void WriteCatchClauses(List<SNode> items, ref int index, ByteWriter writer)
     {
         var clauses = new ByteWriter();
         var count = 0;
         while (index < items.Count && items[index].Head is "catch" or "catch_ref" or "catch_all" or "catch_all_ref")
         {
+            CheckCancellation();
             var clause = items[index].Items!;
-            switch (clause[0].Text)
+            var hasTag = clause[0].Text is "catch" or "catch_ref";
+            if (clause.Count != (hasTag ? 3 : 2))
+                throw new WatException("malformed catch clause", items[index].Position);
+
+            clauses.Byte(clause[0].Text switch
             {
-                case "catch" or "catch_ref":
-                    if (clause.Count != 3)
-                        throw new WatException("malformed catch clause", items[index].Position);
-
-                    clauses.Byte(clause[0].Text == "catch" ? (byte)0 : (byte)1);
-                    clauses.U32((uint)ResolveIndex(clause[1], _tagSpace));
-                    clauses.U32((uint)ResolveLabel(clause[2], context));
-                    break;
-                default:
-                    if (clause.Count != 2)
-                        throw new WatException("malformed catch clause", items[index].Position);
-
-                    clauses.Byte(clause[0].Text == "catch_all" ? (byte)2 : (byte)3);
-                    clauses.U32((uint)ResolveLabel(clause[1], context));
-                    break;
+                "catch" => 0,
+                "catch_ref" => 1,
+                "catch_all" => 2,
+                _ => 3,
+            });
+            if (hasTag)
+            {
+                clauses.U32((uint)ResolveIndex(clause[1], _tagSpace));
             }
 
+            clauses.U32((uint)ResolveLabel(clause[^1]));
             count++;
             index++;
         }
@@ -343,9 +560,8 @@ internal sealed partial class WatParser
         writer.Vector(clauses, count);
     }
 
-    private void EncodeFolded(SNode node, FunctionContext context, ByteWriter writer)
+    private void EncodeFolded(SNode node, ByteWriter writer)
     {
-        WatException.ThrowIfNestedTooDeeply(node.Position);
         var items = node.Items!;
         if (items.Count == 0 || items[0] is not { IsList: false, Kind: TokenKind.Keyword } head)
             throw new WatException("malformed folded instruction", node.Position);
@@ -353,169 +569,93 @@ internal sealed partial class WatParser
         var index = 1;
         switch (head.Text)
         {
-            case "block" or "loop":
-            {
-                var label = ReadLabelName(items, ref index);
-                writer.Byte(head.Text == "block" ? (byte)0x02 : (byte)0x03);
-                WriteBlockType(items, ref index, writer);
-                context.Labels.Add(label);
-                while (index < items.Count)
-                {
-                    EncodeInstruction(items, ref index, context, writer);
-                }
-
-                context.Labels.RemoveAt(context.Labels.Count - 1);
-                writer.Byte(0x0B);
+            case "block" or "loop" or "try_table":
+                StartBlock(head, items, ref index, writer);
+                PushFrame(FrameKind.FoldedBlock, items, index, node);
                 return;
-            }
 
             case "if":
             {
-                var label = ReadLabelName(items, ref index);
-                var blockType = new ByteWriter();
-                WriteBlockType(items, ref index, blockType);
-
-                // The condition: the folded instructions before (then ...)
-                while (index < items.Count && !items[index].IsListOf("then"))
-                {
-                    if (!items[index].IsList)
-                        throw new WatException("unexpected token", items[index].Position);
-
-                    EncodeInstruction(items, ref index, context, writer);
-                }
-
-                if (index >= items.Count)
-                    throw new WatException("expected (then ...)", node.Position);
-
-                writer.Byte(0x04);
-                writer.Append(blockType);
-                context.Labels.Add(label);
-                var then = items[index++].Items!;
-                var thenIndex = 1;
-                while (thenIndex < then.Count)
-                {
-                    EncodeInstruction(then, ref thenIndex, context, writer);
-                }
-
-                if (index < items.Count && items[index].IsListOf("else"))
-                {
-                    writer.Byte(0x05);
-                    var otherwise = items[index++].Items!;
-                    var elseIndex = 1;
-                    while (elseIndex < otherwise.Count)
-                    {
-                        EncodeInstruction(otherwise, ref elseIndex, context, writer);
-                    }
-                }
-
-                if (index != items.Count)
-                    throw new WatException("malformed if", node.Position);
-
-                context.Labels.RemoveAt(context.Labels.Count - 1);
-                writer.Byte(0x0B);
-                return;
-            }
-
-            case "try_table":
-            {
-                var label = ReadLabelName(items, ref index);
-                writer.Byte(0x1F);
-                WriteBlockType(items, ref index, writer);
-                WriteCatchClauses(items, ref index, context, writer);
-                context.Labels.Add(label);
-                while (index < items.Count)
-                {
-                    EncodeInstruction(items, ref index, context, writer);
-                }
-
-                context.Labels.RemoveAt(context.Labels.Count - 1);
-                writer.Byte(0x0B);
+                // The condition precedes the instruction, and its type
+                var label = GetId(items, ref index);
+                var pendingStart = _pending.Length;
+                WriteBlockType(items, ref index, _pending);
+                PushFrame(FrameKind.FoldedIfCondition, items, index, node, label, pendingStart);
                 return;
             }
 
             case "try":
-            {
-                var label = ReadLabelName(items, ref index);
-                writer.Byte(0x06);
-                WriteBlockType(items, ref index, writer);
-                context.Labels.Add(label);
+                StartBlock(head, items, ref index, writer);
                 if (index < items.Count && items[index].IsListOf("do"))
                 {
-                    var body = items[index++].Items!;
-                    var bodyIndex = 1;
-                    while (bodyIndex < body.Count)
-                    {
-                        EncodeInstruction(body, ref bodyIndex, context, writer);
-                    }
+                    PushFrame(FrameKind.FoldedTry, items, index + 1, node);
+                    PushFrame(FrameKind.Instructions, items[index].Items!, 1);
                 }
-
-                var delegated = false;
-                while (index < items.Count)
+                else
                 {
-                    var clause = items[index++];
-                    var clauseItems = clause.Items ?? throw new WatException("malformed try", clause.Position);
-
-                    // (delegate label) ends the try: no clause follows it
-                    if (delegated)
-                        throw new WatException("malformed try: a clause follows delegate", clause.Position);
-
-                    var clauseIndex = 1;
-                    switch (clause.Head)
-                    {
-                        case "catch":
-                            if (clauseItems.Count < 2)
-                                throw new WatException("malformed catch: expected a tag", clause.Position);
-
-                            writer.Byte(0x07);
-                            writer.U32((uint)ResolveIndex(clauseItems[clauseIndex++], _tagSpace));
-                            break;
-                        case "catch_all":
-                            writer.Byte(0x19);
-                            break;
-                        case "delegate":
-                            if (clauseItems.Count != 2)
-                                throw new WatException("malformed delegate: expected a label", clause.Position);
-
-                            context.Labels.RemoveAt(context.Labels.Count - 1);
-                            writer.Byte(0x18);
-                            writer.U32((uint)ResolveLabel(clauseItems[1], context));
-                            delegated = true;
-                            continue;
-                        default:
-                            throw new WatException("malformed try", clause.Position);
-                    }
-
-                    while (clauseIndex < clauseItems.Count)
-                    {
-                        EncodeInstruction(clauseItems, ref clauseIndex, context, writer);
-                    }
-                }
-
-                if (!delegated)
-                {
-                    context.Labels.RemoveAt(context.Labels.Count - 1);
-                    writer.Byte(0x0B);
+                    PushFrame(FrameKind.FoldedTry, items, index, node);
                 }
 
                 return;
-            }
         }
-
-        if (!WatInstructions.TryGet(head.Text, out var info))
-            throw new WatException("unknown operator " + head.Text, head.Position);
 
         // The immediates follow the operator, then the operands are folded instructions
-        var instruction = new ByteWriter();
-        EncodePlainInstruction(head, info, items, ref index, context, instruction);
-        while (index < items.Count)
+        var start = writer.Length;
+        EncodePlainInstruction(head, GetInstruction(head), items, ref index, writer);
+        if (index < items.Count)
         {
-            if (!items[index].IsList)
-                throw new WatException("unexpected token " + items[index] + " in a folded instruction", items[index].Position);
+            var pendingStart = _pending.Length;
+            _pending.Bytes(writer.WrittenSpan[start..]);
+            writer.Truncate(start);
+            PushFrame(FrameKind.Operands, items, index, node, pendingStart: pendingStart);
+        }
+    }
 
-            EncodeInstruction(items, ref index, context, writer);
+    /// <summary>Encodes the next clause of a folded try: <c>(catch x instr*)</c>, <c>(catch_all instr*)</c> or <c>(delegate l)</c>.</summary>
+    private void EncodeFoldedTryClause(ref Frame frame, ByteWriter writer)
+    {
+        var items = frame.Items;
+        if (frame.Index >= items.Count)
+        {
+            EndBlock(writer);
+            return;
         }
 
-        writer.Append(instruction);
+        var clause = items[frame.Index++];
+        var clauseItems = clause.Items;
+        switch (clause.Head)
+        {
+            case "catch":
+                if (clauseItems!.Count < 2)
+                    throw new WatException("malformed catch: expected a tag", clause.Position);
+
+                writer.Byte(0x07);
+                writer.U32((uint)ResolveIndex(clauseItems[1], _tagSpace));
+                PushFrame(FrameKind.Instructions, clauseItems, 2);
+                return;
+
+            case "catch_all":
+                writer.Byte(0x19);
+                PushFrame(FrameKind.Instructions, clauseItems!, 1);
+                return;
+
+            case "delegate":
+                if (clauseItems!.Count != 2)
+                    throw new WatException("malformed delegate: expected a label", clause.Position);
+
+                // (delegate label) ends the try
+                if (frame.Index < items.Count)
+                    throw new WatException("malformed try: a clause follows delegate", items[frame.Index].Position);
+
+                _context.PopLabel();
+                writer.Byte(0x18);
+                writer.U32((uint)ResolveLabel(clauseItems[1]));
+                _frameCount--;
+                return;
+
+            default:
+                throw new WatException("malformed try", clause.Position);
+        }
     }
 
     private static void WriteOpcode(InstructionInfo info, ByteWriter writer, uint? code = null)
@@ -531,9 +671,18 @@ internal sealed partial class WatParser
         }
     }
 
-    private static bool IsAtom(List<SNode> items, int index) => index < items.Count && !items[index].IsList;
+    /// <summary>Reads an optional index, or returns false when the next item is not an index.</summary>
+    private static bool TryReadIndex(List<SNode> items, ref int index, IndexSpace space, out int value)
+    {
+        value = 0;
+        if (index >= items.Count || !TryResolveIndex(items[index], space, out value))
+            return false;
 
-    private void EncodePlainInstruction(SNode node, InstructionInfo info, List<SNode> items, ref int index, FunctionContext context, ByteWriter writer)
+        index++;
+        return true;
+    }
+
+    private void EncodePlainInstruction(SNode node, InstructionInfo info, List<SNode> items, ref int index, ByteWriter writer)
     {
         switch (info.Immediate)
         {
@@ -543,58 +692,49 @@ internal sealed partial class WatParser
 
             case Immediate.Select:
             {
-                var types = new List<SNode>();
-                while (index < items.Count && items[index].IsListOf("result"))
-                {
-                    types.AddRange(items[index].Items!.Skip(1));
-                    index++;
-                }
-
-                if (types.Count == 0)
+                if (index >= items.Count || !items[index].IsListOf("result"))
                 {
                     writer.Byte(0x1B);
-                }
-                else
-                {
-                    writer.Byte(0x1C);
-                    WriteTypes(types, writer);
+                    return;
                 }
 
+                var types = new ByteWriter();
+                var typeCount = 0;
+                for (; index < items.Count && items[index].IsListOf("result"); index++)
+                {
+                    foreach (var type in items[index].Items!.Skip(1))
+                    {
+                        WriteValType(type, types);
+                        typeCount++;
+                    }
+                }
+
+                writer.Byte(0x1C);
+                writer.Vector(types, typeCount);
                 return;
             }
 
             case Immediate.RefTest:
             {
-                if (index >= items.Count)
-                    throw new WatException("expected a reference type", node.Position);
-
                 var type = new ByteWriter();
-                var nullable = WriteRefType(items[index++], type);
-                var bytes = type.ToArray();
+                var nullable = WriteRefType(Next(items, ref index, node), type);
                 WriteOpcode(info, writer, info.Code + (nullable ? 1u : 0u));
-
-                // The heap type of the reference type (the shorthands are their heap type)
-                writer.Bytes(bytes[0] is 0x63 or 0x64 ? bytes.AsSpan(1) : bytes);
+                writer.Bytes(GetHeapType(type));
                 return;
             }
 
             case Immediate.BrOnCast:
             {
-                if (index + 2 >= items.Count)
-                    throw new WatException("malformed br_on_cast", node.Position);
-
-                var label = ResolveLabel(items[index++], context);
+                var label = ResolveLabel(Next(items, ref index, node));
                 var first = new ByteWriter();
                 var second = new ByteWriter();
-                var nullable1 = WriteRefType(items[index++], first);
-                var nullable2 = WriteRefType(items[index++], second);
+                var nullable1 = WriteRefType(Next(items, ref index, node), first);
+                var nullable2 = WriteRefType(Next(items, ref index, node), second);
                 WriteOpcode(info, writer);
                 writer.Byte((byte)((nullable1 ? 1 : 0) | (nullable2 ? 2 : 0)));
                 writer.U32((uint)label);
-                var firstBytes = first.ToArray();
-                var secondBytes = second.ToArray();
-                writer.Bytes(firstBytes[0] is 0x63 or 0x64 ? firstBytes.AsSpan(1) : firstBytes);
-                writer.Bytes(secondBytes[0] is 0x63 or 0x64 ? secondBytes.AsSpan(1) : secondBytes);
+                writer.Bytes(GetHeapType(first));
+                writer.Bytes(GetHeapType(second));
                 return;
             }
         }
@@ -603,15 +743,16 @@ internal sealed partial class WatParser
         switch (info.Immediate)
         {
             case Immediate.Label:
-                writer.U32((uint)ResolveLabel(Next(items, ref index, node), context));
+                writer.U32((uint)ResolveLabel(Next(items, ref index, node)));
                 break;
 
             case Immediate.BrTable:
             {
                 var labels = new List<int>();
-                while (IsAtom(items, index) && items[index].Kind is TokenKind.Id or TokenKind.Number)
+                while (index < items.Count && items[index] is { IsList: false, Kind: TokenKind.Id or TokenKind.Number })
                 {
-                    labels.Add(ResolveLabel(items[index++], context));
+                    CheckCancellation();
+                    labels.Add(ResolveLabel(items[index++]));
                 }
 
                 if (labels.Count == 0)
@@ -632,17 +773,12 @@ internal sealed partial class WatParser
 
             case Immediate.CallIndirect:
             {
-                var table = 0;
-                if (IsAtom(items, index) && IsIndex(items[index]))
-                {
-                    table = ResolveIndex(items[index++], _tableSpace);
-                }
-
-                var (typeIndex, names) = ParseTypeUse(items, ref index);
-                if (names.Any(name => name is not null))
+                TryReadIndex(items, ref index, _tableSpace, out var table);
+                var typeUse = ParseTypeUse(items, ref index);
+                if (typeUse.ParameterNames is not null)
                     throw new WatException("malformed call_indirect: named parameter", node.Position);
 
-                writer.U32((uint)typeIndex);
+                writer.U32((uint)typeUse.TypeIndex);
                 writer.U32((uint)table);
                 break;
             }
@@ -652,7 +788,7 @@ internal sealed partial class WatParser
                 break;
 
             case Immediate.Local:
-                writer.U32((uint)ResolveLocal(Next(items, ref index, node), context));
+                writer.U32((uint)ResolveLocal(Next(items, ref index, node)));
                 break;
 
             case Immediate.Global:
@@ -672,29 +808,31 @@ internal sealed partial class WatParser
                 break;
 
             case Immediate.Table:
-                writer.U32((uint)(IsAtom(items, index) && IsIndex(items[index]) ? ResolveIndex(items[index++], _tableSpace) : 0));
+            {
+                TryReadIndex(items, ref index, _tableSpace, out var table);
+                writer.U32((uint)table);
                 break;
+            }
 
             case Immediate.TableCopy:
-                if (IsAtom(items, index) && IsIndex(items[index]))
+            {
+                var source = 0;
+                if (TryReadIndex(items, ref index, _tableSpace, out var destination))
                 {
-                    writer.U32((uint)ResolveIndex(items[index++], _tableSpace));
-                    writer.U32((uint)ResolveIndex(Next(items, ref index, node), _tableSpace));
-                }
-                else
-                {
-                    writer.U32(0);
-                    writer.U32(0);
+                    source = ResolveIndex(Next(items, ref index, node), _tableSpace);
                 }
 
+                writer.U32((uint)destination);
+                writer.U32((uint)source);
                 break;
+            }
 
             case Immediate.TableInit:
             {
                 var first = Next(items, ref index, node);
-                if (IsAtom(items, index) && IsIndex(items[index]))
+                if (TryReadIndex(items, ref index, _elementSpace, out var segment))
                 {
-                    writer.U32((uint)ResolveIndex(items[index++], _elementSpace));
+                    writer.U32((uint)segment);
                     writer.U32((uint)ResolveIndex(first, _tableSpace));
                 }
                 else
@@ -707,29 +845,31 @@ internal sealed partial class WatParser
             }
 
             case Immediate.Memory:
-                writer.U32((uint)(IsAtom(items, index) && IsIndex(items[index]) ? ResolveIndex(items[index++], _memorySpace) : 0));
+            {
+                TryReadIndex(items, ref index, _memorySpace, out var memory);
+                writer.U32((uint)memory);
                 break;
+            }
 
             case Immediate.MemoryCopy:
-                if (IsAtom(items, index) && IsIndex(items[index]))
+            {
+                var source = 0;
+                if (TryReadIndex(items, ref index, _memorySpace, out var destination))
                 {
-                    writer.U32((uint)ResolveIndex(items[index++], _memorySpace));
-                    writer.U32((uint)ResolveIndex(Next(items, ref index, node), _memorySpace));
-                }
-                else
-                {
-                    writer.U32(0);
-                    writer.U32(0);
+                    source = ResolveIndex(Next(items, ref index, node), _memorySpace);
                 }
 
+                writer.U32((uint)destination);
+                writer.U32((uint)source);
                 break;
+            }
 
             case Immediate.MemoryInit:
             {
                 var first = Next(items, ref index, node);
-                if (IsAtom(items, index) && IsIndex(items[index]))
+                if (TryReadIndex(items, ref index, _dataSpace, out var segment))
                 {
-                    writer.U32((uint)ResolveIndex(items[index++], _dataSpace));
+                    writer.U32((uint)segment);
                     writer.U32((uint)ResolveIndex(first, _memorySpace));
                 }
                 else
@@ -742,69 +882,52 @@ internal sealed partial class WatParser
             }
 
             case Immediate.MemArg:
-                WriteMemArg(items, ref index, info.Alignment, writer);
+            {
+                TryReadIndex(items, ref index, _memorySpace, out var memory);
+                WriteMemArg(items, ref index, info.Alignment, writer, memory);
                 break;
+            }
 
             case Immediate.MemArgLane:
             {
-                // memory? memarg lane: a number followed by another number or by offset= / align= is the memory
+                // memory? memarg lane: a number is the memory only when a lane, or an offset or an alignment, follows it
                 var memory = 0;
-                if (IsAtom(items, index) && items[index].Kind == TokenKind.Id)
+                if (index < items.Count && (items[index].Kind == TokenKind.Id || (index + 1 < items.Count && (items[index + 1] is { IsList: false, Kind: TokenKind.Number } || IsMemArg(items[index + 1])))))
                 {
-                    memory = ResolveIndex(items[index++], _memorySpace);
-                }
-                else if (IsAtom(items, index) && items[index].Kind == TokenKind.Number && IsAtom(items, index + 1) && (items[index + 1].Kind == TokenKind.Number || items[index + 1].Text.StartsWith("offset=", StringComparison.Ordinal) || items[index + 1].Text.StartsWith("align=", StringComparison.Ordinal)))
-                {
-                    memory = ResolveIndex(items[index++], _memorySpace);
+                    TryReadIndex(items, ref index, _memorySpace, out memory);
                 }
 
-                WriteMemArg(items, ref index, info.Alignment, writer, memory, readMemory: false);
+                WriteMemArg(items, ref index, info.Alignment, writer, memory);
                 writer.Byte(ReadLane(Next(items, ref index, node)));
                 break;
             }
 
             case Immediate.I32:
             {
-                var token = Next(items, ref index, node);
-                if (!WatNumbers.TryParseInteger(token.Text, 32, out var value))
-                    throw new WatException("constant out of range", token.Position);
-
-                writer.S64((int)value);
+                writer.S64(ReadInteger(Next(items, ref index, node), bits: 32));
                 break;
             }
 
             case Immediate.I64:
             {
-                var token = Next(items, ref index, node);
-                if (!WatNumbers.TryParseInteger(token.Text, 64, out var value))
-                    throw new WatException("constant out of range", token.Position);
-
-                writer.S64(value);
+                writer.S64(ReadInteger(Next(items, ref index, node), bits: 64));
                 break;
             }
 
             case Immediate.F32:
             {
-                var token = Next(items, ref index, node);
-                if (!WatNumbers.TryParseF32(token.Text, out var bits))
-                    throw new WatException("constant out of range", token.Position);
-
-                writer.Bytes(BitConverter.GetBytes(bits));
+                WriteLittleEndian(ReadFloat(Next(items, ref index, node), bits: 32), 4, writer);
                 break;
             }
 
             case Immediate.F64:
             {
-                var token = Next(items, ref index, node);
-                if (!WatNumbers.TryParseF64(token.Text, out var bits))
-                    throw new WatException("constant out of range", token.Position);
-
-                writer.Bytes(BitConverter.GetBytes(bits));
+                WriteLittleEndian(ReadFloat(Next(items, ref index, node), bits: 64), 8, writer);
                 break;
             }
 
             case Immediate.V128:
-                writer.Bytes(ParseV128(items, ref index, node));
+                WriteV128(items, ref index, node, writer);
                 break;
 
             case Immediate.Shuffle:
@@ -829,7 +952,7 @@ internal sealed partial class WatParser
                 var typeIndex = ResolveIndex(typeNode, _typeSpace);
                 writer.U32((uint)typeIndex);
                 var field = Next(items, ref index, node);
-                if (!field.IsList && field.Kind == TokenKind.Id)
+                if (field is { IsList: false, Kind: TokenKind.Id })
                 {
                     if (typeIndex >= _types.Count || !_types[typeIndex].FieldNames.TryGetValue(field.Text, out var fieldIndex))
                         throw new WatException("unknown field $" + field.Text, field.Position);
@@ -853,7 +976,7 @@ internal sealed partial class WatParser
             {
                 writer.U32((uint)ResolveIndex(Next(items, ref index, node), _typeSpace));
                 var count = Next(items, ref index, node);
-                if (!WatNumbers.TryParseUnsigned(count.Text, uint.MaxValue, out var value))
+                if (!WatNumbers.TryParseUnsigned(GetNumberText(count), uint.MaxValue, out var value))
                     throw new WatException("malformed count", count.Position);
 
                 writer.U32(value);
@@ -887,40 +1010,83 @@ internal sealed partial class WatParser
         return items[index++];
     }
 
+    /// <summary>The heap type of a reference type written in <paramref name="type"/> (a shorthand is its heap type).</summary>
+    private static ReadOnlySpan<byte> GetHeapType(ByteWriter type) => type.WrittenSpan[0] is 0x63 or 0x64 ? type.WrittenSpan[1..] : type.WrittenSpan;
+
+    /// <summary>The text of a number: the infinities and the NaN are keywords. A string or an identifier is not a number.</summary>
+    private static ReadOnlySpan<char> GetNumberText(SNode node)
+    {
+        if (node is not { IsList: false, Kind: TokenKind.Number or TokenKind.Keyword })
+            throw new WatException("expected a number", node.Position);
+
+        return node.Text.AsSpan();
+    }
+
+    public static long ReadInteger(SNode node, int bits)
+    {
+        if (!WatNumbers.TryParseInteger(GetNumberText(node), bits, out var value))
+            throw new WatException("constant out of range", node.Position);
+
+        return value;
+    }
+
+    /// <summary>Reads a float of 32 or 64 bits, and returns its bits.</summary>
+    public static ulong ReadFloat(SNode node, int bits)
+    {
+        var text = GetNumberText(node);
+        if (bits == 32 && WatNumbers.TryParseF32(text, out var single))
+            return single;
+
+        if (bits == 64 && WatNumbers.TryParseF64(text, out var value))
+            return value;
+
+        throw new WatException("constant out of range", node.Position);
+    }
+
+    public static void WriteLittleEndian(ulong value, int byteCount, ByteWriter writer)
+    {
+        for (var i = 0; i < byteCount; i++)
+        {
+            writer.Byte((byte)(value >> (8 * i)));
+        }
+    }
+
     private static byte ReadLane(SNode node)
     {
-        if (node.IsList || !WatNumbers.TryParseUnsigned(node.Text, 255, out var lane))
+        if (node is not { IsList: false, Kind: TokenKind.Number } || !WatNumbers.TryParseUnsigned(node.Text.AsSpan(), 255, out var lane))
             throw new WatException("malformed lane index", node.Position);
 
         return (byte)lane;
     }
 
-    private void WriteMemArg(List<SNode> items, ref int index, int naturalAlignment, ByteWriter writer, int memory = -1, bool readMemory = true)
+    /// <summary>Whether a node is the offset or the alignment of a memory access: <c>offset=n</c> or <c>align=n</c>.</summary>
+    private static bool IsMemArg(SNode node) => IsMemArg(node, "offset=") || IsMemArg(node, "align=");
+
+    private static bool IsMemArg(SNode node, string prefix) => node is { IsList: false, Kind: TokenKind.Keyword } && node.Text.StartsWith(prefix, StringComparison.Ordinal);
+
+    private static bool TryReadMemArg(List<SNode> items, ref int index, string prefix, out ulong value)
     {
-        if (memory < 0 && readMemory)
-        {
-            memory = IsAtom(items, index) && IsIndex(items[index]) ? ResolveIndex(items[index++], _memorySpace) : 0;
-        }
+        value = 0;
+        if (index >= items.Count || !IsMemArg(items[index], prefix))
+            return false;
 
-        ulong offset = 0;
+        if (!WatNumbers.TryParseUnsigned(items[index].Text.AsSpan(prefix.Length), ulong.MaxValue, out value))
+            throw new WatException("malformed offset or alignment", items[index].Position);
+
+        index++;
+        return true;
+    }
+
+    private static void WriteMemArg(List<SNode> items, ref int index, int naturalAlignment, ByteWriter writer, int memory)
+    {
+        TryReadMemArg(items, ref index, "offset=", out var offset);
         var alignment = naturalAlignment;
-        if (IsAtom(items, index) && items[index].Text.StartsWith("offset=", StringComparison.Ordinal))
+        if (TryReadMemArg(items, ref index, "align=", out var value))
         {
-            var text = items[index].Text["offset=".Length..];
-            if (!WatNumbers.TryParseUnsigned(text, ulong.MaxValue, out offset))
-                throw new WatException("malformed offset", items[index].Position);
+            if (value == 0 || (value & (value - 1)) != 0)
+                throw new WatException("alignment must be a power of two", items[index - 1].Position);
 
-            index++;
-        }
-
-        if (IsAtom(items, index) && items[index].Text.StartsWith("align=", StringComparison.Ordinal))
-        {
-            var text = items[index].Text["align=".Length..];
-            if (!WatNumbers.TryParseUnsigned(text, ulong.MaxValue, out var value) || value == 0 || (value & (value - 1)) != 0)
-                throw new WatException("alignment must be a power of two", items[index].Position);
-
-            alignment = System.Numerics.BitOperations.Log2(value);
-            index++;
+            alignment = WatNumbers.Log2(value);
         }
 
         if (memory != 0)
@@ -936,48 +1102,24 @@ internal sealed partial class WatParser
         writer.U32(offset);
     }
 
-    private static byte[] ParseV128(List<SNode> items, ref int index, SNode instruction)
+    private static void WriteV128(List<SNode> items, ref int index, SNode instruction, ByteWriter writer)
     {
         var shape = Next(items, ref index, instruction);
-        var result = new byte[16];
-        var (count, size) = shape.Text switch
+        var bits = shape is { IsList: false, Kind: TokenKind.Keyword } ? shape.Text switch
         {
-            "i8x16" => (16, 1),
-            "i16x8" => (8, 2),
-            "i32x4" or "f32x4" => (4, 4),
-            "i64x2" or "f64x2" => (2, 8),
-            _ => throw new WatException("malformed lane shape", shape.Position),
-        };
-        for (var i = 0; i < count; i++)
+            "i8x16" => 8,
+            "i16x8" => 16,
+            "i32x4" or "f32x4" => 32,
+            "i64x2" or "f64x2" => 64,
+            _ => 0,
+        } : 0;
+        if (bits == 0)
+            throw new WatException("malformed lane shape", shape.Position);
+
+        for (var i = 0; i < 128 / bits; i++)
         {
-            var token = Next(items, ref index, instruction);
-            ulong bits;
-            if (shape.Text == "f32x4")
-            {
-                if (!WatNumbers.TryParseF32(token.Text, out var f32))
-                    throw new WatException("constant out of range", token.Position);
-
-                bits = f32;
-            }
-            else if (shape.Text == "f64x2")
-            {
-                if (!WatNumbers.TryParseF64(token.Text, out bits))
-                    throw new WatException("constant out of range", token.Position);
-            }
-            else
-            {
-                if (!WatNumbers.TryParseInteger(token.Text, size * 8, out var value))
-                    throw new WatException("constant out of range", token.Position);
-
-                bits = (ulong)value;
-            }
-
-            for (var b = 0; b < size; b++)
-            {
-                result[(i * size) + b] = (byte)(bits >> (8 * b));
-            }
+            var lane = Next(items, ref index, instruction);
+            WriteLittleEndian(shape.Text[0] == 'f' ? ReadFloat(lane, bits) : (ulong)ReadInteger(lane, bits), bits / 8, writer);
         }
-
-        return result;
     }
 }

@@ -433,7 +433,7 @@ internal sealed partial class LatexMathParser
             return ReportError(owner.Text, owner.Position, "Missing argument");
         }
 
-        if (_depth >= MaximumDepth)
+        if (IsNestedTooDeeply)
         {
             return ReportRemaining();
         }
@@ -477,6 +477,23 @@ internal sealed partial class LatexMathParser
 
                 case LatexMathTokenKind.Command when GetTextAccent(token.Text) is { } accent:
                     AppendAccent(token, accent);
+                    break;
+
+                case LatexMathTokenKind.Command when GetSpace(token.Text) is { } width:
+                    Flush();
+                    nodes.Add(Space(width));
+
+                    // As in TeX, the spaces after a command whose name is letters end the name
+                    if (char.IsAsciiLetter(token.Text[1]))
+                    {
+                        SkipSpaces();
+                    }
+
+                    break;
+
+                case LatexMathTokenKind.Command when IsSpaceCommand(token.Text):
+                    Flush();
+                    nodes.Add(ParseSpace(token));
                     break;
 
                 case LatexMathTokenKind.Command when GetTextAlphabet(token.Text) is { } nested:

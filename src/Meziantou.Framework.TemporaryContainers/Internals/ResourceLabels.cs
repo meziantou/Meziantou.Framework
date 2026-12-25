@@ -17,6 +17,9 @@ internal static class ResourceLabels
     /// <summary>What tells apart the machines, or the process id spaces, that share a host name. See <see cref="SessionIdentity.MachineId"/>.</summary>
     public const string Machine = Prefix + "machine";
 
+    /// <summary>What identifies the machine across its reboots, on Linux. See <see cref="SessionIdentity.StableMachineId"/>.</summary>
+    public const string StableMachine = Prefix + "machine-id";
+
     /// <summary>The id of the process that created the resource.</summary>
     public const string ProcessId = Prefix + "pid";
 
@@ -35,7 +38,10 @@ internal static class ResourceLabels
     /// <summary>A hash of the configuration a reused container was created with, so a definition that changed is not silently served the container of the old one.</summary>
     public const string ConfigurationHash = Prefix + "config";
 
-    /// <summary>The <see cref="TemporaryVolume"/> instance that created a volume. A runtime that answers the creation of an existing volume with a success cannot say who created it otherwise.</summary>
+    /// <summary>A hash of the content of the Dockerfile a reused container was created from. It is not part of <see cref="ConfigurationHash"/>, so the containers created before this label existed can still be reused.</summary>
+    public const string DockerfileHash = Prefix + "dockerfile";
+
+    /// <summary>The instance (<see cref="TemporaryContainer"/>, <see cref="TemporaryVolume"/>, <see cref="TemporaryNetwork"/>) that created a resource. A runtime that answers the creation of an existing volume with a success cannot say who created it otherwise.</summary>
     public const string Instance = Prefix + "instance";
 
     /// <summary>Builds the labels a new resource is created with: the ones the caller asked for, plus the identity of the run that creates it.</summary>
@@ -60,6 +66,7 @@ internal static class ResourceLabels
         labels[ProcessStartTime] = identity.ProcessStartTime;
         labels[CreatedAt] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
         SetOrRemove(labels, Machine, identity.MachineId);
+        SetOrRemove(labels, StableMachine, identity.StableMachineId);
         SetOrRemove(labels, ProcessStartTicks, identity.ProcessStartTicks);
 
         if (reuseId is not null)
@@ -83,8 +90,15 @@ internal static class ResourceLabels
     public static Dictionary<string, string> Build(ContainerDefinition definition)
     {
         var labels = Build(definition.Labels, definition.ReuseId, definition.SessionOwned, definition.Identity);
+        if (definition.Creation is { } creation)
+            labels[Instance] = creation.InstanceId;
+
         if (definition.ReuseId is not null)
+        {
             labels[ConfigurationHash] = definition.ConfigurationHash ?? ContainerConfigurationHash.Compute(definition);
+            if (definition.DockerfileHash is { } dockerfileHash)
+                labels[DockerfileHash] = dockerfileHash;
+        }
 
         return labels;
     }

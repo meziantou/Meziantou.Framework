@@ -40,6 +40,12 @@ public sealed class ContainerRuntimeException : Exception
         StatusCode = statusCode;
     }
 
+    internal ContainerRuntimeException(string message, ContainerRuntime runtime, Exception innerException)
+        : base(message, innerException)
+    {
+        Runtime = runtime;
+    }
+
     /// <summary>Gets the runtime whose operation failed.</summary>
     public ContainerRuntime? Runtime { get; }
 

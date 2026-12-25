@@ -895,7 +895,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("<div>\n<script\nx\n", "<div>\n&lt;script\nx\n")]
     [InlineData("<div>\n</STYLE\nx\n", "<div>\n&lt;/STYLE\nx\n")]
     [InlineData("<div>\n<scripts\nx\n", "<div>\n<scripts\nx\n")]
-    [InlineData("<div>\n<script\n", "<div>\n<script\n")]
+    [InlineData("<div>\n<script\n", "<div>\n&lt;script\n")]
     [InlineData("a <xmp/> <xmpx> <scripT\n/>\n", "<p>a &lt;xmp/> <xmpx> &lt;scripT\n/></p>\n")]
     public void RendersGitHubFlavoredHtml(string text, string expected)
     {
@@ -2541,6 +2541,655 @@ public sealed class MarkdownSyntaxTreeTests
             Assert.StartsWith("<table", html, StringComparison.Ordinal);
             Assert.Equal(text, tree.GetRoot().ToFullString());
             return elapsed;
+        }
+    }
+
+    // Four times the input takes about four times the time when linear, and sixteen times when quadratic
+    [Theory]
+    [InlineData("", "_a ", "b* b_ ", "", MarkdownExtensions.None)]
+    [InlineData("", "_a ` ", "b* b_ ` ", "", MarkdownExtensions.None)]
+    [InlineData("", "![", "[a](b)", "", MarkdownExtensions.None)]
+    [InlineData("", "_www.a", "", "", MarkdownExtensions.Autolinks)]
+    [InlineData("", "_http://a", "", "", MarkdownExtensions.MarkdigAutolinks)]
+    [InlineData("", @"\\$ ", "", "", MarkdownExtensions.Mathematics)]
+    [InlineData("", "{.a} ", "", "", MarkdownExtensions.GenericAttributes)]
+    [InlineData("x", " {a}", "", "", MarkdownExtensions.GenericAttributes)]
+    [InlineData("a|b\n", ":|:|:|:|:|:|:|:|:|:|", "", "-", MarkdownExtensions.PipeTables)]
+    [InlineData("*[!]: x\n\n", "!", "", "", MarkdownExtensions.Abbreviations)]
+    public void ParsesRepeatedInlinesInLinearTime(string prefix, string first, string second, string suffix, MarkdownExtensions extensions)
+    {
+        var options = new MarkdownParseOptions { Extensions = extensions };
+        AssertLinearTime(20_000, count =>
+        {
+            var text = prefix + Repeat(first, count) + Repeat(second, count) + suffix;
+            var tree = MarkdownSyntaxTree.ParseText(text, options);
+            Assert.NotEmpty(MarkdownHtmlRenderer.ToHtml(tree));
+            Assert.Equal(text, tree.GetRoot().ToFullString());
+        });
+    }
+
+    [Theory]
+    [InlineData("remove", "a\n\n")]
+    [InlineData("remove", "> a\n>\n\n")]
+    [InlineData("replace", "> a\n>\n\n")]
+    [InlineData("insert", "a\n\n")]
+    public void EditsManyBlocksInLinearTime(string edit, string block)
+    {
+        AssertLinearTime(30_000, count =>
+        {
+            var tree = MarkdownSyntaxTree.ParseText(Repeat(block, count));
+            var editor = new MarkdownSyntaxTreeEditor(tree);
+            var blocks = tree.GetRoot().Blocks;
+            for (var i = 0; i < blocks.Length; i += 2)
+            {
+                switch (edit)
+                {
+                    case "remove":
+                        editor.RemoveBlock(blocks[i]);
+                        break;
+                    case "replace":
+                        editor.ReplaceBlock(blocks[i], "b");
+                        break;
+                    default:
+                        editor.InsertBlocksBefore(blocks[i], "b\n\n");
+                        break;
+                }
+            }
+
+            Assert.HasCount(edit switch { "remove" => count / 2, "replace" => count, _ => count * 3 / 2 }, editor.GetChangedTree().GetRoot().Blocks);
+        });
+    }
+
+    [Fact]
+    public void ChangesTheLevelOfALongSetextHeadingInLinearMemory()
+    {
+        AssertLinearMemory(2_000, count =>
+        {
+            var heading = Assert.IsType<MarkdownHeadingSyntax>(MarkdownSyntaxTree.ParseText(Repeat("a *b\nc*\n", count) + "===\n").GetRoot().Blocks[0]);
+            Assert.Equal(count * 2, heading.WithLevel(3).ToFullString().Count(c => c == '*'));
+        });
+    }
+
+    // The definitions of the document are shared by the parts of the document that are parsed on their own
+    [Fact]
+    public void TheCellsOfAGridTableShareTheDefinitions()
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GridTables | MarkdownExtensions.Footnotes | MarkdownExtensions.Abbreviations };
+        AssertLinearMemory(1_000, count =>
+        {
+            var text = new StringBuilder();
+            for (var i = 0; i < count; i++)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"[r{i}]: /u\n");
+            }
+
+            text.Append("\n+-----+\n").Append(Repeat("| [r0]|\n+-----+\n", count));
+            var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text.ToString(), options));
+            Assert.HasCount(count + 1, html.Split("<a href=\"/u\">r0</a>"));
+        });
+    }
+
+    [Fact]
+    public void TheBlocksWithNewAttributesShareTheDefinitions()
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes };
+        AssertLinearMemory(1_000, count =>
+        {
+            var text = new StringBuilder();
+            for (var i = 0; i < count; i++)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"a [r{i}]\n\n");
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"[r{i}]: /u\n");
+            }
+
+            foreach (var paragraph in MarkdownSyntaxTree.ParseText(text.ToString(), options).GetRoot().Blocks.OfType<MarkdownParagraphSyntax>())
+            {
+                Assert.EndsWith("{.x}", paragraph.WithGenericAttributes(MarkdownGenericAttributes.Empty with { Classes = ["x"] }).ToString(), StringComparison.Ordinal);
+            }
+        });
+    }
+
+    // Writing the blocks nested in each other took an exponential time: 20 levels took seconds
+    [Theory]
+    [InlineData(4, "- a\n\nt\n:   b\n", "", MarkdownExtensions.DefinitionLists)]
+    [InlineData(3, "-  [a|b]\n   -|-\n", "\n[a|b]: /u\n", MarkdownExtensions.Advanced)]
+    [InlineData(3, "-  [a|b]\n   -|-\n", "", MarkdownExtensions.Advanced)]
+    [InlineData(4, "-\ta\n", "", MarkdownExtensions.Advanced)]
+    [InlineData(4, "-\t| a\n", "", MarkdownExtensions.Advanced)]
+    public void FormatsNestedBlocksInLinearTime(int indentation, string block, string suffix, MarkdownExtensions extensions)
+    {
+        var text = new StringBuilder();
+        for (var i = 0; i < 100; i++)
+        {
+            foreach (var line in block.TrimEnd('\n').Split('\n'))
+            {
+                text.Append(line.Length == 0 ? "" : new string(' ', i * indentation)).Append(line).Append('\n');
+            }
+        }
+
+        var tree = MarkdownSyntaxTree.ParseText(text.Append(suffix).ToString(), new MarkdownParseOptions { Extensions = extensions });
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var formatted = MarkdownFormatter.FormatText(tree, options: null);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.True(allocated < 100_000_000, $"{allocated} bytes are allocated");
+        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownConverter.ToHtml(formatted, tree.Options));
+    }
+
+    [Theory]
+    [InlineData(1_000)]
+    [InlineData(80_000)]
+    public void FormatterDoesNotAlignATableWithALongCell(int length)
+    {
+        var text = "|a|\n|-|\n|" + new string('x', length) + "|\n" + Repeat("|a|\n", length / 4);
+        var tree = MarkdownSyntaxTree.ParseText(text, MarkdownParseOptions.GitHubFlavored);
+
+        Assert.Equal(text, MarkdownFormatter.FormatText(tree, options: null));
+    }
+
+    // The markers of the containers, which the formatter writes again, do not change whether the table is aligned
+    [Theory]
+    [InlineData(">")]
+    [InlineData(">>")]
+    [InlineData(">  ")]
+    public void FormattingATableOfABlockQuoteWithALongCellIsStable(string marker)
+    {
+        for (var width = 40; width < 200; width += 4)
+        {
+            string[] lines = ["|a|", "|-|", "|" + new string('x', width) + "|", .. Enumerable.Repeat("|a|", 200)];
+            var tree = MarkdownSyntaxTree.ParseText(string.Concat(lines.Select(line => marker + line + "\n")), MarkdownParseOptions.GitHubFlavored);
+
+            var formatted = MarkdownFormatter.FormatText(tree, options: null);
+
+            Assert.Equal(formatted, MarkdownFormatter.FormatText(MarkdownSyntaxTree.ParseText(formatted, MarkdownParseOptions.GitHubFlavored), options: null));
+        }
+    }
+
+    [Fact]
+    public void FormatterAlignsATableWithALongerCell()
+    {
+        var tree = MarkdownSyntaxTree.ParseText("|a|b|\n|-|-|\n|" + new string('x', 60) + "|c|\n|d|e|\n", MarkdownParseOptions.GitHubFlavored);
+
+        var formatted = MarkdownFormatter.FormatText(tree, options: null);
+
+        Assert.All(formatted.TrimEnd('\n').Split('\n'), line => Assert.HasCount(70, line));
+    }
+
+    [Fact]
+    public void FormattingATableRowAtTheMaximumNestingDepthIsStable()
+    {
+        var options = new MarkdownParseOptions
+        {
+            Extensions = MarkdownExtensions.PipeTables,
+            MaximumNestingDepth = 4,
+            PipeTableOptions = new MarkdownPipeTableOptions { RequireHeaderSeparator = false, UseHeaderForColumnCount = true, InferColumnWidthsFromSeparator = true },
+        };
+
+        var formatted = MarkdownFormatter.FormatText(MarkdownSyntaxTree.ParseText("* >>>>m\n-- | --\n", options), options: null);
+
+        Assert.Equal("- > > > >m\n  > > >\n  > > > -- | --\n", formatted);
+        Assert.Equal(formatted, MarkdownFormatter.FormatText(MarkdownSyntaxTree.ParseText(formatted, options), options: null));
+    }
+
+    // The destination and the title of a definition are written for each reference to it: a short text gave a huge output
+    [Theory]
+    [InlineData("[a]: /{0}\n\n", "[a]\n", 'u')]
+    [InlineData("[a]: /u '{0}'\n\n", "[a]\n", '"')]
+    [InlineData("[a]: /{0}\n\n", "![x][a]\n", 'u')]
+    public void ReferencesAddALimitedText(string definition, string reference, char repeated)
+    {
+        const int Count = 16_000;
+        var text = definition.Replace("{0}", new string(repeated, Count * 4), StringComparison.Ordinal) + Repeat(reference, Count);
+
+        var html = MarkdownConverter.ToHtml(text);
+
+        // The limit is the length of the text, and a character can be written as an entity of 6 characters
+        Assert.HasCountLessThan(text.Length * 8, html);
+        Assert.True(html.Contains("<a href=", StringComparison.Ordinal) || html.Contains("<img src=", StringComparison.Ordinal));
+        Assert.EndsWith(reference.TrimEnd('\n') + "</p>\n", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ManyReferencesToAUsualDefinitionAreLinks()
+    {
+        var html = MarkdownConverter.ToHtml("[a]: https://example.com/a \"Title\"\n\n" + Repeat("[a]\n", 2_000));
+
+        Assert.HasCount(2_001, html.Split("<a href=\"https://example.com/a\" title=\"Title\">a</a>"));
+    }
+
+    [Fact]
+    public void AReferenceOverTheLimitIsWrittenAsText()
+    {
+        var html = MarkdownConverter.ToHtml("[a]: /" + new string('u', 99_990) + "\n\n[a] [*x*][a] ![*y*][a] [a][] [a]\n");
+
+        Assert.EndsWith("\">a</a> [<em>x</em>][a] ![<em>y</em>][a] [a][] [a]</p>\n", html, StringComparison.Ordinal);
+    }
+
+    // The limits are the ones of the document, which the cells of its grid tables share
+    [Theory]
+    [InlineData(MarkdownExtensions.Tables, false)]
+    [InlineData(MarkdownExtensions.PipeTables, false)]
+    [InlineData(MarkdownExtensions.PipeTables | MarkdownExtensions.GridTables, true)]
+    public void TheEmptyCellsOfTheTablesOfADocumentAreLimited(MarkdownExtensions extensions, bool inGridTable)
+    {
+        var table = "|" + Repeat("a|", 700) + "\n|" + Repeat("-|", 700) + "\n" + Repeat("|a|b|\n", 700);
+        var one = GetLength(1);
+        var many = GetLength(8);
+
+        Assert.True(many < one * 2.5, $"One table gives {one} characters, and 8 tables {many}");
+
+        int GetLength(int count)
+        {
+            var content = inGridTable ? string.Concat(table.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => "|" + line + "\n")) : table;
+            var text = inGridTable ? "+---+\n" + Repeat(content + "+---+\n", count) : Repeat(content + "\n", count);
+            var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = extensions }));
+            Assert.HasCount((inGridTable ? count + 1 : count) + 1, html.Split("<table>"));
+            return html.Length;
+        }
+    }
+
+    [Fact]
+    public void TheAbbreviationsOfTheCellsShareTheLimitOfTheDocument()
+    {
+        var cell = "| *[A]: " + new string('t', 450) + "\n|\n| " + Repeat("A ", 220) + "\n+---+\n";
+        var html = MarkdownConverter.ToHtml("+---+\n" + Repeat(cell, 50), new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced });
+
+        Assert.InRange(html.Count(c => c == 't'), 50_000, 160_000);
+    }
+
+    [Theory]
+    [InlineData("<div>\n<script\n\nx", "<div>\n&lt;script\n<p>x</p>\n")]
+    [InlineData("> <div>\n> <script\n\nx", "<blockquote>\n<div>\n&lt;script\n</blockquote>\n<p>x</p>\n")]
+    [InlineData("<div>\n<script", "<div>\n&lt;script\n")]
+    [InlineData("<div>\n<script\n\n1;document.title='EXECUTED'/*\n\n<div>\n*/\n</script\n\nx\n", "<div>\n&lt;script\n<p>1;document.title='EXECUTED'/*</p>\n<div>\n*/\n&lt;/script\n<p>x</p>\n")]
+    public void TagFilterEscapesATagThatEndsAnHtmlBlock(string text, string expected)
+    {
+        Assert.Equal(expected, MarkdownConverter.ToHtml(text, MarkdownParseOptions.GitHubFlavored));
+    }
+
+    [Fact]
+    public void AListHasOneTypeAndOneStartAttribute()
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes | MarkdownExtensions.ListExtras };
+
+        Assert.Equal("<ol type=\"a\" start=\"9\">\n<li>x</li>\n</ol>\n", MarkdownConverter.ToHtml("{type=A start=9}\na. x\n", options));
+        Assert.Equal("<ol type=\"a\" start=\"2\">\n<li>x</li>\n</ol>\n", MarkdownConverter.ToHtml("{type=A start=9}\nb. x\n", options));
+        Assert.Equal("<ol type=\"A\" start=\"9\">\n<li>x</li>\n</ol>\n", MarkdownConverter.ToHtml("{type=A start=9}\n1. x\n", options));
+    }
+
+    [Fact]
+    public void AnAttributeNamedIdHasThePrefixOfTheIds()
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes };
+        var rendererOptions = new MarkdownHtmlRendererOptions { IdPrefix = "p-", AttributeFilter = name => name == "id" };
+
+        Assert.Equal("<h1 id=\"p-foo\">h</h1>\n", MarkdownConverter.ToHtml("# h {id=foo}\n", options, rendererOptions));
+        Assert.Equal("<h1 id=\"p-foo\">h</h1>\n", MarkdownConverter.ToHtml("# h {#foo}\n", options, rendererOptions));
+        Assert.Equal("<h1>h</h1>\n", MarkdownConverter.ToHtml("# h {id=foo}\n", options));
+    }
+
+    [Fact]
+    public void ASmartyPantsReplacementIsTextInAnAttribute()
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.SmartyPants };
+        var rendererOptions = new MarkdownHtmlRendererOptions
+        {
+            SmartyPants = new Dictionary<MarkdownSmartyPant, string>
+            {
+                [MarkdownSmartyPant.LeftDoubleQuote] = "<q>\"&laquo;",
+                [MarkdownSmartyPant.RightDoubleQuote] = "\"</q>",
+            },
+        };
+
+        Assert.Equal("<p><img src=\"u\" alt=\"a &quot;\u00ABonerror=alert(1) x&quot; b\" /></p>\n", MarkdownConverter.ToHtml("![a \"onerror=alert(1) x\" b](u)", options, rendererOptions));
+        Assert.Equal("<p>a <q>\"&laquo;b\"</q></p>\n", MarkdownConverter.ToHtml("a \"b\"", options, rendererOptions));
+        Assert.Equal("a \"\u00ABb\"", MarkdownConverter.ToPlainText("a \"b\"", options, rendererOptions).TrimEnd());
+        Assert.Equal("<p><img src=\"u\" alt=\"a &ldquo;b&rdquo;\" /></p>\n", MarkdownConverter.ToHtml("![a \"b\"](u)", options));
+    }
+
+    [Theory]
+    [InlineData("- a\n\n  b\n")]
+    [InlineData("- a\n\n- b\n")]
+    [InlineData("- a\n- b\n")]
+    [InlineData("- a\n  - b\n\n  - c\n")]
+    public void AListIsTightInAnAlertAsInABlockQuote(string text)
+    {
+        var quoted = string.Concat(text.TrimEnd('\n').Split('\n').Select(line => line.Length == 0 ? ">\n" : "> " + line + "\n"));
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Alerts };
+        var alert = MarkdownSyntaxTree.ParseText("> [!NOTE]\n" + quoted, options);
+        var quote = MarkdownSyntaxTree.ParseText(quoted, options);
+
+        var quoteHtml = MarkdownHtmlRenderer.ToHtml(quote);
+        Assert.Contains(quoteHtml["<blockquote>\n".Length..^"</blockquote>\n".Length], MarkdownHtmlRenderer.ToHtml(alert), StringComparison.Ordinal);
+        Assert.Equal(quote.GetRoot().DescendantNodes().OfType<MarkdownListSyntax>().Select(list => list.IsTight), alert.GetRoot().DescendantNodes().OfType<MarkdownListSyntax>().Select(list => list.IsTight));
+        Assert.Equal("> [!NOTE]\n>\n" + quoted, MarkdownFormatter.FormatText(alert, options: null));
+    }
+
+    [Theory]
+    [InlineData("- <pre>\n\ta\n  </pre>\n", "- <pre>\n    a\n  </pre>\n", "<pre>\n  a\n</pre>")]
+    [InlineData("1. <pre>\n\ta\n\t\tb\n   </pre>\n", "1. <pre>\n    a\n        b\n   </pre>\n", "<pre>\n a\n \tb\n</pre>")]
+    public void AnHtmlBlockKeepsTheColumnsOfAPartialTab(string text, string spaces, string expected)
+    {
+        var tree = MarkdownSyntaxTree.ParseText(text);
+        var html = tree.GetRoot().DescendantNodes().OfType<MarkdownHtmlBlockSyntax>().Single().Html;
+
+        Assert.Equal(expected, html);
+        Assert.Contains(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Equal(expected.Replace("\t", "    ", StringComparison.Ordinal), MarkdownSyntaxTree.ParseText(spaces).GetRoot().DescendantNodes().OfType<MarkdownHtmlBlockSyntax>().Single().Html);
+        var formatted = MarkdownFormatter.FormatText(tree, options: null);
+        Assert.Equal(expected, MarkdownSyntaxTree.ParseText(formatted).GetRoot().DescendantNodes().OfType<MarkdownHtmlBlockSyntax>().Single().Html);
+    }
+
+    [Theory]
+    [InlineData(1, "> - a\n> - b\n> - c\n", "<blockquote>\n<ul>\n<li>a</li>\n<li>b</li>\n<li>c</li>\n</ul>\n</blockquote>\n")]
+    [InlineData(1, "> > - a\n> > - b\n", "<blockquote>\n<blockquote>\n<p>- a\n- b</p>\n</blockquote>\n</blockquote>\n")]
+    public void TheItemsOfAListAtTheMaximumNestingDepthAreAllItems(int depth, string text, string expected)
+    {
+        Assert.Equal(expected, MarkdownConverter.ToHtml(text, new MarkdownParseOptions { MaximumNestingDepth = depth }));
+    }
+
+    [Fact]
+    public void AFormFeedAfterATableIsNotABlankLine()
+    {
+        Assert.Contains("<li>b</li>", MarkdownConverter.ToHtml("- | a |\n  |---|\n  | c |\f\n- b\n", MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
+        Assert.Contains("<li>\n<p>b</p>\n</li>", MarkdownConverter.ToHtml("- | a |\n  |---|\n  | c |\n\n- b\n", MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("http://\u00E9.com", true)]
+    [InlineData("http://\u65E5\u672C\u8A9E.jp/a", true)]
+    [InlineData("www.\u00E9.com", true)]
+    [InlineData("http://a\u00E9.com", true)]
+    [InlineData("http://\U00010400.com", true)]
+    [InlineData("http://-a.com", false)]
+    [InlineData("http:// a", false)]
+    [InlineData("http://.", false)]
+    [InlineData("http://\u3000a.com", false)]
+    public void GitHubAutolinksCanHaveAHostThatIsNotAscii(string text, bool isLink)
+    {
+        var html = MarkdownConverter.ToHtml(text + "\n", MarkdownParseOptions.GitHubFlavored);
+
+        Assert.Equal(isLink, html.EndsWith("\">" + text + "</a></p>\n", StringComparison.Ordinal), html);
+        Assert.Equal(isLink, html.Contains("<a ", StringComparison.Ordinal), html);
+    }
+
+    [Fact]
+    public void ANullCharacterIsAReplacementCharacterForTheEmphasis()
+    {
+        Assert.Equal("<p>a*\uFFFDb*</p>\n", MarkdownConverter.ToHtml("a*\0b*\n"));
+        Assert.Equal("<p>*a\uFFFD*b</p>\n", MarkdownConverter.ToHtml("*a\0*b\n"));
+        Assert.Equal(MarkdownConverter.ToHtml("a*\uFFFDb* *a\uFFFD*b\n"), MarkdownConverter.ToHtml("a*\0b* *a\0*b\n"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("[]")]
+    public void ALinkLabelHasAtMost999Characters(string suffix)
+    {
+        const string Definition = "\n\n[a b]: /u\n";
+
+        Assert.Contains("<a href=\"/u\">", MarkdownConverter.ToHtml("[a" + new string(' ', 997) + "b]" + suffix + Definition), StringComparison.Ordinal);
+        Assert.DoesNotContain("<a ", MarkdownConverter.ToHtml("[a" + new string(' ', 998) + "b]" + suffix + Definition), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("[foo][ ]", "<p><a href=\"/u\">foo</a>[ ]</p>\n")]
+    [InlineData("[foo][\n]", "<p><a href=\"/u\">foo</a>[\n]</p>\n")]
+    [InlineData("[foo][]", "<p><a href=\"/u\">foo</a></p>\n")]
+    [InlineData("[foo][bar]", "<p>[foo][bar]</p>\n")]
+    public void ABlankLabelIsNotALabel(string text, string expected)
+    {
+        Assert.Equal(expected, MarkdownConverter.ToHtml(text + "\n\n[foo]: /u\n"));
+    }
+
+    [Fact]
+    public void AnEmailAddressInACustomDelimiterIsALink()
+    {
+        var options = MarkdownParseOptions.GitHubFlavored with { SyntaxExtensions = [new MarkdownDelimiterExtension("hl", '%')] };
+        var tree = MarkdownSyntaxTree.ParseText("%%a@b.com%%\n", options);
+
+        Assert.Equal("a@b.com", Assert.Single(tree.GetRoot().DescendantNodes().OfType<MarkdownExtensionInlineSyntax>()).DescendantNodes().OfType<MarkdownAutolinkSyntax>().Single().ToString());
+    }
+
+    [Theory]
+    [InlineData("a\n:   x\n    :   y\n\nbc\n", "<dl>\n<dt>a</dt>\n<dd>\n<dl>\n<dt>x</dt>\n<dd>y</dd>\n</dl>\n</dd>\n</dl>\n<p>bc</p>\n")]
+    [InlineData("a\n:   x\n    :   y\n\n# b\n", "<dl>\n<dt>a</dt>\n<dd>\n<dl>\n<dt>x</dt>\n<dd>y</dd>\n</dl>\n</dd>\n</dl>\n<h1>b</h1>\n")]
+    [InlineData("a\n:   x\n    :   y\n\nb\n:   c\n", "<dl>\n<dt>a</dt>\n<dd>\n<dl>\n<dt>x</dt>\n<dd>y</dd>\n</dl>\n</dd>\n<dt>b</dt>\n<dd>c</dd>\n</dl>\n")]
+    [InlineData("a\n:   x\n    :   y\n        :   z\n\nb\n\nc\n", "<dl>\n<dt>a</dt>\n<dd>\n<dl>\n<dt>x</dt>\n<dd>\n<dl>\n<dt>y</dt>\n<dd>z</dd>\n</dl>\n</dd>\n</dl>\n</dd>\n</dl>\n<p>b</p>\n<p>c</p>\n")]
+    public void ABlockAfterNestedDefinitionListsIsAfterTheOuterList(string text, string expected)
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.DefinitionLists };
+        var tree = MarkdownSyntaxTree.ParseText(text, options);
+
+        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(text, MarkdownFormatter.FormatText(tree, options: null));
+    }
+
+    // A note that only an unused note refers to is written
+    [Fact]
+    public void ANoteThatAnUnusedNoteRefersToIsWritten()
+    {
+        var html = MarkdownConverter.ToHtml("a[^a]\n\n[^a]: A\n\n[^d]: D [^e]\n\n[^e]: E\n\n[^f]: F\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.Footnotes });
+
+        Assert.Contains("<li id=\"fn:2\">\n<p>E<a href=\"#fnref:2\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<p>D", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<p>F", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"fnref:2\"", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Text\n\n   - a\n   - b\n", "Text\n\n# New\n\n   - a\n   - b\n")]
+    [InlineData("Text\n\n   ```\n   a\n   ```\n", "Text\n\n# New\n\n   ```\n   a\n   ```\n")]
+    [InlineData("Text\n\n  - \tind\n", "Text\n\n# New\n\n  - \tind\n")]
+    [InlineData("> Text\n>\n>- \tx\n", "> Text\n>\n># New\n>\n>- \tx\n")]
+    [InlineData("- Text\n\n     - a\n     - b\n", "- Text\n\n  # New\n\n     - a\n     - b\n")]
+    public void InsertsBlocksBeforeAnIndentedBlock(string text, string expected)
+    {
+        var tree = MarkdownSyntaxTree.ParseText(text);
+        var block = tree.GetRoot().DescendantNodes().OfType<MarkdownParagraphSyntax>().First().Parent!.ChildNodes().OfType<MarkdownBlockSyntax>().ElementAt(1);
+
+        var updated = tree.InsertBlocksBefore(block, "# New\n\n");
+
+        Assert.Equal(expected, updated.GetRoot().ToFullString());
+        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(updated).Replace("<h1>New</h1>\n", "", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void InsertsBlocksBeforeTheFirstBlockOfNestedItems()
+    {
+        var tree = MarkdownSyntaxTree.ParseText(">- - \tx\n");
+        var list = tree.GetRoot().DescendantNodes().OfType<MarkdownListSyntax>().Last();
+
+        Assert.Equal(">- # New\n>\n>   - \tx\n", tree.InsertBlocksBefore(list, "# New\n\n").GetRoot().ToFullString());
+    }
+
+    [Fact]
+    public void AttributesOfAnIndentedListAreWrittenBeforeItsIndentation()
+    {
+        var tree = MarkdownSyntaxTree.ParseText("Text\n\n   - a\n   - b\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes });
+
+        var updated = tree.WithGenericAttributes(tree.GetRoot().Blocks[1], MarkdownGenericAttributes.Empty with { Classes = ["x"] });
+
+        Assert.Equal("Text\n\n{.x}\n   - a\n   - b\n", updated.GetRoot().ToFullString());
+        Assert.Equal("<p>Text</p>\n<ul class=\"x\">\n<li>a</li>\n<li>b</li>\n</ul>\n", MarkdownHtmlRenderer.ToHtml(updated));
+    }
+
+    [Theory]
+    [InlineData("> a\n>\n\nb", "new\n\nb", "> a\n>\nnew\n\nb")]
+    [InlineData("> a\n>\n>", "new", "> a\n>\n>\nnew")]
+    [InlineData("> a\n> \n^^ b\n", "new\n^^ b\n", "> a\n> \nnew\n^^ b\n")]
+    [InlineData("^^ a\n> \n> b\n", "new\n> \n> b\n", "^^ a\nnew\n> \n> b\n")]
+    public void EditsOfABlockQuoteIncludeItsLastEmptyLines(string text, string replaced, string inserted)
+    {
+        var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Footers });
+        var quote = tree.GetRoot().Blocks[0];
+
+        Assert.Equal(replaced, tree.ReplaceBlock(quote, "new").GetRoot().ToFullString());
+        Assert.Equal(inserted, tree.InsertBlocksAfter(quote, "new").GetRoot().ToFullString());
+    }
+
+    [Theory]
+    [InlineData(@"\begin{pmatrix}[x]\\ y\end{pmatrix}", "[x]y")]
+    [InlineData(@"\begin{pmatrix}[1]&2\end{pmatrix}", "[1]2")]
+    [InlineData(@"\begin{pmatrix*}[r]1&2\end{pmatrix*}", "12")]
+    [InlineData(@"\begin{matrix}[r]&2\end{matrix}", "[r]2")]
+    [InlineData(@"\begin{align}a&=b\\*[1em]c&=d\end{align}", "a=bc=d")]
+    [InlineData(@"\begin{aligned}[t]a&=b\end{aligned}", "a=b")]
+    [InlineData(@"\begin{gathered}[b]a\end{gathered}", "a")]
+    [InlineData(@"\begin{array}[t]{cc}a&b\end{array}", "ab")]
+    [InlineData(@"\begin{array}{@{}c@{}}a\end{array}", "a")]
+    [InlineData(@"\begin{array}{*{3}{c}}a&b&c\end{array}", "abc")]
+    [InlineData(@"\begin{array}{|*{2}{r|}l}a&b&c\end{array}", "abc")]
+    [InlineData(@"\text{a\,b}", "ab")]
+    [InlineData(@"\text{a \quad b}", "a\u00A0b")]
+    [InlineData(@"\ulcorner x \urcorner \llcorner x \lrcorner", "\u231Cx\u231D\u231Ex\u231F")]
+    public void ConvertsTheTextOfTheFormula(string math, string expected)
+    {
+        foreach (var rendering in (MarkdownMathRendering[])[MarkdownMathRendering.MathML, MarkdownMathRendering.MathMLStrict])
+        {
+            var html = ToMathML("$$\n" + math + "\n$$\n", rendering);
+            Assert.DoesNotContain("<merror>", html, StringComparison.Ordinal);
+            var text = System.Xml.Linq.XElement.Parse(html).Value;
+            Assert.Equal(expected, math.Contains("pmatrix", StringComparison.Ordinal) ? text.Trim('(', ')') : text);
+        }
+    }
+
+    // The style of a column is written on each of its cells: a short formula gave a huge output
+    [Fact]
+    public void ARepeatedColumnSeparatorIsWrittenOnce()
+    {
+        const string Rows = @"a&b\\c&d\end{array}$";
+
+        Assert.Equal(ToMathML(@"$\begin{array}{c@{}c}" + Rows), ToMathML(@"$\begin{array}{c*{900}{@{}}c}" + Rows));
+        Assert.Equal(ToMathML(@"$\begin{array}{@{}c|@{}c@{}}" + Rows), ToMathML(@"$\begin{array}{@{}@{}c|@{}@{}c@{}@{}}" + Rows));
+    }
+
+    [Fact]
+    public void ARepeatedColumnIsLimited()
+    {
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var html = ToMathML(@"$\begin{array}{*{1000000}{c}}a\end{array} \begin{array}{*{900}{*{900}{*{900}{c}}}}a\end{array}$");
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.HasCount(3, html.Split("<merror>"));
+        Assert.True(allocated < 10_000_000, $"{allocated} bytes are allocated");
+    }
+
+    [Theory]
+    [InlineData(@"\begin{aligned}a&=b\\&+c\end{aligned}", "<mo form=\"infix\">+</mo><mi>c</mi>")]
+    [InlineData(@"x \color{red} + y", "<mi>x</mi><mstyle mathcolor=\"red\"><mo form=\"infix\">+</mo><mi>y</mi></mstyle>")]
+    [InlineData(@"a = \, -b", "<mspace width=\"0.1667em\"></mspace><mo form=\"prefix\">\u2212</mo><mi>b</mi>")]
+    [InlineData(@"\color{red} - y", "<mstyle mathcolor=\"red\"><mo>\u2212</mo><mi>y</mi></mstyle>")]
+    [InlineData(@"\color{red}a\;\color{blue}\;+\;b", "<mspace width=\"0.2778em\"></mspace><mo>+</mo><mspace width=\"0.2778em\"></mspace><mi>b</mi>")]
+    [InlineData(@"\color{red}a\;\color{blue}+b", "<mstyle mathcolor=\"blue\"><mo form=\"infix\">+</mo><mi>b</mi></mstyle>")]
+    [InlineData(@"\color{red}a=\;\color{blue}\;-b", "<mspace width=\"0.2778em\"></mspace><mo form=\"prefix\">\u2212</mo><mi>b</mi>")]
+    [InlineData(@"\color{red}\;\color{blue}\;-b", "<mspace width=\"0.2778em\"></mspace><mo form=\"prefix\">\u2212</mo><mi>b</mi>")]
+    [InlineData(@"\overset{a}{\;}+b", "</mover><mo>+</mo><mi>b</mi>")]
+    [InlineData(@"a = ~ -b", "<mo form=\"prefix\">\u2212</mo><mi>b</mi>")]
+    public void WritesTheFormOfTheOperatorsWhosePositionDoesNotGiveIt(string math, string expected)
+    {
+        Assert.Contains(expected, ToMathML("$$\n" + math + "\n$$\n", MarkdownMathRendering.MathMLStrict), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALengthOfAFormulaIsAFiniteNumber()
+    {
+        foreach (var length in (string[])["NaNem", "Infinityem", "-Infinityem", "\u221Eem"])
+        {
+            var html = ToMathML(@"$\hspace{" + length + "}$");
+            Assert.Contains("<merror>", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("<mspace", html, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TheSizesOfAFormulaDoNotMultiply()
+    {
+        // A size is relative to the one around it in MathML: 1 / 1.2
+        Assert.Equal("<math class=\"math\" display=\"block\"><mstyle mathsize=\"1.2em\"><mi>a</mi><mstyle mathsize=\"0.8333em\"><mi>b</mi></mstyle></mstyle></math>\n", ToMathML("$$\n\\large a {\\normalsize b}\n$$\n"));
+    }
+
+    [Fact]
+    public void AnEscapedPipeOfACellIsAPipeInAFormula()
+    {
+        var options = MarkdownParseOptions.GitHubFlavored with { Extensions = MarkdownParseOptions.GitHubFlavored.Extensions | MarkdownExtensions.Mathematics };
+        var tree = MarkdownSyntaxTree.ParseText("| $a\\|b$ | `a\\|b` |\n|-|-|\n", options);
+
+        Assert.Equal("a|b", tree.GetRoot().DescendantNodes().OfType<MarkdownMathInlineSyntax>().Single().Math);
+        Assert.Contains("\\(a|b\\)", MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+    }
+
+    // The stack of a thread is 1 MB by default on Windows, and a stack overflow stops the process
+    [Theory]
+    [InlineData(@"\begin{CD}@>")]
+    [InlineData(@"\begin{matrix}")]
+    [InlineData(@"\left(\begin{matrix}\sqrt")]
+    [InlineData(@"\sqrt{")]
+    [InlineData(@"\text{$")]
+    [InlineData(@"\color{red}{")]
+    [InlineData("x^{")]
+    public void NestedFormulasDoNotOverflowAStackOf1MB(string construct)
+    {
+        var formula = "$" + Repeat(construct, 256) + "$";
+        string[] texts = [formula, Repeat("> ", 126) + formula, Repeat("- ", 126) + Repeat("*", 126) + formula + Repeat("*", 126), Repeat("- ", 60) + Repeat("> ", 60) + formula];
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics };
+        var count = 0;
+        var thread = new Thread(() =>
+        {
+            foreach (var text in texts)
+            {
+                count += MarkdownConverter.ToHtml(text, options, new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathML }).Contains("<merror>", StringComparison.Ordinal) ? 1 : 0;
+            }
+        }, maxStackSize: 1024 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Equal(texts.Length, count);
+    }
+
+    private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
+
+    // Compares two sizes instead of using a fixed time limit, which depends on the speed of the machine. The CPU time of the thread does
+    // not include the time spent waiting for a core on a busy CI runner, the fastest of two runs of each size reduces the remaining
+    // noise, and a large size that runs fast enough passes anyway.
+    private static void AssertLinearTime(int count, Action<int> action)
+    {
+        action(100);
+        var small = Measure(count);
+        var large = Measure(count * 4);
+        Assert.True(large < small * 8 || large < TimeSpan.FromSeconds(2), $"{count} repetitions took {small}, {count * 4} repetitions took {large}");
+
+        TimeSpan Measure(int count)
+        {
+            var fastest = TimeSpan.MaxValue;
+            for (var i = 0; i < 2; i++)
+            {
+                var stopwatch = ThreadCpuStopwatch.StartNew();
+                action(count);
+                var elapsed = stopwatch.Elapsed;
+                fastest = elapsed < fastest ? elapsed : fastest;
+            }
+
+            return fastest;
+        }
+    }
+
+    private static void AssertLinearMemory(int count, Action<int> action)
+    {
+        action(100);
+        var small = Measure(count);
+        var large = Measure(count * 4);
+        Assert.True(large < small * 7, $"{count} repetitions allocate {small} bytes, {count * 4} repetitions {large} bytes");
+
+        long Measure(int count)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            action(count);
+            return GC.GetAllocatedBytesForCurrentThread() - allocated;
         }
     }
 
@@ -4370,6 +5019,43 @@ public sealed class MarkdownSyntaxTreeTests
         var lists = MarkdownSyntaxTree.ParseText(text).GetRoot().DescendantNodes().OfType<MarkdownListSyntax>();
 
         Assert.Equal(expected, string.Join(',', lists.Select(list => list.IsTight ? "T" : "L")));
+    }
+
+    // The expected values are the ones of GitHub
+    [Theory]
+    [InlineData("- |a|\n  |-|\n- b\n", "L")]
+    [InlineData("- |a|\n  |-|\f\n- b\n", "L")]
+    [InlineData("- |a|\r\n  |-|\r\n- b\r\n", "L")]
+    [InlineData("- b\n- |a|\n  |-|\n", "T")]
+    [InlineData("- b\n- |a|\n  |-|\n- c\n", "L")]
+    [InlineData("- b\n- x\n  |a|\n  |-|\n- c\n", "L")]
+    [InlineData("- b\n- |a|\n  |-|\n  # h\n", "L")]
+    [InlineData("- |a|\n  |-|\n  |c|\n- b\n", "T")]
+    [InlineData("> - |a|\n>   |-|\n> - b\n", "L")]
+    [InlineData("- > |a|\n  > |-|\n- b\n", "T")]
+    [InlineData("- - |a|\n    |-|\n- b\n", "L,T")]
+    [InlineData("- - - |a|\n      |-|\n- b\n", "L,T,T")]
+    [InlineData("- - |a|\n    |-|\n  - c\n- b\n", "T,L")]
+    [InlineData("- b\n  - |a|\n    |-|\n", "T,T")]
+    [InlineData("- b\n  - c\n    - |a|\n      |-|\n- d\n", "L,T,T")]
+    public void ATableWithOnlyAHeaderMakesTheListLoose(string text, string expected)
+    {
+        var tree = MarkdownSyntaxTree.ParseText(text, MarkdownParseOptions.GitHubFlavored);
+        var formatted = MarkdownFormatter.FormatText(tree, options: null);
+
+        Assert.Equal(expected, GetTightness(tree));
+        Assert.Equal(expected, GetTightness(MarkdownSyntaxTree.ParseText(formatted, MarkdownParseOptions.GitHubFlavored)));
+        Assert.Equal(formatted, MarkdownFormatter.FormatText(MarkdownSyntaxTree.ParseText(formatted, MarkdownParseOptions.GitHubFlavored), options: null));
+
+        static string GetTightness(MarkdownSyntaxTree tree) => string.Join(',', tree.GetRoot().DescendantNodes().OfType<MarkdownListSyntax>().Select(list => list.IsTight ? "T" : "L"));
+    }
+
+    [Fact]
+    public void APipeTableWithOnlyAHeaderKeepsTheListTight()
+    {
+        var html = MarkdownConverter.ToHtml("- |a|\n  |-|\n- b\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables });
+
+        Assert.Contains("<li>b</li>", html, StringComparison.Ordinal);
     }
 
     [Fact]

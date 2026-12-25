@@ -50,6 +50,10 @@ public sealed class MarkdownListSyntax : MarkdownBlockSyntax
     /// Gets a value indicating whether the list is tight: no blank line separates two of its items, or two blocks of one
     /// of its items. The paragraphs of a tight list are rendered without <c>&lt;p&gt;</c>.
     /// </summary>
+    /// <remarks>
+    /// As on GitHub, a table of <see cref="MarkdownExtensions.Tables"/> that has only a header counts as followed by a blank line,
+    /// also when it ends a nested list.
+    /// </remarks>
     public bool IsTight
     {
         get
@@ -71,7 +75,7 @@ public sealed class MarkdownListSyntax : MarkdownBlockSyntax
         var quoteDepth = 0;
         for (var ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
         {
-            if (ancestor is MarkdownBlockQuoteSyntax)
+            if (ancestor is MarkdownBlockQuoteSyntax or MarkdownAlertSyntax)
             {
                 quoteDepth++;
             }
@@ -88,9 +92,37 @@ public sealed class MarkdownListSyntax : MarkdownBlockSyntax
             {
                 return false;
             }
+
+            // Nothing follows the last block of the last item
+            var blocks = item.Blocks;
+            var count = i == items.Length - 1 ? blocks.Length - 1 : blocks.Length;
+            for (var j = 0; j < count; j++)
+            {
+                if (EndsWithHeaderOnlyTable(blocks[j]))
+                {
+                    return false;
+                }
+            }
         }
 
         return true;
+    }
+
+    // GitHub reads the delimiter row that ends a table as a blank line. As a blank line, it counts for the lists that the block ends
+    // too, but not through the other containers, such as a block quote.
+    private static bool EndsWithHeaderOnlyTable(MarkdownBlockSyntax block)
+    {
+        while (block is MarkdownListSyntax list)
+        {
+            if (list.Items is not [.., { Blocks: [.., var lastBlock] }])
+            {
+                return false;
+            }
+
+            block = lastBlock;
+        }
+
+        return block is MarkdownTableSyntax { HasOnlyHeader: true };
     }
 
     // As in Markdig, a blank line in a custom container of an item, between its fences and its blocks, makes the list loose. Markdig
@@ -155,8 +187,8 @@ public sealed class MarkdownListSyntax : MarkdownBlockSyntax
     private static bool IsBlankLineBetween(SyntaxToken last, SyntaxToken first, int quoteDepth)
     {
         // The lines of the gap are read in the text of the trivia, without creating it: each line that a line ending ends is
-        // checked, from the second one unless the first token ends its line. The line endings are the ones of
-        // string.ReplaceLineEndings, a \r\n being one even when the trivia of the two tokens split it.
+        // checked, from the second one unless the first token ends its line. The line endings are the ones of CommonMark, a \r\n
+        // being one even when the trivia of the two tokens split it.
         var state = new GapState(firstLineToCheck: last.Text is [.., '\n' or '\r'] ? 0 : 1, quoteDepth);
         foreach (var trivia in last.TrailingTrivia)
         {
@@ -189,7 +221,7 @@ public sealed class MarkdownListSyntax : MarkdownBlockSyntax
             {
                 var afterCarriageReturn = _afterCarriageReturn;
                 _afterCarriageReturn = c == '\r';
-                if (c is '\r' or '\n' or '\f' or '\u0085' or '\u2028' or '\u2029')
+                if (c is '\r' or '\n')
                 {
                     // The \n of a \r\n ends the line that the \r ended
                     if (c == '\n' && afterCarriageReturn)

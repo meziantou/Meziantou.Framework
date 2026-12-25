@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Meziantou.Framework.WasmEngine.Components;
+using Meziantou.Framework.WasmEngine.Wasi.Internal;
 using static Meziantou.Framework.WasmEngine.Wasi.Components.WasiComponentValues;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Components;
@@ -15,12 +16,14 @@ internal sealed class WasiSockets
     private const int BufferSize = 64 * 1024;
 
     private readonly WasiNetwork? _network;
+    private readonly WasiComponentLimits _limits;
     private readonly ComponentResourceType _tcpSocket;
     private readonly ComponentResourceType _udpSocket;
 
-    public WasiSockets(WasiNetwork? network)
+    public WasiSockets(WasiNetwork? network, WasiComponentLimits limits)
     {
         _network = network;
+        _limits = limits;
         _tcpSocket = new ComponentResourceType("tcp-socket", resource => ((TcpSocket)resource.Representation!).Release());
         _udpSocket = new ComponentResourceType("udp-socket", resource => ((UdpSocket)resource.Representation!).Dispose());
     }
@@ -67,7 +70,7 @@ internal sealed class WasiSockets
         DefineUdp(types);
         imports.Define(name("wasi:sockets/types"), types);
         imports.Define(name("wasi:sockets/ip-name-lookup"), new ComponentImports()
-            .Define("resolve-addresses", AsyncFunction(async (context, arguments) => await ResolveAddressesAsync(arguments[0].AsString(), context.CancellationToken).ConfigureAwait(true))));
+            .Define("resolve-addresses", AsyncFunction(async (context, arguments, cancellationToken) => await ResolveAddressesAsync(arguments[0].AsString(), cancellationToken).ConfigureAwait(true))));
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -103,8 +106,17 @@ internal sealed class WasiSockets
             _ => "",
         };
 
-        return code.Length == 0 ? ComponentValue.FromCase("other", ComponentValue.Some(String(exception.Message))) : ComponentValue.FromCase(code);
+        return code.Length == 0 ? OtherError(exception) : ComponentValue.FromCase(code);
     }
+
+    /// <summary>
+    /// The case <c>other</c>: the component receives the code of the socket error, or the type of the exception. The message
+    /// of the exception is not given, as it can contain details of the host.
+    /// </summary>
+    private static ComponentValue OtherError(Exception exception) => ComponentValue.FromCase("other", ComponentValue.Some(String(exception is SocketException socket ? socket.SocketErrorCode.ToString() : exception.GetType().Name)));
+
+    /// <summary>Takes a place for a socket: the error codes of WASI 0.3 have no case for the limit of the sockets.</summary>
+    private WasiLimiter.Lease AcquireSocket() => _limits.Sockets.TryAcquire() ?? throw new SocketsException("out-of-memory");
 
     private static bool IsError(Exception exception) => exception is SocketsException or SocketException or ObjectDisposedException or IOException;
 
@@ -162,7 +174,7 @@ internal sealed class WasiSockets
         return ComponentValue.FromTuple(parts);
     }
 
-    /// <summary>Converts an <c>ip-socket-address</c>.</summary>
+    /// <summary>Converts an <c>ip-socket-address</c>. The scope id of an address without scope is ignored, as the systems ignore it.</summary>
     internal static IPEndPoint ToEndPoint(ComponentValue value)
     {
         var record = value.Payload!.Value.AsRecord();
@@ -171,7 +183,7 @@ internal sealed class WasiSockets
 
         var address = ToAddress(record[2], isV6: true);
         address.ScopeId = record[3].AsU32();
-        return new IPEndPoint(address, record[0].AsU16());
+        return new IPEndPoint(WasiAddresses.RemoveUnusedScope(address), record[0].AsU16());
     }
 
     /// <summary>Converts to an <c>ip-socket-address</c>.</summary>
@@ -192,8 +204,6 @@ internal sealed class WasiSockets
         return parts.Length == 4 && parts.All(part => part.Length is > 0 and <= 3 && part.All(char.IsAsciiDigit));
     }
 
-    private static bool IsUnspecified(IPAddress address) => address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any);
-
     private static bool IsMulticastOrBroadcast(IPAddress address) => address.AddressFamily == AddressFamily.InterNetworkV6
         ? address.IsIPv6Multicast
         : address.GetAddressBytes() is [>= 224 and <= 239, ..] or [255, 255, 255, 255];
@@ -210,7 +220,7 @@ internal sealed class WasiSockets
         if (unicast && IsMulticastOrBroadcast(endPoint.Address))
             throw InvalidArgument();
 
-        if (remote && (IsUnspecified(endPoint.Address) || endPoint.Port == 0))
+        if (remote && (WasiAddresses.IsUnspecified(endPoint.Address) || endPoint.Port == 0))
             throw InvalidArgument();
     }
 
@@ -229,7 +239,7 @@ internal sealed class WasiSockets
     {
         // The IPv4 addresses are the dotted quads: IPAddress.TryParse accepts the legacy forms, such as 10 for 0.0.0.10
         if (IPAddress.TryParse(name, out var literal) && (literal.AddressFamily == AddressFamily.InterNetworkV6 ? name.Contains(':', StringComparison.Ordinal) : IsDottedQuad(name)))
-            return ComponentValue.Ok(ComponentValue.FromList([FromAddress(literal.IsIPv4MappedToIPv6 ? literal.MapToIPv4() : literal)]));
+            return ComponentValue.Ok(ComponentValue.FromList([FromAddress(WasiAddresses.Normalize(literal))]));
 
         if (name.Length == 0 || Uri.CheckHostName(name) != UriHostNameType.Dns)
             return ComponentValue.Error(ComponentValue.FromCase("invalid-argument"));
@@ -237,10 +247,14 @@ internal sealed class WasiSockets
         if (_network is null)
             return ComponentValue.Error(ComponentValue.FromCase("access-denied"));
 
+        using var lookup = _limits.NameLookups.TryAcquire();
+        if (lookup is null)
+            return ComponentValue.Error(ComponentValue.FromCase("temporary-resolver-failure"));
+
         try
         {
             var addresses = await _network.ResolveAddressesAsync(name, cancellationToken).ConfigureAwait(true);
-            var results = addresses.Select(address => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).Distinct().Select(FromAddress).ToArray();
+            var results = addresses.Select(WasiAddresses.Normalize).Distinct().Select(FromAddress).ToArray();
             return results.Length == 0 ? ComponentValue.Error(ComponentValue.FromCase("name-unresolvable")) : ComponentValue.Ok(ComponentValue.FromList(results));
         }
         catch (SocketException ex)
@@ -255,7 +269,7 @@ internal sealed class WasiSockets
                 _ => "",
             };
 
-            return ComponentValue.Error(code.Length == 0 ? ComponentValue.FromCase("other", ComponentValue.Some(String(ex.Message))) : ComponentValue.FromCase(code));
+            return ComponentValue.Error(code.Length == 0 ? OtherError(ex) : ComponentValue.FromCase(code));
         }
         catch (ArgumentException)
         {
@@ -284,21 +298,30 @@ internal sealed class WasiSockets
     private sealed class TcpSocket
     {
         private readonly CancellationTokenRegistration _storeDisposed;
+        private readonly WasiLimiter.Lease _lease;
         private int _references = 1;
 
         /// <param name="socket">The socket of the network.</param>
         /// <param name="family">The address family.</param>
         /// <param name="state">The state of the socket.</param>
+        /// <param name="lease">The place of the socket in the limit of the sockets, that is released with the socket.</param>
         /// <param name="storeDisposed">
         /// The token cancelled when the store is disposed: the socket is closed then, even while an operation waits for the
         /// peer, such as a send that the peer does not read (the store does not run the continuations of the operations).
         /// </param>
-        public TcpSocket(WasiTcpSocket socket, AddressFamily family, TcpState state, CancellationToken storeDisposed)
+        public TcpSocket(WasiTcpSocket socket, AddressFamily family, TcpState state, WasiLimiter.Lease lease, CancellationToken storeDisposed)
         {
             Socket = socket;
             Family = family;
             State = state;
-            _storeDisposed = storeDisposed.Register(static socket => ((WasiTcpSocket)socket!).Dispose(), socket);
+            _lease = lease;
+            _storeDisposed = storeDisposed.Register(static socket => ((TcpSocket)socket!).Close(), this);
+        }
+
+        private void Close()
+        {
+            Socket.Dispose();
+            _lease.Dispose();
         }
 
         public WasiTcpSocket Socket { get; }
@@ -340,7 +363,7 @@ internal sealed class WasiSockets
             {
                 State = TcpState.Closed;
                 _storeDisposed.Dispose();
-                Socket.Dispose();
+                Close();
             }
         }
     }
@@ -362,7 +385,17 @@ internal sealed class WasiSockets
             .Define("[static]tcp-socket.create", Sync((context, arguments) => Result(() =>
             {
                 var family = GetFamily(arguments[0]);
-                return Resource(_tcpSocket, new TcpSocket(Network.CreateTcpSocket(family), family, TcpState.Unbound, context.StoreDisposedToken));
+                var network = Network;
+                var lease = AcquireSocket();
+                try
+                {
+                    return Resource(_tcpSocket, new TcpSocket(network.CreateTcpSocket(family), family, TcpState.Unbound, lease, context.StoreDisposedToken));
+                }
+                catch
+                {
+                    lease.Dispose();
+                    throw;
+                }
             })))
             .Define("[method]tcp-socket.bind", Sync((context, arguments) => Unit(() =>
             {
@@ -375,7 +408,7 @@ internal sealed class WasiSockets
                 socket.Socket.Bind(endPoint);
                 socket.State = TcpState.Bound;
             })))
-            .Define("[method]tcp-socket.connect", AsyncFunction(async (context, arguments) => await ConnectAsync(Tcp(arguments[0]), ToEndPoint(arguments[1]), context.CancellationToken).ConfigureAwait(true)))
+            .Define("[method]tcp-socket.connect", AsyncFunction(async (context, arguments, cancellationToken) => await ConnectAsync(Tcp(arguments[0]), ToEndPoint(arguments[1]), cancellationToken).ConfigureAwait(true)))
             .Define("[method]tcp-socket.listen", Sync((context, arguments) => Result(() => Listen(context, GetOpenTcp(arguments[0])))))
             .Define("[method]tcp-socket.send", Sync((context, arguments) => Send(context, Tcp(arguments[0]), arguments[1])))
             .Define("[method]tcp-socket.receive", Sync((context, arguments) => Receive(context, Tcp(arguments[0]))))
@@ -475,12 +508,13 @@ internal sealed class WasiSockets
         {
             try
             {
+                using var accepting = CancellationTokenSource.CreateLinkedTokenSource(writer.ReaderDroppedToken, context.StoreDisposedToken);
                 while (!writer.IsReaderDropped)
                 {
-                    WasiTcpSocket accepted;
+                    TcpSocket connection;
                     try
                     {
-                        accepted = await socket.Socket.AcceptAsync(writer.ReaderDroppedToken).ConfigureAwait(true);
+                        connection = await AcceptAsync(socket, accepting.Token, context.StoreDisposedToken).ConfigureAwait(true);
                     }
                     catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionReset or SocketError.ConnectionAborted or SocketError.TimedOut)
                     {
@@ -489,7 +523,6 @@ internal sealed class WasiSockets
                         continue;
                     }
 
-                    var connection = new TcpSocket(accepted, socket.Family, TcpState.Connected, context.StoreDisposedToken);
                     if (await writer.WriteAsync([Resource(_tcpSocket, connection)]).ConfigureAwait(true) == 0)
                     {
                         connection.Release();
@@ -508,6 +541,25 @@ internal sealed class WasiSockets
         });
 
         return readable;
+    }
+
+    /// <summary>
+    /// Accepts a connection, and waits until the component can have another socket. It does not continue on the thread of
+    /// the store: the connection is closed when the store is disposed meanwhile.
+    /// </summary>
+    private async Task<TcpSocket> AcceptAsync(TcpSocket listener, CancellationToken cancellationToken, CancellationToken storeDisposed)
+    {
+        var accepted = await listener.Socket.AcceptAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var lease = await _limits.Sockets.AcquireAsync(cancellationToken).ConfigureAwait(false);
+            return new TcpSocket(accepted, listener.Family, TcpState.Connected, lease, storeDisposed);
+        }
+        catch
+        {
+            accepted.Dispose();
+            throw;
+        }
     }
 
     private static ComponentValueType? GetFutureType(ComponentFunctionType type) => type.Result is ComponentFutureType future ? future.ElementType : null;
@@ -565,7 +617,7 @@ internal sealed class WasiSockets
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The background copy disposes the writer")]
-    private static ComponentValue Receive(ComponentCallContext context, TcpSocket socket)
+    private ComponentValue Receive(ComponentCallContext context, TcpSocket socket)
     {
         var (streamType, futureType) = context.Type.Result is ComponentTupleType { Types: [ComponentStreamType stream, ComponentFutureType future] } ? (stream.ElementType, future.ElementType) : (null, null);
         var writer = ComponentStreamWriter.Create(streamType, out var readable);
@@ -584,16 +636,8 @@ internal sealed class WasiSockets
             ComponentValue status;
             try
             {
-                var buffer = new byte[BufferSize];
-                while (!writer.IsReaderDropped)
-                {
-                    var read = await socket.Socket.ReceiveAsync(buffer, writer.ReaderDroppedToken).ConfigureAwait(true);
-                    if (read == 0)
-                        break;
-
-                    await writer.WriteAsync(buffer.AsMemory(0, read)).ConfigureAwait(true);
-                }
-
+                using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(writer.ReaderDroppedToken, context.StoreDisposedToken);
+                await _limits.ReadBuffers.CopyAsync(buffer => socket.Socket.ReceiveAsync(buffer, cancellation.Token), writer, context.StoreDisposedToken).ConfigureAwait(true);
                 status = ComponentValue.Ok();
             }
             catch (OperationCanceledException)
@@ -625,13 +669,24 @@ internal sealed class WasiSockets
     private sealed class UdpSocket : IDisposable
     {
         private readonly CancellationTokenRegistration _storeDisposed;
+        private readonly WasiLimiter.Lease _lease;
 
-        public UdpSocket(WasiUdpSocket socket, AddressFamily family, CancellationToken storeDisposed)
+        public UdpSocket(WasiUdpSocket socket, AddressFamily family, WasiLimiter.Lease lease, CancellationToken storeDisposed)
         {
             Socket = socket;
             Family = family;
-            _storeDisposed = storeDisposed.Register(static socket => ((WasiUdpSocket)socket!).Dispose(), socket);
+            _lease = lease;
+            _storeDisposed = storeDisposed.Register(static socket => ((UdpSocket)socket!).Close(), this);
         }
+
+        private void Close()
+        {
+            Socket.Dispose();
+            _lease.Dispose();
+        }
+
+        /// <summary>The calls that receive a datagram: one at a time has a buffer, the others wait for it.</summary>
+        public SemaphoreSlim ReceiveLock { get; } = new(1);
 
         public WasiUdpSocket Socket { get; }
 
@@ -644,7 +699,7 @@ internal sealed class WasiSockets
         public void Dispose()
         {
             _storeDisposed.Dispose();
-            Socket.Dispose();
+            Close();
         }
     }
 
@@ -656,7 +711,17 @@ internal sealed class WasiSockets
             .Define("[static]udp-socket.create", Sync((context, arguments) => Result(() =>
             {
                 var family = GetFamily(arguments[0]);
-                return Resource(_udpSocket, new UdpSocket(Network.CreateUdpSocket(family), family, context.StoreDisposedToken));
+                var network = Network;
+                var lease = AcquireSocket();
+                try
+                {
+                    return Resource(_udpSocket, new UdpSocket(network.CreateUdpSocket(family), family, lease, context.StoreDisposedToken));
+                }
+                catch
+                {
+                    lease.Dispose();
+                    throw;
+                }
             })))
             .Define("[method]udp-socket.bind", Sync((context, arguments) => Unit(() =>
             {
@@ -707,8 +772,8 @@ internal sealed class WasiSockets
                     socket.IsBound = socket.Socket.LocalEndPoint is not null;
                 }
             })))
-            .Define("[method]udp-socket.send", AsyncFunction(async (context, arguments) => await SendDatagramAsync(Udp(arguments[0]), arguments[1].AsBytes(), arguments[2], context.CancellationToken).ConfigureAwait(true)))
-            .Define("[method]udp-socket.receive", AsyncFunction(async (context, arguments) => await ReceiveDatagramAsync(Udp(arguments[0]), context.CancellationToken).ConfigureAwait(true)))
+            .Define("[method]udp-socket.send", AsyncFunction(async (context, arguments, cancellationToken) => await SendDatagramAsync(Udp(arguments[0]), arguments[1].AsBytes(), arguments[2], cancellationToken).ConfigureAwait(true)))
+            .Define("[method]udp-socket.receive", AsyncFunction(async (context, arguments, cancellationToken) => await ReceiveDatagramAsync(Udp(arguments[0]), cancellationToken).ConfigureAwait(true)))
             .Define("[method]udp-socket.get-local-address", Sync((context, arguments) => Result(() =>
             {
                 var socket = Udp(arguments[0]);
@@ -761,9 +826,18 @@ internal sealed class WasiSockets
             if (!socket.IsBound)
                 throw InvalidState();
 
-            var buffer = new byte[MaxDatagramSize];
-            var (length, source) = await socket.Socket.ReceiveFromAsync(buffer, cancellationToken).ConfigureAwait(true);
-            return ComponentValue.Ok(ComponentValue.FromTuple(ComponentValue.FromBytes(buffer.AsSpan(0, length)), FromEndPoint(source)));
+            // The buffer has the size of the largest datagram: a component that starts many calls does not get one for each
+            await socket.ReceiveLock.WaitAsync(cancellationToken).ConfigureAwait(true);
+            try
+            {
+                var buffer = new byte[MaxDatagramSize];
+                var (length, source) = await socket.Socket.ReceiveFromAsync(buffer, cancellationToken).ConfigureAwait(true);
+                return ComponentValue.Ok(ComponentValue.FromTuple(ComponentValue.FromBytes(buffer.AsSpan(0, length)), FromEndPoint(source)));
+            }
+            finally
+            {
+                socket.ReceiveLock.Release();
+            }
         }
         catch (Exception ex) when (IsError(ex))
         {

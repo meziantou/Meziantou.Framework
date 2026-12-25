@@ -28,8 +28,22 @@ internal static class CSharpLiteralFormatter
     /// <summary>Formats the value that follows a cast to an enum type. The compiler reads <c>(Type)-1</c> as a subtraction.</summary>
     public static string FormatEnumValue(object value)
     {
-        var text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "0";
+        var text = FormatEnumNumericValue(value);
         return text.StartsWith('-', StringComparison.Ordinal) ? "(" + text + ")" : text;
+    }
+
+    /// <summary>Formats the value of an enum as a number, without a suffix. The metadata can store the value of an enum as a <see cref="char"/> or a <see cref="bool"/>, which C# does not support.</summary>
+    public static string FormatEnumNumericValue(object value)
+    {
+        return value switch
+        {
+            char character => ((int)character).ToString(CultureInfo.InvariantCulture),
+            bool boolean => boolean ? "1" : "0",
+            sbyte or byte or short or ushort or int or uint or long or ulong => Convert.ToString(value, CultureInfo.InvariantCulture)!,
+
+            // The constant of a value type that is not an enum can have any type in invalid metadata
+            _ => Format(value),
+        };
     }
 
     public static string FormatString(string value)

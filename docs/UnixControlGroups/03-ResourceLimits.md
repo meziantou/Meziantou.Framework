@@ -34,7 +34,9 @@ parent.Delete();
 ```
 <!-- endref -->
 
-Passing `null` to a method that sets one limit, such as [SetMemoryMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetMemoryMax) or [SetPidsMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetPidsMax), removes the limit: the kernel file then holds `max`.
+Passing `null` to a method that sets one limit, such as [SetMemoryMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetMemoryMax) or [SetPidsMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetPidsMax), removes the limit: the kernel file then holds `max`. For the protections, [SetMemoryLow](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetMemoryLow) and [SetMemoryMin](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetMemoryMin), `null` removes the protection: the file then holds `0`.
+
+Setting a limit throws a `FileNotFoundException` when its controller is not enabled: see [Troubleshooting](06-Troubleshooting.md).
 
 ## CPU
 
@@ -57,7 +59,7 @@ Controller: `memory`. The values are in bytes.
 | `SetMemoryMax(bytes)` | The hard limit: above it, the kernel reclaims memory, then kills processes of the group |
 | `SetMemoryHigh(bytes)` | The soft limit: above it, the processes are throttled and their memory is reclaimed |
 | `SetMemoryLow(bytes)` | Best-effort protection: memory below it is reclaimed only when no other memory can be |
-| `SetMemoryMin(bytes)` | Hard protection: memory below it is never reclaimed |
+| `SetMemoryMin(bytes)` | Hard protection: memory below it is never reclaimed. For both protections, `long.MaxValue` protects all the memory of the group |
 | `SetSwapMax(bytes)` | The swap the group can use; `0` disables swap for it |
 
 ## Processes

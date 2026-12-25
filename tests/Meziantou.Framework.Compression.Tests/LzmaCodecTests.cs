@@ -843,6 +843,76 @@ public sealed class LzmaCodecTests
         Assert.Equal(ReadTestData("filter-input.bin"), ReadAll(decoder, readSize: 3));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Bcj2_RoundTrip(int seed)
+    {
+        // Mostly instructions, whose addresses are close to the limits of the conversion, and at the end of the data
+        var random = new BZip2StreamTests.PseudoRandom(seed);
+        byte[] values = [0xE8, 0xE9, 0x0F, 0x80, 0x8F, 0x00, 0xFF, 0x03, 0x04, 0xFB, 0xFC, 0x90];
+        foreach (var length in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 100, 65535, 65536, 65537, 200_000 })
+        {
+            var data = new byte[length];
+            for (var i = 0; i < data.Length; i++)
+            {
+                data[i] = values[random.Next(values.Length)];
+            }
+
+            var expected = Encode(data, int.MaxValue);
+            Assert.Equal(data.Length, expected.Main.Length + expected.Call.Length + expected.Jump.Length);
+            foreach (var writeSize in new[] { 1, 1000 })
+            {
+                var actual = Encode(data, writeSize);
+                Assert.True(expected.Main.AsSpan().SequenceEqual(actual.Main));
+                Assert.True(expected.Call.AsSpan().SequenceEqual(actual.Call));
+                Assert.True(expected.Jump.AsSpan().SequenceEqual(actual.Jump));
+                Assert.True(expected.RangeCoded.AsSpan().SequenceEqual(actual.RangeCoded));
+            }
+
+            using var decoder = new Bcj2DecoderStream(new MemoryStream(expected.Main), new MemoryStream(expected.Call), new MemoryStream(expected.Jump), new MemoryStream(expected.RangeCoded), data.Length, leaveOpen: false);
+            using var decoded = new MemoryStream();
+            decoder.CopyTo(decoded);
+            Assert.True(data.AsSpan().SequenceEqual(decoded.ToArray()));
+        }
+
+        static (byte[] Main, byte[] Call, byte[] Jump, byte[] RangeCoded) Encode(byte[] data, int writeSize)
+        {
+            using var main = new MemoryStream();
+            using var call = new MemoryStream();
+            using var jump = new MemoryStream();
+            using var rangeCoded = new MemoryStream();
+            using (var encoder = new Bcj2EncoderStream(main, call, jump, rangeCoded))
+            {
+                foreach (var chunk in data.Chunk(writeSize))
+                {
+                    encoder.Write(chunk);
+                }
+            }
+
+            return (main.ToArray(), call.ToArray(), jump.ToArray(), rangeCoded.ToArray());
+        }
+    }
+
+    [Fact]
+    public void Bcj2_EncodesAbsoluteAddresses()
+    {
+        using var main = new MemoryStream();
+        using var call = new MemoryStream();
+        using var jump = new MemoryStream();
+        using var rangeCoded = new MemoryStream();
+        using (var encoder = new Bcj2EncoderStream(main, call, jump, rangeCoded))
+        {
+            // A call to 0x105, a jump to itself, a conditional jump to 0x2010, and a call that is too far
+            encoder.Write([0xE8, 0x00, 0x01, 0x00, 0x00, 0xE9, 0xFB, 0xFF, 0xFF, 0xFF, 0x0F, 0x84, 0x00, 0x20, 0x00, 0x00, 0xE8, 0x00, 0x00, 0x00, 0x04]);
+        }
+
+        Assert.Equal<byte>([0xE8, 0xE9, 0x0F, 0x84, 0xE8, 0x00, 0x00, 0x00, 0x04], main.ToArray());
+        Assert.Equal<byte>([0x00, 0x00, 0x01, 0x05], call.ToArray());
+        Assert.Equal<byte>([0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x20, 0x10], jump.ToArray());
+    }
+
     [Fact]
     public void Bcj2_TruncatedMainStream()
     {

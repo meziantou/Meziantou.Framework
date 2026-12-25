@@ -374,6 +374,7 @@ public sealed class JsEngineTests
     [InlineData("new Date(0).toLocaleDateString('en', { timeZone: 'UTC' }) + '|' + Object.getOwnPropertyNames(Date.prototype).includes('toLocaleTimeString')", "1/1/1970|true")]
     [InlineData("typeof new WeakRef({}).deref() + '|' + typeof new FinalizationRegistry(() => {}).register", "object|function")]
     [InlineData("var r = new ShadowRealm(); [Object.prototype.toString.call(r), r.evaluate('var x = 1; x + 1'), r.evaluate('typeof x'), typeof x].join()", "[object ShadowRealm],2,number,undefined")]
+    [InlineData("var e; try { using a = { [Symbol.dispose]() { throw 1; } }; throw 2; } catch (error) { e = error; } [Error.isError(e), e.error, e.suppressed, Object.hasOwn(e, 'message')].join()", "true,1,2,false")]
     [InlineData("typeof new DisposableStack().use + '|' + typeof AsyncDisposableStack.prototype.disposeAsync + '|' + new SuppressedError(1, 2).suppressed", "function|function|2")]
     [InlineData("var d = Object.getOwnPropertyDescriptor(Array.prototype, 'map'); [typeof d.value, d.value.name, d.value.length, d.writable, d.enumerable, d.configurable, d.value === [].map].join()", "function,map,1,true,false,true,true")]
     [InlineData("var d = Object.getOwnPropertyDescriptor(Map.prototype, 'size'); [typeof d.get, d.get.name, d.get.length, d.set, d.get === Object.getOwnPropertyDescriptor(Map.prototype, 'size').get].join()", "function,get size,0,,true")]
@@ -883,6 +884,28 @@ public sealed class JsEngineTests
 
         Assert.False(JsPreparedScript.TryParse("var = 1", "invalid.js", 0, 0, out _, out var error));
         Assert.Equal("invalid.js", error.Url);
+    }
+
+    [Theory]
+    [InlineData("return 1; // comment", true)]
+    [InlineData("--> comment", true)]
+    [InlineData("return function () { return {}; }", true)]
+    [InlineData("return `}` + /}/.source + '}'", true)]
+    [InlineData("}, z: x = 1, y: function () {", false)]
+    [InlineData("} }.f, x = 1, { f: function f() {", false)]
+    [InlineData("} }.f; }), (function () { return { f: function f() {", false)]
+    [InlineData("}.name, y: function () {", false)]
+    [InlineData("{", false)]
+    [InlineData("/*", false)]
+    [InlineData("`", false)]
+    public void PreparedScriptWithUnboundFunctionName_TheBodyCannotCloseTheFunction(string body, bool isValid)
+    {
+        const string Prefix = "(function () { return { f: ";
+        var function = "function f() {\n" + body + "\n}";
+        var code = Prefix + function + " }.f; })";
+        Assert.Equal(isValid, JsPreparedScript.TryParse(code, "handler.js", 0, 0, Prefix.Length, Prefix.Length + function.Length, out var script, out var error));
+        Assert.Equal(isValid, script is not null);
+        Assert.Equal(isValid, error is null);
     }
 
     [Fact]
@@ -1572,6 +1595,50 @@ public sealed class JsEngineTests
         }
     }
 
+    // BigInteger converts a number of this size to decimal in quadratic time before .NET 11 (about 25 seconds), and cannot be interrupted
+    [Theory]
+    [InlineData("((1n << 4000000n) - 1n).toLocaleString('fr')")]
+    [InlineData("new Intl.NumberFormat('fr').format((1n << 4000000n) - 1n)")]
+    public void ExecutionLimits_TimeoutStopsBigIntLocaleFormatting(string code)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(100) });
+        var stopwatch = Stopwatch.StartNew();
+        var exception = Assert.Throws<JsTerminationException>(() => engine.CreateRealm().Execute(code));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"Elapsed: {stopwatch.Elapsed}");
+    }
+
+    // BigInteger formats a number of 2^20 bits at once when no limit applies. The timeout elapses during the formatting, and
+    // the work counted before the script stops shows that the rest of the number was not formatted: it does not depend on
+    // the speed of the machine.
+    [Theory]
+    [InlineData("x.toString()")]
+    [InlineData("`${x}`")]
+    [InlineData("x.toString(36)")]
+    [InlineData("new Intl.NumberFormat('en', { useGrouping: false }).format(x)")]
+    public void ExecutionLimits_TimeoutStopsBigIntFormattingBetweenItsParts(string code)
+    {
+        var script = JsPreparedScript.Parse(code);
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMinutes(5) });
+        var realm = engine.CreateRealm();
+        Assert.Equal(1 << 20, realm.Execute("var x = -(1n << 1048576n) + 1n; (-x).toString(2).length").AsNumber());
+
+        var start = engine.WorkCounter;
+        var text = realm.Execute(script).AsString();
+        var work = engine.WorkCounter - start;
+        if (!code.Contains("36", StringComparison.Ordinal))
+        {
+            Assert.Equal((-(BigInteger.One << (1 << 20)) + 1).ToString(CultureInfo.InvariantCulture), text);
+        }
+
+        engine.Options.Timeout = TimeSpan.FromMilliseconds(1);
+        start = engine.WorkCounter;
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(script));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        var workBeforeStop = engine.WorkCounter - start;
+        Assert.True(workBeforeStop < work, $"Work: {workBeforeStop} of {work}");
+    }
+
     [Fact]
     public void ExecutionLimits_TimeoutStopsBuiltins()
     {
@@ -1652,7 +1719,9 @@ public sealed class JsEngineTests
     [Fact]
     public void ExecutionLimits_RegExpBacktrackingStackChecksTheMemoryLimit()
     {
-        const long MemoryLimit = 16 * 1024 * 1024;
+        // The successive stacks take 8 MB in total, then 16 MB, minus the stack that the thread keeps from the previous tests:
+        // a limit between the two does not depend on that stack, nor on the size of the exception
+        const long MemoryLimit = 12 * 1024 * 1024;
         var input = new string('a', 1_000_000);
         using (var engine = new JsEngine(new JsEngineOptions { MemoryLimit = MemoryLimit }))
         {
@@ -2116,6 +2185,8 @@ public sealed class JsEngineTests
     [InlineData(LongBuiltins_Big, "BigInt.asUintN(5000000, y)")]
     [InlineData(LongBuiltins_Big, "Number(x)")]
     [InlineData(LongBuiltins_Big, "new BigInt64Array(1).fill(x)")]
+    [InlineData(LongBuiltins_Big, "String(1n << 300000n)")]
+    [InlineData(LongBuiltins_Big, "(1n << 1048575n).toString()")]
     [InlineData(LongBuiltins_Big, "new Intl.NumberFormat('fr').format(1n << 200000n)")]
     [InlineData(LongBuiltins_Chain, "p.missing")]
     [InlineData(LongBuiltins_Chain, "'missing' in p")]
@@ -4309,6 +4380,9 @@ public sealed class JsEngineTests
         Assert.True(evaluation.TryGetPromiseState(out var state, out var reason, out _));
         Assert.Equal(JsPromiseState.Rejected, state);
         Assert.Equal("Error: The execution was terminated: The script exceeded its statement limit", engine.ToString(reason));
+        Assert.True(reason.AsObject().TryGetTerminationException(out var termination));
+        Assert.Equal(JsTerminationReason.StatementLimit, termination.Reason);
+        Assert.False(realm.Execute("new Error('The execution was terminated: The script exceeded its statement limit')").AsObject().TryGetTerminationException(out _));
 
         // A later import of the modules is rejected with the same error, and the engine can run code again
         realm.Execute("import('tla.js').catch(e => globalThis.importError = e.message);");
@@ -5204,6 +5278,32 @@ public sealed class JsEngineTests
             Assert.Null(realm.GlobalObject.GetProperty("parseInt").AsObject().GetFunctionSourceLocation());
         }
         #endregion
+    }
+
+    [Fact]
+    public void GetFunctionRealm_GoesThroughBoundFunctionsAndProxies()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var other = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("target", other.Execute("(function () {})"));
+            var values = realm.Execute("""
+                globalThis.traps = 0;
+                const handler = { get() { traps++; }, getPrototypeOf() { traps++; return null; } };
+                const revoked = Proxy.revocable(target, {});
+                revoked.revoke();
+                [target, target.bind(), new Proxy(target, handler), new Proxy(target.bind(), handler), Function.prototype.bind.call(new Proxy(target.bind(), {})), () => {}, {}, new Proxy({}, handler), revoked.proxy];
+                """).AsObject();
+            JsRealm?[] expected = [other, other, other, other, other, realm, null, null, null];
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Assert.Same(expected[i], values.GetProperty(i.ToString(CultureInfo.InvariantCulture)).AsObject().GetFunctionRealm());
+            }
+
+            Assert.Equal(0, realm.GlobalObject.GetProperty("traps").AsNumber());
+        }
     }
 
     [Fact]

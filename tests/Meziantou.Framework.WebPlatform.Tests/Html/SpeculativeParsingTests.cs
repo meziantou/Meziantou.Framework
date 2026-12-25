@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
 
@@ -128,6 +129,9 @@ public sealed class SpeculativeParsingTests : IDisposable
             ScriptEngine = _engine,
             DocumentLoader = _loader,
             SpeculativeParsing = true,
+
+            // The parser stops waiting for the encoding after a timeout, which must not elapse on a loaded machine
+            TimeProvider = new FakeTimeProvider(),
         });
 
         return context.Navigate("https://example.com/dir/page.html", _ => new DocumentResource(System.Text.Encoding.ASCII.GetBytes(firstBytes))

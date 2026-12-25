@@ -167,7 +167,7 @@ public abstract class MidiHostPort
     /// application), and <c>open()</c> then fails with a <c>NotAllowedError</c>. It is called for each <c>MIDIPort</c> object
     /// that opens the port (each <c>MIDIAccess</c> of each window has its own). The default implementation succeeds.
     /// </summary>
-    /// <param name="cancellationToken">A token that is canceled when the window is destroyed.</param>
+    /// <param name="cancellationToken">A token that is canceled when the port is closed, or when its window is destroyed, during the opening. The access that is obtained anyway is released with <see cref="CloseAsync"/>.</param>
     public virtual Task OpenAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 using Microsoft.Extensions.Time.Testing;
@@ -489,6 +490,61 @@ public sealed class IntersectionObserverTests : IDisposable
         document.ScrollingElement!.ScrollTop = 1800;
         RunFrames(2);
         Assert.Contains("https://example.com/far.png", _loader.Requests);
+    }
+
+    [Theory]
+    [InlineData("<img loading=lazy src=lazy.png>")]
+    [InlineData("<iframe loading=lazy src=lazy.html></iframe>")]
+    [InlineData("<video loading=lazy poster=lazy.png src=lazy.mp4></video>")]
+    public void LazyElements_ThatWereRemovedAreCollected(string html)
+    {
+        var document = Parse("<div style='height: 5000px'></div><div id=list></div>", scriptingEnabled: true);
+        var list = Get(document, "list");
+        var removed = AddAndRemove();
+        RunFrames(2);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        // The layout may keep the last ones for its next run
+        Assert.InRange(removed.Count(article => article.TryGetTarget(out _)), 0, 2);
+        Assert.Empty(_loader.Requests);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        List<WeakReference<Element>> AddAndRemove()
+        {
+            var articles = new List<WeakReference<Element>>();
+            for (var i = 0; i < 10; i++)
+            {
+                list.InnerHtml = "<article>" + html + "</article>";
+                RunFrames();
+                articles.Add(new WeakReference<Element>(list.FirstElementChild!));
+            }
+
+            list.InnerHtml = "";
+            return articles;
+        }
+    }
+
+    [Theory]
+    [InlineData("<img loading=lazy src=lazy.png>")]
+    [InlineData("<iframe loading=lazy src=lazy.html></iframe>")]
+    [InlineData("<video loading=lazy poster=lazy.png></video>")]
+    public void LazyElements_RemovedAndInsertedAgainAreFetchedWhenTheyAreCloseToTheViewport(string html)
+    {
+        var document = Parse("<div id=start></div><div style='height: 5000px'></div><div id=end>" + html + "</div>", scriptingEnabled: true);
+        var element = Get(document, "end").FirstElementChild!;
+        RunFrames();
+        element.Remove();
+        RunFrames(2);
+        GC.Collect();
+        Get(document, "end").AppendChild(element);
+        RunFrames(2);
+        Assert.Empty(_loader.Requests);
+
+        Get(document, "start").AppendChild(element);
+        RunFrames(2);
+        Assert.Single(_loader.Requests);
     }
 
     [Fact]

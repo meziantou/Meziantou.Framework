@@ -75,6 +75,8 @@ internal static class MarkdownDirectHtmlRenderer
         private bool _inFooter;
         private bool _inTableCell;
         private int _blockQuoteDepth;
+        private readonly long _maximumCopiedLength;
+        private long _referenceLength;
         private long _autocompletedCells;
         private string? _pendingCheckbox;
 
@@ -82,6 +84,7 @@ internal static class MarkdownDirectHtmlRenderer
         private int _trimmedCellEnd;
 
         private Dictionary<string, int>? _definitions;
+        private Dictionary<int, (string Destination, string? Title)>? _definitionValues;
         private Dictionary<string, int>? _headingsByLabel;
         private Dictionary<int, string>? _headingIds;
         private HashSet<string>? _usedHeadingIds;
@@ -93,6 +96,7 @@ internal static class MarkdownDirectHtmlRenderer
             _elements = elements;
             _options = options;
             _rendererOptions = rendererOptions;
+            _maximumCopiedLength = Math.Max(100_000, text.Length);
             _output = new PooledStringBuilder(text.Length + Math.Min(text.Length, 1 << 20) + 16);
 
             var extensions = options.Extensions;
@@ -411,7 +415,9 @@ internal static class MarkdownDirectHtmlRenderer
             var prevFooter = _inFooter;
             _inTightList = false;
             _inFooter = false;
+            _blockQuoteDepth++;
             WriteBlocks(alertIndex);
+            _blockQuoteDepth--;
             _inTightList = prevTight;
             _inFooter = prevFooter;
             Cr();
@@ -514,6 +520,8 @@ internal static class MarkdownDirectHtmlRenderer
                         }
                         else
                         {
+                            var prevTight = _inTightList;
+                            _inTightList = false;
                             _firstInContainer = true;
                             _paragraphOnNewLineInDefinition = paragraphOnNewLine;
                             j = i + 1;
@@ -535,6 +543,7 @@ internal static class MarkdownDirectHtmlRenderer
                                 }
                             }
 
+                            _inTightList = prevTight;
                             _firstInContainer = false;
                             _paragraphOnNewLineInDefinition = false;
                             Cr();
@@ -803,24 +812,25 @@ internal static class MarkdownDirectHtmlRenderer
         private void AppendHtmlBlock(int htmlIndex)
         {
             var end = htmlIndex + 1 + _elements[htmlIndex].Value;
-            var prevIdx = -1;
+            var first = true;
             for (var i = htmlIndex + 1; i < end; i++)
             {
-                if (_elements[i].Kind == SyntaxKind.HtmlLineToken)
+                var el = _elements[i];
+                if (el.Kind == SyntaxKind.HtmlLineToken)
                 {
-                    if (prevIdx >= 0)
+                    if (!first)
                     {
-                        AppendHtml(MarkdownText.TrimLineEnding(SpanOf(_elements[prevIdx])), followedByLineEnding: true);
                         _output.Append('\n');
                     }
 
-                    prevIdx = i;
-                }
-            }
+                    if (el.Value > 0)
+                    {
+                        _output.Append(' ', el.Value);
+                    }
 
-            if (prevIdx >= 0)
-            {
-                AppendHtml(MarkdownText.TrimLineEnding(SpanOf(_elements[prevIdx])));
+                    AppendHtml(MarkdownText.TrimLineEnding(SpanOf(el)), followedByLineEnding: true);
+                    first = false;
+                }
             }
         }
 
@@ -863,12 +873,38 @@ internal static class MarkdownDirectHtmlRenderer
             _output.Append("<table>\n<thead>\n");
             if (headerIdx >= 0)
             {
-                WriteGfmTableRow(headerIdx, isHeader: true, alignments);
+                WriteGfmTableRow(headerIdx, isHeader: true, alignments, alignments.Length);
             }
 
             _output.Append("</thead>\n");
             if (firstBodyIdx >= 0)
             {
+                long missingCells = 0;
+                i = firstBodyIdx;
+                while (i < tableEnd)
+                {
+                    var el = _elements[i];
+                    if (el.IsToken)
+                    {
+                        i++;
+                    }
+                    else
+                    {
+                        if (el.Kind == SyntaxKind.TableRow)
+                        {
+                            missingCells += Math.Max(0, alignments.Length - CountCells(i));
+                        }
+
+                        i += 1 + el.Value;
+                    }
+                }
+
+                var completeShortRows = !(missingCells > 0 && _autocompletedCells >= MaximumAutocompletedCells);
+                if (completeShortRows)
+                {
+                    _autocompletedCells += missingCells;
+                }
+
                 _output.Append("<tbody>\n");
                 i = firstBodyIdx;
                 while (i < tableEnd)
@@ -882,7 +918,8 @@ internal static class MarkdownDirectHtmlRenderer
                     {
                         if (el.Kind == SyntaxKind.TableRow)
                         {
-                            WriteGfmTableRow(i, isHeader: false, alignments);
+                            var cellCount = completeShortRows ? alignments.Length : Math.Min(alignments.Length, CountCells(i));
+                            WriteGfmTableRow(i, isHeader: false, alignments, cellCount);
                         }
 
                         i += 1 + el.Value;
@@ -937,14 +974,14 @@ internal static class MarkdownDirectHtmlRenderer
             return alignments;
         }
 
-        private void WriteGfmTableRow(int rowIndex, bool isHeader, MarkdownTableAlignment[] alignments)
+        private void WriteGfmTableRow(int rowIndex, bool isHeader, MarkdownTableAlignment[] alignments, int cellCount)
         {
             var openTag = isHeader ? "<th" : "<td";
             var closeTag = isHeader ? "</th>\n" : "</td>\n";
             _output.Append("<tr>\n");
             var rowEnd = rowIndex + 1 + _elements[rowIndex].Value;
             var i = rowIndex + 1;
-            for (var col = 0; col < alignments.Length; col++)
+            for (var col = 0; col < cellCount; col++)
             {
                 _output.Append(openTag);
                 AppendAlignmentAttribute(alignments[col]);
@@ -1442,7 +1479,7 @@ internal static class MarkdownDirectHtmlRenderer
             var el = _elements[tokenIndex];
             switch (el.Kind)
             {
-                case SyntaxKind.TextToken or SyntaxKind.OpenBracketToken or SyntaxKind.ExclamationOpenBracketToken or SyntaxKind.CloseBracketToken or SyntaxKind.ExtendedAutolinkToken or SyntaxKind.ExtensionTextToken:
+                case SyntaxKind.TextToken or SyntaxKind.OpenBracketToken or SyntaxKind.ExclamationOpenBracketToken or SyntaxKind.CloseBracketToken or SyntaxKind.LinkLabelToken or SyntaxKind.ExtendedAutolinkToken or SyntaxKind.ExtensionTextToken:
                     WriteTextToken(tokenIndex, el);
                     break;
 
@@ -1620,7 +1657,13 @@ internal static class MarkdownDirectHtmlRenderer
                     var mathIdx = FindDirectToken(inlineIndex, SyntaxKind.MathTextToken);
                     if (mathIdx >= 0)
                     {
-                        AppendEscaped(SpanOf(_elements[mathIdx]));
+                        var span = SpanOf(_elements[mathIdx]);
+                        if (_inTableCell && span.Contains("\\|", StringComparison.Ordinal))
+                        {
+                            span = UnescapeTablePipes(span, Scratch);
+                        }
+
+                        AppendEscaped(span);
                     }
 
                     _output.Append("\\)</span>");
@@ -2023,11 +2066,25 @@ internal static class MarkdownDirectHtmlRenderer
                 var defIdx = GetLinkReferenceDefinition(normalizedLabel);
                 if (defIdx >= 0)
                 {
-                    ReadDefinitionDestinationAndTitle(defIdx, out destinationStr, out title);
+                    var (dest, defTitle) = GetDefinitionDestinationAndTitle(defIdx);
+                    if (!TryAddReference(dest.Length + (defTitle?.Length ?? 0)))
+                    {
+                        WriteLinkAsText(linkIndex, linkEnd);
+                        return;
+                    }
+
+                    destinationStr = dest;
+                    title = defTitle;
                 }
                 else if (_autoLink && GetHeadingByLabel(normalizedLabel) is >= 0 and var targetHeadingIdx)
                 {
                     var headingId = GetHeadingId(targetHeadingIdx);
+                    if (!TryAddReference(headingId.Length))
+                    {
+                        WriteLinkAsText(linkIndex, linkEnd);
+                        return;
+                    }
+
                     var idPrefix = _rendererOptions.IdPrefix;
                     destinationStr = !isImage && idPrefix is { Length: > 0 }
                         ? "#" + idPrefix + headingId
@@ -2091,6 +2148,49 @@ internal static class MarkdownDirectHtmlRenderer
             // Text is between OpenBracketToken (linkIndex + 1) and CloseBracketToken (closeIdx)
             WriteInlinesRange(linkIndex + 2, closeIdx);
             _output.Append("</a>");
+        }
+
+        private bool TryAddReference(int length)
+        {
+            if (length > _maximumCopiedLength - _referenceLength)
+            {
+                return false;
+            }
+
+            _referenceLength += length;
+            return true;
+        }
+
+        private (string Destination, string? Title) GetDefinitionDestinationAndTitle(int defIndex)
+        {
+            _definitionValues ??= new Dictionary<int, (string Destination, string? Title)>();
+            if (!_definitionValues.TryGetValue(defIndex, out var cached))
+            {
+                ReadDefinitionDestinationAndTitle(defIndex, out var destination, out var title);
+                cached = (destination, title);
+                _definitionValues.Add(defIndex, cached);
+            }
+
+            return cached;
+        }
+
+        private void WriteLinkAsText(int linkIndex, int linkEnd)
+        {
+            var i = linkIndex + 1;
+            while (i < linkEnd)
+            {
+                var el = _elements[i];
+                if (el.IsToken)
+                {
+                    WriteToken(i);
+                    i++;
+                }
+                else
+                {
+                    WriteInline(i);
+                    i += 1 + el.Value;
+                }
+            }
         }
 
         private string ReadReferenceLabel(int linkIndex, int closeIdx, int linkEnd)
@@ -2502,7 +2602,16 @@ internal static class MarkdownDirectHtmlRenderer
                 {
                     if (el.Kind == SyntaxKind.SmartyPantToken)
                     {
-                        WriteToken(i);
+                        var pant = (MarkdownSmartyPant)el.Value;
+                        var smartyPant = _rendererOptions.SmartyPants.GetValueOrDefault(pant) ?? MarkdownHtmlRendererOptions.DefaultSmartyPants[pant];
+                        if (smartyPant.AsSpan().ContainsAny('<', '>', '"'))
+                        {
+                            AppendEscaped(MarkdownHtmlRenderer.Writer.GetSmartyPantText(smartyPant));
+                        }
+                        else
+                        {
+                            _output.Append(smartyPant);
+                        }
                     }
                     else
                     {
@@ -2638,7 +2747,15 @@ internal static class MarkdownDirectHtmlRenderer
                     var mathIdx = FindDirectToken(nodeIndex, SyntaxKind.MathTextToken);
                     if (mathIdx >= 0)
                     {
-                        sb.Append(SpanOf(_elements[mathIdx]));
+                        var span = SpanOf(_elements[mathIdx]);
+                        if (_inTableCell && span.Contains("\\|", StringComparison.Ordinal))
+                        {
+                            sb.Append(span.ToString().Replace("\\|", "|", StringComparison.Ordinal));
+                        }
+                        else
+                        {
+                            sb.Append(span);
+                        }
                     }
 
                     break;
@@ -3263,7 +3380,11 @@ internal static class MarkdownDirectHtmlRenderer
 
                 if (el.Kind == SyntaxKind.ListItem)
                 {
-                    if (HasBlankLineBetweenChildBlocks(i, quoteDepth) || HasBlankLineInCustomContainers(i, quoteDepth, lastIsExempt: i == lastItem))
+                    var lastIsExempt = i == lastItem;
+                    if (HasBlankLineBetweenChildBlocks(i, quoteDepth)
+                        || HasBlankLineInCustomContainers(i, quoteDepth, lastIsExempt)
+                        || HasBlankLineInDefinitionLists(i, quoteDepth, lastIsExempt)
+                        || HasHeaderOnlyTable(i, lastIsExempt))
                     {
                         return false;
                     }
@@ -3273,6 +3394,256 @@ internal static class MarkdownDirectHtmlRenderer
             }
 
             return true;
+        }
+
+        private readonly int FindLastBlockIndex(int parentIndex)
+        {
+            var end = parentIndex + 1 + _elements[parentIndex].Value;
+            var lastBlock = -1;
+            var k = parentIndex + 1;
+            while (k < end)
+            {
+                var el = _elements[k];
+                if (el.IsToken)
+                {
+                    k++;
+                }
+                else
+                {
+                    lastBlock = k;
+                    k += 1 + el.Value;
+                }
+            }
+
+            return lastBlock;
+        }
+
+        private readonly int GetLastBlockOfLastListItem(int listIndex)
+        {
+            var end = listIndex + 1 + _elements[listIndex].Value;
+            var lastItem = -1;
+            var i = listIndex + 1;
+            while (i < end)
+            {
+                var el = _elements[i];
+                if (el.IsToken)
+                {
+                    i++;
+                }
+                else
+                {
+                    if (el.Kind == SyntaxKind.ListItem)
+                    {
+                        lastItem = i;
+                    }
+
+                    i += 1 + el.Value;
+                }
+            }
+
+            return lastItem < 0 ? -1 : FindLastBlockIndex(lastItem);
+        }
+
+        private readonly bool HasHeaderOnlyTable(int itemIndex, bool lastIsExempt)
+        {
+            var end = itemIndex + 1 + _elements[itemIndex].Value;
+            var lastBlock = lastIsExempt ? FindLastBlockIndex(itemIndex) : -1;
+            var i = itemIndex + 1;
+            while (i < end)
+            {
+                var el = _elements[i];
+                if (el.IsToken)
+                {
+                    i++;
+                    continue;
+                }
+
+                if ((!lastIsExempt || i != lastBlock) && EndsWithHeaderOnlyTable(i))
+                {
+                    return true;
+                }
+
+                i += 1 + el.Value;
+            }
+
+            return false;
+        }
+
+        private readonly bool EndsWithHeaderOnlyTable(int blockIndex)
+        {
+            while (_elements[blockIndex].Kind == SyntaxKind.List)
+            {
+                var lastBlock = GetLastBlockOfLastListItem(blockIndex);
+                if (lastBlock < 0)
+                {
+                    return false;
+                }
+
+                blockIndex = lastBlock;
+            }
+
+            if (_elements[blockIndex].Kind != SyntaxKind.Table)
+            {
+                return false;
+            }
+
+            var end = blockIndex + 1 + _elements[blockIndex].Value;
+            var rowIndex = 0;
+            var i = blockIndex + 1;
+            while (i < end)
+            {
+                var el = _elements[i];
+                if (el.IsToken)
+                {
+                    i++;
+                    continue;
+                }
+
+                if (el.Kind is SyntaxKind.TableHeaderRow or SyntaxKind.TableDelimiterRow or SyntaxKind.TableRow)
+                {
+                    if ((rowIndex == 0 && el.Kind != SyntaxKind.TableHeaderRow) || (rowIndex == 1 && el.Kind != SyntaxKind.TableDelimiterRow) || rowIndex >= 2)
+                    {
+                        return false;
+                    }
+
+                    rowIndex++;
+                }
+
+                i += 1 + el.Value;
+            }
+
+            return rowIndex == 2;
+        }
+
+        private readonly bool HasBlankLineInDefinitionLists(int parentIndex, int quoteDepth, bool lastIsExempt)
+        {
+            var end = parentIndex + 1 + _elements[parentIndex].Value;
+            var lastBlock = lastIsExempt ? FindLastBlockIndex(parentIndex) : -1;
+            var i = parentIndex + 1;
+            while (i < end)
+            {
+                var el = _elements[i];
+                if (el.IsToken)
+                {
+                    i++;
+                    continue;
+                }
+
+                if (!lastIsExempt || i != lastBlock)
+                {
+                    var block = i;
+                    while (_elements[block].Kind == SyntaxKind.List && GetLastBlockOfLastListItem(block) is >= 0 and var nestedLast)
+                    {
+                        block = nestedLast;
+                    }
+
+                    if (_elements[block].Kind == SyntaxKind.DefinitionList && HasBlankLineInDefinitionList(block, quoteDepth))
+                    {
+                        return true;
+                    }
+                }
+
+                i += 1 + el.Value;
+            }
+
+            return false;
+        }
+
+        private readonly bool HasBlankLineInDefinitionList(int listIndex, int quoteDepth)
+        {
+            var end = listIndex + 1 + _elements[listIndex].Value;
+            var prevItem = -1;
+            var i = listIndex + 1;
+            while (i < end)
+            {
+                var el = _elements[i];
+                if (el.IsToken)
+                {
+                    i++;
+                    continue;
+                }
+
+                if (el.Kind == SyntaxKind.DefinitionItem)
+                {
+                    if (prevItem >= 0 && !HasDefinitionTerm(i) && IsBlankLineBetweenNodes(prevItem, i, quoteDepth))
+                    {
+                        return true;
+                    }
+
+                    if (HasBlankLineBetweenAllChildren(i, quoteDepth))
+                    {
+                        return true;
+                    }
+
+                    prevItem = i;
+                }
+
+                i += 1 + el.Value;
+            }
+
+            return false;
+        }
+
+        private readonly bool HasDefinitionTerm(int itemIndex)
+        {
+            var end = itemIndex + 1 + _elements[itemIndex].Value;
+            var i = itemIndex + 1;
+            while (i < end)
+            {
+                var el = _elements[i];
+                if (el.IsToken)
+                {
+                    i++;
+                }
+                else
+                {
+                    if (el.Kind == SyntaxKind.DefinitionTerm)
+                    {
+                        return true;
+                    }
+
+                    i += 1 + el.Value;
+                }
+            }
+
+            return false;
+        }
+
+        private readonly bool HasBlankLineBetweenAllChildren(int nodeIndex, int quoteDepth)
+        {
+            var end = nodeIndex + 1 + _elements[nodeIndex].Value;
+            var previous = -1;
+            var i = nodeIndex + 1;
+            while (i < end)
+            {
+                var el = _elements[i];
+                int first;
+                int last;
+                if (el.IsToken)
+                {
+                    first = i;
+                    last = i;
+                    i++;
+                }
+                else
+                {
+                    first = GetFirstTokenIndex(i);
+                    last = GetLastTokenIndex(i);
+                    i += 1 + el.Value;
+                }
+
+                if (previous >= 0 && first >= 0 && IsBlankLineBetweenTokens(previous, first, quoteDepth))
+                {
+                    return true;
+                }
+
+                if (last >= 0)
+                {
+                    previous = last;
+                }
+            }
+
+            return false;
         }
 
         private readonly bool HasBlankLineBetweenChildBlocks(int containerIndex, int quoteDepth)
@@ -3304,24 +3675,7 @@ internal static class MarkdownDirectHtmlRenderer
         private readonly bool HasBlankLineInCustomContainers(int parentIndex, int quoteDepth, bool lastIsExempt)
         {
             var end = parentIndex + 1 + _elements[parentIndex].Value;
-            var lastBlock = -1;
-            if (lastIsExempt)
-            {
-                var k = parentIndex + 1;
-                while (k < end)
-                {
-                    var el = _elements[k];
-                    if (el.IsToken)
-                    {
-                        k++;
-                    }
-                    else
-                    {
-                        lastBlock = k;
-                        k += 1 + el.Value;
-                    }
-                }
-            }
+            var lastBlock = lastIsExempt ? FindLastBlockIndex(parentIndex) : -1;
 
             var i = parentIndex + 1;
             while (i < end)
@@ -3427,7 +3781,7 @@ internal static class MarkdownDirectHtmlRenderer
                 }
             }
 
-            return HasBlankLineInCustomContainers(containerIndex, quoteDepth, lastIsExempt: false);
+            return HasBlankLineInCustomContainers(containerIndex, quoteDepth, lastIsExempt: false) || HasBlankLineInDefinitionLists(containerIndex, quoteDepth, lastIsExempt: false);
         }
 
         private readonly bool IsBlankLineBetweenNodes(int prevNodeIdx, int nextNodeIdx, int quoteDepth)
@@ -3456,7 +3810,7 @@ internal static class MarkdownDirectHtmlRenderer
             {
                 var prevCr = afterCarriageReturn;
                 afterCarriageReturn = c == '\r';
-                if (c is '\r' or '\n' or '\f' or '\u0085' or '\u2028' or '\u2029')
+                if (c is '\r' or '\n')
                 {
                     if (c == '\n' && prevCr)
                     {

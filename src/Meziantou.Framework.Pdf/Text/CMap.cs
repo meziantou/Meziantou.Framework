@@ -26,6 +26,10 @@ internal sealed class CMap
     // decoded once
     private const int MaxCachedTexts = 4096;
 
+    // The longest destination of a range, in characters: 512 bytes (9.10.3). Each code of a range has its own copy of the
+    // destination, so a longer one in a small file would take the memory of the count of codes times its length
+    private const int MaxRangeTextLength = 256;
+
     // The mappings of a used CMap rank below those of the CMap that uses it: their order is shifted by this
     private const long UsedCMapOrderShift = 1L << 40;
 
@@ -248,11 +252,12 @@ internal sealed class CMap
     /// <remarks>
     /// The specification increments the last byte of the destination and forbids a range that would carry into the byte
     /// before it. Files have ranges that pass that limit: the last character is incremented instead, a supplementary
-    /// character (a surrogate pair) as one character, and a result that is not a Unicode scalar value has no text.
+    /// character (a surrogate pair) as one character, and a result that is not a Unicode scalar value has no text. A
+    /// destination longer than the 512 bytes of the specification is the text of the first code only.
     /// </remarks>
     internal static string? GetRangeText(string start, uint offset)
     {
-        if (start.Length == 0)
+        if (start.Length is 0 or > MaxRangeTextLength)
             return null;
 
         if (start.Length >= 2 && char.IsSurrogatePair(start[^2], start[^1]))

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Security;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -411,6 +412,311 @@ public sealed class MsQuicConnectionTests
         buffer.Clear();
         Assert.Equal(0, buffer.Count);
         Assert.Equal(0, buffer.Read(destination));
+    }
+
+    [Fact]
+    public async Task Write_TokenAlreadyCanceled()
+    {
+        await using var quic = await LoopbackQuic.StartAsync();
+        var (client, server) = await quic.ConnectAsync();
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+        await using var stream = await client.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+        await stream.WriteAsync("x"u8.ToArray());
+        await using var serverStream = await server.AcceptInboundStreamAsync();
+        await serverStream.ReadExactlyAsync(new byte[1]);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await stream.WriteAsync(new byte[1000], completeWrites: true, new CancellationToken(canceled: true)));
+        Assert.Equal(1, stream.BytesWritten);
+        await Assert.ThrowsAsync<MsQuicException>(() => stream.WritesClosed);
+
+        var exception = await Assert.ThrowsAsync<MsQuicException>(async () => await serverStream.ReadAsync(new byte[10]).AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(MsQuicError.StreamAborted, exception.Error);
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("abort")]
+    [InlineData("peer stops reading")]
+    [InlineData("peer closes the connection")]
+    public async Task Write_AbortedWhilePending(string action)
+    {
+        await using var quic = await LoopbackQuic.StartAsync();
+        var (client, server) = await quic.ConnectAsync();
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+        await using var stream = await client.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+        await stream.WriteAsync("x"u8.ToArray());
+        await using var serverStream = await server.AcceptInboundStreamAsync();
+
+        // The server does not read, so the flow control blocks one of the writes
+        using var cancellation = new CancellationTokenSource();
+        long completedBytes = 1;
+        Task pendingWrite;
+        while (true)
+        {
+            pendingWrite = stream.WriteAsync(new byte[1024 * 1024], cancellation.Token).AsTask();
+            if (await Task.WhenAny(pendingWrite, Task.Delay(300, CancellationToken.None)) != pendingWrite)
+                break;
+
+            await pendingWrite;
+            completedBytes += 1024 * 1024;
+        }
+
+        switch (action)
+        {
+            case "cancel":
+                await cancellation.CancelAsync();
+                break;
+            case "abort":
+                stream.Abort(MsQuicAbortDirection.Write, 5);
+                break;
+            case "peer stops reading":
+                serverStream.Abort(MsQuicAbortDirection.Read, 7);
+                break;
+            case "peer closes the connection":
+                await server.CloseAsync(99);
+                await stream.WritesClosed.ContinueWith(_ => { }, TaskScheduler.Default).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                await cancellation.CancelAsync();
+                break;
+        }
+
+        var exception = await Record.ExceptionAsync(() => pendingWrite.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
+        Assert.Equal(completedBytes, stream.BytesWritten);
+        if (action is "cancel")
+        {
+            Assert.IsAssignableTo<OperationCanceledException>(exception);
+            return;
+        }
+
+        var quicException = Assert.IsType<MsQuicException>(exception);
+        var (expectedError, expectedCode) = action switch
+        {
+            "abort" => (MsQuicError.OperationAborted, (long?)null),
+            "peer stops reading" => (MsQuicError.StreamAborted, 7),
+            _ => (MsQuicError.ConnectionAborted, 99),
+        };
+        Assert.Equal(expectedError, quicException.Error);
+        Assert.Equal(expectedCode, quicException.ApplicationErrorCode);
+    }
+
+    [Fact]
+    public async Task OpenStream_CanceledWhileThePeerAllowsNoStream()
+    {
+        await using var quic = await LoopbackQuic.StartAsync(options => options.MaxInboundBidirectionalStreams = 1);
+        var options = quic.CreateClientOptions();
+        options.StreamDisposeTimeout = Timeout.InfiniteTimeSpan;
+        options.DefaultStreamErrorCode = 12;
+        var (client, server) = await quic.ConnectAsync(options);
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+        var first = await client.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+        await first.WriteAsync("x"u8.ToArray(), completeWrites: true);
+        var firstReceived = await server.AcceptInboundStreamAsync();
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await client.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional, cancellation.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
+
+        // The server allows one more stream. The identifier of the canceled stream is used: the server sees it as aborted.
+        Assert.Equal("x", await ReadToEndAsync(firstReceived));
+        firstReceived.CompleteWrites();
+        await firstReceived.DisposeAsync();
+        await first.DisposeAsync();
+        await using var canceled = await server.AcceptInboundStreamAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(4, canceled.Id);
+        var exception = await Assert.ThrowsAsync<MsQuicException>(async () => await canceled.ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(MsQuicError.StreamAborted, exception.Error);
+        Assert.Equal(12, exception.ApplicationErrorCode);
+    }
+
+    [Fact]
+    public async Task OpenStream_TokenAlreadyCanceled()
+    {
+        await using var quic = await LoopbackQuic.StartAsync();
+        var (client, server) = await quic.ConnectAsync();
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await client.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional, new CancellationToken(canceled: true)));
+
+        // The canceled call used no stream identifier
+        await using var stream = await client.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+        await stream.WriteAsync("x"u8.ToArray());
+        await using var received = await server.AcceptInboundStreamAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(0, received.Id);
+        Assert.Equal(stream.Id, received.Id);
+    }
+
+    [Fact]
+    public async Task OpenStream_WhileTheConnectionIsClosing()
+    {
+        await using var quic = await LoopbackQuic.StartAsync();
+        for (var i = 0; i < 50; i++)
+        {
+            var (client, server) = await quic.ConnectAsync();
+            await using var clientConnection = client;
+            await using var serverConnection = server;
+            var closeTask = client.CloseAsync(42).AsTask();
+            while (true)
+            {
+                var exception = await Record.ExceptionAsync(async () => await (await client.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional)).DisposeAsync());
+                if (exception is null)
+                    continue;
+
+                Assert.Equal(MsQuicError.OperationAborted, Assert.IsType<MsQuicException>(exception).Error);
+                break;
+            }
+
+            await closeTask.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    }
+
+    [Fact]
+    public async Task Stream_DisposeEndsThePendingReadWhenThePeerDoesNotAnswer()
+    {
+        await using var quic = await LoopbackQuic.StartAsync();
+        await using var relay = new UdpRelay(quic.Listener.LocalEndPoint);
+        var options = quic.CreateClientOptions();
+        options.RemoteEndPoint = relay.EndPoint;
+        options.StreamDisposeTimeout = TimeSpan.FromSeconds(4);
+        var (client, server) = await quic.ConnectAsync(options);
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+        var stream = await client.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+        await stream.WriteAsync("x"u8.ToArray());
+
+        var readTask = stream.ReadAsync(new byte[10]).AsTask();
+        relay.Stop();
+        var disposeTask = stream.DisposeAsync().AsTask();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => readTask.WaitAsync(TimeSpan.FromSeconds(2)));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => stream.ReadsClosed.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.False(disposeTask.IsCompleted);
+        await disposeTask.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Listener_DisposeStopsWhenACallbackOfTheTokenThrows()
+    {
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var quic = await LoopbackQuic.StartAsync(configureListener: (listenerOptions, serverOptions) =>
+            listenerOptions.ConnectionOptionsCallback = async (_, cancellationToken) =>
+            {
+                cancellationToken.Register(() => throw new InvalidOperationException());
+                callbackStarted.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return serverOptions;
+            });
+
+        var connectTask = MsQuicConnection.ConnectAsync(quic.CreateClientOptions()).AsTask();
+        await callbackStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await quic.Listener.DisposeAsync();
+        await Assert.ThrowsAsync<MsQuicException>(() => connectTask.WaitAsync(TimeSpan.FromSeconds(20)));
+
+        // MsQuic releases the port once the connection is closed, just after the disposal
+        await WaitUntilAsync(() =>
+        {
+            try
+            {
+                using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                socket.Bind(quic.Listener.LocalEndPoint);
+                return true;
+            }
+            catch (SocketException)
+            {
+                return false;
+            }
+        });
+
+        var options = new MsQuicListenerOptions { ListenEndPoint = quic.Listener.LocalEndPoint, ConnectionOptionsCallback = (_, _) => throw new InvalidOperationException() };
+        options.ApplicationProtocols.Add(LoopbackQuic.Protocol);
+        await using var listener = await MsQuicListener.ListenAsync(options);
+        Assert.Equal(quic.Listener.LocalEndPoint, listener.LocalEndPoint);
+    }
+
+    // The callback does not run on the thread of MsQuic, which reports that the client left
+    [Fact]
+    public async Task Listener_TheTokenOfABlockingOptionsCallbackIsCanceledWhenTheClientLeaves()
+    {
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbackReleased = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var quic = await LoopbackQuic.StartAsync(configureListener: (listenerOptions, _) =>
+        {
+            listenerOptions.ConnectionOptionsCallbackTimeout = TimeSpan.FromMinutes(1);
+            listenerOptions.ConnectionOptionsCallback = (_, cancellationToken) =>
+            {
+                callbackStarted.TrySetResult();
+                callbackReleased.TrySetResult(cancellationToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(20)));
+                throw new InvalidOperationException();
+            };
+        });
+
+        using var cancellation = new CancellationTokenSource();
+        var connectTask = MsQuicConnection.ConnectAsync(quic.CreateClientOptions(), cancellation.Token).AsTask();
+        await callbackStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connectTask);
+        Assert.True(await callbackReleased.Task.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    // Creating a configuration loads a certificate: it does not delay the connections that use other options
+    [Fact]
+    public async Task Listener_ConfigurationsAreCreatedAtTheSameTime()
+    {
+        using var certificate = LoopbackQuic.CreateCertificate();
+        using var quic = new FakeMsQuic();
+        using var barrier = new Barrier(participantCount: 2);
+        var metInCreation = 0;
+        quic.OnCall = name =>
+        {
+            if (name is "ConfigurationLoadCredential" && barrier.SignalAndWait(TimeSpan.FromSeconds(10)))
+            {
+                Interlocked.Increment(ref metInCreation);
+            }
+        };
+        var options = new MsQuicListenerOptions
+        {
+            ConnectionOptionsCallback = (_, _) => ValueTask.FromResult(new MsQuicServerConnectionOptions
+            {
+                ServerAuthenticationOptions = new SslServerAuthenticationOptions { ServerCertificate = certificate },
+            }),
+        };
+        options.ApplicationProtocols.Add(LoopbackQuic.Protocol);
+        await using var listener = new MsQuicListener(quic.Api, options);
+        quic.IndicateNewConnection();
+        quic.IndicateNewConnection();
+        await using var first = await listener.AcceptConnectionAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        await using var second = await listener.AcceptConnectionAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(2, metInCreation);
+        Assert.Empty(quic.Errors);
+    }
+
+    // The configuration is released when the listener is disposed while it is created
+    [Fact]
+    public async Task Listener_DisposedWhileAConfigurationIsCreated()
+    {
+        using var certificate = LoopbackQuic.CreateCertificate();
+        using var quic = new FakeMsQuic();
+        using var release = new ManualResetEventSlim();
+        var creationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        quic.OnCall = name =>
+        {
+            if (name is "ConfigurationLoadCredential")
+            {
+                creationStarted.TrySetResult();
+                release.Wait(TimeSpan.FromSeconds(20));
+            }
+        };
+        var serverOptions = new MsQuicServerConnectionOptions { ServerAuthenticationOptions = new SslServerAuthenticationOptions { ServerCertificate = certificate } };
+        var options = new MsQuicListenerOptions { ConnectionOptionsCallback = (_, _) => ValueTask.FromResult(serverOptions) };
+        options.ApplicationProtocols.Add(LoopbackQuic.Protocol);
+        await using var listener = new MsQuicListener(quic.Api, options);
+        var connection = quic.IndicateNewConnection();
+        await creationStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await listener.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        release.Set();
+        await WaitUntilAsync(() => connection.IsClosed && quic.OpenConfigurationCount == 0);
+        Assert.DoesNotContain("ConnectionSetConfiguration", quic.Calls);
+        Assert.Empty(quic.Errors);
     }
 
     [Fact]

@@ -56,6 +56,12 @@ internal sealed class RandomAccessSource
     /// <summary>Gets the format reported in the exceptions of out-of-range offsets.</summary>
     public ImageFormat Format { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether the input was charged to the encoded-byte limit as a whole: a parser that is given a
+    /// range of it must not charge the bytes again, but the range is a read of the input like the others (<see cref="ChargeRead"/>).
+    /// </summary>
+    public bool IsChargedAsWhole => _rereads is not null;
+
     /// <summary>Gets the allocation scope of the operation.</summary>
     public AllocationScope Scope => _context.Scope;
 

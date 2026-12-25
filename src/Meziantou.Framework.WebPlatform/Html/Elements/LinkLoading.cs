@@ -87,6 +87,7 @@ public partial class HtmlLinkElement
     internal override void InsertionSteps()
     {
         base.InsertionSteps();
+        ClientHints.OnLinkChanged(this);
         UpdateLinkedResource();
         UpdateInternalResourceLink();
         CreatedByParser = false;
@@ -105,6 +106,11 @@ public partial class HtmlLinkElement
         if (@namespace is null && localName == "disabled" && value is null && oldValue is not null)
         {
             _explicitlyEnabled = true;
+        }
+
+        if (@namespace is null && localName == "rel")
+        {
+            ClientHints.OnLinkChanged(this);
         }
 
         if (@namespace is null && localName is "rel" or "href" or "crossorigin" or "type" or "disabled" or "as" or "media" or "referrerpolicy" or "title" or "imagesrcset" or "imagesizes")
@@ -438,10 +444,16 @@ public partial class HtmlLinkElement
         // As in Chromium, a style sheet of the memory cache is not reused by a request with other integrity metadata: the
         // request is fetched, so that the integrity and the other checks of the fetch apply
         var memoryCacheKey = Document.GetPreloadKey(request) + " " + request.Integrity;
-        if (document.TryGetCachedStyleSheet(memoryCacheKey, out var cachedResponse))
+        var isCached = document.TryGetCachedStyleSheet(memoryCacheKey, out var cachedResponse);
+        if (isCached)
         {
             // As in the browsers (memory cache), a style sheet already fetched by the document is not fetched again: it is
-            // processed synchronously below, and the events are fired by a task
+            // processed synchronously below, and the events are fired by a task. The request is checked as the other ones
+            // (e.g. the content security policies): a request that is blocked is a network error.
+            if (!Fetching.UpgradeAndCheckRequest(request))
+            {
+                cachedResponse = null;
+            }
         }
         else if (!SubresourceFetching.Fetch(document, request, response => OnFetched(linkResource, response)))
         {
@@ -461,7 +473,7 @@ public partial class HtmlLinkElement
             document.SetStyleSheetBlockingScripts(true);
         }
 
-        if (cachedResponse is not null)
+        if (isCached)
         {
             OnFetched(linkResource, cachedResponse, synchronous: true);
         }
@@ -581,7 +593,7 @@ public partial class HtmlLinkElement
         {
             // https://html.spec.whatwg.org/multipage/links.html#link-type-modulepreload: the module script is fetched into the
             // module map of the window; its descendants are not fetched (the specification makes it optional)
-            if (document.BrowsingContext?.Options is not { ScriptingEnabled: true, ScriptEngine: { SupportsModuleScripts: true } engine } || document.DefaultView is not { } window || !ReferenceEquals(window.Document, document))
+            if (document.BrowsingContext is not { ScriptingEnabled: true, Options.ScriptEngine: { SupportsModuleScripts: true } engine } || document.DefaultView is not { } window || !ReferenceEquals(window.Document, document))
                 return;
 
             if (linkResource.ModuleType is not { } moduleType)
@@ -730,9 +742,15 @@ public partial class Document
     /// the browsers (memory cache), a link element whose style sheet was already fetched does not fetch it again, and its
     /// style sheet applies synchronously.
     /// </summary>
-    private Dictionary<string, (DocumentResource Response, DateTimeOffset Time)>? _cachedStyleSheets;
+    private Dictionary<string, (DocumentResource Response, DateTimeOffset Time, int PolicyCount)>? _cachedStyleSheets;
 
-    internal void AddCachedStyleSheet(string key, DocumentResource response) => (_cachedStyleSheets ??= new(StringComparer.Ordinal))[key] = (response, GetMemoryCacheTime());
+    internal void AddCachedStyleSheet(string key, DocumentResource response) => (_cachedStyleSheets ??= new(StringComparer.Ordinal))[key] = (response, GetMemoryCacheTime(), ContentSecurityPolicyCount);
+
+    /// <summary>
+    /// The number of content security policies of the document (a policy is never removed). A response received before a
+    /// policy was added is not reused: the fetch checks the URLs of its redirects and of its response.
+    /// </summary>
+    private int ContentSecurityPolicyCount => ContentSecurityPoliciesOrNull?.Count ?? 0;
 
     /// <summary>
     /// The style sheet of a preload key in the memory cache. As in the browsers, once the document is loaded, a style sheet
@@ -745,7 +763,7 @@ public partial class Document
         if (_cachedStyleSheets is null || !_cachedStyleSheets.TryGetValue(key, out var entry))
             return false;
 
-        if (CompletelyLoaded && MustRevalidate(entry.Response, entry.Time))
+        if (entry.PolicyCount != ContentSecurityPolicyCount || (CompletelyLoaded && MustRevalidate(entry.Response, entry.Time)))
         {
             _cachedStyleSheets.Remove(key);
             return false;

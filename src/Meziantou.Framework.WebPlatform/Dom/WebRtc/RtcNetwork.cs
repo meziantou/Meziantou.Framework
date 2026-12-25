@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -8,10 +10,45 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 internal sealed class RtcNetwork(RtcPeerConnection connection)
 {
-    private CancellationTokenSource? _remoteConnecting;
+    private HostSessionOpening<RtcRemotePeer>? _remoteConnecting;
 
     /// <summary>The connection of the data channels of this connection, or null.</summary>
     private RtcPeerConnection? Peer => (connection.Sctp?.Transport ?? connection.Transport)?.Link.ConnectedPeer?.Connection;
+
+    /// <summary>The packets of the peer that wait for the SCTP association of this side.</summary>
+    private readonly Queue<Action> _receivedPackets = new();
+
+    /// <summary>Whether this side will establish the SCTP association: its description or its DTLS handshake is not done, or the transport is handed over to another peer.</summary>
+    private bool IsSctpPending => !connection.IsClosed && connection.Sctp switch
+    {
+        { State: RtcSctpTransportState.Connected, Transport: var transport } => transport.Link.IsConnecting,
+        { State: RtcSctpTransportState.Closed } => false,
+        _ => true,
+    };
+
+    /// <summary>
+    /// Processes a packet of the SCTP association of the peer. The two sides are not associated at the same time (they can
+    /// have different event loops): a side that is not associated yet could not answer, so the packets wait for the association.
+    /// </summary>
+    private void Receive(Action packet)
+    {
+        if (_receivedPackets.Count > 0 || IsSctpPending)
+        {
+            _receivedPackets.Enqueue(packet);
+        }
+        else
+        {
+            packet();
+        }
+    }
+
+    private void ProcessReceivedPackets()
+    {
+        while (!IsSctpPending && _receivedPackets.TryDequeue(out var packet))
+        {
+            packet();
+        }
+    }
 
     /// <summary>The peer outside of the process this connection is connected to (<see cref="RtcNetworkProvider"/>), or null.</summary>
     public RtcRemotePeer? RemotePeer { get; private set; }
@@ -26,6 +63,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
                 transport.Link.GatherCandidates();
             }
 
+            transport.Link.PublishDescriptions();
             transport.Link.TryConnect();
         }
 
@@ -34,6 +72,15 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
 
         // The data channels can be negotiated after the connection of their transport
         ConnectSctp();
+    }
+
+    /// <summary>The descriptions of a negotiation were rolled back.</summary>
+    public void OnRolledBack()
+    {
+        foreach (var transport in connection.Transports)
+        {
+            transport.Link.PublishDescriptions();
+        }
     }
 
     /// <summary>Connects the transports to the remote peer when the credentials and the candidates allow it.</summary>
@@ -58,8 +105,6 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         if (connection.LocalDescription is not { } localDescription || connection.RemoteDescription is not { } remoteDescription)
             return;
 
-        var cancellation = new CancellationTokenSource();
-        _remoteConnecting = cancellation;
         var request = new RtcConnectionRequest(
             CallbackContext.For(global),
             localDescription.Sdp,
@@ -74,41 +119,32 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         ice.SetState(RtcIceTransportState.Checking);
         connection.UpdateConnectionStates();
 
-        Task<RtcRemotePeer?> task;
-        try
-        {
-            task = provider.ConnectAsync(request, cancellation.Token);
-        }
-        catch (Exception ex)
-        {
-            task = Task.FromException<RtcRemotePeer?>(ex);
-        }
-
-        _ = task.ContinueWith(completed =>
-        {
-            var peer = completed.IsCompletedSuccessfully ? completed.Result : null;
-            connection.QueueTask(() => OnRemoteConnected(transport, cancellation, peer));
-        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        // The peer that the provider returns after the connection was closed is told at once
+        _remoteConnecting = HostSessionOpening<RtcRemotePeer>.Start(
+            token => provider.ConnectAsync(request, token)!,
+            new CancellationTokenSource(),
+            static peer => peer.OnConnectionClosed(),
+            connection.QueueTask,
+            (opening, peer, _) =>
+            {
+                if (!opening.IsAbandoned)
+                {
+                    OnRemoteConnected(transport, peer);
+                }
+            });
     }
 
-    private void OnRemoteConnected(RtcDtlsTransport transport, CancellationTokenSource cancellation, RtcRemotePeer? peer)
+    private void OnRemoteConnected(RtcDtlsTransport transport, RtcRemotePeer? peer)
     {
-        if (!ReferenceEquals(_remoteConnecting, cancellation))
-        {
-            // The connection was closed meanwhile
-            peer?.Close();
-            return;
-        }
-
         _remoteConnecting = null;
-        cancellation.Dispose();
         var ice = transport.IceTransport;
-        if (connection.IsClosed || !connection.Transports.Contains(transport))
+        if (!connection.Transports.Contains(transport))
         {
-            peer?.Close();
+            peer?.OnConnectionClosed();
             return;
         }
 
+        connection.UpdateDtlsRole();
         if (peer is null || !peer.Attach(connection))
         {
             ice.SetState(RtcIceTransportState.Failed);
@@ -157,6 +193,17 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
     /// </summary>
     public void ConnectSctp()
     {
+        EstablishSctpAssociation();
+
+        // After the tasks that open the channels
+        if (_receivedPackets.Count > 0 && !IsSctpPending)
+        {
+            connection.QueueTask(ProcessReceivedPackets);
+        }
+    }
+
+    private void EstablishSctpAssociation()
+    {
         if (connection.IsClosed || connection.Sctp is not { State: RtcSctpTransportState.Connecting or RtcSctpTransportState.Connected } sctp || !connection.IsDataNegotiated)
             return;
 
@@ -175,9 +222,9 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         sctp.SetState(RtcSctpTransportState.Connected);
         foreach (var channel in connection.DataChannels.ToArray())
         {
-            if (channel.Id is null && transport.IsClient is { } isClient)
+            if (transport.IsClient is { } isClient)
             {
-                channel.Id = connection.AllocateDataChannelId(isClient);
+                connection.DataChannels.AssignId(channel, isClient);
             }
 
             if (channel.State == RtcDataChannelState.Connecting)
@@ -226,7 +273,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
             Priority = channel.Priority,
         };
         var label = channel.Label;
-        peer.QueueTask(() =>
+        peer.QueueTask(() => peer.Network.Receive(() =>
         {
             if (peer.IsClosed)
                 return;
@@ -237,7 +284,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
             connection.QueueTask(channel.AnnounceOpen);
             peer.FireEvent(new RtcDataChannelEvent("datachannel", new RtcDataChannelEventInit { Channel = remote }));
             remote.FireOpenEvent();
-        });
+        }));
     }
 
     /// <summary>Opens a channel of the page on a peer outside of the process: the remote peer gets the channel, and the page channel opens.</summary>
@@ -260,8 +307,8 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         });
     }
 
-    /// <summary>Whether a channel of the page uses an SCTP stream identifier.</summary>
-    public bool IsDataChannelIdReserved(ushort id) => connection.DataChannels.Any(channel => channel.Id == id);
+    /// <summary>Whether a channel of the page uses an SCTP stream identifier. Called from any thread.</summary>
+    public bool IsDataChannelIdReserved(ushort id) => connection.DataChannels.IsIdUsed(id);
 
     /// <summary>A peer outside of the process opened a channel: the page gets a datachannel event. Called from any thread.</summary>
     public void OnRemoteDataChannelOpened(RtcRemoteDataChannel remote)
@@ -284,14 +331,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
     {
         connection.QueueTask(() =>
         {
-            foreach (var channel in connection.DataChannels)
-            {
-                if (channel.Id == id && channel.State is RtcDataChannelState.Open)
-                {
-                    channel.OnMessageReceived(data, isText);
-                    return;
-                }
-            }
+            connection.DataChannels.FindOpen(id)?.OnMessageReceived(data, isText);
         });
     }
 
@@ -300,7 +340,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
     {
         connection.QueueTask(() =>
         {
-            var channel = connection.DataChannels.FirstOrDefault(c => c.Id == id && c.State != RtcDataChannelState.Closed);
+            var channel = connection.DataChannels.Find(id);
             if (channel is null)
                 return;
 
@@ -341,17 +381,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         if (Peer is not { } peer || id is null)
             return;
 
-        peer.QueueTask(() =>
-        {
-            foreach (var remote in peer.DataChannels)
-            {
-                if (remote.Id == id && remote.State is RtcDataChannelState.Open)
-                {
-                    remote.OnMessageReceived(data, isText);
-                    return;
-                }
-            }
-        });
+        peer.QueueTask(() => peer.Network.Receive(() => peer.DataChannels.FindOpen(id.Value)?.OnMessageReceived(data, isText)));
     }
 
     /// <summary>Closes a data channel (https://w3c.github.io/webrtc-pc/#data-transport-closing-procedure): the remote channel closes too.</summary>
@@ -372,15 +402,15 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
 
         if (Peer is { IsClosed: false } peer && id is not null && connection.Sctp is { State: RtcSctpTransportState.Connected })
         {
-            peer.QueueTask(() =>
+            peer.QueueTask(() => peer.Network.Receive(() =>
             {
-                var remote = peer.DataChannels.FirstOrDefault(c => c.Id == id && c.State != RtcDataChannelState.Closed);
+                var remote = peer.DataChannels.Find(id.Value);
                 if (remote is null)
                     return;
 
                 remote.OnRemoteClosing();
                 peer.QueueTask(() => remote.AnnounceClosed());
-            });
+            }));
         }
 
         connection.QueueTask(() => channel.AnnounceClosed());
@@ -389,13 +419,9 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
     /// <summary>The connection was closed: the remote connection sees its DTLS transports and its data channels close.</summary>
     public void OnClosed()
     {
-        if (_remoteConnecting is { } remoteConnecting)
-        {
-            _remoteConnecting = null;
-            remoteConnecting.Cancel();
-            remoteConnecting.Dispose();
-        }
-
+        _receivedPackets.Clear();
+        _remoteConnecting?.Abandon();
+        _remoteConnecting = null;
         RemotePeer?.OnConnectionClosed();
         foreach (var transport in connection.Transports)
         {
@@ -421,6 +447,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
     /// <summary>The remote peer closed the SCTP association: the data channels close.</summary>
     public void AbortSctp()
     {
+        _receivedPackets.Clear();
         foreach (var channel in connection.DataChannels.ToArray())
         {
             if (channel.State == RtcDataChannelState.Closed)

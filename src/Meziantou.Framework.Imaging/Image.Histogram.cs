@@ -93,7 +93,7 @@ public abstract partial class Image
         cancellationToken.ThrowIfCancellationRequested();
         var shared = frames is null && options.ShareHistogramAcrossFrames;
         frames ??= GetAllFrames();
-        using var mapper = new ToneCurveMapper(Owner.Scope, PixelFormat, _size, options.ColorMode, options.Mode == HistogramEqualizationMode.Adaptive ? options : null);
+        using var mapper = new ToneCurveMapper(Owner.Scope, PixelFormat, _size, options.ColorMode, options.Mode == HistogramEqualizationMode.Adaptive ? options : null, shared ? frames.Length : 1);
         _metadata.RemoveStaleThumbnail();
         foreach (var group in GetToneGroups(frames, shared))
         {
@@ -111,7 +111,7 @@ public abstract partial class Image
         cancellationToken.ThrowIfCancellationRequested();
         var shared = frames is null && options.ShareHistogramAcrossFrames;
         frames ??= GetAllFrames();
-        using var mapper = new ToneCurveMapper(Owner.Scope, PixelFormat, _size, options.ColorMode, adaptive: null);
+        using var mapper = new ToneCurveMapper(Owner.Scope, PixelFormat, _size, options.ColorMode, adaptive: null, groupLength: 1);
         _metadata.RemoveStaleThumbnail();
         foreach (var group in GetToneGroups(frames, shared))
         {

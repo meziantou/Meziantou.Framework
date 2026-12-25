@@ -3,7 +3,7 @@ namespace Meziantou.Framework.Pdf;
 /// <summary>The result of <see cref="PdfContentBuilder.DrawTable(PdfTable, PdfRectangle, PdfTableDrawResult?)"/>: pass it to the next call to continue the table.</summary>
 public sealed class PdfTableDrawResult
 {
-    internal PdfTableDrawResult(bool isComplete, double bottom, int rowCount, int nextRow, string[]? pendingTexts, bool drewNothing, double availableWidth, double[] columnWidths)
+    internal PdfTableDrawResult(bool isComplete, double bottom, int rowCount, int nextRow, PdfTableCellText[]? pendingTexts, bool drewNothing, double availableWidth, double[] columnWidths)
     {
         AvailableWidth = availableWidth;
         ColumnWidths = columnWidths;
@@ -28,7 +28,7 @@ public sealed class PdfTableDrawResult
     internal int NextRow { get; }
 
     // The texts left in the cells of the row split between two rectangles, or null when the next part starts with a whole row
-    internal string[]? PendingTexts { get; }
+    internal PdfTableCellText[]? PendingTexts { get; }
 
     // No row was drawn: the next rectangle must make progress
     internal bool DrewNothing { get; }

@@ -41,6 +41,13 @@ internal static partial class Program
                 continue;
             }
 
+            // Only a pattern needs the directory to exist: an input can also be the absolute path of a template
+            if (!Directory.Exists(rootDirectory))
+            {
+                errors.Add(string.Create(CultureInfo.InvariantCulture, $"The root directory '{rootDirectory}' does not exist"));
+                return null;
+            }
+
             // A file keeps its path relative to the part of the pattern that has no wildcard, like
             // %(RecursiveDir) in MSBuild: "templates/**/*.tt" generates "<output-directory>/sub/a.cs" for "templates/sub/a.tt"
             var baseDirectory = glob.TrySplitBasePath(out var basePath, out _) ? FullPath.Combine(rootDirectory, basePath) : rootDirectory;

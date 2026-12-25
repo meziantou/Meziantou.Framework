@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.WebPlatform.DevTools.Protocol;
 using Meziantou.Framework.WebPlatform.DevTools.Runtime;
+using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.DevTools.Targets;
 
@@ -131,10 +132,18 @@ internal sealed partial class PageSession
         var returnByValue = parameters.GetBoolean("returnByValue", defaultValue: false);
         var awaitPromise = parameters.GetBoolean("awaitPromise", defaultValue: false);
         var group = parameters.GetString("objectGroup");
+        NotifyUserGesture(context, parameters);
         JsValue value;
         try
         {
-            value = context.Evaluate(expression);
+            if (parameters.GetBoolean("replMode", defaultValue: false) && context.TryEvaluateAwait(expression, out value))
+            {
+                awaitPromise = true;
+            }
+            else
+            {
+                value = context.Evaluate(expression);
+            }
         }
         catch (JsException ex)
         {
@@ -142,6 +151,15 @@ internal sealed partial class PageSession
         }
 
         return await CompleteEvaluationAsync(context, value, awaitPromise, returnByValue, group).ConfigureAwait(true);
+    }
+
+    /// <summary>The script runs as in a user gesture (the <c>userGesture</c> parameter): the window gets the user activation.</summary>
+    private static void NotifyUserGesture(ScriptContext context, JsonElement parameters)
+    {
+        if (parameters.GetBoolean("userGesture", defaultValue: false))
+        {
+            Window.NotifyActivation(context.Window.Document);
+        }
     }
 
     private async Task<JsonObject> CallFunctionOnAsync(JsonElement parameters)
@@ -179,6 +197,7 @@ internal sealed partial class PageSession
             if (!function.IsCallable)
                 throw new ProtocolException("Given expression does not evaluate to a function");
 
+            NotifyUserGesture(context, parameters);
             value = context.CallFunction(function, thisValue, [.. arguments]);
         }
         catch (JsException ex)

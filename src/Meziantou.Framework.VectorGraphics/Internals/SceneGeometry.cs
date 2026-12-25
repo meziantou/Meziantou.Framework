@@ -359,7 +359,7 @@ internal static class SceneGeometry
     // The bounds of an element before its transform, but after the one of a group
     private static SceneBounds? GetUntransformedBounds(SceneElement element, Func<SceneText, SceneBounds?> measureText, Clips clips)
     {
-        var stroke = element is SceneShape { Stroke: not null } shape && shape.StrokeWidth > 0 && double.IsFinite(shape.StrokeWidth) ? StrokeExtent(shape) : 0;
+        var stroke = element is SceneShape { Stroke: not null } shape && SceneValues.HasStrokeWidth(shape.StrokeWidth) ? StrokeExtent(shape) : 0;
         switch (element)
         {
             case SceneGroup group:
@@ -427,7 +427,7 @@ internal static class SceneGeometry
                     return null;
 
                 textBounds = Inflate(textBounds, TextStrokeExtent(text));
-                return text.Rotation == 0 ? textBounds : Transform(textBounds, SceneTransform.Rotate(text.Rotation, text.X, text.Y));
+                return text.Rotation == 0 || !double.IsFinite(text.Rotation) ? textBounds : Transform(textBounds, SceneTransform.Rotate(text.Rotation, text.X, text.Y));
 
             default:
                 return null;

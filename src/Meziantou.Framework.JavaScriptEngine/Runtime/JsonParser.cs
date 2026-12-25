@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -58,6 +57,9 @@ internal sealed class JsonParser
     private int _position;
     private int _lastWorkCheck;
 
+    // The ThrowCompletion of the SyntaxError of the text, once a method has failed
+    private JsValue _error;
+
     private JsonParser(JsRealm realm, string text, bool trackSource)
     {
         _realm = realm;
@@ -66,7 +68,10 @@ internal sealed class JsonParser
         _trackSource = trackSource;
     }
 
-    /// <summary>ParseJSON(text): the value, and its parse record when <paramref name="record"/> is requested (a reviver is used).</summary>
+    /// <summary>
+    /// ParseJSON(text): the value, and its parse record when <paramref name="record"/> is requested (a reviver is used), or the
+    /// <see cref="ThrowCompletion"/> of the SyntaxError.
+    /// </summary>
     public static JsValue Parse(JsRealm realm, string text, bool trackSource, out JsonParseRecord? record)
     {
         var parser = new JsonParser(realm, text, trackSource);
@@ -80,19 +85,20 @@ internal sealed class JsonParser
         }
     }
 
-    /// <summary>Gets whether the text is a JSON text whose value is not an object nor an array (JSON.rawJSON); throws a SyntaxError otherwise.</summary>
-    public static void ValidatePrimitive(JsRealm realm, string text)
+    /// <summary>
+    /// Checks that the text is a JSON text whose value is not an object nor an array (JSON.rawJSON): the result is the <see
+    /// cref="ThrowCompletion"/> of the SyntaxError otherwise.
+    /// </summary>
+    public static JsValue ValidatePrimitive(JsRealm realm, string text)
     {
         var parser = new JsonParser(realm, text, trackSource: false);
         try
         {
             parser.SkipWhiteSpace();
             if (parser._position < text.Length && text[parser._position] is '{' or '[')
-            {
-                parser.ThrowUnexpectedToken();
-            }
+                return parser.FailUnexpectedToken();
 
-            parser.ParseText(out _);
+            return parser.ParseText(out _);
         }
         finally
         {
@@ -133,17 +139,19 @@ internal sealed class JsonParser
     private JsValue ParseText(out JsonParseRecord? record)
     {
         var value = ParseValue(out record);
+        if (value.Cell is ThrowCompletion)
+            return value;
+
         SkipWhiteSpace();
         if (_position < _text.Length)
-        {
-            ThrowSyntaxError("Unexpected non-whitespace character after JSON", inJson: false);
-        }
+            return Fail("Unexpected non-whitespace character after JSON", inJson: false);
 
         return value;
     }
 
     private JsValue ParseValue(out JsonParseRecord? rootRecord)
     {
+        rootRecord = null;
         var text = _text;
         while (true)
         {
@@ -155,9 +163,7 @@ internal sealed class JsonParser
             }
 
             if (_position >= text.Length)
-            {
-                ThrowUnexpectedEnd();
-            }
+                return FailUnexpectedEnd();
 
             JsValue value;
             JsonParseRecord? record = null;
@@ -181,7 +187,9 @@ internal sealed class JsonParser
                     }
 
                     var obj = new JsObject(_objectPrototype);
-                    var firstKey = ParsePropertyName(out var firstCachedKey);
+                    if (!TryParsePropertyName(out var firstKey, out var firstCachedKey))
+                        return _error;
+
                     Add(_stack, new Frame(obj, firstKey, firstCachedKey, _trackSource ? [] : null));
                     continue;
 
@@ -204,21 +212,30 @@ internal sealed class JsonParser
                     continue;
 
                 case '"':
-                    value = JsValue.FromJsString(JsString.Create(ParseString()));
+                    if (ParseString() is not { } str)
+                        return _error;
+
+                    value = JsValue.FromJsString(JsString.Create(str));
                     break;
 
                 case 't':
-                    ExpectLiteral("true");
+                    if (!TryReadLiteral("true"))
+                        return _error;
+
                     value = JsValue.True;
                     break;
 
                 case 'f':
-                    ExpectLiteral("false");
+                    if (!TryReadLiteral("false"))
+                        return _error;
+
                     value = JsValue.False;
                     break;
 
                 case 'n':
-                    ExpectLiteral("null");
+                    if (!TryReadLiteral("null"))
+                        return _error;
+
                     value = JsValue.Null;
                     break;
 
@@ -226,12 +243,13 @@ internal sealed class JsonParser
                     if (c == '-' || char.IsAsciiDigit(c))
                     {
                         value = ParseNumber();
+                        if (value.Cell is ThrowCompletion)
+                            return value;
+
                         break;
                     }
 
-                    ThrowUnexpectedToken();
-                    rootRecord = null;
-                    return default;
+                    return FailUnexpectedToken();
             }
 
             if (_trackSource && record is null)
@@ -263,7 +281,9 @@ internal sealed class JsonParser
                     {
                         _position++;
                         SkipWhiteSpace();
-                        frame.Key = ParsePropertyName(out frame.CachedKey);
+                        if (!TryParsePropertyName(out frame.Key, out frame.CachedKey))
+                            return _error;
+
                         _stack[frameIndex] = frame;
                         break;
                     }
@@ -281,7 +301,7 @@ internal sealed class JsonParser
                         continue;
                     }
 
-                    ThrowExpected("',' or '}' after property value");
+                    return FailExpected("',' or '}' after property value");
                 }
                 else
                 {
@@ -316,7 +336,7 @@ internal sealed class JsonParser
                         continue;
                     }
 
-                    ThrowExpected("',' or ']' after array element");
+                    return FailExpected("',' or ']' after array element");
                 }
             }
         }
@@ -344,25 +364,31 @@ internal sealed class JsonParser
     }
 
     /// <summary>Parses a property name and the colon that follows it.</summary>
-    private PropertyKey ParsePropertyName(out CachedKey? cachedKey)
+    private bool TryParsePropertyName(out PropertyKey key, out CachedKey? cachedKey)
     {
         if (_position >= _text.Length || _text[_position] != '"')
         {
-            ThrowExpected("property name or '}'");
+            FailExpected("property name or '}'");
+            key = default;
+            cachedKey = null;
+            return false;
         }
 
-        var key = ParseKey(out cachedKey);
+        if (!TryParseKey(out key, out cachedKey))
+            return false;
+
         SkipWhiteSpace();
         if (_position >= _text.Length || _text[_position] != ':')
         {
-            ThrowExpected("':' after property name");
+            FailExpected("':' after property name");
+            return false;
         }
 
         _position++;
-        return key;
+        return true;
     }
 
-    private PropertyKey ParseKey(out CachedKey? cachedKey)
+    private bool TryParseKey(out PropertyKey key, out CachedKey? cachedKey)
     {
         // Short keys without escapes are cached: the objects of an array often have the same keys
         var start = _position + 1;
@@ -383,15 +409,23 @@ internal sealed class JsonParser
             }
 
             _position = start + end + 1;
-            return cachedKey.Key;
+            key = cachedKey.Key;
+            return true;
         }
 
         cachedKey = null;
-        return new PropertyKey(ParseString());
+        if (ParseString() is not { } keyName)
+        {
+            key = default;
+            return false;
+        }
+
+        key = new PropertyKey(keyName);
+        return true;
     }
 
-    /// <summary>Parses a string: the current character is the opening quote.</summary>
-    private string ParseString()
+    /// <summary>Parses a string: the current character is the opening quote. The result is null when the string is not valid.</summary>
+    private string? ParseString()
     {
         var text = _text;
         var start = _position + 1;
@@ -399,7 +433,8 @@ internal sealed class JsonParser
         if (end < 0)
         {
             _position = text.Length;
-            ThrowSyntaxError("Unterminated string");
+            Fail("Unterminated string");
+            return null;
         }
 
         var position = start + end;
@@ -423,7 +458,8 @@ internal sealed class JsonParser
             if (position >= text.Length)
             {
                 _position = position;
-                ThrowSyntaxError("Unterminated string");
+                Fail("Unterminated string");
+                return null;
             }
 
             var c = text[position];
@@ -437,7 +473,8 @@ internal sealed class JsonParser
             if (c < 0x20)
             {
                 _position = position;
-                ThrowSyntaxError("Bad control character in string literal");
+                Fail("Bad control character in string literal");
+                return null;
             }
 
             if (c != '\\')
@@ -447,7 +484,8 @@ internal sealed class JsonParser
                 if (next < 0)
                 {
                     _position = text.Length;
-                    ThrowSyntaxError("Unterminated string");
+                    Fail("Unterminated string");
+                    return null;
                 }
 
                 builder.Append(text, position, next);
@@ -459,7 +497,8 @@ internal sealed class JsonParser
             if (position >= text.Length)
             {
                 _position = position;
-                ThrowSyntaxError("Unterminated string");
+                Fail("Unterminated string");
+                return null;
             }
 
             switch (text[position])
@@ -496,7 +535,8 @@ internal sealed class JsonParser
                         if (digit < 0)
                         {
                             _position = position + i;
-                            ThrowSyntaxError("Bad Unicode escape");
+                            Fail("Bad Unicode escape");
+                            return null;
                         }
 
                         value = (value << 4) | digit;
@@ -507,8 +547,8 @@ internal sealed class JsonParser
                     break;
                 default:
                     _position = position;
-                    ThrowSyntaxError("Bad escaped character");
-                    break;
+                    Fail("Bad escaped character");
+                    return null;
             }
 
             position++;
@@ -526,7 +566,7 @@ internal sealed class JsonParser
         };
     }
 
-    /// <summary>Parses a number: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?</summary>
+    /// <summary>Parses a number: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)? The result is the <see cref="ThrowCompletion"/> of the error when it is not valid.</summary>
     private JsValue ParseNumber()
     {
         var text = _text;
@@ -539,7 +579,7 @@ internal sealed class JsonParser
             if (position >= text.Length || !char.IsAsciiDigit(text[position]))
             {
                 _position = position;
-                ThrowSyntaxError("No number after minus sign");
+                return Fail("No number after minus sign");
             }
         }
 
@@ -573,7 +613,7 @@ internal sealed class JsonParser
             if (position >= text.Length || !char.IsAsciiDigit(text[position]))
             {
                 _position = position;
-                ThrowSyntaxError("Unterminated fractional number");
+                return Fail("Unterminated fractional number");
             }
 
             while (position < text.Length && char.IsAsciiDigit(text[position]))
@@ -594,7 +634,7 @@ internal sealed class JsonParser
             if (position >= text.Length || !char.IsAsciiDigit(text[position]))
             {
                 _position = position;
-                ThrowSyntaxError("Exponent part is missing a number");
+                return Fail("Exponent part is missing a number");
             }
 
             while (position < text.Length && char.IsAsciiDigit(text[position]))
@@ -615,29 +655,23 @@ internal sealed class JsonParser
         return double.Parse(text.AsSpan(start, position - start), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
     }
 
-    private void ExpectLiteral(string literal)
+    private bool TryReadLiteral(string literal)
     {
         if (string.CompareOrdinal(_text, _position, literal, 0, literal.Length) == 0)
         {
             _position += literal.Length;
-            return;
+            return true;
         }
 
         // Report the first character that does not match
-        for (var i = 0; i < literal.Length; i++)
+        while (_position < _text.Length && _text[_position] == literal[0])
         {
-            if (_position + i >= _text.Length)
-            {
-                _position += i;
-                ThrowUnexpectedEnd();
-            }
-
-            if (_text[_position + i] != literal[i])
-            {
-                _position += i;
-                ThrowUnexpectedToken();
-            }
+            _position++;
+            literal = literal[1..];
         }
+
+        FailUnexpectedToken();
+        return false;
     }
 
     private void SkipWhiteSpace()
@@ -652,35 +686,21 @@ internal sealed class JsonParser
         _position = position;
     }
 
-    [DoesNotReturn]
-    private void ThrowExpected(string expected)
+    private JsValue FailExpected(string expected) => _position >= _text.Length ? FailUnexpectedEnd() : Fail("Expected " + expected);
+
+    private JsValue FailUnexpectedToken()
     {
         if (_position >= _text.Length)
-        {
-            ThrowUnexpectedEnd();
-        }
-
-        ThrowSyntaxError("Expected " + expected);
-    }
-
-    [DoesNotReturn]
-    private void ThrowUnexpectedToken()
-    {
-        if (_position >= _text.Length)
-        {
-            ThrowUnexpectedEnd();
-        }
+            return FailUnexpectedEnd();
 
         var c = _text[_position];
-        ThrowSyntaxError(c < 0x20 || char.IsSurrogate(c) ? $"Unexpected character U+{(int)c:X4}" : $"Unexpected token '{c}'");
+        return Fail(c < 0x20 || char.IsSurrogate(c) ? $"Unexpected character U+{(int)c:X4}" : $"Unexpected token '{c}'");
     }
 
-    [DoesNotReturn]
-    private static void ThrowUnexpectedEnd() => ThrowHelper.ThrowSyntaxError("Unexpected end of JSON input");
+    private JsValue FailUnexpectedEnd() => _error = ThrowHelper.ReturnSyntaxError("Unexpected end of JSON input");
 
-    /// <summary>Throws a SyntaxError whose message has the position, the line and the column of the error.</summary>
-    [DoesNotReturn]
-    private void ThrowSyntaxError(string message, bool inJson = true)
+    /// <summary>Creates the SyntaxError of the text (<see cref="_error"/>), whose message has the position, the line and the column of the error.</summary>
+    private JsValue Fail(string message, bool inJson = true)
     {
         var line = 1;
         var lineStart = 0;
@@ -694,7 +714,7 @@ internal sealed class JsonParser
             }
         }
 
-        ThrowHelper.ThrowSyntaxError(string.Create(CultureInfo.InvariantCulture, $"{message}{(inJson ? " in JSON" : "")} at position {position} (line {line} column {position - lineStart + 1})"));
+        return _error = ThrowHelper.ReturnSyntaxError(string.Create(CultureInfo.InvariantCulture, $"{message}{(inJson ? " in JSON" : "")} at position {position} (line {line} column {position - lineStart + 1})"));
     }
 
     /// <summary>A key of the cache of the keys, and the last shape transition that added it to an object.</summary>

@@ -468,6 +468,65 @@ public sealed class TypedOmTests : IDisposable
     }
 
     [Fact]
+    public void AttributeStyleMap_Iteration_IsLive()
+    {
+        var element = CreateElement("width: 10px; margin: var(--a); --foo: bar; height: calc(1px + 1em)");
+        var map = element.AttributeStyleMap;
+
+        // The longhands of a shorthand that contains a var() reference have no value
+        Assert.Equal(["width: 10px", "--foo: bar", "height: calc(1em + 1px)"], map.Select(entry => entry.Key + ": " + string.Join(", ", entry.Value)));
+        Assert.Equal(3u, map.Size);
+        Assert.IsType<CssMathSum>(Assert.Single(map.Last().Value));
+
+        var names = new List<string>();
+        foreach (var (name, _) in map)
+        {
+            names.Add(name);
+            if (name == "width")
+            {
+                element.Style.SetProperty("top", "0px");
+                map.Delete("--foo");
+            }
+            else if (name == "top")
+            {
+                element.SetAttribute("style", "left: 1px; left: 2px; right: 3px; bottom: 4px; width: 5px; height: 6px");
+            }
+        }
+
+        Assert.Equal(["width", "height", "top", "width", "height", "top"], names);
+        Assert.Equal("5px", map.ElementAt(3).Value[0].ToString());
+        element.Style.Width = "7px";
+        Assert.Equal("7px", map.ElementAt(3).Value[0].ToString());
+        Assert.Throws<ArgumentOutOfRangeException>(() => map.ElementAt(5));
+    }
+
+    [Fact]
+    public void StyleMaps_Iteration_IsLinear()
+    {
+        const int Count = 20_000;
+        var element = CreateRenderedElement("<!DOCTYPE html><div id=target style='" + string.Concat(Enumerable.Range(0, Count).Select(i => "--p" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":1px;")) + "'></div>");
+        CpuTimeBudget.Run("The iteration of the maps of 20,000 declarations", TimeSpan.FromSeconds(20), () =>
+        {
+            // The iterators of the scripts read each pair by its index
+            foreach (var map in new StylePropertyMapReadOnly[] { ((HtmlElement)element).AttributeStyleMap, element.ComputedStyleMap() })
+            {
+                var indexed = (Meziantou.Framework.WebPlatform.Scripting.IIndexedPairIterable<string, IReadOnlyList<CssStyleValue>>)map;
+                var count = 0;
+                while (indexed.TryGetPair(count, out var pair))
+                {
+                    Assert.NotEmpty(pair.Value);
+                    count++;
+                }
+
+                Assert.Equal((int)map.Size, count);
+                Assert.True(count >= Count);
+            }
+
+            return true;
+        });
+    }
+
+    [Fact]
     public void AttributeStyleMap_AppendDeleteClear()
     {
         var element = CreateElement("width: 10px");

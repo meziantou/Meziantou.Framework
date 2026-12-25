@@ -108,8 +108,8 @@ public sealed class MutationObserver
 
     private readonly MutationCallback _callback;
     private readonly long _creationIndex;
-    private readonly List<WeakReference<Node>> _nodeList = [];
-    private readonly List<WeakReference<Node>> _transientNodeSet = [];
+    private readonly WeakNodeList _nodeList = new();
+    private readonly WeakNodeList _transientNodeSet = new();
     private readonly List<MutationRecord> _recordQueue = [];
 
     /// <summary>Creates an observer that invokes the callback with the batched mutation records.</summary>
@@ -165,7 +165,7 @@ public sealed class MutationObserver
             if (!ReferenceEquals(registered.Observer, this) || registered is TransientRegisteredObserver)
                 continue;
 
-            foreach (var node in EnumerateNodes(_transientNodeSet))
+            foreach (var node in _transientNodeSet.GetNodes())
             {
                 node.RegisteredObserverList?.RemoveAll(r => r is TransientRegisteredObserver transient && ReferenceEquals(transient.Source, registered));
             }
@@ -175,7 +175,7 @@ public sealed class MutationObserver
         }
 
         target.AddRegisteredObserver(new RegisteredObserver(this, options));
-        _nodeList.Add(new WeakReference<Node>(target));
+        _nodeList.Add(target);
     }
 
     /// <summary>https://dom.spec.whatwg.org/#dom-mutationobserver-disconnect</summary>
@@ -183,12 +183,14 @@ public sealed class MutationObserver
     [IdlMember("disconnect", "https://dom.spec.whatwg.org/#dom-mutationobserver-disconnect")]
     public void Disconnect()
     {
-        foreach (var node in EnumerateNodes(_nodeList).Concat(EnumerateNodes(_transientNodeSet)))
+        // The nodes no longer have a registered observer whose observer is this object: the next observe() adds them again
+        foreach (var node in _nodeList.GetNodes().Concat(_transientNodeSet.GetNodes()))
         {
             node.RegisteredObserverList?.RemoveAll(r => ReferenceEquals(r.Observer, this));
             node.UpdateObserverCount();
         }
 
+        _nodeList.Clear();
         _transientNodeSet.Clear();
         _recordQueue.Clear();
     }
@@ -205,12 +207,46 @@ public sealed class MutationObserver
 
     internal void Enqueue(MutationRecord record) => _recordQueue.Add(record);
 
-    private static IEnumerable<Node> EnumerateNodes(List<WeakReference<Node>> references)
+    /// <summary>
+    /// A list of weak references to nodes (https://dom.spec.whatwg.org/#mutationobserver-node-list). The references to the
+    /// collected nodes are removed when the list doubles in size: an observer of many short-lived nodes does not grow forever.
+    /// </summary>
+    private sealed class WeakNodeList
     {
-        foreach (var reference in references.ToArray())
+        private const int MinPruneThreshold = 8;
+
+        private readonly List<WeakReference<Node>> _references = [];
+        private int _pruneThreshold = MinPruneThreshold;
+
+        public void Add(Node node)
         {
-            if (reference.TryGetTarget(out var node))
-                yield return node;
+            if (_references.Count >= _pruneThreshold)
+            {
+                _references.RemoveAll(static reference => !reference.TryGetTarget(out _));
+                _pruneThreshold = Math.Max(MinPruneThreshold, _references.Count * 2);
+            }
+
+            _references.Add(new WeakReference<Node>(node));
+        }
+
+        public List<Node> GetNodes()
+        {
+            var nodes = new List<Node>(_references.Count);
+            foreach (var reference in _references)
+            {
+                if (reference.TryGetTarget(out var node))
+                {
+                    nodes.Add(node);
+                }
+            }
+
+            return nodes;
+        }
+
+        public void Clear()
+        {
+            _references.Clear();
+            _pruneThreshold = MinPruneThreshold;
         }
     }
 
@@ -234,7 +270,7 @@ public sealed class MutationObserver
                     continue;
 
                 node.AddRegisteredObserver(new TransientRegisteredObserver(observer, source.Options, source));
-                observer._transientNodeSet.Add(new WeakReference<Node>(node));
+                observer._transientNodeSet.Add(node);
 
                 // The observer is notified, so that the transient registered observers are removed even if no record is queued
                 if (eventLoop is not null)
@@ -253,7 +289,7 @@ public sealed class MutationObserver
     /// <summary>https://dom.spec.whatwg.org/#remove-transient-registered-observers</summary>
     private void RemoveTransientRegisteredObservers()
     {
-        foreach (var node in EnumerateNodes(_transientNodeSet))
+        foreach (var node in _transientNodeSet.GetNodes())
         {
             node.RegisteredObserverList?.RemoveAll(r => r is TransientRegisteredObserver && ReferenceEquals(r.Observer, this));
             node.UpdateObserverCount();
@@ -278,10 +314,15 @@ public sealed class MutationObserver
         eventLoop.MutationObserverMicrotaskQueued = false;
         var notifySet = eventLoop.PendingMutationObservers.OrderBy(observer => observer._creationIndex).ToArray();
         eventLoop.PendingMutationObservers.Clear();
-        var signalSet = eventLoop.SignalSlots.ToArray();
-        eventLoop.SignalSlots.Clear();
-        foreach (var mo in notifySet)
+        var signalSet = eventLoop.TakeSignalSlots();
+        NotifyMutationObservers(eventLoop, notifySet, signalSet, index: 0);
+    }
+
+    private static void NotifyMutationObservers(DomEventLoop eventLoop, MutationObserver[] notifySet, HtmlSlotElement[] signalSet, int index)
+    {
+        for (; index < notifySet.Length; index++)
         {
+            var mo = notifySet[index];
             var records = mo._recordQueue.ToArray();
             mo._recordQueue.Clear();
             mo.RemoveTransientRegisteredObservers();
@@ -291,6 +332,13 @@ public sealed class MutationObserver
                 try
                 {
                     mo._callback(records, mo);
+                }
+                catch (Exception ex) when (eventLoop.IsTerminationException(ex))
+                {
+                    // The callback exceeded a limit of the script engine, which stops this microtask and reports it: another
+                    // microtask notifies the next observers
+                    eventLoop.QueueMicrotask(() => NotifyMutationObservers(eventLoop, notifySet, signalSet, index + 1));
+                    throw;
                 }
 #pragma warning disable CA1031 // "report the exception": exceptions of callbacks do not stop the notification of the other observers
                 catch (Exception ex)
@@ -305,6 +353,25 @@ public sealed class MutationObserver
         {
             slot.FireEvent(new Event("slotchange", new EventInit { Bubbles = true }));
         }
+    }
+
+    /// <summary>Returns whether the mutation record of a change of an attribute without namespace has its old value, for one of its observers (see <see cref="QueueMutationRecord"/>).</summary>
+    internal static bool RecordsOldAttributeValue(Element target, string localName)
+    {
+        for (Node? node = target; node is not null; node = node.ParentNode)
+        {
+            if (node.RegisteredObserverList is not { Count: > 0 } registeredObservers)
+                continue;
+
+            foreach (var registered in registeredObservers)
+            {
+                var options = registered.Options;
+                if (options is { Attributes: true, AttributeOldValue: true } && (options.Subtree || ReferenceEquals(node, target)) && (options.AttributeFilter is null || options.AttributeFilter.Contains(localName)))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>https://dom.spec.whatwg.org/#queue-a-mutation-record</summary>

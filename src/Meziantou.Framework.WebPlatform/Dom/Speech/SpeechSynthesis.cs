@@ -509,8 +509,9 @@ public sealed class SpeechSynthesis : EventTarget
                 _window.QueueGlobalTask(() => End(_queue.Count > 0 ? _queue[0] : null, error: null));
             }
         }
-        else if (_queue.Count > 0)
+        else if (_queue.Count > 0 && _cancellation is null)
         {
+            // Otherwise, the task that starts the utterance is still queued
             StartNext();
         }
     }

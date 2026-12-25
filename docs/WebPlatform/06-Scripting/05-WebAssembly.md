@@ -47,12 +47,12 @@ The constructor of [WasmWebAssemblyRuntime](cref:Meziantou.Framework.WebPlatform
 
 ## Module cache
 
-The runtime keeps the modules it compiled, by the content of their binary: the pages that share the runtime and load the same module compile it once. The functions that the instances of a page compiled to .NET code (the ones that run often) also run compiled in the next pages, so a large module, such as the runtime of .NET of a Blazor WebAssembly application, starts much faster from the second page.
+The runtime keeps the modules it compiled, by the content of their binary: the pages of the same site that share the runtime and load the same module compile it once. The functions that the instances of a page compiled to .NET code (the ones that run often) also run compiled in the next pages, so a large module, such as the runtime of .NET of a Blazor WebAssembly application, starts much faster from the second page.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/WebAssemblyTests.cs;region=WebPlatformWasm_ModuleCache;format=md-fenced-code-block;dedent=true -->
 ```csharp
 // Share the runtime between the pages: it keeps the modules it compiled (16 MiB of binaries by default), so the next
-// pages that load a large module, such as the runtime of .NET, do not compile it again
+// pages of the same site that load a large module, such as the runtime of .NET, do not compile it again
 using var runtime = new WasmWebAssemblyRuntime { ModuleCacheCapacity = 64 * 1024 * 1024 };
 using var engine = new JavaScriptScriptEngine();
 
@@ -83,6 +83,8 @@ foreach (var (a, b) in new[] { (2, 3), (4, 5) })
 <!-- endref -->
 
 - [ModuleCacheCapacity](cref:Meziantou.Framework.WebPlatform.Wasm.WasmWebAssemblyRuntime.ModuleCacheCapacity) is the maximum total size of the binaries of the kept modules: 16 MiB by default. The least recently used modules are removed first, a module larger than the capacity is not kept, and 0 disables the cache.
+- [ModuleCacheMemoryCapacity](cref:Meziantou.Framework.WebPlatform.Wasm.WasmWebAssemblyRuntime.ModuleCacheMemoryCapacity) is the maximum total size of the memory of the kept modules: 512 MiB by default. It is an estimate ([EstimatedMemorySize](cref:Meziantou.Framework.WasmEngine.WasmModule.EstimatedMemorySize)), without the native code that .NET generates for the functions that run often. The least recently used modules are removed when the cache exceeds one of the two capacities.
+- The pages of different sites do not share the modules, even when they share the runtime: the time of a compilation would tell a page which modules the pages of the other sites loaded. As in browsers, a frame has its own modules when the top-level page is of another site.
 - The modules smaller than 1 KiB are not kept: they compile in a fraction of a millisecond, and a compiled module uses about 100 times the size of a small binary.
 - A compiled module uses much more memory than its binary: the runtime of .NET (a 3 MB binary) uses about 170 MB once a page ran it.
 - Each compilation still gives a new `WebAssembly.Module` object to the scripts, and a binary that is not valid is not kept: it fails again at the next compilation.

@@ -103,6 +103,37 @@ public sealed class FilterGraph : Filter
         FilterProcessor.Clear(storage, bounds, context.Bounds);
     }
 
+    // A graph whose result is transparent far from the drawing is computed around it: a flood is computed there too, as long
+    // as what reads it reads the same pixels only
+    internal override int GetLocalSteps(bool isAfterReach)
+    {
+        var results = new FilterLocality[_primitives.Length];
+        var steps = 0;
+        for (var index = 0; index < _primitives.Length; index++)
+        {
+            var primitive = _primitives[index];
+            var inputs = new FilterLocality[primitive.InputCount];
+            for (var input = 0; input < inputs.Length; input++)
+            {
+                inputs[input] = primitive.GetInput(input) switch
+                {
+                    { Kind: FilterInputKind.Result } result => results[result.ResultIndex],
+                    { Kind: FilterInputKind.Previous } when index > 0 => results[index - 1],
+                    _ => FilterLocality.Local,
+                };
+            }
+
+            results[index] = primitive.GetLocality(inputs, isAfterReach);
+            if (results[index] == FilterLocality.Everywhere)
+                return -1;
+
+            steps += primitive.LocalSteps;
+            isAfterReach |= primitive.HasRunningSums;
+        }
+
+        return results[^1] == FilterLocality.Local ? steps : -1;
+    }
+
     // A primitive can fill the whole region (a flood, a turbulence): the region is the only bound
     internal override bool TryGetBoundsCore(RectangleD bounds, out RectangleD result)
     {

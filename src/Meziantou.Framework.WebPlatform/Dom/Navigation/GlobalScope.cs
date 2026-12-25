@@ -24,6 +24,7 @@ public abstract partial class GlobalScope : EventTarget
     private ConditionalWeakTable<object, object?>? _outstandingRejectedPromises;
     private Performance? _performance;
     private List<WorkerAgent>? _workers;
+    private WebCodecs.MediaCodecRegistry? _mediaCodecs;
 
     private protected GlobalScope(BrowsingContextOptions options, DomEventLoop eventLoop)
     {
@@ -104,6 +105,25 @@ public abstract partial class GlobalScope : EventTarget
     /// <summary>Whether scripting is enabled for the global object (https://html.spec.whatwg.org/multipage/webappapis.html#concept-environment-script).</summary>
     internal abstract bool IsScriptingEnabled { get; }
 
+    /// <summary>
+    /// Whether the global object can open a session with a device of the host: its document is fully active, or its worker is
+    /// not closing. The devices are closed when the global object goes away, so a device opened later would never be closed.
+    /// </summary>
+    internal bool CanOpenDevices => this is Window window ? window.Document.IsFullyActive && window.BrowsingContext is { IsDestroyed: false } : CanRunScript;
+
+    /// <summary>Whether the host disabled the scripts of the page at runtime (see <see cref="BrowsingContext.IsScriptExecutionDisabled"/>).</summary>
+    internal virtual bool IsScriptExecutionDisabled => false;
+
+    /// <summary>Whether a script of the page (a script element, an event handler content attribute...) ran in the global object.</summary>
+    internal bool HasRunPageScripts { get; set; }
+
+    /// <summary>
+    /// Whether the callbacks whose global object is this one (the event listeners, the timers, the observers...) do not run, because
+    /// the host disabled the scripts of the page. When no script of the page ran, the callbacks are the ones of the scripts
+    /// evaluated by the host (e.g. a test automation tool that opens a page without scripts): they run.
+    /// </summary>
+    internal bool AreCallbacksDisabled => HasRunPageScripts && IsScriptExecutionDisabled;
+
     /// <summary>The kind of the global object, to check whether the interfaces and the members are exposed in its realm (https://webidl.spec.whatwg.org/#dfn-exposed).</summary>
     internal abstract ExposureSet Exposure { get; }
 
@@ -162,6 +182,12 @@ public abstract partial class GlobalScope : EventTarget
         var steps = crossOriginIsolated ? 200 : 10;
         return Math.Floor(milliseconds * steps) / steps;
     }
+
+    /// <summary>The codec implementations used by the objects of the global object, disposed with it.</summary>
+    internal WebCodecs.MediaCodecRegistry MediaCodecs => _mediaCodecs ??= new WebCodecs.MediaCodecRegistry();
+
+    /// <summary>Disposes the codec implementations of the global object, when the document of a window or a worker is destroyed.</summary>
+    internal void ReleaseMediaCodecs() => _mediaCodecs?.OnGlobalDestroyed();
 
     /// <summary>Registers a dedicated worker owned by the global object, terminated with it (<see cref="TerminateWorkers"/>).</summary>
     internal void AddWorker(WorkerAgent worker)
@@ -372,6 +398,9 @@ public abstract partial class GlobalScope : EventTarget
     /// <summary>The lock manager of the storage key of the global object (https://w3c.github.io/web-locks/#obtain-a-lock-manager), once it used <c>navigator.locks</c>.</summary>
     internal LockManagerState? LockManagerState { get; set; }
 
+    /// <summary>The lock manager of the first-party storage key of the global object, once it used <see cref="StorageAccessHandle.Locks"/>.</summary>
+    internal LockManagerState? FirstPartyLockManagerState { get; set; }
+
     // The open writable file streams and access handles of the global object (https://fs.spec.whatwg.org/), which hold a lock
     // on their file
     private HashSet<object>? _fileSystemResources;
@@ -525,6 +554,11 @@ public abstract partial class GlobalScope : EventTarget
     public bool ReportException(ScriptError error)
     {
         ArgumentNullException.ThrowIfNull(error);
+        if (error.TerminationException is not null)
+        {
+            EventLoop.OnScriptStopped();
+        }
+
         var notHandled = true;
         if (!_inErrorReportingMode)
         {

@@ -37,6 +37,7 @@ Converting HTML to Markdown and rendering it again usually gives an equivalent H
 - the attributes that Markdown cannot write (`class`, `id`, `style`...) are lost, and the containers (`div`, `section`...) are replaced by their content;
 - the whitespace is collapsed, outside of the code blocks;
 - a list can change between tight and loose, so its items gain or lose their `p` elements;
+- the emphasis elements that touch or that are nested in an element of the same kind are merged;
 - the renderer writes its own markup, such as the `thead` and `tbody` of a table, or the alignment of its cells.
 
-The unknown elements written as raw HTML are rendered again as they are, when the renderer allows raw HTML. Read [Security](../Markdown/07-Security.md) before you render Markdown that comes from untrusted HTML.
+The unknown elements written as raw HTML, and the `<strong>`, `<em>`, `<del>` and `<code>` tags written [where Markdown does not read the markers](03-ConvertedElements.md#inline-elements), are rendered again as they are, when the renderer allows raw HTML. A renderer that does not allow it shows the text of the tags, or removes them. Read [Security](../Markdown/07-Security.md) before you render Markdown that comes from untrusted HTML.

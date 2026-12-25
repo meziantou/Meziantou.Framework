@@ -20,8 +20,14 @@ public abstract class WebAssemblyRuntime
     internal abstract bool Validate(ReadOnlySpan<byte> bytes);
 
     /// <summary>Compiles a module. It can be called from any thread.</summary>
+    /// <param name="bytes">The binary of the module.</param>
+    /// <param name="partition">
+    /// The partition of the page that compiles the module (<see cref="Dom.StorageKey.GetSitePartition"/>): a runtime that
+    /// keeps the compiled modules does not share them between the partitions, since the time of a compilation would tell a
+    /// page what the pages of another site compiled.
+    /// </param>
     /// <exception cref="WasmCompileException">The module is not valid.</exception>
-    internal abstract WasmModule Compile(byte[] bytes);
+    internal abstract WasmModule Compile(byte[] bytes, string partition);
 
     /// <summary>Creates the store of an agent (https://webassembly.github.io/spec/js-api/#associated-store). The store is used by a single thread.</summary>
     internal abstract WasmStore CreateStore(IWasmHost host);

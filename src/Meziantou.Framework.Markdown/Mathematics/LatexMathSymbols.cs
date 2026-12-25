@@ -86,9 +86,9 @@ internal static class LatexMathSymbols
 
     private const string LimitFunctions = "lim max min sup inf det gcd Pr liminf=lim@inf limsup=lim@sup injlim=inj@lim projlim=proj@lim argmax=arg@max argmin=arg@min plim";
 
-    private const string OpenDelimiters = "lbrace,{=7B lbrack=5B lparen=28 langle,lang=27E8 lfloor=230A lceil=2308 lvert=7C lVert=2016 lgroup=27EE lmoustache=23B0 llbracket=27E6 lBrace=2983 ulcorner=250C llcorner=2514";
+    private const string OpenDelimiters = "lbrace,{=7B lbrack=5B lparen=28 langle,lang=27E8 lfloor=230A lceil=2308 lvert=7C lVert=2016 lgroup=27EE lmoustache=23B0 llbracket=27E6 lBrace=2983 ulcorner=231C llcorner=231E";
 
-    private const string CloseDelimiters = "rbrace,}=7D rbrack=5D rparen=29 rangle,rang=27E9 rfloor=230B rceil=2309 rvert=7C rVert=2016 rgroup=27EF rmoustache=23B1 rrbracket=27E7 rBrace=2984 urcorner=2510 lrcorner=2518";
+    private const string CloseDelimiters = "rbrace,}=7D rbrack=5D rparen=29 rangle,rang=27E9 rfloor=230B rceil=2309 rvert=7C rVert=2016 rgroup=27EF rmoustache=23B1 rrbracket=27E7 rBrace=2984 urcorner=231D lrcorner=231F";
 
     private const string OtherDelimiters = "arrowvert,bracevert=23D0 Arrowvert=2016 vert=7C Vert,|=2016 uparrow,uarr=2191 downarrow,darr=2193 updownarrow=2195 Uparrow,Uarr,uArr=21D1 Downarrow,Darr,dArr=21D3 Updownarrow=21D5";
 

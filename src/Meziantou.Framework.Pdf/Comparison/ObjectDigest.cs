@@ -14,16 +14,22 @@ internal static class ObjectDigest
     private const int MaxDepth = 32;
     private const int MaxObjects = 10_000;
 
-    public static string Compute(PdfObject value)
+    /// <summary>Computes the digest of an object.</summary>
+    /// <param name="value">The object.</param>
+    /// <param name="streams">
+    /// The digests of the data of the streams already read, when the digests of many objects that can refer to the same
+    /// streams are computed: the data of a stream is then replaced by its digest, which gives another digest than without it.
+    /// </param>
+    public static string Compute(PdfObject value, Dictionary<PdfStream, string>? streams = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
         var count = 0;
-        Append(hash, value, depth: 0, visited, ref count);
+        Append(hash, value, depth: 0, visited, streams, ref count);
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
-    private static void Append(IncrementalHash hash, PdfObject value, int depth, HashSet<PdfObject> visited, ref int count)
+    private static void Append(IncrementalHash hash, PdfObject value, int depth, HashSet<PdfObject> visited, Dictionary<PdfStream, string>? streams, ref int count)
     {
         if (depth > MaxDepth || ++count > MaxObjects)
         {
@@ -51,11 +57,19 @@ internal static class ObjectDigest
                 break;
 
             case PdfDictionary dictionary:
-                AppendDictionary(hash, dictionary, depth, visited, ref count);
+                AppendDictionary(hash, dictionary, depth, visited, streams, ref count);
                 break;
 
             case PdfStream stream:
                 hash.AppendData("S"u8);
+                if (streams is not null)
+                {
+                    // The filters are hashed with the data
+                    AppendDictionary(hash, stream.Dictionary, depth, visited, streams, ref count, skipFilters: true);
+                    hash.AppendData(Encoding.ASCII.GetBytes(ComputeData(stream, streams)));
+                    break;
+                }
+
                 ReadOnlyMemory<byte> encoded = default;
                 try
                 {
@@ -66,7 +80,7 @@ internal static class ObjectDigest
                 }
 
                 var isDecoded = TryDecode(encoded, stream.Dictionary, stream.DecodeLimits, out var data);
-                AppendDictionary(hash, stream.Dictionary, depth, visited, ref count, skipFilters: isDecoded);
+                AppendDictionary(hash, stream.Dictionary, depth, visited, streams, ref count, skipFilters: isDecoded);
                 hash.AppendData(data.Span);
                 break;
 
@@ -74,7 +88,7 @@ internal static class ObjectDigest
                 hash.AppendData("["u8);
                 foreach (var item in array)
                 {
-                    Append(hash, item, depth + 1, visited, ref count);
+                    Append(hash, item, depth + 1, visited, streams, ref count);
                 }
 
                 hash.AppendData("]"u8);
@@ -90,6 +104,44 @@ internal static class ObjectDigest
                 hash.AppendData(Encoding.UTF8.GetBytes(value.ToString() + " "));
                 break;
         }
+    }
+
+    /// <summary>Computes the digest of the decoded data of a stream, or gets it when it is known.</summary>
+    /// <param name="stream">The stream.</param>
+    /// <param name="streams">The digests of the data of the streams already read.</param>
+    public static string ComputeData(PdfStream stream, Dictionary<PdfStream, string> streams)
+    {
+        if (streams.TryGetValue(stream, out var digest))
+            return digest;
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        ReadOnlyMemory<byte> encoded = default;
+        try
+        {
+            encoded = stream.EncodedData;
+        }
+        catch (PdfException)
+        {
+        }
+
+        if (!TryDecode(encoded, stream.Dictionary, stream.DecodeLimits, out var data))
+        {
+            var filters = new PdfDictionary();
+            foreach (var key in (ReadOnlySpan<PdfName>)[PdfNames.Filter, PdfNames.DecodeParms, PdfNames.DP])
+            {
+                if (stream.Dictionary[key] is { } value)
+                {
+                    filters[key] = value;
+                }
+            }
+
+            hash.AppendData(Encoding.ASCII.GetBytes(Compute(filters)));
+        }
+
+        hash.AppendData(data.Span);
+        digest = Convert.ToHexStringLower(hash.GetHashAndReset());
+        streams.Add(stream, digest);
+        return digest;
     }
 
     /// <summary>
@@ -122,7 +174,7 @@ internal static class ObjectDigest
         }
     }
 
-    private static void AppendDictionary(IncrementalHash hash, PdfDictionary dictionary, int depth, HashSet<PdfObject> visited, ref int count, bool skipFilters = false)
+    private static void AppendDictionary(IncrementalHash hash, PdfDictionary dictionary, int depth, HashSet<PdfObject> visited, Dictionary<PdfStream, string>? streams, ref int count, bool skipFilters = false)
     {
         hash.AppendData("<"u8);
         // In the order of the keys: the order a writer chose does not change the object
@@ -133,7 +185,7 @@ internal static class ObjectDigest
                 continue;
 
             hash.AppendData(Encoding.UTF8.GetBytes("/" + key.Value + " "));
-            Append(hash, item, depth + 1, visited, ref count);
+            Append(hash, item, depth + 1, visited, streams, ref count);
         }
 
         hash.AppendData(">"u8);

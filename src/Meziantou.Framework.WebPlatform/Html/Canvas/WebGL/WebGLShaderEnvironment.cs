@@ -22,7 +22,7 @@ internal sealed class WebGLShaderEnvironment(WebGLRenderingContextBase context) 
             return integer ? IntegerColor(0, 0, 0, 1) : IncompleteColor;
 
         // The level of detail: the derivatives are not computed, so an implicit level of detail is the bias
-        var lambda = Math.Clamp((lod ?? 0) + bias, state.MinLod, state.MaxLod);
+        var lambda = ClampLevelOfDetail((lod ?? 0) + bias, state);
         var mipmapped = state.MinFilter is not (NEAREST or LINEAR);
         var linear = lambda > 0 ? state.MinFilter is LINEAR or LINEAR_MIPMAP_NEAREST or LINEAR_MIPMAP_LINEAR : state.MagFilter == LINEAR;
         if (integer)
@@ -33,7 +33,9 @@ internal sealed class WebGLShaderEnvironment(WebGLRenderingContextBase context) 
         if (lambda <= 0 || !mipmapped)
             return SampleLevel(texture, state, target, baseLevel, coords, linear, compare, offset, integer);
 
+        // The level of detail of the smallest image: above it, the result is the one of the smallest image
         var maxQ = maxLevel;
+        lambda = Math.Min(lambda, maxQ - baseLevel);
         if (state.MinFilter is NEAREST_MIPMAP_NEAREST or LINEAR_MIPMAP_NEAREST)
         {
             var level = Math.Min(baseLevel + (int)MathF.Ceiling(lambda + 0.5f) - 1, maxQ);
@@ -45,6 +47,31 @@ internal sealed class WebGLShaderEnvironment(WebGLRenderingContextBase context) 
         var a = SampleLevel(texture, state, target, level0, coords, linear, compare, offset, integer);
         var b = SampleLevel(texture, state, target, level1, coords, linear, compare, offset, integer);
         return Vector4.Lerp(a, b, lambda - MathF.Floor(lambda));
+    }
+
+    /// <summary>
+    /// Clamps a level of detail to the range of the sampler. The range can be empty (<c>TEXTURE_MIN_LOD</c> greater than
+    /// <c>TEXTURE_MAX_LOD</c>, whose result is undefined: here the maximum wins) and its bounds can be infinite or NaN (a NaN
+    /// does not limit the level).
+    /// </summary>
+    private static float ClampLevelOfDetail(float lod, WebGLSamplerState state)
+    {
+        if (float.IsNaN(lod))
+        {
+            lod = 0;
+        }
+
+        if (lod < state.MinLod)
+        {
+            lod = state.MinLod;
+        }
+
+        if (lod > state.MaxLod)
+        {
+            lod = state.MaxLod;
+        }
+
+        return lod;
     }
 
     public (int Width, int Height, int Depth) TextureSize(int unit, int samplerType, int lod)
@@ -194,7 +221,7 @@ internal sealed class WebGLShaderEnvironment(WebGLRenderingContextBase context) 
         if (image.Format.HasDepth)
             return new Vector4(image.GetDepth(x, y, z), 0, 0, 1);
 
-        return image.GetColor(x, y, z);
+        return image.GetLinearColor(x, y, z);
     }
 
     private static int Wrap(int coordinate, int size, uint mode)
@@ -239,6 +266,13 @@ internal sealed class WebGLShaderEnvironment(WebGLRenderingContextBase context) 
         else if (target == TEXTURE_3D)
         {
             w = r * image.Depth;
+        }
+
+        // The texels of a fixed-point depth texture are in [0, 1], and the reference is clamped to the same range
+        // (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 3.8.15)
+        if (compare is { } value && image.Format.HasFixedPointDepth)
+        {
+            compare = Math.Clamp(value, 0, 1);
         }
 
         var u = (s * image.Width) + (offset.Length > 0 ? offset[0] : 0);

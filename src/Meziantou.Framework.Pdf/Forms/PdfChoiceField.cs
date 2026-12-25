@@ -101,12 +101,12 @@ public sealed class PdfChoiceField : PdfFormField
             }
         }
 
-        Dictionary[VName] = list.Count switch
+        SetValueEntry(list.Count switch
         {
             0 => null,
             1 => PdfString.FromText(list[0]),
             _ => new PdfArray(list.Select(PdfString.FromText)),
-        };
+        });
         Dictionary[IName] = selected.Count > 0 ? new PdfArray(selected.Select(index => PdfInteger.Get(index))) : null;
         PdfFieldAppearance.Update(this);
     }

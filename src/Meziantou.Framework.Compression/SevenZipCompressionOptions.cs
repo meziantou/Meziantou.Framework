@@ -82,7 +82,8 @@ public sealed class SevenZipCompressionOptions
 
     /// <summary>
     /// Gets or sets the filters applied to the content of all the entries, in order, or <see langword="null"/> (the default) to
-    /// use <see cref="Filter"/>. There are at most 3 filters, without <see cref="SevenZipFilter.Auto"/> and <see cref="SevenZipFilter.None"/>.
+    /// use <see cref="Filter"/>. There are at most 3 filters, without <see cref="SevenZipFilter.Auto"/> and <see cref="SevenZipFilter.None"/>,
+    /// and <see cref="SevenZipFilter.Bcj2"/> can only be the last one.
     /// </summary>
     public IReadOnlyList<SevenZipFilter>? Filters { get; set; }
 

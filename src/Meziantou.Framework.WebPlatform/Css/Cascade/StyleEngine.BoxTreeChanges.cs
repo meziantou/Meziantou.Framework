@@ -16,6 +16,9 @@ internal sealed partial class StyleEngine
     /// <summary>Starts recording the changes for the box tree of the document, discarding the changes recorded so far.</summary>
     internal void TrackBoxTreeChanges() => _boxTreeChanges = new BoxTreeChanges();
 
+    /// <summary>Whether the changes are recorded and no box changed since <see cref="TrackBoxTreeChanges"/>.</summary>
+    internal bool HasNoBoxTreeChange => _boxTreeChanges is { IsFull: false, Elements.Count: 0, RestyledElements.Count: 0, SvgContents.Count: 0 };
+
     /// <summary>Returns the changes recorded since <see cref="TrackBoxTreeChanges"/> (null when they were not recorded), and stops recording them.</summary>
     internal BoxTreeChanges? TakeBoxTreeChanges()
     {
@@ -37,7 +40,22 @@ internal sealed partial class StyleEngine
         }
 
         changes.Elements.Add(element);
-        if (changes.Elements.Count > MaxBoxTreeChanges)
+        LimitBoxTreeChanges(changes);
+    }
+
+    /// <summary>Records that the style of an element may have changed, but not the styles of its descendants and of its pseudo-elements (see <see cref="BoxTreeChanges.RestyledElements"/>).</summary>
+    private void AddBoxTreeStyleChange(Element element)
+    {
+        if (_boxTreeChanges is not { IsFull: false } changes)
+            return;
+
+        changes.RestyledElements.Add(element);
+        LimitBoxTreeChanges(changes);
+    }
+
+    private static void LimitBoxTreeChanges(BoxTreeChanges changes)
+    {
+        if (changes.Elements.Count + changes.RestyledElements.Count > MaxBoxTreeChanges)
         {
             changes.SetFull();
         }
@@ -53,7 +71,12 @@ internal sealed partial class StyleEngine
         {
             switch (change.Kind)
             {
-                // (the states only change the styles: they are recorded when the styles are discarded)
+                // (the boxes of a form control depend on its value, its checkedness..., the ones of the forms and of the fieldsets do not)
+                case StyleInvalidationKind.State when change is { Target: Element control and not (HtmlFormElement or HtmlFieldSetElement) } && (change.States & StyleInvalidationStates.FormControl) != StyleInvalidationStates.None:
+                    AddBoxTreeChange(control);
+                    break;
+
+                // (the other states only change the styles: they are recorded when the styles are discarded)
                 case StyleInvalidationKind.State:
                     break;
 
@@ -61,6 +84,16 @@ internal sealed partial class StyleEngine
                 // see InvalidationWork.Discard and DiscardPseudoElementStyles, or when a selector references the attribute, see
                 // InvalidationWork.CollectAttribute; a change that invalidates all the styles builds the whole tree again)
                 case StyleInvalidationKind.Attribute when change is { Target: Element element, Namespace: null } && IsSelectorOnlyAttribute(element, change.Name!):
+                    break;
+
+                // (the boxes are built from the styles, not from the style attribute; for a rule such as [style]::after, see
+                // InvalidationWork.CollectAttribute)
+                case StyleInvalidationKind.Attribute when change is { Target: Element { IsHtmlNamespace: true } element, Namespace: null, Name: "style" }:
+                    AddBoxTreeStyleChange(element);
+                    break;
+
+                case StyleInvalidationKind.Text or StyleInvalidationKind.ChildInserted or StyleInvalidationKind.ChildRemoved when change.Target is SvgSvgElement svg && Layout.BoxGeneration.IsSvgRoot(svg):
+                    _boxTreeChanges?.SvgContents.Add(svg);
                     break;
 
                 case StyleInvalidationKind.Attribute or StyleInvalidationKind.Text or StyleInvalidationKind.ChildInserted or StyleInvalidationKind.ChildRemoved when change.Target is Element element:

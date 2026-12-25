@@ -14,7 +14,7 @@ internal sealed class SevenZipFolderWriter
 
     private readonly SevenZipWriterSettings _settings;
     private readonly List<SevenZipFileItem> _currentFiles = [];
-    private SevenZipEncoderChain? _chain;
+    private ISevenZipFolderEncoder? _encoder;
     private SevenZipFilter[] _currentFilters = [];
     private bool _aborted;
 
@@ -72,12 +72,12 @@ internal sealed class SevenZipFolderWriter
     /// <summary>Releases the encoders and the output without completing the current folder.</summary>
     public void Abandon()
     {
-        if (_chain is not null)
+        if (_encoder is not null)
         {
             // The encoders stop at their first write
             Output.Fail(new InvalidOperationException("The folder is abandoned."));
-            _chain.Abandon();
-            _chain = null;
+            _encoder.Abandon();
+            _encoder = null;
         }
 
         Output.Dispose();
@@ -92,20 +92,20 @@ internal sealed class SevenZipFolderWriter
     internal Stream BeginContent(SevenZipFileItem item, long? expectedLength)
     {
         var filters = _settings.ResolveFilters(item.Name);
-        if (_chain is not null && filters != _currentFilters)
+        if (_encoder is not null && filters != _currentFilters)
         {
             CloseFolder();
         }
 
-        if (_chain is null)
+        if (_encoder is null)
         {
             var options = _settings.Options;
             var folderLength = options.Solid && options.SolidFileCount is not 1 ? TotalLength : expectedLength;
-            _chain = new SevenZipEncoderChain(Output, _settings.GetContentSpecs(filters, folderLength));
+            _encoder = _settings.CreateFolderEncoder(Output, filters, folderLength);
             _currentFilters = filters;
         }
 
-        return _chain.Input;
+        return _encoder.Input;
     }
 
     /// <summary>Called when an entry is complete.</summary>
@@ -126,7 +126,7 @@ internal sealed class SevenZipFolderWriter
         var options = _settings.Options;
         if (!options.Solid
             || (options.SolidFileCount > 0 && _currentFiles.Count >= options.SolidFileCount)
-            || (options.SolidBlockSize > 0 && _chain!.UnpackedLength >= options.SolidBlockSize))
+            || (options.SolidBlockSize > 0 && _encoder!.UnpackedLength >= options.SolidBlockSize))
         {
             await CloseFolderAsync(async).ConfigureAwait(false);
         }
@@ -135,7 +135,7 @@ internal sealed class SevenZipFolderWriter
     /// <summary>Flushes the current folder.</summary>
     public async ValueTask CloseFolderAsync(bool async)
     {
-        if (_chain is null)
+        if (_encoder is null)
             return;
 
         try
@@ -161,9 +161,9 @@ internal sealed class SevenZipFolderWriter
 
     private void CloseFolder()
     {
-        var chain = _chain!;
-        _chain = null;
-        AddFolder(chain.Complete(), _currentFiles);
+        var encoder = _encoder!;
+        _encoder = null;
+        AddFolder(encoder.Complete(), _currentFiles);
         _currentFiles.Clear();
     }
 

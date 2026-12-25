@@ -92,7 +92,7 @@ namespace MyApp.Generated
 
 - The class is `static partial`, so you can add your own members to it in another file.
 - The members are sorted by name, and each text value is a C# string literal of the whole file.
-- The bytes of a file are a `u8` literal when they are valid UTF-8, or an array. A large file is a string that packs two bytes in each character, because the compiler needs several seconds to read a large array.
+- The bytes of a file are a `u8` literal when they are valid UTF-8 and the project uses C# 11 or later, or an array otherwise.
 - The syntax depends on the version of C# of the project: the file never needs a newer version than the project uses. See [Supported frameworks and versions of C#](03-Configuration.md#supported-frameworks-and-versions-of-c).
 - The file is generated again when a file, an item or an option changes, and deleted by `dotnet clean`. Do not edit it.
 

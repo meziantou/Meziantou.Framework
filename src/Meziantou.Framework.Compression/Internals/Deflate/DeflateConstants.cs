@@ -1,15 +1,24 @@
 namespace Meziantou.Framework.Compression.Internals.Deflate;
 
-/// <summary>The constants and the symbols of the Deflate format (RFC 1951).</summary>
+/// <summary>The constants and the symbols of the Deflate format (RFC 1951), and of Deflate64.</summary>
 internal static class DeflateConstants
 {
     public const int WindowSize = 1 << 15;
+    public const int Deflate64WindowSize = 1 << 16;
     public const int MinMatchLength = 3;
     public const int MaxMatchLength = 258;
+
+    /// <summary>
+    /// The longest match the encoder uses with Deflate64, as 7-Zip: from this length to 65,538, the symbol of
+    /// <see cref="MaxMatchLength"/> has 16 extra bits.
+    /// </summary>
+    public const int Deflate64MaxMatchLength = 257;
     public const int MaxCodeLength = 15;
     public const int MaxCodeLengthCodeLength = 7;
     public const int LiteralLengthSymbolCount = 286;
-    public const int DistanceSymbolCount = 30;
+
+    /// <summary>The number of distance symbols of Deflate64: Deflate does not use the last 2 ones.</summary>
+    public const int DistanceSymbolCount = 32;
     public const int CodeLengthSymbolCount = 19;
     public const int EndOfBlock = 256;
     public const int FirstLengthSymbol = 257;

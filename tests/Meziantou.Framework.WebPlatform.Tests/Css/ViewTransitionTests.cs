@@ -444,6 +444,63 @@ public sealed class ViewTransitionTests : IDisposable
     }
 
     [Fact]
+    public void Selectors_CascadeOrderOfTheRulesWithANameAndOfTheOtherRules()
+    {
+        // The rules with a name, the ones with "*" and the ones with only classes are in different lists of candidates: the order
+        // of the style sheet still decides between the rules of the same specificity
+        var document = Load("""
+            <!DOCTYPE html>
+            <style>
+              #a { view-transition-name: a; view-transition-class: x y }
+              #b { view-transition-name: b\.c; view-transition-class: x }
+              ::view-transition-group(a) { z-index: 1; order: 1 }
+              ::view-transition-group(*) { z-index: 2; opacity: .5; order: 2 }
+              ::view-transition-group(a) { opacity: .25 }
+              ::view-transition-group(*.x) { order: 3; flex-grow: 3 }
+              ::view-transition-group(a.y) { flex-grow: 4; flex-shrink: 4 }
+              ::view-transition-group(.y) { flex-shrink: 5; column-gap: 5px }
+              ::view-transition-group(b) { z-index: 6; flex-grow: 6; column-gap: 6px }
+              ::view-transition-group(b\.c) { row-gap: 7px }
+              ::view-transition-group(b.c) { row-gap: 8px }
+              div::view-transition-group(a) { row-gap: 9px }
+              :root::view-transition-group(a) { row-gap: 10px }
+              ::view-transition-group(a) { row-gap: 11px }
+            </style>
+            <div id=a>a</div>
+            <div id=b>b</div>
+            """);
+        document.StartViewTransition();
+        AdvanceFrames(2);
+
+        string[] properties = ["z-index", "opacity", "order", "flex-grow", "flex-shrink", "column-gap", "row-gap"];
+        Assert.Equal(["1", "0.25", "3", "4", "5", "5px", "10px"], properties.Select(property => GetComputed(document, "::view-transition-group(a)", property)));
+        Assert.Equal(["2", "0.5", "3", "3", "1", "normal", "7px"], properties.Select(property => GetComputed(document, @"::view-transition-group(b\.c)", property)));
+    }
+
+    [Fact]
+    public void Animation_TheCostOfAFrameIsProportionalToTheNumberOfNames()
+    {
+        // The dynamic style sheet of the transition has rules for each name, and each pseudo-element originates from the root
+        // element: a pseudo-element is only matched with the rules of its name
+        var small = MeasureFrame(100);
+        var large = MeasureFrame(800);
+        Assert.InRange(large, 0, small * 8 * 5 / 4);
+
+        long MeasureFrame(int count)
+        {
+            var document = Load("<!DOCTYPE html><style>div { view-transition-name: match-element; height: 5px } ::view-transition-group(*) { animation-duration: 10s }</style>" + string.Concat(Enumerable.Repeat("<div>a</div>", count)));
+            var transition = document.StartViewTransition();
+            AdvanceFrames(3);
+            Assert.Equal(count + 1, transition.NamedElements.Count);
+            Assert.True(transition.Ready.IsCompletedSuccessfully);
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            AdvanceFrames();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
     public void GeneratedNames_AutoAndMatchElement()
     {
         var document = Load("""

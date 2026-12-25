@@ -1,7 +1,7 @@
 namespace Meziantou.Framework.WasmEngine.Components.Runtime;
 
 /// <summary>A table of handles (canonical ABI "Table"): index 0 is never used, the free indices are reused (last freed first).</summary>
-internal sealed class ComponentTable<T>
+internal sealed class ComponentTable<T>(ComponentInstanceState owner)
     where T : class
 {
     public const int MaxLength = (1 << 28) - 1;
@@ -9,17 +9,8 @@ internal sealed class ComponentTable<T>
     private readonly List<T?> _array = [null];
     private readonly Stack<int> _free = new();
 
-    public IEnumerable<T> Items
-    {
-        get
-        {
-            foreach (var item in _array)
-            {
-                if (item is not null)
-                    yield return item;
-            }
-        }
-    }
+    /// <summary>The number of items (the finalizer of the instance reads it).</summary>
+    public int Count { get; private set; }
 
     public T Get(long index)
     {
@@ -43,17 +34,23 @@ internal sealed class ComponentTable<T>
 
     public int Add(T item)
     {
+        owner.Store.CountHandle();
         if (_free.TryPop(out var index))
         {
             _array[index] = item;
+            Count++;
             return index;
         }
 
         index = _array.Count;
         if (index > MaxLength)
+        {
+            owner.Store.ReleaseHandle();
             throw ComponentTrap.Create("handle table is full");
+        }
 
         _array.Add(item);
+        Count++;
         return index;
     }
 
@@ -62,6 +59,8 @@ internal sealed class ComponentTable<T>
         var item = Get(index);
         _array[(int)index] = null;
         _free.Push((int)index);
+        Count--;
+        owner.Store.ReleaseHandle();
         return item;
     }
 }
@@ -73,6 +72,13 @@ internal static class ComponentTrap
     {
         ComponentThread.Current?.Task.Instance.Store.LockDown();
         return new WasmTrapException(message);
+    }
+
+    /// <summary>The trap of a WebAssembly exception that reaches the boundary of a component: the other components, and the host, cannot catch it.</summary>
+    public static WasmTrapException CreateFromException(WasmThrowException exception)
+    {
+        ComponentThread.Current?.Task.Instance.Store.LockDown();
+        return new WasmTrapException("an exception escaped a component function: " + exception.Message, exception);
     }
 
     public static void ThrowIf(bool condition, string message)

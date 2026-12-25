@@ -4,9 +4,10 @@ namespace Meziantou.Xunit;
 /// Skips the test when every condition defined by the attribute matches; otherwise the test runs.
 /// </summary>
 /// <remarks>
-/// The attribute can be applied to a test method and to its test class. When both define a condition, the test is skipped when either of them matches.
+/// The attribute can be applied to a test method, to its test class and to the base classes of the test class, and several times to
+/// the same target. The test is skipped when any of these attributes matches.
 /// </remarks>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
 public sealed class SkipIfAttribute : ConditionalTestAttributeBase
 {
     /// <summary>

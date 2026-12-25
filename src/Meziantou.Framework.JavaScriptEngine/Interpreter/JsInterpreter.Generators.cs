@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Diagnostics;
 
 namespace Meziantou.Framework.JavaScriptEngine.Interpreter;
@@ -194,8 +195,17 @@ internal static partial class JsInterpreter
             _ when realm.Engine.Options.ExposeExceptionDetails => "The execution was stopped by a .NET exception: " + exception.GetType().FullName + ": " + exception.Message,
             _ => "The execution was stopped by a .NET exception",
         };
-        return realm.CreateError(ErrorType.Error, message);
+        var error = realm.CreateError(ErrorType.Error, message);
+        if (exception is JsTerminationException termination)
+        {
+            TerminationErrors.Add(error, termination);
+        }
+
+        return error;
     }
+
+    /// <summary>The errors of <see cref="CreateAbortError"/> for a termination (they are rare: the error objects have no field for it).</summary>
+    internal static ConditionalWeakTable<JsObject, JsTerminationException> TerminationErrors { get; } = [];
 
     /// <summary>
     /// Await(value): the continuations run in a promise job when the promise settles. False when PromiseResolve throws (e.g.

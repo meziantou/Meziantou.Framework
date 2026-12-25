@@ -48,7 +48,7 @@ public sealed class SampleTests
 
 `RunIf` executes the test only when all specified conditions match. `SkipIf` skips the test when all specified conditions match.
 
-Both attributes can be applied to a test method and to its test class, but only once per target. An attribute that specifies no condition has no effect.
+Both attributes can be applied to a test method, to its test class and to the base classes of the test class, and several times to the same target. All of them apply: the test runs only when every `RunIf` matches and no `SkipIf` matches. An attribute that specifies no condition has no effect.
 
 Conditions are evaluated once the test class instance has been created. Class fixtures, the test class constructor and `IAsyncLifetime.InitializeAsync` therefore run even when the test ends up being skipped.
 

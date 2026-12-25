@@ -107,13 +107,14 @@ internal sealed partial class SoftwareGpuDevice
         var sharedRoots = CreateRoots(program, lanes, dispatch.BindGroups, dispatch.Immediates);
         var resources = CreateResources(program, dispatch.BindGroups);
 
-        ShaderExecution CreateExecution()
+        ShaderExecution CreateExecution(bool isHelperThread)
         {
             var roots = (ShaderRoot[])sharedRoots.Clone();
             roots[ShaderProgram.LaneRoot] = new ShaderRoot(new byte[Math.Max(1, program.LaneMemorySize * lanes)], 0, program.LaneMemorySize, program.LaneMemorySize);
             roots[ShaderProgram.WorkgroupRoot] = new ShaderRoot(new byte[program.WorkgroupMemorySize], 0, program.WorkgroupMemorySize);
             var execution = program.CreateExecution(lanes, roots, budget);
             execution.Resources = resources;
+            execution.IsHelperThread = isHelperThread;
             if (pipeline.SubgroupSize != 0)
             {
                 execution.SubgroupSize = (int)pipeline.SubgroupSize;
@@ -195,13 +196,13 @@ internal sealed partial class SoftwareGpuDevice
 
             // The workgroup variables are zero-initialized for each workgroup
             Array.Clear(execution.Roots[ShaderProgram.WorkgroupRoot].Data);
-            program.Run(execution, ShaderMask.Create(lanes));
+            program.Run(execution, execution.GetFirstLanes(lanes));
         }
 
-        var parallelism = Options.MaxDegreeOfParallelism;
-        if (workgroups == 1 || parallelism == 1)
+        var parallelism = Options.MaxDegreeOfParallelism is > 0 and var maximum ? maximum : Environment.ProcessorCount;
+        if (workgroups == 1 || parallelism == 1 || OperatingSystem.IsBrowser())
         {
-            var execution = CreateExecution();
+            var execution = CreateExecution(isHelperThread: false);
             for (long index = 0; index < workgroups; index++)
             {
                 RunWorkgroup(execution, index);
@@ -211,22 +212,7 @@ internal sealed partial class SoftwareGpuDevice
             return;
         }
 
-        try
-        {
-            Parallel.For(0, workgroups, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, CreateExecution, (index, _, execution) =>
-            {
-                RunWorkgroup(execution, index);
-                return execution;
-            }, program.ReleaseExecution);
-        }
-        catch (AggregateException ex) when (ex.InnerExceptions.OfType<GpuBackendDeviceLostException>().FirstOrDefault() is { } lost)
-        {
-            throw new GpuBackendDeviceLostException(lost.Message);
-        }
-        catch (AggregateException ex) when (ex.InnerExceptions.OfType<InsufficientExecutionStackException>().Any())
-        {
-            throw new GpuBackendDeviceLostException("The shaders are too complex for the remaining stack.");
-        }
+        WorkgroupRunner<ShaderExecution>.Run(workgroups, parallelism, budget, CreateExecution, RunWorkgroup, program.ReleaseExecution);
     }
 
     private static void SetVector(uint[] register, int componentOffset, int lanes, int lane, uint x, uint y, uint z)

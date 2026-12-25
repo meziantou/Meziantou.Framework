@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
@@ -66,8 +67,11 @@ internal sealed class CssDeclarationEntry(CssLonghandSnapshot snapshot, bool imp
 /// serialized value, empty for a longhand whose value is only known through the shorthand that set it: <paramref name="PendingShorthandName"/>
 /// and <paramref name="PendingShorthandValue"/> are then the name and the serialized value of that shorthand (a
 /// pending-substitution value, https://drafts.csswg.org/css-variables/#variables-in-shorthands, or a system font).
+/// <paramref name="EntryName"/> is the name of the <see cref="CssDeclarationEntry"/> that the declaration serializes alone (the
+/// name of a custom property is not escaped, and the name of a descriptor may be the one of a shorthand property, e.g. the
+/// <c>size</c> of <c>@page</c>), or null for the longhands serialized together and for the declarations that are not entries.
 /// </summary>
-internal readonly record struct CssSerializedDeclaration(string Name, string Value, bool Important, string? PendingShorthandName = null, string? PendingShorthandValue = null);
+internal readonly record struct CssSerializedDeclaration(string Name, string Value, bool Important, string? PendingShorthandName = null, string? PendingShorthandValue = null, string? EntryName = null);
 
 /// <summary>https://drafts.csswg.org/cssom/#the-cssstyledeclaration-interface</summary>
 /// <seealso href="https://drafts.csswg.org/cssom/#cssstyledeclaration"/>
@@ -83,6 +87,12 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
 
     /// <summary>The value of the style attribute the declarations were parsed from (the owner node's declarations are updated lazily).</summary>
     private string? _source;
+
+    // Whether the value of the style attribute is the serialization of the declarations, not computed yet (see SerializeOutdatedStyleAttribute)
+    private bool _isStyleAttributeOutdated;
+
+    // Whether the declarations of the style attribute, now or since the attribute was parsed, may declare a named timeline
+    private bool _mayDeclareTimeline;
 
     // Whether the updates of the style attribute are deferred (see SetComputedProperties)
     private bool _deferStyleAttributeUpdate;
@@ -118,7 +128,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     {
         get
         {
-            if (_ownerNode is not null)
+            if (_ownerNode is not null && !_isStyleAttributeOutdated)
             {
                 var value = _ownerNode.GetAttributeValue("style");
                 if (!ReferenceEquals(value, _source))
@@ -126,6 +136,8 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
                     // The attribute changed and the updating flag is unset: the declarations are reparsed, unless the value is
                     // blocked by a content security policy (https://html.spec.whatwg.org/multipage/dom.html#the-style-attribute)
                     _declarations.Clear();
+                    Version++;
+                    _mayDeclareTimeline = value is not null && MayDeclareTimeline(value);
                     if (value is not null && !ReferenceEquals(value, (_ownerNode.RareDataOrNull as Dom.ElementRareData)?.BlockedStyleAttribute))
                     {
                         ParseDeclarationBlock(value, _declarations, atRule: null, IsQuirksMode);
@@ -139,6 +151,9 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
             return _declarations;
         }
     }
+
+    /// <summary>Changes when the declarations change through the CSSOM or with the style attribute (see <see cref="Declarations"/>).</summary>
+    internal int Version { get; private set; }
 
     /// <summary>
     /// Gets or sets the serialization of the declaration block. Setting the value replaces all the declarations.
@@ -154,9 +169,10 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
             ThrowIfReadOnly();
             var declarations = Declarations;
             declarations.Clear();
+            Version++;
             ParseDeclarationBlock(value ?? "", declarations, _atRule, IsQuirksMode);
             SetBaseUrls(declarations);
-            UpdateStyleAttribute();
+            UpdateStyleAttribute(allDeclarationsChanged: true);
         }
     }
 
@@ -407,6 +423,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         if (declared.ShorthandName is null && !string.Equals(declared.Value, value, StringComparison.Ordinal) && string.Equals(declared.Value, value, StringComparison.OrdinalIgnoreCase))
         {
             declaration.Value = declared with { Value = value, TypedValue = null };
+            Version++;
             UpdateStyleAttribute();
         }
     }
@@ -442,7 +459,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         // with a value that the end of a declaration would not end (an unclosed function, block, string or url, or an escaped
         // EOF): its parsed value is shared with the declarations
         List<CssLonghandValue>? longhands;
-        if (first == 0 && last == values.Count - 1 && originalText.Length <= ParsedValueCache.MaxTextLength && IsClosedAtEndOfFile(values[last], originalText, preprocessed))
+        if (first == 0 && last == values.Count - 1 && ParsedValueCache.CanCache(property, originalText) && IsClosedAtEndOfFile(values[last], originalText, preprocessed))
         {
             var cache = ParsedValueCache.Declarations;
             if (!cache.TryGetValue(atRule, property, originalText, out longhands))
@@ -1061,6 +1078,14 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     private bool SetDeclaration(CssLonghandValue value, bool important, Dictionary<string, CssDeclarationEntry>? index = null)
     {
         var declarations = Declarations;
+        Version++;
+        if (_ownerNode is not null)
+        {
+            // The features that the change of the attribute records are the ones of its new declarations
+            _ownerNode.RecordInlineStyleFeatures(value.Name);
+            _mayDeclareTimeline = _mayDeclareTimeline || MayDeclareTimeline(value.Name) || MayDeclareTimeline(value.Value) || (value.ShorthandValue is { } shorthandValue && MayDeclareTimeline(shorthandValue));
+        }
+
         var declaration = index is not null ? index.GetValueOrDefault(value.Name) : FindByName(declarations, value.Name);
         if (declaration is not null)
         {
@@ -1186,6 +1211,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     {
         var removed = false;
         var declarations = Declarations;
+        Version++;
         if (GetShorthand(property) is { } shorthand)
         {
             var longhands = new HashSet<string>(CssPropertyRegistry.GetLonghandsRecursive(shorthand), StringComparer.Ordinal);
@@ -1204,10 +1230,31 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     {
         if (IsReadOnly)
             throw DomException.NoModificationAllowed("The declarations are read-only");
+
+        // The value of the attribute before the change is reported (e.g. to a mutation observer that was added since the value is out of date)
+        if (_isStyleAttributeOutdated && _ownerNode!.NeedsAttributeValues("style"))
+        {
+            _ownerNode.GetAttributeValue("style");
+        }
     }
 
-    /// <summary>https://drafts.csswg.org/cssom/#update-style-attribute-for</summary>
-    private void UpdateStyleAttribute()
+    private static bool MayDeclareTimeline(string text) => text.Contains("timeline", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Returns the value of the style attribute that <see cref="UpdateStyleAttribute"/> did not compute.</summary>
+    internal string SerializeOutdatedStyleAttribute()
+    {
+        Debug.Assert(_isStyleAttributeOutdated);
+        _source = SerializeDeclarationBlock(_declarations);
+        _isStyleAttributeOutdated = false;
+        return _source;
+    }
+
+    /// <summary>
+    /// https://drafts.csswg.org/cssom/#update-style-attribute-for: the value of the attribute is only serialized when it is
+    /// read, so the time of a change does not depend on the number of declarations.
+    /// </summary>
+    /// <param name="allDeclarationsChanged">Whether all the declarations were replaced, without calling <see cref="SetDeclaration"/>.</param>
+    private void UpdateStyleAttribute(bool allDeclarationsChanged = false)
     {
         if (_deferStyleAttributeUpdate)
             return;
@@ -1217,6 +1264,12 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         {
             Cascade.CssStyleVersion.Increment(_parentRule);
             _parentRule?.ParentStyleSheet?.RequestCssResourcesUpdate();
+            return;
+        }
+
+        if (!allDeclarationsChanged && _ownerNode.TrySetOutdatedStyleAttribute(_mayDeclareTimeline))
+        {
+            _isStyleAttributeOutdated = true;
             return;
         }
 
@@ -1274,7 +1327,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         var values = declaration.ValueSpan;
         var text = values.IsEmpty ? default : source.AsSpan(values[0].Start..Math.Min(values[^1].End, source.Length)).Trim(" \t\n");
         string? originalText = null;
-        var cacheable = text.Length <= ParsedValueCache.MaxTextLength;
+        var cacheable = ParsedValueCache.CanCache(name, text);
 
         // A value that ends at the end of the input (e.g. the last declaration of a style attribute, usually not followed by
         // ";") has the same component values as the same text followed by ";", and shares its parsed value, when its last
@@ -1401,26 +1454,102 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     /// such a declaration of their logical property group (e.g. the longhands of <c>corner-block-start</c> around
     /// <c>border-end-end-radius</c>) can be adjacent once parsed again: serializing them again writes the shorthand. The
     /// declarations are serialized again in the order in which their serialization is parsed until that order does not change.
+    /// The longhands whose value is only known through the shorthand that set them are written as that shorthand (see
+    /// <see cref="ReplacePendingLonghands"/>).
     /// </remarks>
     internal static List<CssSerializedDeclaration> GetStableSerializedDeclarations(List<CssDeclarationEntry> declarations)
     {
         // The order usually does not change after the first pass: the number of passes is bounded, in case it does not converge
         const int MaxPasses = 8;
         var parsedOrder = new List<CssDeclarationEntry>(declarations.Count);
-        var result = GetSerializedDeclarations(declarations, parsedOrder);
+        var result = ReplacePendingLonghands(GetSerializedDeclarations(declarations, parsedOrder), parsedOrder);
         for (var pass = 1; pass < MaxPasses; pass++)
         {
-            // The longhands whose value is only known through the shorthand that set them are written as that shorthand by
-            // the formatters (CssWriter.WritePendingLonghandsAsShorthand): their parsed order is not the one of parsedOrder
-            if (parsedOrder.SequenceEqual(declarations) || result.Exists(declaration => declaration.PendingShorthandName is not null))
+            if (parsedOrder.SequenceEqual(declarations))
                 break;
 
             declarations = parsedOrder;
             parsedOrder = new List<CssDeclarationEntry>(declarations.Count);
-            result = GetSerializedDeclarations(declarations, parsedOrder);
+            result = ReplacePendingLonghands(GetSerializedDeclarations(declarations, parsedOrder), parsedOrder);
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Replaces the longhands whose value is only known through the shorthand that set them (e.g. the longhands of
+    /// <c>border: var(--width) solid</c> followed by <c>border-right-color: red</c>) by that shorthand, at the position of the first
+    /// of them: the CSSOM serialization writes <c>border-top-width: ;</c>, as the browsers, which is invalid and is not parsed again.
+    /// </summary>
+    /// <param name="declarations">The declarations returned by <see cref="GetSerializedDeclarations(List{CssDeclarationEntry})"/>.</param>
+    /// <param name="parsedOrder">
+    /// When not null, the declarations of the longhands, which are replaced by the declarations in the order in which the result is parsed.
+    /// </param>
+    internal static List<CssSerializedDeclaration> ReplacePendingLonghands(List<CssSerializedDeclaration> declarations, List<CssDeclarationEntry>? parsedOrder = null)
+    {
+        if (!declarations.Exists(static declaration => declaration.PendingShorthandName is not null))
+            return declarations;
+
+        // The declaration of the result that gives the value of each longhand
+        var owners = new Dictionary<string, CssSerializedDeclaration>(StringComparer.Ordinal);
+        foreach (var declaration in declarations)
+        {
+            if (declaration.PendingShorthandName is not null)
+            {
+                owners[declaration.EntryName ?? declaration.Name] = GetShorthandDeclaration(declaration);
+                continue;
+            }
+
+            foreach (var longhand in GetEntryNames(declaration))
+            {
+                owners[longhand] = declaration;
+            }
+        }
+
+        var result = new List<CssSerializedDeclaration>(declarations.Count);
+        var writtenShorthands = new HashSet<CssSerializedDeclaration>();
+        foreach (var declaration in declarations)
+        {
+            if (declaration.PendingShorthandName is null)
+            {
+                result.Add(declaration);
+                continue;
+            }
+
+            var shorthand = GetShorthandDeclaration(declaration);
+            if (!writtenShorthands.Add(shorthand))
+                continue;
+
+            // Parsing the shorthand sets all its longhands: it is written before the declarations of the ones that have another
+            // value (a declaration set by setProperty() keeps the position of the longhand)
+            var longhands = GetEntryNames(shorthand).ToHashSet(StringComparer.Ordinal);
+            var index = result.FindIndex(previous => (shorthand.Important || !previous.Important) && GetEntryNames(previous).Any(name => longhands.Contains(name) && owners.TryGetValue(name, out var owner) && owner == previous));
+            result.Insert(index < 0 ? result.Count : index, shorthand);
+        }
+
+        if (parsedOrder is not null)
+        {
+            var entries = parsedOrder.ToDictionary(static entry => entry.Name, StringComparer.Ordinal);
+            parsedOrder.Clear();
+            foreach (var declaration in result)
+            {
+                foreach (var longhand in GetEntryNames(declaration))
+                {
+                    if (owners.TryGetValue(longhand, out var owner) && owner == declaration && entries.TryGetValue(longhand, out var entry))
+                    {
+                        parsedOrder.Add(entry);
+                    }
+                }
+            }
+        }
+
+        return result;
+
+        static CssSerializedDeclaration GetShorthandDeclaration(CssSerializedDeclaration declaration) => new(declaration.PendingShorthandName!, declaration.PendingShorthandValue!, declaration.Important);
+
+        // The names of the entries that parsing a declaration sets
+        static IReadOnlyList<string> GetEntryNames(CssSerializedDeclaration declaration)
+            => declaration.EntryName is null && CssPropertyRegistry.Get(declaration.Name) is { IsShorthand: true } shorthand ? CssPropertyRegistry.GetLonghandsRecursive(shorthand) : [declaration.EntryName ?? declaration.Name];
     }
 
     /// <param name="parsedOrder">
@@ -1519,8 +1648,8 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
 
             var longhandValue = declaration.Value;
             result.Add(longhandValue is { Value.Length: 0, ShorthandName: { } pendingShorthandName, ShorthandValue: { } pendingShorthandValue }
-                ? new CssSerializedDeclaration(property, "", declaration.Important, pendingShorthandName, pendingShorthandValue)
-                : new CssSerializedDeclaration(CssPropertyRegistry.IsCustomProperty(property) ? CssSerializer.SerializeIdentifier(property) : property, longhandValue.Value, declaration.Important));
+                ? new CssSerializedDeclaration(property, "", declaration.Important, pendingShorthandName, pendingShorthandValue, EntryName: property)
+                : new CssSerializedDeclaration(CssPropertyRegistry.IsCustomProperty(property) ? CssSerializer.SerializeIdentifier(property) : property, longhandValue.Value, declaration.Important, EntryName: property));
             parsedOrder?.Add(declaration);
             alreadySerialized.Add(property);
         }

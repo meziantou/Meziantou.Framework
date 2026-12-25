@@ -11,9 +11,16 @@ available are reproduced below.
 - Project: DiffEngine
 - Source: <https://github.com/VerifyTests/DiffEngine>
 - License: <https://github.com/VerifyTests/DiffEngine/blob/main/license.txt>
-- Commit: 76eb7f69e5bcd5509f230a266bf78c8ff024e4d2
+- Commit: 7a2d20ccbae2582fb6b42d234ce723bf838b4370 (the last one the definitions were compared with)
 - Files: `DiffTool.cs` and `DiffTools.cs`, based on the definitions of the diff tools of DiffEngine: their
   resolution order, executable names, install paths, launch arguments and binary extensions
+- Differences kept on purpose: the tools that only DiffEngine supports are not included (Code Compare, Diffoniq,
+  VisualDiffer and DiffEngineViewer); the options that only change the preferences of a tool are not used (read-only
+  side, new window, editor settings); the text tools that do not compare images do not declare
+  `.svg` or `.bin`; on macOS, Guiffy is started with `guiffy`, Vim with `vim` and Beyond Compare with `bcompare`;
+  DeltaWalker does not declare `.html`, which is text; the image formats of Araxis Merge are the ones of its
+  documentation, and its `compare` command is not searched for in `PATH`; and `TortoiseGitIDiff` gets `/left:` and
+  `/right:`, as `TortoiseIDiff` does
 
 ```
 MIT License

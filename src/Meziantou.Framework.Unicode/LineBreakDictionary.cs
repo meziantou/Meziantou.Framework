@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using LineBreak = Meziantou.Framework.UnicodeLineBreakClass;
 
 namespace Meziantou.Framework;
@@ -65,61 +66,97 @@ public sealed class LineBreakDictionary
     private readonly DenseChildren[] _denseChildren;
     private readonly int[] _denseNodes;
 
-    private LineBreakDictionary(List<string> words)
+    private LineBreakDictionary(IEnumerable<ReadOnlyMemory<char>> sortedWords)
     {
-        words.Sort(StringComparer.Ordinal);
-
-        var firstChildren = new List<int>();
-        var letters = new List<char> { '\0' };
-        var wordNodes = new List<int>();
-
-        // A node is the words that share a prefix: a range of the sorted list, and the length of the prefix.
-        var nodes = new Queue<(int Start, int End, int Depth)>();
-        nodes.Enqueue((0, words.Count, 0));
-        while (nodes.TryDequeue(out var node))
+        // The nodes are numbered level by level, and the nodes of a level are in the order of the sorted words: a first
+        // read of the words counts the nodes of each level, so that a second one writes them in arrays of the final length.
+        // levelNodes[depth] is the number of nodes of the level, then the number of the next node to write.
+        var levelNodes = new List<int> { 1 };
+        var previous = new List<char>();
+        foreach (var word in sortedWords)
         {
-            // The nodes are dequeued in the order of their numbers.
-            var index = firstChildren.Count;
-            firstChildren.Add(letters.Count);
-
-            // The word that is the prefix itself comes first, as many times as it is in the list.
-            var start = node.Start;
-            if (start < node.End && words[start].Length == node.Depth)
+            var letters = word.Span;
+            for (var depth = GetCommonPrefixLength(previous, letters) + 1; depth <= letters.Length; depth++)
             {
-                wordNodes.Add(index);
-                while (start < node.End && words[start].Length == node.Depth)
+                if (depth == levelNodes.Count)
                 {
-                    start++;
-                }
-            }
-
-            while (start < node.End)
-            {
-                var letter = words[start][node.Depth];
-                var end = start + 1;
-                while (end < node.End && words[end][node.Depth] == letter)
-                {
-                    end++;
+                    levelNodes.Add(0);
                 }
 
-                letters.Add(letter);
-                nodes.Enqueue((start, end, node.Depth + 1));
-                start = end;
+                levelNodes[depth]++;
             }
+
+            SetPrevious(previous, letters);
         }
 
-        firstChildren.Add(letters.Count);
-        _firstChildren = [.. firstChildren];
-        _letters = [.. letters];
-        _isWord = new ulong[(_letters.Length + 63) / 64];
-        foreach (var node in wordNodes)
+        // The level after the last one is empty: its first node is the end of the nodes.
+        levelNodes.Add(0);
+        var nodeCount = 0;
+        for (var depth = 0; depth < levelNodes.Count; depth++)
         {
-            _isWord[node >> 6] |= 1UL << (node & 63);
+            var count = levelNodes[depth];
+            levelNodes[depth] = nodeCount;
+            nodeCount += count;
         }
 
-        WordCount = wordNodes.Count;
+        _firstChildren = new int[nodeCount + 1];
+        _letters = new char[nodeCount];
+        _isWord = new ulong[(nodeCount + 63) / 64];
+        _firstChildren[0] = levelNodes[1];
+        _firstChildren[nodeCount] = nodeCount;
+        previous.Clear();
+        foreach (var word in sortedWords)
+        {
+            var letters = word.Span;
+            var node = levelNodes[letters.Length] - 1;
+            for (var depth = GetCommonPrefixLength(previous, letters) + 1; depth <= letters.Length; depth++)
+            {
+                // The children of the nodes before this one in its level are written: its children are the next ones.
+                node = levelNodes[depth]++;
+                _letters[node] = letters[depth - 1];
+                _firstChildren[node] = levelNodes[depth + 1];
+            }
+
+            // The nodes of a word that is twice in the list are written: the last one of its level is its own.
+            ref var isWord = ref _isWord[node >> 6];
+            var bit = 1UL << (node & 63);
+            if ((isWord & bit) == 0)
+            {
+                isWord |= bit;
+                WordCount++;
+            }
+
+            SetPrevious(previous, letters);
+        }
+
         (_denseChildren, _denseNodes) = CreateDenseChildren(_firstChildren, _letters);
+
+        static int GetCommonPrefixLength(List<char> previous, ReadOnlySpan<char> word)
+        {
+            var previousWord = CollectionsMarshal.AsSpan(previous);
+            var length = previousWord.CommonPrefixLength(word);
+            if (length < previousWord.Length && (length == word.Length || word[length] < previousWord[length]))
+                throw new InvalidOperationException("The words are not sorted");
+
+            return length;
+        }
+
+        static void SetPrevious(List<char> previous, ReadOnlySpan<char> word)
+        {
+            previous.Clear();
+            previous.AddRange(word);
+        }
     }
+
+    /// <summary>Creates a dictionary from words that are valid and sorted, without a copy of the words.</summary>
+    /// <param name="words">
+    /// The words, in ordinal order: none is empty, and they have no unpaired surrogate. They are enumerated twice, and the
+    /// memory of a word is only read before the next one: the enumeration can use the same buffer for every word.
+    /// </param>
+    /// <returns>The dictionary, whose words are the ones <see cref="Parse(ReadOnlySpan{char}, LineBreakDictionaryOptions?)"/> would give.</returns>
+    /// <exception cref="InvalidOperationException">The words are not sorted.</exception>
+    /// <remarks><c>Meziantou.Framework.Unicode.Dictionaries</c> calls this method: an application can have a later version of this package, so its signature must not change.</remarks>
+    internal static LineBreakDictionary CreateFromSortedWords(IEnumerable<ReadOnlyMemory<char>> words) => new(words);
 
     /// <summary>Gets the number of distinct words.</summary>
     public int WordCount { get; }
@@ -240,7 +277,8 @@ public sealed class LineBreakDictionary
             list.Add(line.ToString());
         }
 
-        return new LineBreakDictionary(list);
+        list.Sort(StringComparer.Ordinal);
+        return new LineBreakDictionary(list.Select(word => word.AsMemory()));
     }
 
     /// <summary>Creates a dictionary from the UTF-8 text of a word list.</summary>

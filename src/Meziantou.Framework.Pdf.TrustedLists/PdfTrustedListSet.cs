@@ -15,11 +15,14 @@ public sealed class PdfTrustedListSet : IPdfTrustServiceProvider
     // The saved lists, in base64: each list is up to 64 MB, and the European lists are much smaller
     private const int MaxSavedSize = 1024 * 1024 * 1024;
 
+    private readonly Lazy<TrustServiceIndex> _index;
+
     internal PdfTrustedListSet(PdfTrustedList listOfTrustedLists, IReadOnlyList<PdfTrustedList> lists, IReadOnlyList<PdfTrustedListFailure> failures)
     {
         ListOfTrustedLists = listOfTrustedLists;
         Lists = lists;
         Failures = failures;
+        _index = new(() => new TrustServiceIndex(lists.Prepend(listOfTrustedLists).SelectMany(list => list.Services)));
     }
 
     /// <summary>Gets the list of trusted lists.</summary>
@@ -88,6 +91,6 @@ public sealed class PdfTrustedListSet : IPdfTrustServiceProvider
     {
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(otherCertificates);
-        return PdfTrustedList.FindTrustService(Lists.Prepend(ListOfTrustedLists).SelectMany(list => list.Services), certificate, otherCertificates, time);
+        return _index.Value.Find(certificate, otherCertificates, time);
     }
 }

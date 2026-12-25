@@ -147,7 +147,13 @@ public sealed partial class SvgMinifyFormatter
                         : null;
 
                 default:
-                    return element.GetAttributeValue("points") is { } points ? SvgValueMinifier.GetPolylinePathData(points, closed: element.LocalName == "polygon") : null;
+                    var index = element.FindAttribute(@namespace: null, "points");
+                    if (index < 0)
+                        return null;
+
+                    // The numbers that have too many digits can be computed once they are rounded
+                    var closed = element.LocalName == "polygon";
+                    return SvgValueMinifier.GetPolylinePathData(element.GetAttributeValue(index), closed) ?? SvgValueMinifier.GetPolylinePathData(_analysis.GetValue(element, index), closed);
             }
 
             SvgDecimal? TryGetLength(string name)

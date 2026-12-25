@@ -199,7 +199,7 @@ public sealed partial class UserInput
         {
             foreach (var listener in eventTarget.EventListenerList)
             {
-                if (listener.Type == type && listener.Passive != true)
+                if (listener.Type == type && listener.Passive != true && !listener.Removed)
                     return true;
             }
 

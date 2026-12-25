@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -33,6 +34,15 @@ internal sealed unsafe partial class Machine
     private int _highWater;
     // Set by the timer of the interruptions of the runtime (see RequestInterruptCheck); the compiled code reads it
     internal bool _interruptRequested;
+
+    // The index of the machine in its timer, or -1 (InterruptionTimer uses it, under its lock)
+    internal int _interruptionIndex = -1;
+
+    // Whether _interruptRequested stays set: the machine checks the interruption each time it can
+    private readonly bool _alwaysChecksInterrupt;
+
+    // The timestamp of the next call of the action of the store, when the platform has no threads for the timer, or null
+    private long? _nextInterruptPoll;
     private readonly int _compilationThreshold;
 
     // The number of backward branches of the interpreted calls of a function after which a call continues in .NET code
@@ -64,13 +74,16 @@ internal sealed unsafe partial class Machine
         _compilationThreshold = _runtime.Options.CompilationThreshold;
         _osrThreshold = _compilationThreshold < 0 ? int.MaxValue : _runtime.Options.OsrThreshold ?? Math.Max(_compilationThreshold, 1) * OsrIterationsPerCall;
 
-        _interruptRequested = _runtime.Options.InterruptsAllLoops;
+        _alwaysChecksInterrupt = _runtime.Options.InterruptsAllLoops;
 
         // Only the stores that can interrupt their code are asked to call their action
-        if (store.Options.CheckInterrupt is not null)
+        if (store.Options.CheckInterrupt is not null && (_runtime.Options.PollsInterruptions || !_runtime.Interruptions.Register(this)))
         {
-            _runtime.Interruptions.Register(this);
+            _alwaysChecksInterrupt = true;
+            _nextInterruptPoll = Stopwatch.GetTimestamp() + _runtime.Interruptions.Interval;
         }
+
+        _interruptRequested = _alwaysChecksInterrupt;
     }
 
     public Slot[] Stack => _stack;
@@ -284,6 +297,10 @@ internal sealed unsafe partial class Machine
             return;
         }
 
+        // The compilers need more stack than the interpreter: another call compiles the function
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            return;
+
         // One thread compiles the function, the others interpret it meanwhile (the read avoids an interlocked write per call)
         if (Volatile.Read(ref code.CompilationStarted) != 0 || Interlocked.Exchange(ref code.CompilationStarted, 1) != 0)
             return;
@@ -303,6 +320,7 @@ internal sealed unsafe partial class Machine
 
         if (compiled is null)
         {
+            code.PendingTyped = null;
             code.CompilationFailed = true;
         }
         else
@@ -344,14 +362,6 @@ internal sealed unsafe partial class Machine
                 goto Start;
             }
         }
-        catch (InvalidProgramException) when (!JitOps.ThrowOnInvalidProgram)
-        {
-            // The .NET code is not valid: the exception is thrown before it runs, so the function is interpreted instead
-            function.Code.CompilationFailed = true;
-            function.Code.Compiled = null;
-            function.Code.PendingTyped = null;
-            Run(function, fp);
-        }
         finally
         {
             _jitDepthLimit = savedLimit;
@@ -359,7 +369,7 @@ internal sealed unsafe partial class Machine
         }
     }
 
-    /// <summary>Publishes the entries of a function whose code ran: the JIT of .NET compiled it, so the compiled callers can call it directly.</summary>
+    /// <summary>Publishes the entries of a function whose code ran: the compiled callers can call it directly.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void PublishEntries(CodeFunction function, JitFunction compiled)
     {
@@ -617,7 +627,27 @@ internal sealed unsafe partial class Machine
     /// <summary>Evaluates a constant expression of an instance.</summary>
     public Slot Evaluate(CompiledCode code, ManagedInstance instance)
     {
-        var function = new CodeFunction(_store, _runtime.Registry.GetFunctionType([], code.Results), instance, code);
+        // Most expressions are one instruction: a segment can have thousands of them
+        if (code.Code is { Length: 2 } instrs && instrs[1].Op == Op.End)
+        {
+            ref readonly var ins = ref instrs[0];
+            switch (ins.Op)
+            {
+                case Op.I32Const or Op.I64Const or Op.F32Const or Op.F64Const:
+                    return new Slot { A = ins.L0 };
+
+                case Op.RefNull:
+                    return default;
+
+                case Op.RefFunc:
+                    return new Slot { R = instance.Functions[ins.I0] };
+
+                case Op.GlobalGet:
+                    return instance.Globals[ins.I0].Value;
+            }
+        }
+
+        var function = new CodeFunction(_store, code.ConstantExpressionType ??= _runtime.Registry.GetFunctionType([], code.Results), instance, code);
         var fp = _top;
         EnsureCapacity(fp + code.FrameSize);
         Run(function, fp);
@@ -692,13 +722,28 @@ internal sealed unsafe partial class Machine
         }
     }
 
+    /// <summary>
+    /// The size, in bytes, of the bulk memory instructions after which the compiled code checks the interruption: the largest
+    /// function runs its smaller ones in a few milliseconds. The loops and the interpreter check in any case.
+    /// </summary>
+    internal const int InterruptibleBulkSize = 256;
+
     /// <summary>Calls <see cref="WasmStoreOptions.CheckInterrupt"/> (the compiled code calls it when <see cref="_interruptRequested"/> is set).</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal void CheckInterruptSlow()
     {
-        Volatile.Write(ref _interruptRequested, _runtime.Options.InterruptsAllLoops);
+        Volatile.Write(ref _interruptRequested, _alwaysChecksInterrupt);
         if (_store.Options.CheckInterrupt is not { } checkInterrupt)
             return;
+
+        if (_nextInterruptPoll is { } nextPoll)
+        {
+            var now = Stopwatch.GetTimestamp();
+            if (now < nextPoll)
+                return;
+
+            _nextInterruptPoll = now + _runtime.Interruptions.Interval;
+        }
 
         // The action can call functions of the store: their frames are after all the slots that the interrupted code uses
         var savedTop = _top;

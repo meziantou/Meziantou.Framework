@@ -186,24 +186,31 @@ internal sealed partial class CssRuleParser
     }
 
     /// <summary>
-    /// Returns whether the order of the rules is valid: the @import rules (and @layer statements) first, then the
-    /// @namespace rules, then the other rules.
+    /// Returns whether the order of the rules is valid once a rule is inserted at an index: the @import rules (and @layer
+    /// statements) first, then the @namespace rules, then the other rules. The order of the rules of the list is valid: only
+    /// the rules at its start, up to the first one that is not one of these at-rules, are examined.
     /// </summary>
-    private static bool IsValidOrder(List<CssRule> rules)
+    private static bool CanInsertRule(List<CssRule> rules, int index, CssRule rule)
     {
-        var state = 0;
-        foreach (var rule in rules)
+        var previousState = 0;
+        for (var i = 0; i < index && previousState < 2; i++)
         {
-            state = GetNextOrderState(state, rule);
-            if (state < 0)
-                return false;
+            previousState = GetNextOrderState(previousState, rules[i]);
         }
 
-        return true;
+        // The rules that follow stay valid from the first one after which the state is the same with and without the inserted rule
+        var state = GetNextOrderState(previousState, rule);
+        for (var i = index; i < rules.Count && state >= 0 && state != previousState; i++)
+        {
+            previousState = GetNextOrderState(previousState, rules[i]);
+            state = GetNextOrderState(state, rules[i]);
+        }
+
+        return state >= 0;
     }
 
     /// <summary>
-    /// Returns the state of the order of the rules (see <see cref="IsValidOrder"/>) after a rule: 0 while there are only
+    /// Returns the state of the order of the rules (see <see cref="CanInsertRule"/>) after a rule: 0 while there are only
     /// @import rules and @layer statements, 1 after a @namespace rule, 2 after another rule, or -1 when the rule cannot follow
     /// the previous ones.
     /// </summary>
@@ -294,9 +301,7 @@ internal sealed partial class CssRuleParser
 
         if (context == CssRuleContext.TopLevel)
         {
-            var copy = new List<CssRule>(list);
-            copy.Insert((int)index, rule);
-            if (!IsValidOrder(copy))
+            if (!CanInsertRule(list, (int)index, rule))
             {
                 if (rule is CssNamespaceRule && list.Exists(r => r is not CssImportRule and not CssNamespaceRule))
                     throw DomException.InvalidState("@namespace rules cannot be inserted after other rules");
@@ -363,9 +368,14 @@ internal sealed partial class CssRuleParser
         rule.SetParentStyleSheet(null);
 
         // The style sheet of a removed @import rule is no longer imported by the style sheet, as in browsers
-        if (rule is CssImportRule { StyleSheet: { } importedSheet })
+        if (rule is CssImportRule importRule)
         {
-            importedSheet.ParentStyleSheet = null;
+            if (sheet?.RootStyleSheet.ImportLoadState is { } importLoadState)
+            {
+                importLoadState.HasRemovedImports = true;
+            }
+
+            importRule.StyleSheet?.ParentStyleSheet = null;
         }
 
         CssStyleVersion.Increment(sheet);
@@ -375,12 +385,21 @@ internal sealed partial class CssRuleParser
     // Rules
     // ----------------------------------------------------------------------------------------------------------------
 
-    private CssRule? ConvertRule(CssSyntaxNode node, CssRuleContext context) => node switch
+    private CssRule? ConvertRule(CssSyntaxNode node, CssRuleContext context)
     {
-        CssQualifiedRule qualified => context is CssRuleContext.Page or CssRuleContext.Function ? null : ParseStyleRule(qualified, nested: context == CssRuleContext.Nested),
-        CssAtRule atRule => ParseAtRule(atRule, context),
-        _ => null,
-    };
+        // The nested rules (up to CssParser.MaxNestingDepth levels) are parsed by recursion
+        if (!StackGuard.HasSufficientStack)
+            return ConvertRuleOnNewStack(node, context);
+
+        return node switch
+        {
+            CssQualifiedRule qualified => context is CssRuleContext.Page or CssRuleContext.Function ? null : ParseStyleRule(qualified, nested: context == CssRuleContext.Nested),
+            CssAtRule atRule => ParseAtRule(atRule, context),
+            _ => null,
+        };
+    }
+
+    private CssRule? ConvertRuleOnNewStack(CssSyntaxNode node, CssRuleContext context) => StackGuard.RunOnNewStack(() => ConvertRule(node, context));
 
     private CssStyleRule? ParseStyleRule(CssQualifiedRule rule, bool nested)
     {
@@ -503,6 +522,7 @@ internal sealed partial class CssRuleParser
     private void ParseFunctionBlock(List<CssComponentValue> block, CssGroupingRule parent)
     {
         List<CssDeclarationEntry>? declarations = null;
+        var index = new DeclarationBlockIndex();
         foreach (var node in CssParser.ConsumeBlockContents(new CssComponentValueStream(block)))
         {
             if (node is CssDeclaration declaration)
@@ -513,15 +533,25 @@ internal sealed partial class CssRuleParser
                     parent.AddChildRule(new CssFunctionDeclarations(declarations));
                 }
 
-                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, CssStyleDeclaration.FunctionContext);
+                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, CssStyleDeclaration.FunctionContext, index: index);
                 continue;
             }
 
             if (ConvertRule(node, CssRuleContext.Function) is { } child)
             {
+                if (declarations is not null)
+                {
+                    index.Complete(declarations);
+                }
+
                 declarations = null;
                 parent.AddChildRule(child);
             }
+        }
+
+        if (declarations is not null)
+        {
+            index.Complete(declarations);
         }
 
         parent.ChildRules.RemoveAll(r => r is CssFunctionDeclarations { Style.Length: 0 });
@@ -610,14 +640,16 @@ internal sealed partial class CssRuleParser
     private List<CssDeclarationEntry> ParseDescriptors(CssSimpleBlock block, string atRule)
     {
         var declarations = new List<CssDeclarationEntry>();
+        var index = new DeclarationBlockIndex();
         foreach (var node in CssParser.ConsumeBlockContents(new CssComponentValueStream(block.Value)))
         {
             if (node is CssDeclaration declaration)
             {
-                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule);
+                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule, index: index);
             }
         }
 
+        index.Complete(declarations);
         return declarations;
     }
 

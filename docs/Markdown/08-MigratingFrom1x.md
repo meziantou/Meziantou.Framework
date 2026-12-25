@@ -74,7 +74,7 @@ The extensions changed in rare constructs:
 
 - A run of delimiters longer than the maximum of its extra emphasis splits as CommonMark does for `***a***`: `+++c+++` is `+<ins>c</ins>+`, where 1.x wrote `+<ins>c+</ins>`. This also applies to `::`, quotes and carets.
 - Pipe tables keep a link whose text has a pipe in one cell. A row whose last pipes are in a link is written after the table, where 1.x wrote it before.
-- In a grid table, the content of a cell is a document of its own: the footnotes and the abbreviations of the outer document do not apply to it, and the definitions of the cell are not visible outside it. Invalid lines before a line that starts another block end the paragraph.
+- In a grid table, the content of a cell is a document of its own: the abbreviations of the outer document do not apply to it, and the definitions of the cell are not visible outside it. A cell can refer to the footnotes and to the link reference definitions of the outer document. Invalid lines before a line that starts another block end the paragraph.
 - In a footnote, a list item continued by an indented block quote keeps it, as outside footnotes.
 - Generic attributes apply to the fenced blocks of every extension, whatever the order of the extensions.
 - An indented `:::x` line after a paragraph of a definition starts a custom container.

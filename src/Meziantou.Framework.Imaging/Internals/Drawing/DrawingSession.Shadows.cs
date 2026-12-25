@@ -57,7 +57,15 @@ internal sealed partial class DrawingSession
         var taps = (2 * radius) + 2;
         var wholeX = Math.Floor(level.ShadowOffsetX);
         var wholeY = Math.Floor(level.ShadowOffsetY);
-        if (!isInner)
+        if (isInner)
+        {
+            // The shadow only shows where the drawing is
+            left = Math.Max(left, level.DirtyLeft);
+            top = Math.Max(top, level.DirtyTop);
+            right = Math.Min(right, level.DirtyRight);
+            bottom = Math.Min(bottom, level.DirtyBottom);
+        }
+        else
         {
             // The shadow of a pixel reads the alpha of the layer from radius + 1 - offset before it to radius - offset
             // after it: too far from every pixel that may not be transparent, it reads zeros only and has no coverage.

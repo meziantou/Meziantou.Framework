@@ -92,8 +92,9 @@ internal sealed class ResizePlan : IDisposable
 
     /// <summary>
     /// Gets the horizontal weights of the integer path (<see cref="FixedPointResampler"/>), or <see langword="null"/> when the
-    /// resize cannot take it: 16-bit samples, linear light, nearest neighbor, the scatter strategy, or weights for which no
-    /// intermediate precision fits 16 bits.
+    /// resize cannot take it: 16-bit samples, linear light, nearest neighbor, the scatter strategy, weights for which no
+    /// intermediate precision fits 16 bits, or a reduction so large that the rounding of the weights could change a sample by
+    /// more than one unit.
     /// </summary>
     public FixedPointWeights? XFixed { get; private set; }
 
@@ -196,7 +197,7 @@ internal sealed class ResizePlan : IDisposable
 
     /// <summary>
     /// Quantizes the weights of the integer path and picks its intermediate precision; leaves <see cref="XFixed"/> null when
-    /// no precision fits or when the tables exceed the allocation limit (the double-precision path needs no more).
+    /// no precision fits, when the result could be off by more than one unit or when the tables exceed the allocation limit (the double-precision path needs no more).
     /// </summary>
     private void PrepareFixedPoint(AllocationScope scope)
     {
@@ -207,7 +208,7 @@ internal sealed class ResizePlan : IDisposable
             XFixed = FixedPointWeights.Create(scope, unpadded ?? xWeights, Channels is 1 ? FixedPointResampler.GrayTapMultiple : FixedPointResampler.ColorTapMultiple);
             YFixed = FixedPointWeights.Create(scope, YWeights!, tapMultiple: 0);
             FixedPrecision = XFixed is null || YFixed is null ? -1 : FixedPointResampler.GetPrecision(XFixed, YFixed);
-            if (FixedPrecision < 0)
+            if (FixedPrecision < 0 || FixedPointResampler.GetLargestError(XFixed!, YFixed!, FixedPrecision) >= 1)
             {
                 DisposeFixedPoint();
             }

@@ -25,6 +25,9 @@ public sealed class PsdPicture
     /// <summary>Gets the layer count of the layer info (or of its <c>Layr</c>, <c>Lr16</c> or <c>Lr32</c> tagged block), or <see langword="null"/>.</summary>
     public required int? LayerCount { get; init; }
 
+    /// <summary>Gets a value indicating whether an <c>Mtrn</c>, <c>Mt16</c> or <c>Mt32</c> tagged block before the layer count says that the composite has a transparency channel.</summary>
+    public bool HasMergedTransparencyBlock { get; init; }
+
     public required int Compression { get; init; }
 
     /// <summary>Gets the decompressed samples of each channel, as stored (<c>Height</c> rows of <see cref="RowLength"/> bytes).</summary>
@@ -42,8 +45,8 @@ public sealed class PsdPicture
     /// <summary>Gets a value indicating whether the version information resource (1057) says the file has no real composite.</summary>
     public bool HasNoRealComposite => Resources.TryGetValue(1057, out var info) && info.Length >= 5 && info[4] == 0;
 
-    /// <summary>Gets a value indicating whether the first extra channel is the transparency of the composite (a negative layer count).</summary>
-    public bool HasMergedAlpha => LayerCount < 0 && ChannelCount > ColorChannelCount && Mode is not (0 or 2);
+    /// <summary>Gets a value indicating whether the first extra channel is the transparency of the composite (a negative layer count, or the tagged block that says so).</summary>
+    public bool HasMergedAlpha => (LayerCount < 0 || HasMergedTransparencyBlock) && ChannelCount > ColorChannelCount && Mode is not (0 or 2);
 
     public int? TransparentIndex => Mode == 2 && Resources.TryGetValue(1047, out var value) && value.Length >= 2 && BinaryPrimitives.ReadUInt16BigEndian(value) < 256 ? BinaryPrimitives.ReadUInt16BigEndian(value) : null;
 

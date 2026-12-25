@@ -67,6 +67,24 @@ public sealed class ScenePdfRendererTests
     }
 
     [Fact]
+    public void AGradientStrokeIsPaintedWithItsGradient()
+    {
+        var scene = new Scene(100, 100, "sans-serif") { Background = SceneColor.White };
+        scene.Root.Add(new SceneLine(10, 25, 90, 25) { StrokeWidth = 10, Stroke = new LinearGradientPaint(0, 0, 100, 0, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#0000ff")]) });
+        using var image = Render(scene);
+
+        foreach (var x in (int[])[20, 50, 80])
+        {
+            var pixel = image.Frames[0][x, 25];
+            Assert.InRange(pixel.B, (255 * x / 100) - 5, (255 * x / 100) + 5);
+            Assert.InRange(pixel.R, 250 - (255 * x / 100), 260 - (255 * x / 100));
+            Assert.InRange(pixel.G, 0, 2);
+        }
+
+        Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][50, 75]);
+    }
+
+    [Fact]
     public void GradientsOpacityClipAndTransform()
     {
         var scene = new Scene(100, 100, "sans-serif") { Background = SceneColor.White };
@@ -846,6 +864,67 @@ public sealed class ScenePdfRendererTests
         Assert.True(IsBlue(pixels[50, 70]), pixels[50, 70].ToString());
         Assert.True(IsWhite(pixels[50, 66]), pixels[50, 66].ToString());
         Assert.True(IsWhite(pixels[50, 74]), pixels[50, 74].ToString());
+    }
+
+    [Fact]
+    public void GradientsAndPatternsOfContextPaintsStayInTheCoordinatesOfTheShape()
+    {
+        SceneGradientStop[] stops = [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#0000ff")];
+        var halves = new PatternPaint(new SceneBounds(0, 0, 200, 200));
+        halves.Content.Add(new SceneRectangle(0, 0, 100, 200) { Fill = (SceneColor)"#ff0000" });
+        halves.Content.Add(new SceneRectangle(100, 0, 100, 200) { Fill = (SceneColor)"#0000ff" });
+        foreach (var paint in new ScenePaint[] { new LinearGradientPaint(20, 0, 180, 0, stops), new LinearGradientPaint(20, 0, 180, 0, stops) { Spread = SceneGradientSpread.Reflect }, new RadialGradientPaint(20, 20, 160, stops), halves })
+        {
+            // The marker is turned with the line, and its content has transforms of its own, in a transparency group
+            var marker = new SceneMarker { Units = SceneMarkerUnits.UserSpace };
+            var turned = marker.Content.Add(new SceneGroup { Transform = SceneTransform.Rotate(30).Then(SceneTransform.Scale(2, 2)), Opacity = 0.99 });
+            turned.Add(new SceneCircle(0, 0, 4) { Fill = ContextPaint.Stroke, Transform = SceneTransform.Scale(1.5, 1.5) });
+
+            // The marker of a line of a marker paints with the paint of the outer line
+            var outer = new SceneMarker { Units = SceneMarkerUnits.UserSpace };
+            outer.Content.Add(new SceneLine(0, 0, 0, 30) { Stroke = ContextPaint.Stroke, MarkerEnd = marker });
+            var scene = new Scene(200, 200, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneLine(20, 20, 180, 100) { Stroke = paint, StrokeWidth = 4, MarkerStart = marker, MarkerEnd = outer });
+            using var image = Render(scene);
+            var pixels = image.Frames[0];
+            Assert.True(pixels[15, 20] is { R: > 220, B: < 35 }, $"{paint}: {pixels[15, 20]}");
+            Assert.True(pixels[167, 127] is { R: < 45, B: > 210 }, $"{paint}: {pixels[167, 127]}");
+        }
+    }
+
+    [Fact]
+    public void ClipsAndRotationsThatAreNotValid()
+    {
+        var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+        foreach (var width in new[] { 0, -10, double.NaN, double.PositiveInfinity })
+        {
+            var clipped = scene.Root.Add(new SceneGroup { Clip = new SceneBounds(20, 0, width, 40) });
+            clipped.Add(new SceneRectangle(0, 0, 40, 40) { Fill = SceneColor.Black });
+        }
+
+        using var image = Render(scene);
+        for (var x = 0; x < 40; x++)
+        {
+            Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][x, 20]);
+        }
+
+        // A rotation that is not finite is ignored
+        scene.Root.Add(new SceneText(5, 20, "Text", new SceneFont(12), SceneColor.Black) { Rotation = double.NaN });
+        Assert.Equal("Text", scene.ToPdf().Pages[0].ExtractText().Trim());
+    }
+
+    [Fact]
+    public void GradientStopsAfterTheEndOfTheGradient()
+    {
+        // The last stop gives the color beyond the circle, even when it has the offset of the stop before it
+        foreach (var last in new[] { 1, double.PositiveInfinity })
+        {
+            var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneRectangle(0, 0, 40, 40) { Fill = new RadialGradientPaint(20, 20, 10, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#00ff00"), new(last, (SceneColor)"#0000ff")]) });
+            using var image = Render(scene);
+            Assert.True(image.Frames[0][2, 2] is { R: < 25, G: < 25, B: > 230 }, image.Frames[0][2, 2].ToString());
+            Assert.True(image.Frames[0][20, 20] is { R: > 200, B: < 25 }, image.Frames[0][20, 20].ToString());
+        }
     }
 
     [Fact]

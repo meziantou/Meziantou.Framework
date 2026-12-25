@@ -19,6 +19,16 @@ public static class SevenZipFile
         return Open(archiveFileName, SevenZipArchiveMode.Read, options, compressionOptions: null);
     }
 
+    /// <summary>Opens an archive to read it, as <see cref="OpenRead"/> does, and reads its headers asynchronously.</summary>
+    /// <param name="archiveFileName">The path of the archive.</param>
+    /// <param name="options">The options to read the archive, such as its password.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The archive.</returns>
+    public static Task<SevenZipArchive> OpenReadAsync(string archiveFileName, ArchiveReaderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        return OpenAsync(archiveFileName, SevenZipArchiveMode.Read, options, compressionOptions: null, cancellationToken);
+    }
+
     /// <summary>Opens an archive in a mode. A path that ends with <c>.001</c> opens a multi-volume archive in <see cref="SevenZipArchiveMode.Read"/> mode.</summary>
     /// <param name="archiveFileName">The path of the archive.</param>
     /// <param name="mode">
@@ -38,12 +48,31 @@ public static class SevenZipFile
     /// <exception cref="ArgumentException">The compression options are not valid. The file is unchanged.</exception>
     public static SevenZipArchive Open(string archiveFileName, SevenZipArchiveMode mode, ArchiveReaderOptions? readerOptions = null, SevenZipCompressionOptions? compressionOptions = null)
     {
+        return OpenAsync(async: false, archiveFileName, mode, readerOptions, compressionOptions, CancellationToken.None).GetCompletedResult();
+    }
+
+    /// <summary>Opens an archive in a mode, as <see cref="Open"/> does, and reads its headers asynchronously.</summary>
+    /// <param name="archiveFileName">The path of the archive.</param>
+    /// <param name="mode">The mode of the archive.</param>
+    /// <param name="readerOptions">The options to read the archive, such as its password.</param>
+    /// <param name="compressionOptions">The options to write the archive.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The archive. Dispose it with <see cref="Archive.DisposeAsync"/> to write it asynchronously.</returns>
+    /// <exception cref="ArgumentException">The compression options are not valid. The file is unchanged.</exception>
+    public static Task<SevenZipArchive> OpenAsync(string archiveFileName, SevenZipArchiveMode mode, ArchiveReaderOptions? readerOptions = null, SevenZipCompressionOptions? compressionOptions = null, CancellationToken cancellationToken = default)
+    {
+        return OpenAsync(async: true, archiveFileName, mode, readerOptions, compressionOptions, cancellationToken).AsTask();
+    }
+
+    private static async ValueTask<SevenZipArchive> OpenAsync(bool async, string archiveFileName, SevenZipArchiveMode mode, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(archiveFileName);
+        cancellationToken.ThrowIfCancellationRequested();
         if (mode is SevenZipArchiveMode.Create)
-            return Create(archiveFileName, readerOptions, compressionOptions);
+            return await CreateAsync(async, archiveFileName, readerOptions, compressionOptions, cancellationToken).ConfigureAwait(false);
 
         if (mode is SevenZipArchiveMode.Update)
-            return OpenUpdate(archiveFileName, readerOptions, compressionOptions);
+            return await OpenUpdateAsync(async, archiveFileName, readerOptions, compressionOptions, cancellationToken).ConfigureAwait(false);
 
         if (mode is not SevenZipArchiveMode.Read)
             throw new ArgumentOutOfRangeException(nameof(mode));
@@ -55,23 +84,25 @@ public static class SevenZipFile
             options.VolumeResolver = index =>
             {
                 var path = prefix + "." + (index + 1).ToString("D3", CultureInfo.InvariantCulture);
-                return File.Exists(path) ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
+                return File.Exists(path) ? OpenFile(path) : null;
             };
             readerOptions = options;
         }
 
-        return new SevenZipArchive(new FileStream(archiveFileName, FileMode.Open, FileAccess.Read, FileShare.Read), SevenZipArchiveMode.Read, leaveOpen: false, readerOptions, compressionOptions: null);
+        return await SevenZipArchive.CreateAsync(async, OpenFile(archiveFileName), SevenZipArchiveMode.Read, leaveOpen: false, readerOptions, compressionOptions: null, fileTarget: null, cancellationToken).ConfigureAwait(false);
+
+        FileStream OpenFile(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: async);
     }
 
-    private static SevenZipArchive Create(string archiveFileName, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions)
+    private static async ValueTask<SevenZipArchive> CreateAsync(bool async, string archiveFileName, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions, CancellationToken cancellationToken)
     {
         // Nothing is written with invalid options
         _ = new SevenZipWriterSettings(compressionOptions ?? new SevenZipCompressionOptions());
 
-        var target = ArchiveFileTarget.OpenCreate(archiveFileName, async: false, out var stream);
+        var target = ArchiveFileTarget.OpenCreate(archiveFileName, async, out var stream);
         try
         {
-            return new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: false, readerOptions, compressionOptions) { FileTarget = target };
+            return await SevenZipArchive.CreateAsync(async, stream, SevenZipArchiveMode.Create, leaveOpen: false, readerOptions, compressionOptions, target, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -80,20 +111,20 @@ public static class SevenZipFile
         }
     }
 
-    private static SevenZipArchive OpenUpdate(string archiveFileName, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions)
+    private static async ValueTask<SevenZipArchive> OpenUpdateAsync(bool async, string archiveFileName, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions, CancellationToken cancellationToken)
     {
         _ = new SevenZipWriterSettings(compressionOptions ?? new SevenZipCompressionOptions());
-        var target = ArchiveFileTarget.OpenUpdate(archiveFileName, async: false);
+        var target = ArchiveFileTarget.OpenUpdate(archiveFileName, async);
         var file = target.File!;
         try
         {
             if (file.Length > 0)
-                return new SevenZipArchive(file, SevenZipArchiveMode.Update, leaveOpen: false, readerOptions, compressionOptions) { FileTarget = target };
+                return await SevenZipArchive.CreateAsync(async, file, SevenZipArchiveMode.Update, leaveOpen: false, readerOptions, compressionOptions, target, cancellationToken).ConfigureAwait(false);
 
             // A new archive: update an empty one, which is written even when no entry is added
             var stream = new MemoryStream();
             new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true).Dispose();
-            var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Update, leaveOpen: false, readerOptions, compressionOptions) { FileTarget = target };
+            var archive = await SevenZipArchive.CreateAsync(async, stream, SevenZipArchiveMode.Update, leaveOpen: false, readerOptions, compressionOptions, target, cancellationToken).ConfigureAwait(false);
             archive.MarkModified();
             return archive;
         }
@@ -163,7 +194,7 @@ public static class SevenZipFile
     private static async Task<bool> CreateFromDirectoryCoreAsync(string sourceDirectoryName, string destinationArchiveFileName, SevenZipCompressionOptions? options, bool includeBaseDirectory, bool async, CancellationToken cancellationToken)
     {
         var entries = EnumerateDirectory(sourceDirectoryName, includeBaseDirectory);
-        var archive = Create(destinationArchiveFileName, readerOptions: null, options);
+        var archive = await CreateAsync(async, destinationArchiveFileName, readerOptions: null, options, cancellationToken).ConfigureAwait(false);
         try
         {
             archive.FileTarget?.RemoveFrom(entries);
@@ -281,7 +312,7 @@ public static class SevenZipFile
     {
         ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
-        var archive = OpenRead(sourceArchiveFileName, options);
+        var archive = await OpenReadAsync(sourceArchiveFileName, options, cancellationToken).ConfigureAwait(false);
         await using (archive.ConfigureAwait(false))
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, overwriteFiles, cancellationToken).ConfigureAwait(false);
@@ -304,7 +335,7 @@ public static class SevenZipFile
         ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
         ArgumentNullException.ThrowIfNull(extractionOptions);
-        var archive = OpenRead(sourceArchiveFileName, options);
+        var archive = await OpenReadAsync(sourceArchiveFileName, options, cancellationToken).ConfigureAwait(false);
         await using (archive.ConfigureAwait(false))
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, extractionOptions, cancellationToken).ConfigureAwait(false);

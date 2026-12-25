@@ -68,10 +68,67 @@ public sealed class ContainerCleanupTests
     public void ShouldRemove_KeepsTheResourcesOfAnotherMachineThatSharesTheHostName()
     {
         // A container that runs with the network of its host, or WSL next to Windows, has the host name of the machine
-        // and process ids of its own.
-        var resource = CreateResource(DeadRun with { MachineId = "another-pid-namespace" });
+        // and process ids of its own. It does not record the identifier the machine keeps across its reboots.
+        var resource = CreateResource(DeadRun with { MachineId = "another-pid-namespace", StableMachineId = "" });
 
         Assert.False(ShouldRemove(resource, new ContainerCleanupOptions { Scope = ContainerCleanupScope.Orphaned }));
+    }
+
+    [Fact]
+    public void ShouldRemove_OnARemoteDaemonKeepsTheResourcesWhoseMachineIsUnknown()
+    {
+        var labels = CreateResource(DeadRun with { MachineId = "" }).Labels;
+        Assert.DoesNotContain(ResourceLabels.Machine, labels);
+        var resource = new ManagedResource("id", labels);
+
+        Assert.False(ShouldRemove(resource, new ContainerCleanupOptions(), isRemoteDaemon: true));
+        Assert.True(ShouldRemove(resource, new ContainerCleanupOptions(), isRemoteDaemon: false));
+
+        // The machine is known on both sides
+        Assert.True(ShouldRemove(CreateResource(DeadRun), new ContainerCleanupOptions(), isRemoteDaemon: true));
+    }
+
+    [Fact]
+    public void TheMachineIsRecordedOnEveryPlatform()
+    {
+        var labels = ResourceLabels.Build([], reuseId: null);
+
+        Assert.Equal(SessionIdentity.Current.MachineId, labels[ResourceLabels.Machine]);
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.StartsWith("macos:", labels[ResourceLabels.Machine]);
+            Assert.NotEqual("macos:" + Guid.Empty.ToString("D"), labels[ResourceLabels.Machine]);
+        }
+    }
+
+    [Fact]
+    public void IsFromAnEarlierBoot_ComparesTheIdentifiersOfTheMachine()
+    {
+        var current = SessionIdentity.Current with { MachineId = "linux:boot-2:pid:[4026531836]", StableMachineId = "machine-a" };
+
+        Assert.True(IsFromAnEarlierBoot(current with { MachineId = "linux:boot-1:pid:[4026531836]" }));
+        Assert.False(IsFromAnEarlierBoot(current));
+        Assert.False(IsFromAnEarlierBoot(current with { MachineId = "linux:boot-1:pid:[4026531836]", StableMachineId = "machine-b" }));
+
+        // A container of the same machine records no identifier: its processes can be running in another namespace
+        Assert.False(IsFromAnEarlierBoot(current with { MachineId = "linux:boot-2:pid:[4026532000]", StableMachineId = "" }));
+
+        bool IsFromAnEarlierBoot(SessionIdentity identity) => ResourceOwnership.IsFromAnEarlierBoot(CreateResource(identity).Labels, current);
+    }
+
+    [Theory]
+    [InlineData("pid:[4026531836]", "0123456789abcdef0123456789abcdef\n", true)]
+    [InlineData("pid:[4026532000]", "0123456789abcdef0123456789abcdef\n", false)]
+    [InlineData(null, "0123456789abcdef0123456789abcdef\n", false)]
+    [InlineData("pid:[4026531836]", "uninitialized\n", false)]
+    [InlineData("pid:[4026531836]", "", false)]
+    public void GetStableMachineId_IgnoresTheContainersAndDoesNotExposeTheMachineId(string? processIdNamespace, string machineId, bool isKnown)
+    {
+        var result = SessionIdentity.GetStableMachineId(processIdNamespace, machineId);
+
+        Assert.Equal(isKnown, result.Length > 0);
+        if (isKnown)
+            Assert.DoesNotContain(machineId.Trim(), result);
     }
 
     [Fact]
@@ -270,6 +327,6 @@ public sealed class ContainerCleanupTests
         return new ManagedResource("id", ResourceLabels.Build(definition.Labels, definition.ReuseId, definition.SessionOwned, identity));
     }
 
-    private static bool ShouldRemove(ManagedResource resource, ContainerCleanupOptions options, DateTimeOffset? now = null)
-        => ContainerRuntime.ShouldRemove(resource, options, now ?? DateTimeOffset.UtcNow);
+    private static bool ShouldRemove(ManagedResource resource, ContainerCleanupOptions options, DateTimeOffset? now = null, bool isRemoteDaemon = false)
+        => ContainerRuntime.ShouldRemove(resource, options, now ?? DateTimeOffset.UtcNow, isRemoteDaemon);
 }

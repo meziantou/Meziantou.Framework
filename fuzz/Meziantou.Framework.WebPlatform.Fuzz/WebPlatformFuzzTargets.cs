@@ -53,6 +53,9 @@ public static partial class WebPlatformFuzzTargets
     // The documents of the queries are shared: the queries do not mutate them
     private static readonly Lazy<Document> QueryDocument = new(() => HtmlDocumentParser.ParseDocument(QueryDocumentMarkup));
     private static readonly Lazy<Document> XPathDocument = new(() => HtmlDocumentParser.ParseDocument(XPathDocumentMarkup));
+    private static readonly Lazy<Document> XPathXmlDocument = new(() => XmlDocumentParser.ParseDocument("""
+        <r a="1"><b id="b1">x</b><p>1</p>y<b/><!--c--><p><b/><p>2</p> <b>3</b></p><![CDATA[z]]>t<?pi d?><b id="b2"/><p/></r>
+        """));
 
     // The cost of an expression grows with its nesting (see XPathDocumentMarkup): the longer inputs are truncated
     private const int XPathMaxLength = 256;
@@ -68,7 +71,7 @@ public static partial class WebPlatformFuzzTargets
     private static readonly string[] HtmlStreamingTokens =
     [
         "<", ">", "</", "/>", "<!--", "-->", "<!DOCTYPE html>", "&amp;", "&lt", "\r", "\r\n", "=", "\"", "'",
-        "<template for=\"p\">", "<template for=p>", "</template>", "<?start name=\"p\">", "<?start name=p>", "<?end>", "<template shadowrootmode=open>",
+        "<template for=\"p\">", "<template for=p>", "</template>", "<?start name=\"p\">", "<?start name=p>", "<?end>", "<?marker name=\"p\">", "<template shadowrootmode=open>",
         "<style>", "</style>", "<script>", "</script>", "<svg>", "<script/>", "</svg>", "<math>", "<noscript>", "</noscript>", "<textarea>", "<plaintext>",
         "<table>", "<tr>", "<td>", "</table>", "<select>", "<option>", "<p>", "</p>", "<head>", "<body>", "<html>", "<frameset>",
     ];
@@ -91,6 +94,7 @@ public static partial class WebPlatformFuzzTargets
         "<!ELEMENT r ANY>", "<!ATTLIST r a CDATA #IMPLIED>", "&e;", "&amp;", "&#x10FFFF;", "<![CDATA[", "]]>", "<!--", "-->", "<?pi data?>",
         "<r>", "</r>", "<a/>", "xmlns=\"http://www.w3.org/1999/xhtml\"", "xmlns:svg=\"http://www.w3.org/2000/svg\"", "xmlns:p=\"urn:p\"",
         "p:a=\"1\"", "xml:space=\"preserve\"", "xml:lang=\"en\"",
+        "<!ENTITY % p \"v\">", "%p;", "<!ATTLIST r a CDATA \"v\" b CDATA #FIXED \"w\">", "<!ATTLIST r xmlns:p CDATA \"urn:p\">",
     ];
 
     /// <summary>The tokens of the CSS target: at-rules, functions and the tokens of the CSS syntax.</summary>
@@ -225,7 +229,9 @@ public static partial class WebPlatformFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetWebVttFileSeeds() => GetSeeds("webvtt").Select((seed, index) => seed with { Data = (byte[])[(byte)index, .. seed.Data] });
 
-    [FuzzTarget("webplatform-canvas-drawables")]
+    // The limit of the campaigns (eng/run-fuzz.ps1), instead of the 10 s of the tests: some inputs lay out 10,000 columns
+    // several times, which can take more than 10 s on a CI agent that runs several fuzz projects at once
+    [FuzzTarget("webplatform-canvas-drawables", TimeoutMs = 30_000)]
     [FuzzSeedSource(nameof(GetCanvasDrawableSeeds))]
     [FuzzDictionary(nameof(CanvasDrawablesTokens))]
     internal static void WebplatformCanvasDrawables(string text) => CanvasDrawElements(text);
@@ -931,6 +937,7 @@ public static partial class WebPlatformFuzzTargets
         if (GetXPathPredicateDepth(input) > XPathMaxPredicateDepth)
             return;
 
+        CheckRewrittenXPath(input);
         var document = XPathDocument.Value;
         try
         {
@@ -975,6 +982,72 @@ public static partial class WebPlatformFuzzTargets
         catch (TypeErrorException)
         {
             // The result cannot be converted to the requested type
+        }
+    }
+
+    /// <summary>
+    /// Checks that the expression that is rewritten before its evaluation (the string functions, the steps that select a sibling
+    /// by its position) has the result of the original one, evaluated by System.Xml.XPath.
+    /// </summary>
+    private static void CheckRewrittenXPath(string input)
+    {
+        // The name tests of an XML document are not changed. The namespace prefixes have no resolver
+        var document = XPathXmlDocument.Value;
+        object expected;
+        try
+        {
+            var expression = System.Xml.XPath.XPathExpression.Compile(input);
+            expression.SetContext(new DomXsltContext(resolver: null, htmlPrefix: null, functionPrefix: null));
+            expected = new DomXPathNavigator(document.DocumentElement!).Evaluate(expression);
+            if (expected is System.Xml.XPath.XPathNodeIterator iterator)
+            {
+                var nodes = new List<object?>();
+                while (iterator.MoveNext())
+                {
+                    nodes.Add(iterator.Current!.UnderlyingObject);
+                }
+
+                expected = nodes.Where(node => node is not null).ToList();
+            }
+        }
+        catch (Exception ex) when (ex is System.Xml.XPath.XPathException or XPathDomException)
+        {
+            // Some errors depend on the nodes that System.Xml.XPath visits
+            return;
+        }
+
+        object actual;
+        try
+        {
+            actual = Read(document.Evaluate(input, document.DocumentElement!));
+        }
+        catch (TypeErrorException ex) when (ex.Message.Contains("node-set", StringComparison.Ordinal))
+        {
+            // A path from the result of a string function (concat('a', 'b')//c) is an error that is reported when it is evaluated
+            return;
+        }
+
+        FuzzAssert.True(expected is List<object?> expectedNodes ? actual is List<object?> actualNodes && expectedNodes.SequenceEqual(actualNodes) : expected.Equals(actual), "The rewritten expression has the result of the original one");
+
+        static object Read(XPathResult result)
+        {
+            switch (result.ResultType)
+            {
+                case XPathResult.NumberType:
+                    return result.NumberValue;
+                case XPathResult.StringType:
+                    return result.StringValue;
+                case XPathResult.BooleanType:
+                    return result.BooleanValue;
+                default:
+                    var nodes = new List<object?>();
+                    while (result.IterateNext() is { } node)
+                    {
+                        nodes.Add(node);
+                    }
+
+                    return nodes;
+            }
         }
     }
 

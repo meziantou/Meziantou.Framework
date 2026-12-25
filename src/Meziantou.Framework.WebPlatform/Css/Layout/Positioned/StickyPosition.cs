@@ -61,6 +61,7 @@ internal sealed class StickyPositionConstraints
     {
         var view = Scrollport.Translate(scrollPosition);
         var box = StickyBox;
+        var insets = GetEffectiveInsets();
         var dx = 0d;
         var dy = 0d;
 
@@ -92,7 +93,7 @@ internal sealed class StickyPositionConstraints
 
         void ApplyRight(ref double dx)
         {
-            if (Insets.Right is { } right)
+            if (insets.Right is { } right)
             {
                 var delta = Math.Min(0, view.Right - right - (box.Right + dx));
                 dx += Math.Max(delta, Math.Min(0, ContainingBlock.Left - (box.Left + dx)));
@@ -101,7 +102,7 @@ internal sealed class StickyPositionConstraints
 
         void ApplyLeft(ref double dx)
         {
-            if (Insets.Left is { } left)
+            if (insets.Left is { } left)
             {
                 var delta = Math.Max(0, view.Left + left - (box.Left + dx));
                 dx += Math.Min(delta, Math.Max(0, ContainingBlock.Right - (box.Right + dx)));
@@ -110,7 +111,7 @@ internal sealed class StickyPositionConstraints
 
         void ApplyBottom(ref double dy)
         {
-            if (Insets.Bottom is { } bottom)
+            if (insets.Bottom is { } bottom)
             {
                 var delta = Math.Min(0, view.Bottom - bottom - (box.Bottom + dy));
                 dy += Math.Max(delta, Math.Min(0, ContainingBlock.Top - (box.Top + dy)));
@@ -119,12 +120,48 @@ internal sealed class StickyPositionConstraints
 
         void ApplyTop(ref double dy)
         {
-            if (Insets.Top is { } top)
+            if (insets.Top is { } top)
             {
                 var delta = Math.Max(0, view.Top + top - (box.Top + dy));
                 dy += Math.Min(delta, Math.Max(0, ContainingBlock.Bottom - (box.Bottom + dy)));
             }
         }
+    }
+
+    /// <summary>
+    /// Returns the insets that give the sticky view rectangle: "If this results in a sticky view rectangle size in any axis less
+    /// than the size of the border box of the sticky box in that axis, then the effective end-edge inset in the affected axis is
+    /// reduced (possibly becoming negative) to bring the sticky view rectangle's size up to the size of the border box in that
+    /// axis" (https://drafts.csswg.org/css-position-3/#stickypos-insets; the end edge is the one of the containing block).
+    /// </summary>
+    private Sides<double?> GetEffectiveInsets()
+    {
+        var (top, right, bottom, left) = (Insets.Top, Insets.Right, Insets.Bottom, Insets.Left);
+        if (left + right + StickyBox.Width - Scrollport.Width is > 0 and var horizontalExcess)
+        {
+            if (StartSides.Horizontal == PhysicalSide.Right)
+            {
+                left -= horizontalExcess;
+            }
+            else
+            {
+                right -= horizontalExcess;
+            }
+        }
+
+        if (top + bottom + StickyBox.Height - Scrollport.Height is > 0 and var verticalExcess)
+        {
+            if (StartSides.Vertical == PhysicalSide.Bottom)
+            {
+                top -= verticalExcess;
+            }
+            else
+            {
+                bottom -= verticalExcess;
+            }
+        }
+
+        return new Sides<double?>(top, right, bottom, left);
     }
 }
 
@@ -135,18 +172,13 @@ internal sealed class StickyPositionConstraints
 internal static class StickyPosition
 {
     /// <summary>
-    /// Computes the constraints of the fragments of the sticky positioned boxes (in tree order: a sticky box inside another one
-    /// is constrained at the position of its ancestor) and shifts them by their offset for the current scroll positions of their
-    /// scroll containers. Called after each layout pass and each scroll (the previous sticky offsets are removed first).
+    /// Moves the fragments of the sticky positioned boxes back to their position in the flow (see <see cref="Apply"/>): the blocks
+    /// split out of a sticky positioned inline box (see <see cref="GetSplitInlineGroup"/>) move with it, their sticky offset
+    /// includes the one of the inline box, as their relative offset includes the one of a relatively positioned inline box.
     /// </summary>
     /// <param name="fragments">The fragments of the sticky positioned boxes, in tree order.</param>
-    /// <param name="initialContainingBlock">The size of the initial containing block (the scrollport of the viewport).</param>
-    /// <param name="viewportScrollPosition">The scroll position of the viewport.</param>
-    public static void Apply(List<BoxFragment> fragments, PhysicalSize initialContainingBlock, PhysicalOffset viewportScrollPosition)
+    public static void Reset(List<BoxFragment> fragments)
     {
-        // The blocks split out of a sticky positioned inline box (see GetSplitInlineGroup) move with it: their sticky offset
-        // includes the one of the inline box, as their relative offset includes the one of a relatively positioned inline box
-        HashSet<BoxFragment>? grouped = null;
         foreach (var fragment in fragments)
         {
             if (GetSplitInlineGroup(fragment) is { } group)
@@ -165,7 +197,50 @@ internal static class StickyPosition
             fragment.Offset -= fragment.StickyOffset;
             fragment.StickyOffset = PhysicalOffset.Zero;
         }
+    }
 
+    /// <summary>
+    /// Moves the absolutely positioned boxes whose containing block is a sticky positioned inline box with it: their fragments are
+    /// children of the fragment of its block container (see <see cref="PositionedLayout.GetHost"/>), placed from the first fragment of
+    /// the inline box before it is shifted.
+    /// </summary>
+    private static void MoveInlineContainingBlockDescendants(BoxFragment fragment, PhysicalOffset offset)
+    {
+        var inline = fragment.Box;
+        if (offset == PhysicalOffset.Zero || !inline.IsInlineBox || inline.PreviousContinuation is not null || !ReferenceEquals(inline.FirstFragment, fragment))
+            return;
+
+        var hostBox = PositionedLayout.GetHost(inline);
+        for (var parent = fragment.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (parent is not BoxFragment host || !ReferenceEquals(host.Box, hostBox))
+                continue;
+
+            var children = host.ChildrenSpan;
+            for (var i = host.InFlowChildCount; i < children.Length; i++)
+            {
+                if (children[i] is BoxFragment { Box: var box } child && PositionedLayout.IsAbsolutelyPositioned(box) && ReferenceEquals(PositionedLayout.FindContainingBlock(box), inline))
+                {
+                    child.Offset += offset;
+                }
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Computes the constraints of the fragments of the sticky positioned boxes (in tree order: a sticky box inside another one
+    /// is constrained at the position of its ancestor) and shifts them by their offset for the current scroll positions of their
+    /// scroll containers. Called after each layout pass and each scroll (the previous sticky offsets are removed first).
+    /// </summary>
+    /// <param name="fragments">The fragments of the sticky positioned boxes, in tree order.</param>
+    /// <param name="initialContainingBlock">The size of the initial containing block (the scrollport of the viewport).</param>
+    /// <param name="viewportScrollPosition">The scroll position of the viewport.</param>
+    public static void Apply(List<BoxFragment> fragments, PhysicalSize initialContainingBlock, PhysicalOffset viewportScrollPosition)
+    {
+        HashSet<BoxFragment>? grouped = null;
+        Reset(fragments);
         foreach (var fragment in fragments)
         {
             // (the other fragments of an inline box split around blocks are shifted with its first fragment)
@@ -298,34 +373,6 @@ internal static class StickyPosition
             }
 
             return null;
-        }
-
-        // The absolutely positioned boxes whose containing block is a sticky positioned inline box move with it: their fragments
-        // are children of the fragment of its block container (see PositionedLayout.GetHost), placed from the first fragment of
-        // the inline box before it is shifted
-        static void MoveInlineContainingBlockDescendants(BoxFragment fragment, PhysicalOffset offset)
-        {
-            var inline = fragment.Box;
-            if (offset == PhysicalOffset.Zero || !inline.IsInlineBox || inline.PreviousContinuation is not null || !ReferenceEquals(inline.FirstFragment, fragment))
-                return;
-
-            var hostBox = PositionedLayout.GetHost(inline);
-            for (var parent = fragment.Parent; parent is not null; parent = parent.Parent)
-            {
-                if (parent is not BoxFragment host || !ReferenceEquals(host.Box, hostBox))
-                    continue;
-
-                var children = host.ChildrenSpan;
-                for (var i = host.InFlowChildCount; i < children.Length; i++)
-                {
-                    if (children[i] is BoxFragment { Box: var box } child && PositionedLayout.IsAbsolutelyPositioned(box) && ReferenceEquals(PositionedLayout.FindContainingBlock(box), inline))
-                    {
-                        child.Offset += offset;
-                    }
-                }
-
-                return;
-            }
         }
 
         static PhysicalRect ExpandBy(PhysicalRect rect, Sides<double> margin) => ContractBy(rect, new Sides<double>(-margin.Top, -margin.Right, -margin.Bottom, -margin.Left));

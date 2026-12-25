@@ -56,14 +56,16 @@ internal static partial class Accessibility
     /// of the host language otherwise; the presentational roles are ignored on the focusable elements and the elements with
     /// global ARIA attributes. Returns the empty string when the element has no role.
     /// </summary>
-    public static string GetRole(Element element)
+    public static string GetRole(Element element) => GetRole(element, new ComputationCache(element));
+
+    private static string GetRole(Element element, ComputationCache cache)
     {
         if (GetAuthorRole(element) is { } authorRole)
             return authorRole;
 
         // https://w3c.github.io/html-aam/#att-popover: "If specified on an element with a generic or no implicit role, then the
         // element's role instead maps to group" (the minimum role of a popover)
-        var implicitRole = GetImplicitRole(element);
+        var implicitRole = GetImplicitRole(element, cache);
         if (implicitRole is "generic" or "" && element.IsHtmlNamespace && element.HasAttribute("popover"))
             return "group";
 
@@ -170,7 +172,7 @@ internal static partial class Accessibility
     }
 
     /// <summary>The implicit role of the element (https://w3c.github.io/html-aam/#html-element-role-mappings, https://w3c.github.io/svg-aam/#mapping_role_table).</summary>
-    private static string GetImplicitRole(Element element)
+    private static string GetImplicitRole(Element element, ComputationCache cache)
     {
         if (ReferenceEquals(element.NamespaceUri, Namespaces.Svg))
             return GetSvgRole(element);
@@ -234,7 +236,7 @@ internal static partial class Accessibility
             case TagId.Ins:
                 return "insertion";
             case TagId.Li:
-                return GetListItemRole(element);
+                return GetListItemRole(element, cache);
             case TagId.Main:
                 return "main";
             case TagId.Mark:
@@ -266,22 +268,22 @@ internal static partial class Accessibility
             case TagId.Table:
                 return "table";
             case TagId.Tbody or TagId.Thead or TagId.Tfoot:
-                return GetTableRole(element) == "none" ? "none" : "rowgroup";
+                return GetTableRole(element, cache) == "none" ? "none" : "rowgroup";
             case TagId.Td:
-                return GetTableRole(element) switch
+                return GetTableRole(element, cache) switch
                 {
                     "grid" or "treegrid" => "gridcell",
                     "none" => "none",
                     _ => "cell",
                 };
             case TagId.Th:
-                return GetTableRole(element) == "none" ? "none" : GetHeaderCellRole(element);
+                return GetTableRole(element, cache) == "none" ? "none" : GetHeaderCellRole(element);
             case TagId.Textarea:
                 return "textbox";
             case TagId.Time:
                 return "time";
             case TagId.Tr:
-                return GetTableRole(element) == "none" ? "none" : "row";
+                return GetTableRole(element, cache) == "none" ? "none" : "row";
             default:
                 // An autonomous custom element without default role, and the elements without corresponding role
                 return element.CustomElementState == CustomElementState.Custom ? "generic" : "";
@@ -360,7 +362,7 @@ internal static partial class Accessibility
     /// ancestors are skipped, and an element that owns it with aria-owns is its parent), generic otherwise (a presentational
     /// list makes its items presentational).
     /// </summary>
-    private static string GetListItemRole(Element element)
+    private static string GetListItemRole(Element element, ComputationCache cache)
     {
         if (element.ParentElement is { IsHtmlNamespace: true, TagId: TagId.Ol or TagId.Ul or TagId.Menu } listParent
             && GetExplicitRole(listParent, listParent.GetAttributeValue("role")) == "none" && !IsPresentationalConflict(listParent))
@@ -370,7 +372,7 @@ internal static partial class Accessibility
 
         for (var parent = element.ParentElement; parent is not null; parent = parent.ParentElement)
         {
-            var role = GetListItemAncestorRole(parent);
+            var role = GetListItemAncestorRole(parent, cache);
             if (role == "list")
                 return "listitem";
 
@@ -378,7 +380,7 @@ internal static partial class Accessibility
                 break;
         }
 
-        return AriaOwns.Compute(element).GetOwner(element) is { } owner && GetListItemAncestorRole(owner) == "list" ? "listitem" : "generic";
+        return cache.Owns.GetOwner(element) is { } owner && GetListItemAncestorRole(owner, cache) == "list" ? "listitem" : "generic";
     }
 
     /// <summary>
@@ -388,19 +390,19 @@ internal static partial class Accessibility
     /// recursively searches the same ancestors again, which takes exponential time in the nesting depth of the li elements
     /// that are not in a list.
     /// </summary>
-    private static string? GetListItemAncestorRole(Element element) => element.IsHtml(TagId.Li) ? GetAuthorRole(element) : GetRole(element);
+    private static string? GetListItemAncestorRole(Element element, ComputationCache cache) => element.IsHtml(TagId.Li) ? GetAuthorRole(element) : GetRole(element, cache);
 
     /// <summary>
     /// The role of the table of a part of a table (a row group, a row or a cell): the parts of a presentational table inherit
     /// its presentational role (https://w3c.github.io/aria/#presentational-role-inheritance), even when they have a global
     /// ARIA attribute.
     /// </summary>
-    private static string? GetTableRole(Element cell)
+    private static string? GetTableRole(Element cell, ComputationCache cache)
     {
         for (var ancestor = cell.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
         {
             if (ancestor.IsHtml(TagId.Table))
-                return GetRole(ancestor);
+                return GetRole(ancestor, cache);
         }
 
         return null;
@@ -467,8 +469,12 @@ internal static partial class Accessibility
 
     private static string GetName(Element element, ComputationCache cache)
     {
-        var computation = new NameComputation(element, cache);
-        return Flatten(computation.Compute(element, new Traversal()));
+        if (cache.ContentNames is not { } contentNames || contentNames.IsDependent(element))
+            return Flatten(new NameComputation(element, cache).Compute(element, new Traversal()));
+
+        var computation = new NameComputation(element, cache, contentNames);
+        var name = computation.Compute(element, new Traversal());
+        return computation.HasInvalidContentName ? Flatten(new NameComputation(element, cache).Compute(element, new Traversal())) : Flatten(name);
     }
 
     private static string Flatten(string value)
@@ -512,10 +518,45 @@ internal static partial class Accessibility
 
     /// <summary>The state of a step of the name computation.</summary>
     /// <param name="InContent">Whether the node is a descendant reached by the name from content (the element whose name is computed is not part of its own name).</param>
-    private readonly record struct Traversal(bool InLabelledBy = false, bool Recursion = false, bool InHiddenRoot = false, bool InNativeLabel = false, bool InContent = false, string[]? Actions = null);
-
-    private sealed class NameComputation(Element root, ComputationCache cache)
+    private readonly record struct Traversal(bool InLabelledBy = false, bool Recursion = false, bool InHiddenRoot = false, bool InNativeLabel = false, bool InContent = false, string[]? Actions = null)
     {
+        /// <summary>
+        /// Whether the traversal is the one of any element whose name comes from its content: the text that a descendant adds to
+        /// the name does not depend on this element.
+        /// </summary>
+        public bool IsFromContent => Recursion && InContent && !InLabelledBy && !InHiddenRoot && !InNativeLabel && Actions is null;
+    }
+
+    /// <summary>
+    /// The texts that the elements add to the names computed from the content of their ancestors, shared by the computations of
+    /// the names of an accessibility tree: the names of nested buttons are not computed again for each of them. The name of an
+    /// element whose content has a relation with another element (e.g. aria-labelledby, a label) is computed without them: an
+    /// element is used once in a name, so its text depends on the elements visited before.
+    /// </summary>
+    private sealed class ContentNameCache
+    {
+        // The value is null for the elements whose text depends on the computation
+        private readonly Dictionary<Element, string?> _names = new(ReferenceEqualityComparer.Instance);
+
+        public string? Get(Element element) => _names.GetValueOrDefault(element);
+
+        public void Set(Element element, string? name) => _names[element] = name;
+
+        public bool IsDependent(Element element) => _names.TryGetValue(element, out var name) && name is null;
+    }
+
+    private sealed class NameComputation(Element root, ComputationCache cache, ContentNameCache? contentNames = null)
+    {
+        // Whether the computation followed a relation to another element: the texts of the elements depend on the visited ones
+        private bool _hasRelation;
+        private bool _hasUsedContentName;
+
+        /// <summary>
+        /// Whether the computation followed a relation after it used the text of an element from the cache, whose descendants are
+        /// not marked as visited: the name must be computed without the cache.
+        /// </summary>
+        public bool HasInvalidContentName => _hasRelation && _hasUsedContentName;
+
         // The elements already part of the name: a node referenced twice (e.g. by aria-labelledby, then as content) is used once
         private HashSet<Element>? _visited;
 
@@ -523,7 +564,27 @@ internal static partial class Accessibility
         {
             // The relations (aria-labelledby, labels) are not followed recursively and an element is visited once, so the recursion
             // ends: its depth is the depth of the tree
+            if (contentNames is not null && node is Element element && traversal.IsFromContent && !ReferenceEquals(element, root))
+                return ComputeFromContent(element, traversal);
+
             return StackGuard.HasSufficientStack ? ComputeCore(node, traversal) : ComputeOnNewStack(node, traversal);
+        }
+
+        private string ComputeFromContent(Element element, Traversal traversal)
+        {
+            // The name is computed again without the cache
+            if (HasInvalidContentName)
+                return "";
+
+            if (!_hasRelation && contentNames!.Get(element) is { } cached)
+            {
+                _hasUsedContentName = true;
+                return cached;
+            }
+
+            var name = StackGuard.HasSufficientStack ? ComputeCore(element, traversal) : ComputeOnNewStack(element, traversal);
+            contentNames!.Set(element, _hasRelation ? null : name);
+            return name;
         }
 
         // Not in Compute: the closure would be allocated by every call
@@ -548,11 +609,12 @@ internal static partial class Accessibility
             if (!ReferenceEquals(element, root) && !traversal.InHiddenRoot && IsHiddenInTree(element))
                 return traversal.Recursion && IsHiddenByVisibilityOnly(element) ? GetNameFromContent(element, traversal) : "";
 
-            var role = GetRole(element);
+            var role = GetRole(element, cache);
 
             // 2B: aria-labelledby
             if (!traversal.InLabelledBy && GetLabelledByElements(element) is { Count: > 0 } labelledBy)
             {
+                _hasRelation = true;
                 var parts = new List<string>();
                 foreach (var target in labelledBy)
                 {
@@ -671,6 +733,7 @@ internal static partial class Accessibility
             // The labels of the labelable elements
             if (element is HtmlElement htmlElement && htmlElement.GetLabels() is { Length: > 0 } labels && !traversal.InNativeLabel)
             {
+                _hasRelation = true;
                 var parts = labels.OfType<Element>().Where(label => traversal.InHiddenRoot || !IsHidden(label)).Select(label => Flatten(Compute(label, traversal with { Recursion = true, InNativeLabel = true }))).Where(p => p.Length > 0).ToList();
                 if (parts.Count > 0)
                     return string.Join(' ', parts);
@@ -706,7 +769,11 @@ internal static partial class Accessibility
 
                     // https://w3c.github.io/html-aam/#img-element-accessible-name-computation (step 4): an img without alt and
                     // title that is the only content of a figure is named by the figcaption of the figure
-                    return element.GetAttributeValue("title") is null && GetFigureCaptionOfSoleImage(element, traversal) is { } imgCaption ? Compute(imgCaption, traversal with { Recursion = true }) : null;
+                    if (element.GetAttributeValue("title") is not null || GetFigureCaptionOfSoleImage(element, traversal) is not { } imgCaption)
+                        return null;
+
+                    _hasRelation = true;
+                    return Compute(imgCaption, traversal with { Recursion = true });
 
                 case TagId.Area:
                     return element.GetAttributeValue("alt");
@@ -889,7 +956,7 @@ internal static partial class Accessibility
                 if (children.Current is not Element childElement || IsHiddenInTree(childElement))
                     continue;
 
-                if (GetRole(childElement) == "heading")
+                if (GetRole(childElement, cache) == "heading")
                     return childElement;
 
                 stack.Push(GetChildren(childElement).GetEnumerator());

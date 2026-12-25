@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -85,22 +86,19 @@ internal sealed partial class HtmlTreeBuilder
 
     private InsertionMode _mode = InsertionMode.Initial;
     private InsertionMode _originalMode;
-    private readonly List<Element> _openElements = new(32);
-
-    // Enum.GetValues allocates an array at each call
-    private static readonly int TagIdCount = Enum.GetValues<TagId>().Length;
-
-    // The number of HTML elements of each tag in the stack of open elements, so "has an element in scope" returns early
-    // when there is no such element instead of walking the whole stack (quadratic on deeply nested documents).
-    private readonly int[] _openHtmlElementCounts = new int[TagIdCount];
+    private readonly OpenElementStack _openElements = new();
 
     private readonly List<InsertionMode> _templateModes = [];
 
-    // List of active formatting elements. A null element is a marker.
-    private readonly List<FormattingEntry> _activeFormatting = [];
+    private readonly ActiveFormattingElements _activeFormatting = new();
 
     private Element? _headElement;
     private Element? _formElement;
+
+    // Whether nodes are descendants of _formDescendantsForm (see IsInFormElement)
+    private Dictionary<Node, bool>? _formDescendants;
+    private Element? _formDescendantsForm;
+    private int _formDescendantsVersion;
     private bool _framesetOk = true;
     private bool _fosterParenting;
     private bool _ignoreNextLineFeed;
@@ -109,6 +107,9 @@ internal sealed partial class HtmlTreeBuilder
 
     // The number of elements created, checked against MaxElementCount
     private int _createdElementCount;
+
+    // The length of the attributes of the elements created, checked against MaxTotalAttributeLength
+    private long _createdAttributeLength;
 
     // Pending table character tokens (in table text insertion mode)
     private System.Text.StringBuilder? _pendingTableCharacters;
@@ -126,13 +127,14 @@ internal sealed partial class HtmlTreeBuilder
         _tokenizer.IsAdjustedCurrentNodeInForeignContent = () => AdjustedCurrentNode is { IsHtmlNamespace: false };
     }
 
-    private readonly record struct FormattingEntry(Element? Element, HtmlTagToken? Token)
-    {
-        public bool IsMarker => Element is null;
-    }
-
     /// <summary>The maximum number of elements the parser creates (see <see cref="HtmlParserOptions.MaxElementCount"/>), or null for no limit.</summary>
     public int? MaxElementCount { get; set; }
+
+    /// <summary>The maximum number of open elements, without the root element (see <see cref="HtmlParserOptions.MaxDepth"/>), or null for no limit.</summary>
+    public int? MaxDepth { get; set; }
+
+    /// <summary>The maximum total length of the attributes of the elements the parser creates (see <see cref="HtmlParserOptions.MaxTotalAttributeLength"/>), or null for no limit.</summary>
+    public int? MaxTotalAttributeLength { get; set; }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#fragment-context-element</summary>
     public Element? ContextElement { get; private set; }
@@ -227,6 +229,13 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>Gets whether the last run stopped because the tokenizer reached its limit (the insertion point, or the end of the input of a script-created parser).</summary>
     public bool IsWaitingForInput => _tokenizer.IsWaitingForInput;
 
+    /// <summary>
+    /// Gets whether the last run stopped at the end tag of a script, as the host canceled the call that runs the parser (see
+    /// <see cref="DomEventLoop.IsRunCanceled"/>). The tokenizer consumed the end tag, but the script element is still the current
+    /// node: the next run processes the end tag before the next token.
+    /// </summary>
+    public bool IsInterrupted { get; private set; }
+
     /// <summary>Gets the tokenizer (its input stream receives the characters of <c>document.write()</c>).</summary>
     internal HtmlTokenizer Tokenizer => _tokenizer;
 
@@ -305,6 +314,21 @@ internal sealed partial class HtmlTreeBuilder
             // parser is paused (e.g. document.write() while a parsing-blocking script is pending)
             if (ParserPauseFlag && ScriptNestingLevel > 0)
                 return false;
+
+            if (IsInterrupted)
+            {
+                ProcessInterruptedScriptEndTag();
+                if (IsInterrupted)
+                    return false;
+
+                if (_pausedForScript)
+                {
+                    _pausedForScript = false;
+                    return false;
+                }
+
+                continue;
+            }
 
             var type = _tokenizer.NextToken();
             var token = default(Token);
@@ -389,6 +413,9 @@ internal sealed partial class HtmlTreeBuilder
             if (type == HtmlTokenType.EndOfFile)
                 break;
 
+            if (IsInterrupted)
+                return false;
+
             if (_pausedForScript)
             {
                 _pausedForScript = false;
@@ -402,6 +429,29 @@ internal sealed partial class HtmlTreeBuilder
 
         StopParsing();
         return true;
+    }
+
+    /// <summary>Processes the end tag of the script at which the parser stopped (see <see cref="IsInterrupted"/>).</summary>
+    private void ProcessInterruptedScriptEndTag()
+    {
+        IsInterrupted = false;
+        var outerTemplate = ActiveTemplate.Current;
+        AttributeMutationsToActiveTemplate();
+        try
+        {
+            if (CurrentNode is SvgScriptElement)
+            {
+                ProcessSvgScriptEndTag();
+            }
+            else
+            {
+                ProcessTextEndTag();
+            }
+        }
+        finally
+        {
+            ActiveTemplate.Current = outerTemplate;
+        }
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#tree-construction-dispatcher</summary>
@@ -556,11 +606,14 @@ internal sealed partial class HtmlTreeBuilder
         {
             PopCurrentNode();
         }
+
+        _contentPatchingMarkers?.Close();
+        _contentPatchingMarkers = null;
     }
 
     private void ParseError(string code)
     {
-        _errorHandler?.Invoke(new HtmlParseErrorInfo(code, _tokenizer.Input, _tokenizer.CurrentTokenEndOffset));
+        _errorHandler?.Invoke(_tokenizer.CreateTokenError(code));
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -615,41 +668,34 @@ internal sealed partial class HtmlTreeBuilder
 
     private void PushOpenElement(Element element)
     {
-        _openElements.Add(element);
+        // The first element is the root element, which is not counted
+        if (MaxDepth is { } maxDepth && _openElements.Count > maxDepth)
+            throw new HtmlParserLimitExceededException($"The markup nests more than {maxDepth.ToString(CultureInfo.InvariantCulture)} elements") { LimitName = nameof(HtmlParserOptions.MaxDepth) };
+
+        _openElements.Push(element);
         OnElementPushed(element);
     }
 
     private void PopCurrentNode()
     {
-        var element = _openElements[^1];
-        _openElements.RemoveAt(_openElements.Count - 1);
-        OnElementPopped(element);
+        OnElementPopped(_openElements.Pop());
     }
 
     /// <summary>Removes an element from the stack of open elements (not necessarily the current node).</summary>
     private void RemoveFromOpenElements(Element element)
     {
-        if (_openElements.Remove(element))
+        var index = _openElements.IndexOf(element);
+        if (index >= 0)
         {
-            OnElementPopped(element);
+            RemoveFromOpenElementsAt(index);
         }
     }
 
-    private void RemoveFromOpenElementsAt(int index)
-    {
-        var element = _openElements[index];
-        _openElements.RemoveAt(index);
-        OnElementPopped(element);
-    }
+    private void RemoveFromOpenElementsAt(int index) => OnElementPopped(_openElements.RemoveAt(index));
 
     /// <summary>Called when an element is pushed onto (or inserted into) the stack of open elements.</summary>
     private void OnElementPushed(Element element)
     {
-        if (element.IsHtmlNamespace)
-        {
-            _openHtmlElementCounts[(int)element.TagId]++;
-        }
-
         if (element is HtmlObjectElement obj)
         {
             obj.IsOnStackOfOpenElements = true;
@@ -663,11 +709,6 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>Called when an element is popped off the stack of open elements.</summary>
     private void OnElementPopped(Element element)
     {
-        if (element.IsHtmlNamespace)
-        {
-            _openHtmlElementCounts[(int)element.TagId]--;
-        }
-
         // https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element: when an option element is popped off
         // the stack of open elements, update descendant selectedcontent elements for the option.
         if (element is HtmlOptionElement option)
@@ -747,30 +788,10 @@ internal sealed partial class HtmlTreeBuilder
         }
     }
 
-    private bool IsInOpenElements(Element element)
-    {
-        for (var i = _openElements.Count - 1; i >= 0; i--)
-        {
-            if (ReferenceEquals(_openElements[i], element))
-                return true;
-        }
-
-        return false;
-    }
-
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#parsing-template-contents</summary>
     private bool IsParsingTemplateContents => HasTemplateInOpenElements() || (ContextElement is not null && ContextElement.IsHtml(TagId.Template));
 
-    private bool HasTemplateInOpenElements()
-    {
-        foreach (var element in _openElements)
-        {
-            if (element.IsHtml(TagId.Template))
-                return true;
-        }
-
-        return false;
-    }
+    private bool HasTemplateInOpenElements() => _openElements.GetLast(TagId.Template) >= 0;
 
     private enum Scope : byte
     {
@@ -781,105 +802,27 @@ internal sealed partial class HtmlTreeBuilder
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#has-an-element-in-the-specific-scope</summary>
-    private bool HasInScope(TagId tagId, Scope scope = Scope.Default)
+    private bool HasInScope(TagId tagId, Scope scope = Scope.Default) => IsInScope(_openElements.GetLast(tagId), scope);
+
+    private bool HasInScope(Element target, Scope scope = Scope.Default) => target.IsOnParserStack && IsInScope(_openElements.IndexOf(target), scope);
+
+    private bool HasAnyInScope(ReadOnlySpan<TagId> tagIds, Scope scope) => IsInScope(_openElements.GetLast(tagIds), scope);
+
+    /// <summary>Whether the element at the index of the stack of open elements is in the scope: no element above it ends the search.</summary>
+    private bool IsInScope(int index, Scope scope)
     {
-        if (_openHtmlElementCounts[(int)tagId] == 0)
+        if (index < 0)
             return false;
 
-        for (var i = _openElements.Count - 1; i >= 0; i--)
+        var boundary = scope switch
         {
-            var node = _openElements[i];
-            if (node.IsHtml(tagId))
-                return true;
+            Scope.Table => _openElements.GetLast(TagId.Html, TagId.Table, TagId.Template),
+            Scope.ListItem => Math.Max(_openElements.GetLastScopeBoundary(), _openElements.GetLast(TagId.Ol, TagId.Ul)),
+            Scope.Button => Math.Max(_openElements.GetLastScopeBoundary(), _openElements.GetLast(TagId.Button)),
+            _ => _openElements.GetLastScopeBoundary(),
+        };
 
-            if (IsScopeBoundary(node, scope))
-                return false;
-        }
-
-        return false;
-    }
-
-    private bool HasInScope(Element target, Scope scope = Scope.Default)
-    {
-        for (var i = _openElements.Count - 1; i >= 0; i--)
-        {
-            var node = _openElements[i];
-            if (ReferenceEquals(node, target))
-                return true;
-
-            if (IsScopeBoundary(node, scope))
-                return false;
-        }
-
-        return false;
-    }
-
-    private bool HasAnyInScope(ReadOnlySpan<TagId> tagIds, Scope scope)
-    {
-        for (var i = _openElements.Count - 1; i >= 0; i--)
-        {
-            var node = _openElements[i];
-            if (node.IsHtmlNamespace && tagIds.Contains(node.TagId))
-                return true;
-
-            if (IsScopeBoundary(node, scope))
-                return false;
-        }
-
-        return false;
-    }
-
-    private static bool IsScopeBoundary(Element node, Scope scope)
-    {
-        if (scope == Scope.Table)
-            return node.IsHtmlNamespace && node.TagId is TagId.Html or TagId.Table or TagId.Template;
-
-        if (node.IsHtmlNamespace)
-        {
-            switch (node.TagId)
-            {
-                case TagId.Applet or TagId.Caption or TagId.Html or TagId.Table or TagId.Td or TagId.Th or TagId.Marquee or TagId.Object or TagId.Select or TagId.Template:
-                    return true;
-                case TagId.Ol or TagId.Ul when scope == Scope.ListItem:
-                    return true;
-                case TagId.Button when scope == Scope.Button:
-                    return true;
-            }
-
-            return false;
-        }
-
-        if (ReferenceEquals(node.NamespaceUri, Namespaces.MathML))
-            return node.TagId is TagId.Mi or TagId.Mo or TagId.Mn or TagId.Ms or TagId.Mtext or TagId.AnnotationXml;
-
-        if (ReferenceEquals(node.NamespaceUri, Namespaces.Svg))
-            return node.LocalName is "foreignObject" or "desc" or "title";
-
-        return false;
-    }
-
-    /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#special</summary>
-    private static bool IsSpecial(Element node)
-    {
-        if (node.IsHtmlNamespace)
-        {
-            return node.TagId switch
-            {
-                TagId.Address or TagId.Applet or TagId.Area or TagId.Article or TagId.Aside or TagId.Base or TagId.Basefont or TagId.Bgsound or
-                TagId.Blockquote or TagId.Body or TagId.Br or TagId.Button or TagId.Caption or TagId.Center or TagId.Col or TagId.Colgroup or
-                TagId.Dd or TagId.Details or TagId.Dir or TagId.Div or TagId.Dl or TagId.Dt or TagId.Embed or TagId.Fieldset or TagId.Figcaption or
-                TagId.Figure or TagId.Footer or TagId.Form or TagId.Frame or TagId.Frameset or TagId.H1 or TagId.H2 or TagId.H3 or TagId.H4 or
-                TagId.H5 or TagId.H6 or TagId.Head or TagId.Header or TagId.Hgroup or TagId.Hr or TagId.Html or TagId.Iframe or TagId.Img or
-                TagId.Input or TagId.Keygen or TagId.Li or TagId.Link or TagId.Listing or TagId.Main or TagId.Marquee or TagId.Menu or TagId.Meta or
-                TagId.Nav or TagId.Noembed or TagId.Noframes or TagId.Noscript or TagId.Object or TagId.Ol or TagId.P or TagId.Param or
-                TagId.Plaintext or TagId.Pre or TagId.Script or TagId.Search or TagId.Section or TagId.Select or TagId.Source or TagId.Style or
-                TagId.Summary or TagId.Table or TagId.Tbody or TagId.Td or TagId.Template or TagId.Textarea or TagId.Tfoot or TagId.Th or
-                TagId.Thead or TagId.Title or TagId.Tr or TagId.Track or TagId.Ul or TagId.Wbr or TagId.Xmp => true,
-                _ => false,
-            };
-        }
-
-        return IsScopeBoundary(node, Scope.Default);
+        return index >= boundary;
     }
 
     private static bool IsMathML(Element node, TagId tagId) => node.TagId == tagId && ReferenceEquals(node.NamespaceUri, Namespaces.MathML);
@@ -961,16 +904,7 @@ internal sealed partial class HtmlTreeBuilder
         Node? referenceChild = null;
         if (_fosterParenting && targetParent is Element fosterTarget && fosterTarget.IsHtmlNamespace && fosterTarget.TagId is TagId.Table or TagId.Tbody or TagId.Tfoot or TagId.Thead or TagId.Tr)
         {
-            var lastTemplateOrTableIndex = -1;
-            for (var i = _openElements.Count - 1; i >= 0; i--)
-            {
-                if (_openElements[i].IsHtml(TagId.Template) || _openElements[i].IsHtml(TagId.Table))
-                {
-                    lastTemplateOrTableIndex = i;
-                    break;
-                }
-            }
-
+            var lastTemplateOrTableIndex = _openElements.GetLast(TagId.Template, TagId.Table);
             if (lastTemplateOrTableIndex < 0)
                 return (_openElements[0], null);
 
@@ -1041,7 +975,18 @@ internal sealed partial class HtmlTreeBuilder
     private Element CreateElementForToken(HtmlTagToken token, string @namespace, Node intendedParent)
     {
         if (MaxElementCount is { } maxElementCount && ++_createdElementCount > maxElementCount)
-            throw new HtmlParserLimitExceededException($"The markup creates more than {maxElementCount.ToString(CultureInfo.InvariantCulture)} elements");
+            throw new HtmlParserLimitExceededException($"The markup creates more than {maxElementCount.ToString(CultureInfo.InvariantCulture)} elements") { LimitName = nameof(HtmlParserOptions.MaxElementCount) };
+
+        if (MaxTotalAttributeLength is { } maxTotalAttributeLength)
+        {
+            foreach (ref var attribute in token.Attributes)
+            {
+                _createdAttributeLength += attribute.Name.Length + attribute.Value.Length;
+            }
+
+            if (_createdAttributeLength > maxTotalAttributeLength)
+                throw new HtmlParserLimitExceededException($"The markup creates elements whose attributes are longer than {maxTotalAttributeLength.ToString(CultureInfo.InvariantCulture)} characters") { LimitName = nameof(HtmlParserOptions.MaxTotalAttributeLength) };
+        }
 
         // When streaming, an element that will not be inserted (the reference child is no longer a child of the target, or the
         // parser is being aborted) is dropped: it is created in an inert document without custom element registry, so that it
@@ -1228,11 +1173,69 @@ internal sealed partial class HtmlTreeBuilder
             if (_formElement is not null && !IsParsingTemplateContents && ContextElement is null && htmlElement.IsFormAssociated &&
                 !(htmlElement.IsListed && htmlElement.HasAttribute("form")) && ReferenceEquals(intendedParent.GetRoot(), _formElement.GetRoot()))
             {
-                htmlElement.AssociateWithFormFromParser(_formElement, intendedParent);
+                htmlElement.AssociateWithFormFromParser(_formElement, isContained: IsInFormElement(intendedParent));
             }
         }
 
         return element;
+    }
+
+    /// <summary>
+    /// Whether a node is an inclusive descendant of the form element pointer. The results are kept until a node is
+    /// removed from the document, so that the ancestors of each form control are not visited again in deeply nested elements.
+    /// </summary>
+    private bool IsInFormElement(Node node)
+    {
+        // Most of the controls are near their form
+        const int MaxVisitedAncestors = 32;
+        var form = _formElement!;
+        var ancestor = node;
+        for (var i = 0; i < MaxVisitedAncestors; i++)
+        {
+            if (ancestor is null || ReferenceEquals(ancestor, form))
+                return ancestor is not null;
+
+            ancestor = ancestor.ParentNode;
+        }
+
+        var version = form.NodeDocument.RemovalVersion;
+        if (_formDescendants is null || !ReferenceEquals(_formDescendantsForm, form) || _formDescendantsVersion != version)
+        {
+            _formDescendants?.Clear();
+            _formDescendants ??= new(ReferenceEqualityComparer.Instance);
+            _formDescendantsForm = form;
+            _formDescendantsVersion = version;
+        }
+
+        bool isInForm;
+        ancestor = node;
+        while (!_formDescendants.TryGetValue(ancestor, out isInForm))
+        {
+            if (ReferenceEquals(ancestor, form))
+            {
+                isInForm = true;
+                break;
+            }
+
+            if (ancestor.ParentNode is not { } parent)
+            {
+                // The root of another tree can be inserted in the form, which removes no node
+                if (ancestor is not Dom.Document)
+                    return false;
+
+                break;
+            }
+
+            ancestor = parent;
+        }
+
+        for (var current = node; !ReferenceEquals(current, ancestor); current = current.ParentNode!)
+        {
+            _formDescendants.Add(current, isInForm);
+        }
+
+        Debug.Assert(_formDescendants.Count > 256 || isInForm == form.Contains(node));
+        return isInForm;
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#insert-an-element-at-the-adjusted-insertion-location</summary>
@@ -1337,7 +1340,7 @@ internal sealed partial class HtmlTreeBuilder
     /// (https://html.spec.whatwg.org/multipage/links.html#process-internal-resource-link), so the start tag of the element
     /// must not unblock the rendering (the insertion steps of the specification run before the element is pushed).
     /// </summary>
-    internal bool IsOnStackOfOpenElements(Element element) => ReferenceEquals(_elementBeingInserted, element) || IsInOpenElements(element);
+    internal bool IsOnStackOfOpenElements(Element element) => ReferenceEquals(_elementBeingInserted, element) || (element.IsOnParserStack && _openElements.IndexOf(element) >= 0);
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#insert-an-html-element</summary>
     private Element InsertHtmlElement(HtmlTagToken token) => InsertForeignElement(token, Namespaces.Html, onlyAddToElementStack: false);
@@ -1377,7 +1380,7 @@ internal sealed partial class HtmlTreeBuilder
     }
 
     // The text node to which the last characters were appended, and the text nodes whose data is buffered (see
-    // CharacterData.AppendParsedData): the data of the text nodes is a string when Run returns
+    // CharacterData.AppendParsedData): their data is a string when the parser stops
     private Text? _lastAppendedText;
     private List<Text>? _bufferedTexts;
 
@@ -1406,18 +1409,23 @@ internal sealed partial class HtmlTreeBuilder
         }
     }
 
-    /// <summary>Copies the buffered characters to the data of the text nodes (see <see cref="AppendCharacters"/>).</summary>
+    /// <summary>
+    /// Copies the buffered characters to the data of the text nodes (see <see cref="AppendCharacters"/>). When the parser waits
+    /// for more characters, the buffer of the last text node is kept: copying a long text for each chunk of a document, or for
+    /// each call of <c>document.write()</c>, is quadratic. The characters are copied when the data is read.
+    /// </summary>
     private void FlushBufferedTexts()
     {
         if (_bufferedTexts is not { Count: > 0 } texts)
             return;
 
-        foreach (var text in texts)
+        var keepLast = !_stopped && !_abortRequested && ReferenceEquals(texts[^1], _lastAppendedText);
+        for (var i = 0; i < texts.Count - (keepLast ? 1 : 0); i++)
         {
-            text.FlushParsedData();
+            texts[i].FlushParsedData();
         }
 
-        texts.Clear();
+        texts.RemoveRange(0, keepLast ? texts.Count - 1 : texts.Count);
     }
 
     /// <summary>Starts recording the characters that the parser inserts in a script element (see <see cref="TakeParsedScriptText"/>).</summary>
@@ -1476,14 +1484,21 @@ internal sealed partial class HtmlTreeBuilder
     // List of active formatting elements
     // ----------------------------------------------------------------------------------------------------------------
 
-    private void InsertMarker() => _activeFormatting.Add(new FormattingEntry(null, null));
+    private void InsertMarker() => _activeFormatting.AddMarker();
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#push-onto-the-list-of-active-formatting-elements</summary>
     private void PushActiveFormattingElement(Element element, HtmlTagToken token)
     {
+        token.Retained = true;
+        if (_activeFormatting.HasFewerThan(3, element, token))
+        {
+            _activeFormatting.Add(element, token);
+            return;
+        }
+
         var count = 0;
         var earliest = -1;
-        for (var i = _activeFormatting.Count - 1; i >= 0; i--)
+        for (var i = _activeFormatting.Count - 1; i >= 0 && count < 3; i--)
         {
             var entry = _activeFormatting[i];
             if (entry.IsMarker)
@@ -1501,14 +1516,13 @@ internal sealed partial class HtmlTreeBuilder
             _activeFormatting.RemoveAt(earliest);
         }
 
-        token.Retained = true;
-        _activeFormatting.Add(new FormattingEntry(element, token));
+        _activeFormatting.Add(element, token);
     }
 
     // The Noah's Ark clause compares the new element with each entry of the list up to the last marker: the entries are
     // rejected by the number of attributes or by their hash code, and the attributes are not compared pairwise (quadratic
     // in their number)
-    private static bool HaveSameAttributes(HtmlTagToken a, HtmlTagToken b)
+    internal static bool HaveSameAttributes(HtmlTagToken a, HtmlTagToken b)
     {
         var attributes = a.Attributes;
         var others = b.Attributes;
@@ -1570,7 +1584,7 @@ internal sealed partial class HtmlTreeBuilder
             return;
 
         var last = _activeFormatting[^1];
-        if (last.IsMarker || IsInOpenElements(last.Element!))
+        if (last.IsMarker || last.Element!.IsOnParserStack)
             return;
 
         var entryIndex = _activeFormatting.Count - 1;
@@ -1579,7 +1593,7 @@ internal sealed partial class HtmlTreeBuilder
         while (entryIndex > 0)
         {
             var previous = _activeFormatting[entryIndex - 1];
-            if (previous.IsMarker || IsInOpenElements(previous.Element!))
+            if (previous.IsMarker || previous.Element!.IsOnParserStack)
                 break;
 
             entryIndex--;
@@ -1590,32 +1604,12 @@ internal sealed partial class HtmlTreeBuilder
         {
             var token = _activeFormatting[entryIndex].Token!;
             var newElement = InsertHtmlElement(token);
-            _activeFormatting[entryIndex] = new FormattingEntry(newElement, token);
+            _activeFormatting.Replace(entryIndex, newElement);
         }
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#clear-the-list-of-active-formatting-elements-up-to-the-last-marker</summary>
-    private void ClearActiveFormattingElementsUpToLastMarker()
-    {
-        while (_activeFormatting.Count > 0)
-        {
-            var entry = _activeFormatting[^1];
-            _activeFormatting.RemoveAt(_activeFormatting.Count - 1);
-            if (entry.IsMarker)
-                return;
-        }
-    }
-
-    private int IndexOfActiveFormattingElement(Element element)
-    {
-        for (var i = _activeFormatting.Count - 1; i >= 0; i--)
-        {
-            if (ReferenceEquals(_activeFormatting[i].Element, element))
-                return i;
-        }
-
-        return -1;
-    }
+    private void ClearActiveFormattingElementsUpToLastMarker() => _activeFormatting.ClearUpToLastMarker();
 
     // ----------------------------------------------------------------------------------------------------------------
     // Insertion mode
@@ -1624,8 +1618,9 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#reset-the-insertion-mode-appropriately</summary>
     private void ResetInsertionModeAppropriately()
     {
+        // The other elements do not change the insertion mode, except the first one, which can be the context element
         var last = false;
-        for (var i = _openElements.Count - 1; i >= 0; i--)
+        for (var i = Math.Max(_openElements.GetLastInsertionMode(), 0); i >= 0; i--)
         {
             var node = _openElements[i];
             if (i == 0)

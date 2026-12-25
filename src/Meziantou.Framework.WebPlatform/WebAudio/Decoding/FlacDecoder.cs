@@ -29,7 +29,44 @@ internal static class FlacDecoder
     }
 
     /// <summary>Decodes a FLAC stream starting with its <c>fLaC</c> marker; <paramref name="checkLength"/> is called with the sample rate, the number of frames and the number of channels of the STREAMINFO block, when known, before the samples are decoded, then with those of the decoded audio.</summary>
-    public static DecodedAudio Decode(ReadOnlySpan<byte> data, Action<double, long, int> checkLength)
+    public static DecodedAudio Decode(ReadOnlyMemory<byte> data, Action<double, long, int> checkLength) => AudioDecoder.GetResult(DecodeInSteps(data, checkLength, AudioDecoder.DefaultMaxDecodedSize));
+
+    /// <summary>
+    /// <see cref="Decode"/> in steps of a frame: the elements are null until the last one, which is the decoded audio.
+    /// <paramref name="maxDecodedSize"/> is the maximum size in bytes of the samples of all the channels.
+    /// </summary>
+    public static IEnumerable<DecodedAudio?> DecodeInSteps(ReadOnlyMemory<byte> stream, Action<double, long, int> checkLength, long maxDecodedSize)
+    {
+        var position = ReadStreamInfo(stream.Span, out var streamInfo);
+        if (streamInfo.TotalSamples > 0)
+        {
+            checkLength(streamInfo.SampleRate, streamInfo.TotalSamples, streamInfo.Channels);
+        }
+
+        var output = new SampleWriter(streamInfo.Channels, streamInfo.TotalSamples, maxDecodedSize);
+        var samples = new long[streamInfo.Channels][];
+        var sampleRate = streamInfo.SampleRate;
+        while (position + 2 <= stream.Length)
+        {
+            position = DecodeNextFrame(stream.Span, position, streamInfo, samples, output, ref sampleRate);
+            if (streamInfo.TotalSamples > 0 && output.Frames >= streamInfo.TotalSamples)
+                break;
+
+            yield return null;
+        }
+
+        if (output.Frames == 0)
+            throw new InvalidDataException("The FLAC stream has no audio frame");
+
+        // The audio is resampled from the sample rate of the last frame, which can differ from the one of the STREAMINFO block
+        // checked before the decoding (e.g. 1 Hz, whose resampled length is out of bounds)
+        checkLength(sampleRate, output.Frames, streamInfo.Channels);
+
+        yield return new DecodedAudio(output.ToArrays(), sampleRate);
+    }
+
+    /// <summary>Reads the metadata blocks of a stream, and returns the position of the first frame.</summary>
+    private static int ReadStreamInfo(ReadOnlySpan<byte> data, out StreamInfo streamInfo)
     {
         var offset = 4;
         StreamInfo? info = null;
@@ -54,63 +91,54 @@ internal static class FlacDecoder
             offset += length;
         }
 
-        if (info is not { } streamInfo)
-            throw new InvalidDataException("The FLAC stream has no STREAMINFO block");
+        streamInfo = info ?? throw new InvalidDataException("The FLAC stream has no STREAMINFO block");
+        return offset;
+    }
 
-        if (streamInfo.TotalSamples > 0)
+    /// <summary>
+    /// Decodes the frame at a position, or searches the next one when there is no valid frame at this position. Returns the
+    /// position where the decoding continues. <paramref name="sampleRate"/> is replaced by the one of the frame.
+    /// </summary>
+    private static int DecodeNextFrame(ReadOnlySpan<byte> data, int position, StreamInfo streamInfo, long[][] samples, SampleWriter output, ref int sampleRate)
+    {
+        const int MaxSearchLength = 65536;
+        if (!IsFrameSync(data, position))
         {
-            checkLength(streamInfo.SampleRate, streamInfo.TotalSamples, streamInfo.Channels);
+            // Skips the bytes that are not a frame (e.g. an ID3v1 tag after the last frame)
+            var end = Math.Min(data.Length - 1, position + MaxSearchLength);
+            do
+            {
+                position++;
+            }
+            while (position < end && !IsFrameSync(data, position));
+
+            return position;
         }
 
-        var output = new SampleWriter(streamInfo.Channels, streamInfo.TotalSamples);
-        var reader = new BitReader(data, offset);
-        var samples = new long[streamInfo.Channels][];
-        var sampleRate = streamInfo.SampleRate;
-        while (reader.BytePosition + 2 <= data.Length)
+        var reader = new BitReader(data, position);
+        int frameRate;
+        int blockSize;
+        int bitsPerSample;
+        try
         {
-            if (!IsFrameSync(data, reader.BytePosition))
-            {
-                // Skips the bytes that are not a frame (e.g. an ID3v1 tag after the last frame)
-                reader = new BitReader(data, reader.BytePosition + 1);
-                continue;
-            }
-
-            var start = reader.BytePosition;
-            int frameRate;
-            int blockSize;
-            int bitsPerSample;
-            try
-            {
-                (blockSize, frameRate, bitsPerSample) = DecodeFrame(ref reader, streamInfo, samples);
-            }
-            catch (InvalidDataException) when (output.Frames > 0)
-            {
-                // A corrupted frame after valid ones: resynchronizes on the next frame header. A frame whose header is valid is
-                // skipped up to the data its subframes read, as libFLAC does: searching from the byte after its header would read
-                // the same data again for each header inside it. A corrupted header may have read the start of the next frame.
-                var failed = reader.BytePosition;
-                reader = new BitReader(data, failed - start <= MaxFrameHeaderSize ? start + 1 : failed);
-                continue;
-            }
-
-            if (frameRate != 0)
-            {
-                sampleRate = frameRate;
-            }
-
-            output.Write(samples, blockSize, bitsPerSample);
-            if (streamInfo.TotalSamples > 0 && output.Frames >= streamInfo.TotalSamples)
-                break;
+            (blockSize, frameRate, bitsPerSample) = DecodeFrame(ref reader, streamInfo, samples);
+        }
+        catch (InvalidDataException) when (output.Frames > 0)
+        {
+            // A corrupted frame after valid ones: resynchronizes on the next frame header. A frame whose header is valid is
+            // skipped up to the data its subframes read, as libFLAC does: searching from the byte after its header would read
+            // the same data again for each header inside it. A corrupted header may have read the start of the next frame.
+            var failed = reader.BytePosition;
+            return failed - position <= MaxFrameHeaderSize ? position + 1 : failed;
         }
 
-        if (output.Frames == 0)
-            throw new InvalidDataException("The FLAC stream has no audio frame");
+        if (frameRate != 0)
+        {
+            sampleRate = frameRate;
+        }
 
-        // The audio is resampled from the sample rate of the last frame, which can differ from the one of the STREAMINFO block
-        // checked before the decoding (e.g. 1 Hz, whose resampled length is out of bounds)
-        checkLength(sampleRate, output.Frames, streamInfo.Channels);
-
-        return new DecodedAudio(output.ToArrays(), sampleRate);
+        output.Write(samples, blockSize, bitsPerSample);
+        return reader.BytePosition;
     }
 
     /// <summary>
@@ -121,7 +149,7 @@ internal static class FlacDecoder
     public static float[][] DecodeFrames(ReadOnlySpan<byte> streamInfoBlock, ReadOnlySpan<byte> frames)
     {
         var streamInfo = ReadStreamInfo(streamInfoBlock);
-        var output = new SampleWriter(streamInfo.Channels, totalSamples: 0);
+        var output = new SampleWriter(streamInfo.Channels, totalSamples: 0, AudioDecoder.DefaultMaxDecodedSize);
         var reader = new BitReader(frames, 0);
         var samples = new long[streamInfo.Channels][];
         while (reader.BytePosition < frames.Length)
@@ -448,16 +476,19 @@ internal static class FlacDecoder
     private sealed class SampleWriter
     {
         private readonly long _capacity;
+        private readonly long _maxLength;
         private float[][] _buffers;
 
-        public SampleWriter(int channels, long totalSamples)
+        public SampleWriter(int channels, long totalSamples, long maxSize)
         {
+            _maxLength = Math.Min(maxSize / channels, Array.MaxLength) / sizeof(float);
+
             // The number of samples of the STREAMINFO block is not trusted for the allocation: the buffers grow with the frames
             _capacity = totalSamples;
             _buffers = new float[channels][];
             for (var c = 0; c < channels; c++)
             {
-                _buffers[c] = new float[totalSamples > 0 ? Math.Min(totalSamples, 1 << 20) : 4096];
+                _buffers[c] = new float[totalSamples > 0 ? Math.Min(totalSamples, 1 << 20) : Math.Min(4096, _maxLength)];
             }
         }
 
@@ -489,11 +520,10 @@ internal static class FlacDecoder
 
             // The number of samples of the STREAMINFO block, checked before the decoding, can be unknown (0): the size of the
             // decoded samples is also limited when the buffers grow
-            var maxLength = AudioDecoder.MaxDecodedSize / (_buffers.Length * sizeof(float));
-            if (length > maxLength)
-                throw new InvalidDataException($"The FLAC stream has more than {maxLength} frames of {_buffers.Length} channels");
+            if (length > _maxLength)
+                throw new InvalidDataException($"The FLAC stream has more than {_maxLength} frames of {_buffers.Length} channels");
 
-            var newLength = (int)Math.Min(maxLength, Math.Max(length, _buffers[0].Length * 2L));
+            var newLength = (int)Math.Min(_maxLength, Math.Max(length, _buffers[0].Length * 2L));
             var buffers = new float[_buffers.Length][];
             for (var c = 0; c < buffers.Length; c++)
             {

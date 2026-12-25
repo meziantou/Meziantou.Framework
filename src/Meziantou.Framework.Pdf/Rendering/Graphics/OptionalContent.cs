@@ -14,11 +14,20 @@ internal sealed class OptionalContent
     // The groups and usage application dictionaries read from a configuration
     private const int MaxGroups = 65536;
 
+    // The names read from an array of intents or of categories
+    private const int MaxNames = 16;
+
+    private readonly RenderCache _cache;
     private readonly HashSet<PdfDictionary> _off = new(ReferenceEqualityComparer.Instance);
 
     // The groups whose intent is not an intent of the configuration: they do not hide anything (8.11.2.1)
     private readonly HashSet<PdfDictionary> _ignored = new(ReferenceEqualityComparer.Instance);
     private readonly Stack<bool> _sequences = new();
+
+    // The results of the membership dictionaries and of the visibility expressions: the groups do not change while a page
+    // is rendered. An expression depends on its depth, since the operands nested too deep are not evaluated
+    private readonly Dictionary<PdfDictionary, bool> _memberships = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PdfArray, bool>?[] _expressions = new Dictionary<PdfArray, bool>?[MaxDepth + 1];
     private int _hidden;
 
     // The number of sequences open when the content stream being run started
@@ -26,10 +35,12 @@ internal sealed class OptionalContent
 
     /// <summary>Initializes the state of the groups: the default configuration, the configuration and the intent of the options, then the states of the options.</summary>
     /// <param name="document">The document.</param>
-    /// <param name="options">The options of the rendering.</param>
+    /// <param name="cache">The cache of the rendering: its options, and the work of the page, which the groups are charged to.</param>
     /// <param name="zoom">The magnification of the rendering, in percent: 100 is one pixel per point (the Zoom usage of the groups).</param>
-    public OptionalContent(PdfDocument document, PdfRenderOptions options, double zoom = 100)
+    public OptionalContent(PdfDocument document, RenderCache cache, double zoom = 100)
     {
+        _cache = cache;
+        var options = cache.Options;
         var properties = document.Catalog.Get<PdfDictionary>(PdfName.Create("OCProperties"));
         var all = Groups(properties?.Get<PdfArray>(PdfName.Create("OCGs")));
         var defaultConfiguration = properties?.Get<PdfDictionary>(PdfNames.D);
@@ -141,7 +152,7 @@ internal sealed class OptionalContent
     private static HashSet<string> ReadNames(PdfObject? value) => value switch
     {
         PdfName name => new(StringComparer.Ordinal) { name.Value },
-        PdfArray array => new(array.Take(MaxDepth).Select(PdfReference.ResolveIfReference).OfType<PdfName>().Select(name => name.Value), StringComparer.Ordinal),
+        PdfArray array => new(array.Take(MaxNames).Select(PdfReference.ResolveIfReference).OfType<PdfName>().Select(name => name.Value), StringComparer.Ordinal),
         _ => new(StringComparer.Ordinal) { "View" },
     };
 
@@ -149,6 +160,11 @@ internal sealed class OptionalContent
     /// Applies the usage application dictionaries (<c>/AS</c>) of the event of the intent (8.11.4.4): the groups they list
     /// take the state their usage dictionary gives for each category; a group is off when one of them is off.
     /// </summary>
+    /// <remarks>
+    /// Each dictionary replaces the states the ones before it gave: they are read from the last one, and the first state a
+    /// group gets is its state. The same groups with the same categories give the same states, so that a group is read once
+    /// for each set of categories, however many dictionaries share its array.
+    /// </remarks>
     private void ApplyUsage(PdfDictionary configuration, PdfRenderIntent intent, double zoom)
     {
         if (configuration.Get<PdfArray>(PdfName.Create("AS")) is not { } applications)
@@ -160,38 +176,85 @@ internal sealed class OptionalContent
             PdfRenderIntent.Export => "Export",
             _ => "View",
         };
-        foreach (var item in applications.Take(MaxGroups))
+
+        // The categories each array of groups was read with: a bit for each of the 16 sets of the 4 categories
+        var applied = new Dictionary<PdfArray, int>(ReferenceEqualityComparer.Instance);
+        var known = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        for (var i = Math.Min(applications.Count, MaxGroups) - 1; i >= 0; i--)
         {
-            if (PdfReference.ResolveIfReference(item) is not PdfDictionary application || application.GetName(PdfName.Create("Event"))?.Value != eventName)
+            _cache.Charge(1);
+            if (applications.GetResolved(i) is not PdfDictionary application || application.GetName(PdfName.Create("Event"))?.Value != eventName || application.Get<PdfArray>(PdfName.Create("OCGs")) is not { } groups)
                 continue;
 
-            var categories = ReadNames(application.GetResolved(PdfName.Create("Category")));
-            foreach (var group in Groups(application.Get<PdfArray>(PdfName.Create("OCGs"))))
+            var categories = ReadCategories(application);
+            var sets = applied.GetValueOrDefault(groups);
+            if (categories == UsageCategories.None || (sets & (1 << (int)categories)) != 0)
+                continue;
+
+            applied[groups] = sets | (1 << (int)categories);
+            foreach (var group in Groups(groups))
             {
-                if (group.Get<PdfDictionary>(PdfName.Create("Usage")) is not { } usage)
-                    continue;
-
-                bool? state = null;
-                foreach (var category in categories)
+                if (!known.Contains(group) && ReadUsageState(group, categories, zoom) is { } isOn)
                 {
-                    var value = category switch
-                    {
-                        "View" => ReadUsageState(usage, "View", "ViewState"),
-                        "Print" => ReadUsageState(usage, "Print", "PrintState"),
-                        "Export" => ReadUsageState(usage, "Export", "ExportState"),
-                        "Zoom" when usage.Get<PdfDictionary>(PdfName.Create("Zoom")) is { } range => zoom >= range.GetNumber(PdfName.Create("min"), 0) && zoom < range.GetNumber(PdfName.Create("max"), double.PositiveInfinity),
-                        _ => null,
-                    };
-                    if (value is { } known)
-                    {
-                        state = (state ?? true) && known;
-                    }
-                }
-
-                if (state is { } isOn)
-                {
+                    known.Add(group);
                     SetState(group, isOn);
                 }
+            }
+        }
+    }
+
+    private static UsageCategories ReadCategories(PdfDictionary application)
+    {
+        var categories = UsageCategories.None;
+        foreach (var name in ReadNames(application.GetResolved(PdfName.Create("Category"))))
+        {
+            categories |= name switch
+            {
+                "View" => UsageCategories.View,
+                "Print" => UsageCategories.Print,
+                "Export" => UsageCategories.Export,
+                "Zoom" => UsageCategories.Zoom,
+                _ => UsageCategories.None,
+            };
+        }
+
+        return categories;
+    }
+
+    /// <summary>Gets the state the usage dictionary of a group gives for categories: off when one of them is off; <see langword="null"/> when it gives none.</summary>
+    private static bool? ReadUsageState(PdfDictionary group, UsageCategories categories, double zoom)
+    {
+        if (group.Get<PdfDictionary>(PdfName.Create("Usage")) is not { } usage)
+            return null;
+
+        bool? state = null;
+        if (categories.HasFlag(UsageCategories.View))
+        {
+            Add(ReadUsageState(usage, "View", "ViewState"));
+        }
+
+        if (categories.HasFlag(UsageCategories.Print))
+        {
+            Add(ReadUsageState(usage, "Print", "PrintState"));
+        }
+
+        if (categories.HasFlag(UsageCategories.Export))
+        {
+            Add(ReadUsageState(usage, "Export", "ExportState"));
+        }
+
+        if (categories.HasFlag(UsageCategories.Zoom) && usage.Get<PdfDictionary>(PdfName.Create("Zoom")) is { } range)
+        {
+            Add(zoom >= range.GetNumber(PdfName.Create("min"), 0) && zoom < range.GetNumber(PdfName.Create("max"), double.PositiveInfinity));
+        }
+
+        return state;
+
+        void Add(bool? value)
+        {
+            if (value is { } isOn)
+            {
+                state = (state ?? true) && isOn;
             }
         }
     }
@@ -209,17 +272,28 @@ internal sealed class OptionalContent
     public bool IsVisible => _hidden == 0;
 
     /// <summary>Indicates whether an optional content group or membership dictionary is visible (8.11.2).</summary>
-    public bool IsVisibleGroup(PdfDictionary? dictionary, int depth = 0)
+    public bool IsVisibleGroup(PdfDictionary? dictionary)
     {
-        if (dictionary is null || depth > MaxDepth)
+        if (dictionary is null)
             return true;
 
         if (dictionary.GetName(PdfNames.Type)?.Value != "OCMD")
             return !IsOff(dictionary);
 
-        // A membership dictionary: a visibility expression, or a policy over its groups
+        if (!_memberships.TryGetValue(dictionary, out var isVisible))
+        {
+            isVisible = IsVisibleMembership(dictionary);
+            _memberships[dictionary] = isVisible;
+        }
+
+        return isVisible;
+    }
+
+    /// <summary>Evaluates a membership dictionary (8.11.2.2): a visibility expression, or a policy over its groups.</summary>
+    private bool IsVisibleMembership(PdfDictionary dictionary)
+    {
         if (dictionary.Get<PdfArray>(PdfName.Create("VE")) is { } expression)
-            return Evaluate(expression, depth + 1);
+            return Evaluate(expression, depth: 1);
 
         var groups = dictionary.GetResolved(PdfName.Create("OCGs")) switch
         {
@@ -283,30 +357,71 @@ internal sealed class OptionalContent
         _streamStart = previous;
     }
 
+    /// <summary>
+    /// Evaluates a visibility expression (8.11.2.2). An expression can be the operand of several ones, at each level: its
+    /// result is kept, so that the work does not grow with the number of paths to it.
+    /// </summary>
     private bool Evaluate(PdfArray expression, int depth)
     {
         if (depth > MaxDepth || expression.Count == 0 || expression.GetResolved(0) is not PdfName op)
             return true;
 
-        var operands = new List<bool>();
-        for (var i = 1; i < expression.Count; i++)
+        var results = _expressions[depth] ??= new(ReferenceEqualityComparer.Instance);
+        if (!results.TryGetValue(expression, out var result))
         {
-            operands.Add(expression.GetResolved(i) switch
+            result = op.Value switch
             {
-                PdfArray nested => Evaluate(nested, depth + 1),
-                PdfDictionary group => !IsOff(group),
+                // The first operand that decides ends the evaluation
+                "And" => !HasOperand(expression, value: false, depth),
+                "Or" => HasOperand(expression, value: true, depth),
+                "Not" => expression.Count > 1 && !EvaluateOperand(expression, 1, depth),
                 _ => true,
-            });
+            };
+            results[expression] = result;
         }
 
-        return op.Value switch
+        return result;
+    }
+
+    private bool HasOperand(PdfArray expression, bool value, int depth)
+    {
+        for (var i = 1; i < expression.Count; i++)
         {
-            "And" => operands.All(value => value),
-            "Or" => operands.Any(value => value),
-            "Not" => operands.Count > 0 && !operands[0],
+            if (EvaluateOperand(expression, i, depth) == value)
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool EvaluateOperand(PdfArray expression, int index, int depth)
+    {
+        _cache.Charge(1);
+        return expression.GetResolved(index) switch
+        {
+            PdfArray nested => Evaluate(nested, depth + 1),
+            PdfDictionary group => !IsOff(group),
             _ => true,
         };
     }
 
-    private static List<PdfDictionary> Groups(PdfArray? array) => array is null ? [] : [.. array.Take(MaxGroups).Select(PdfReference.ResolveIfReference).OfType<PdfDictionary>()];
+    private List<PdfDictionary> Groups(PdfArray? array)
+    {
+        if (array is null)
+            return [];
+
+        _cache.Charge(Math.Min(array.Count, MaxGroups));
+        return [.. array.Take(MaxGroups).Select(PdfReference.ResolveIfReference).OfType<PdfDictionary>()];
+    }
+
+    /// <summary>The categories of the usage dictionaries of the groups (8.11.4.4) that give a state.</summary>
+    [Flags]
+    private enum UsageCategories
+    {
+        None = 0,
+        View = 1,
+        Print = 2,
+        Export = 4,
+        Zoom = 8,
+    }
 }

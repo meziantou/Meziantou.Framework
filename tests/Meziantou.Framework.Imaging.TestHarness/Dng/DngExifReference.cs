@@ -5,35 +5,45 @@ namespace Meziantou.Framework.Imaging.TestHarness.Dng;
 /// <summary>
 /// The EXIF profile the library documents for a DNG file, assembled independently from the directories of the file
 /// (<see cref="TiffFile"/>): a little-endian TIFF structure whose IFD 0 holds the description, make, model, orientation, software, date,
-/// artist and copyright of IFD 0 of the file and a pointer to a copy of its EXIF IFD (without the GPS, interoperability
-/// and EXIF pointers, nor the values of 64-bit and IFD types), each directory sorted by tag and followed by its values.
+/// artist and copyright of IFD 0 of the file and pointers to copies of its EXIF and GPS IFDs (without the GPS,
+/// interoperability and EXIF pointers, nor the values of 64-bit and IFD types), each directory sorted by tag and followed by
+/// its values.
 /// </summary>
 public static class DngExifReference
 {
     private static readonly ushort[] Ifd0Tags = [270, 271, 272, 274, 305, 306, 315, 33432];
 
-    /// <summary>Builds the EXIF profile, or returns <see langword="null"/> when IFD 0 has no EXIF IFD.</summary>
+    /// <summary>Builds the EXIF profile, or returns <see langword="null"/> when IFD 0 has neither an EXIF IFD nor a GPS IFD.</summary>
     public static byte[]? Build(byte[] data)
     {
         var file = new TiffFile(data);
         var ifd0 = file.ReadDirectory(file.FirstDirectory);
-        if (ifd0.TryNumber(34665) is not { } offset)
+        ushort[] pointers = [.. new ushort[] { 34665, 34853 }.Where(tag => ifd0.TryNumber(tag) is not null)];
+        if (pointers.Length == 0)
             return null;
 
-        var exif = file.ReadDirectory((uint)offset);
         var first = Entries(file, ifd0).Where(entry => Array.IndexOf(Ifd0Tags, entry.Tag) >= 0).ToList();
-        var second = Entries(file, exif).Where(entry => entry.Tag is not (40965 or 34853 or 34665)).ToList();
-        var ifd0Length = 2 + ((first.Count + 1) * 12) + 4 + first.Sum(entry => Padded(entry.Values.Length));
-        var exifOffset = 8 + ifd0Length;
-        var exifLength = 2 + (second.Count * 12) + 4 + second.Sum(entry => Padded(entry.Values.Length));
-        var result = new byte[exifOffset + exifLength];
+        var end = 8 + 2 + ((first.Count + pointers.Length) * 12) + 4 + first.Sum(entry => Padded(entry.Values.Length));
+        var children = new List<(int Offset, List<(ushort Tag, ushort Type, uint Count, byte[] Values)> Entries)>();
+        foreach (var tag in pointers)
+        {
+            var entries = Entries(file, file.ReadDirectory((uint)ifd0.Number(tag))).Where(entry => entry.Tag is not (40965 or 34853 or 34665)).OrderBy(entry => entry.Tag).ToList();
+            var pointer = new byte[4];
+            BinaryPrimitives.WriteUInt32LittleEndian(pointer, (uint)end);
+            first.Add((tag, 4, 1u, pointer));
+            children.Add((end, entries));
+            end += 2 + (entries.Count * 12) + 4 + entries.Sum(entry => Padded(entry.Values.Length));
+        }
+
+        var result = new byte[end];
         "II*\0"u8.CopyTo(result);
         BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(4), 8);
-        var pointer = new byte[4];
-        BinaryPrimitives.WriteUInt32LittleEndian(pointer, (uint)exifOffset);
-        first.Add((34665, 4, 1u, pointer));
         Write(result, 8, [.. first.OrderBy(entry => entry.Tag)]);
-        Write(result, exifOffset, [.. second.OrderBy(entry => entry.Tag)]);
+        foreach (var (offset, entries) in children)
+        {
+            Write(result, offset, entries);
+        }
+
         return result;
     }
 

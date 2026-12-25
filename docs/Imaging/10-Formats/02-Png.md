@@ -125,10 +125,16 @@ See [Decode a smaller image](../05-LoadingAndSaving/02-LoadingImages.md#decode-a
 
 ## Malformed files
 
-A malformed file is rejected with an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException). The image data must be one complete zlib datastream that decompresses to exactly the scanlines of the image: a valid header, deflate data that ends with its final block, then its Adler-32 checksum, and no byte after it. The decoder knows where the deflate data ends, so it also rejects bytes between the deflate data and the checksum that happen to end with a matching checksum. With [lenient decoding](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept), two deviations that browsers tolerate are accepted:
+A malformed file is rejected with an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException). The image data must be one complete zlib datastream that decompresses to exactly the scanlines of the image: a valid header, deflate data that ends with its final block, then its Adler-32 checksum, and no byte after it. The decoder knows where the deflate data ends, so it also rejects bytes between the deflate data and the checksum that happen to end with a matching checksum. With [lenient decoding](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept), the deviations that browsers and the reference decoders all tolerate are accepted:
 
 - A grayscale or RGB transparency key (`tRNS`) that is too short is ignored: the pixels are opaque.
 - An APNG with fewer frames than it declares (one at least) is the frames it has. Identifying its header still reports the declared count; a full scan reports the frames present.
+- A resolution chunk (`pHYs`) of the wrong length and the palette (`PLTE`) of a grayscale image are ignored.
+- An ancillary chunk whose checksum is wrong is ignored, such as a text, `gAMA` or a private chunk. The checksums of the critical chunks and of the chunks that change the image or its colors (transparency, EXIF, color profile and description, light levels, animation) are still required.
+- The image data may be longer than the image: bytes after the zlib datastream, and scanlines after the last one, are ignored. The datastream must still end with a valid checksum.
+- Data in the last chunk (`IEND`) is ignored. A file without that chunk is still rejected; to show what a truncated file has, see [Partial downloads](../05-LoadingAndSaving/06-ShowImagesWhileTheyDownload.md#partial-downloads).
+
+In both modes, a text chunk is read as an entry that can be saved again: the text ends at its first NUL character, the characters that a keyword cannot have are replaced with one space, or removed at its ends, and an invalid language tag is dropped.
 
 ## Keep the chunks of other applications
 

@@ -127,6 +127,44 @@ public sealed class SelectorList
     internal ImmutableArray<UnparsedSelector> UnparsedSelectors { get; }
 
     /// <summary>
+    /// Whether matching the list against an element may match the selector list argument of a pseudo-class against several
+    /// elements: the pseudo-class is in a selector with a combinator, or it matches its argument against the siblings, the
+    /// ancestors or the descendants of the element. The matcher remembers the results of such a list (see <see cref="SelectorMatcher"/>).
+    /// </summary>
+    internal bool MatchesNestedListsRepeatedly
+    {
+        get
+        {
+            if (_matchesNestedListsRepeatedly == 0)
+            {
+                _matchesNestedListsRepeatedly = ComputeMatchesNestedListsRepeatedly() ? (byte)1 : (byte)2;
+            }
+
+            return _matchesNestedListsRepeatedly == 1;
+        }
+    }
+
+    // 0: not computed, 1: true, 2: false
+    private byte _matchesNestedListsRepeatedly;
+
+    private bool ComputeMatchesNestedListsRepeatedly()
+    {
+        foreach (var selector in Selectors)
+        {
+            foreach (var compound in selector.Compounds)
+            {
+                foreach (var simple in compound.Selectors)
+                {
+                    if (simple is PseudoClassSelector { Argument: not null } pseudoClass && (selector.Combinators.Length > 0 || pseudoClass.Kind is not (PseudoClass.Is or PseudoClass.Where or PseudoClass.Not or PseudoClass.HostFunction)))
+                        return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Returns whether the list, or the selector list argument of one of its pseudo-classes or pseudo-elements, has invalid
     /// selectors (<see cref="UnparsedSelectors"/>): their text is serialized as written, whitespace included.
     /// </summary>

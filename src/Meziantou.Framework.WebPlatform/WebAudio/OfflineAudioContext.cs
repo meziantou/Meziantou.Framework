@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.WebAudio;
@@ -75,6 +76,9 @@ public sealed class OfflineAudioContext : BaseAudioContext
 {
     // The number of frames rendered by a task
     private const int RenderSliceFrames = 16384;
+
+    // The time after which a task stops before these frames are rendered, when the graph or its render quanta make them slow
+    private static readonly TimeSpan RenderSliceDuration = TimeSpan.FromMilliseconds(100);
 
     private readonly Queue<PendingRendering> _pendingRenderings = new();
     private readonly SortedDictionary<long, TaskCompletionSource> _suspends = [];
@@ -200,6 +204,7 @@ public sealed class OfflineAudioContext : BaseAudioContext
             bufferLength = Length is { } finiteLength ? Math.Min(renderFrames, finiteLength - _committedFrames) : renderFrames;
         }
 
+        EnsureCanAllocateRenderingBuffers();
         AudioBuffer buffer;
         try
         {
@@ -349,6 +354,7 @@ public sealed class OfflineAudioContext : BaseAudioContext
     {
         _renderingScheduled = false;
         var remainingFrames = RenderSliceFrames;
+        var startTimestamp = Stopwatch.GetTimestamp();
         while (!_controlClosed && !_suspendedAtFrame && IsDocumentFullyActive && _pendingRenderings.TryPeek(out var pending))
         {
             if (State == AudioContextState.Suspended)
@@ -358,7 +364,7 @@ public sealed class OfflineAudioContext : BaseAudioContext
 
             while (pending.RenderedFrames < pending.RenderFrames)
             {
-                if (remainingFrames <= 0 && Window is not null)
+                if (Window is not null && (remainingFrames <= 0 || (remainingFrames < RenderSliceFrames && Stopwatch.GetElapsedTime(startTimestamp) >= RenderSliceDuration)))
                 {
                     ScheduleRendering();
                     return;

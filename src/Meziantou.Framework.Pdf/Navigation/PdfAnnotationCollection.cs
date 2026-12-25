@@ -636,7 +636,7 @@ public sealed class PdfAnnotationCollection : IReadOnlyList<PdfAnnotation>
 
     private PdfMarkupAnnotation AddMarkup(PdfDictionary dictionary, PdfForm appearance)
     {
-        dictionary[PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = appearance.Reference };
+        AnnotationOpacity.SetAppearance(_page.Document, dictionary, appearance.Reference);
         var reference = _page.Document.Objects.Add(dictionary);
         GetOrCreateArray().Add(reference);
         return (PdfMarkupAnnotation)PdfAnnotation.Create(_page, dictionary, reference);

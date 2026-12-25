@@ -40,13 +40,32 @@ public sealed partial class JsEngine
     /// <exception cref="ObjectDisposedException">The engine is disposed. When a job disposes the engine, the method returns after the job.</exception>
     public void RunJobs() => RunJobsCore(limits: null);
 
-    /// <summary><see cref="RunJobs"/>; the limits of <paramref name="limits"/>, if any, apply to the jobs as a whole, in addition to the limits of each job.</summary>
-    private void RunJobsCore(JsExecutionScope? limits)
+    /// <summary>
+    /// Runs the jobs as <see cref="RunJobs"/> does, until the queue is empty or the host stops them: jobs that keep enqueuing
+    /// jobs can run forever.
+    /// </summary>
+    /// <param name="shouldStop">Called before each job, while the queue is not empty: the job, and the next ones, stay in the queue when it returns true.</param>
+    /// <returns>True when the queue is empty; false when <paramref name="shouldStop"/> stopped the jobs.</returns>
+    /// <remarks><see cref="UnhandledRejection"/> is not raised when the jobs are stopped: the next call that empties the queue raises it.</remarks>
+    /// <exception cref="JsException">A job threw an exception, and the host does not handle the job errors (the other jobs stay in the queue).</exception>
+    /// <exception cref="JsTerminationException">A job was terminated, or the execution is canceled (the other jobs stay in the queue).</exception>
+    /// <exception cref="ObjectDisposedException">The engine is disposed. When a job disposes the engine, the method returns after the job.</exception>
+    public bool RunJobsUntil(Func<bool> shouldStop)
+    {
+        ArgumentNullException.ThrowIfNull(shouldStop);
+        return RunJobsCore(limits: null, shouldStop);
+    }
+
+    /// <summary><see cref="RunJobsUntil"/>; the limits of <paramref name="limits"/>, if any, apply to the jobs as a whole, in addition to the limits of each job.</summary>
+    private bool RunJobsCore(JsExecutionScope? limits, Func<bool>? shouldStop = null)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
         using var scope = Enter();
         while (!_isDisposed && HasJobToRun())
         {
+            if (shouldStop is not null && shouldStop())
+                return false;
+
             // A job too short to reach an interrupt point still checks the limits of the running entry (an execution
             // scope). The limits are checked before the job is dequeued: a canceled job stays in the queue
             if (limits is not null)
@@ -70,6 +89,7 @@ public sealed partial class JsEngine
         // The objects kept by the scripts of the execution scope, when no job ran
         ClearKeptObjectsAfterSequence();
         NotifyUnhandledRejections();
+        return true;
     }
 
     /// <summary>Gets the delay until the next timeout job can run (zero when one is due), or null when there is no timeout job.</summary>

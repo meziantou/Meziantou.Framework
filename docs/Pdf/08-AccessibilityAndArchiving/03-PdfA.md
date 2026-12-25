@@ -20,7 +20,7 @@ var pdf = document.ToByteArray();
 
 The save checks what the library can check (no encryption, embedded fonts, a structure tree for the level A, the version, the actions, the annotations, the device color spaces), adds the sRGB output intent, and writes the XMP metadata from the document information with the identification of the level. Set at least a title.
 
-The XMP metadata keeps the properties of the existing packet that the information does not set, such as the custom schema of an electronic invoice and its PDF/A extension schema: see [Metadata](../04-MetadataAndNavigation/02-Metadata.md). A save that changes nothing in the metadata leaves its stream unchanged, so an incremental save does not rewrite it.
+The XMP metadata keeps the properties of the existing packet that the information does not set, such as the title of a PDF/A-4 file that is opened and saved again, or the custom schema of an electronic invoice and its PDF/A extension schema: see [Metadata](../04-MetadataAndNavigation/02-Metadata.md). A save that changes nothing in the metadata leaves its stream unchanged, so an incremental save does not rewrite it.
 
 ## What the save checks
 
@@ -29,6 +29,8 @@ Besides the rules of each level in the table below, the save refuses a document 
 - has actions that the level does not allow: Launch, Sound, Movie, ResetForm, ImportData, Hide, Rendition, Trans; SetOCGState and GoTo3DView, except in PDF/A-4e; JavaScript before PDF/A-4; the named actions other than NextPage, PrevPage, FirstPage and LastPage. The actions of the document, of the pages, of the annotations, of the outline and of the form are checked.
 - has additional actions (`/AA`) on the document, the pages or the fields (PDF/A-4: on the annotations, only those of the cursor and the focus), or an action on a widget.
 - has an annotation without appearance (from PDF/A-2; the links, the popups and the annotations without size need none), or with an appearance other than the normal one.
+- would be written with a version of PDF that the level is not based on ([PdfSaveOptions.Version](cref:Meziantou.Framework.Pdf.PdfSaveOptions.Version)). An incremental save keeps the header and the cross-reference sections of the file: it needs a header of PDF 1 for PDF/A-1, PDF/A-2 and PDF/A-3, a header of PDF 2 for PDF/A-4, and no cross-reference stream for PDF/A-1. Save the document in full otherwise.
+- has an annotation that its flags hide (Hidden or NoView): PDF/A does not allow these flags, and the annotation would appear on the page without them. Remove the annotation, or clear its flags to show it. The annotations without size, such as the field of an invisible signature, and the popups are accepted: the save clears their flags, and sets the Print flag of every annotation.
 - has an annotation of a type that the level does not allow: Sound, Screen, Movie, and the types that are not standard; 3D and RichMedia, except in PDF/A-4e; Polygon, PolyLine, Caret, Watermark and Redact in PDF/A-1; FileAttachment in PDF/A-1, PDF/A-4 and PDF/A-4e.
 - asks the viewer to generate the appearances of the form (`NeedAppearances`), or has a dynamic form (`XFA`, `NeedsRendering`, from PDF/A-2).
 - has a stream, or an inline image, encoded with `LZWDecode`, or whose data is in an external file. The streams of the forms, of the images, of the annotation appearances and of the fonts are checked.

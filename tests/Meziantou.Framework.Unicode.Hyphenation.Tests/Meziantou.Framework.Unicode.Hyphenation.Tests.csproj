@@ -7,6 +7,12 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.Unicode.Hyphenation/Meziantou.Framework.Unicode.Hyphenation.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Unicode/Meziantou.Framework.Unicode.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The patterns and the exceptions that the dictionaries are generated from -->
+    <EmbeddedResource Include="../Meziantou.Framework.WebPlatform.SpecData/hyphenation/hyph-utf8/tex/generic/hyph-utf8/patterns/txt/*.txt" LogicalName="patterns/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

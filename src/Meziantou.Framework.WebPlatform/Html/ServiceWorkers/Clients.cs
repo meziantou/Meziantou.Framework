@@ -151,6 +151,10 @@ public sealed class Clients
         if (parsedUrl.Serialize() == "about:blank")
             return Task.FromException<WindowClient?>(new TypeErrorException("The URL cannot be about:blank"));
 
+        // As in the browsers, only a local file can open a local file (a service worker never is one: its scripts are HTTP(S) resources)
+        if (parsedUrl.Scheme == "file")
+            return Task.FromException<WindowClient?>(new TypeErrorException($"The URL '{parsedUrl.Serialize()}' cannot be opened by a service worker"));
+
         // https://w3c.github.io/connection-allowlists/#service-worker-integration: the connection allowlists of the service worker
         if (ConnectionAllowlist.ShouldBlockUrl(parsedUrl, _global.EnvironmentDocument))
             return Task.FromException<WindowClient?>(new DomException("The URL is blocked by the connection allowlist of the service worker", "SecurityError"));

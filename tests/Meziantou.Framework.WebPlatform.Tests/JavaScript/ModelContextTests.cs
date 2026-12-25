@@ -101,6 +101,44 @@ public sealed class ModelContextTests : IDisposable
     }
 
     [Fact]
+    public async Task ExecuteTool_TheSignalDoesNotKeepTheEndedExecutions()
+    {
+        var context = Load(AddTool);
+        var modelContext = context.Document.ModelContext;
+        var getTools = modelContext.GetTools();
+        _contexts.EventLoop.RunUntilIdle();
+        var tools = await getTools;
+        var controller = new AbortController();
+        var options = new ModelContextExecuteToolOptions { Signal = controller.Signal };
+
+        // An execution that succeeds
+        var execution = modelContext.ExecuteTool(tools[0], System.Text.Json.Nodes.JsonNode.Parse("""{"a":1,"b":2}"""), options);
+        Assert.True(controller.Signal.HasAbortAlgorithms);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("""{"sum":3}""", await execution);
+        Assert.False(controller.Signal.HasAbortAlgorithms);
+
+        // An execution that is still running
+        execution = modelContext.ExecuteTool(tools[1], inputObject: null, options);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.True(controller.Signal.HasAbortAlgorithms);
+        controller.Abort();
+        Assert.Equal("AbortError", (await Assert.ThrowsAsync<DomException>(() => execution)).Name);
+
+        // A tool that is not registered anymore
+        Run(context, "window.registration = new AbortController(); document.modelContext.registerTool({ name: 'other', description: 'Other', execute: () => {} }, { signal: registration.signal });");
+        getTools = modelContext.GetTools();
+        _contexts.EventLoop.RunUntilIdle();
+        var otherTool = Assert.Single(await getTools, tool => tool.Name == "other");
+        Run(context, "registration.abort()");
+        controller = new AbortController();
+        execution = modelContext.ExecuteTool(otherTool, inputObject: null, new ModelContextExecuteToolOptions { Signal = controller.Signal });
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("NotFoundError", (await Assert.ThrowsAsync<DomException>(() => execution)).Name);
+        Assert.False(controller.Signal.HasAbortAlgorithms);
+    }
+
+    [Fact]
     public async Task Host_ExecuteTool_FiresTheEventsAndReportsTheErrors()
     {
         var context = Load(AddTool);

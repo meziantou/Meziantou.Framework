@@ -80,6 +80,129 @@ public sealed class PdfInteractiveFormTests
             .ToArray();
     }
 
+    /// <summary>A form whose fields are the objects from 10, written by hand; the ones that are widgets are on the page. The objects 30 and 31 are appearances: a black square and nothing.</summary>
+    private static byte[] CreateForm(string[] fields, string formEntries = "", int[]? topFields = null)
+    {
+        const string Widget = " /Type /Annot /Subtype /Widget /P 3 0 R /Rect ";
+        var numbers = Enumerable.Range(10, fields.Length).ToArray();
+        static string GetReferences(IEnumerable<int> numbers) => string.Join(' ', numbers.Select(number => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{number} 0 R")));
+        var pdf = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [" + GetReferences(topFields ?? numbers) + "] /DA (/Helv 12 Tf 0 g) " + formEntries + " >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 300] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [" + GetReferences(numbers.Where(number => fields[number - 10].Contains("{widget}", StringComparison.Ordinal))) + "] >>")
+            .Add(30, HandWrittenPdf.Stream("0 0 15 15 re f", " /Type /XObject /Subtype /Form /BBox [0 0 15 15]"))
+            .Add(31, HandWrittenPdf.Stream(" ", " /Type /XObject /Subtype /Form /BBox [0 0 15 15]"));
+        for (var i = 0; i < fields.Length; i++)
+        {
+            pdf.Add(numbers[i], fields[i].Replace("{widget}", Widget, StringComparison.Ordinal));
+        }
+
+        return pdf.ToArray();
+    }
+
+    private static string GetAppearance(PdfFormField field) => Encoding.Latin1.GetString(field.Dictionary.Get<PdfDictionary>(AP)!.Get<PdfStream>(PdfNames.N)!.GetDecodedData());
+
+    public static TheoryData<string, bool> LineBreaks
+    {
+        get
+        {
+            var result = new TheoryData<string, bool>();
+            foreach (var lineBreak in (string[])["\n", "\r", "\r\n"])
+            {
+                result.Add(lineBreak, false);
+                result.Add(lineBreak, true);
+            }
+
+            return result;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(LineBreaks))]
+    public void TheLineBreaksOfAMultilineFieldStartNewLines(string lineBreak, bool embeddedFont)
+    {
+        var font = embeddedFont ? PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf") : PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 300));
+        var field = document.Form.AddTextField(page, "text", new PdfRectangle(10, 10, 210, 110), new PdfTextFieldOptions { IsMultiline = true, Font = font });
+
+        // The font has no glyph for the ideograph: it is replaced, and the lines are not
+        foreach (var last in (string[])["Line two", "Line \u65E5 two"])
+        {
+            field.Value = "Line one" + lineBreak + last;
+
+            Assert.Equal("Line one" + lineBreak + last, field.Value);
+            var copy = PdfDocument.Open(document.ToByteArray());
+            copy.Form.Flatten();
+            Assert.Equal(["Line one", last.Replace('\u65E5', '?')], PdfDocument.Open(copy.ToByteArray()).Pages[0].ExtractText().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+    }
+
+    [Fact]
+    public void TheLineBreaksOfASingleLineFieldAreSpaces()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 300));
+        var text = document.Form.AddTextField(page, "text", new PdfRectangle(10, 10, 210, 30));
+        var combo = document.Form.AddComboBox(page, "combo", new PdfRectangle(10, 40, 210, 60), [new PdfChoiceOption("a", "First\rsecond")]);
+
+        text.Value = "One\r\ntwo\tthree\nfour";
+        combo.Value = "a";
+
+        Assert.Contains("(One two three four) Tj", GetAppearance(text), StringComparison.Ordinal);
+        Assert.Contains("(First second) Tj", GetAppearance(combo), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(12, false)]
+    [InlineData(60, false)]
+    [InlineData(60, true)]
+    public void AnAutomaticFontSizeFitsTheLinesOfAMultilineField(int wordCount, bool embeddedFont)
+    {
+        var font = embeddedFont ? PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf") : null;
+        var words = Enumerable.Range(1, wordCount).Select(i => "word" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 300));
+        var field = document.Form.AddTextField(page, "text", new PdfRectangle(10, 10, 260, 60), new PdfTextFieldOptions { IsMultiline = true, FontSize = 0, Font = font, Value = string.Join(' ', words) });
+
+        // The text that fits at 12 points keeps this size, the size of the fields before
+        Assert.Equal(wordCount == 12, GetAppearance(field).Contains(" 12 Tf", StringComparison.Ordinal));
+        document.Form.Flatten();
+        Assert.Equal(words, PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Split((char[])[' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Theory]
+    [InlineData("/S /U", "0 0.5 m\n140 0.5 l\nS")]
+    [InlineData("/S /D /D [4 2]", "[4 2] 0 d\n0.5 0.5 139 19 re\nS\n[] 0 d")]
+    [InlineData("/S /D", "[3] 0 d\n0.5 0.5 139 19 re\nS")]
+    [InlineData("/S /D /D [0 0]", "1 w\n0.5 0.5 139 19 re\nS")]
+    [InlineData("/S /B", "0.5 0.5 139 19 re\nS\n1 g\n1 1 m")]
+    [InlineData("/S /I", "0.5 0.5 139 19 re\nS\n0.5 g\n1 1 m")]
+    [InlineData("/S /S", "0.5 0.5 139 19 re\nS\n/Tx BMC")]
+    public void AFilledFieldKeepsTheStyleOfItsBorder(string style, string expected)
+    {
+        var document = PdfDocument.Open(CreateForm(["<< /FT /Tx /T (name) {widget} [10 250 150 270] /MK << /BC [0] >> /BS << /W 1 " + style + " >> >>"]));
+
+        var field = document.Form.FindField("name")!;
+        field.Value = "x";
+
+        Assert.Contains(expected, GetAppearance(field), StringComparison.Ordinal);
+        Assert.Contains("(x) Tj", GetAppearance(field), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANewFieldUsesAFontWhoseResourceNameIsEscaped()
+    {
+        var document = PdfDocument.Open(CreateForm(["<< /FT /Tx /T (name) {widget} [10 250 150 270] >>"], "/DR << /Font << /My#20Font << /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >> >> >>"));
+        var options = new PdfTextFieldOptions { Font = PdfFont.GetStandardFont(PdfStandardFont.TimesRoman), Value = "x" };
+
+        var field = document.Form.AddTextField(document.Pages[0], "new", new PdfRectangle(10, 10, 150, 30), options);
+
+        Assert.Equal("/My#20Font 12 Tf 0 g", field.Dictionary.GetText(DA));
+        var resources = field.Dictionary.Get<PdfDictionary>(AP)!.Get<PdfStream>(PdfNames.N)!.Dictionary.Get<PdfDictionary>(PdfNames.Resources)!;
+        Assert.Equal("Times-Roman", resources.Get<PdfDictionary>(PdfNames.Font)!.Keys.Select(key => resources.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(key)!.GetName(PdfNames.BaseFont)!.Value).Single());
+    }
+
     [Fact]
     public void AFontNameWithTheNullCharacterInTheDefaultAppearanceIsNotAResource()
     {
@@ -140,6 +263,530 @@ public sealed class PdfInteractiveFormTests
         Assert.True(Assert.IsType<PdfSignatureField>(form.FindField("signature")).IsSigned);
         Assert.Null(form.FindField("missing"));
         Assert.Null(form.FindField("address.missing"));
+    }
+
+    [Fact]
+    public void TheFieldsOfTheSameNameAndThePeriodsOfTheNamesAreFound()
+    {
+        // Two nodes named form with different children, a partial name with a period, and two fields with the same name
+        string[] fields =
+        [
+            "<< /T (form) /Kids [12 0 R] >>",
+            "<< /T (form) /Kids [13 0 R] >>",
+            "<< /FT /Tx /T (x) /V (1) /Parent 10 0 R {widget} [10 250 50 270] >>",
+            "<< /FT /Tx /T (y) /V (2) /Parent 11 0 R {widget} [60 250 100 270] >>",
+            "<< /FT /Tx /T (first.last) /V (3) {widget} [110 250 150 270] >>",
+            "<< /FT /Tx /T (dup) /V (4) {widget} [10 200 50 220] >>",
+            "<< /FT /Tx /T (dup) /V (4) {widget} [60 200 100 220] >>",
+        ];
+        var document = PdfDocument.Open(CreateForm(fields, topFields: [10, 11, 14, 15, 16]));
+        var form = document.Form;
+        Assert.All(form.GetFields(), field => Assert.Equal(field.FullName, form.FindField(field.FullName)?.FullName));
+        Assert.Same(form.GetFields()[1].Dictionary, form.FindField("form.y")!.Dictionary);
+        Assert.Same(form.Fields[0].Dictionary, form.FindField("form")!.Dictionary);
+        Assert.Null(form.FindField("form."));
+        Assert.Null(form.FindField(".form"));
+        Assert.Null(form.FindField("last"));
+        Assert.Null(form.FindField(""));
+
+        var data = form.ExportData();
+        var result = form.ImportData(data);
+
+        Assert.Equal(["form.x", "form.y", "first.last", "dup"], data.Fields.Select(field => field.Name));
+        Assert.Empty(result.UnknownFields);
+        Assert.Empty(result.RejectedFields);
+        Assert.Equal(["form.x", "form.y", "first.last", "dup"], result.UpdatedFields);
+        Assert.Equal(["1", "2", "3", "4", "4"], form.GetFields().Select(field => field.Value));
+
+        // The fields of the same name are one field
+        var imported = new PdfFormData();
+        imported.Fields.Add(new PdfFormDataField("dup", "ignored"));
+        imported.Fields.Add(new PdfFormDataField("dup", "5"));
+        Assert.Equal(["dup"], form.ImportData(imported).UpdatedFields);
+        Assert.Equal(["1", "2", "3", "5", "5"], PdfDocument.Open(document.ToByteArray()).Form.GetFields().Select(field => field.Value));
+    }
+
+    [Fact]
+    public void TheFieldsAreFoundAfterTheHierarchyChanges()
+    {
+        var document = PdfDocument.Open(CreateForm());
+        var form = document.Form;
+        var city = form.FindField("address.city")!;
+
+        city.Dictionary[PdfFormField.TName] = PdfString.FromText("town");
+        Assert.Null(form.FindField("address.city"));
+        Assert.Same(city.Dictionary, form.FindField("address.town")!.Dictionary);
+
+        // A field created through the object model, then a widget that becomes a field
+        var kids = form.FindField("address")!.Dictionary.Get<PdfArray>(PdfNames.Kids)!;
+        var street = new PdfDictionary { [PdfFormField.TName] = PdfString.FromText("street"), [PdfFormField.FTName] = PdfName.Create("Tx") };
+        kids.Add(document.Objects.Add(street));
+        Assert.Same(street, form.FindField("address.street")!.Dictionary);
+        Assert.HasCount(2, form.FindField("size")!.Widgets);
+        var button = form.FindField("size")!.GetWidgetDictionaries()[1].Dictionary;
+        button[PdfFormField.TName] = PdfString.FromText("large");
+        Assert.Same(button, form.FindField("size.large")!.Dictionary);
+
+        form.RemoveField(form.FindField("address")!);
+        Assert.Null(form.FindField("address.town"));
+        Assert.NotNull(form.FindField("name"));
+        form.Dictionary![PdfName.Create("Fields")] = new PdfArray();
+        Assert.Null(form.FindField("name"));
+        form.AddTextField(document.Pages[0], "name", new PdfRectangle(0, 0, 10, 10));
+        Assert.NotNull(form.FindField("name"));
+        document.Catalog.Remove(PdfName.Create("AcroForm"));
+        Assert.Null(form.FindField("name"));
+    }
+
+    [Fact]
+    public void ImportingValuesDoesNotReadTheFormForEachField()
+    {
+        // A form four times as large: the memory of an import that reads the form for each field is sixteen times as large
+        Import(50, changeAnotherDocument: false);
+        var small = Import(500, changeAnotherDocument: false);
+        var large = Import(2000, changeAnotherDocument: false);
+        Assert.True(large < small * 6, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{small} bytes for 500 fields, {large} for 2000"));
+
+        // The changes of another document do not make the form be read again
+        large = Import(2000, changeAnotherDocument: true);
+        Assert.True(large < small * 6, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{small} bytes for 500 fields, {large} for 2000 while another document changes"));
+
+        static long Import(int count, bool changeAnotherDocument)
+        {
+            var document = new PdfDocument();
+            var fields = new PdfArray();
+            var data = new PdfFormData();
+            for (var i = 0; i < count; i++)
+            {
+                var name = "field" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                fields.Add(document.Objects.Add(new PdfDictionary { [PdfFormField.TName] = PdfString.FromText(name), [PdfFormField.FTName] = PdfName.Create("Tx") }));
+                data.Fields.Add(new PdfFormDataField(name, "value"));
+            }
+
+            document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = fields };
+            var other = new PdfDocument();
+            var otherReference = other.Objects.Add(PdfInteger.Get(0));
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            if (changeAnotherDocument)
+            {
+                foreach (var item in data.Fields)
+                {
+                    other.Objects.Set(otherReference, PdfInteger.Get(1));
+                    Assert.NotNull(document.Form.FindField(item.Name));
+                }
+
+                return GC.GetAllocatedBytesForCurrentThread() - allocated;
+            }
+
+            var result = document.Form.ImportData(data);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            Assert.HasCount(count, result.UpdatedFields);
+            return allocated;
+        }
+    }
+
+    [Fact]
+    public void AFieldAtTheMaximumDepthHasItsWholeNameAndInheritsFromTheFirstField()
+    {
+        var document = new PdfDocument();
+        var top = new PdfDictionary { [PdfFormField.TName] = PdfString.FromText("n0"), [PdfFormField.FTName] = PdfName.Create("Tx") };
+        var node = top;
+        var name = "n0";
+        for (var i = 1; i <= 32; i++)
+        {
+            var partialName = "n" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var kid = new PdfDictionary { [PdfFormField.TName] = PdfString.FromText(partialName) };
+            node[PdfNames.Kids] = new PdfArray(document.Objects.Add(kid));
+            node = kid;
+            name += "." + partialName;
+        }
+
+        document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray(document.Objects.Add(top)) };
+
+        var field = Assert.Single(document.Form.GetFields());
+        Assert.Equal(name, field.FullName);
+        Assert.IsType<PdfTextField>(field);
+        Assert.Same(node, document.Form.FindField(name)!.Dictionary);
+    }
+
+    [Fact]
+    public void TheWidgetsOfACheckBoxHaveDifferentOnStates()
+    {
+        string[] fields =
+        [
+            "<< /FT /Btn /T (answer) /V /Off /Kids [11 0 R 12 0 R] >>",
+            "<< /Parent 10 0 R {widget} [10 250 25 265] /AS /Off /AP << /N << /Yes 30 0 R /Off 31 0 R >> >> >>",
+            "<< /Parent 10 0 R {widget} [40 250 55 265] /AS /Off /AP << /N << /No 30 0 R /Off 31 0 R >> >> >>",
+        ];
+        var document = PdfDocument.Open(CreateForm(fields, topFields: [10]));
+        var field = Assert.IsType<PdfCheckBoxField>(document.Form.FindField("answer"));
+
+        field.Value = "No";
+        Check(document.Form, "No", ["Off", "No"]);
+
+        // The value is kept by an export and an import
+        var data = PdfFormData.ParseFdf(document.Form.ExportData().ToFdf());
+        var other = PdfDocument.Open(CreateForm(fields, topFields: [10]));
+        Assert.Equal(["answer"], other.Form.ImportData(data).UpdatedFields);
+        Check(PdfDocument.Open(other.ToByteArray()).Form, "No", ["Off", "No"]);
+
+        field.Value = "Yes";
+        Check(document.Form, "Yes", ["Yes", "Off"]);
+        field.Value = null;
+        Check(document.Form, "Off", ["Off", "Off"]);
+        field.IsChecked = true;
+        Check(document.Form, "Yes", ["Yes", "Off"]);
+        Assert.Throws<ArgumentException>(() => field.Value = "Maybe");
+
+        static void Check(PdfInteractiveForm form, string value, string[] states)
+        {
+            var field = form.FindField("answer")!;
+            Assert.Equal(value, field.Value);
+            Assert.Equal(states, field.Widgets.Select(widget => widget.Dictionary.GetName(AS)!.Value));
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1 << 15)]
+    public void AnOnStateThatIsNotInUtf8KeepsItsBytes(int flags)
+    {
+        // The state is "Né" in Latin-1
+        var document = PdfDocument.Open(CreateForm(["<< /FT /Btn /Ff " + flags.ToString(System.Globalization.CultureInfo.InvariantCulture) + " /T (box) /V /Off /AS /Off {widget} [10 250 25 265] /AP << /N << /N#E9 30 0 R /Off 31 0 R >> >> >>"]));
+        var field = document.Form.FindField("box")!;
+
+        field.Value = "N\u00E9";
+        Check();
+        field.Value = null;
+        Assert.Empty(document.Form.ImportData(new PdfFormData { Fields = { new PdfFormDataField("box", "N\u00E9") } }).RejectedFields);
+        Check();
+        if (field is PdfCheckBoxField box)
+        {
+            field.Value = null;
+            box.IsChecked = true;
+            Check();
+        }
+
+        void Check()
+        {
+            var state = field.Dictionary.Get<PdfDictionary>(AP)!.Get<PdfDictionary>(PdfNames.N)!.Keys.First();
+            Assert.Equal(state, field.Dictionary.GetName(PdfFormField.VName));
+            Assert.Equal(state, field.Dictionary.GetName(AS));
+            Assert.Contains("/AS /N#E9", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false })), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AValueInAStreamIsRead()
+    {
+        var document = PdfDocument.Open(CreateForm(["<< /FT /Tx /T (text) /V 11 0 R {widget} [10 250 150 270] >>", HandWrittenPdf.Stream("Hello World")], topFields: [10]));
+
+        Assert.Equal("Hello World", document.Form.FindField("text")!.Value);
+        var data = document.Form.ExportData();
+        Assert.Equal("Hello World", PdfFormData.ParseFdf(data.ToFdf()).Fields.Single().Value);
+        Assert.Equal("Hello World", PdfFormData.ParseXfdf(data.ToXfdf()).Fields.Single().Value);
+        document.Form.Flatten();
+        Assert.Contains("Hello World", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SettingAValueRemovesTheRichText()
+    {
+        string[] fields =
+        [
+            "<< /FT /Tx /Ff 33554432 /T (value) /V (Secret) /RV (<body><p>Secret</p></body>) {widget} [10 250 150 270] >>",
+            "<< /FT /Tx /Ff 33554432 /T (display) /V (Secret) /RV (<body><p>Secret</p></body>) {widget} [10 200 150 220] >>",
+        ];
+        var document = PdfDocument.Open(CreateForm(fields));
+
+        document.Form.FindField("value")!.Value = "New";
+        ((PdfTextField)document.Form.FindField("display")!).SetValue("New", "Shown");
+
+        Assert.All(document.Form.GetFields(), field => Assert.Null(field.Dictionary[PdfFormField.RVName]));
+        Assert.DoesNotContain("Secret", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false })), StringComparison.Ordinal);
+    }
+
+    /// <summary>Checks that a saved file holds a text nowhere: neither in its bytes, in Latin-1 and UTF-16, nor in the strings, the names and the decoded streams of its objects, those that nothing refers to included.</summary>
+    private static void AssertDoesNotHold(byte[] file, string text)
+    {
+        AssertData(file, "the file");
+        var document = PdfDocument.Open(file);
+        foreach (var reference in document.Objects.GetReferences())
+        {
+            AssertObject(reference.Resolve(), reference.ToString(), depth: 0);
+        }
+
+        void AssertObject(PdfObject value, string path, int depth)
+        {
+            Assert.True(depth < 100);
+            switch (value)
+            {
+                case PdfString item:
+                    Assert.DoesNotContain(text, item.ToText(), StringComparison.Ordinal);
+                    break;
+                case PdfName item:
+                    Assert.DoesNotContain(text, item.Value, StringComparison.Ordinal);
+                    break;
+                case PdfArray array:
+                    foreach (var item in array)
+                    {
+                        AssertObject(item, path, depth + 1);
+                    }
+
+                    break;
+                case PdfDictionary dictionary:
+                    foreach (var entry in dictionary)
+                    {
+                        AssertObject(entry.Value, path + "/" + entry.Key.Value, depth + 1);
+                    }
+
+                    break;
+                case PdfStream stream:
+                    AssertObject(stream.Dictionary, path, depth + 1);
+                    AssertData(stream.GetDecodedData(), path);
+                    break;
+            }
+        }
+
+        void AssertData(byte[] data, string path)
+        {
+            Assert.True(data.AsSpan().IndexOf(Encoding.Latin1.GetBytes(text)) < 0, path);
+            Assert.True(data.AsSpan().IndexOf(Encoding.BigEndianUnicode.GetBytes(text)) < 0, path);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnIncrementalSaveDoesNotHoldTheReplacedValues(bool xrefStream)
+    {
+        var document = PdfDocument.Open(CreateForm());
+        var original = document.ToByteArray(new PdfSaveOptions { UseObjectStreams = xrefStream });
+        document = PdfDocument.Open(original);
+        var name = document.Form.FindField("name")!;
+        var country = (PdfChoiceField)document.Form.FindField("country")!;
+
+        name.Value = "SECRET-1";
+        ((PdfTextField)name).SetValue("SECRET-2", "SECRET-3");
+        country.Value = "fr";
+        name.Value = "public";
+        var first = Save();
+        var length = first.Length;
+        AssertDoesNotHold(first, "SECRET");
+        Assert.Equal("public", PdfDocument.Open(first).Form.FindField("name")!.Value);
+        Assert.Contains("(public) Tj", GetAppearance(PdfDocument.Open(first).Form.FindField("name")!), StringComparison.Ordinal);
+
+        // The document can be changed and saved again
+        for (var i = 0; i < 100; i++)
+        {
+            name.Value = "SECRET";
+        }
+
+        name.Value = "after!";
+        var second = Save();
+        AssertDoesNotHold(second, "SECRET");
+        Assert.Contains("(after!) Tj", GetAppearance(PdfDocument.Open(second).Form.FindField("name")!), StringComparison.Ordinal);
+        Assert.HasCountLessThan(length + 100, second, "The appearances replaced are not written");
+
+        // The files, the annotations and the appearances added then removed are not written either
+        var file = document.EmbeddedFiles.Add("SECRET.txt", "SECRET"u8);
+        document.EmbeddedFiles.Remove(file);
+        document.Pages[0].Annotations.Remove(document.Pages[0].Annotations.AddFreeText(new PdfRectangle(0, 0, 50, 50), "SECRET"));
+        AssertDoesNotHold(Save(), "SECRET");
+
+        byte[] Save()
+        {
+            using var output = new MemoryStream();
+            document.SaveIncremental(output);
+            Assert.Equal(original, output.ToArray()[..original.Length]);
+            return output.ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARemovedWidgetLeavesTheCalculationOrder(bool redact)
+    {
+        string[] fields =
+        [
+            "<< /T (group) /Kids [11 0 R] >>",
+            "<< /FT /Tx /T (total) /V (SECRET) /Parent 10 0 R /Kids [12 0 R 13 0 R] >>",
+            "<< /Parent 11 0 R {widget} [10 250 50 270] /AP << /N 16 0 R >> >>",
+            "<< /Parent 11 0 R {widget} [60 250 100 270] /AP << /N 16 0 R >> >>",
+            "<< /FT /Tx /T (single) /V (SECRET) {widget} [110 250 150 270] >>",
+            "<< /FT /Tx /T (kept) /V (Kept) {widget} [10 10 50 30] >>",
+            HandWrittenPdf.Stream("BT (SECRET) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 40 20]"),
+        ];
+        var data = CreateForm(fields, "/CO [11 0 R 14 0 R 10 0 R 15 0 R]", topFields: [10, 14, 15]);
+        var document = PdfDocument.Open(data);
+
+        // A field that still has a widget keeps its place
+        Remove(new PdfRectangle(0, 240, 55, 280));
+        Assert.HasCount(4, GetOrder()!);
+        Assert.Equal(["group.total", "single", "kept"], document.Form.GetFields().Select(field => field.FullName));
+
+        Remove(new PdfRectangle(0, 240, 300, 280));
+        Assert.Equal(["kept"], document.Form.GetFields().Select(field => field.FullName));
+        Assert.Equal(["kept"], document.Form.CalculationOrder.Select(field => field.FullName));
+        Assert.Single(GetOrder()!);
+        AssertDoesNotHold(document.ToByteArray(), "SECRET");
+
+        Remove(new PdfRectangle(0, 0, 300, 300));
+        Assert.Null(GetOrder());
+
+        PdfArray? GetOrder() => document.Form.Dictionary!.Get<PdfArray>(PdfName.Create("CO"));
+
+        void Remove(PdfRectangle area)
+        {
+            if (redact)
+            {
+                document.Pages[0].Redact([area]);
+            }
+            else
+            {
+                foreach (var annotation in document.Pages[0].Annotations.Where(item => item.Rectangle.Left >= area.Left && item.Rectangle.Right <= area.Right && item.Rectangle.Bottom >= area.Bottom).ToList())
+                {
+                    Assert.True(document.Pages[0].Annotations.Remove(annotation));
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/Parent 15 0 R")]
+    [InlineData("/Parent 3 0 R")]
+    public void AWidgetWhoseParentIsMissingOrWrongIsRemovedFromItsField(string parent)
+    {
+        string[] fields =
+        [
+            "<< /T (group) /Kids [11 0 R] >>",
+            "<< /FT /Tx /T (total) /V (SECRET) /Kids [12 0 R] >>",
+            "<< " + parent + " {widget} [10 250 50 270] >>",
+            "<< /FT /Tx /T (kept) /V (Kept) {widget} [10 10 50 30] >>",
+            "null",
+            "<< /T (other) /Kids [13 0 R] >>",
+        ];
+        var document = PdfDocument.Open(CreateForm(fields, "/CO [11 0 R]", topFields: [10, 15]));
+
+        document.Pages[0].Redact([new PdfRectangle(0, 240, 55, 280)]);
+
+        Assert.Equal(["other.kept"], document.Form.GetFields().Select(field => field.FullName));
+        Assert.Empty(document.Form.CalculationOrder);
+        AssertDoesNotHold(document.ToByteArray(), "SECRET");
+    }
+
+    [Fact]
+    public void AnAncestorWithoutParentIsRemovedWithItsLastKid()
+    {
+        string[] fields =
+        [
+            "<< /T (group) /V (SECRET) /Kids [11 0 R] >>",
+            "<< /FT /Tx /T (total) /V (SECRET) /Kids [12 0 R] >>",
+            "<< /Parent 11 0 R {widget} [10 250 50 270] >>",
+        ];
+        var document = PdfDocument.Open(CreateForm(fields, "/CO [10 0 R 11 0 R]", topFields: [10]));
+
+        document.Pages[0].Redact([new PdfRectangle(0, 240, 55, 280)]);
+
+        Assert.Empty(document.Form.Fields);
+        Assert.Empty(document.Form.CalculationOrder);
+        AssertDoesNotHold(document.ToByteArray(), "SECRET");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARedactedFieldLeavesItsValueNowhere(bool applyRedactions)
+    {
+        // The reset button and the link refer to the field, and the value is in every entry that can hold it
+        string[] fields =
+        [
+            "<< /FT /Tx /T (ssn) /TU (Number) /V (SECRET) /DV (SECRET) /RV (<body><p>SECRET</p></body>) {widget} [10 250 50 270] /MK << /CA (SECRET) >> /AP << /N 14 0 R /D 14 0 R >> /AA << /F << /S /JavaScript /JS (SECRET) >> >> >>",
+            "<< /FT /Btn /Ff 65536 /T (reset) {widget} [10 10 50 30] /A << /S /ResetForm /Fields [10 0 R] >> >>",
+            "<< /FT /Tx /T (kept) /V (Kept) {widget} [60 10 100 30] >>",
+            HandWrittenPdf.Stream("<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form1><ssn>SECRET</ssn></form1></xfa:data></xfa:datasets>"),
+            HandWrittenPdf.Stream("BT (SECRET) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 40 20]"),
+        ];
+        foreach (var xfa in (string[])["/XFA [(datasets) 13 0 R]", "/XFA 13 0 R"])
+        {
+            var document = PdfDocument.Open(CreateForm(fields, xfa, topFields: [10, 11, 12]));
+            var area = new PdfRectangle(0, 240, 55, 280);
+            if (applyRedactions)
+            {
+                document.Pages[0].Annotations.AddRedaction([area]);
+                document.ApplyRedactions();
+            }
+            else
+            {
+                document.Pages[0].Redact([area]);
+            }
+
+            var saved = document.ToByteArray();
+            AssertDoesNotHold(saved, "SECRET");
+            var read = PdfDocument.Open(saved);
+            Assert.Null(read.Form.Xfa);
+            Assert.Equal(["reset", "kept"], read.Form.GetFields().Select(field => field.FullName));
+            Assert.Equal("Kept", read.Form.FindField("kept")!.Value);
+
+            // The action still names the field
+            var reset = read.Pages[0].Annotations.Select(annotation => annotation.Dictionary.Get<PdfDictionary>(PdfNames.A)).Single(action => action is not null)!;
+            Assert.Equal("ssn", reset.Get<PdfArray>(PdfName.Create("Fields"))!.TryGetResolved<PdfDictionary>(0, out var field) ? field.GetText(PdfFormField.TName) : null);
+        }
+    }
+
+    [Fact]
+    public void ARedactionThatRemovesNoFieldKeepsTheXfaForm()
+    {
+        var document = PdfDocument.Open(CreateXfaForm(singleStream: false));
+
+        document.Pages[0].Redact([new PdfRectangle(200, 200, 300, 300)]);
+
+        Assert.NotNull(PdfDocument.Open(document.ToByteArray()).Form.Xfa);
+    }
+
+    [Fact]
+    public void AFlattenedFormThatKeepsItsSignatureHasNoXfaForm()
+    {
+        string[] fields =
+        [
+            "<< /FT /Tx /T (name) /V (Flattened) {widget} [10 250 50 270] >>",
+            "<< /FT /Sig /T (signature) /V << /Type /Sig /Filter /Adobe.PPKLite >> {widget} [0 0 0 0] >>",
+            HandWrittenPdf.Stream("<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"/>"),
+        ];
+        var document = PdfDocument.Open(CreateForm(fields, "/XFA [(datasets) 12 0 R]", topFields: [10, 11]));
+        document.Catalog[PdfName.Create("NeedsRendering")] = PdfBoolean.True;
+
+        document.Form.Flatten();
+
+        Assert.Equal(["signature"], document.Form.GetFields().Select(field => field.FullName));
+        Assert.Null(document.Form.Xfa);
+        Assert.Null(document.Catalog[PdfName.Create("NeedsRendering")]);
+    }
+
+    [Fact]
+    public void ATextLongerThanTheMaximumLengthIsCutButNotImported()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 300));
+        var field = document.Form.AddTextField(page, "text", new PdfRectangle(10, 10, 150, 30), new PdfTextFieldOptions { MaxLength = 3, Value = "old" });
+
+        var result = document.Form.ImportData(new PdfFormData { Fields = { new PdfFormDataField("text", "long") } });
+        Assert.Empty(result.UpdatedFields);
+        Assert.Equal(["text"], result.RejectedFields.Keys);
+        Assert.Equal("old", field.Value);
+        Assert.Equal(["text"], document.Form.ImportData(new PdfFormData { Fields = { new PdfFormDataField("text", "new") } }).UpdatedFields);
+        Assert.Equal("new", field.Value);
+
+        field.Value = "long";
+        Assert.Equal("lon", field.Value);
+
+        // The two parts of a surrogate pair are kept or removed together
+        field.Value = "ab\U0001F600";
+        Assert.Equal("ab", field.Value);
+        field.SetValue("a\U0001F600b", "shown");
+        Assert.Equal("a\U0001F600", field.Value);
     }
 
     [Fact]
@@ -264,6 +911,20 @@ public sealed class PdfInteractiveFormTests
         Assert.Equal(0, image.Frames[0][17, 300 - 167].R);
     }
 
+    [Theory]
+    [InlineData("/NeedAppearances true", "", true)]
+    [InlineData("/NeedAppearances true", "/AS /Off", false)]
+    [InlineData("", "", false)]
+    public void ACheckedBoxWithoutAppearanceStateIsFlattened(string formEntries, string state, bool isDrawn)
+    {
+        var document = PdfDocument.Open(CreateForm(["<< /FT /Btn /T (box) /V /Yes " + state + " {widget} [10 250 25 265] /AP << /N << /Yes 30 0 R /Off 31 0 R >> >> >>"], formEntries));
+
+        document.Form.Flatten();
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false });
+        Assert.Equal(isDrawn ? 0 : 255, image.Frames[0][17, 300 - 257].R);
+    }
+
     [Fact]
     public void Example_RemoveField()
     {
@@ -343,6 +1004,35 @@ public sealed class PdfInteractiveFormTests
         Assert.False(read.Form.Exists);
         Assert.Empty(read.Pages[0].Annotations);
         Assert.Equal("ABCDEF", read.Pages[0].ExtractText().Replace("\n", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheAppearanceOfAValueHasTheOpacityOfTheWidget(bool flatten)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (field) /Rect [20 0 40 100] /P 3 0 R /CA 0.5 /MK << /R 90 /BG [1 0 0] >> >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.IsType<PdfTextField>(document.Form.FindField("field")).Value = "a";
+        if (flatten)
+        {
+            document.Form.Flatten();
+        }
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new Meziantou.Framework.Pdf.Rendering.PdfRenderOptions { UseSystemFonts = false });
+        foreach (var y in new[] { 2, 50 })
+        {
+            var pixel = image.Frames[0][30, y];
+            Assert.True(pixel.R == 255 && pixel.G is >= 126 and <= 129 && pixel.B == pixel.G, $"({pixel.R}, {pixel.G}, {pixel.B})");
+        }
+
+        Assert.Equal(255, image.Frames[0][10, 50].G);
+        Assert.Equal(255, image.Frames[0][50, 50].G);
     }
 
     [Fact]
@@ -823,6 +1513,64 @@ public sealed class PdfInteractiveFormTests
     }
 
     [Theory]
+    [InlineData("utf_8", "utf-8", "G\u00E9rald \u5C71\u7530")]
+    [InlineData("utf_16", "utf-16BE", "G\u00E9rald \u5C71\u7530")]
+    [InlineData("Shift-JIS", "shift_jis", "\u5C71\u7530")]
+    [InlineData("GBK", "gbk", "\u5C71\u7530")]
+    [InlineData("BigFive", "big5", "\u5C71\u7530")]
+    [InlineData("UHC", "ks_c_5601-1987", "\uD55C\uAE00")]
+    [InlineData("PDFDocEncoding", "iso-8859-1", "G\u00E9rald")]
+    [InlineData("Unknown", "iso-8859-1", "G\u00E9rald")]
+    public void FdfStringsAreInTheEncodingOfTheFile(string fdfEncoding, string encodingName, string text)
+    {
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(encodingName) ?? Encoding.GetEncoding(encodingName);
+        string Encode(string value) => "<" + Convert.ToHexString(encoding.GetBytes(value)) + ">";
+        var encoded = Encode(text);
+        var unicode = "<FEFF" + Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes("\u00E9\u5C71")) + ">";
+        var stream = Convert.ToHexString(encoding.GetBytes(text)) + ">";
+        var fdf = Encoding.Latin1.GetBytes("%FDF-1.2\n1 0 obj\n<< /FDF << /Encoding /" + fdfEncoding + " /Fields ["
+            + "<< /T " + encoded + " /V " + encoded + " >> << /T " + Encode("unicode") + " /V " + unicode + " >> << /T " + Encode("array") + " /V [" + encoded + " " + unicode + "] >> << /T " + Encode("stream") + " /V 2 0 R >>"
+            + "] >> >>\nendobj\n2 0 obj\n<< /Filter /ASCIIHexDecode /Length " + stream.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " >>\nstream\n" + stream + "\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
+
+        var data = PdfFormData.ParseFdf(fdf);
+
+        Assert.Equal([text, "unicode", "array", "stream"], data.Fields.Select(field => field.Name));
+        Assert.Equal([text], data.Fields[0].Values);
+        Assert.Equal(["\u00E9\u5C71"], data.Fields[1].Values);
+        Assert.Equal([text, "\u00E9\u5C71"], data.Fields[2].Values);
+        Assert.Equal([text], data.Fields[3].Values);
+    }
+
+    [Theory]
+    [InlineData("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>", "iso-8859-1", false)]
+    [InlineData("<?xml version='1.0' encoding = 'windows-1252' standalone='yes' ?>", "windows-1252", false)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "utf-8", false)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "utf-8", true)]
+    [InlineData("<?xml version=\"1.0\"?>", "utf-8", false)]
+    [InlineData("", "utf-8", true)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"UTF-16\"?>", "utf-16", true)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"UTF-16\"?>", "utf-16BE", true)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"UTF-16\"?>", "utf-16BE", false)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"UTF-16\"?>", "utf-16", false)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"utf-16\"?>", "utf-8", false)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"unknown\"?>", "utf-8", false)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>", "utf-8", true)]
+    public void XfdfStreamsAreReadInTheirEncoding(string declaration, string encodingName, bool hasPreamble)
+    {
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(encodingName) ?? Encoding.GetEncoding(encodingName);
+
+        // The value is after the bytes read to find the encoding
+        var xml = declaration + "<xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><fields><field name=\"filler\"><value>" + new string('x', 5000) + "</value></field><field name=\"name\"><value>G\u00E9rald</value></field></fields></xfdf>";
+        using var stream = new MemoryStream([.. hasPreamble ? encoding.GetPreamble() : [], .. encoding.GetBytes(xml)]);
+
+        var data = PdfFormData.ParseXfdf(stream);
+
+        Assert.Equal(["filler", "name"], data.Fields.Select(field => field.Name));
+        Assert.Equal("G\u00E9rald", data.Fields[1].Value);
+        Assert.True(stream.CanRead);
+    }
+
+    [Theory]
     [InlineData("<html/>")]
     [InlineData("<xfdf><fields>")]
     [InlineData("<!DOCTYPE xfdf [<!ENTITY e \"x\">]><xfdf/>")]
@@ -1038,6 +1786,37 @@ public sealed class PdfInteractiveFormTests
     }
 
     [Fact]
+    public void ASingleStreamXfaFormIsParsedOnce()
+    {
+        // A template of 1 MB: its parsing is what the values cost
+        var template = "<template xmlns=\"http://www.xfa.org/schema/xfa-template/3.3/\">" + string.Concat(Enumerable.Repeat("<field name=\"a\"/>", 60_000)) + "</template>";
+        var xdp = "<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\">" + template + "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form1><name>x</name></form1></xfa:data></xfa:datasets></xdp:xdp>";
+        var document = PdfDocument.Open(CreateForm([], "/XFA 11 0 R"));
+        var stream = new PdfStream();
+        stream.SetData(Encoding.UTF8.GetBytes(xdp));
+        document.Form.Dictionary![PdfXfaForm.XfaName] = document.Objects.Add(stream);
+        var xfa = document.Form.Xfa!;
+        Assert.Equal("x", xfa.GetValue("form1.name"));
+
+        var parse = Measure(() => PdfXfaXml.Load(stream.GetDecodedData()));
+        var serialize = Measure(() => PdfXfaXml.Serialize(XDocument.Parse(xdp))) - Measure(() => XDocument.Parse(xdp));
+        var get = Measure(() => xfa.GetValue("form1.name"));
+        var set = Measure(() => xfa.SetValue("form1.name", "y"));
+
+        Assert.True(get < parse * 1.5, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"GetValue: {get} bytes, {parse} for one parse"));
+        Assert.True(set < (parse * 1.5) + serialize, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"SetValue: {set} bytes, {parse} for one parse, {serialize} to write"));
+        Assert.Equal("y", xfa.GetValue("form1.name"));
+        Assert.Equal(["template", "datasets"], xfa.Packets.Select(packet => packet.Name));
+
+        static long Measure(Action action)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            action();
+            return GC.GetAllocatedBytesForCurrentThread() - allocated;
+        }
+    }
+
+    [Fact]
     public void AFormWithoutXfaHasNoXfaForm()
     {
         Assert.Null(PdfDocument.Open(CreateForm()).Form.Xfa);
@@ -1224,6 +2003,53 @@ public sealed class PdfInteractiveFormTests
         Assert.Throws<InvalidPdfContentException>(packet.Load);
         Assert.Throws<InvalidPdfContentException>(() => document.Form.Xfa!.GetValue("x"));
         Assert.Throws<InvalidPdfContentException>(document.Form.Xfa!.FindPacket("preamble")!.Load);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnXfaPacketWithDeeplyNestedElementsIsRejected(bool singleStream)
+    {
+        const int Depth = 100_000;
+        var document = PdfDocument.Open(CreateXfaForm(singleStream));
+        var datasets = "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data>" + string.Concat(Enumerable.Repeat("<a>", Depth)) + string.Concat(Enumerable.Repeat("</a>", Depth)) + "</xfa:data></xfa:datasets>";
+        var form = document.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!;
+        var stream = singleStream ? form.Get<PdfStream>(PdfName.Create("XFA"))! : (PdfStream)form.Get<PdfArray>(PdfName.Create("XFA"))!.GetResolved(5);
+        stream.SetData(Encoding.UTF8.GetBytes(singleStream ? "<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\">" + XfaTemplate + datasets + "</xdp:xdp>" : datasets));
+
+        var xfa = document.Form.Xfa!;
+        Assert.Throws<InvalidPdfContentException>(() => xfa.GetValue("b"));
+        Assert.Throws<InvalidPdfContentException>(() => xfa.SetValue("b", "value"));
+        Assert.Throws<InvalidPdfContentException>(xfa.LoadData);
+        Assert.Throws<InvalidPdfContentException>(() => xfa.FindPacket("datasets")!.Load());
+        Assert.Throws<InvalidPdfContentException>(document.Form.SynchronizeXfaData);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheLongestXfaPathIsReadBack(bool singleStream)
+    {
+        var path = string.Join('.', Enumerable.Repeat("a", 256));
+        var document = PdfDocument.Open(CreateXfaForm(singleStream));
+        document.Form.Xfa!.SetValue(path, "value");
+
+        Assert.Equal("value", PdfDocument.Open(document.ToByteArray()).Form.Xfa!.GetValue(path));
+    }
+
+    [Fact]
+    public void AnXfaFieldWhoseDataPathIsTooLongIsSkipped()
+    {
+        // Each subform is bound to a path of 200 parts below the one of its parent
+        var reference = string.Join('.', Enumerable.Repeat("a", 200));
+        var template = "<template xmlns=\"http://www.xfa.org/schema/xfa-template/3.3/\"><subform name=\"form1\"><bind match=\"dataRef\" ref=\"$." + reference + "\"/><subform name=\"Page1\"><bind match=\"dataRef\" ref=\"$." + reference + "\"/><field name=\"Name\"/></subform></subform></template>";
+        var document = PdfDocument.Open(CreateXfaForm(singleStream: true));
+        document.Form.Xfa!.FindPacket("template")!.Save(XDocument.Parse(template));
+
+        var result = document.Form.SynchronizeXfaData();
+
+        Assert.Empty(result.UpdatedFields);
+        Assert.Contains("more than 256 parts", result.SkippedFields.Single(field => field.Key.Contains("Name", StringComparison.Ordinal)).Value, StringComparison.Ordinal);
     }
 
     [Theory]

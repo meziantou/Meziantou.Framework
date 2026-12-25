@@ -97,9 +97,12 @@ internal sealed class PageArea : FlowArea
         AtTop = Y >= _options.PageSize.Height - _options.MarginTop;
     }
 
+    /// <summary>Gets the width of the columns of a width.</summary>
+    public static double GetColumnWidth(double width, int count, double gap) => Math.Max(1, (width - (gap * (count - 1))) / count);
+
     private void SetColumn(double top)
     {
-        var width = Math.Max(1, (ContentWidth - (_columnGap * (_columnCount - 1))) / _columnCount);
+        var width = GetColumnWidth(ContentWidth, _columnCount, _columnGap);
         ColumnLeft = ContentLeft + (_columnIndex * (width + _columnGap));
         ColumnWidth = width;
         Y = top;

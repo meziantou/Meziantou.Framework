@@ -1,3 +1,5 @@
+using System.Globalization;
+using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using Microsoft.Extensions.Time.Testing;
@@ -69,6 +71,27 @@ public sealed class CssomViewTests : IDisposable
         Assert.Empty(target.GetClientRects());
         var rect = target.GetBoundingClientRect();
         Assert.Equal((0d, 0d, 0d, 0d), (rect.X, rect.Y, rect.Width, rect.Height));
+    }
+
+    [Fact]
+    public void Range_GetClientRects_ManyLines()
+    {
+        // Only the nodes of the range are visited, and their position is not compared with the ends of the range
+        const int Count = 60_000;
+        var document = Load("<body style='margin:0;font:10px/10px Ahem'><div id=target>" + string.Concat(Enumerable.Repeat("a<br>", Count)) + "</div>");
+        var target = document.GetElementById("target")!;
+        var range = document.CreateRange();
+        range.SelectNodeContents(target);
+        var rects = range.GetClientRects();
+        Assert.Equal(0d, rects[0].Y);
+        Assert.Equal((Count - 1) * 10d, rects[^1].Y);
+
+        range.SetStart(target, (Count * 2) - 20);
+        for (var i = 0; i < 1000; i++)
+        {
+            var bounds = range.GetBoundingClientRect();
+            Assert.Equal(((Count - 10) * 10d, 100d), (bounds.Y, bounds.Height));
+        }
     }
 
     [Fact]
@@ -941,5 +964,124 @@ public sealed class CssomViewTests : IDisposable
         scroller.ScrollTop = scroller.ScrollHeight;
         Assert.True(scroller.ScrollTop > 0);
         Assert.InRange(thumb.GetBoundingClientRect().Y, -1, 1);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("transform: rotate(10deg) scale(0.8)")]
+    [InlineData("overflow: auto; height: 300px; width: 300px")]
+    [InlineData("overflow: hidden; height: 200px; border-radius: 40px")]
+    [InlineData("position: fixed; top: 20px")]
+    [InlineData("position: relative; top: -200px; columns: 2; height: 400px")]
+    [InlineData("transform-style: preserve-3d; transform: rotateY(20deg); height: 200px")]
+    [InlineData("clip-path: circle(100px at 100px 100px)")]
+    public void HitTesting_WithTheIndexOfTheFragments_FindsTheSameBoxes(string style)
+    {
+        // The index is created by the second hit testing, and is used after the changes that do not lay the document out
+        var rows = string.Concat(Enumerable.Range(0, 80).Select(i => $"<p id=p{i}>text <b>bold {i}</b> <span>before<i style='display: block; margin: 5px'>block</i>after</span></p>"));
+        var document = Parse($$"""
+            <style>
+            p { margin: 3px }
+            p:nth-child(7n) { transform: translate(100px, 20px) }
+            p:nth-child(11n) { position: sticky; top: 0; bottom: 0 }
+            p:nth-child(13n) { float: right; margin-top: -40px }
+            p:nth-child(17n) { position: absolute; left: 200px; z-index: -1 }
+            p:nth-child(19n) { position: fixed; left: 250px }
+            p:nth-child(23n) { overflow: scroll; height: 15px; width: 100px }
+            </style>
+            <div id=c style='{{style}}'>{{rows}}</div><table>{{string.Concat(Enumerable.Repeat("<tr><td>cell<td>cell", 40))}}</table>
+            """);
+        var engine = document.GetLayoutEngine();
+        var container = document.GetElementById("c")!;
+        var hitCount = 0;
+        Compare();
+        document.DocumentElement!.ScrollTop = 150;
+        Compare();
+        container.ScrollTop = 90;
+        document.GetElementById("p22")!.ScrollTop = 5;
+        Compare();
+        document.GetElementById("p3")!.SetAttribute("style", "transform: translate(300px, 30px)");
+        document.GetElementById("p4")!.SetAttribute("style", "border-shape: circle(60px)");
+        Compare();
+        container.SetAttribute("style", style + "; margin-left: 50px");
+        Compare();
+        Assert.InRange(hitCount, 1000, int.MaxValue);
+
+        void Compare()
+        {
+            List<HitTestResult> expected = [];
+            List<HitTestResult> actual = [];
+            for (var y = 1; y < 600; y += 31)
+            {
+                for (var x = 1; x < 800; x += 29)
+                {
+                    foreach (var all in (ReadOnlySpan<bool>)[true, false])
+                    {
+                        expected.Clear();
+                        actual.Clear();
+                        HitTesting.HitTest(engine, new PhysicalOffset(x, y), expected, all, minIndexedItemCount: int.MaxValue);
+                        HitTesting.HitTest(engine, new PhysicalOffset(x, y), actual, all);
+                        Assert.Equal(expected, actual);
+                        hitCount += expected.Count;
+                    }
+                }
+            }
+
+            Assert.NotNull(engine.GetHitTestIndex());
+        }
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("<div>{0}</div>")]
+    [InlineData("<div style='overflow: auto; height: 300px'>{0}</div>")]
+    [InlineData("<div style='transform: translateX(5px)'>{0}</div>")]
+    public void ElementFromPoint_LongDocument_DoesNotVisitAllTheBoxes(string container)
+    {
+        const int Count = 10_000;
+        var document = Parse(string.Format(CultureInfo.InvariantCulture, container, string.Concat(Enumerable.Range(0, Count).Select(i => $"<p id=p{i} style='margin: 0'>text</p>"))));
+        Assert.Equal("p10", document.ElementFromPoint(10, 105)!.Id);
+        CpuTimeBudget.Run("Hit testing the top of a long document", TimeSpan.FromSeconds(2), () =>
+        {
+            for (var i = 0; i < 5000; i++)
+            {
+                Assert.Equal($"p{i % 20}", document.ElementFromPoint(10, (i % 20 * 10) + 5)!.Id);
+            }
+
+            return true;
+        });
+    }
+
+    [Fact]
+    public void Layout_PointerMovesToAnElementWithoutHoverStyle_IsKept()
+    {
+        var document = Parse("""
+            <style>#styled:hover, #styled:hover + p { height: 40px }</style>
+            <p id=a style='margin: 0'>a</p><p id=b style='margin: 0'>b</p><p id=styled style='margin: 0'>c</p><p id=d style='margin: 0'>d</p>
+            """);
+        var input = document.BrowsingContext!.Input;
+        var engine = document.GetLayoutEngine();
+        var d = document.GetElementById("d")!;
+        input.Mouse.Move(5, 5);
+        Assert.Equal(30, d.GetBoundingClientRect().Y);
+        var layoutCount = engine.LayoutCount;
+
+        input.Mouse.Move(5, 15);
+        Assert.True(document.GetElementById("b")!.Matches(":hover"));
+        Assert.Equal(30, d.GetBoundingClientRect().Y);
+        Assert.Equal(layoutCount, engine.LayoutCount);
+
+        input.Mouse.Move(5, 25);
+        Assert.Equal(60, d.GetBoundingClientRect().Y);
+        Assert.Equal(40, d.GetBoundingClientRect().Height);
+
+        input.Mouse.Move(5, 5);
+        Assert.Equal(30, d.GetBoundingClientRect().Y);
+        layoutCount = engine.LayoutCount;
+
+        // The changes of the document made with the change of the state are laid out
+        input.Mouse.Move(5, 15);
+        document.GetElementById("a")!.SetAttribute("style", "margin: 0 0 7px");
+        Assert.Equal(37, d.GetBoundingClientRect().Y);
+        Assert.NotEqual(layoutCount, engine.LayoutCount);
     }
 }

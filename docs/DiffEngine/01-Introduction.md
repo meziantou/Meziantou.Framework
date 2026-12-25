@@ -9,7 +9,7 @@ The snapshot testing libraries use it to open a merge tool when a snapshot chang
 
 ## What you can do with it
 
-- **Find a tool by name** and get the arguments for two files. See [Getting started](02-GettingStarted.md).
+- **Find a tool by name** and start it with two files. See [Getting started](02-GettingStarted.md).
 - **Find a tool for a file type**: one that supports the extension, or else one that supports text. See [Getting started](02-GettingStarted.md#find-a-tool-for-a-file).
 - **Control the detection** with environment variables: point to an executable, or swap the sides of the diff. See [Finding tools](03-FindingTools.md).
 

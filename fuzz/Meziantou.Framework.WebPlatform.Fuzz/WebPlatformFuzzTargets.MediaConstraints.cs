@@ -72,9 +72,10 @@ public static partial class WebPlatformFuzzTargets
         {
             return;
         }
-        catch (InvalidOperationException ex) when (ex.InnerException is DecoderFallbackException)
+        catch (InvalidOperationException)
         {
-            // JsonDocument validates the UTF-8 of a string only when it is read: the bindings reject the document
+            // JsonDocument validates the UTF-8 and the escapes of a string only when it is read: invalid UTF-8, which the
+            // bindings reject, or the escape of a lone surrogate, which has no .NET string here
             return;
         }
 

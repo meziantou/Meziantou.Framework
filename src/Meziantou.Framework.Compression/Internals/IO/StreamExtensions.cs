@@ -16,6 +16,32 @@ internal static class StreamExtensions
             throw new InvalidDataException("Unexpected end of data.");
     }
 
+    /// <summary>Fills <paramref name="buffer"/> with synchronous or asynchronous reads, or throws an <see cref="InvalidDataException"/> when the stream ends first.</summary>
+    public static async ValueTask ReadExactlyOrThrowAsync(this Stream stream, Memory<byte> buffer, bool async, CancellationToken cancellationToken)
+    {
+        if (await stream.ReadUpToAsync(buffer, buffer.Length, async, cancellationToken).ConfigureAwait(false) != buffer.Length)
+            throw new InvalidDataException("Unexpected end of data.");
+    }
+
+    /// <summary>Reads at least <paramref name="minimumBytes"/> bytes, unless the stream ends first, with synchronous or asynchronous reads. The name is not that of a method of <see cref="Stream"/>, which would be called instead.</summary>
+    /// <returns>The number of bytes read. The task is completed when <paramref name="async"/> is <see langword="false"/>.</returns>
+    public static ValueTask<int> ReadUpToAsync(this Stream stream, Memory<byte> buffer, int minimumBytes, bool async, CancellationToken cancellationToken)
+    {
+        return async
+            ? stream.ReadAtLeastAsync(buffer, minimumBytes, throwOnEndOfStream: false, cancellationToken)
+            : new ValueTask<int>(stream.ReadAtLeast(buffer.Span, minimumBytes, throwOnEndOfStream: false));
+    }
+
+    /// <summary>Disposes a stream synchronously or asynchronously.</summary>
+    public static ValueTask DisposeAsync(this Stream stream, bool async)
+    {
+        if (async)
+            return stream.DisposeAsync();
+
+        stream.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
     /// <summary>Reads a byte, or throws an <see cref="InvalidDataException"/> when the stream ends.</summary>
     public static byte ReadByteOrThrow(this Stream stream)
     {

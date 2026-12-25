@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
+using System.Text;
+using Meziantou.Framework.WasmEngine.Wasi.Internal;
 
 namespace Meziantou.Framework.WasmEngine.Wasi;
 
@@ -13,9 +16,11 @@ namespace Meziantou.Framework.WasmEngine.Wasi;
 /// </summary>
 /// <remarks>
 /// WASI validates the requests of the component before calling the client (the method, the scheme, the authority, the
-/// path, the headers). The content of a request is the body that the component writes, read as it sends it. The content
-/// of the response is read by the component as the client receives it; its trailers are
-/// <see cref="HttpResponseMessage.TrailingHeaders"/>. An exception reports an error to the component: a
+/// path, the headers). The content of a request is the body that the component writes, read as it sends it: when the
+/// client returns a response and did not start to read the content, the rest of the body is discarded, so that the
+/// component does not wait for a reader. The content of the response is read by the component as the client receives it;
+/// its trailers are <see cref="HttpResponseMessage.TrailingHeaders"/>. WASI disposes the response when the component
+/// drops it, and when the store is disposed. An exception reports an error to the component, without its message: a
 /// <see cref="HttpRequestException"/> (whose inner exception can be a <see cref="SocketException"/>), a
 /// <see cref="TimeoutException"/>, or an <see cref="UnauthorizedAccessException"/> for a request that the client
 /// denies.
@@ -51,14 +56,63 @@ public sealed class WasiHostHttpClientOptions
     /// <summary>Gets a check that allows every request.</summary>
     public static WasiHttpRequestCheck AllowAll { get; } = _ => true;
 
-    /// <summary>Returns a check that allows the requests to some hosts (compared without case), such as <c>api.example.com</c>.</summary>
-    /// <param name="hosts">The host names or IP addresses, without port.</param>
+    /// <summary>
+    /// Returns a check that allows the requests to some hosts (compared without case). The IP addresses of the hosts are
+    /// checked by <see cref="AddressCheck"/> too: a host of this machine or of the local network, such as <c>localhost</c>,
+    /// also needs an address check that allows it, such as <see cref="WasiHostNetworkOptions.AllowLoopback"/>.
+    /// </summary>
+    /// <param name="hosts">
+    /// The hosts, in one of these forms:
+    /// <list type="bullet">
+    /// <item><description><c>api.example.com</c>: a host name or an IP address allows every port, with and without TLS.</description></item>
+    /// <item><description><c>api.example.com:8443</c>: a host and a port, with and without TLS.</description></item>
+    /// <item><description><c>https://api.example.com</c> or <c>https://api.example.com:8443</c>: an origin allows its scheme, its host and its port only (the default port of the scheme when it has no port).</description></item>
+    /// </list>
+    /// An IPv6 address with a port is written with brackets (<c>[2001:db8::1]:8443</c>).
+    /// </param>
+    /// <exception cref="ArgumentException">A host has a port or a scheme that is not valid, or an origin has a path.</exception>
     public static WasiHttpRequestCheck AllowHosts(params string[] hosts)
     {
         ArgumentNullException.ThrowIfNull(hosts);
-        // The IPv6 addresses are compared without their brackets
-        var allowed = new HashSet<string>(hosts.Select(host => host.Trim('[', ']')), StringComparer.OrdinalIgnoreCase);
-        return request => request.RequestUri is { } uri && allowed.Contains(uri.Host.Trim('[', ']'));
+        var allowed = hosts.Select(host => ParseAllowedHost(host, nameof(hosts))).ToArray();
+        return request => request.RequestUri is { IsAbsoluteUri: true } uri && Array.Exists(allowed, host => host.Matches(uri));
+    }
+
+    /// <summary>A host of <see cref="AllowHosts"/>: a null scheme or port allows all of them.</summary>
+    private sealed record AllowedHost(string? Scheme, string Host, int? Port)
+    {
+        public bool Matches(Uri uri) => string.Equals(uri.Host.Trim('[', ']'), Host, StringComparison.OrdinalIgnoreCase)
+            && (Scheme is null || string.Equals(uri.Scheme, Scheme, StringComparison.OrdinalIgnoreCase))
+            && (Port is null || uri.Port == Port);
+    }
+
+    private static AllowedHost ParseAllowedHost(string value, string parameterName)
+    {
+        ArgumentNullException.ThrowIfNull(value, parameterName);
+        if (value.Contains("://", StringComparison.Ordinal))
+        {
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var origin) || (origin.Scheme != Uri.UriSchemeHttp && origin.Scheme != Uri.UriSchemeHttps) || origin.PathAndQuery != "/" || origin.Fragment.Length > 0 || origin.UserInfo.Length > 0)
+                throw new ArgumentException("'" + value + "' is not an origin, such as https://api.example.com", parameterName);
+
+            return new AllowedHost(origin.Scheme, NormalizeHost(origin.Host), origin.Port);
+        }
+
+        // The IPv6 addresses are compared without their brackets. An address without brackets has several colons, and no port
+        var portStart = value.AsSpan().LastIndexOf(':');
+        if (portStart < 0 || value is [.., ']'] || (value is not ['[', ..] && value.IndexOf(':', StringComparison.Ordinal) != portStart))
+            return new AllowedHost(Scheme: null, NormalizeHost(value), Port: null);
+
+        if (!int.TryParse(value.AsSpan(portStart + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port) || port is 0 or > IPEndPoint.MaxPort)
+            throw new ArgumentException("The port of '" + value + "' is not valid", parameterName);
+
+        return new AllowedHost(Scheme: null, NormalizeHost(value[..portStart]), port);
+    }
+
+    /// <summary>Returns a host as <see cref="Uri.Host"/> writes it, without the brackets of the IPv6 addresses.</summary>
+    private static string NormalizeHost(string host)
+    {
+        host = host.Trim('[', ']');
+        return host.Contains(':', StringComparison.Ordinal) && IPAddress.TryParse(host, out var address) ? new IPAddress(address.GetAddressBytes()).ToString() : host;
     }
 
     /// <summary>Gets the check of the requests, or null to deny every request.</summary>
@@ -66,13 +120,46 @@ public sealed class WasiHostHttpClientOptions
 
     /// <summary>
     /// Gets the check of the IP addresses that the client connects to (<see cref="WasiSocketAddressUse.TcpConnect"/>), or
-    /// null to allow every address. Check the addresses to prevent a host name from leading to the machines of the local
-    /// network (such as <see cref="WasiHostNetworkOptions.AllowLoopback"/>, or a check that denies the private addresses).
+    /// null to allow the addresses of the Internet only (<see cref="WasiHostNetworkOptions.AllowPublicAddresses"/>): a
+    /// host name cannot lead to this machine, to the machines of the local network, or to the metadata service of a cloud,
+    /// even when the <see cref="RequestCheck"/> allows the name. To let the component send requests to these addresses, set
+    /// a check that allows them: <see cref="WasiHostNetworkOptions.AllowLoopback"/> for the services of this machine,
+    /// <see cref="WasiHostNetworkOptions.AllowAll"/> for every address, or your own check.
     /// </summary>
     public WasiSocketAddressCheck? AddressCheck { get; init; }
 
-    /// <summary>Gets the timeout of the connections when the request does not set one (<c>connect-timeout</c>). The default is 30 seconds.</summary>
-    public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// Gets the maximum time to connect to a server: the lookup of its name, the TCP connection and the TLS handshake. A
+    /// request can set a shorter timeout (<c>connect-timeout</c>), but not a longer one. The default is 30 seconds.
+    /// </summary>
+    public TimeSpan ConnectTimeout
+    {
+        get;
+        init => field = CheckTimeout(value);
+    } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Gets the maximum time of a request, from the connection to the end of the body of the response. The component
+    /// receives the error <c>HTTP-response-timeout</c>, for the request or for the body of its response. The default is
+    /// <see cref="Timeout.InfiniteTimeSpan"/>: a server can then keep a request open until the component drops it, or until
+    /// the store is disposed.
+    /// </summary>
+    public TimeSpan RequestTimeout
+    {
+        get;
+        init => field = CheckTimeout(value);
+    } = Timeout.InfiniteTimeSpan;
+
+    private static TimeSpan CheckTimeout(TimeSpan value)
+    {
+        if (value != Timeout.InfiniteTimeSpan)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, TimeSpan.FromMilliseconds(int.MaxValue));
+        }
+
+        return value;
+    }
 }
 
 /// <summary>
@@ -81,12 +168,17 @@ public sealed class WasiHostHttpClientOptions
 /// </summary>
 /// <remarks>
 /// The client does not follow the redirections, does not decompress the contents, does not keep cookies and does not use
-/// a proxy: the component receives the responses of the servers as they are. It is not supported on the browser.
+/// a proxy: the component receives the responses of the servers as they are. It does not send the trace context and the
+/// baggage of the current <see cref="System.Diagnostics.Activity"/> of the host. It is not supported on the browser.
 /// </remarks>
 [UnsupportedOSPlatform("browser")]
 public sealed class WasiHostHttpClient : WasiHttpClient, IDisposable
 {
+    /// <summary>The timeout of the connection that a request started: the TLS handshake follows the callback of the connection.</summary>
+    private static readonly HttpRequestOptionsKey<ConnectionTimeout> ConnectionTimeoutKey = new("Meziantou.Framework.WasmEngine.Wasi.ConnectionTimeout");
+
     private readonly WasiHostHttpClientOptions _options;
+    private readonly WasiSocketAddressCheck _addressCheck;
     private readonly HttpMessageInvoker _invoker;
 
     /// <summary>Initializes a new instance of the <see cref="WasiHostHttpClient"/> class.</summary>
@@ -96,6 +188,7 @@ public sealed class WasiHostHttpClient : WasiHttpClient, IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
+        _addressCheck = options.AddressCheck ?? WasiHostNetworkOptions.AllowPublicAddresses;
         var handler = new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
@@ -103,78 +196,305 @@ public sealed class WasiHostHttpClient : WasiHttpClient, IDisposable
             UseCookies = false,
             UseProxy = false,
 
-            // The connections have the timeout of the request (connect-timeout), or of the options
-            ConnectTimeout = Timeout.InfiniteTimeSpan,
+            // The trace context and the baggage are data of the host: the servers of the component do not receive them
+            ActivityHeadersPropagator = null,
+
+            // The values are the bytes that the component wrote
+            RequestHeaderEncodingSelector = static (_, _) => Encoding.Latin1,
+
+            // This timeout includes the TLS handshake. The filter runs after the handshake: it ends the timeout of the
+            // request (connect-timeout), that the callback starts
+            ConnectTimeout = options.ConnectTimeout,
             ConnectCallback = ConnectAsync,
+            PlaintextStreamFilter = static (context, _) =>
+            {
+                if (context.InitialRequestMessage.Options.TryGetValue(ConnectionTimeoutKey, out var timeout))
+                {
+                    timeout.Stop();
+                }
+
+                return ValueTask.FromResult(context.PlaintextStream);
+            },
         };
 
         _invoker = new HttpMessageInvoker(handler, disposeHandler: true);
     }
 
-    /// <summary>Connects to the first allowed address of the host, in the timeout of the connection.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The stream owns the socket, and a socket that fails to connect is disposed")]
+    /// <summary>The timeout of a connection that a request sets: it closes the connection when the TLS handshake is not finished in time.</summary>
+    private sealed class ConnectionTimeout : IDisposable
+    {
+        private readonly CancellationTokenSource _cancellation;
+        private Socket? _socket;
+
+        public ConnectionTimeout(TimeSpan timeout)
+        {
+            Duration = timeout;
+            _cancellation = new CancellationTokenSource(timeout);
+            _cancellation.Token.Register(() => _socket?.Dispose());
+        }
+
+        public TimeSpan Duration { get; }
+
+        public CancellationToken Token => _cancellation.Token;
+
+        public bool IsExpired => _cancellation.IsCancellationRequested;
+
+        /// <summary>Closes the socket when the time is elapsed.</summary>
+        public void Attach(Socket socket)
+        {
+            _socket = socket;
+            if (IsExpired)
+            {
+                socket.Dispose();
+            }
+        }
+
+        public void Stop()
+        {
+            _socket = null;
+            _cancellation.CancelAfter(Timeout.InfiniteTimeSpan);
+        }
+
+        public void Dispose() => _cancellation.Dispose();
+    }
+
+    private static HttpRequestException ConnectionTimedOut() => new(HttpRequestError.ConnectionError, "The connection timed out", new SocketException((int)SocketError.TimedOut));
+
+    private static HttpRequestException RequestTimedOut() => new("The request timed out", new TimeoutException());
+
+    /// <summary>Returns the timeout of the connection of a request (<c>connect-timeout</c>), or null when it is the timeout of the options, that the handler applies.</summary>
+    private ConnectionTimeout? StartConnectionTimeout(HttpRequestMessage request)
+    {
+        if (!request.Options.TryGetValue(ConnectTimeoutOption, out var requested) || (_options.ConnectTimeout != Timeout.InfiniteTimeSpan && requested >= _options.ConnectTimeout))
+            return null;
+
+        var timeout = new ConnectionTimeout(requested);
+        request.Options.Set(ConnectionTimeoutKey, timeout);
+        return timeout;
+    }
+
+    /// <summary>Connects to the host of a request, in the timeout of the connection.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The timeout continues during the TLS handshake, after this method")]
     private async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
-        var timeout = context.InitialRequestMessage.Options.TryGetValue(ConnectTimeoutOption, out var requestTimeout) ? requestTimeout : _options.ConnectTimeout;
-        using var connection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        connection.CancelAfter(timeout);
+        var startTimestamp = Stopwatch.GetTimestamp();
+        var timeout = StartConnectionTimeout(context.InitialRequestMessage);
+        var duration = timeout?.Duration ?? _options.ConnectTimeout;
+        using var connection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout?.Token ?? CancellationToken.None);
         try
         {
-            var host = context.DnsEndPoint.Host;
-            var addresses = IPAddress.TryParse(host, out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host, connection.Token).ConfigureAwait(false);
+            var stream = await ConnectAsync(context, timeout, connection.Token).ConfigureAwait(false);
 
-            // An IPv4-mapped IPv6 address is the IPv4 address: the check sees the address that the client connects to
-            var allowed = addresses
-                .Select(address => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address)
-                .Distinct()
-                .Select(address => new IPEndPoint(address, context.DnsEndPoint.Port))
-                .Where(endPoint => _options.AddressCheck?.Invoke(endPoint, WasiSocketAddressUse.TcpConnect) != false)
-                .ToArray();
-            if (allowed.Length == 0)
-                throw new HttpRequestException(HttpRequestError.ConnectionError, "The address of '" + host + "' is not allowed", new SocketException((int)SocketError.AccessDenied));
-
-            SocketException? lastError = null;
-            foreach (var endPoint in allowed)
+            // The timers run on the thread pool: when its threads are busy, the connection can be established after the end of
+            // the timeout and before the cancellation
+            if (duration != Timeout.InfiniteTimeSpan && Stopwatch.GetElapsedTime(startTimestamp) >= duration)
             {
-                var socket = new Socket(endPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                try
-                {
-                    if (endPoint.AddressFamily == AddressFamily.InterNetworkV6)
-                    {
-                        socket.DualMode = false;
-                    }
-
-                    await socket.ConnectAsync(endPoint, connection.Token).ConfigureAwait(false);
-                    return new NetworkStream(socket, ownsSocket: true);
-                }
-                catch (SocketException ex)
-                {
-                    socket.Dispose();
-                    lastError = ex;
-                }
-                catch
-                {
-                    socket.Dispose();
-                    throw;
-                }
+                await stream.DisposeAsync().ConfigureAwait(false);
+                throw new SocketException((int)SocketError.TimedOut);
             }
 
-            throw lastError!;
+            return stream;
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
         {
-            throw new HttpRequestException(HttpRequestError.ConnectionError, "The connection timed out", new SocketException((int)SocketError.TimedOut));
+            // The handler only recognizes its timeout, and the cancellation of the request, when the exception has its token
+            throw new OperationCanceledException(ex.Message, ex, cancellationToken);
         }
     }
 
+    /// <summary>Connects to the first allowed address of the host.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The stream owns the socket, and a socket that fails to connect is disposed")]
+    private async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, ConnectionTimeout? timeout, CancellationToken cancellationToken)
+    {
+        var host = context.DnsEndPoint.Host;
+        var addresses = IPAddress.TryParse(host, out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
+
+        // The check sees the addresses that the client connects to
+        var allowed = addresses
+            .Select(WasiAddresses.Normalize)
+            .Distinct()
+            .Select(address => new IPEndPoint(address, context.DnsEndPoint.Port))
+            .Where(endPoint => _addressCheck(endPoint, WasiSocketAddressUse.TcpConnect))
+            .ToArray();
+        if (allowed.Length == 0)
+            throw new SocketException((int)SocketError.AccessDenied, "The address of '" + host + "' is not allowed");
+
+        SocketException? lastError = null;
+        foreach (var endPoint in allowed)
+        {
+            var socket = new Socket(endPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                if (endPoint.AddressFamily == AddressFamily.InterNetworkV6)
+                {
+                    socket.DualMode = false;
+                }
+
+                await socket.ConnectAsync(endPoint, cancellationToken).ConfigureAwait(false);
+                timeout?.Attach(socket);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (SocketException ex)
+            {
+                socket.Dispose();
+                lastError = ex;
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+
+        throw lastError!;
+    }
+
     /// <inheritdoc/>
-    public override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    public override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (_options.RequestCheck?.Invoke(request) != true)
-            return Task.FromException<HttpResponseMessage>(new UnauthorizedAccessException("The request is not allowed"));
+            throw new UnauthorizedAccessException("The request is not allowed");
 
-        return _invoker.SendAsync(request, cancellationToken);
+        // The time of the request continues while the component reads the body of the response, which owns the timeout then
+        var requestTimeout = _options.RequestTimeout == Timeout.InfiniteTimeSpan ? null : new CancellationTokenSource(_options.RequestTimeout);
+        try
+        {
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, requestTimeout?.Token ?? CancellationToken.None);
+            var response = await _invoker.SendAsync(request, cancellation.Token).ConfigureAwait(false);
+            if (requestTimeout is not null)
+            {
+                response.Content = new TimeoutContent(response.Content, requestTimeout);
+                requestTimeout = null;
+            }
+
+            return response;
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && requestTimeout is { IsCancellationRequested: true } && ex is (OperationCanceledException or HttpRequestException or IOException))
+        {
+            throw RequestTimedOut();
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && IsConnectionError(ex) && request.Options.TryGetValue(ConnectionTimeoutKey, out var connectionTimeout) && connectionTimeout.IsExpired)
+        {
+            // Another connection of the pool can send the request while its own attempt expires: the errors that come after
+            // the connection are not a timeout of the connection, as the server can have received the request
+            throw ConnectionTimedOut();
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The timeout of the handler, which includes the TLS handshake
+            throw ConnectionTimedOut();
+        }
+        finally
+        {
+            requestTimeout?.Dispose();
+        }
+    }
+
+    /// <summary>Whether a request failed before it was sent: its connection is not established, or the request was cancelled.</summary>
+    private static bool IsConnectionError(Exception exception) => exception is OperationCanceledException or HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError or HttpRequestError.NameResolutionError };
+
+    /// <summary>The body of a response, whose reads fail when the time of the request is elapsed.</summary>
+    private sealed class TimeoutContent : HttpContent
+    {
+        private readonly HttpContent _content;
+        private readonly CancellationTokenSource _timeout;
+
+        public TimeoutContent(HttpContent content, CancellationTokenSource timeout)
+        {
+            _content = content;
+            _timeout = timeout;
+            foreach (var (name, values) in content.Headers.NonValidated)
+            {
+                Headers.TryAddWithoutValidation(name, values);
+            }
+        }
+
+        protected override Task<Stream> CreateContentReadStreamAsync() => CreateContentReadStreamAsync(CancellationToken.None);
+
+        protected override async Task<Stream> CreateContentReadStreamAsync(CancellationToken cancellationToken) => new TimeoutStream(await _content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), _timeout.Token);
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        {
+            var source = await CreateContentReadStreamAsync(cancellationToken).ConfigureAwait(false);
+            await using (source.ConfigureAwait(false))
+            {
+                await source.CopyToAsync(stream, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _content.Dispose();
+                _timeout.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class TimeoutStream(Stream stream, CancellationToken timeout) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout);
+            try
+            {
+                return await stream.ReadAsync(buffer, cancellation.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested && ex is (OperationCanceledException or IOException))
+            {
+                throw RequestTimedOut();
+            }
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                stream.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     /// <summary>Closes the connections of the client.</summary>

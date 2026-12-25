@@ -9,13 +9,13 @@ internal static class ContentPatching
     /// https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching. The content between the markers is
     /// removed, unless <paramref name="removeContent"/> is false (a buffered patch replaces it when the template is closed).
     /// </summary>
-    public static bool Prepare(Node scope, HtmlTemplateElement template, bool removeContent = true)
+    public static bool Prepare(Node scope, HtmlTemplateElement template, ContentPatchingMarkers markers, bool removeContent = true)
     {
         var markerName = template.GetAttributeValue("for")!;
         if (markerName.Length == 0)
             return false;
 
-        var (start, end) = FindMarkers(scope, markerName);
+        var (start, end) = FindMarkers(scope, markerName, markers);
         if (start is null)
             return false;
 
@@ -90,43 +90,34 @@ internal static class ContentPatching
         => (document.BrowsingContext ?? document.OriginDocument?.BrowsingContext)?.Options.EffectiveFeatures.DeclarativePartialUpdatesEnabled ?? true;
 
     /// <summary>https://html.spec.whatwg.org/multipage/scripting.html#find-markers</summary>
-    private static (ProcessingInstruction? Start, ProcessingInstruction? End) FindMarkers(Node scope, string name)
+    private static (ProcessingInstruction? Start, ProcessingInstruction? End) FindMarkers(Node scope, string name, ContentPatchingMarkers markers)
     {
-        for (var node = scope.FirstChild; node is not null; node = node.GetNextInTreeOrder(scope))
+        if (markers.Find(scope, name) is not { } start)
+            return (null, null);
+
+        if (start.Target == "marker")
+            return (start, start);
+
+        var nestingLevel = 0;
+        for (var sibling = start.NextSibling; sibling is not null; sibling = sibling.NextSibling)
         {
-            if (node is not ProcessingInstruction pi || pi.GetAttribute("name") != name)
+            if (sibling is not ProcessingInstruction instruction)
                 continue;
 
-            if (pi.Target == "marker")
-                return (pi, pi);
-
-            if (pi.Target == "start")
+            if (instruction.Target == "start")
             {
-                var nestingLevel = 0;
-                for (var sibling = pi.NextSibling; sibling is not null; sibling = sibling.NextSibling)
-                {
-                    if (sibling is not ProcessingInstruction siblingPi)
-                        continue;
+                nestingLevel++;
+            }
+            else if (instruction.Target == "end")
+            {
+                if (nestingLevel == 0)
+                    return (start, instruction);
 
-                    if (siblingPi.Target == "start")
-                    {
-                        nestingLevel++;
-                    }
-
-                    if (siblingPi.Target == "end")
-                    {
-                        if (nestingLevel == 0)
-                            return (pi, siblingPi);
-
-                        nestingLevel--;
-                    }
-                }
-
-                return (pi, null);
+                nestingLevel--;
             }
         }
 
-        return (null, null);
+        return (start, null);
     }
 }
 

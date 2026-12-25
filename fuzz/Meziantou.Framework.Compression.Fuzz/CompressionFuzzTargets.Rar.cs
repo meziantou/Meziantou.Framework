@@ -27,6 +27,16 @@ public static partial class CompressionFuzzTargets
     // The model of the decoder of a comment or a link, its other buffers, and the content
     private const long RarMaxContentAllocation = RarMaxMemoryUsage + (4 * 1024 * 1024);
 
+    // A PPMd block of RAR4 may need a larger model than the previous one, which the decoder drops first: the limit applies to
+    // each model. Each one has at least twice the size of the previous one, but the last one, which has at most the limit: the
+    // last two are at most twice the limit, and the ones before them are smaller than the limit together
+    private const long Rar4MaxContentAllocation = RarMaxContentAllocation + (2 * RarMaxMemoryUsage);
+
+    // The window of a decoder whose dictionary is not a single array: the smallest one, and one that has the largest filter
+    // block of RAR5 (4 MiB). The window of the library has 64 MiB
+    private const long RarSmallSplitWindowSize = 0x40000;
+    private const long RarFilterSplitWindowSize = 0x800000;
+
     private static byte[][] RarTokens =>
     FuzzDictionary.Binary([
         "Rar!\u001A\u0007\u0000", "Rar!\u001A\u0007\u0001\u0000", "RE~^", "MZ",
@@ -216,8 +226,17 @@ public static partial class CompressionFuzzTargets
     {
         // A comment is decoded with the headers, and the reader decodes the target of the links of RAR4. The headers of RAR4
         // are not larger than 64 KiB
-        var hasContent = !archive.AsSpan().StartsWith("Rar!\u001A\u0007\u0001\u0000"u8) || archive.AsSpan().IndexOf("CMT"u8) >= 0;
-        var maximum = (hasContent ? RarMaxContentAllocation : RarMaxHeaderAllocation) + (RarMaxHeaderAllocationPerByte * archive.Length);
+        long maximum;
+        if (!archive.AsSpan().StartsWith("Rar!\u001A\u0007\u0001\u0000"u8))
+        {
+            maximum = Rar4MaxContentAllocation;
+        }
+        else
+        {
+            maximum = archive.AsSpan().IndexOf("CMT"u8) >= 0 ? RarMaxContentAllocation : RarMaxHeaderAllocation;
+        }
+
+        maximum += RarMaxHeaderAllocationPerByte * archive.Length;
         FuzzAssert.True(allocated <= maximum, $"Reading the headers of an archive of {archive.Length} bytes allocates {allocated} bytes");
     }
 
@@ -552,10 +571,23 @@ public static partial class CompressionFuzzTargets
     /// </summary>
     private static void CheckRarReuse(RarFileHeader header, byte[] input, int chunk, byte[]? expected)
     {
+        var actual = DecodeRarWithReusedDecoder(header, input, chunk, RarSmallSplitWindowSize, out var isWindowTooSmall);
+        if (isWindowTooSmall)
+        {
+            // Only the window of this check is too small for the filter: the one of the library has the largest filter
+            actual = DecodeRarWithReusedDecoder(header, input, chunk, RarFilterSplitWindowSize, out _);
+        }
+
+        FuzzAssert.True((expected is null) == (actual is null), "A decoder that is reused does not fail as a new one");
+        FuzzAssert.True(expected.AsSpan().SequenceEqual(actual), "A decoder that is reused returns other bytes than a new one");
+    }
+
+    private static byte[]? DecodeRarWithReusedDecoder(RarFileHeader header, byte[] input, int chunk, long splitWindowSize, out bool isWindowTooSmall)
+    {
+        isWindowTooSmall = false;
         var unpacker = RarDecoding.CreateUnpacker(header, RarMaxMemoryUsage);
-        unpacker.MaxContiguousDictionarySize = 0x40000;
+        unpacker.MaxContiguousDictionarySize = splitWindowSize;
         DecodeRar(unpacker, header, input, chunk, maxOutput: chunk * 100L);
-        byte[]? actual = null;
         try
         {
             using var stream = RarDecoding.OpenDecoded(new RarAsyncOnlyStream(input, chunk * 16), header, unpacker, solid: false);
@@ -573,14 +605,13 @@ public static partial class CompressionFuzzTargets
                 output.Write(buffer, 0, count);
             }
 
-            actual = output.ToArray();
+            return output.ToArray();
         }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
         {
+            isWindowTooSmall = ex.Message is "A filter block of the compressed data is larger than the dictionary.";
+            return null;
         }
-
-        FuzzAssert.True((expected is null) == (actual is null), "A decoder that is reused does not fail as a new one");
-        FuzzAssert.True(expected.AsSpan().SequenceEqual(actual), "A decoder that is reused returns other bytes than a new one");
     }
 
     private static byte[]? DecodeRar(RarFileHeader header, byte[] input, int chunk) => DecodeRar(RarDecoding.CreateUnpacker(header, RarMaxMemoryUsage), header, input, chunk, long.MaxValue);

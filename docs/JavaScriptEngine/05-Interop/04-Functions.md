@@ -82,6 +82,10 @@ using (engine.Enter())
 - A [Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call) or a [Construct](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Construct) made while no script runs is an entry into JavaScript: the limits of the engine apply to it, as to a script. See [Limits and sandboxing](../07-LimitsAndSandboxing.md).
 - [Construct](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Construct) accepts a `newTarget`, as `Reflect.construct` does.
 
+## Find the realm of a function
+
+[GetFunctionRealm](cref:Meziantou.Framework.JavaScriptEngine.JsObject.GetFunctionRealm) returns the realm in which a function was created, without running code of the script. A bound function or a proxy gives the realm of its target; a revoked proxy or an object that is not a function gives null.
+
 ## Find where a function was defined
 
 [GetFunctionSourceLocation](cref:Meziantou.Framework.JavaScriptEngine.JsObject.GetFunctionSourceLocation) returns the name of a function, its script or module, and the position of its source text, for instance to report which callback of a script is slow. A bound function gives the location of its target function; a built-in function or an object that is not a function gives null:

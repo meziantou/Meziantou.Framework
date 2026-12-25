@@ -167,6 +167,15 @@ internal readonly struct JavaScriptAdapter(JavaScriptAdapterState state) : IJsAd
         return false;
     }
 
+    public object? GetCreationRealm(object value) => value switch
+    {
+        JsFunction function => function.Realm,
+        JsProxy proxy => proxy.CreationRealm,
+        _ => null,
+    };
+
+    public object? GetFunctionRealm(object value) => (value as JsObject)?.GetFunctionRealm();
+
     public bool SetPrototypeOf(object obj, object prototype)
     {
         using var scope = Engine.Enter();
@@ -371,6 +380,8 @@ internal readonly struct JavaScriptAdapter(JavaScriptAdapterState state) : IJsAd
         _ => throw new ArgumentOutOfRangeException(nameof(symbol)),
     };
 
+    public object? GetPerformPromiseThen() => Realm.PerformPromiseThen;
+
     public bool? HasInternalSlot(object value, WebIdlInternalSlot slot)
     {
         if (value is not JsObject obj)
@@ -391,9 +402,19 @@ internal readonly struct JavaScriptAdapter(JavaScriptAdapterState state) : IJsAd
             WebIdlInternalSlot.SetData => obj.HasInternalSlot(EngineInternalSlot.SetData),
             WebIdlInternalSlot.WeakMapData => obj.HasInternalSlot(EngineInternalSlot.WeakMapData),
             WebIdlInternalSlot.WeakSetData => obj.HasInternalSlot(EngineInternalSlot.WeakSetData),
+            WebIdlInternalSlot.PromiseState => obj.HasInternalSlot(EngineInternalSlot.PromiseState),
+            WebIdlInternalSlot.ErrorData => obj.HasInternalSlot(EngineInternalSlot.ErrorData),
+            WebIdlInternalSlot.RegExpMatcher => obj.HasInternalSlot(EngineInternalSlot.RegExpMatcher),
+            WebIdlInternalSlot.TypedArrayName => obj.HasInternalSlot(EngineInternalSlot.TypedArrayName),
             _ => null,
         };
     }
+
+    // The engine has a class for each kind of object that has internal slots or exotic internal methods, except some of the
+    // arguments objects
+    public bool? IsOrdinaryObject(object value) => value.GetType() == typeof(JsObject) && !((JsObject)value).HasInternalSlot(EngineInternalSlot.ParameterMap);
+
+    public bool IsLengthTrackingView(object value) => value is JsObject obj && JsBinaryData.IsLengthTracking(obj);
 
     public bool TrySetErrorStack(object error, string stack) => error is JsObject obj && obj.TrySetErrorStack(stack);
 

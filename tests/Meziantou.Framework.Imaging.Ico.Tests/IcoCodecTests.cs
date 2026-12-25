@@ -441,6 +441,10 @@ public sealed class IcoCodecTests
         await InputVariants.AssertEncodedByteLimitBoundaryAsync(variant, SingleIcon(), ImageFormat.Ico, XunitCancellationToken);
         await InputVariants.AssertEncodedByteLimitBoundaryAsync(variant, SingleCursor(1, 1), ImageFormat.Cur, XunitCancellationToken);
         await InputVariants.AssertEncodedByteLimitBoundaryAsync(variant, ThreeSizes(), ImageFormat.Ico, XunitCancellationToken);
+
+        // The PNG codec reads bytes that are already charged
+        var png = new IcoFileBuilder().Add(new IcoEntrySpec { Width = 64, Height = 64, Payload = SyntheticImages.Png(64, 64) }).Build();
+        await InputVariants.AssertEncodedByteLimitBoundaryAsync(variant, png, ImageFormat.Ico, XunitCancellationToken);
     }
 
     [Theory]

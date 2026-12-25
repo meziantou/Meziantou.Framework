@@ -1,0 +1,9 @@
+%PDF-2.0
+1 0 obj << /Type /Catalog /Pages 7 0 R /StructTreeRoot 6 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /MediaBox [0 0 100 100] >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /Annots [4 0 R] >> endobj
+4 0 obj << /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /GoTo /D [5 0 R /Fit] /SD [7 0 R /Fit] >> >> endobj
+5 0 obj << /Type /Page /Parent 2 0 R >> endobj
+6 0 obj << /Type /StructTreeRoot /K [7 0 R] >> endobj
+7 0 obj << /Type /StructElem /S /H1 /P 6 0 R /Pg 5 0 R >> endobj
+trailer << /Root 1 0 R >>

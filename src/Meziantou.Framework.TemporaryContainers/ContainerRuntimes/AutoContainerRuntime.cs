@@ -100,6 +100,12 @@ internal sealed class AutoContainerRuntime : ContainerRuntime
 
     internal override bool LogsIncludeTimestamps => ResolvedRuntime.LogsIncludeTimestamps;
 
+    internal override bool LogTimesMatchContainerTimes => ResolvedRuntime.LogTimesMatchContainerTimes;
+
+    internal override bool LogsIncludeEarlierRuns => ResolvedRuntime.LogsIncludeEarlierRuns;
+
+    internal override bool LogsSeparateStreams => ResolvedRuntime.LogsSeparateStreams;
+
     internal override bool IsHostPortConflict(Exception exception) => ResolvedRuntime.IsHostPortConflict(exception);
 
     internal override async Task<IReadOnlyList<ManagedResource>> ListManagedImagesAsync(CancellationToken cancellationToken)

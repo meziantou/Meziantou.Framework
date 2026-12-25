@@ -74,6 +74,35 @@ public sealed class FetchLaterTests : IDisposable
     }
 
     [Fact]
+    public async Task SentRequests_AreNotKeptByTheSignal()
+    {
+        _loader.Resources["https://example.com/report"] = new DocumentResource("");
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var context = Load("""
+            <script>
+              const controller = new AbortController();
+              fetchLater('/report?sent', { signal: controller.signal, activateAfter: 1000 });
+              fetchLater('/report?aborted', { signal: controller.signal, activateAfter: 9000 });
+            </script>
+            """, timeProvider: clock);
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        var record = Assert.Single(context.Document.FetchGroup.DeferredFetchRecords, record => record.Request.Url.Query == "sent");
+        Assert.NotNull(record.AbortAlgorithm);
+        Assert.False(record.AbortAlgorithm.IsRemoved);
+
+        clock.Advance(TimeSpan.FromMilliseconds(1500));
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.True(record.AbortAlgorithm.IsRemoved);
+
+        TestScriptEngines.Evaluate(_engine, context.Document.DefaultView!, "controller.abort()");
+        Assert.Empty(context.Document.FetchGroup.DeferredFetchRecords);
+        clock.Advance(TimeSpan.FromMilliseconds(9000));
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Single(_loader.Requests, request => request.Url.StartsWith("https://example.com/report", StringComparison.Ordinal));
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public async Task Request_IsSentWhenTheDocumentIsDestroyed_UnlessItIsAborted()
     {
         _loader.Resources["https://example.com/sent"] = new DocumentResource("");

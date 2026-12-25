@@ -135,7 +135,8 @@ public class BluetoothProvider
             device.Provider = null;
         }
 
-        device.Disconnect();
+        // The device has no provider anymore: the pages of this one are told
+        device.OnConnectionLost(this);
         return true;
     }
 
@@ -446,14 +447,16 @@ public class BluetoothHostDevice
     /// The connection of the device is lost (https://bluetooth.spec.whatwg.org/#disconnection-events): the
     /// pages connected to it get a <c>gattserverdisconnected</c> event. Can be called from any thread.
     /// </summary>
-    public void Disconnect()
+    public void Disconnect() => OnConnectionLost(Provider);
+
+    internal void OnConnectionLost(BluetoothProvider? provider)
     {
         lock (_lock)
         {
             _isConnected = false;
         }
 
-        if (Provider is not { } provider)
+        if (provider is null)
             return;
 
         foreach (var global in provider.GetGlobals())
@@ -471,7 +474,8 @@ public class BluetoothHostDevice
     protected virtual Task ConnectAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>
-    /// No page is connected to the device anymore (https://bluetooth.spec.whatwg.org/#garbage-collect-the-connection).
+    /// No page is connected to the device anymore (https://bluetooth.spec.whatwg.org/#garbage-collect-the-connection). It is
+    /// also called when the pages went away during <see cref="ConnectAsync"/>, on the thread that completes its task.
     /// The default implementation disconnects it (<see cref="Disconnect"/>).
     /// </summary>
     protected virtual void OnLastClientDisconnected() => Disconnect();
@@ -533,16 +537,34 @@ public class BluetoothHostDevice
         return result;
     }
 
-    /// <summary>A page is connected to the device.</summary>
-    internal void AddClient()
+    /// <summary>
+    /// Connects the device for a page, which is a client of the device from the start of the connection: the caller calls
+    /// <see cref="RemoveClient"/> once the page does not use the connection, unless the task fails.
+    /// </summary>
+    internal Task<BluetoothHostDevice> ConnectClient()
     {
         lock (_lock)
         {
             _connectedClients++;
         }
+
+        return Connect().ContinueWith(
+            task =>
+            {
+                if (!task.IsCompletedSuccessfully)
+                {
+                    RemoveClient();
+                }
+
+                task.GetAwaiter().GetResult();
+                return this;
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
-    /// <summary>A page is disconnected from the device: the connection is released when no page uses it.</summary>
+    /// <summary>A page is disconnected from the device, or does not connect to it anymore: the connection is released when no page uses it.</summary>
     internal void RemoveClient()
     {
         lock (_lock)
@@ -557,7 +579,7 @@ public class BluetoothHostDevice
     }
 
     /// <summary>Garbage-collect the connection (https://bluetooth.spec.whatwg.org/#garbage-collect-the-connection): no page uses it, and no page is connecting.</summary>
-    internal void ReleaseIfUnused()
+    private void ReleaseIfUnused()
     {
         lock (_lock)
         {

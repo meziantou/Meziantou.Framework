@@ -22,8 +22,8 @@ namespace Meziantou.Framework.Pdf.TrustedLists;
 /// </example>
 public sealed class PdfTrustedList : IPdfTrustServiceProvider
 {
-    private const int MaxChainLength = 8;
     private readonly byte[] _data;
+    private readonly Lazy<TrustServiceIndex> _index;
 
     internal PdfTrustedList(byte[] data, string? territory, int sequenceNumber, string? listType, string? schemeOperatorName, DateTimeOffset? issueDate, DateTimeOffset? nextUpdate, IReadOnlyList<PdfTrustedListPointer> pointers, IReadOnlyList<PdfTrustService> services)
     {
@@ -36,6 +36,7 @@ public sealed class PdfTrustedList : IPdfTrustServiceProvider
         NextUpdate = nextUpdate;
         Pointers = pointers;
         Services = services;
+        _index = new(() => new TrustServiceIndex(services));
     }
 
     /// <summary>Gets the territory of the list, such as <c>FR</c>, or <c>EU</c> for the list of trusted lists.</summary>
@@ -86,45 +87,10 @@ public sealed class PdfTrustedList : IPdfTrustServiceProvider
     {
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(otherCertificates);
-        return FindTrustService(Services, certificate, otherCertificates, time);
+        return _index.Value.Find(certificate, otherCertificates, time);
     }
 
     internal byte[] GetData() => _data;
 
     internal static PdfTrustedList Read(byte[] data) => TrustedListReader.Read(data, TrustedListSignature.Load(data));
-
-    /// <summary>
-    /// The status of the service that issued a certificate: the service whose certificate is the certificate, or issued
-    /// it, or issued one of the certificates of its chain, the closest one first.
-    /// </summary>
-    internal static PdfTrustServiceStatus? FindTrustService(IEnumerable<PdfTrustService> services, X509Certificate2 certificate, IReadOnlyCollection<X509Certificate2> otherCertificates, DateTimeOffset time)
-    {
-        var current = certificate;
-        for (var depth = 0; depth < MaxChainLength; depth++)
-        {
-            foreach (var service in services)
-            {
-                foreach (var identity in service.AllCertificates)
-                {
-                    if (identity.RawData.AsSpan().SequenceEqual(current.RawData) || X509Signature.IsIssuedBy(current, identity))
-                    {
-                        if (service.GetStatus(certificate, time, identity) is { } status)
-                            return status;
-                    }
-                }
-            }
-
-            // The issuer of the certificate, among the other certificates
-            if (current.SubjectName.RawData.AsSpan().SequenceEqual(current.IssuerName.RawData))
-                return null;
-
-            var issuer = otherCertificates.FirstOrDefault(item => !item.RawData.AsSpan().SequenceEqual(current.RawData) && X509Signature.IsIssuedBy(current, item));
-            if (issuer is null)
-                return null;
-
-            current = issuer;
-        }
-
-        return null;
-    }
 }

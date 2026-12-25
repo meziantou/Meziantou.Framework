@@ -317,6 +317,13 @@ internal sealed partial class FetchRequest
     public bool Keepalive { get; set; }
 
     /// <summary>
+    /// Whether the request is not canceled when its page is closed: a keepalive request, a ping, or a request whose response is used by
+    /// something else than the page (e.g. a shared worker that another page uses, a service worker). It is set for the latter, which
+    /// do not have the limits of a keepalive request.
+    /// </summary>
+    public bool OutlivesPage { get => field || Keepalive || Destination == RequestDestination.Ping; set; }
+
+    /// <summary>
     /// The browsing context whose loader sends a keepalive request, set when the fetch starts: the request is still sent
     /// when the browsing context of its client is discarded (e.g. a removed iframe).
     /// </summary>
@@ -458,6 +465,9 @@ internal sealed partial class FetchRequest
     /// </summary>
     public bool StreamsBody { get; set; }
 
+    /// <summary>Whether the request is a CORS-preflight request (https://fetch.spec.whatwg.org/#cors-preflight-request): the body of its response is never used.</summary>
+    public bool IsCorsPreflight { get; init; }
+
     /// <summary>
     /// Whether the loader returned no response for the last URL of the request (the server cannot be reached): a failure of the
     /// network, as opposed to a request or a response that the fetch algorithm blocked.
@@ -476,6 +486,28 @@ internal sealed partial class FetchRequest
     /// </summary>
     public UrlRecord? HttpsUpgradeFallbackUrl { get; set; }
 
+    /// <summary>
+    /// Whether the body of the response of a navigation request is received completely before the response is given: the request is
+    /// a copy whose response is not interpreted by the HTML parser (a navigation preload, the revalidation of a stored response).
+    /// </summary>
+    public bool IsBodyReadCompletely { get; set; }
+
+    /// <summary>The last request given to the loader, or null.</summary>
+    public DocumentRequest? LoaderRequest { get; set; }
+
+    /// <summary>The rest of the body of the last response of the loader or of a service worker, when it arrives over time.</summary>
+    public IAsyncEnumerable<ReadOnlyMemory<byte>>? ResponseBody { get; set; }
+
+    /// <summary>Discards the rest of the body of the last response, which is not used: its connection is closed.</summary>
+    public void DiscardResponseBody()
+    {
+        if (ResponseBody is { } body)
+        {
+            ResponseBody = null;
+            ResponseBodies.Discard(body);
+        }
+    }
+
     /// <summary>https://fetch.spec.whatwg.org/#concept-request-clone (the body is immutable, so it is shared).</summary>
     public FetchRequest Clone()
     {
@@ -486,6 +518,8 @@ internal sealed partial class FetchRequest
         clone.Timing = new FetchTimestamps();
         clone.PreloadedResponseCandidate = null;
         clone.ConsumedPreload = false;
+        clone.ResponseBody = null;
+        clone.LoaderRequest = null;
         return clone;
     }
 }
@@ -678,8 +712,49 @@ internal sealed class FetchResponse
         return new DocumentResource(internalResponse._body ?? []) { AddressSpace = internalResponse.AddressSpace, StatusCode = internalResponse.Status, StatusText = statusText, Headers = headers, Url = url, RedirectUrls = redirectUrls, ResponseType = Type, HasRewrittenUrl = internalResponse.HasRewrittenUrl };
     }
 
-    /// <summary>https://fetch.spec.whatwg.org/#concept-response-clone: a copy of the response and of its internal response (the body is not copied: it is not modified).</summary>
-    public FetchResponse Clone()
+    /// <summary>
+    /// Makes the rest of a body that arrives over time readable by the clones of the response too (see <see cref="Clone(SharedResponseBody?)"/>), and
+    /// returns it, or null when the body is complete. The caller closes it once it creates no other clone.
+    /// </summary>
+    public SharedResponseBody? ShareBody()
+    {
+        if (Internal._bodyResource is not { RemainingContentBytes: { } remaining })
+            return null;
+
+        var body = new SharedResponseBody(remaining);
+        SetRemainingContentBytes(body.CreateBranch());
+        return body;
+    }
+
+    private void SetRemainingContentBytes(IAsyncEnumerable<ReadOnlyMemory<byte>> remaining)
+    {
+        var resource = Internal._bodyResource!.WithRemainingContentBytes(remaining);
+        Internal._bodyResource = resource;
+
+        // The opaque responses have no body
+        if (_bodyResource is not null)
+        {
+            _bodyResource = resource;
+        }
+    }
+
+    /// <summary>
+    /// https://fetch.spec.whatwg.org/#concept-response-clone: a copy of the response and of its internal response. The body is not
+    /// copied: it is not modified. The rest of a body that arrives over time is read once: <paramref name="sharedBody"/>, the
+    /// result of <see cref="ShareBody"/>, gives the one of the clone.
+    /// </summary>
+    public FetchResponse Clone(SharedResponseBody? sharedBody)
+    {
+        var clone = Clone();
+        if (sharedBody is not null)
+        {
+            clone.SetRemainingContentBytes(sharedBody.CreateBranch());
+        }
+
+        return clone;
+    }
+
+    private FetchResponse Clone()
     {
         var internalClone = ReferenceEquals(Internal, this) ? null : Internal.Clone();
         var clone = (FetchResponse)MemberwiseClone();

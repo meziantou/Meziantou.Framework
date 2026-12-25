@@ -76,6 +76,107 @@ public sealed class TemplatePatchingTests : IDisposable
     }
 
     [Fact]
+    public void Markers_ChangedWhileTheDocumentIsParsed_TheFirstOneInTreeOrderIsPatched()
+    {
+        var document = Load("""
+            <section id=a><?marker name="a"><?marker name="b"></section><section id=b></section>
+            <template for=unknown></template>
+            <script>
+                function marker(name) { return document.createProcessingInstruction('marker', `name="${name}"`); }
+                const a = document.getElementById('a');
+                const b = document.getElementById('b');
+                a.before(marker('a'));
+                b.append(marker('c'), marker('d'));
+                b.lastChild.setAttribute('name', 'e');
+                b.prepend(a.lastChild);
+            </script>
+            <template for=a>1</template><template for=a>2</template><template for=a>3</template>
+            <template for=b>4</template><template for=c>5</template><template for=d>6</template><template for=e>7</template>
+            <script>
+                a.append(marker('f'));
+                b.append(marker('f'));
+                document.body.moveBefore(b, a);
+            </script>
+            <template for=f>8</template>
+            <div><template for=f>9</template></div>
+            <script>b.remove(); const c = document.createElement('div'); c.id = 'c'; document.body.append(c); c.append(marker('f'));</script>
+            <template for=f>10</template><template for=f>11</template>
+            """);
+
+        Assert.Equal("1", document.GetElementById("target")!.NextSibling!.TextContent);
+        Assert.Equal("210", document.GetElementById("a")!.InnerHtml);
+        Assert.Equal("11", document.GetElementById("c")!.InnerHtml);
+        Assert.Equal(["unknown", "a", "d", "f"], document.QuerySelectorAll("template").Select(template => ((Element)template).GetAttribute("for")));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Markers_ManyMarkersAndTemplates_AreParsedInLinearTime()
+    {
+        const int Count = 60_000;
+        var html = string.Concat(Enumerable.Range(0, Count).Select(i => $"<section><?start name=\"m{i}\"><i>wait</i><?end></section>")) +
+            string.Concat(Enumerable.Range(0, Count).Select(i => $"<template for=m{Count - 1 - i}><b>done</b></template><template for=u{i}></template>"));
+
+        var document = CpuTimeBudget.Run("Patching many markers", TimeSpan.FromSeconds(6), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.Equal(Count, document.QuerySelectorAll("section > b").Count);
+        Assert.Equal(Count, document.QuerySelectorAll("template").Count);
+
+        var body = HtmlDocumentParser.ParseDocument("").Body!;
+        CpuTimeBudget.Run("Patching many markers of a fragment", TimeSpan.FromSeconds(6), () =>
+        {
+            body.SetHtmlUnsafe(html);
+            return true;
+        });
+        Assert.Equal(Count, body.QuerySelectorAll("section > b").Count);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Markers_ManyMarkersWithTheSameName_AreParsedInLinearTime()
+    {
+        // The marker that each template adds is the first one in the tree, but the last one added
+        const int Count = 20_000;
+        const string Template = "<template for=n><?marker name=\"n\">t</template>";
+        var html = string.Concat(Enumerable.Repeat("<?marker name=\"n\">" + Template, Count));
+        var document = CpuTimeBudget.Run("Patching markers with the same name", TimeSpan.FromSeconds(4), () => HtmlDocumentParser.ParseDocument("<body>" + html));
+        Assert.Equal(Count, document.Body!.ChildNodes.OfType<ProcessingInstruction>().Count());
+        Assert.Equal(Count, document.Body.TextContent!.Length);
+
+        html = string.Concat(Enumerable.Repeat("<p><?marker name=\"n\"></p>", Count)) + string.Concat(Enumerable.Repeat(Template, Count));
+        document = CpuTimeBudget.Run("Patching the first marker of many", TimeSpan.FromSeconds(4), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.Equal(Count, document.QuerySelector("p")!.TextContent!.Length);
+        Assert.Equal("", document.QuerySelector("p + p")!.TextContent);
+    }
+
+    [Fact]
+    public void Markers_MovedOrRemovedBetweenTheTemplates_AreFoundInTreeOrder()
+    {
+        var document = Load("""
+            <main><p id=a><?marker name="n"></p><p id=b><?marker name="n"></p><p id=c><?marker name="n"></p><p id=d><?marker name="n"></p></main>
+            <template for=n>1</template>
+            <script>
+            const main = document.querySelector('main');
+            main.prepend(document.getElementById('d'));
+            main.append(document.getElementById('b'));
+            </script>
+            <template for=n>2</template>
+            <script>document.getElementById('c').remove(); main.insertAdjacentHTML('afterbegin', '<p id=e><?marker name="n"></p>');</script>
+            <template for=n>3</template><template for=n>4</template>
+            """);
+        Assert.Equal("e3 d2 a1 b4", string.Join(' ', document.QuerySelectorAll("p").Select(p => ((Element)p).Id + p.TextContent)));
+    }
+
+    // The markers of the content of a template take the place of the marker that the template replaces
+    [Theory]
+    [InlineData("<?marker name=\"n\"><?marker name=\"n\"><template for=n>1<?marker name=\"n\">2<?marker name=\"n\">3</template><template for=n>a</template><template for=n>b</template><template for=n>c</template>", "1a2b3c")]
+    [InlineData("<?marker name=\"n\"><p><?marker name=\"n\"></p><template for=n><b><?marker name=\"n\"></b><?marker name=\"n\"></template><template for=n>a</template><template for=n>b</template><template for=n>c</template>", "<b>a</b>b<p>c</p>")]
+    [InlineData("<?marker name=\"n\">-<?marker name=\"m\">-<?marker name=\"n\"><template for=m><?marker name=\"n\">1<?marker name=\"m\"></template><template for=n>a</template><template for=n>b</template><template for=n>c</template><template for=m>d</template>", "a-b1d-c")]
+    [InlineData("<i><?marker name=\"n\"></i><?marker name=\"n\"><template for=n>1<?marker name=\"n\"></template><script>document.querySelector('main').append(document.querySelector('i')); document.currentScript.remove()</script><template for=n>a</template><template for=n>b</template>", "a<i>1b</i>")]
+    public void Markers_InTheContentOfATemplate_AreFoundInTreeOrder(string html, string expected)
+    {
+        var document = Load("<main>" + html);
+        Assert.Equal(expected, ((Element)document.QuerySelector("main")!).InnerHtml.Trim());
+    }
+
+    [Fact]
     public void Src_StreamedBySafeMethod_SanitizesTheContentWithTheSanitizerOfTheStream()
     {
         var document = Load("");

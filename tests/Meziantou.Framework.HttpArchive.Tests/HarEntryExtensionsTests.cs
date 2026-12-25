@@ -789,6 +789,31 @@ public sealed class HarEntryExtensionsTests
     }
 
     [Fact]
+    public async Task Documentation_Charset()
+    {
+        #region HarResponse_Charset
+        var harResponse = new HarResponse
+        {
+            Status = 200,
+            Headers = [new HarHeader { Name = "Content-Type", Value = "text/html; charset=iso-8859-1" }],
+            Content = new HarContent { MimeType = "text/html", Text = "café" },
+        };
+
+        using var response = harResponse.ToHttpResponseMessage();
+        Assert.Equal("iso-8859-1", response.Content.Headers.ContentType!.CharSet);
+        Assert.Equal([0x63, 0x61, 0x66, 0xE9], await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal("café", await response.Content.ReadAsStringAsync());
+
+        // ISO-8859-1 cannot represent this text: the message is in UTF-8, and says so
+        harResponse.Content.Text = "日本語";
+
+        using var utf8Response = harResponse.ToHttpResponseMessage();
+        Assert.Equal("utf-8", utf8Response.Content.Headers.ContentType!.CharSet);
+        Assert.Equal("日本語", await utf8Response.Content.ReadAsStringAsync());
+        #endregion
+    }
+
+    [Fact]
     public async Task Documentation_FormParams()
     {
         #region HarRequest_FormParams
@@ -840,6 +865,130 @@ public sealed class HarEntryExtensionsTests
         Assert.True(postData.TryGetRawData(out var bytes));
         Assert.Equal([0x00, 0x01, 0x7F, 0x80, 0xFF], bytes);
         #endregion
+    }
+
+    [Theory]
+    // .NET knows the charset, and it can represent the text
+    [InlineData("text/html; charset=iso-8859-1", "café", "iso-8859-1", new byte[] { 0x63, 0x61, 0x66, 0xE9 })]
+    [InlineData("text/html; charset=\"ISO-8859-1\"", "café", "\"ISO-8859-1\"", new byte[] { 0x63, 0x61, 0x66, 0xE9 })]
+    [InlineData("text/html; charset=utf-16", "é", "utf-16", new byte[] { 0xE9, 0x00 })]
+    [InlineData("text/html; charset=us-ascii", "abc", "us-ascii", new byte[] { 0x61, 0x62, 0x63 })]
+    [InlineData("text/html; charset=UTF-8", "é", "UTF-8", new byte[] { 0xC3, 0xA9 })]
+    [InlineData("text/html", "é", null, new byte[] { 0xC3, 0xA9 })]
+    // The charset cannot represent the text
+    [InlineData("text/html; charset=iso-8859-1", "€", "utf-8", new byte[] { 0xE2, 0x82, 0xAC })]
+    [InlineData("text/html; charset=us-ascii", "é", "utf-8", new byte[] { 0xC3, 0xA9 })]
+    // .NET does not know the charset
+    [InlineData("text/html; charset=unknown", "é", "utf-8", new byte[] { 0xC3, 0xA9 })]
+    [InlineData("text/html; charset=utf-7", "é", "utf-8", new byte[] { 0xC3, 0xA9 })]
+    [InlineData("text/html; charset=\"\"", "é", "utf-8", new byte[] { 0xC3, 0xA9 })]
+    // There is no text to describe
+    [InlineData("text/html; charset=unknown", "", "unknown", new byte[0])]
+    public async Task TextIsEncodedWithTheCharsetOfTheContentType(string contentType, string text, string? expectedCharset, byte[] expectedBytes)
+    {
+        foreach (var useHeader in new[] { true, false })
+        {
+            List<HarHeader> headers = useHeader ? [new HarHeader { Name = "content-type", Value = contentType }] : [];
+            var mimeType = useHeader ? "text/html" : contentType;
+            using var request = new HarRequest { Method = "POST", Url = "https://example.com/", Headers = headers, PostData = new HarPostData { MimeType = mimeType, Text = text } }.ToHttpRequestMessage();
+            using var response = new HarResponse { Status = 200, Headers = headers, Content = new HarContent { MimeType = mimeType, Text = text } }.ToHttpResponseMessage();
+
+            foreach (var content in new[] { request.Content!, response.Content })
+            {
+                Assert.Equal(expectedBytes, await content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+                Assert.Equal(text, await content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+                Assert.Equal("text/html", content.Headers.ContentType!.MediaType);
+                Assert.Equal(expectedCharset, content.Headers.ContentType.CharSet);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("windows-1252", "€é", "windows-1252")]
+    [InlineData("windows-1252", "日本語", "utf-8")]
+    [InlineData("shift_jis", "日本語", "shift_jis")]
+    [InlineData("iso-2022-jp", "日本語", "iso-2022-jp")]
+    // The encoding replaces the half-width katakana with full-width ones, without an error
+    [InlineData("iso-2022-jp", "ｶﾅ", "utf-8")]
+    public async Task ToHttpResponseMessage_CodePages(string charset, string text, string expectedCharset)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var response = new HarResponse { Status = 200, Content = new HarContent { MimeType = "text/html; charset=" + charset, Text = text } };
+
+        using var message = response.ToHttpResponseMessage();
+
+        Assert.Equal(text, await message.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(expectedCharset, message.Content.Headers.ContentType!.CharSet);
+    }
+
+    [Fact]
+    public async Task ToHttpResponseMessage_ReplacedCharsetKeepsTheOtherParameters()
+    {
+        var response = new HarResponse
+        {
+            Status = 200,
+            Headers =
+            [
+                new HarHeader { Name = "Content-Type", Value = "text/plain; format=flowed; charset=unknown; delsp=yes" },
+                new HarHeader { Name = "Content-Language", Value = "fr" },
+            ],
+            Content = new HarContent { Text = "é" },
+        };
+
+        using var message = response.ToHttpResponseMessage();
+
+        Assert.Equal("text/plain; format=flowed; charset=utf-8; delsp=yes", Assert.Single(message.Content.Headers.GetValues("Content-Type")));
+        Assert.Equal(["fr"], message.Content.Headers.GetValues("Content-Language"));
+        Assert.Equal("é", await message.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ToHttpResponseMessage_Base64ContentKeepsItsCharset()
+    {
+        var response = new HarResponse
+        {
+            Status = 200,
+            Content = new HarContent { MimeType = "text/plain; charset=windows-1252", Text = Convert.ToBase64String([0x80]), Encoding = "base64" },
+        };
+
+        using var message = response.ToHttpResponseMessage();
+
+        Assert.Equal([0x80], await message.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("windows-1252", message.Content.Headers.ContentType!.CharSet);
+    }
+
+    [Fact]
+    public void Convert_NullInTheLists_IsSkipped()
+    {
+        var document = HarDocument.Parse("""
+            {
+              "log": {
+                "entries": [
+                  {
+                    "request": {
+                      "method": "POST",
+                      "url": "https://example.com/",
+                      "headers": [null, { "name": "Accept", "value": "*/*" }],
+                      "cookies": [null, { "name": "a", "value": "1" }, null, { "name": "b", "value": "2" }],
+                      "postData": { "mimeType": "application/x-www-form-urlencoded", "params": [null, { "name": "c", "value": "3" }] }
+                    },
+                    "response": { "status": 200, "headers": [null], "cookies": [null, { "name": "d", "value": "4" }] }
+                  },
+                  { "request": { "method": "GET", "url": "https://example.com/", "headers": [null], "cookies": [null] } }
+                ]
+              }
+            }
+            """);
+
+        using var request = document.Log!.Entries![0].ToHttpRequestMessage();
+        using var response = document.Log.Entries[0].ToHttpResponseMessage();
+        using var requestWithoutCookies = document.Log.Entries[1].ToHttpRequestMessage();
+
+        Assert.Equal(["*/*"], request.Headers.GetValues("Accept"));
+        Assert.Equal(["a=1; b=2"], request.Headers.GetValues("Cookie"));
+        Assert.Equal(3, request.Content!.Headers.ContentLength);
+        Assert.Equal(["d=4"], response.Headers.GetValues("Set-Cookie"));
+        Assert.False(requestWithoutCookies.Headers.Contains("Cookie"));
     }
 
     private static HarDocument LoadChromeHar()

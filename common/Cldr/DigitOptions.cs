@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 
 namespace Meziantou.Framework.Globalization.Cldr;
@@ -142,7 +141,7 @@ internal sealed partial class DigitOptions
             }
 
             rounded = new IntlDecimal(isNegative: false, n, e - p + 1);
-            m = n.ToString(CultureInfo.InvariantCulture);
+            m = IntlDecimal.FormatInteger(n);
         }
 
         int integerDigits;
@@ -176,7 +175,7 @@ internal sealed partial class DigitOptions
         var f = maxFraction;
         var n = x.IsZero ? BigInteger.Zero : IntlDecimal.RoundToMagnitude(x.Coefficient, x.Exponent, -f, roundingIncrement, mode);
         var rounded = new IntlDecimal(isNegative: false, n, -f);
-        var m = n.IsZero ? "0" : n.ToString(CultureInfo.InvariantCulture);
+        var m = n.IsZero ? "0" : IntlDecimal.FormatInteger(n);
         int integerDigits;
         if (f != 0)
         {

@@ -38,6 +38,7 @@ on:
           - dependency-scanning
           - diagnostics
           - diagrams
+          - diff-engine
           - dns
           - email
           - embedded-constants-generator
@@ -54,10 +55,13 @@ on:
           - globbing
           - graphviz
           - hashing
+          - html
           - html-sanitizer
           - html-to-markdown
           - http-caching
           - http
+          - http-archive
+          - http-client-mock
           - human-readable-serializer
           - iconify
           - imaging
@@ -92,11 +96,13 @@ on:
           - templating
           - temporal
           - temporary-containers
+          - temporary-directory
           - text-diff
           - toml
           - type-converter
           - undo-redo
           - unicode
+          - unix-control-groups
           - uri
           - value-string-builder
           - vector-graphics

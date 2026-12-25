@@ -88,7 +88,7 @@ Text files must be valid UTF-8. An optional UTF-8 BOM is stripped from the gener
 
 Byte members always mirror the file exactly, for every `Kind`. A file marked as `Both` whose content starts with a BOM therefore produces a `Text` member without the BOM and a `Bytes` member with it.
 
-Text files larger than 1 MiB are rejected to avoid producing impractically large generated source. Binary files have no limit, but their content is part of the source the compiler reads: use an embedded resource for the files of more than a few megabytes.
+Text files larger than 1 MiB are rejected to avoid producing impractically large generated source. Binary files have no limit, but their content is part of the source the compiler reads: use an embedded resource for the files of more than a few hundred kilobytes.
 
 ## Requirements
 

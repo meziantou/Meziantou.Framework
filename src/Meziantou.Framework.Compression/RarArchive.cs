@@ -62,13 +62,15 @@ public sealed class RarArchive : Archive, IRarEntrySource
     public RarArchive(Stream stream, ArchiveReaderOptions? options = null, bool leaveOpen = false)
         : this(stream, options, leaveOpen, volumeResolver: null)
     {
+        InitializeAsync(async: false, CancellationToken.None).GetCompletedResult();
     }
 
+    /// <summary>Sets the fields of the archive, without reading it (<see cref="InitializeAsync"/>).</summary>
     /// <param name="stream">The first volume of the archive.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open after the archive is disposed.</param>
     /// <param name="volumeResolver">Finds a volume from its index and from whether the volumes are named <c>name.partN.rar</c> (or <c>name.rNN</c>), when <see cref="ArchiveReaderOptions.VolumeResolver"/> is <see langword="null"/>.</param>
-    internal RarArchive(Stream stream, ArchiveReaderOptions? options, bool leaveOpen, Func<int, bool, Stream?>? volumeResolver)
+    private RarArchive(Stream stream, ArchiveReaderOptions? options, bool leaveOpen, Func<int, bool, Stream?>? volumeResolver)
     {
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead || !stream.CanSeek)
@@ -79,9 +81,49 @@ public sealed class RarArchive : Archive, IRarEntrySource
         _keys = new RarKeyStore(_options.Password, _options.MaxKeyDerivationIterations);
         _leaveOpen = leaveOpen;
         _volumes.Add(stream);
+    }
+
+    /// <summary>Opens a RAR archive from a seekable stream, and reads its headers asynchronously: the synchronous methods of the stream that read it are not used.</summary>
+    /// <param name="stream">The first volume of the archive. It must be readable and seekable.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open after the archive is disposed.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The archive.</returns>
+    /// <exception cref="ArgumentException"><paramref name="stream"/> is not readable or not seekable.</exception>
+    /// <exception cref="InvalidDataException">The stream is not a RAR archive, or the archive is corrupted.</exception>
+    /// <exception cref="ArchivePasswordException">The headers are encrypted and the password is missing or wrong.</exception>
+    /// <exception cref="NotSupportedException">The archive is a RAR 1.4 archive, or uses an encryption that is not supported.</exception>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Compression.Tests/RarArchiveTests.cs" ref:region="RarArchive_CreateAsync" ref:dedent="true">
+    /// // The stream may refuse synchronous reads
+    /// await using var archive = await RarArchive.CreateAsync(stream, cancellationToken: cancellationToken);
+    /// foreach (var entry in archive.Entries)
+    /// {
+    ///     await using var content = await entry.OpenAsync(cancellationToken);
+    ///     using var buffer = new MemoryStream();
+    ///     await content.CopyToAsync(buffer, cancellationToken);
+    ///     Assert.Equal(entry.Length, buffer.Length);
+    /// }
+    /// </code>
+    /// </example>
+    public static Task<RarArchive> CreateAsync(Stream stream, ArchiveReaderOptions? options = null, bool leaveOpen = false, CancellationToken cancellationToken = default)
+    {
+        return CreateAsync(async: true, stream, options, leaveOpen, volumeResolver: null, cancellationToken).AsTask();
+    }
+
+    internal static async ValueTask<RarArchive> CreateAsync(bool async, Stream stream, ArchiveReaderOptions? options, bool leaveOpen, Func<int, bool, Stream?>? volumeResolver, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var archive = new RarArchive(stream, options, leaveOpen, volumeResolver);
+        await archive.InitializeAsync(async, cancellationToken).ConfigureAwait(false);
+        return archive;
+    }
+
+    private async ValueTask InitializeAsync(bool async, CancellationToken cancellationToken)
+    {
         try
         {
-            Load();
+            await LoadAsync(async, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -167,7 +209,7 @@ public sealed class RarArchive : Archive, IRarEntrySource
             throw new InvalidDataException($"The volume {VolumeCount + 1} of the RAR archive is missing.");
     }
 
-    private void Load()
+    private async ValueTask LoadAsync(bool async, CancellationToken cancellationToken)
     {
         RarEntryData? pending = null;
         var isCommentRead = false;
@@ -175,7 +217,15 @@ public sealed class RarArchive : Archive, IRarEntrySource
         for (var volumeIndex = 0; ; volumeIndex++)
         {
             var reader = new RarHeaderReader(new RarInput(_volumes[volumeIndex]), _options, _keys);
-            reader.ReadSignatureAndMainHeader();
+            if (async)
+            {
+                await reader.ReadSignatureAndMainHeaderAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                reader.ReadSignatureAndMainHeader();
+            }
+
             var main = reader.MainHeader;
             if (previousMain is null)
             {
@@ -193,7 +243,7 @@ public sealed class RarArchive : Archive, IRarEntrySource
             previousMain = main;
             RarFileHeader? firstFile = null;
             RarEndHeader? end = null;
-            while (reader.ReadNext() is { } header)
+            while ((async ? await reader.ReadNextAsync(cancellationToken).ConfigureAwait(false) : reader.ReadNext()) is { } header)
             {
                 switch (header)
                 {
@@ -220,7 +270,7 @@ public sealed class RarArchive : Archive, IRarEntrySource
                         if (!isCommentRead && string.Equals(service.Name, "CMT", StringComparison.Ordinal) && !service.SplitBefore)
                         {
                             isCommentRead = true;
-                            Comment = ReadComment(service, volumeIndex);
+                            Comment = await ReadCommentAsync(service, volumeIndex, async, cancellationToken).ConfigureAwait(false);
                         }
 
                         break;
@@ -284,7 +334,7 @@ public sealed class RarArchive : Archive, IRarEntrySource
         }
     }
 
-    private string? ReadComment(RarFileHeader header, int volumeIndex)
+    private async ValueTask<string?> ReadCommentAsync(RarFileHeader header, int volumeIndex, bool async, CancellationToken cancellationToken)
     {
         if (header.UnpackedSize is < 0 or > MaxCommentLength || header.DataSize > MaxCommentLength)
             return null;
@@ -295,7 +345,15 @@ public sealed class RarArchive : Archive, IRarEntrySource
             var unpacker = data.IsCompressed ? RarDecoding.CreateUnpacker(header, _options.MaxMemoryUsage) : null;
             using var stream = OpenContent(data, unpacker);
             using var buffer = new MemoryStream();
-            stream.CopyTo(buffer);
+            if (async)
+            {
+                await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                stream.CopyTo(buffer);
+            }
+
             var bytes = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
             string comment;
             if (header.Format is RarFormatVersion.Rar5)

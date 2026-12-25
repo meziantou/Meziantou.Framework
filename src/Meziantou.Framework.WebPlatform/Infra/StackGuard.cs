@@ -37,6 +37,9 @@ internal static class StackGuard
     /// <summary>Whether the stack of the current thread has enough space for another level of a recursion.</summary>
     public static bool HasSufficientStack => RuntimeHelpers.TryEnsureSufficientExecutionStack();
 
+    /// <summary>Whether <see cref="RunOnNewStack"/> can start another thread: a browser application cannot, and a recursion chains a limited number of threads.</summary>
+    public static bool CanRunOnNewStack => !OperatingSystem.IsBrowser() && !SimulatesBrowser && ChainedThreads < MaxChainedThreads;
+
     /// <summary>
     /// Runs <paramref name="function"/> on a new thread with a large stack and returns its result (or rethrows its exception)
     /// once it completes. The current thread waits, so the objects are not shared concurrently; the thread-static state that

@@ -1,3 +1,4 @@
+using Meziantou.Framework.Http.Caching.InMemory;
 using System.Net;
 
 namespace Meziantou.Framework.Http.Caching.Tests;
@@ -543,5 +544,119 @@ public class UrlHandlingTests
                 Content-Type: text/plain; charset=utf-8
               Value: ip-content
             """);
+    }
+
+    [Fact]
+    public async Task WhenHostHeaderIsSetThenEachHostHasItsOwnEntries()
+    {
+        using var origin = new CallbackHandler((request, count) => CallbackHandler.CreateResponse(HttpStatusCode.OK, request.Headers.Host + " " + count.ToString(CultureInfo.InvariantCulture), ("Cache-Control", "max-age=60")));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("a.example 1", await SendAsync(HttpMethod.Get, "a.example"));
+        Assert.Equal("b.example 2", await SendAsync(HttpMethod.Get, "b.example"));
+        Assert.Equal("a.example 1", await SendAsync(HttpMethod.Get, "a.example"));
+
+        // The name is case-insensitive, and the default port can be omitted
+        Assert.Equal("a.example 1", await SendAsync(HttpMethod.Get, "A.EXAMPLE:80"));
+
+        // The host of the URL
+        Assert.Equal(" 3", await SendAsync(HttpMethod.Get, host: null));
+        Assert.Equal(" 3", await SendAsync(HttpMethod.Get, "10.0.0.5"));
+
+        // An unsafe request only invalidates the responses of its host
+        Assert.Equal("a.example 4", await SendAsync(HttpMethod.Post, "a.example"));
+        Assert.Equal("b.example 2", await SendAsync(HttpMethod.Get, "b.example"));
+        Assert.Equal(" 3", await SendAsync(HttpMethod.Get, host: null));
+        Assert.Equal("a.example 5", await SendAsync(HttpMethod.Get, "a.example"));
+
+        async Task<string> SendAsync(HttpMethod method, string? host)
+        {
+            using var request = new HttpRequestMessage(method, "http://10.0.0.5/resource");
+            request.Headers.Host = host;
+            using var response = await client.SendAsync(request, CancellationToken.None);
+            return await response.Content.ReadAsStringAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task WhenAnInnerHandlerSetsTheHostHeaderThenTheEntriesAreTheOnesOfTheCallerRequest()
+    {
+        using var origin = new CallbackHandler((request, count) =>
+        {
+            request.Headers.Host = "app.example";
+            var response = CallbackHandler.CreateResponse(HttpStatusCode.OK, count.ToString(CultureInfo.InvariantCulture), ("Cache-Control", "max-age=60"));
+            response.RequestMessage = request;
+            if (request.Method == HttpMethod.Post)
+            {
+                response.Headers.Location = new Uri("/items/1", UriKind.Relative);
+            }
+
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("1", await client.GetStringAsync("http://10.0.0.5/items/1", CancellationToken.None));
+        Assert.Equal("1", await client.GetStringAsync("http://10.0.0.5/items/1", CancellationToken.None));
+
+        // The Location header names a URL of the same target
+        using var response = await client.PostAsync("http://10.0.0.5/items", content: null, CancellationToken.None);
+        Assert.Equal("3", await client.GetStringAsync("http://10.0.0.5/items/1", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task WhenHostHeaderIsSetThenResponsesWithNoVarySearchAreNotSharedBetweenHosts()
+    {
+        using var origin = new CallbackHandler((request, _) => CallbackHandler.CreateResponse(HttpStatusCode.OK, request.Headers.Host, ("Cache-Control", "max-age=60"), ("No-Vary-Search", "params")));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        foreach (var (host, query, requestCount) in new[] { ("a.example", "?q=1", 1), ("b.example", "?q=2", 2), ("a.example", "?q=3", 2) })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "http://10.0.0.5/resource" + query);
+            request.Headers.Host = host;
+            using var response = await client.SendAsync(request, CancellationToken.None);
+            Assert.Equal(host, await response.Content.ReadAsStringAsync(CancellationToken.None));
+            Assert.Equal(requestCount, origin.RequestCount);
+        }
+    }
+
+    [Fact]
+    public async Task WhenUrlHasUserInfoThenTheKeyDoesNotContainIt()
+    {
+        var keys = new List<string>();
+        using var origin = new CallbackHandler((_, count) => CallbackHandler.CreateResponse(HttpStatusCode.OK, count.ToString(CultureInfo.InvariantCulture), ("Cache-Control", "max-age=60")));
+        using var handler = new HttpCachingDelegateHandler(origin, new KeyRecordingStore(keys));
+        using var client = new HttpClient(handler);
+
+        // Each user has its own entries
+        Assert.Equal("1", await client.GetStringAsync("http://user:secret@example.com/resource", CancellationToken.None));
+        Assert.Equal("1", await client.GetStringAsync("http://user:secret@example.com/resource", CancellationToken.None));
+        Assert.Equal("2", await client.GetStringAsync("http://other:secret@example.com/resource", CancellationToken.None));
+        Assert.Equal("3", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+
+        Assert.NotEmpty(keys);
+        Assert.All(keys, key => Assert.DoesNotContain("secret", key));
+        Assert.All(keys, key => Assert.DoesNotContain("user", key));
+    }
+
+    private sealed class KeyRecordingStore(List<string> keys) : IHttpCacheStore
+    {
+        private readonly InMemoryHttpCacheStore _inner = new();
+
+        public ValueTask<IReadOnlyCollection<HttpCachePersistenceEntry>> GetEntriesAsync(string primaryKey, CancellationToken cancellationToken)
+        {
+            keys.Add(primaryKey);
+            return _inner.GetEntriesAsync(primaryKey, cancellationToken);
+        }
+
+        public ValueTask SetEntryAsync(string primaryKey, HttpCachePersistenceEntry entry, CancellationToken cancellationToken)
+        {
+            keys.Add(primaryKey);
+            return _inner.SetEntryAsync(primaryKey, entry, cancellationToken);
+        }
+
+        public ValueTask RemoveEntriesAsync(string primaryKey, CancellationToken cancellationToken) => _inner.RemoveEntriesAsync(primaryKey, cancellationToken);
     }
 }

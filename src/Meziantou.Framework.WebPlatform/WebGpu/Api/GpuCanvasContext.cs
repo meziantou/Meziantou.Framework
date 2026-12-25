@@ -17,8 +17,9 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
     private GpuTexture? _currentTexture;
 
     // The drawing buffer (https://gpuweb.github.io/gpuweb/#dom-gpucanvascontext-drawingbuffer-slot): the texels of the
-    // configured format, or null when they are transparent black
+    // configured format, or the bitmap they were converted to, or null when they are transparent black
     private byte[]? _drawingBuffer;
+    private BitmapPixels? _drawingBufferBitmap;
     private int _drawingBufferWidth;
     private int _drawingBufferHeight;
 
@@ -193,6 +194,7 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
     {
         ExpireCurrentTexture();
         _drawingBuffer = null;
+        _drawingBufferBitmap = null;
         _drawingBufferWidth = _host.BitmapWidth;
         _drawingBufferHeight = _host.BitmapHeight;
     }
@@ -211,54 +213,63 @@ public sealed class GpuCanvasContext : ICanvasPixelContext
     // The current texture is the drawing buffer: its texels are copied before the texture is destroyed or read
     private void SaveCurrentTexture()
     {
-        var texture = _currentTexture;
-        if (texture is null || !texture.IsValid || texture.IsDestroyed || texture.Storage is null || texture.Device.IsLost)
+        if (GetReadableTexture() is not { } texture)
             return;
 
-        var bytesPerRow = (ulong)texture.Width * (ulong)texture.FormatInfo.BlockBytes;
-        var data = new byte[bytesPerRow * texture.Height];
-        texture.Device.Backend.ReadTexture(new GpuTextureCopyRegion(texture, 0, default, GpuTextureAspect.All), data, new GpuTexelLayout(0, bytesPerRow, texture.Height), new GpuExtent(texture.Width, texture.Height, 1));
-        _drawingBuffer = data;
-        _drawingBufferWidth = (int)texture.Width;
-        _drawingBufferHeight = (int)texture.Height;
+        var data = new byte[(ulong)texture.Width * (ulong)texture.FormatInfo.BlockBytes * texture.Height];
+        ReadTexels(texture, data);
+        SetDrawingBuffer(data, bitmap: null, (int)texture.Width, (int)texture.Height);
+    }
+
+    private GpuTexture? GetReadableTexture()
+        => _currentTexture is { IsValid: true, IsDestroyed: false, Storage: not null, Device.IsLost: false } texture ? texture : null;
+
+    private static void ReadTexels(GpuTexture texture, byte[] data)
+    {
+        var layout = new GpuTexelLayout(0, (ulong)texture.Width * (ulong)texture.FormatInfo.BlockBytes, texture.Height);
+        texture.Device.Backend.ReadTexture(new GpuTextureCopyRegion(texture, 0, default, GpuTextureAspect.All), data, layout, new GpuExtent(texture.Width, texture.Height, 1));
+    }
+
+    private void SetDrawingBuffer(byte[]? texels, BitmapPixels? bitmap, int width, int height)
+    {
+        _drawingBuffer = texels;
+        _drawingBufferBitmap = bitmap;
+        _drawingBufferWidth = width;
+        _drawingBufferHeight = height;
     }
 
     // https://gpuweb.github.io/gpuweb/#abstract-opdef-get-a-copy-of-the-image-contents-of-a-context
     private BitmapPixels GetBitmap()
     {
-        SaveCurrentTexture();
         var width = Math.Max(0, _host.BitmapWidth);
         var height = Math.Max(0, _host.BitmapHeight);
-        if (_configuration is not { } configuration || _drawingBuffer is null || width != _drawingBufferWidth || height != _drawingBufferHeight)
+        if (_configuration is not { } configuration)
             return BitmapPixels.CreateTransparent(width, height);
 
-        var format = configuration.Format;
-        var blockBytes = GpuFormats.Get(format).BlockBytes;
-        var rgba = new byte[(long)width * height * 4];
-        Span<double> value = stackalloc double[4];
-        var opaque = configuration.AlphaMode == GpuCanvasAlphaMode.Opaque;
-        for (var i = 0; i < width * height; i++)
+        var (texels, texelsWidth, texelsHeight) = (_drawingBuffer, _drawingBufferWidth, _drawingBufferHeight);
+        if (GetReadableTexture() is { } texture)
         {
-            GpuTexelCodec.Decode(format, _drawingBuffer.AsSpan(i * blockBytes, blockBytes), value);
-            var alpha = opaque ? 1 : Math.Clamp(value[3], 0, 1);
-            for (var c = 0; c < 3; c++)
-            {
-                // The texels are premultiplied: the bitmap is not
-                var component = Math.Clamp(value[c], 0, 1);
-                if (!opaque)
-                {
-                    component = alpha == 0 ? 0 : Math.Min(1, component / alpha);
-                }
-
-                rgba[(i * 4) + c] = (byte)Math.Floor((component * 255) + 0.5);
-            }
-
-            rgba[(i * 4) + 3] = (byte)Math.Floor((alpha * 255) + 0.5);
+            texels = new byte[(ulong)texture.Width * (ulong)texture.FormatInfo.BlockBytes * texture.Height];
+            ReadTexels(texture, texels);
+            (texelsWidth, texelsHeight) = ((int)texture.Width, (int)texture.Height);
         }
+        else if (_drawingBufferBitmap is { } bitmap && bitmap.Width == width && bitmap.Height == height)
+        {
+            return bitmap;
+        }
+
+        if (texels is null || width != texelsWidth || height != texelsHeight)
+            return BitmapPixels.CreateTransparent(width, height);
+
+        // The texels are not used anymore: the bitmap replaces them in the drawing buffer
+        var rgba = GpuCanvasTexels.CanConvertInPlace(configuration.Format) ? texels : new byte[(long)width * height * 4];
+        GpuCanvasTexels.Convert(configuration.Format, opaque: configuration.AlphaMode == GpuCanvasAlphaMode.Opaque, texels, rgba);
 
         // The pixels keep the color space of the canvas, so the colors out of the sRGB gamut are not clipped
         var colorSpace = configuration.ColorSpace == PredefinedColorSpace.DisplayP3 ? RenderingColorSpace.DisplayP3 : RenderingColorSpace.Srgb;
-        return new BitmapPixels(width, height, rgba, colorSpace: colorSpace);
+        var result = new BitmapPixels(width, height, rgba, colorSpace: colorSpace);
+        SetDrawingBuffer(texels: null, result, width, height);
+        return result;
     }
 
     bool ICanvasPixelContext.IsOpaque => _configuration?.AlphaMode == GpuCanvasAlphaMode.Opaque;

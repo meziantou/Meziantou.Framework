@@ -129,6 +129,25 @@ public sealed class PerformanceTimelineScriptTests : IDisposable
     }
 
     [Fact]
+    public void LongTask_OfTheCodeAfterAnAwait_IsReported()
+    {
+        // The task that settles the promise of the fetch only runs the rest of the function
+        _loader.Resources["https://example.com/data"] = new DocumentResource("data");
+        var document = Load($$"""
+            <script>
+              new PerformanceObserver(list => document.title = list.getEntries().map(entry => entry.name)).observe({ type: 'longtask' });
+              (async () => {
+                await fetch('https://example.com/data');
+                {{LongTaskScript}}
+              })();
+            </script>
+            """);
+
+        Assert.Equal("self", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void LongTask_ShortTasks_AreNotReported()
     {
         var document = Load("""

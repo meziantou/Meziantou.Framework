@@ -220,32 +220,35 @@ internal static class GlobalFunctionsBuiltins
     private static JsValue DecodeUri(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         var uriString = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
-        return JsValue.FromJsString(Decode(uriString, UriReservedPlusHash));
+        return CreateUriResult(Decode(uriString, UriReservedPlusHash));
     }
 
     private static JsValue DecodeUriComponent(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         var componentString = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
-        return JsValue.FromJsString(Decode(componentString, ""));
+        return CreateUriResult(Decode(componentString, ""));
     }
 
     private static JsValue EncodeUri(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         var uriString = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
-        return JsValue.FromJsString(Encode(uriString, UriReservedPlusHash));
+        return CreateUriResult(Encode(uriString, UriReservedPlusHash));
     }
 
     private static JsValue EncodeUriComponent(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         var componentString = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
-        return JsValue.FromJsString(Encode(componentString, ""));
+        return CreateUriResult(Encode(componentString, ""));
     }
+
+    /// <summary>The result of a URI function: the string, or a URIError when it is null.</summary>
+    private static JsValue CreateUriResult(JsString? result) => result is null ? ThrowHelper.ReturnError(ErrorType.URIError, "URI malformed") : JsValue.FromJsString(result);
 
     /// <summary>uriUnreserved: uriAlpha, DecimalDigit and uriMark.</summary>
     private static bool IsUriUnreserved(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '!' or '~' or '*' or '\'' or '(' or ')';
 
-    /// <summary>Encode(string, extraUnescaped)</summary>
-    private static JsString Encode(JsString value, string extraUnescaped)
+    /// <summary>Encode(string, extraUnescaped): null when the string has a lone surrogate.</summary>
+    private static JsString? Encode(JsString value, string extraUnescaped)
     {
         var s = value.ToString();
         var k = 0;
@@ -275,16 +278,14 @@ internal static class GlobalFunctionsBuiltins
             if (char.IsHighSurrogate(c))
             {
                 if (k + 1 >= s.Length || !char.IsLowSurrogate(s[k + 1]))
-                {
-                    ThrowUriError();
-                }
+                    return null;
 
                 codePoint = char.ConvertToUtf32(c, s[k + 1]);
                 k++;
             }
             else if (char.IsLowSurrogate(c))
             {
-                codePoint = ThrowUriError<int>();
+                return null;
             }
             else
             {
@@ -303,8 +304,8 @@ internal static class GlobalFunctionsBuiltins
         return CreateString(builder);
     }
 
-    /// <summary>Decode(string, preserveEscapeSet)</summary>
-    private static JsString Decode(JsString value, string preserveEscapeSet)
+    /// <summary>Decode(string, preserveEscapeSet): null when an escape sequence is not valid.</summary>
+    private static JsString? Decode(JsString value, string preserveEscapeSet)
     {
         var s = value.ToString();
         var k = s.IndexOf('%', StringComparison.Ordinal);
@@ -326,15 +327,11 @@ internal static class GlobalFunctionsBuiltins
 
             var start = k;
             if (k + 3 > s.Length)
-            {
-                ThrowUriError();
-            }
+                return null;
 
             var b = ParseHexOctet(s, k + 1);
             if (b < 0)
-            {
-                ThrowUriError();
-            }
+                return null;
 
             k += 2;
             if ((b & 0x80) == 0)
@@ -354,24 +351,18 @@ internal static class GlobalFunctionsBuiltins
 
             var n = BitOperations.LeadingZeroCount((uint)~(b << 24));
             if (n is 1 or > 4)
-            {
-                ThrowUriError();
-            }
+                return null;
 
             var codePoint = b & (0xFF >> (n + 1));
             for (var j = 1; j < n; j++)
             {
                 k++;
                 if (k + 3 > s.Length || s[k] != '%')
-                {
-                    ThrowUriError();
-                }
+                    return null;
 
                 var continuation = ParseHexOctet(s, k + 1);
                 if (continuation < 0 || (continuation & 0xC0) != 0x80)
-                {
-                    ThrowUriError();
-                }
+                    return null;
 
                 codePoint = (codePoint << 6) | (continuation & 0x3F);
                 k += 2;
@@ -385,9 +376,7 @@ internal static class GlobalFunctionsBuiltins
             };
 
             if (codePoint < minimum || codePoint > 0x10FFFF || (codePoint >= 0xD800 && codePoint <= 0xDFFF))
-            {
-                ThrowUriError();
-            }
+                return null;
 
             if (codePoint >= 0x10000)
             {
@@ -425,12 +414,6 @@ internal static class GlobalFunctionsBuiltins
     }
 
     private static char HexUpper(int value) => "0123456789ABCDEF"[value];
-
-    [DoesNotReturn]
-    private static void ThrowUriError() => ThrowHelper.ThrowError(ErrorType.URIError, "URI malformed");
-
-    [DoesNotReturn]
-    private static T ThrowUriError<T>() => throw ThrowHelper.CreateException(ErrorType.URIError, "URI malformed");
 
     private static JsString CreateString(StringBuilder builder)
     {

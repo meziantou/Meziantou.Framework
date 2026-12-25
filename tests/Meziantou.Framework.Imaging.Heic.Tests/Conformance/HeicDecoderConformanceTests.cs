@@ -565,6 +565,62 @@ public sealed class HeicDecoderConformanceTests
         }
     }
 
+    [Theory]
+    [InlineData("heic/metadata-exif-xmp-icc", "empty extent")]
+    [InlineData("heic/metadata-exif-xmp-icc", "empty extents")]
+    [InlineData("heic/metadata-exif-xmp-icc", "no extent")]
+    [InlineData("heic/metadata-exif-xmp-icc", "no location")]
+    [InlineData("heic/sequence-file-meta-after-samples", "empty extent")]
+    [InlineData("heic/sequence-file-meta-after-samples", "empty extents")]
+    [InlineData("heic/sequence-file-meta-after-samples", "no extent")]
+    [InlineData("heic/sequence-file-meta-after-samples", "no location")]
+    public void MetadataItemsWithoutDataAreIgnored(string id, string form)
+    {
+        // Some tools that remove the metadata of a file keep the items and write a length of 0 in their
+        // locations: https://github.com/meziantou/Meziantou.Framework/issues/8986
+        var source = GoldenCorpus.Default.Get(id).ReadInput();
+        var builder = HeifFileBuilder.From(source);
+        foreach (var item in builder.Items.Concat(builder.Tracks.SelectMany(track => track.MetaItems)).Where(item => item.Type is "Exif" or "mime"))
+        {
+            item.Data = [];
+            item.ExtentLengths.Clear();
+            item.Storage = form is "no location" ? HeifFileBuilder.ItemStorage.None : HeifFileBuilder.ItemStorage.MediaData;
+            item.ExtentOverride = form switch
+            {
+                "empty extent" => [(64, 0)],
+                "empty extents" => [(64, 0), (64, 0)],
+                "no extent" => [],
+                _ => null,
+            };
+        }
+
+        var data = builder.Build();
+        using var expected = Image.Load(source);
+        using var actual = Image.Load(data);
+        Assert.NotNull(expected.Metadata.ExifProfile);
+        Assert.NotNull(expected.Metadata.XmpProfile);
+        Assert.Null(actual.Metadata.ExifProfile);
+        Assert.Null(actual.Metadata.XmpProfile);
+        Assert.Equal(expected.Metadata.IccProfile?.Data.ToArray(), actual.Metadata.IccProfile?.Data.ToArray());
+        Assert.Equal(expected.PixelFormat, actual.PixelFormat);
+        Assert.Equal(expected.Frames.Count, actual.Frames.Count);
+        for (var i = 0; i < expected.Frames.Count; i++)
+        {
+            Assert.Equal(GetPixels(expected, i), GetPixels(actual, i));
+        }
+
+        var info = Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan });
+        Assert.Null(info.Metadata.ExifProfile);
+        Assert.Null(info.Metadata.XmpProfile);
+
+        static byte[] GetPixels(Image image, int frame)
+        {
+            var bytes = new byte[image.Width * image.Height * PixelFormats.GetBytesPerPixel(image.PixelFormat)];
+            image.Frames[frame].CopyPixelBytesTo(bytes);
+            return bytes;
+        }
+    }
+
     [Fact]
     public void ReaderGivesMetadataThatFollowTheSamplesWithTheLastImageAtTheLatest()
     {

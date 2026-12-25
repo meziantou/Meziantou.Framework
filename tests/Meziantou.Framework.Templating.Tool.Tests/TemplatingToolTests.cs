@@ -665,6 +665,48 @@ public sealed class TemplatingToolTests(ITestOutputHelper testOutputHelper)
         Assert.Contains("The glob pattern '**/*.tt' does not match any file", console.Error, ignoreCase: false);
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("file.txt")]
+    public async Task GlobPattern_RootDirectoryDoesNotExist_ReturnsErrorAndWritesNothing(string rootDirectoryName)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath = await temp.CreateTextFileAsync("a.tt", "A", XunitCancellationToken);
+        await temp.CreateTextFileAsync("file.txt", "not a folder", XunitCancellationToken);
+        var rootDirectory = temp.GetFullPath(rootDirectoryName);
+        var outputDirectory = temp.GetFullPath("out");
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(
+            [
+                "--input", inputPath.ToString(), "*.tt", "**/*.tt",
+                "--root-directory", rootDirectory.ToString(),
+                "--output-directory", outputDirectory.ToString(),
+                "--output-extension", ".txt",
+            ],
+            console.ConfigureConsole);
+
+        Assert.Equal(1, result);
+        Assert.Equal(string.Empty, console.Output);
+        Assert.Equal($"The root directory '{rootDirectory}' does not exist", console.Error.Trim());
+        Assert.False(Directory.Exists(outputDirectory));
+    }
+
+    // The root directory is not used to find a template passed by its absolute path
+    [Fact]
+    public async Task AbsoluteInput_RootDirectoryDoesNotExist_RendersTheTemplate()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var inputPath = await temp.CreateTextFileAsync("a.tt", "A", XunitCancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var result = await Program.MainImpl(["--input", inputPath.ToString(), "--root-directory", temp.GetFullPath("missing").ToString()], console.ConfigureConsole);
+
+        Assert.Equal(0, result);
+        Assert.Equal("A", console.Output);
+        Assert.Equal(string.Empty, console.Error);
+    }
+
     [Fact]
     public async Task MultipleInputs_SameOutputFile_ReturnsError()
     {

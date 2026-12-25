@@ -4,56 +4,28 @@ namespace Meziantou.Framework.Http.Caching;
 
 internal sealed class CacheEntry
 {
-    private CacheEntry(byte[] serializedResponse)
+    // The response, or null until TrySetResponse is called
+    private SerializedResponseMessage? _message;
+
+    // The serialized form of _message, computed when it is needed: most of the entries are only read
+    private ReadOnlyMemory<byte>? _payload;
+
+    private CacheEntry()
     {
-        SerializedResponse = serializedResponse;
     }
 
-    /// <summary>Creates an entry, or returns <see langword="null"/> when the response exceeds <paramref name="maximumSize"/>.</summary>
-    public static Task<CacheEntry?> CreateAsync(HttpRequestMessage request, HttpResponseMessage response,
-        DateTimeOffset requestTime, DateTimeOffset responseTime, long? maximumSize, CancellationToken cancellationToken)
+    /// <summary>Creates an entry from the headers of a response. Its body is not read: see <see cref="TrySetResponse"/>.</summary>
+    public static CacheEntry Create(HttpRequestMessage request, HttpResponseMessage response, CacheControlDirectives? cacheControl, DateTimeOffset requestTime, DateTimeOffset responseTime)
     {
-        return CreateAsync(request, response, requestTime, responseTime, maximumSize, excludedHeaders: null, cancellationToken);
-    }
-
-    /// <summary>Creates an entry without the <paramref name="excludedHeaders"/>, or returns <see langword="null"/> when the response exceeds <paramref name="maximumSize"/>.</summary>
-    public static async Task<CacheEntry?> CreateAsync(HttpRequestMessage request, HttpResponseMessage response,
-        DateTimeOffset requestTime, DateTimeOffset responseTime, long? maximumSize, ICollection<string>? excludedHeaders, CancellationToken cancellationToken)
-    {
-        var serializedResponse = await ResponseSerializer.SerializeAsync(response, maximumSize, excludedHeaders, cancellationToken).ConfigureAwait(false);
-        if (serializedResponse is null)
-            return null;
-
-        var entry = new CacheEntry(serializedResponse)
+        var entry = new CacheEntry
         {
-            RequestTime = requestTime,
-            ResponseTime = responseTime,
+            SecondaryKey = BuildSecondaryKey(request, response),
         };
 
-        // Parse Date header or use response time
-        entry.ResponseDate = response.Headers.Date ?? responseTime;
-
-        // Parse Age header if present
-        entry.AgeValue = response.Headers.Age ?? TimeSpan.Zero;
-
-        // Parse cache control directives
-        var cacheControl = response.Headers.CacheControl;
+        entry.SetTimes(response, requestTime, responseTime);
         if (cacheControl is not null)
         {
-            entry.MaxAge = cacheControl.MaxAge;
-            entry.SharedMaxAge = cacheControl.SharedMaxAge;
-            entry.MustRevalidate = cacheControl.MustRevalidate;
-            entry.ProxyRevalidate = cacheControl.ProxyRevalidate;
-            entry.ResponseNoCache = cacheControl.NoCache;
-            entry.Public = cacheControl.Public;
-            entry.Private = cacheControl.Private;
-            entry.NoTransform = cacheControl.NoTransform;
-
-            // RFC 8246: Parse immutable directive
-            entry.Immutable = HasImmutableDirective(cacheControl);
-
-            // RFC 5861: Parse stale-if-error directive
-            entry.StaleIfError = ParseStaleIfErrorDirective(cacheControl);
+            entry.SetDirectives(cacheControl);
         }
 
         // Parse Expires header
@@ -61,21 +33,7 @@ internal sealed class CacheEntry
 
         // Parse validators
         entry.ETag = response.Headers.ETag?.ToString();
-
-        // RFC 7232: Last-Modified can be in content headers or response headers
-        // For 204 No Content responses, it will be in response headers
-        entry.LastModified = response.Content.Headers.LastModified;
-        if (entry.LastModified is null && response.Headers.TryGetValues("Last-Modified", out var lastModifiedValues))
-        {
-            var lastModifiedValue = lastModifiedValues.FirstOrDefault();
-            if (lastModifiedValue is not null && DateTimeOffset.TryParse(lastModifiedValue, CultureInfo.InvariantCulture, out var parsedDate))
-            {
-                entry.LastModified = parsedDate;
-            }
-        }
-
-        // Handle Vary header for secondary key
-        entry.SecondaryKey = BuildSecondaryKey(request, response);
+        entry.LastModified = GetLastModified(response);
 
         // draft-ietf-httpbis-no-vary-search Section 5.2
         entry.VariationConfig = ParseVariationConfig(response);
@@ -87,48 +45,80 @@ internal sealed class CacheEntry
         return entry;
     }
 
-    private static UrlVariationConfig ParseVariationConfig(HttpResponseMessage response)
+    /// <summary>Sets the stored response, without the <paramref name="excludedHeaders"/>, or returns <see langword="false"/> when the payload exceeds <paramref name="maximumSize"/>.</summary>
+    public bool TrySetResponse(HttpResponseMessage response, ReadOnlyMemory<byte> body, long? maximumSize, IReadOnlyCollection<string>? excludedHeaders, string? answeredKey)
+    {
+        var message = ResponseSerializer.CreateMessage(response, body, excludedHeaders);
+        message.AnsweredKey = answeredKey;
+        if (ResponseSerializer.Serialize(message, maximumSize) is not { } payload)
+            return false;
+
+        _message = message;
+        _payload = payload;
+        return true;
+    }
+
+    private SerializedResponseMessage Message => _message ?? throw new InvalidOperationException("The entry has no response");
+
+    private void SetTimes(HttpResponseMessage response, DateTimeOffset requestTime, DateTimeOffset responseTime)
+    {
+        RequestTime = requestTime;
+        ResponseTime = responseTime;
+
+        // RFC 9110 Section 6.6.1: a recipient that receives a response without a Date uses the time at which it received it
+        ResponseDate = response.Headers.Date ?? responseTime;
+        AgeValue = GetAge(response);
+    }
+
+    private static TimeSpan GetAge(HttpResponseMessage response)
+    {
+        if (response.Headers.Age is { } age)
+            return age;
+
+        // .NET does not parse the values that do not fit in an Int32: RFC 9111 Section 1.2.2 replaces them with the maximum
+        if (response.Headers.NonValidated.TryGetValues("Age", out var values) && CacheControlDirectives.ParseDeltaSeconds(values.ToString()) is { } largeAge)
+            return largeAge;
+
+        return TimeSpan.Zero;
+    }
+
+    private void SetDirectives(CacheControlDirectives cacheControl)
+    {
+        MaxAge = cacheControl.MaxAge;
+        SharedMaxAge = cacheControl.SharedMaxAge;
+        MustRevalidate = cacheControl.MustRevalidate;
+        ProxyRevalidate = cacheControl.ProxyRevalidate;
+        ResponseNoCache = cacheControl.NoCache;
+        Public = cacheControl.Public;
+        Private = cacheControl.Private;
+        NoTransform = cacheControl.NoTransform;
+        Immutable = cacheControl.Immutable;
+        StaleIfError = cacheControl.StaleIfError;
+    }
+
+    internal static DateTimeOffset? GetLastModified(HttpResponseMessage response)
+    {
+        if (response.Content.Headers.LastModified is { } lastModified)
+            return lastModified;
+
+        // For the responses without content, such as 204 or 304, the header can be in the response headers
+        if (response.Headers.TryGetValues("Last-Modified", out var values) &&
+            values.FirstOrDefault() is { } value &&
+            DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, out var date))
+        {
+            return date;
+        }
+
+        return null;
+    }
+
+    internal static UrlVariationConfig ParseVariationConfig(HttpResponseMessage response)
     {
         if (!response.Headers.TryGetValues("No-Vary-Search", out var values))
             return UrlVariationConfig.Default;
 
         // RFC 8941 Section 4.2: the field lines of a dictionary field combine into a single value
         return UrlVariationConfig.Parse(string.Join(", ", values));
-    }
-
-    private static bool HasImmutableDirective(CacheControlHeaderValue cacheControl)
-    {
-        // RFC 8246: Check for immutable directive in cache-control extensions
-        if (cacheControl.Extensions is null)
-            return false;
-
-        foreach (var extension in cacheControl.Extensions)
-        {
-            if (string.Equals(extension.Name, "immutable", StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static TimeSpan? ParseStaleIfErrorDirective(CacheControlHeaderValue cacheControl)
-    {
-        // RFC 5861: Check for stale-if-error directive in cache-control extensions
-        if (cacheControl.Extensions is null)
-            return null;
-
-        foreach (var extension in cacheControl.Extensions)
-        {
-            if (string.Equals(extension.Name, "stale-if-error", StringComparison.OrdinalIgnoreCase))
-            {
-                if (extension.Value is not null && int.TryParse(extension.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds))
-                {
-                    return TimeSpan.FromSeconds(seconds);
-                }
-            }
-        }
-
-        return null;
     }
 
     internal static DateTimeOffset? ParseExpiresHeader(HttpResponseMessage response)
@@ -243,31 +233,29 @@ internal sealed class CacheEntry
     public string? ETag { get; private set; }
     public DateTimeOffset? LastModified { get; private set; }
 
-    // The payload decoded by FromPersistenceEntry to check that it is valid. The first response built from the entry takes
-    // it instead of decoding the payload again. It is used only once, so that no two responses share a body array.
-    private SerializedResponseMessage? _decodedResponse;
+    /// <summary>Gets the key of the request that the server answered when it is not the one of the entry: see <see cref="SerializedResponseMessage.AnsweredKey"/>.</summary>
+    public string? AnsweredKey => Message.AnsweredKey;
 
-    public byte[] SerializedResponse
+    /// <summary>Gets the body of the stored response.</summary>
+    public ReadOnlyMemory<byte> Body => Message.Body;
+
+    /// <summary>Builds a new response from the stored one.</summary>
+    public HttpResponseMessage CreateResponse() => ResponseSerializer.CreateResponse(Message);
+
+    /// <summary>Indicates whether the stored response can answer at least one request, other than the ones that accept any stale response.</summary>
+    /// <remarks>
+    /// Without a validator, the response cannot be revalidated. It is then only useful for as long as it is fresh, or while the
+    /// server fails, unless it must be revalidated before each use.
+    /// </remarks>
+    public bool IsReusable(bool isSharedCache)
     {
-        get;
-        private set
-        {
-            field = value;
-            _decodedResponse = null;
-        }
-    }
+        if (ETag is not null || LastModified is not null)
+            return true;
 
-    /// <summary>Builds a new response from the stored one, and returns its body in <paramref name="content"/>.</summary>
-    public HttpResponseMessage CreateResponse(out byte[]? content)
-    {
-        var decodedResponse = _decodedResponse;
-        if (decodedResponse is not null)
-        {
-            _decodedResponse = null;
-            return ResponseSerializer.Deserialize(decodedResponse, out content);
-        }
+        if (ResponseNoCache)
+            return false;
 
-        return ResponseSerializer.Deserialize(SerializedResponse, out content);
+        return MaxAge is not null || Expires is not null || StaleIfError is not null || (isSharedCache && SharedMaxAge is not null);
     }
 
     public HttpCachePersistenceEntry ToPersistenceEntry()
@@ -295,7 +283,7 @@ internal sealed class CacheEntry
             StaleIfError = StaleIfError,
             ETag = ETag,
             LastModified = LastModified,
-            SerializedResponse = SerializedResponse,
+            SerializedResponse = _payload ??= ResponseSerializer.Serialize(Message, maximumSize: null),
         };
     }
 
@@ -303,12 +291,10 @@ internal sealed class CacheEntry
     {
         ArgumentNullException.ThrowIfNull(entry);
 
-        var serializedResponse = entry.SerializedResponse.ToArray();
-        var decodedResponse = ResponseSerializer.DeserializeValidated(serializedResponse);
-
-        var cacheEntry = new CacheEntry(serializedResponse)
+        var cacheEntry = new CacheEntry
         {
-            _decodedResponse = decodedResponse,
+            _message = ResponseSerializer.Deserialize(entry.SerializedResponse),
+            _payload = entry.SerializedResponse,
             SecondaryKey = CacheEntrySecondaryKey.Create(entry.SecondaryKeyMatchNone, entry.SecondaryKeyHeaders),
             VariationConfig = UrlVariationConfig.Parse(entry.NoVarySearch),
             NormalizedQuery = entry.NormalizedQuery,
@@ -381,51 +367,29 @@ internal sealed class CacheEntry
         return CacheFreshness.GetCurrentAge(RequestTime, ResponseTime, ResponseDate, AgeValue, now);
     }
 
-    /// <summary>Updates this cache entry from a 304 Not Modified validation response.</summary>
-    /// <returns>
-    /// <see langword="false"/> when the updated response has the unqualified <c>private</c> directive and
-    /// <paramref name="isSharedCache"/> is set: a shared cache must not store it any more.
-    /// </returns>
-    /// <remarks>
-    /// RFC 9111 Section 5.2.2.7: for a shared cache, the fields listed by a qualified <c>private</c> directive of the updated
-    /// response (whether it comes from the 304 or was already stored) are not stored.
-    /// </remarks>
-    public async ValueTask<bool> UpdateFromValidationResponse(HttpResponseMessage validationResponse, DateTimeOffset requestTime, DateTimeOffset responseTime, bool isSharedCache, CancellationToken cancellationToken)
+    /// <summary>Updates this cache entry from the <c>304 Not Modified</c> response to <paramref name="request"/>.</summary>
+    /// <param name="request">The request that is answered, whose headers select the variant.</param>
+    /// <param name="validationResponse">The <c>304</c> response.</param>
+    /// <param name="requestTime">The time at which the conditional request was sent.</param>
+    /// <param name="responseTime">The time at which the <c>304</c> was received.</param>
+    /// <param name="isSharedCache">Whether the entry belongs to a shared cache.</param>
+    /// <param name="canStore">Decides, from the updated response, whether it can still be stored.</param>
+    /// <returns><see langword="false"/> when the updated response must not be stored any more. The entry still describes it, to answer the current request.</returns>
+    public bool UpdateFromValidationResponse(HttpRequestMessage request, HttpResponseMessage validationResponse, DateTimeOffset requestTime, DateTimeOffset responseTime, bool isSharedCache, Func<HttpResponseMessage, CacheControlDirectives?, bool> canStore)
     {
-        // RFC 7234 Section 4.3.4: Update metadata from 304 response
+        // RFC 9111 Section 4.3.4: Update metadata from 304 response
 
-        // Update cache control if provided.
-        // RFC 7234 Section 4.3.4: the 304 replaces the stored Cache-Control header, so every directive
+        // The 304 replaces the stored Cache-Control header, so every directive
         // derived from it is re-read from the new value. A directive missing from it is gone, not retained:
         // a server that stops sending `immutable` or `stale-if-error` has to be able to take that back.
         // A 304 that carries no Cache-Control at all leaves the stored directives untouched.
-        var cacheControl = validationResponse.Headers.CacheControl;
-        var updatedMaxAge = false;
-        if (cacheControl is not null)
+        if (CacheControlDirectives.Parse(validationResponse.Headers) is { } cacheControl)
         {
-            updatedMaxAge = cacheControl.MaxAge != MaxAge || cacheControl.SharedMaxAge != SharedMaxAge;
-
-            MaxAge = cacheControl.MaxAge;
-            SharedMaxAge = cacheControl.SharedMaxAge;
-            MustRevalidate = cacheControl.MustRevalidate;
-            ProxyRevalidate = cacheControl.ProxyRevalidate;
-            ResponseNoCache = cacheControl.NoCache;
-            Public = cacheControl.Public;
-            Private = cacheControl.Private;
-            NoTransform = cacheControl.NoTransform;
-            Immutable = HasImmutableDirective(cacheControl);
-            StaleIfError = ParseStaleIfErrorDirective(cacheControl);
+            SetDirectives(cacheControl);
         }
 
-        // If the 304 response provides a new max-age, treat it as a fresh revalidation
-        // and update the timing. Otherwise, preserve original timing so age continues to accumulate.
-        if (updatedMaxAge || validationResponse.Headers.Date is not null)
-        {
-            RequestTime = requestTime;
-            ResponseTime = responseTime;
-            ResponseDate = validationResponse.Headers.Date ?? responseTime;
-            AgeValue = validationResponse.Headers.Age ?? TimeSpan.Zero;
-        }
+        // The server has just confirmed the response, so its age restarts from the 304, whether it has a Date or not
+        SetTimes(validationResponse, requestTime, responseTime);
 
         // Update validators if provided
         if (validationResponse.Headers.ETag is not null)
@@ -433,40 +397,43 @@ internal sealed class CacheEntry
             ETag = validationResponse.Headers.ETag.ToString();
         }
 
-        // RFC 7232: Last-Modified can be in content headers or response headers
-        if (validationResponse.Content.Headers.LastModified is not null)
-        {
-            LastModified = validationResponse.Content.Headers.LastModified;
-        }
-        else if (validationResponse.Headers.TryGetValues("Last-Modified", out var lastModifiedValues))
-        {
-            var lastModifiedValue = lastModifiedValues.FirstOrDefault();
-            if (lastModifiedValue is not null && DateTimeOffset.TryParse(lastModifiedValue, CultureInfo.InvariantCulture, out var parsedDate))
-            {
-                LastModified = parsedDate;
-            }
-        }
+        LastModified = GetLastModified(validationResponse) ?? LastModified;
 
         // Update Expires if provided
-        var newExpires = ParseExpiresHeader(validationResponse);
-        if (newExpires is not null)
+        Expires = ParseExpiresHeader(validationResponse) ?? Expires;
+
+        using var updatedResponse = CreateResponse();
+        UpdateHeaders(updatedResponse, validationResponse);
+
+        // RFC 9111 Section 4.1: the variant depends on the Vary header of the updated response. Without a new one, it is the same, and it
+        // cannot be computed again: the stored headers do not have Vary when a qualified private directive lists it.
+        if (validationResponse.Headers.Vary.Count > 0)
         {
-            Expires = newExpires;
+            SecondaryKey = BuildSecondaryKey(request, updatedResponse);
         }
 
-        // RFC 9111 Section 4.3.4: Update stored response headers with headers from 304 response.
-        return await UpdateSerializedResponseHeaders(validationResponse, isSharedCache, cancellationToken);
+        // The directives of the updated response decide what can be stored: a 304 without Cache-Control leaves the stored one
+        // in place, while its other fields are still added.
+        var updatedCacheControl = CacheControlDirectives.Parse(updatedResponse.Headers);
+        var isStorable = canStore(updatedResponse, updatedCacheControl);
+
+        // RFC 9111 Section 5.2.2.7: a shared cache does not store the fields listed by a qualified private directive. A response
+        // that is not stored any more still answers the current request with all the updated headers, so none is excluded.
+        var excludedHeaders = isSharedCache && isStorable ? updatedCacheControl?.PrivateHeaders : null;
+        var updatedMessage = ResponseSerializer.CreateMessage(updatedResponse, Body, excludedHeaders);
+        updatedMessage.AnsweredKey = AnsweredKey;
+        _message = updatedMessage;
+        _payload = null;
+        return isStorable;
     }
 
-    private async ValueTask<bool> UpdateSerializedResponseHeaders(HttpResponseMessage validationResponse, bool isSharedCache, CancellationToken cancellationToken)
+    /// <summary>RFC 9111 Section 3.2: replaces the headers of the stored response with the ones of the 304.</summary>
+    private static void UpdateHeaders(HttpResponseMessage storedResponse, HttpResponseMessage validationResponse)
     {
-        // Deserialize the stored response
-        var storedResponse = CreateResponse(out _);
-
-        // RFC 9111 Section 3.2: every response field supplied by the 304 replaces the stored value,
-        // except Content-Length. Age is regenerated when the cached response is returned.
+        // Every response field supplied by the 304 replaces the stored value, except Content-Length. Age is regenerated when
+        // the cached response is returned.
         var headersToUpdate = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var header in validationResponse.Headers)
+        foreach (var header in validationResponse.Headers.Concat(validationResponse.Content.Headers))
         {
             if (string.Equals(header.Key, "Content-Length", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(header.Key, "Age", StringComparison.OrdinalIgnoreCase))
@@ -477,70 +444,33 @@ internal sealed class CacheEntry
             headersToUpdate[header.Key] = header.Value.ToArray();
         }
 
-        foreach (var header in validationResponse.Content.Headers)
-        {
-            if (string.Equals(header.Key, "Content-Length", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(header.Key, "Age", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            headersToUpdate[header.Key] = header.Value.ToArray();
-        }
-
-        // Update existing headers in the stored response while preserving order
-        // First, update headers that exist in both
-        var existingHeaders = storedResponse.Headers.ToList();
-        foreach (var header in existingHeaders)
-        {
-            if (headersToUpdate.TryGetValue(header.Key, out var newValue))
-            {
-                storedResponse.Headers.Remove(header.Key);
-                storedResponse.Headers.TryAddWithoutValidation(header.Key, newValue);
-                headersToUpdate.Remove(header.Key);
-            }
-        }
-
-        // Update existing content headers
-        if (storedResponse.Content?.Headers is not null)
-        {
-            var existingContentHeaders = storedResponse.Content.Headers.ToList();
-            foreach (var header in existingContentHeaders)
-            {
-                if (headersToUpdate.TryGetValue(header.Key, out var newValue))
-                {
-                    storedResponse.Content.Headers.Remove(header.Key);
-                    storedResponse.Content.Headers.TryAddWithoutValidation(header.Key, newValue);
-                    headersToUpdate.Remove(header.Key);
-                }
-            }
-        }
+        // Update the existing headers first, which preserves their order
+        UpdateExistingHeaders(storedResponse.Headers, headersToUpdate);
+        UpdateExistingHeaders(storedResponse.Content.Headers, headersToUpdate);
 
         // Add any new headers from the validation response
-        foreach (var kvp in headersToUpdate)
+        foreach (var (name, values) in headersToUpdate)
         {
             // Try adding to response headers first, then content headers if that fails
-            if (storedResponse.Content is not null && !storedResponse.Headers.TryAddWithoutValidation(kvp.Key, kvp.Value))
+            if (!storedResponse.Headers.TryAddWithoutValidation(name, values))
             {
-                storedResponse.Content.Headers.TryAddWithoutValidation(kvp.Key, kvp.Value);
+                storedResponse.Content.Headers.TryAddWithoutValidation(name, values);
             }
         }
 
         // Remove Age header as it's calculated dynamically in CreateCachedResponse
         storedResponse.Headers.Remove("Age");
 
-        // The directives of the merged response decide what a shared cache can keep: a 304 without Cache-Control
-        // leaves the stored one in place, while its other fields are still added.
-        var mergedCacheControl = storedResponse.Headers.CacheControl;
-        // A response that became unqualified private is not stored any more, but still answers the current request with
-        // all the updated headers, so none is excluded.
-        var isStorable = !(isSharedCache && mergedCacheControl?.Private is true && mergedCacheControl.PrivateHeaders.Count is 0);
-
-        // Re-serialize the updated response
-        var excludedHeaders = isSharedCache && isStorable ? mergedCacheControl?.PrivateHeaders : null;
-        SerializedResponse = (await ResponseSerializer.SerializeAsync(storedResponse, maximumSize: null, excludedHeaders, cancellationToken))!;
-
-        storedResponse.Dispose();
-        return isStorable;
+        static void UpdateExistingHeaders(HttpHeaders headers, Dictionary<string, string[]> headersToUpdate)
+        {
+            foreach (var header in headers.ToList())
+            {
+                if (headersToUpdate.Remove(header.Key, out var newValue))
+                {
+                    headers.Remove(header.Key);
+                    headers.TryAddWithoutValidation(header.Key, newValue);
+                }
+            }
+        }
     }
 }

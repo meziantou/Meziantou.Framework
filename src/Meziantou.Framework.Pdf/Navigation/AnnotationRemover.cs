@@ -9,12 +9,16 @@ namespace Meziantou.Framework.Pdf;
 /// </summary>
 internal static class AnnotationRemover
 {
-    private const int MaxStructureDepth = 256;
+    private static readonly PdfName ObjrName = PdfName.Create("OBJR");
+    private static readonly PdfName ObjName = PdfName.Create("Obj");
 
     /// <summary>Removes annotations, and the pop-up annotations whose parent is removed.</summary>
-    public static void Remove(PdfPage page, IEnumerable<(PdfObject Item, PdfDictionary Dictionary)> annotations)
+    /// <param name="page">The page.</param>
+    /// <param name="annotations">The annotations.</param>
+    /// <param name="redactFields">Whether the values of the fields removed with their widgets must not stay in the document: see <see cref="PdfInteractiveForm.RedactFields"/>.</param>
+    public static void Remove(PdfPage page, IEnumerable<(PdfObject Item, PdfDictionary Dictionary)> annotations, bool redactFields = false)
     {
-        var removed = RemoveFromPage(page, annotations, removeFields: true);
+        var removed = RemoveFromPage(page, annotations, removeFields: true, redactFields);
         RemoveObjectReferences(page.Document, removed);
     }
 
@@ -24,13 +28,18 @@ internal static class AnnotationRemover
         var removed = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         foreach (var (page, list) in widgets)
         {
-            removed.UnionWith(RemoveFromPage(page, list, removeFields: false));
+            removed.UnionWith(RemoveFromPage(page, list, removeFields: false, redactFields: false));
         }
 
         RemoveObjectReferences(document, removed);
     }
 
-    private static HashSet<PdfDictionary> RemoveFromPage(PdfPage page, IEnumerable<(PdfObject Item, PdfDictionary Dictionary)> annotations, bool removeFields)
+    /// <summary>Gets the annotation a pop-up annotation shows the text of (12.5.6.14), or <see langword="null"/> when the annotation is not a pop-up.</summary>
+    public static PdfDictionary? GetPopupParent(PdfDictionary annotation) => annotation.GetName(PdfNames.Subtype) == AnnotationNames.PopupSubtype ? annotation.GetResolved(PdfNames.Parent) as PdfDictionary : null;
+
+    /// <summary>Removes annotations, and the pop-up annotations whose parent is removed, but not their references in the structure tree.</summary>
+    /// <returns>The annotations removed.</returns>
+    public static HashSet<PdfDictionary> RemoveFromPage(PdfPage page, IEnumerable<(PdfObject Item, PdfDictionary Dictionary)> annotations, bool removeFields, bool redactFields)
     {
         var removed = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         if (page.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } array)
@@ -51,19 +60,19 @@ internal static class AnnotationRemover
         // The pop-up annotation of a removed annotation shows its text (12.5.6.14)
         for (var i = 0; i < array.Count; i++)
         {
-            if (array.GetResolved(i) is PdfDictionary annotation && !removed.Contains(annotation) && annotation.GetName(PdfNames.Subtype) == AnnotationNames.PopupSubtype
-                && annotation.GetResolved(PdfNames.Parent) is PdfDictionary parent && removed.Contains(parent))
+            if (array.GetResolved(i) is PdfDictionary annotation && !removed.Contains(annotation) && GetPopupParent(annotation) is { } parent && removed.Contains(parent))
             {
                 list.Add((array[i], annotation));
                 removed.Add(annotation);
             }
         }
 
-        foreach (var (item, annotation) in list)
+        if (removeFields)
         {
-            if (removeFields && annotation.GetName(PdfNames.Subtype) == PdfFormField.WidgetName)
+            var fields = PdfInteractiveForm.RemoveWidgets(page.Document, list.Where(item => item.Dictionary.GetName(PdfNames.Subtype) == PdfFormField.WidgetName));
+            if (redactFields)
             {
-                PdfInteractiveForm.RemoveWidget(page.Document, item, annotation);
+                PdfInteractiveForm.RedactFields(page.Document, fields);
             }
         }
 
@@ -94,35 +103,24 @@ internal static class AnnotationRemover
         return removed;
     }
 
-    private static void RemoveObjectReferences(PdfDocument document, HashSet<PdfDictionary> removed)
-    {
-        if (removed.Count > 0 && document.Catalog.GetResolved(PdfNames.StructTreeRoot) is PdfDictionary root)
-        {
-            RemoveObjectReferences(root, removed);
-        }
-    }
-
     /// <summary>Removes the object references (14.7.5.3) of the structure tree that point to removed annotations.</summary>
-    private static void RemoveObjectReferences(PdfDictionary root, HashSet<PdfDictionary> removed)
+    public static void RemoveObjectReferences(PdfDocument document, HashSet<PdfDictionary> removed)
     {
-        var objectReference = PdfName.Create("OBJR");
-        var obj = PdfName.Create("Obj");
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<(PdfDictionary Element, int Depth)>();
-        pending.Push((root, 0));
-        while (pending.Count > 0)
-        {
-            var (element, depth) = pending.Pop();
-            if (depth > MaxStructureDepth || !visited.Add(element))
-                continue;
+        if (removed.Count == 0 || document.Catalog.GetResolved(PdfNames.StructTreeRoot) is not PdfDictionary root)
+            return;
 
+        // Every element, however deep: a reference left would keep the annotation in a saved file
+        var walk = new StructureWalk();
+        walk.Start(root);
+        while (walk.TryPop(out var element))
+        {
             switch (element.GetResolved(PdfNames.K))
             {
                 case PdfDictionary kid when IsRemovedReference(kid):
                     element.Remove(PdfNames.K);
                     break;
                 case PdfDictionary kid:
-                    pending.Push((kid, depth + 1));
+                    walk.Push(kid);
                     break;
                 case PdfArray kids:
                     for (var i = kids.Count - 1; i >= 0; i--)
@@ -136,7 +134,7 @@ internal static class AnnotationRemover
                         }
                         else
                         {
-                            pending.Push((kid, depth + 1));
+                            walk.Push(kid);
                         }
                     }
 
@@ -144,6 +142,6 @@ internal static class AnnotationRemover
             }
         }
 
-        bool IsRemovedReference(PdfDictionary kid) => kid.GetName(PdfNames.Type) == objectReference && kid.GetResolved(obj) is PdfDictionary target && removed.Contains(target);
+        bool IsRemovedReference(PdfDictionary kid) => kid.GetName(PdfNames.Type) == ObjrName && kid.GetResolved(ObjName) is PdfDictionary target && removed.Contains(target);
     }
 }

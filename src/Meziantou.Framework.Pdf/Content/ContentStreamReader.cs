@@ -18,19 +18,27 @@ internal sealed class ContentStreamReader
 {
     private const int MaxOperands = 4096;
 
+    // The invalid containers of the dictionaries of the inline images after which an image has one at most
+    private const int MaxInvalidInlineImageContainers = 64;
+
     private static readonly Dictionary<string, string> Operators = CreateOperators();
     private static readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> OperatorLookup = Operators.GetAlternateLookup<ReadOnlySpan<char>>();
 
     private readonly PdfLexer _lexer;
     private readonly PdfObjectParser _parser;
+    private readonly PdfObjectParser _inlineImageParser;
     private readonly int _maxDepth;
 
     private ContentOperand[] _operands = new ContentOperand[8];
     private int _operandCount;
+    private int _invalidInlineImageContainers;
 
     // The items of the arrays of tokens of the current operation
     private PdfToken[] _items = [];
     private int _itemCount;
+
+    // The last name read: a content often uses the same resource in a row, such as the font of each line of a text
+    private PdfName? _lastName;
 
     // The bytes of the last string decoded
     private byte[]? _stringBuffer;
@@ -42,6 +50,7 @@ internal sealed class ContentStreamReader
     {
         _lexer = new PdfLexer(data);
         _parser = new PdfObjectParser(_lexer, objects: null, maxDepth);
+        _inlineImageParser = new PdfObjectParser(_lexer, objects: null, maxDepth) { IsInlineImage = true };
         _maxDepth = maxDepth;
     }
 
@@ -238,7 +247,7 @@ internal sealed class ContentStreamReader
             case PdfTokenKind.Integer:
                 return PdfInteger.Get(token.IntegerValue);
             case PdfTokenKind.Real:
-                return PdfReal.Get(token.RealValue);
+                return PdfReal.FromFile(token.RealValue);
             case PdfTokenKind.Name:
                 return ReadName(token);
             case PdfTokenKind.LiteralString:
@@ -262,7 +271,28 @@ internal sealed class ContentStreamReader
     {
         var length = PdfLexer.GetNameLength(token);
         var buffer = length <= 128 ? stackalloc byte[128] : new byte[length];
-        return PdfName.FromBytes(buffer[.._lexer.DecodeName(token, buffer)]);
+        ReadOnlySpan<byte> bytes = buffer[.._lexer.DecodeName(token, buffer)];
+        if (_lastName is null || !HasBytes(_lastName, bytes))
+        {
+            _lastName = PdfName.FromBytes(bytes);
+        }
+
+        return _lastName;
+
+        static bool HasBytes(PdfName name, ReadOnlySpan<byte> bytes)
+        {
+            var key = name.Key;
+            if (key.Length != bytes.Length)
+                return false;
+
+            for (var i = 0; i < bytes.Length; i++)
+            {
+                if (key[i] != bytes[i])
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     /// <summary>
@@ -342,6 +372,7 @@ internal sealed class ContentStreamReader
     {
         // BI key value ... ID <data> EI
         var dictionary = new PdfDictionary();
+        var hasInvalidContainer = false;
         while (true)
         {
             var token = _lexer.Next();
@@ -360,17 +391,23 @@ internal sealed class ContentStreamReader
             if (valueToken.Kind == PdfTokenKind.Keyword && _lexer.GetBytes(valueToken).SequenceEqual("ID"u8))
                 break;
 
-            PdfObject? value;
-            try
+            PdfObject? value = null;
+            if (!hasInvalidContainer || _invalidInlineImageContainers < MaxInvalidInlineImageContainers || valueToken.Kind is not (PdfTokenKind.ArrayStart or PdfTokenKind.DictionaryStart))
             {
-                value = _parser.ParseValue(valueToken, depth: 0);
-            }
-            catch (Exception ex) when (ex is InvalidPdfContentException or PdfResourceLimitException)
-            {
-                // A value that is not closed or nested too deep: the key has no value, and the tokens after it are read
-                // again one at a time until the ID operator, so that the content after the image is still read
-                _lexer.Position = position;
-                value = null;
+                try
+                {
+                    value = _inlineImageParser.ParseValue(valueToken, depth: 0);
+                }
+                catch (Exception ex) when (ex is InvalidPdfContentException or PdfResourceLimitException)
+                {
+                    // A value that is not closed or nested too deep: the key has no value, and the tokens after it are read
+                    // again one at a time until the ID operator, so that the content after the image is still read. Each
+                    // container after it can be invalid too and read the rest of the dictionary again: the content has a
+                    // bounded number of them, then the containers of an image after an invalid one are not parsed
+                    _lexer.Position = position;
+                    hasInvalidContainer = true;
+                    _invalidInlineImageContainers++;
+                }
             }
 
             if (value is not null)

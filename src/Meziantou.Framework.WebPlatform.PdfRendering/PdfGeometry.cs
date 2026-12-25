@@ -126,7 +126,7 @@ internal static class PdfGeometry
             DrawRingItem draw => draw.Outer.Rect,
             DrawPathItem draw => Stroke(draw.Path.GetBounds(), draw.Paint),
             DrawLineItem draw => Stroke(new PhysicalRect(Math.Min(draw.Start.X, draw.End.X), Math.Min(draw.Start.Y, draw.End.Y), Math.Abs(draw.End.X - draw.Start.X), Math.Abs(draw.End.Y - draw.Start.Y)), draw.Paint, minimum: 1),
-            DrawGlyphsItem draw => GetGlyphBounds(draw.Run),
+            DrawGlyphsItem draw => GetGlyphBounds(draw.Run) is { } glyphBounds ? Stroke(glyphBounds, draw.Paint) : null,
             DrawImageItem draw => draw.DestinationRect,
             _ => null,
         };
@@ -141,11 +141,19 @@ internal static class PdfGeometry
             if (paint.Style != PaintStyle.Stroke && minimum == 0)
                 return rect;
 
-            // The miter joins can extend beyond half of the width
-            var width = paint.Stroke?.Width ?? 1;
-            var margin = Math.Max(minimum, width * Math.Max(1, paint.Stroke?.MiterLimit ?? 4) / 2);
-            return Inflate(rect, double.IsFinite(margin) ? margin : 0);
+            return Inflate(rect, Math.Max(minimum, GetStrokeReach(paint)));
         }
+    }
+
+    /// <summary>Returns how far the stroke of a paint extends beyond the outline of a shape, or 0 when the paint does not stroke it.</summary>
+    public static double GetStrokeReach(DisplayPaint paint)
+    {
+        if (paint.Style != PaintStyle.Stroke)
+            return 0;
+
+        // The miter joins can extend beyond half of the width
+        var margin = (paint.Stroke?.Width ?? 1) * Math.Max(1, paint.Stroke?.MiterLimit ?? 4) / 2;
+        return double.IsFinite(margin) ? margin : 0;
     }
 
     /// <summary>Returns the paint of a drawing item, or null.</summary>

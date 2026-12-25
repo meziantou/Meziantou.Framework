@@ -24,6 +24,12 @@ internal sealed partial class GlslParser
     /// <summary>The largest private storage (globals and locals) of a shader, in 32-bit slots.</summary>
     internal const int MaxPrivateSlots = 1 << 20;
 
+    /// <summary>
+    /// The largest memory of a stage of a program (the variables, the temporaries and the constants), in 32-bit slots. The
+    /// constant expressions that the parser evaluates have the same limit, in all.
+    /// </summary>
+    internal const int MaxMemorySlots = MaxPrivateSlots * 8;
+
     private readonly List<GlslToken> _tokens;
     private readonly GlslDiagnostics _diagnostics;
     private readonly GlslCompileOptions _options;
@@ -31,7 +37,7 @@ internal sealed partial class GlslParser
     private readonly int _version;
     private readonly GlslTranslationUnit _unit;
     private readonly List<Scope> _scopes = [];
-    private readonly Dictionary<string, List<GlslFunction>> _functions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<GlslParameterTypes, GlslFunction>> _functions = new(StringComparer.Ordinal);
     private readonly HashSet<GlslVariable> _protectedLoopIndices = [];
     private readonly HashSet<string> _blockNames = new(StringComparer.Ordinal);
     private int _position;
@@ -41,6 +47,7 @@ internal sealed partial class GlslParser
     private int _statementDepth;
     private int _recursionDepth;
     private int _privateSlots;
+    private long _constantSlots;
     private bool _defaultRowMajor;
     private int _anonymousStructCount;
 
@@ -960,7 +967,8 @@ internal sealed partial class GlslParser
         if (nameToken.Text.Contains("__", StringComparison.Ordinal))
             Fail(nameToken, "identifiers containing two consecutive underscores (__) are reserved as possible future keywords");
 
-        if (GlslBuiltins.IsBuiltinName(nameToken.Text))
+        // GLSL ES 3.00 reserves the names of the built-in functions; GLSL ES 1.00 only refuses the same parameters, checked below
+        if (_version == 300 && GlslBuiltins.IsBuiltinName(nameToken.Text, _version))
             Fail(nameToken, "redefinition of a built-in function");
 
         if (_scopes[1].Symbols.ContainsKey(nameToken.Text))
@@ -1037,14 +1045,18 @@ internal sealed partial class GlslParser
 
         Expect(")");
 
+        var parameterTypes = parameters.ConvertAll(p => p.Type);
+        if (FindBuiltin(nameToken.Text, parameterTypes, out _) is not null)
+            Fail(nameToken, "redefinition of a built-in function");
+
         if (!_functions.TryGetValue(nameToken.Text, out var overloads))
         {
             overloads = [];
             _functions.Add(nameToken.Text, overloads);
         }
 
-        var function = overloads.Find(f => f.Parameters.Count == parameters.Count && f.Parameters.Select(p => p.Type).SequenceEqual(parameters.Select(p => p.Type)));
-        if (function is not null)
+        var signature = new GlslParameterTypes(parameterTypes);
+        if (overloads.TryGetValue(signature, out var function))
         {
             if (!function.ReturnType.Equals(returnType))
                 Fail(nameToken, "function return types do not match: overloaded functions must have different parameter types");
@@ -1067,7 +1079,7 @@ internal sealed partial class GlslParser
             if (function is null)
             {
                 function = new GlslFunction(nameToken.Text, returnType, parameters) { Line = nameToken.Line };
-                overloads.Add(function);
+                overloads.Add(signature, function);
                 _unit.Functions.Add(function);
             }
 
@@ -1077,7 +1089,7 @@ internal sealed partial class GlslParser
         if (function is null)
         {
             function = new GlslFunction(nameToken.Text, returnType, parameters) { Line = nameToken.Line };
-            overloads.Add(function);
+            overloads.Add(signature, function);
             _unit.Functions.Add(function);
         }
         else if (function.Body is not null)
@@ -1480,6 +1492,12 @@ internal sealed partial class GlslParser
         return statement;
     }
 
+    /// <summary>
+    /// Parses the body of a <c>while</c> or a <c>for</c> loop: it is in the scope of the variables that the loop declares, which it cannot
+    /// declare again (<c>statement_no_new_scope</c>).
+    /// </summary>
+    private GlslStatement ParseLoopBody() => IsPunctuator("{") ? ParseBlockStatementInCurrentScope() : ParseStatement();
+
     private GlslBlockStatement ParseBlockStatementInCurrentScope()
     {
         _statementDepth++;
@@ -1489,6 +1507,44 @@ internal sealed partial class GlslParser
         var block = ParseBlock(newScope: false);
         _statementDepth--;
         return block;
+    }
+
+    /// <summary>
+    /// Parses the <c>condition</c> of the grammar, for a <c>while</c> or a <c>for</c> loop: an expression, or the declaration of
+    /// a variable whose initializer is evaluated and tested by each iteration
+    /// (https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf, chapter 9).
+    /// </summary>
+    private GlslExpression ParseLoopCondition(string statement)
+    {
+        var first = Peek();
+        GlslExpression condition;
+        if (IsDeclarationStart())
+        {
+            var qualifiers = ParseQualifiers();
+            var typeToken = Peek();
+            var type = ParseTypeSpecifier(out var typePrecision, allowStructDefinition: false);
+            if (qualifiers.Precision == GlslPrecision.None)
+                qualifiers.Precision = typePrecision;
+
+            var nameToken = ExpectNewIdentifier();
+            Expect("=");
+            var initializer = ParseAssignment();
+            var variable = DeclareVariable(qualifiers, type, typeToken, nameToken, initializer, isGlobal: false);
+            condition = new GlslVariableExpression { Variable = variable, Type = variable.Type, Line = nameToken.Line, Depth = 1, Constant = variable.ConstantValue };
+            if (condition.Constant is null)
+            {
+                condition = new GlslAssignmentExpression { Operator = GlslOperator.Assign, Target = condition, Value = initializer, Type = variable.Type, Line = nameToken.Line, Depth = ComputeDepth(nameToken, condition, initializer), HasCall = initializer.HasCall };
+            }
+        }
+        else
+        {
+            condition = ParseExpression();
+        }
+
+        if (!condition.Type.Equals(GlslType.Bool))
+            Fail(first.Line, statement, "boolean expression expected");
+
+        return condition;
     }
 
     private GlslExpression ParseCondition()
@@ -1523,10 +1579,15 @@ internal sealed partial class GlslParser
         if (IsWebGL1Strict)
             Fail(keyword, "This type of loop is not allowed");
 
-        var condition = ParseCondition();
+        // The variable that the condition declares is in the scope of the body
+        PushScope();
+        Expect("(");
+        var condition = ParseLoopCondition("while");
+        Expect(")");
         _loopDepth++;
-        var body = ParseSubStatement();
+        var body = ParseLoopBody();
         _loopDepth--;
+        PopScope();
         return new GlslWhileStatement { Condition = condition, Body = body, Line = keyword.Line };
     }
 
@@ -1575,9 +1636,7 @@ internal sealed partial class GlslParser
         GlslExpression? condition = null;
         if (!IsPunctuator(";"))
         {
-            condition = ParseExpression();
-            if (!condition.Type.Equals(GlslType.Bool))
-                Fail(condition.Line, "for", "boolean expression expected");
+            condition = ParseLoopCondition("for");
         }
 
         Expect(";");
@@ -1593,7 +1652,7 @@ internal sealed partial class GlslParser
         if (loopIndex is not null)
             _protectedLoopIndices.Add(loopIndex);
 
-        var body = ParseSubStatement();
+        var body = ParseLoopBody();
         if (loopIndex is not null)
             _protectedLoopIndices.Remove(loopIndex);
 

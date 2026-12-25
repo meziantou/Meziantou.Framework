@@ -439,7 +439,7 @@ internal static class ClientHints
         if (document.BrowsingContext is not { Parent: null } browsingContext || !ReferenceEquals(browsingContext.Document, document) || !IsEnabled(browsingContext.Options))
             return;
 
-        if (document.RelevantWindow is not { IsSecureContext: true } || HasElementThatBeganToExecute(document))
+        if (document.RelevantWindow is not { IsSecureContext: true } || document.ClientHintsPragmasAreIgnored)
             return;
 
         if (!delegates)
@@ -485,6 +485,19 @@ internal static class ClientHints
             if (origins.Count == 0)
                 continue;
 
+            // The declared policy created by a previous pragma belongs to the document: it is changed in place, so that a
+            // document with many pragmas does not copy the origins of the previous ones each time
+            if (declared is null && document.ClientHintsDelegation is { } delegation && ReferenceEquals(delegation.Declared, policy.Declared))
+            {
+                if (hasDeclaration && delegation.Allowlists.Contains(allowlist!))
+                {
+                    allowlist!.Expressions.AddRange(origins);
+                    continue;
+                }
+
+                declared = policy.Declared;
+            }
+
             // The declared policy is copied before it is changed: the empty policy is shared by the documents
             if (declared is null)
             {
@@ -508,44 +521,42 @@ internal static class ClientHints
 
             extended.Expressions.AddRange(origins);
             declared.Declarations[feature] = extended;
+            if (document.ClientHintsDelegation is not { } current || !ReferenceEquals(current.Declared, declared))
+            {
+                document.ClientHintsDelegation = current = (declared, []);
+            }
+
+            current.Allowlists.Add(extended);
         }
 
-        if (declared is not null)
+        if (declared is not null && !ReferenceEquals(declared, document.PermissionsPolicyRecord.Declared))
         {
             document.PermissionsPolicyRecord = document.PermissionsPolicyRecord.WithDeclared(declared);
         }
     }
 
     /// <summary>
-    /// Whether a <c>script</c> or <c>style</c> element, or a <c>link</c> element whose resource is fetched, is in the document
-    /// (https://wicg.github.io/client-hints-infrastructure/#delegate-ch-algo, step 2: "any link, style, or script elements have
-    /// begun to execute"). The state is remembered: removing the element does not undo it.
+    /// A <c>script</c> or <c>style</c> element, or a <c>link</c> element whose resource is fetched, was inserted into the
+    /// document (https://wicg.github.io/client-hints-infrastructure/#delegate-ch-algo, step 2: "any link, style, or script
+    /// elements have begun to execute"): the next pragmas are ignored, also when the element is removed.
     /// </summary>
-    private static bool HasElementThatBeganToExecute(Document document)
+    public static void OnExecutableElementInserted(Element element)
     {
-        if (document.ClientHintsPragmasAreIgnored)
-            return true;
-
-        foreach (var node in document.Descendants())
+        var document = element.NodeDocument;
+        if (!document.ClientHintsPragmasAreIgnored && element.IsConnected && ReferenceEquals(element.GetRoot(), document))
         {
-            if (node is not Element element)
-                continue;
-
-            var began = element.LocalName switch
-            {
-                "script" or "style" => element.NamespaceUri is Namespaces.Html or Namespaces.Svg,
-                "link" => element is HtmlLinkElement && element.GetAttributeValue("rel") is { } rel && Array.Exists(rel.Split(AsciiWhitespace, StringSplitOptions.RemoveEmptyEntries), IsFetchingLinkType),
-                _ => false,
-            };
-
-            if (began)
-            {
-                document.ClientHintsPragmasAreIgnored = true;
-                return true;
-            }
+            document.ClientHintsPragmasAreIgnored = true;
         }
+    }
 
-        return false;
+    /// <summary>A <c>link</c> element was inserted, or its <c>rel</c> attribute changed (see <see cref="OnExecutableElementInserted"/>).</summary>
+    public static void OnLinkChanged(HtmlLinkElement link)
+    {
+        if (!link.NodeDocument.ClientHintsPragmasAreIgnored && link.IsConnected
+            && link.GetAttributeValue("rel") is { } rel && Array.Exists(rel.Split(AsciiWhitespace, StringSplitOptions.RemoveEmptyEntries), IsFetchingLinkType))
+        {
+            OnExecutableElementInserted(link);
+        }
     }
 
     private static bool IsFetchingLinkType(string keyword)

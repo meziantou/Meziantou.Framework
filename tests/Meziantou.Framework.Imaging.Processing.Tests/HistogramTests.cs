@@ -505,6 +505,85 @@ public sealed class HistogramTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void SmallTilesOf16BitSamplesAreMappedAsWithTables()
+    {
+        var random = new Random(6960);
+        for (var iteration = 0; iteration < 40; iteration++)
+        {
+            var width = random.Next(1, 60);
+            var height = random.Next(1, 40);
+            var range = random.Next(3) switch { 0 => 65536, 1 => 1000, _ => 3 };
+            var first = random.Next(65537 - range);
+            using var image = new Image<Rgba64>(width, height);
+            image.InsertFrame(1, image.Frames[0]);
+            foreach (var frame in image.Frames)
+            {
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        frame[x, y] = new Rgba64((ushort)(first + random.Next(range)), (ushort)(first + random.Next(range)), (ushort)(first + random.Next(range)), (ushort)(random.Next(4) == 0 ? 0 : 65535));
+                    }
+                }
+            }
+
+            var options = new HistogramEqualizationOptions
+            {
+                Mode = HistogramEqualizationMode.Adaptive,
+                TileCountX = random.Next(1, 12),
+                TileCountY = random.Next(1, 12),
+                ClipLimit = random.Next(4) switch { 0 => 1, 1 => 2.5, 2 => 40, _ => double.PositiveInfinity },
+                ColorMode = random.Next(2) == 0 ? HistogramColorMode.Luminance : HistogramColorMode.PerChannel,
+                ShareHistogramAcrossFrames = random.Next(2) == 0,
+            };
+            using Image actual = random.Next(2) == 0 ? image.Clone() : image.CloneAs<RgbaFloat>();
+            using var expected = actual.Clone();
+            actual.Equalize(options, Ct);
+            ToneCurveMapper.TestForceTables = true;
+            try
+            {
+                expected.Equalize(options, Ct);
+            }
+            finally
+            {
+                ToneCurveMapper.TestForceTables = false;
+            }
+
+            for (var i = 0; i < 2; i++)
+            {
+                Assert.Equal(ReadBytes(expected.Frames[i]), ReadBytes(actual.Frames[i]));
+            }
+        }
+
+        static byte[] ReadBytes(ImageFrame frame)
+        {
+            var bytes = new byte[frame.Width * frame.Height * PixelFormats.GetBytesPerPixel(frame.PixelFormat)];
+            frame.CopyPixelBytesTo(bytes);
+            return bytes;
+        }
+    }
+
+    [Fact]
+    public void ManySmallTilesOf16BitSamplesNeedLittleMemory()
+    {
+        // 64 x 64 tiles of 16 pixels: a table of 128 KiB per tile would need 512 MiB, two rows of these tables 16 MiB
+        var limits = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 8L * 1024 * 1024 } };
+        using var image = new Image<Gray16>(256, 256, default, limits);
+        for (var y = 0; y < 256; y++)
+        {
+            for (var x = 0; x < 256; x++)
+            {
+                image.Frames[0][x, y] = new Gray16((ushort)(20_000 + (x * 10) + y));
+            }
+        }
+
+        image.Equalize(new HistogramEqualizationOptions { Mode = HistogramEqualizationMode.Adaptive, TileCountX = 64, TileCountY = 64 }, Ct);
+        Assert.NotEqual(20_000, image.Frames[0][0, 0].Value);
+        Assert.Equal(0, image.Owner.Scope.GetLiveBytes(AllocationKind.Temporary));
+    }
+
+    [Fact]
     public void AdaptiveEqualizationOfAFrameSmallerThanTheGridUsesOneTilePerPixel()
     {
         using var image = Gray8Row(10, 20);
@@ -605,9 +684,9 @@ public sealed class HistogramTests
         image.Frames[0].ProcessPixelRows(_ => Assert.Throws<InvalidOperationException>(() => image.ComputeHistogram(HistogramChannel.Red)));
         Assert.Equal([10, 20, 30], ReadGray8(image.Frames[0]));
 
-        // The tables are rented before a pixel changes: 8 x 8 tiles of 65,536 levels need 8 MiB
-        var limits = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 4L * 1024 * 1024 } };
-        using var limited = new Image<Gray16>(64, 64, new Gray16(1000), limits);
+        // The tables are rented before a pixel changes: 2 rows of 8 tiles of 65,536 levels need 2 MiB
+        var limits = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 2L * 1024 * 1024 } };
+        using var limited = new Image<Gray16>(400, 400, new Gray16(1000), limits);
         limited.Frames[0][0, 0] = new Gray16(2000);
         Assert.Throws<ImageResourceLimitException>(() => limited.Equalize(new HistogramEqualizationOptions { Mode = HistogramEqualizationMode.Adaptive }, Ct));
         Assert.Equal(2000, limited.Frames[0][0, 0].Value);

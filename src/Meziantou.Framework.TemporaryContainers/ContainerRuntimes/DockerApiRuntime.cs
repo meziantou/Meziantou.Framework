@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Meziantou.Framework.TemporaryContainers.Internals;
 
-internal sealed class DockerApiRuntime : ContainerRuntime
+internal sealed partial class DockerApiRuntime : ContainerRuntime
 {
     private static readonly char[] ContainerPathSeparators = ['/', '\\'];
 
@@ -20,6 +20,7 @@ internal sealed class DockerApiRuntime : ContainerRuntime
     // daemon behind it never answers, and it has to leave room for a thread pool that is busy starting many tests.
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
 
+    private readonly Func<DockerEndpointDiscovery> _createDiscovery;
     private readonly DockerRegistryAuthProvider _authProvider;
     private readonly Lock _connectionLock = new();
     private volatile DockerApiConnection? _connection;
@@ -27,9 +28,15 @@ internal sealed class DockerApiRuntime : ContainerRuntime
     private volatile string? _unavailableReason;
 
     internal DockerApiRuntime()
+        : this(DockerEndpointDiscovery.CreateForCurrentProcess, new DockerRegistryAuthProvider())
+    {
+    }
+
+    internal DockerApiRuntime(Func<DockerEndpointDiscovery> createDiscovery, DockerRegistryAuthProvider authProvider)
         : base("DockerApi")
     {
-        _authProvider = new DockerRegistryAuthProvider();
+        _createDiscovery = createDiscovery;
+        _authProvider = authProvider;
     }
 
     public override async Task<bool> IsSupportedAsync(CancellationToken cancellationToken = default)
@@ -41,6 +48,8 @@ internal sealed class DockerApiRuntime : ContainerRuntime
 
     internal override bool LogsIncludeTimestamps => true;
 
+    internal override bool LogTimesMatchContainerTimes => true;
+
     internal override async Task<string> EnsureCreatedAsync(ContainerDefinition definition, CancellationToken cancellationToken)
     {
         if (definition.ReuseId is { } reuseId && await FindReusableContainerAsync(reuseId, cancellationToken).ConfigureAwait(false) is { } reusedContainerId)
@@ -51,8 +60,8 @@ internal sealed class DockerApiRuntime : ContainerRuntime
             Log.DockerApiEndpointSelected(logger, connection.Endpoint.DisplayName, connection.Endpoint.Source);
 
         var imageRef = await PrepareImageAsync(definition, cancellationToken).ConfigureAwait(false);
-        var payload = DockerApiCreateRequestBuilder.Build(definition, imageRef, hostIpSupported: !connection.IsWindowsDaemon);
-        using var content = new StringContent(DockerApiCreateRequestBuilder.Serialize(definition, payload), Encoding.UTF8, "application/json");
+        var payload = DockerApiCreateRequestBuilder.Build(definition, imageRef, hostIpSupported: !connection.IsWindowsDaemon, GetProxyVariables(connection, definition.Logging.Logger));
+        var body = DockerApiCreateRequestBuilder.Serialize(definition, payload);
         var endpoint = "/containers/create";
 
         // A reused container gets a deterministic name so the daemon itself rejects a second creation: two processes
@@ -71,8 +80,9 @@ internal sealed class DockerApiRuntime : ContainerRuntime
         if (query.Count > 0)
             endpoint += "?" + string.Join('&', query);
 
-        using var response = await SendAsync(HttpMethod.Post, endpoint, content, cancellationToken, allowedStatusCodes: definition.ReuseId is null ? null : [HttpStatusCode.Conflict]).ConfigureAwait(false);
-        if (response.StatusCode is HttpStatusCode.Conflict)
+        definition.Creation?.IsRequested = true;
+        var id = await PendingCreation.RunAsync(ct => SendCreateRequestAsync(endpoint, body, isConflictAllowed: definition.ReuseId is not null, ct), cancellationToken).ConfigureAwait(false);
+        if (id is null)
         {
             // Another process created the container between the lookup and the creation. Adopting it is the whole
             // point of a reuse identifier.
@@ -80,12 +90,23 @@ internal sealed class DockerApiRuntime : ContainerRuntime
                 ?? throw CreateException($"Unable to create the container: the name '{name}' is already used by a container that does not belong to this library.", HttpStatusCode.Conflict);
         }
 
+        await ConnectAdditionalNetworksAsync(id, definition, cancellationToken).ConfigureAwait(false);
+        return id;
+    }
+
+    /// <summary>Creates a container and returns its id, or <see langword="null"/> when its name is taken and <paramref name="isConflictAllowed"/> is set.</summary>
+    private async Task<string?> SendCreateRequestAsync(string endpoint, string body, bool isConflictAllowed, CancellationToken cancellationToken)
+    {
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+        using var response = await SendAsync(HttpMethod.Post, endpoint, content, cancellationToken, allowedStatusCodes: isConflictAllowed ? [HttpStatusCode.Conflict] : null).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.Conflict)
+            return null;
+
         using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         var createResponse = await JsonSerializer.DeserializeAsync(stream, DockerApiJsonContext.Default.CreateContainerResponse, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(createResponse?.Id))
             throw CreateException("Unable to create the container: the Docker API response does not contain an id.", statusCode: null);
 
-        await ConnectAdditionalNetworksAsync(createResponse.Id, definition, cancellationToken).ConfigureAwait(false);
         return createResponse.Id;
     }
 
@@ -104,7 +125,7 @@ internal sealed class DockerApiRuntime : ContainerRuntime
         catch
         {
             // The caller never learns the id of a container whose creation failed, so nobody else would remove it.
-            await DeleteQuietlyAsync(id).ConfigureAwait(false);
+            await DeleteQuietlyAsync(id, PendingCreation.GetCleanupTimeout(cancellationToken)).ConfigureAwait(false);
             throw;
         }
     }
@@ -121,11 +142,11 @@ internal sealed class DockerApiRuntime : ContainerRuntime
         using var response = await SendAsync(HttpMethod.Post, "/networks/" + Uri.EscapeDataString(attachment.Network) + "/connect", content, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task DeleteQuietlyAsync(string id)
+    private async Task DeleteQuietlyAsync(string id, TimeSpan timeout)
     {
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            using var cts = new CancellationTokenSource(timeout);
             await DeleteAsync(id, cts.Token).ConfigureAwait(false);
         }
         catch
@@ -170,7 +191,22 @@ internal sealed class DockerApiRuntime : ContainerRuntime
     {
         // 'v=1' removes the anonymous volumes the image declared, which would otherwise pile up after every run. Named
         // volumes are never touched by it.
-        using var response = await SendAsync(HttpMethod.Delete, "/containers/" + Uri.EscapeDataString(id) + "?force=1&v=1", content: null, cancellationToken, allowedStatusCodes: [HttpStatusCode.NotFound]).ConfigureAwait(false);
+        var endpoint = "/containers/" + Uri.EscapeDataString(id) + "?force=1&v=1";
+        using var response = await SendAsync(HttpMethod.Delete, endpoint, content: null, cancellationToken, allowedStatusCodes: [HttpStatusCode.NotFound, HttpStatusCode.Conflict]).ConfigureAwait(false);
+        if (response.StatusCode is not HttpStatusCode.Conflict)
+            return;
+
+        // The daemon is already removing the container, for instance because it is removed when it exits. The caller
+        // expects it to be gone.
+        for (var i = 0; i < 50; i++)
+        {
+            if (!await ExistsAsync(id, cancellationToken).ConfigureAwait(false))
+                return;
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+        }
+
+        using var _ = await SendAsync(HttpMethod.Delete, endpoint, content: null, cancellationToken, allowedStatusCodes: [HttpStatusCode.NotFound]).ConfigureAwait(false);
     }
 
     internal override async Task<bool> ExistsAsync(string id, CancellationToken cancellationToken)
@@ -297,8 +333,50 @@ internal sealed class DockerApiRuntime : ContainerRuntime
         var endpoint = BuildLogsEndpoint(id, options);
         using var response = await SendAsync(HttpMethod.Get, endpoint, content: null, cancellationToken, completionOption: HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        await foreach (var entry in ReadMultiplexedLogsAsync(stream, cancellationToken).ConfigureAwait(false))
+        var entries = await HasTerminalAsync(id, response, cancellationToken).ConfigureAwait(false) ? ReadRawLogsAsync(stream, cancellationToken) : ReadMultiplexedLogsAsync(stream, cancellationToken);
+        await foreach (var entry in entries.ConfigureAwait(false))
             yield return entry;
+    }
+
+    /// <summary>Determines whether the logs come from a terminal, in which case the daemon sends them as they are, without the frames that separate the standard output from the standard error.</summary>
+    private async Task<bool> HasTerminalAsync(string id, HttpResponseMessage logs, CancellationToken cancellationToken)
+    {
+        // The daemons older than API 1.42 give the same type to both formats
+        if (logs.Content.Headers.ContentType?.MediaType is "application/vnd.docker.multiplexed-stream")
+            return false;
+
+        try
+        {
+            var info = await InspectAsync(id, cancellationToken).ConfigureAwait(false);
+            return info.HasTerminal;
+        }
+        catch (ContainerRuntimeException ex) when (ex.StatusCode is HttpStatusCode.NotFound)
+        {
+            // The container was removed in the meantime
+            return false;
+        }
+    }
+
+    /// <summary>Reads the logs of a container that has a terminal. A terminal has a single output, reported as the standard output.</summary>
+    internal static async IAsyncEnumerable<LogEntry> ReadRawLogsAsync(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var buffer = new DockerStreamTextBuffer();
+        var bytes = new byte[4096];
+        int read;
+        do
+        {
+            read = await stream.ReadAsync(bytes, cancellationToken).ConfigureAwait(false);
+            buffer.Append(bytes.AsSpan(0, read), flush: read is 0);
+            while (TryReadLogLine(buffer, LogStream.Stdout, out var entry, hasPartTimestamps: true))
+            {
+                if (entry is not null)
+                    yield return entry;
+            }
+        }
+        while (read > 0);
+
+        if (TryReadTrailingLogLine(buffer, LogStream.Stdout, hasPartTimestamps: true) is { } trailing)
+            yield return trailing;
     }
 
     internal static string BuildLogsEndpoint(string id, ContainerLogsOptions options)
@@ -379,17 +457,47 @@ internal sealed class DockerApiRuntime : ContainerRuntime
 
         await using (upgraded.ConfigureAwait(false))
         {
+            using var inputCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            using var outputCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
             // The output is read while the input is written: a process that echoes its input would otherwise fill the
             // buffers of the connection and never read the rest.
-            var output = ReadExecOutputAsync(upgraded.Stream, options, cancellationToken);
-            await WriteStandardInputAsync(upgraded, standardInput, cancellationToken).ConfigureAwait(false);
-            return await output.ConfigureAwait(false);
+            var output = ReadExecOutputAsync(upgraded.Stream, options, outputCancellation.Token);
+            var input = WriteStandardInputAsync(upgraded, standardInput, options.Tty, inputCancellation.Token);
+            await Task.WhenAny(input, output).ConfigureAwait(false);
+            if (input.IsFaulted && !output.IsCompleted)
+            {
+                // The process waits for an input that does not come
+                await outputCancellation.CancelAsync().ConfigureAwait(false);
+                await WaitForAbandonedTaskAsync(output).ConfigureAwait(false);
+                await input.ConfigureAwait(false);
+            }
+
+            // The output ends with the process, which does not have to read its whole input. The source can still be
+            // waiting for data that nobody needs any more.
+            try
+            {
+                return await output.ConfigureAwait(false);
+            }
+            finally
+            {
+                await inputCancellation.CancelAsync().ConfigureAwait(false);
+                await WaitForAbandonedTaskAsync(input).ConfigureAwait(false);
+            }
         }
     }
 
-    /// <summary>Copies the standard input to the exec. The source is read asynchronously, so a slow source does not hold a thread of the pool while it is pumped.</summary>
-    private static async Task WriteStandardInputAsync(DockerApiTransport.UpgradedConnection connection, InputSource standardInput, CancellationToken cancellationToken)
+    /// <summary>Waits for a canceled task whose result does not matter. A source or a target can ignore its cancellation, so the wait is limited.</summary>
+    private static async Task WaitForAbandonedTaskAsync(Task task)
     {
+        _ = task.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None)).ConfigureAwait(false);
+    }
+
+    /// <summary>Copies the standard input to the exec. The source is read asynchronously, so a slow source does not hold a thread of the pool while it is pumped.</summary>
+    private static async Task WriteStandardInputAsync(DockerApiTransport.UpgradedConnection connection, InputSource standardInput, bool tty, CancellationToken cancellationToken)
+    {
+        var isLineStart = true;
         var buffer = ArrayPool<byte>.Shared.Rent(81920);
         try
         {
@@ -399,23 +507,43 @@ internal sealed class DockerApiRuntime : ContainerRuntime
                 if (read <= 0)
                     break;
 
-                await connection.Stream.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                if (!await TrySendAsync(async () => await connection.Stream.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false)).ConfigureAwait(false))
+                    return;
+
+                isLineStart = buffer[read - 1] is (byte)'\n' or (byte)'\r';
             }
 
-            await connection.Stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-            await connection.CloseWriteAsync().ConfigureAwait(false);
-        }
-        catch (IOException)
-        {
-            // A process that exits without reading its whole input closes the connection under the writer. What it
-            // printed and its exit code are still what the caller asked for.
-        }
-        catch (SocketException)
-        {
+            await TrySendAsync(async () =>
+            {
+                // Closing the input would close the terminal, and the output that was not read yet with it. The end of the
+                // input of a terminal is a character (Ctrl+D), which only means that at the start of a line: elsewhere, the
+                // first one sends the unfinished line to the process.
+                if (tty)
+                    await connection.Stream.WriteAsync(isLineStart ? "\u0004"u8.ToArray() : "\u0004\u0004"u8.ToArray(), cancellationToken).ConfigureAwait(false);
+
+                await connection.Stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                if (!tty)
+                    await connection.CloseWriteAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        // A process that exits without reading its whole input closes the connection under the writer. What it printed and its
+        // exit code are still what the caller asked for. A failure of the source is not ignored: the process waits for the rest.
+        static async Task<bool> TrySendAsync(Func<Task> send)
+        {
+            try
+            {
+                await send().ConfigureAwait(false);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or SocketException)
+            {
+                return false;
+            }
         }
     }
 
@@ -482,7 +610,7 @@ internal sealed class DockerApiRuntime : ContainerRuntime
                     ?? throw CreateException("Unable to inspect exec command result.", statusCode: null);
 
                 if (!result.Running && result.ExitCode is { } exitCode)
-                    return exitCode;
+                    return unchecked((int)exitCode);
             }
 
             await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
@@ -493,11 +621,28 @@ internal sealed class DockerApiRuntime : ContainerRuntime
     internal override async Task<Stream> OpenReadAsync(string id, string path, CancellationToken cancellationToken)
     {
         var (resolvedPath, _) = await ResolvePathAsync(id, path, cancellationToken).ConfigureAwait(false);
-        return await OpenArchiveFileAsync(id, resolvedPath, path, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var (content, _, _) = await OpenArchiveFileAsync(id, resolvedPath, path, cancellationToken).ConfigureAwait(false);
+            return content;
+        }
+        catch (ContainerRuntimeException ex) when (ex.StatusCode is HttpStatusCode.NotFound)
+        {
+            // The daemon does not see the mounts of the running container, such as /proc, while its processes do
+            try
+            {
+                return await ContainerFileCommands.OpenReadAsync(this, id, path, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ContainerRuntimeException)
+            {
+            }
+
+            throw;
+        }
     }
 
     /// <summary>Opens the file the archive endpoint returns for a path. The returned stream reads the file from the response as it is read, and owns the response.</summary>
-    private async Task<Stream> OpenArchiveFileAsync(string id, string resolvedPath, string requestedPath, CancellationToken cancellationToken)
+    private async Task<(Stream Content, UnixFileMode Mode, DateTimeOffset ModificationTime)> OpenArchiveFileAsync(string id, string resolvedPath, string requestedPath, CancellationToken cancellationToken)
     {
         var response = await SendAsync(HttpMethod.Get, BuildArchiveEndpoint(id, resolvedPath), content: null, cancellationToken, completionOption: HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
         try
@@ -518,8 +663,12 @@ internal sealed class DockerApiRuntime : ContainerRuntime
         var seekableContent = await DockerApiTarArchive.EnsureSeekableAsync(content, cancellationToken).ConfigureAwait(false);
         try
         {
-            var entryName = GetContainerPathName(path);
-            await PutArchiveAsync(id, GetContainerParentPath(path), (destination, ct) => DockerApiTarArchive.WriteFileAsync(destination, entryName, seekableContent, DockerApiTarArchive.RegularFileMode, ct), cancellationToken).ConfigureAwait(false);
+            var (resolvedPath, stat) = await ResolveDestinationAsync(id, path, isDirectory: false, cancellationToken).ConfigureAwait(false);
+            if (stat is { IsDirectory: true })
+                throw CreateException($"Unable to write the file '{path}' to the container: the path is a directory.", statusCode: null);
+
+            var entryName = GetContainerPathName(resolvedPath);
+            await PutArchiveAsync(id, GetContainerParentPath(resolvedPath), (destination, ct) => DockerApiTarArchive.WriteFileAsync(destination, entryName, seekableContent, DockerApiTarArchive.RegularFileMode, ct), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -531,13 +680,18 @@ internal sealed class DockerApiRuntime : ContainerRuntime
     internal override async Task CopyToContainerAsync(string id, string source, string destination, CancellationToken cancellationToken)
     {
         // 'docker cp' copies into an existing directory under the name of the source, and renames the source to the destination otherwise.
-        var destinationIsDirectory = await StatPathAsync(id, destination, cancellationToken).ConfigureAwait(false) is { IsDirectory: true };
-        var targetDirectory = destinationIsDirectory ? destination : GetContainerParentPath(destination);
-        var entryName = GetContainerPathName(destinationIsDirectory ? source : destination);
+        var sourceIsDirectory = Directory.Exists(source);
+        var (resolvedDestination, stat) = await ResolveDestinationAsync(id, destination, sourceIsDirectory, cancellationToken).ConfigureAwait(false);
+        var destinationIsDirectory = stat is { IsDirectory: true };
+        var targetDirectory = destinationIsDirectory ? resolvedDestination : GetContainerParentPath(resolvedDestination);
+        var entryName = GetContainerPathName(destinationIsDirectory ? source : resolvedDestination);
 
-        if (Directory.Exists(source))
+        if (sourceIsDirectory)
         {
-            await PutArchiveAsync(id, targetDirectory, (stream, ct) => DockerApiTarArchive.WriteDirectoryAsync(stream, source, entryName + "/", additionalFile: null, ignore: null, ct), cancellationToken).ConfigureAwait(false);
+            if (stat is { IsDirectory: false })
+                throw CreateException($"Unable to copy the directory '{source}' to the container: '{destination}' is a file.", statusCode: null);
+
+            await PutArchiveAsync(id, targetDirectory, (stream, ct) => DockerApiTarArchive.WriteDirectoryAsync(stream, source, entryName + "/", additionalFile: null, ignore: null, onSocketSkipped: null, ct), cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -566,9 +720,22 @@ internal sealed class DockerApiRuntime : ContainerRuntime
         if (Path.GetDirectoryName(Path.GetFullPath(targetFile)) is { } parent)
             Directory.CreateDirectory(parent);
 
-        await using var content = await OpenArchiveFileAsync(id, resolvedSource, source, cancellationToken).ConfigureAwait(false);
-        await using var file = File.Create(targetFile);
-        await content.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
+        var (content, mode, modificationTime) = await OpenArchiveFileAsync(id, resolvedSource, source, cancellationToken).ConfigureAwait(false);
+        await using (content.ConfigureAwait(false))
+            await DockerApiTarArchive.WriteHostFileAsync(targetFile, content, mode, modificationTime, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Resolves the path a file or a directory is written to. The daemon replaces a last segment that is a link instead of following it.</summary>
+    private async Task<(string Path, DockerApiModels.ContainerPathStat? Stat)> ResolveDestinationAsync(string id, string path, bool isDirectory, CancellationToken cancellationToken)
+    {
+        var (resolvedPath, stat) = await ResolvePathAsync(id, path, cancellationToken).ConfigureAwait(false);
+
+        // Without this, the separator would be lost, and a file would be created under the name of the directory. A directory
+        // that is copied creates it.
+        if (!isDirectory && stat is not { IsDirectory: true } && path.Length > 0 && ContainerPathSeparators.Contains(path[^1]))
+            throw CreateException($"Unable to copy to '{path}': the container does not have this directory.", HttpStatusCode.NotFound);
+
+        return (resolvedPath, stat);
     }
 
     /// <summary>Replaces a path that is a symbolic link with the path it points to.</summary>
@@ -585,8 +752,21 @@ internal sealed class DockerApiRuntime : ContainerRuntime
     /// <summary>Extracts an archive in a directory of the container. The archive is written into the body of the request as it is sent.</summary>
     private async Task PutArchiveAsync(string id, string directory, Func<Stream, CancellationToken, Task> writeArchive, CancellationToken cancellationToken)
     {
-        using var content = DockerApiTarArchive.CreateContent(writeArchive);
-        using var response = await SendAsync(HttpMethod.Put, BuildArchiveEndpoint(id, directory), content, cancellationToken).ConfigureAwait(false);
+        var endpoint = BuildArchiveEndpoint(id, directory);
+        try
+        {
+            using var content = DockerApiTarArchive.CreateContent(writeArchive);
+            using var response = await SendAsync(HttpMethod.Put, endpoint, content, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ContainerRuntimeException ex) when (ex.InnerException is HttpRequestException or IOException)
+        {
+            // The daemon refuses an archive, such as for a directory that does not exist, before it reads it. It then closes
+            // the connection while a large archive is still being sent, and its answer is lost. An empty archive gets the
+            // same answer, and changes nothing if it is accepted.
+            using var emptyContent = DockerApiTarArchive.CreateContent(static async (stream, ct) => await stream.WriteAsync(new byte[1024], ct).ConfigureAwait(false));
+            using var response = await SendAsync(HttpMethod.Put, endpoint, emptyContent, cancellationToken).ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>Reads the metadata the daemon reports for a container path. Returns <see langword="null"/> when the path does not exist.</summary>
@@ -719,6 +899,22 @@ internal sealed class DockerApiRuntime : ContainerRuntime
         return null;
     }
 
+    /// <summary>Gets the proxies the docker configuration sets for the daemon. A configuration that cannot be read gives none, like in the docker CLI: nothing else needs it when the image is on the machine.</summary>
+    private IReadOnlyList<KeyValuePair<string, string>> GetProxyVariables(DockerApiConnection connection, ILogger? logger)
+    {
+        try
+        {
+            return _authProvider.GetProxyVariables(connection.Endpoint.DockerHost);
+        }
+        catch (ContainerRuntimeException ex)
+        {
+            if (logger is not null)
+                Log.ProxiesIgnored(logger, ex.Message);
+
+            return [];
+        }
+    }
+
     private async Task<string> PrepareImageAsync(ContainerDefinition definition, CancellationToken cancellationToken)
     {
         var logger = definition.Logging.Logger;
@@ -744,116 +940,6 @@ internal sealed class DockerApiRuntime : ContainerRuntime
             default:
                 throw new NotSupportedException($"Image source '{definition.Image.GetType()}' is not supported.");
         }
-    }
-
-    private async Task<string> BuildImageAsync(ContainerDefinition definition, DockerfileImage dockerfile, CancellationToken cancellationToken)
-    {
-        var settings = dockerfile.Settings;
-        var tag = ImageBuild.GetTag(dockerfile);
-        var contextDirectory = Path.GetFullPath(dockerfile.ContextDirectory);
-        var dockerfileName = Path.GetRelativePath(contextDirectory, Path.GetFullPath(dockerfile.DockerfilePath)).Replace('\\', '/');
-
-        // The daemon only ever sees the build context, so a Dockerfile stored outside of it is added to the archive under a name of our own.
-        (string SourcePath, string EntryName)? additionalFile = null;
-        if (Path.IsPathRooted(dockerfileName) || dockerfileName.StartsWith("../", StringComparison.Ordinal))
-        {
-            dockerfileName = "Dockerfile.meziantou-tc-" + Guid.NewGuid().ToString("N");
-            additionalFile = (dockerfile.DockerfilePath, dockerfileName);
-        }
-
-        // The context is archived into the body of the request as it is sent, rather than into a temporary file first.
-        var ignore = await DockerIgnore.LoadAsync(contextDirectory, dockerfile.DockerfilePath, dockerfileName, cancellationToken).ConfigureAwait(false);
-        using var content = DockerApiTarArchive.CreateContent((stream, ct) => DockerApiTarArchive.WriteDirectoryAsync(stream, contextDirectory, entryPrefix: "", additionalFile, ignore, ct));
-
-        // The labels are what the cleanup and the reaper find a built image by.
-        var labels = ImageBuild.GetLabels(definition, dockerfile, includeLibraryLabels: true);
-        var endpoint = new StringBuilder("/build?rm=1&dockerfile=").Append(Uri.EscapeDataString(dockerfileName))
-            .Append("&t=").Append(Uri.EscapeDataString(tag))
-            .Append("&labels=").Append(Uri.EscapeDataString(JsonSerializer.Serialize(labels, DockerApiJsonContext.Default.DictionaryStringString)));
-
-        if (settings.BuildArguments.Count > 0)
-        {
-            var buildArguments = new Dictionary<string, string>(settings.BuildArguments, StringComparer.Ordinal);
-            endpoint.Append("&buildargs=").Append(Uri.EscapeDataString(JsonSerializer.Serialize(buildArguments, DockerApiJsonContext.Default.DictionaryStringString)));
-        }
-
-        if (settings.Target is not null)
-            endpoint.Append("&target=").Append(Uri.EscapeDataString(settings.Target));
-
-        if (settings.GetPlatform(definition) is { } platform)
-            endpoint.Append("&platform=").Append(Uri.EscapeDataString(platform));
-
-        if (settings.NoCache)
-            endpoint.Append("&nocache=1");
-
-        if (settings.Pull)
-            endpoint.Append("&pull=1");
-
-        // The daemon pulls the base images itself, with the credentials the client sends for each registry, like the
-        // docker CLI does.
-        var registryConfig = await GetRegistryConfigAsync(dockerfile, cancellationToken).ConfigureAwait(false);
-
-        var connection = await EnsureConnectionOrThrowAsync(cancellationToken).ConfigureAwait(false);
-        using var request = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(connection, endpoint.ToString()))
-        {
-            Content = content,
-        };
-
-        if (registryConfig is not null)
-            request.Headers.TryAddWithoutValidation("X-Registry-Config", registryConfig);
-
-        using var response = await connection.HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-            throw await CreateRequestExceptionAsync(response, request.Method.Method, request.RequestUri?.AbsolutePath ?? "/build", cancellationToken).ConfigureAwait(false);
-
-        // The daemon answers as soon as the build starts, so a failure is only reported in the stream of messages that follows.
-        await ReadProgressAsync(response, "Unable to build the image from '" + dockerfile.DockerfilePath + "': ", cancellationToken, ImageBuild.CreateOutputCallback(definition, dockerfile)).ConfigureAwait(false);
-        return tag;
-    }
-
-    private async Task<string?> GetRegistryConfigAsync(DockerfileImage dockerfile, CancellationToken cancellationToken)
-    {
-        var content = await File.ReadAllTextAsync(dockerfile.DockerfilePath, cancellationToken).ConfigureAwait(false);
-        var images = DockerfileBaseImages.Parse(content, dockerfile.Settings.BuildArguments);
-        return images.Count is 0 ? null : await _authProvider.GetRegistryConfigHeaderValueAsync(images, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<string> LoadImageAsync(ArchiveImage archive, CancellationToken cancellationToken)
-    {
-        await using var file = File.OpenRead(archive.ArchivePath);
-        using var content = new StreamContent(file);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/x-tar");
-
-        using var response = await SendAsync(HttpMethod.Post, "/images/load", content, cancellationToken, completionOption: HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
-        var output = await ReadProgressAsync(response, "Unable to load the image archive '" + archive.ArchivePath + "': ", cancellationToken).ConfigureAwait(false);
-        return ContainerImageOutputParser.TryParseLoadedImage(output)
-            ?? throw CreateException("Unable to determine the image reference from the load output: " + output, statusCode: null);
-    }
-
-    /// <summary>Reads the stream of JSON messages the daemon answers a build or a load with, and returns the text they carry. A failure is only ever reported there.</summary>
-    private async Task<string> ReadProgressAsync(HttpResponseMessage response, string errorPrefix, CancellationToken cancellationToken, Action<string>? onOutput = null)
-    {
-        var output = new StringBuilder();
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var reader = new StreamReader(stream);
-        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
-        {
-            if (line.Length is 0)
-                continue;
-
-            var progress = JsonSerializer.Deserialize(line, DockerApiJsonContext.Default.PullProgress);
-            var errorMessage = progress?.ErrorDetail?.Message ?? progress?.Error;
-            if (!string.IsNullOrEmpty(errorMessage))
-                throw CreateException(errorPrefix + errorMessage, statusCode: null);
-
-            if (progress?.Stream is { } text)
-            {
-                output.Append(text);
-                onOutput?.Invoke(text);
-            }
-        }
-
-        return output.ToString();
     }
 
     private Task<bool> ImageExistsAsync(string imageName, string? platform, ILogger? logger, CancellationToken cancellationToken)
@@ -915,7 +1001,7 @@ internal sealed class DockerApiRuntime : ContainerRuntime
         if (!string.IsNullOrEmpty(registryAuth))
             request.Headers.TryAddWithoutValidation("X-Registry-Auth", registryAuth);
 
-        using var response = await connection.HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        using var response = await SendRequestAsync(connection, request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 
         if (!response.IsSuccessStatusCode)
             throw await CreateRequestExceptionAsync(response, request.Method.Method, request.RequestUri?.AbsolutePath ?? endpoint, cancellationToken).ConfigureAwait(false);
@@ -933,7 +1019,7 @@ internal sealed class DockerApiRuntime : ContainerRuntime
             Content = content,
         };
 
-        var response = await connection.HttpClient.SendAsync(request, completionOption, cancellationToken).ConfigureAwait(false);
+        var response = await SendRequestAsync(connection, request, completionOption, cancellationToken).ConfigureAwait(false);
 
         if (response.IsSuccessStatusCode || allowedStatusCodes is not null && Array.IndexOf(allowedStatusCodes, response.StatusCode) >= 0)
             return response;
@@ -943,6 +1029,22 @@ internal sealed class DockerApiRuntime : ContainerRuntime
             throw await CreateRequestExceptionAsync(response, method.Method, request.RequestUri?.AbsolutePath ?? endpoint, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <summary>Sends a request. A daemon that cannot be reached is reported like every other failure of the runtime.</summary>
+    private async Task<HttpResponseMessage> SendRequestAsync(DockerApiConnection connection, HttpRequestMessage request, HttpCompletionOption completionOption, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await connection.HttpClient.SendAsync(request, completionOption, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            throw CreateConnectionException(connection, ex);
+        }
+    }
+
+    private ContainerRuntimeException CreateConnectionException(DockerApiConnection connection, Exception exception)
+        => new($"The communication with the Docker daemon at '{connection.Endpoint.DisplayName}' failed: {GetInnermostMessage(exception)}", this, exception);
 
     private static string BuildEndpoint(DockerApiConnection connection, string endpoint)
     {
@@ -980,11 +1082,22 @@ internal sealed class DockerApiRuntime : ContainerRuntime
         using var reader = new DockerMultiplexedStreamReader(stream);
         using var standardOutput = new DockerStreamTextBuffer();
         using var standardError = new DockerStreamTextBuffer();
+        var isStandardOutputLineStart = true;
+        var isStandardErrorLineStart = true;
         while (await reader.ReadFrameAsync(cancellationToken).ConfigureAwait(false))
         {
             var logStream = reader.CurrentStream;
             var buffer = logStream is LogStream.Stderr ? standardError : standardOutput;
-            buffer.Append(reader.CurrentPayload, flush: false);
+
+            // The daemon sends a long line in several frames, and writes a timestamp at the start of each of them. Only the
+            // one at the start of the line is part of the entry.
+            ref var isLineStart = ref logStream is LogStream.Stderr ? ref isStandardErrorLineStart : ref isStandardOutputLineStart;
+            var payload = reader.CurrentPayload;
+            if (!isLineStart)
+                payload = payload[LogParts.GetTimestampLength(payload)..];
+
+            isLineStart = reader.CurrentPayload[^1] is (byte)'\n';
+            buffer.Append(payload, flush: false);
             while (TryReadLogLine(buffer, logStream, out var entry))
             {
                 if (entry is not null)
@@ -1036,7 +1149,7 @@ internal sealed class DockerApiRuntime : ContainerRuntime
     }
 
     /// <summary>Reads the next complete line of a stream. The entry is <see langword="null"/> for an empty line.</summary>
-    private static bool TryReadLogLine(DockerStreamTextBuffer buffer, LogStream stream, out LogEntry? entry)
+    private static bool TryReadLogLine(DockerStreamTextBuffer buffer, LogStream stream, out LogEntry? entry, bool hasPartTimestamps = false)
     {
         if (!buffer.TryReadLine(out var line))
         {
@@ -1044,26 +1157,27 @@ internal sealed class DockerApiRuntime : ContainerRuntime
             return false;
         }
 
-        entry = ParseLogLine(stream, line);
+        entry = ParseLogLine(stream, line, hasPartTimestamps);
         return true;
     }
 
     /// <summary>Reads what is left of a stream that ended without a newline. Trimming the carriage returns mirrors what <see cref="DockerStreamTextBuffer.TryReadLine"/> does for every other line, which matters when the stream stops between the CR and the LF of a CRLF ending.</summary>
-    private static LogEntry? TryReadTrailingLogLine(DockerStreamTextBuffer buffer, LogStream stream)
+    private static LogEntry? TryReadTrailingLogLine(DockerStreamTextBuffer buffer, LogStream stream, bool hasPartTimestamps = false)
     {
         var line = buffer.Pending.TrimEnd('\r');
-        var entry = buffer.Pending.IsEmpty ? null : ParseLogLine(stream, line);
+        var entry = buffer.Pending.IsEmpty ? null : ParseLogLine(stream, line, hasPartTimestamps);
         buffer.Clear();
         return entry;
     }
 
-    private static LogEntry? ParseLogLine(LogStream stream, ReadOnlySpan<char> line)
+    private static LogEntry? ParseLogLine(LogStream stream, ReadOnlySpan<char> line, bool hasPartTimestamps)
     {
         var spaceIndex = line.IndexOf(' ');
         if (spaceIndex > 0 &&
             DateTimeOffset.TryParse(line[..spaceIndex], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp))
         {
-            return new LogEntry(stream, line[(spaceIndex + 1)..].ToString(), timestamp);
+            var text = line[(spaceIndex + 1)..];
+            return new LogEntry(stream, hasPartTimestamps ? LogParts.RemoveTimestamps(text) : text.ToString(), timestamp);
         }
 
         if (line.IsEmpty)
@@ -1109,7 +1223,7 @@ internal sealed class DockerApiRuntime : ContainerRuntime
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The certificates are disposed in the finally block, unless the published connection owns them.")]
     private async Task<DockerApiConnection?> ProbeConnectionAsync()
     {
-        var discovery = DockerEndpointDiscovery.CreateForCurrentProcess().Discover();
+        var discovery = _createDiscovery().Discover();
         var failures = new List<string>(discovery.Diagnostics);
         foreach (var endpoint in discovery.Endpoints)
         {

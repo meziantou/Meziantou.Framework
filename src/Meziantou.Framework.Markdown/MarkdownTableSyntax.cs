@@ -85,6 +85,9 @@ public sealed class MarkdownTableSyntax : MarkdownBlockSyntax
     /// <summary>Gets a value indicating whether this is a pipe table of Markdig, read with <see cref="MarkdownExtensions.PipeTables"/>, and not a table of GitHub Flavored Markdown.</summary>
     public bool IsPipeTable => Kind() == SyntaxKind.PipeTable;
 
+    /// <summary>Gets a value indicating whether this is a table of GitHub Flavored Markdown without a row after its delimiter row.</summary>
+    internal bool HasOnlyHeader => !IsPipeTable && AllRows is [{ IsHeader: true }, { IsDelimiter: true }];
+
     /// <summary>Gets the alignment of each column of the delimiter row.</summary>
     /// <remarks>
     /// A table of GitHub Flavored Markdown has as many columns as its delimiter row has cells. A pipe table has as many columns as

@@ -35,6 +35,12 @@ internal sealed class SourceText
     public int UnboundNameFunctionStart { get; init; } = -1;
 
     /// <summary>
+    /// Gets the offset at which the function of <see cref="UnboundNameFunctionStart"/> must end, or -1 when it is not checked:
+    /// the body of an event handler content attribute is not a FunctionBody when it closes the function.
+    /// </summary>
+    public int UnboundNameFunctionEnd { get; init; } = -1;
+
+    /// <summary>
     /// Gets whether the code compiled from the source can run in several engines (a <see cref="JsPreparedScript"/>): the
     /// engines keep the inline caches of its templates (<see cref="JsEngine.GetInlineCaches"/>).
     /// </summary>

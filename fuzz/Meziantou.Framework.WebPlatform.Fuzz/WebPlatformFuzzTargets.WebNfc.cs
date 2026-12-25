@@ -42,15 +42,16 @@ public static partial class WebPlatformFuzzTargets
         {
             json = JsonNode.Parse(data, documentOptions: new JsonDocumentOptions { MaxDepth = 256, AllowDuplicateProperties = false });
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
+            // The names of the properties are read to find the duplicates: the escape of a lone surrogate throws an InvalidOperationException
             return;
         }
 
         // The message of NDEFReader.write() can also be a string (a text record) or bytes (a mime record)
         switch (json)
         {
-            case JsonValue value when value.TryGetValue<string>(out var text):
+            case JsonValue value when GetText(value) is { } text:
                 var textRecords = NdefRecordFactory.ForCurrentGlobal().CreateMessageSource(text);
                 FuzzAssert.Equal(1, textRecords.Count, "A string is not written as one record");
                 var textRecord = textRecords[0];
@@ -170,7 +171,7 @@ public static partial class WebPlatformFuzzTargets
                 Lang = GetString(recordObject, "lang"),
                 Data = recordObject["data"] switch
                 {
-                    JsonValue value when value.TryGetValue<string>(out var text) => text,
+                    JsonValue value => GetText(value),
                     JsonArray bytes => bytes.Select(item => item is JsonValue value && value.TryGetValue<int>(out var number) ? (byte)number : (byte)0).ToArray(),
                     JsonObject nested => ToNdefMessageInit(nested) ?? (object)"",
                     _ => null,
@@ -180,7 +181,21 @@ public static partial class WebPlatformFuzzTargets
 
         return new NdefMessageInit { Records = result };
 
-        static string? GetString(JsonObject value, string name) => value[name] is JsonValue member && member.TryGetValue<string>(out var text) ? text : null;
+        static string? GetString(JsonObject value, string name) => value[name] is JsonValue member ? GetText(member) : null;
+    }
+
+    // System.Text.Json parses the escape of a lone surrogate, and cannot return the string: it is not a string of the message
+    // (the bindings replace the lone surrogates before the library gets them)
+    private static string? GetText(JsonValue value)
+    {
+        try
+        {
+            return value.TryGetValue<string>(out var text) ? text : null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetNdefMessageSeeds()

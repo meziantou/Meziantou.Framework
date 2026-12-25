@@ -38,7 +38,7 @@ var data = document.ToByteArray();
 | [AddSignatureField](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.AddSignatureField) | Signature field, not signed | [PdfFormFieldOptions](cref:Meziantou.Framework.Pdf.PdfFormFieldOptions) |
 
 - A name with periods (`address.city`) creates the field in a hierarchy: the parent fields are created when the form has none, 32 levels deep at most. A name that the form already has throws `ArgumentException`.
-- Every options class derives from [PdfFormFieldOptions](cref:Meziantou.Framework.Pdf.PdfFormFieldOptions): the alternate name shown as a tooltip, read-only, required, the font, its size and the color of the text, the border and the background. The text is in Helvetica 12 by default; a font size of 0 fits the text in the widget.
+- Every options class derives from [PdfFormFieldOptions](cref:Meziantou.Framework.Pdf.PdfFormFieldOptions): the alternate name shown as a tooltip, read-only, required, the font, its size and the color of the text, the border and the background. The text is in Helvetica 12 by default; a font size of 0 fits the text in the widget (from 4 to 12 points for a multiline field, whose lines are wrapped at the size chosen).
 - Check boxes and radio buttons show a check mark, a circle, a cross, a diamond, a square or a star ([PdfCheckBoxStyle](cref:Meziantou.Framework.Pdf.PdfCheckBoxStyle)). Their appearances draw the symbol as a path, so no font is needed to show it.
 - [PdfSigner](cref:Meziantou.Framework.Pdf.Signing.PdfSigner) signs a signature field created this way when [FieldName](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.FieldName) is its name: see [Digital signatures](../07-Security/04-DigitalSignatures.md).
 - The fields can be added to a document that has a form, and the created fields are read, filled and flattened like the others.
@@ -89,8 +89,10 @@ document.SaveIncremental(output);
 
 - [FindField](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.FindField) finds a field by its fully qualified name, the names of the field and its parents separated by periods (`address.city`). [GetFields](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.GetFields) returns the fields that have a value, [Fields](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.Fields) the fields at the top of the hierarchy.
 - Setting a value writes the value and the appearance of the widgets of the field: the text of a text field in the font, size and color of its default appearance, the state of a check box or of radio buttons, the chosen options of a choice field. The other fields do not change. The text is drawn with the embedded font of the default appearance when the form knows it (see [Use an embedded font](#use-an-embedded-font)), otherwise with the standard 14 font that matches it.
+- The line breaks of the value of a multiline field start new lines; the other text fields show them as spaces. A text longer than the maximum length of its field is cut.
+- Setting a value removes the rich text of the field (`/RV`), which viewers would show instead of the new value. The border of the widget is drawn in its style: solid, dashed, beveled, inset or underlined.
 - A read-only field throws `InvalidOperationException`; a value that is not an option of a choice field or of radio buttons throws `ArgumentException`.
-- An incremental save appends the changes: the signatures of the document stay valid.
+- An incremental save appends the changes: the signatures of the document stay valid. It writes the last value of each field only: the values set before it, since the document was opened, are not in the file. The values of the original file stay in it.
 
 | Field | Class | Value |
 | --- | --- | --- |
@@ -123,7 +125,9 @@ var result = document.Form.ImportData(data);
 <!-- endref -->
 
 - Each value is set as [Value](cref:Meziantou.Framework.Pdf.PdfFormField.Value) sets it: the appearances of the widgets are written again, and an incremental save keeps the signatures valid.
-- [PdfFormImportResult](cref:Meziantou.Framework.Pdf.PdfFormImportResult) lists the fields updated, the names the form has no field for, and the values rejected with the reason: a read-only field, a value that is not an option, a push button or a signature.
+- [PdfFormImportResult](cref:Meziantou.Framework.Pdf.PdfFormImportResult) lists the fields updated, the names the form has no field for, and the values rejected with the reason: a read-only field, a value that is not an option, a text longer than the maximum length of its field, a push button or a signature.
+- Fields that have the same fully qualified name are one field: the export writes the name once, with the first value that is set, and the import sets the value of all of them. When the data gives a name several times, the last value is set.
+- The files are read in the encoding they declare: the XML declaration or the byte order mark of an XFDF file read from a stream, and the `/Encoding` entry of an FDF file (`utf_8`, `utf_16`, `Shift-JIS`, `GBK`, `BigFive`, `UHC`).
 - The names of [PdfFormDataField](cref:Meziantou.Framework.Pdf.PdfFormDataField) are fully qualified (`address.city`); the files store them as a hierarchy of partial names, 64 levels deep at most: the last partial name of a longer name keeps its dots. A list box with several choices has several [Values](cref:Meziantou.Framework.Pdf.PdfFormDataField.Values). FDF writes the states of check boxes and radio buttons as names ([IsName](cref:Meziantou.Framework.Pdf.PdfFormDataField.IsName)); XFDF does not make the distinction.
 - Only the values are read and written: the annotations, rich text values and scripts that FDF and XFDF can carry are ignored. The XFDF reader does not process document type definitions. The characters XML cannot hold are written as U+FFFD in XFDF; PDF text strings cannot hold unpaired surrogates either.
 
@@ -186,7 +190,7 @@ var result = form.SynchronizeXfaData();
 
 - Each field is matched with the field of the template that has its name, without the indexes of the names generated from a template: `form1[0].Page1[0].Name[0]` is the field `Name` of the subform `Page1` of `form1`. The indexes choose the data nodes of the repeated subforms.
 - The value is written to the data node of the binding of the template field: the names of its subforms (a subform without a name or without data binding adds none), or the path of names of a `dataRef` binding (`$.Contact.Email`, `$record.Phone`). A check box writes the on or off value of its items.
-- [PdfXfaSynchronizationResult](cref:Meziantou.Framework.Pdf.PdfXfaSynchronizationResult) lists the fields written and the fields skipped, with the reason: a field the template does not have, rich text, a list box with several choices, a field without data binding or with a global binding, a binding that is not a path of names, a name of the template that is not an XML name, a push button or a signature.
+- [PdfXfaSynchronizationResult](cref:Meziantou.Framework.Pdf.PdfXfaSynchronizationResult) lists the fields written and the fields skipped, with the reason: a field the template does not have, rich text, a list box with several choices, a field without data binding or with a global binding, a binding that is not a path of names or whose path has more than 256 parts, a name of the template that is not an XML name, a push button or a signature.
 - Only the data changes: the template, the scripts and the layout of the form are not changed.
 
 ### Remove the XFA form
@@ -211,8 +215,8 @@ document.Form.Flatten();
 ```
 <!-- endref -->
 
-- The text and choice fields without appearance, or all of them when [NeedAppearances](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.NeedAppearances) is set, get the appearance of their value first. The hidden widgets are not drawn.
-- The signed signature fields are kept, so that the signatures stay. Their ancestors are kept too, without the other fields these contain. The form is removed when no field is left.
+- The text and choice fields without appearance, or all of them when [NeedAppearances](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.NeedAppearances) is set, get the appearance of their value first. The check boxes and radio buttons without appearance state show the state of their value when it is set. The hidden widgets are not drawn.
+- The signed signature fields are kept, so that the signatures stay. Their ancestors are kept too, without the other fields these contain. The form is removed when no field is left. The XFA form is always removed.
 - The fields removed leave the calculation order of the form and the structure tree.
 
 ## Remove a field

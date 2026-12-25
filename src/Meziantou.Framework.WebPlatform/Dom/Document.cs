@@ -241,7 +241,11 @@ public partial class Document : Node
     internal bool ParserCannotChangeTheMode { get; set; }
 
     /// <summary>Whether scripting is enabled for the document (https://html.spec.whatwg.org/#concept-n-script).</summary>
-    internal bool ScriptingEnabled { get; set; }
+    internal bool ScriptingEnabled
+    {
+        get => field && BrowsingContext is not { IsScriptExecutionDisabled: true };
+        set;
+    }
 
     /// <summary>
     /// The time the pattern attributes of the input elements of the document can still spend in backtracking regular expression
@@ -292,6 +296,9 @@ public partial class Document : Node
     /// </summary>
     internal int TreeVersion { get; private set; }
 
+    /// <summary>Incremented when a node is removed from its parent (also to be moved): the ancestors of the nodes do not change otherwise.</summary>
+    internal int RemovalVersion { get; private set; }
+
     /// <summary>
     /// Incremented when an <c>id</c> or a <c>name</c> attribute of an element of the document changes: with the elements of a
     /// collection, it invalidates its named properties (see <see cref="HtmlCollection"/>), which only depend on these attributes.
@@ -300,17 +307,52 @@ public partial class Document : Node
 
     internal void OnIdOrNameAttributeChanged() => IdOrNameAttributeVersion++;
 
+    /// <summary>
+    /// Incremented when the form owner of an element may change without a change of the tree or of an id, or when an element
+    /// becomes a form-associated element or an image button: with <see cref="TreeVersion"/>, it invalidates the elements
+    /// associated with the forms (see <see cref="HtmlFormElement"/>).
+    /// </summary>
+    internal int FormOwnerVersion { get; private set; }
+
+    internal void OnFormOwnersChanged() => FormOwnerVersion++;
+
+    /// <summary>
+    /// Whether the document may have elements whose form owner is not their nearest form ancestor: a form attribute was set, the
+    /// parser associated an element with a form that does not contain it, or a node was moved with its association.
+    /// </summary>
+    internal bool HasExternalFormControls { get; set; }
+
+    /// <summary>The markers searched by the parsers that patch the content of the document (see <see cref="Html.Parsing.ContentPatchingMarkers"/>), or null.</summary>
+    internal List<WeakReference<Html.Parsing.ContentPatchingMarkers>>? ContentPatchingMarkers { get; set; }
+
     /// <summary>Increments <see cref="TreeVersion"/> and <see cref="DomVersion"/>, when a node is inserted in or removed from a parent.</summary>
     internal void IncrementTreeVersion(Node parent, Node child, bool removed)
     {
         TreeVersion++;
+        if (removed)
+        {
+            RemovalVersion++;
+        }
+
+        if (child.IsElement && ReferenceEquals(parent, this))
+        {
+            _elementChildCount += removed ? -1 : 1;
+            _documentElement = null;
+            _documentElementChanged = true;
+        }
+
         if (parent.IsConnected)
         {
             var hasScope = removed && !StyleInvalidations.IsFull && child is Element removedElement && _styleEngine is not null ? _styleEngine.GetHasScopeOfRemovedElement(removedElement) : Css.Cascade.InvalidationScope.None;
             StyleInvalidations.Add(new StyleInvalidation(removed ? StyleInvalidationKind.ChildRemoved : StyleInvalidationKind.ChildInserted, parent, child, RemovedHasScope: hasScope));
-            if (removed && child is Element)
+            if (child is Element element && !StyleInvalidations.IsFull && _styleEngine is not null)
             {
-                OnElementRemovedForStyles(parent, child);
+                OnElementInsertedOrRemovedForStyles(parent, element);
+            }
+
+            if (child is Element)
+            {
+                OnElementMovedForStyles(parent, child);
             }
         }
 
@@ -359,31 +401,86 @@ public partial class Document : Node
 
     // Live ranges and node iterators (https://dom.spec.whatwg.org/#concept-live-range). Weak references are used so that
     // ranges and iterators that are no longer referenced do not slow down the mutation algorithms forever.
-    // They are shared by all the documents of the thread, as the boundary points of a range and the root of an
-    // iterator can move to another document when a node is adopted.
-    [ThreadStatic]
-    private static List<WeakReference<Range>>? s_liveRangeRegistry;
+    // A document has the ranges whose boundary points are in its trees, and the iterators whose root is in its trees: the
+    // nodes of a tree have the same node document, so the mutations of a tree only have to update the ones of its document.
+    // They move with the nodes adopted by another document (see Adopt).
+    private List<WeakReference<Range>>? _liveRanges;
+    private List<WeakReference<NodeIterator>>? _nodeIterators;
 
-    [ThreadStatic]
-    private static List<WeakReference<NodeIterator>>? s_nodeIteratorRegistry;
+    internal bool HasLiveRanges => _liveRanges is { Count: > 0 };
 
-    private static List<WeakReference<Range>> LiveRangeRegistry => s_liveRangeRegistry ??= [];
-    private static List<WeakReference<NodeIterator>> NodeIteratorRegistry => s_nodeIteratorRegistry ??= [];
+    internal bool HasNodeIterators => _nodeIterators is { Count: > 0 };
 
-    internal bool HasLiveRanges => LiveRangeRegistry.Count > 0;
+    // The entries of the ranges and iterators that were collected are removed when the number of entries doubles
+    private const int MinLiveObjectPruneCount = 64;
+    private int _liveRangePruneCount = MinLiveObjectPruneCount;
+    private int _nodeIteratorPruneCount = MinLiveObjectPruneCount;
 
-    internal bool HasNodeIterators => NodeIteratorRegistry.Count > 0;
+    /// <summary>Adds a range to the live ranges of the document, and removes it from the ones of the document that had it.</summary>
+    internal void RegisterLiveRange(Range range)
+    {
+        range.RegisteredDocument?._liveRanges?.Remove(range.Registration!);
+        range.RegisteredDocument = this;
+        AddLiveObject(_liveRanges ??= [], range.Registration ??= new WeakReference<Range>(range), ref _liveRangePruneCount);
+    }
 
-    internal void RegisterLiveRange(Range range) => LiveRangeRegistry.Add(new WeakReference<Range>(range));
+    internal void RegisterNodeIterator(NodeIterator iterator)
+        => AddLiveObject(_nodeIterators ??= [], new WeakReference<NodeIterator>(iterator), ref _nodeIteratorPruneCount);
 
-    internal void UnregisterLiveRange(Range range) => LiveRangeRegistry.RemoveAll(r => !r.TryGetTarget(out var target) || ReferenceEquals(target, range));
+    private static void AddLiveObject<T>(List<WeakReference<T>> references, WeakReference<T> reference, ref int pruneCount)
+        where T : class
+    {
+        if (references.Count >= pruneCount)
+        {
+            references.RemoveAll(item => !item.TryGetTarget(out _));
+            pruneCount = Math.Max(MinLiveObjectPruneCount, references.Count * 2);
+        }
 
-    internal void RegisterNodeIterator(NodeIterator iterator) => NodeIteratorRegistry.Add(new WeakReference<NodeIterator>(iterator));
+        references.Add(reference);
+    }
+
+    /// <summary>Moves the live ranges and the node iterators of the nodes that were adopted from another document.</summary>
+    private void AdoptLiveRangesAndNodeIterators(Document oldDocument)
+    {
+        if (oldDocument._liveRanges is { Count: > 0 } ranges)
+        {
+            ranges.RemoveAll(reference =>
+            {
+                if (!reference.TryGetTarget(out var range))
+                    return true;
+
+                if (!ReferenceEquals(range.StartContainerInternal.NodeDocument, this))
+                    return false;
+
+                range.RegisteredDocument = this;
+                AddLiveObject(_liveRanges ??= [], reference, ref _liveRangePruneCount);
+                return true;
+            });
+        }
+
+        if (oldDocument._nodeIterators is { Count: > 0 } iterators)
+        {
+            iterators.RemoveAll(reference =>
+            {
+                if (!reference.TryGetTarget(out var iterator))
+                    return true;
+
+                if (!ReferenceEquals(iterator.Root.NodeDocument, this))
+                    return false;
+
+                AddLiveObject(_nodeIterators ??= [], reference, ref _nodeIteratorPruneCount);
+                return true;
+            });
+        }
+    }
 
     internal IEnumerable<Range> GetLiveRanges()
     {
+        if (_liveRanges is null)
+            yield break;
+
         var hasDeadReferences = false;
-        foreach (var reference in LiveRangeRegistry.ToArray())
+        foreach (var reference in _liveRanges.ToArray())
         {
             if (reference.TryGetTarget(out var range))
             {
@@ -397,7 +494,7 @@ public partial class Document : Node
 
         if (hasDeadReferences)
         {
-            LiveRangeRegistry.RemoveAll(r => !r.TryGetTarget(out _));
+            _liveRanges.RemoveAll(r => !r.TryGetTarget(out _));
         }
     }
 
@@ -407,8 +504,7 @@ public partial class Document : Node
     /// </summary>
     internal void UpdateLiveRangesForInsertion(Node parent, Node child, int count)
     {
-        // The index walks the previous siblings: it is computed only for a range that has a boundary point in the parent. The
-        // registry is shared by the documents of the thread, so it often contains only ranges of other documents.
+        // The index walks the siblings: it is computed only for a range that has a boundary point in the parent
         var childIndex = -1;
         foreach (var range in GetLiveRanges())
         {
@@ -429,7 +525,7 @@ public partial class Document : Node
     {
         var parent = node.ParentNode!;
 
-        // The index walks the previous siblings: removing the children one by one would be quadratic if it was computed when
+        // The index walks the siblings: removing the children one by one would be quadratic if it was computed when
         // no range has a boundary point in the parent or in the removed subtree
         var index = -1;
         foreach (var range in GetLiveRanges())
@@ -462,19 +558,25 @@ public partial class Document : Node
     /// <summary>https://dom.spec.whatwg.org/#nodeiterator-pre-removing-steps</summary>
     internal void NodeIteratorPreRemoveSteps(Node node)
     {
-        var registry = NodeIteratorRegistry;
-        foreach (var reference in registry.ToArray())
-        {
-            if (!reference.TryGetTarget(out var iterator))
-            {
-                registry.Remove(reference);
-                continue;
-            }
+        if (_nodeIterators is null)
+            return;
 
-            if (ReferenceEquals(iterator.Root.NodeDocument, node.NodeDocument))
+        var hasDeadReferences = false;
+        foreach (var reference in _nodeIterators.ToArray())
+        {
+            if (reference.TryGetTarget(out var iterator))
             {
                 iterator.PreRemovingSteps(node);
             }
+            else
+            {
+                hasDeadReferences = true;
+            }
+        }
+
+        if (hasDeadReferences)
+        {
+            _nodeIterators.RemoveAll(reference => !reference.TryGetTarget(out _));
         }
     }
 
@@ -553,15 +655,29 @@ public partial class Document : Node
     {
         get
         {
+            if (_elementChildCount == 0)
+                return null;
+
+            // A document has one element child: the instructions and the comments that precede it are not visited each time
+            if (_documentElement is not null && _elementChildCount == 1)
+                return _documentElement;
+
             for (var child = FirstChild; child is not null; child = child.NextSibling)
             {
                 if (child is Element element)
+                {
+                    _documentElement = element;
                     return element;
+                }
             }
 
             return null;
         }
     }
+
+    // The number of element children, and the first one once it is searched
+    private int _elementChildCount;
+    private Element? _documentElement;
 
     /// <summary>https://dom.spec.whatwg.org/#dom-document-createelement</summary>
     /// <seealso href="https://dom.spec.whatwg.org/#dom-document-createelement"/>
@@ -792,9 +908,13 @@ public partial class Document : Node
         }
 
         // The adopted nodes may have changed in the old document: the caches of their trees that depend on the tree version of
-        // the document (e.g. the collections of getElementsByTagName(), the nodes of the style sheets of a shadow root) must
-        // not be valid when the nodes come back in this document
+        // the document (e.g. the collections of getElementsByTagName(), the nodes of the style sheets of a shadow root), or on
+        // its DOM version (e.g. the collections of getElementsByClassName(), the names of a NamedNodeMap), or on the version of
+        // the id and name attributes (the names of the children collections, which do not depend on the tree version), must not
+        // be valid when the nodes come back in this document. The adopted nodes are not connected: no computed style changes.
         TreeVersion++;
+        _domVersion++;
+        IdOrNameAttributeVersion++;
 
         // The shadow roots of the adopted nodes keep their ID maps, which the new document must maintain
         if (oldDocument.HasIdMaps)
@@ -831,6 +951,11 @@ public partial class Document : Node
         if (oldDocument.HasNamedItemCandidates)
         {
             HasNamedItemCandidates = true;
+        }
+
+        if (oldDocument.HasExternalFormControls)
+        {
+            HasExternalFormControls = true;
         }
 
         if (oldDocument.HasAriaOwns)
@@ -912,6 +1037,7 @@ public partial class Document : Node
             }
         }
 
+        AdoptLiveRangesAndNodeIterators(oldDocument);
         for (var i = 0; i < count; i++)
         {
             var inclusiveDescendant = nodes is null ? node : nodes[i];

@@ -909,6 +909,73 @@ public sealed class InlineFormattingContextTests : IDisposable
         Assert.Equal([280, 260, 240], fragments.Select(fragment => fragment.GetRectInRoot().X));
     }
 
+    [Theory]
+    [InlineData(20)]
+    [InlineData(100)]
+    [InlineData(300)]
+    public void Bidi_NestedIsolatesContinueAfterAForcedBreak(int depth)
+    {
+        // The three lines have the same content in the same boxes: a line that starts in the boxes is ordered as the one that opens them
+        const string Content = "X <b>\u05D0\u05D1</b> <i>X</i> <u>\u05D2</u>";
+        var html = new System.Text.StringBuilder("<div id=d>");
+        for (var i = 0; i < depth; i++)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<bdi dir={(i % 2 == 0 ? "rtl" : "ltr")}>");
+        }
+
+        html.Append(CultureInfo.InvariantCulture, $"{Content}<br>{Content}<br><bdi>X</bdi></bdi>{Content}");
+        html.Insert(html.Length, "</bdi>", depth - 1);
+        html.Append("<bdi id=last>\u05D0 <b>X</b></bdi></div>");
+        var document = Parse(html.ToString());
+        var lines = GetTextFragments(document, "d").Where(fragment => fragment.GlyphCount > 0).GroupBy(fragment => fragment.GetRectInRoot().Y).Select(line => line.Select(fragment => (GetText(fragment), fragment.GetRectInRoot().X)).ToList()).ToList();
+        Assert.Equal(3, lines.Count);
+        Assert.Equal(lines[0], lines[1]);
+        var last = GetTextFragments(document, "last");
+        Assert.True(last[0].GetRectInRoot().X > last[^1].GetRectInRoot().X);
+    }
+
+    [Theory]
+    [InlineData("span")]
+    [InlineData("bdi")]
+    public void NestedInlineBoxes_DeepBoxesHaveNoFragmentOnTheLinesInTheMiddle(string element)
+    {
+        const int Depth = 1_000;
+        const int Lines = 200;
+        var html = new System.Text.StringBuilder();
+        for (var i = 1; i <= Depth; i++)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<{element} id=e{i}>");
+        }
+
+        html.Insert(html.Length, "X<br>", Lines);
+        html.Append('X');
+        html.Insert(html.Length, $"</{element}>", Depth);
+        var document = Parse(html.ToString());
+
+        // The outermost boxes, and the innermost one that contains the texts, have a fragment on each line; the other ones only
+        // have one on the lines where they start and end
+        Assert.Equal(Lines + 1, GetFragments(document, "e1").Count);
+        Assert.Equal(Lines + 1, GetFragments(document, "e256").Count);
+        Assert.Equal(2, GetFragments(document, "e257").Count);
+        Assert.Equal(2, GetFragments(document, "e999").Count);
+        Assert.Equal(Lines + 1, GetFragments(document, "e1000").Count);
+        Assert.Equal((Lines + 1) * 10, GetRect(document, "e999").Height);
+        Assert.Equal(Enumerable.Range(0, Lines + 1).Select(line => new PhysicalRect(0, line * 10, 10, 10)), GetTextFragments(document, "e1000").Where(fragment => fragment.GlyphCount > 0).Select(fragment => fragment.GetRectInRoot()));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void NestedInlineBoxes_ForcedBreaksDoNotReopenAllTheIsolates()
+    {
+        const int Count = 2_000;
+        var html = new System.Text.StringBuilder("<div id=d>");
+        html.Insert(html.Length, "<bdi>", Count);
+        html.Insert(html.Length, "X<br>", Count);
+        var document = Parse(html.ToString());
+        var allocated = GC.GetTotalAllocatedBytes(precise: true);
+        Assert.Equal(Count * 10, GetRect(document, "d").Height);
+        Assert.InRange(GC.GetTotalAllocatedBytes(precise: true) - allocated, 0, 600_000_000);
+    }
+
     [Fact]
     public void InlineBox_LargerFont()
     {

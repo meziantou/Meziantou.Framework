@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Numerics;
 
 namespace Meziantou.Framework.WebPlatform.WebAudio.Rendering;
@@ -9,7 +8,7 @@ namespace Meziantou.Framework.WebPlatform.WebAudio.Rendering;
 /// </summary>
 internal sealed class Fft
 {
-    private static readonly ConcurrentDictionary<int, Fft> Instances = new();
+    private static readonly FftCache<Fft> Instances = new();
 
     private readonly int[] _bitReversed;
 

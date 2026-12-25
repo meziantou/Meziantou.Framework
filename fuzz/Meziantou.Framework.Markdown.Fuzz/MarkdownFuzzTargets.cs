@@ -114,9 +114,13 @@ public static class MarkdownFuzzTargets
     private static readonly Regex LinkTag = new("<a [^<>]*>", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
     private static readonly Regex TagAttribute = new(" (?<name>[^ =\"/>]+)=\"(?<value>[^\"]*)\"", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
     private static readonly Regex UrlScheme = new("^(?<scheme>[A-Za-z][A-Za-z0-9+.-]*):", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
+
+    // The tags that TagFilter escapes, and the attributes of a tag
+    private static readonly Regex FilteredTag = new(@"</?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)(?:[ \t\n\v\f\r>]|/>)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
+    private static readonly Regex AttributeName = new(" (?<name>[^ =\"/>]+)(?:=\"[^\"]*\")?", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
     private static readonly string[] UrlFilterTokens = [.. ExtensionTokens, "javascript:", "JavaScript:", "vbscript:", "data:", "data:text/html,", "mailto:", "http:", "https:", "c:", "a+b.c-d:", "//", "%09", "&#9;", "&#x0A;", "&colon;", "\\:", "\u0001", "\u001F", "<javascript:x>", "](javascript:", "![](data:", "](<java\tscript:x>)", "{href=x}", "{src=x}", "{target=w}", "{target=_blank}", "{rel=opener}", "target=", "rel=", "opener", "noopener", "noreferrer", "_blank", "_BLANK", "OPENER"];
 
-    private static readonly string[] MathMLTokens = ["{", "}", "^", "_", "'", "&", "%", "[", "]", "\\\\", "\\frac", "\\over", "\\choose", "\\sqrt", "\\sqrt[", "\\limits", "\\foo", "\\binom", "1.5", "<", "\\def\\a{", "\\def\\a#1{", "\\newcommand{\\a}[1]{", "\\newcommand{\\b}[2][x]{", "\\renewcommand\\a{", "\\providecommand{\\c}{", "\\let\\a\\frac ", "\\let\\b=\\a ", "\\DeclareMathOperator{\\c}{", "\\a", "\\b", "\\c", "#1", "##", "#2", "\\gdef", "\\,", "\\kern", "\\hspace{", "1em", "-2mu", "\\phantom", "\\smash[t]", "\\raise", "\\rule{1em}{1em}", "\\boxed", "\\cancel", "\\xcancel", "\\phase", "\\color{red}", "\\textcolor{#0f0}", "\\colorbox{red}{", "\\fcolorbox{red}{blue}{", "\\displaystyle", "\\Huge", "\\bra", "\\Set", "\\tag", "\\tag*{", "\\genfrac(]{0pt}{1}", "\\above", "\\overwithdelims", "\\overunderset", "\\sideset", "\\prescript", "\\buildrel", "\\root", "\\of", "\\char", "\\char\"41", "\\unicode{x41}", "\\mathchoice", "\\begingroup", "\\endgroup", "\\verb|", "\\href", "\\class", "\\ce{", "\\cfrac", "\\nicefrac", "\u00B2", "\u2081", "\\begin{matrix}", "\\end{matrix}", "\\begin{array}{l|c:r}", "\\end{array}", "\\begin{cases}", "\\end{cases}", "\\begin{align}", "\\end{align}", "\\begin{CD}", "\\end{CD}", "\\begin{foo}", "\\end{foo}", "\\begin{", "\\\\[1em]", "\\\\[", "\\cr", "\\hline", "\\hdashline", "\\substack{", "@", "@>", ">", "@VaV", "V", "@=", "@.", "[r]", "\\left", "\\right", "\\middle", "(", ")", "|", ".", "\\langle", "\\big", "\\hat", "\\underline", "\\overbrace", "\\xrightarrow", "\\not", "=", "\\mathbb", "\\mathbf", "\\rm", "\\text{", "\\textbf{", "$", "\\'", "\\alpha", "\\sum", "\\lim", "\\operatorname{", "\\operatorname*{", "\\pmod", "\\overset", "\\stackrel", "\\mathop", "\\i", "\0", "\n"];
+    private static readonly string[] MathMLTokens = ["*{", "@{}", "*{999}{", "\\begin{array}{", "{", "}", "^", "_", "'", "&", "%", "[", "]", "\\\\", "\\frac", "\\over", "\\choose", "\\sqrt", "\\sqrt[", "\\limits", "\\foo", "\\binom", "1.5", "<", "\\def\\a{", "\\def\\a#1{", "\\newcommand{\\a}[1]{", "\\newcommand{\\b}[2][x]{", "\\renewcommand\\a{", "\\providecommand{\\c}{", "\\let\\a\\frac ", "\\let\\b=\\a ", "\\DeclareMathOperator{\\c}{", "\\a", "\\b", "\\c", "#1", "##", "#2", "\\gdef", "\\,", "\\kern", "\\hspace{", "1em", "-2mu", "\\phantom", "\\smash[t]", "\\raise", "\\rule{1em}{1em}", "\\boxed", "\\cancel", "\\xcancel", "\\phase", "\\color{red}", "\\textcolor{#0f0}", "\\colorbox{red}{", "\\fcolorbox{red}{blue}{", "\\displaystyle", "\\Huge", "\\bra", "\\Set", "\\tag", "\\tag*{", "\\genfrac(]{0pt}{1}", "\\above", "\\overwithdelims", "\\overunderset", "\\sideset", "\\prescript", "\\buildrel", "\\root", "\\of", "\\char", "\\char\"41", "\\unicode{x41}", "\\mathchoice", "\\begingroup", "\\endgroup", "\\verb|", "\\href", "\\class", "\\ce{", "\\cfrac", "\\nicefrac", "\u00B2", "\u2081", "\\begin{matrix}", "\\end{matrix}", "\\begin{array}{l|c:r}", "\\end{array}", "\\begin{cases}", "\\end{cases}", "\\begin{align}", "\\end{align}", "\\begin{CD}", "\\end{CD}", "\\begin{foo}", "\\end{foo}", "\\begin{", "\\\\[1em]", "\\\\[", "\\cr", "\\hline", "\\hdashline", "\\substack{", "@", "@>", ">", "@VaV", "V", "@=", "@.", "[r]", "\\left", "\\right", "\\middle", "(", ")", "|", ".", "\\langle", "\\big", "\\hat", "\\underline", "\\overbrace", "\\xrightarrow", "\\not", "=", "\\mathbb", "\\mathbf", "\\rm", "\\text{", "\\textbf{", "$", "\\'", "\\alpha", "\\sum", "\\lim", "\\operatorname{", "\\operatorname*{", "\\pmod", "\\overset", "\\stackrel", "\\mathop", "\\i", "\0", "\n"];
 
     private static readonly Regex MathMLStyleRegex = new(@"\A(?:text-align:(?:left|right|-webkit-right);|transform:translateX\(-(?:50|100)%\);|border-(?:left|right|top|bottom):0\.06em (?:solid|dashed);|border:0\.06em solid(?: (?:#[0-9a-fA-F]+|[a-z]+))?;|padding:0\.3em;|background:(?:currentcolor|linear-gradient\((?:to top (?:left|right),)?transparent 47%,currentcolor 47%,currentcolor 53%,transparent 53%\));|padding(?:-left|-right)?:0;|padding-bottom:(?:0|[0-9.]+em);)+\z", RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
 
@@ -243,7 +247,7 @@ public static class MarkdownFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetMathMLSeeds()
     {
-        string[] formulas = ["\\newcommand{\\a}{x} \\a", "\\newcommand\\a{x}\\a\\a", "\\newcommand{\\half}[1]{\\frac{#1}{2}} \\half{x}", "\\newcommand{\\p}[2][a]{#1#2} \\p{b} \\p[c]{d}", "\\def\\s#1#2{#2#1} \\s ab", "\\def\\a{x}{\\def\\a{y}\\a}\\a", "\\let\\oldfrac\\frac \\renewcommand{\\frac}[2]{\\oldfrac{#2}{#1}} \\frac ab", "\\def\\a{x}\\let\\b=\\a\\def\\a{y}\\b\\a", "\\providecommand{\\alpha}{x}\\alpha", "\\def\\a{x}\\providecommand{\\a}{y}\\a", "\\DeclareMathOperator{\\sn}{sn} \\sn", "x^\\def", "\\def\\arraystretch{1.5} x", "\\def\\a{\\def\\b##1{##1y}}\\a\\b x", "\\def\\a{x}\\text{\\textbf{$\\a$}}", "\\newcommand{\\a}[1]{#2}", "\\def\\a#2{x}", "\\newcommand{\\a}[1]{x} \\a", "\\def\\a{\\foo}b\\a", "\\def\\a{\\a}\\a b", "\\def a{x}", "\\gdef\\a{x}", "\\def\\a#1{\\a{#1#1}}\\a{x}", "a\\,b", "a\\quad b", "\\kern 18mu", "\\hspace{-1em}", "\\hspace*{500em}", "\\phantom x", "\\hphantom x", "\\smash[b]{x}", "\\raise 1em x", "\\rule{1em}{2em}", "\\boxed{x}", "\\textcolor{red}{x}", "\\color{#0F0} x", "\\color{FF0000} x", "{\\color{blue} x} y", "\\displaystyle x \\textstyle y", "\\Huge x", "\\bra{x}", "x \\tag{1}", "\\genfrac(]{0pt}{}{a}{b}", "{a \\above 1em b}", "{a \\overwithdelims () b}", "\\overunderset{a}{b}{c}", "\\prescript{a}{b}{c}", "\\buildrel a \\over =", "\\root 3 \\of x", "\\char\"41", "\\char'101", "\\char65", "\\unicode{x41}", "A\u00B2\u207A\u00B3", "x\u2081", "\\mathchoice{a}{b}{c}{d}", "\\begingroup a \\endgroup", "a \\notag", "\\cfrac{a}{b}", "\\href{javascript:alert(1)}{x}", "\\class{a}{b} c", "\\ce{H2O}", "\\color{url(x)} a", "\\textcolor{red;x}{a}", "\\kern 1foo", "\\unicode{xD800}", "\\unicode{x110000}", "\\unicode{99999999999999999999}", "\\begingroup a", "\\root 3 x", "\\begin{matrix} a & b \\\\ c & d \\end{matrix}", "\\begin{pmatrix} a \\\\ \\end{pmatrix}", "\\begin{matrix*}[r] a \\end{matrix*}", "\\begin{cases} a & b \\end{cases}", "\\begin{aligned} a &= b \\end{aligned}", "\\begin{array}{l|r} \\hline a & b \\\\ \\hline \\end{array}", "\\begin{matrix} a \\\\[1em] b \\end{matrix}", "\\begin{matrix} a \\\\[500em] b \\end{matrix}", "\\begin{smallmatrix} a \\end{smallmatrix}", "a \\\\ b", "\\substack{a \\\\ b}", "\\begin{alignat}{2} a & b \\end{alignat}", "\\begin{CD} A @>a>> B \\\\ @VbVV @| \\\\ C @= D \\end{CD}", "\\begin{foo} a & b \\end{foo} c", "\\begin{matrix} a", "\\begin{matrix} a \\end{array}", "\\end{matrix}", "\\begin{array}{x} a \\end{array}", "\\begin{matrix} a \\\\[1foo] b \\end{matrix}", "\\alpha", "\\Gamma", "a \\le b", "\\sum_i^n", "\\int_0^1", "\\sin x", "\\left( x \\right]", "\\left. x \\right|", "\\hat x", "\\underline{x}", "\\mathbb{R}", "\\mathcal{B}", "\\mathrm{d}", "\\mathbf{x1}", "\\mathit{h}", "{\\rm a} b", "\\not=", "\\not\\subset", "\\overset{!}{=}", "\\operatorname{sn} x", "\\text{if } x", "\\text{a $x^2$ b}", "\\text{\\'e<}", "\\text{\\'{e}}", "\\left( x", "x \\right)", "\\text{a", "\\text a", "\\text{$x}", "\\not{ab}", "\\big x", "x_i^2", "\\frac{a}{b}", "{a \\over b}", "{n \\choose k}", "\\sqrt[3]{x}", "f''^2", "a=-b", "a \\foo b", "{a", "a}b", "x^", "x_1_2", "\\sqrt[3", "a % c\nb", "a\\limits", "\\", "1.5.2", new string('{', 300)];
+        string[] formulas = ["\\begin{array}{c*{999}{@{}}}a\\\\b\\end{array}", "\\color{red}a\\;\\color{blue}\\;+\\;b", "\\newcommand{\\a}{x} \\a", "\\newcommand\\a{x}\\a\\a", "\\newcommand{\\half}[1]{\\frac{#1}{2}} \\half{x}", "\\newcommand{\\p}[2][a]{#1#2} \\p{b} \\p[c]{d}", "\\def\\s#1#2{#2#1} \\s ab", "\\def\\a{x}{\\def\\a{y}\\a}\\a", "\\let\\oldfrac\\frac \\renewcommand{\\frac}[2]{\\oldfrac{#2}{#1}} \\frac ab", "\\def\\a{x}\\let\\b=\\a\\def\\a{y}\\b\\a", "\\providecommand{\\alpha}{x}\\alpha", "\\def\\a{x}\\providecommand{\\a}{y}\\a", "\\DeclareMathOperator{\\sn}{sn} \\sn", "x^\\def", "\\def\\arraystretch{1.5} x", "\\def\\a{\\def\\b##1{##1y}}\\a\\b x", "\\def\\a{x}\\text{\\textbf{$\\a$}}", "\\newcommand{\\a}[1]{#2}", "\\def\\a#2{x}", "\\newcommand{\\a}[1]{x} \\a", "\\def\\a{\\foo}b\\a", "\\def\\a{\\a}\\a b", "\\def a{x}", "\\gdef\\a{x}", "\\def\\a#1{\\a{#1#1}}\\a{x}", "a\\,b", "a\\quad b", "\\kern 18mu", "\\hspace{-1em}", "\\hspace*{500em}", "\\phantom x", "\\hphantom x", "\\smash[b]{x}", "\\raise 1em x", "\\rule{1em}{2em}", "\\boxed{x}", "\\textcolor{red}{x}", "\\color{#0F0} x", "\\color{FF0000} x", "{\\color{blue} x} y", "\\displaystyle x \\textstyle y", "\\Huge x", "\\bra{x}", "x \\tag{1}", "\\genfrac(]{0pt}{}{a}{b}", "{a \\above 1em b}", "{a \\overwithdelims () b}", "\\overunderset{a}{b}{c}", "\\prescript{a}{b}{c}", "\\buildrel a \\over =", "\\root 3 \\of x", "\\char\"41", "\\char'101", "\\char65", "\\unicode{x41}", "A\u00B2\u207A\u00B3", "x\u2081", "\\mathchoice{a}{b}{c}{d}", "\\begingroup a \\endgroup", "a \\notag", "\\cfrac{a}{b}", "\\href{javascript:alert(1)}{x}", "\\class{a}{b} c", "\\ce{H2O}", "\\color{url(x)} a", "\\textcolor{red;x}{a}", "\\kern 1foo", "\\unicode{xD800}", "\\unicode{x110000}", "\\unicode{99999999999999999999}", "\\begingroup a", "\\root 3 x", "\\begin{matrix} a & b \\\\ c & d \\end{matrix}", "\\begin{pmatrix} a \\\\ \\end{pmatrix}", "\\begin{matrix*}[r] a \\end{matrix*}", "\\begin{cases} a & b \\end{cases}", "\\begin{aligned} a &= b \\end{aligned}", "\\begin{array}{l|r} \\hline a & b \\\\ \\hline \\end{array}", "\\begin{matrix} a \\\\[1em] b \\end{matrix}", "\\begin{matrix} a \\\\[500em] b \\end{matrix}", "\\begin{smallmatrix} a \\end{smallmatrix}", "a \\\\ b", "\\substack{a \\\\ b}", "\\begin{alignat}{2} a & b \\end{alignat}", "\\begin{CD} A @>a>> B \\\\ @VbVV @| \\\\ C @= D \\end{CD}", "\\begin{foo} a & b \\end{foo} c", "\\begin{matrix} a", "\\begin{matrix} a \\end{array}", "\\end{matrix}", "\\begin{array}{x} a \\end{array}", "\\begin{matrix} a \\\\[1foo] b \\end{matrix}", "\\alpha", "\\Gamma", "a \\le b", "\\sum_i^n", "\\int_0^1", "\\sin x", "\\left( x \\right]", "\\left. x \\right|", "\\hat x", "\\underline{x}", "\\mathbb{R}", "\\mathcal{B}", "\\mathrm{d}", "\\mathbf{x1}", "\\mathit{h}", "{\\rm a} b", "\\not=", "\\not\\subset", "\\overset{!}{=}", "\\operatorname{sn} x", "\\text{if } x", "\\text{a $x^2$ b}", "\\text{\\'e<}", "\\text{\\'{e}}", "\\left( x", "x \\right)", "\\text{a", "\\text a", "\\text{$x}", "\\not{ab}", "\\big x", "x_i^2", "\\frac{a}{b}", "{a \\over b}", "{n \\choose k}", "\\sqrt[3]{x}", "f''^2", "a=-b", "a \\foo b", "{a", "a}b", "x^", "x_1_2", "\\sqrt[3", "a % c\nb", "a\\limits", "\\", "1.5.2", new string('{', 300)];
         // A formula for each of the commands that are supported
         var commands = FuzzResources.ReadText(typeof(MarkdownFuzzTargets).Assembly, "markdown.MathCommands.txt").ReplaceLineEndings("\n").Split('\n')
             .Select(line => line.Split('\t'))
@@ -316,9 +320,42 @@ public static class MarkdownFuzzTargets
             FuzzAssert.Fail($"Formatting the formatted text changes it at {DescribeFirstDifference(formattedText, formattedTwice)}: {FuzzAssert.Format(text)}");
         }
 
+        CheckAlertAndBlockQuote(text, parseOptions);
+
         // The formatter compares the HTML with its line endings as \n, without replacing them
         CheckEqualsIgnoringLineEndings(text, formattedText);
         CheckEqualsIgnoringLineEndings(text, text.Replace("\r\n", "\r", StringComparison.Ordinal));
+    }
+
+    // The formatter is checked with the renderer, so a mistake of both passes: the blocks of an alert are read and rendered as the ones
+    // of a block quote. The blocks are after a blank line and the kind of the alert, or a thematic break in the block quote.
+    private static void CheckAlertAndBlockQuote(string text, MarkdownParseOptions options)
+    {
+        if (!options.Extensions.HasFlag(MarkdownExtensions.Alerts) || text.Length == 0)
+            return;
+
+        // The classes of Bootstrap are not the same in an alert: its last paragraph has no margin
+        options = options with { Extensions = options.Extensions & ~MarkdownExtensions.Bootstrap };
+        const string Separator = "<hr />\n";
+        var lines = string.Concat(ToMarkdownLineEndings(text).Split('\n').Select(line => "> " + line + "\n"));
+        var alert = MarkdownSyntaxTree.ParseText("> [!NOTE]\n>\n" + lines, options);
+        var quote = MarkdownSyntaxTree.ParseText("> ***\n>\n" + lines, options);
+        if (alert.GetRoot().Blocks is not [MarkdownAlertSyntax, ..] || quote.GetRoot().Blocks is not [MarkdownBlockQuoteSyntax, ..])
+            return;
+
+        var tightLists = GetTightLists(quote);
+        FuzzAssert.True(GetTightLists(alert).SequenceEqual(tightLists), $"The lists of the text are not tight in an alert as in a block quote: {FuzzAssert.Format(text)}");
+
+        var quoteHtml = MarkdownHtmlRenderer.ToHtml(quote);
+        var start = quoteHtml.IndexOf(Separator, StringComparison.Ordinal);
+        var end = quoteHtml.LastIndexOf("</blockquote>", StringComparison.Ordinal);
+        if (start >= 0 && end >= start + Separator.Length)
+        {
+            var html = MarkdownHtmlRenderer.ToHtml(alert);
+            FuzzAssert.True(html.Contains(quoteHtml[(start + Separator.Length)..end], StringComparison.Ordinal), $"The text renders as {FuzzAssert.Format(html)} in an alert, and as {FuzzAssert.Format(quoteHtml)} in a block quote: {FuzzAssert.Format(text)}");
+        }
+
+        static List<bool> GetTightLists(MarkdownSyntaxTree tree) => tree.GetRoot().DescendantNodes().OfType<MarkdownListSyntax>().Select(list => list.IsTight).ToList();
     }
 
     private static IEnumerable<string> GetKindsAndValues(MarkdownSyntaxTree tree) => tree.GetRoot().DescendantTokens().Select(token => $"{token.RawKind} {(token.Value is int value ? value : null)}");
@@ -471,7 +508,7 @@ public static class MarkdownFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetFormatterSeeds()
     {
-        string[] texts = ["| a | b |\n|-|-|\n| \u6F22\u5B57 | x |\n| e\u0301 | \U0001F600 |\n| \U0001F1EB\U0001F1F7 | \u2764\uFE0F |\n", "- - - - a\n", "- a\n  - b\n    - c\n      ---\n", "* > - b\n  > c\n", "- a|b\n  -|-\n- c\n"];
+        string[] texts = ["| a | b |\n|-|-|\n| \u6F22\u5B57 | x |\n| e\u0301 | \U0001F600 |\n| \U0001F1EB\U0001F1F7 | \u2764\uFE0F |\n", "- - - - a\n", "- a\n  - b\n    - c\n      ---\n", "* > - b\n  > c\n", "- a|b\n  -|-\n- c\n", "- a\n\n  b\n", "- a\n\n- b\n", "- <pre>\n\ta\n  </pre>\n", "- a\n\nt\n:   b\n\n    - a\n\n    t\n    :   b\n", "- | a |\n  |---|\f\n- b\n", ">|a|\n>|-|\n>|" + new string('x', 84) + "|\n" + string.Concat(Enumerable.Repeat(">|a|\n", 200))];
         for (var i = 0; i < texts.Length; i++)
         {
             yield return FuzzSeed.FromText($"formatter-{i + 1}", texts[i]);
@@ -602,6 +639,13 @@ public static class MarkdownFuzzTargets
 
         AssertFastRenderersMatchRed(text, tree, options, MarkdownHtmlRendererOptions.Default, DecliningRendererOptions);
 
+        // The media links write the iframe elements themselves
+        var defaultHtml = MarkdownHtmlRenderer.ToHtml(tree);
+        if (options.Extensions.HasFlag(MarkdownExtensions.TagFilter) && !options.Extensions.HasFlag(MarkdownExtensions.MediaLinks))
+        {
+            FuzzAssert.True(!FilteredTag.IsMatch(defaultHtml), $"The HTML {FuzzAssert.Format(defaultHtml)} has a tag that the filter escapes: {FuzzAssert.Format(text)}");
+        }
+
         // As cmark-gfm, the scheme of an extended URL autolink is all the letters before its colon, and a www. link starts after
         // whitespace or one of *, _, ~ and (: no such link starts after a letter
         foreach (var autolink in tree.GetRoot().DescendantNodes().OfType<MarkdownAutolinkSyntax>())
@@ -652,7 +696,15 @@ public static class MarkdownFuzzTargets
                 }
 
                 CheckLinkOpeners(html, text);
+
+                // An HTML parser ignores the second attribute of a name, and an XML parser refuses it
+                foreach (Match tag in HtmlTag.Matches(html))
+                {
+                    var names = AttributeName.Matches(tag.Value).Select(match => match.Groups["name"].Value).ToList();
+                    FuzzAssert.True(names.Count == names.Distinct(StringComparer.OrdinalIgnoreCase).Count(), $"The tag {FuzzAssert.Format(tag.Value)} has two attributes of the same name: {FuzzAssert.Format(text)}");
+                }
             }
+
             _ = tree.GetRoot().FindClosestLine(text.Length % 7);
 
             // Node renderers that decline every node, or that write the built-in rendering of every node, change nothing
@@ -859,6 +911,7 @@ public static class MarkdownFuzzTargets
         "> a  \n> *b\n> c*\n> ---", "a #\n===\n", "# a\n\nb\n\n- c\n- d\n\ne\n", "- a\n\n  b\n\n  c\n\n  d\n", "[^1]: ```\n    code\n", "::: x\na\n", "-\ta\n\n\tb\n",
         "para1\r\n# h\r\npara2\r\n", "> a\n# h\n> b\n", "- \n  a\n\n  b\n", "- a\n  - -\n", "> [a]: /u\nb\n", "* a\n  > b\n  >\n* c\n", "::: a\n::: b\n```\nc\n",
         "::: a\n::: b\nc\n:::\n", "> [!NOTE]\n> text\n>\n> more\n", "> -     code\n",
+        "Text\n\n   - a\n   - b\n", "Text\n\n   ```\n   a\n   ```\n", "  - \tind\n", ">- \tx\n", ">- - \tx\n", "- Text\n\n     - a\n     - b\n", "> a\n>\n\nb\n",
     ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetEditSeeds() => EditSeeds.Select((text, index) => FuzzSeed.FromText($"edit-{index + 1}", text)).Concat(GetExtensionSeeds());
@@ -895,6 +948,7 @@ public static class MarkdownFuzzTargets
             CheckRemoval(block, removed, text);
             CheckHeading(tree, block, replaced, "replacing", text);
             CheckHeading(tree, block, before, "inserting before", text);
+            CheckBlockAfterInsertion(block, before, text);
 
             // An HTML block or a block of an extension that is not closed reads the lines after it. In a custom container or a figure that
             // is not closed, the fence that would close a custom container or a figure in it closes the outer one first.
@@ -947,9 +1001,29 @@ public static class MarkdownFuzzTargets
 
         var expected = siblings.Where(sibling => sibling != block).Select(sibling => sibling.RawKind);
         FuzzAssert.True(updated is not null && updated.RawKind == parent.RawKind && updated.ChildNodes().OfType<MarkdownBlockSyntax>().Select(child => child.RawKind).SequenceEqual(expected), $"Removing the block at {block.Span} changes the other blocks of its container: {FuzzAssert.Format(text)} gives {FuzzAssert.Format(removed.GetRoot().ToFullString())}");
-
-        static bool IsSimpleBlock(MarkdownBlockSyntax block) => block is MarkdownParagraphSyntax or MarkdownHeadingSyntax or MarkdownThematicBreakSyntax or MarkdownCodeBlockSyntax { IsFenced: true };
     }
+
+    // The block after the blocks inserted before it is the one it was. The check is for a block after a block whose lines can only be
+    // read as such a block, or for the first block of the document: the lines before a block can change how its first line is read.
+    private static void CheckBlockAfterInsertion(MarkdownBlockSyntax block, MarkdownSyntaxTree updated, string text)
+    {
+        if (block.Parent is not (MarkdownDocumentSyntax or MarkdownBlockQuoteSyntax or MarkdownListItemSyntax) || block is MarkdownParagraphSyntax or MarkdownLinkReferenceDefinitionSyntax or MarkdownAbbreviationDefinitionSyntax or MarkdownFrontMatterSyntax)
+            return;
+
+        var siblings = block.Parent.ChildNodes().OfType<MarkdownBlockSyntax>().ToList();
+        var index = siblings.IndexOf(block);
+        if (index > 0 && !IsSimpleBlock(siblings[index - 1]))
+            return;
+
+        var expected = GetKinds(block);
+        var found = updated.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Where(heading => heading.GetPlainText() == EditHeading)
+            .Any(heading => heading.Parent!.ChildNodes().OfType<MarkdownBlockSyntax>().SkipWhile(sibling => sibling != heading).Skip(1).FirstOrDefault() is { } next && GetKinds(next).SequenceEqual(expected) && next.GetPlainText() == block.GetPlainText());
+        FuzzAssert.True(found, $"Inserting before the block at {block.Span} changes it: {FuzzAssert.Format(text)} gives {FuzzAssert.Format(updated.GetRoot().ToFullString())}");
+
+        static List<int> GetKinds(MarkdownBlockSyntax block) => block.DescendantNodesAndSelf().Select(node => node.RawKind).ToList();
+    }
+
+    private static bool IsSimpleBlock(MarkdownBlockSyntax block) => block is MarkdownParagraphSyntax or MarkdownHeadingSyntax or MarkdownThematicBreakSyntax or MarkdownCodeBlockSyntax { IsFenced: true };
 
     // Whether Markdig places the blocks around the block by rules that the edits do not follow: a definition reads the lines that are
     // not indented after it, and the blocks they start are after the definition list or in it. A line that is not indented after a
@@ -1206,6 +1280,9 @@ public static class MarkdownFuzzTargets
     [
         FuzzSeed.FromText("gfm-email-schemes", "mailto:a@b.c/mailto:d@e.f. mmmailto:g@h.i xmpp:j@k.l/m/n. at:o@p.q\n"),
         FuzzSeed.FromText("gfm-url-scheme-letters", "whttps://a.b/x`<img src=x>`\n\n*a*whttps://a.b wwhttp://a.b a:wftp://a.b w HTTPS://a.b\n\nsee https://a.b *a*https://a.b 1ftp://a.b\n"),
+        FuzzSeed.FromText("gfm-header-only-tables-in-lists", "- |a|\n  |-|\n- b\n\n1. - |a|\n     |-|\n2. b\n   - c\n\n+ > |a|\n  > |-|\n+ |a|\n  |-|\n  # h\n"),
+        FuzzSeed.FromText("gfm-url-hosts", "http://\u00E9.com http://\u65E5\u672C\u8A9E.jp/a www.\u00E9.com http://a\u00E9.com http://-a.com http://\U00010400.b\n"),
+        FuzzSeed.FromText("gfm-filtered-tag-at-end-of-html-block", "<div>\n<script\n\n1;document.title='x'/*\n\n<div>\n*/\n</script\n\n> <div>\n> <title\n"),
     ]);
 
     // The examples of the GFM extensions and of the extensions of the 1.x library
@@ -1227,9 +1304,21 @@ public static class MarkdownFuzzTargets
         "-\0a\n",
     ];
 
+    // The inputs of the unit tests of the definition lists nested in each other and in lists, and of the attributes of the lists
+    private static readonly string[] NestedDefinitionListSeeds =
+    [
+        "a\n:   x\n    :   y\n\nbc\n", "a\n:   x\n    :   y\n\n# b\n", "a\n:   x\n    :   y\n\nb\n:   c\n", "a\n:   x\n    :   y\n        :   z\n\nb\n\nc\n",
+        "a\n:   - b\n\n- c\n", "a\n:   - b\n- c\n", "a\n:   - b\n\n1. c\n", "a\n:   - b\n\n    - c\n",
+        "a\n:   - - b\n\n- c\n", "a\n:   x\n\n    - b\n\n- c\n- d\n", "- t\n  :   d\n\n      a\n", "- t\n  :   d\n\n      a\n- x\n",
+        "> - t\n>   :   d\n>\n>       a\n> - x\n", "- x\n- t\n  :   d\n\n      a\n", "- t\n  :   d\n- x\n", "- t\n  :   d\n      > q\n- x\n",
+        "- t\n  :   d\n\n  :   e\n- x\n", "- t\n  :   d\n\n  u\n  :   e\n- x\n", "- - t\n    :   d\n\n        a\n- x\n",
+        "{type=A start=9}\na. x\n", "{type=A start=9}\nb. x\n", "{.a type=b}\n- x\n", "# h {id=foo}\n",
+    ];
+
     private static IEnumerable<(string Name, byte[] Data)> GetExtensionSeeds()
     {
-        var seeds = GetGfmSeeds().Concat(GridTableCellSeeds.Select((text, i) => FuzzSeed.FromText($"grid-cells-{i + 1}", text)));
+        var seeds = GetGfmSeeds().Concat(GridTableCellSeeds.Select((text, i) => FuzzSeed.FromText($"grid-cells-{i + 1}", text)))
+            .Concat(NestedDefinitionListSeeds.Select((text, i) => FuzzSeed.FromText($"nested-definition-lists-{i + 1}", text)));
         foreach (var name in typeof(MarkdownFuzzTargets).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("markdown.extensions.", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             seeds = seeds.Concat(GetSeeds(name, name["markdown.extensions.".Length..^".md".Length]));

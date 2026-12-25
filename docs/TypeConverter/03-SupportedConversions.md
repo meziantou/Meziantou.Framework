@@ -51,22 +51,24 @@ Assert.Equal("3.5", ConvertUtilities.ChangeType<string?>(3.5, defaultValue: null
 2. `null` and `DBNull.Value` give `null` for reference and nullable types. For a nullable type, an empty or white-space string gives `null`. Any other value, whether a string or not, is converted to the underlying type with these rules: `12` converts to `12L` for `long?`, and `2` to `DayOfWeek.Tuesday` for `DayOfWeek?`. When the underlying type does not accept the value, the conversion fails.
 3. Enums are parsed from their name, ignoring case, or from their numeric value; a comma-separated list combines flags. Other values that the underlying integer type accepts, such as `1.5` or `"0x2"`, are converted to that type, and the result is a value of the enum.
 4. The types below have their own rules.
-5. The `TypeConverter` of the target type (`TypeDescriptor.GetConverter`) converts from the type of the value, then the `TypeConverter` of the value converts to the target type, then the `TypeConverter` of the target type converts from the value written as a string. This handles `Uri`, `Version`, and your types that have a `[TypeConverter]` attribute.
-6. An implicit conversion operator from the type of the value to the target type, declared by the type of the value or by the target type.
+5. The `TypeConverter` of the target type (`TypeDescriptor.GetConverter`) converts from the type of the value, then the `TypeConverter` of the value converts to the target type, then the `TypeConverter` of the target type converts from the value written as a string. This handles `Uri`, `Version`, and your types that have a `[TypeConverter]` attribute. When a `TypeConverter` returns `null` for a value type, the next rule is used.
+6. An implicit conversion operator from the type of the value to the target type, declared by the type of the value or by the target type. When the operator throws, the conversion fails.
 
 | Target type | Accepted values |
 | --- | --- |
 | Integers (`int`, `long`, `short`, `byte`, `sbyte` and the unsigned types) | Numbers, numeric strings in the format provider's culture, and hexadecimal strings with a `0x` prefix. `short`, `int` and `long` also accept a byte array of their size |
 | `float`, `double`, `decimal` | Numbers and numeric strings, with thousands separators. Hexadecimal strings are rejected |
-| `bool` | Numbers (`0` is `false`), `true`/`false`, `yes`/`no`, `y`/`n`, `t`/`f`, ignoring case, a byte array of one byte |
+| `bool` | Numbers (`0` is `false`, any other number is `true`, even `0.4`), `true`/`false`, `yes`/`no`, `y`/`n`, `t`/`f`, ignoring case, a byte array of one byte. A `char` is read as a one-character string: `'N'` and `'0'` are `false` |
 | `char` | A one-character string |
-| `DateTime`, `DateTimeOffset`, `TimeSpan` | Strings parsed with the format provider |
+| `DateTime` | Strings parsed with the format provider, and `DateTimeOffset` values, converted to the local time |
+| `DateTimeOffset` | Strings parsed with the format provider, and `DateTime` values. The result is the same instant: a `DateTime` whose `Kind` is `Unspecified` is a local time |
+| `TimeSpan` | Strings parsed with the format provider, and `TimeOnly` values |
 | `Guid` | A GUID string, or a 16-byte array |
 | `CultureInfo` | A culture name such as `fr-FR`. A number is a culture identifier (LCID), supported on Windows only |
-| `string` | Any value, formatted with the format provider. A `CultureInfo` gives its name, and a byte array is encoded as Base64 by default |
-| `byte[]` | A Base64 or hexadecimal (`0x…`) string, or the binary representation of a number, `bool`, `char`, `DateTime`, `decimal`, `Guid`, `TimeSpan` or `DateTimeOffset` |
+| `string` | Any value, formatted with the format provider. The text of a date has the seconds, but not the fractions of a second; the time is omitted when it is midnight. A `CultureInfo` gives its name, and a byte array is encoded as Base64 by default |
+| `byte[]` | A Base64 or hexadecimal (`0x…`) string, or the binary representation of a number, `bool`, `char`, `DateTime`, `decimal`, `Guid`, `TimeSpan` or `DateTimeOffset`. The bytes of a `DateTimeOffset` are the ones of its date and time, without the offset |
 
-An empty or white-space string never converts to a number. When every rule fails, [TryChangeType](cref:Meziantou.Framework.DefaultConverter.TryChangeType) returns `false`.
+An empty or white-space string never converts to a number. A date near the limits of `DateTime`, such as `DateTime.MinValue`, does not convert to `DateTimeOffset` when its instant is out of range in the local time zone. When every rule fails, [TryChangeType](cref:Meziantou.Framework.DefaultConverter.TryChangeType) returns `false`.
 
 ## Byte arrays
 

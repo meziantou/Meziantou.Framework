@@ -24,19 +24,19 @@ internal static class FormatDetector
     /// position. In addition to the first bytes, this method uses the end of the data: the first bytes of a self-extracting
     /// archive, and of the last volume of a split zip archive, are not a signature.
     /// </summary>
-    public static (ArchiveFormat Format, CompressionFormat Compression) DetectOuter(Stream stream)
+    public static async ValueTask<(ArchiveFormat Format, CompressionFormat Compression)> DetectOuterAsync(Stream stream, bool async, CancellationToken cancellationToken)
     {
         var position = stream.Position;
         try
         {
             var buffer = new byte[PeekLength];
-            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-            var header = buffer.AsSpan(0, read);
-            var (format, compression) = DetectOuter(header);
-            if (format is ArchiveFormat.Tar && IsEmptyTarHeader(header))
+            var read = await stream.ReadUpToAsync(buffer, buffer.Length, async, cancellationToken).ConfigureAwait(false);
+            var header = buffer.AsMemory(0, read);
+            var (format, compression) = DetectOuter(header.Span);
+            if (format is ArchiveFormat.Tar && IsEmptyTarHeader(header.Span))
             {
                 stream.Position = position;
-                if (!HasOnlyZeros(stream))
+                if (!await HasOnlyZerosAsync(stream, async, cancellationToken).ConfigureAwait(false))
                 {
                     format = ArchiveFormat.Unknown;
                 }
@@ -46,8 +46,8 @@ internal static class FormatDetector
             if (format is ArchiveFormat.Unknown && compression is CompressionFormat.None or CompressionFormat.Lzma)
             {
                 stream.Position = position;
-                var archive = IsExecutable(header) ? DetectSelfExtracting(stream)
-                    : EndsWithZipArchive(stream) ? ArchiveFormat.Zip
+                var archive = IsExecutable(header.Span) ? await DetectSelfExtractingAsync(stream, async, cancellationToken).ConfigureAwait(false)
+                    : await EndsWithZipArchiveAsync(stream, async, cancellationToken).ConfigureAwait(false) ? ArchiveFormat.Zip
                     : ArchiveFormat.Unknown;
                 if (archive is not ArchiveFormat.Unknown)
                     return (archive, CompressionFormat.None);
@@ -150,12 +150,12 @@ internal static class FormatDetector
     public static bool IsEmptyTarHeader(ReadOnlySpan<byte> header) => header.Length >= TarBlockSize && !header[..TarBlockSize].ContainsAnyExcept((byte)0);
 
     /// <summary>Gets whether the rest of a stream, or its first <see cref="MaxEmptyTarCheckLength"/> bytes, are zeros.</summary>
-    private static bool HasOnlyZeros(Stream stream)
+    private static async ValueTask<bool> HasOnlyZerosAsync(Stream stream, bool async, CancellationToken cancellationToken)
     {
         var buffer = new byte[16 * 1024];
         for (var length = 0; length < MaxEmptyTarCheckLength;)
         {
-            var read = stream.Read(buffer);
+            var read = async ? await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) : stream.Read(buffer);
             if (read is 0)
                 break;
 
@@ -211,15 +211,16 @@ internal static class FormatDetector
     /// Gets whether the compressed data of a seekable stream, from its current position, contain a tar archive, and restores
     /// the position. Only the start of the data is decompressed.
     /// </summary>
-    public static bool IsCompressedTar(CompressionFormat compression, Stream seekableStream, long maxMemoryUsage)
+    public static async ValueTask<bool> IsCompressedTarAsync(CompressionFormat compression, Stream seekableStream, long maxMemoryUsage, bool async, CancellationToken cancellationToken)
     {
         var position = seekableStream.Position;
         try
         {
+            // The decoders do nothing asynchronous when they are disposed
             using var decompressed = CreateDecompressionStream(compression, seekableStream, leaveOpen: true, maxMemoryUsage);
             var block = new byte[TarBlockSize];
-            var read = decompressed.ReadAtLeast(block, block.Length, throwOnEndOfStream: false);
-            return IsTarHeader(block.AsSpan(0, read)) || (IsEmptyTarHeader(block.AsSpan(0, read)) && HasOnlyZeros(decompressed));
+            var read = await decompressed.ReadUpToAsync(block, block.Length, async, cancellationToken).ConfigureAwait(false);
+            return IsTarHeader(block.AsSpan(0, read)) || (IsEmptyTarHeader(block.AsSpan(0, read)) && await HasOnlyZerosAsync(decompressed, async, cancellationToken).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or EndOfStreamException)
         {
@@ -233,10 +234,10 @@ internal static class FormatDetector
 
     /// <summary>Decompresses a tar archive to a stream, which is then at its start.</summary>
     /// <exception cref="InvalidDataException">The data are corrupted, they are not a tar archive, or the archive is longer than <paramref name="maxLength"/>.</exception>
-    public static void DecompressTar(Stream decompressed, CompressionFormat compression, Stream destination, long maxLength)
+    public static async ValueTask DecompressTarAsync(Stream decompressed, CompressionFormat compression, Stream destination, long maxLength, bool async, CancellationToken cancellationToken)
     {
         var buffer = new byte[81920];
-        var read = decompressed.ReadAtLeast(buffer, TarBlockSize, throwOnEndOfStream: false);
+        var read = await decompressed.ReadUpToAsync(buffer, TarBlockSize, async, cancellationToken).ConfigureAwait(false);
         var isEmpty = IsEmptyTarHeader(buffer.AsSpan(0, read));
         if (!isEmpty && !IsTarHeader(buffer.AsSpan(0, read)))
             throw CreateNotATarException(compression);
@@ -248,14 +249,22 @@ internal static class FormatDetector
             if (length > maxLength)
                 throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"The decompressed archive is larger than the maximum size of a temporary file ({maxLength} bytes)."));
 
-            destination.Write(buffer, 0, read);
-            read = decompressed.Read(buffer, 0, buffer.Length);
+            if (async)
+            {
+                await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                read = await decompressed.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                destination.Write(buffer, 0, read);
+                read = decompressed.Read(buffer, 0, buffer.Length);
+            }
         }
 
         destination.Position = 0;
         if (isEmpty)
         {
-            if (!HasOnlyZeros(destination))
+            if (!await HasOnlyZerosAsync(destination, async, cancellationToken).ConfigureAwait(false))
                 throw CreateNotATarException(compression);
 
             destination.Position = 0;
@@ -281,19 +290,19 @@ internal static class FormatDetector
     /// the first MiB, the end of central directory of zip, or the start of a 7z archive. An archive can contain other
     /// archives, so the first one is returned.
     /// </summary>
-    private static ArchiveFormat DetectSelfExtracting(Stream stream)
+    private static async ValueTask<ArchiveFormat> DetectSelfExtractingAsync(Stream stream, bool async, CancellationToken cancellationToken)
     {
         var position = stream.Position;
         try
         {
             var buffer = new byte[(int)Math.Min(1024 * 1024, stream.Length - position)];
-            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            var read = await stream.ReadUpToAsync(buffer, buffer.Length, async, cancellationToken).ConfigureAwait(false);
             var rarOffset = buffer.AsSpan(0, read).IndexOf("Rar!\u001A\u0007"u8);
             stream.Position = position;
-            if (rarOffset < 0 && EndsWithZipArchive(stream))
+            if (rarOffset < 0 && await EndsWithZipArchiveAsync(stream, async, cancellationToken).ConfigureAwait(false))
                 return ArchiveFormat.Zip;
 
-            var sevenZipPosition = SevenZipSignatureScanner.Find(stream, position);
+            var sevenZipPosition = await SevenZipSignatureScanner.FindAsync(stream, position, async, cancellationToken).ConfigureAwait(false);
             if (sevenZipPosition >= 0 && (rarOffset < 0 || sevenZipPosition < position + rarOffset))
                 return ArchiveFormat.SevenZip;
 
@@ -306,7 +315,7 @@ internal static class FormatDetector
     }
 
     /// <summary>Gets whether the data of a seekable stream, from its current position, end with the end of central directory record of zip.</summary>
-    private static bool EndsWithZipArchive(Stream stream)
+    private static async ValueTask<bool> EndsWithZipArchiveAsync(Stream stream, bool async, CancellationToken cancellationToken)
     {
         var length = stream.Length - stream.Position;
         if (length < 22)
@@ -314,7 +323,7 @@ internal static class FormatDetector
 
         var tail = new byte[(int)Math.Min(65535 + 22, length)];
         stream.Position = stream.Length - tail.Length;
-        stream.ReadExactlyOrThrow(tail);
+        await stream.ReadExactlyOrThrowAsync(tail, async, cancellationToken).ConfigureAwait(false);
         return HasEndOfCentralDirectory(tail);
     }
 

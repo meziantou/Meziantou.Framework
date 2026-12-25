@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -498,6 +499,8 @@ public sealed class HttpRecordingHandlerTests
         app.MapGet("/api/text", static () => Results.Text("hello integration"));
         app.MapGet("/api/token", static () => Results.Text("""{"access_token":"s3cr3t-t0ken"}""", "application/json"));
         app.MapGet("/api/items/{id:int}", static (int id) => Results.Json(new { id, name = $"item-{id}" }));
+        app.MapGet("/redirect", static () => Results.Redirect("/api/text"));
+        app.MapPost("/login", static () => Results.Redirect("/api/text"));
         app.MapGet("/api/binary", static () => Results.Bytes(new byte[] { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0xFF }, "application/octet-stream"));
         app.MapPost("/api/echo", static async (HttpRequest request) =>
         {
@@ -1262,6 +1265,335 @@ public sealed class HttpRecordingHandlerTests
         Assert.Single(document.Log?.Entries ?? []);
     }
 
+    [Theory]
+    [InlineData(HttpRecordingMode.Record)]
+    [InlineData(HttpRecordingMode.Replay)]
+    [InlineData(HttpRecordingMode.Auto)]
+    public void Send_ThrowsWithoutCallingInnerHandler(HttpRecordingMode mode)
+    {
+        using var innerHandler = new FakeHttpHandler(HttpStatusCode.OK, "live");
+        using var handler = CreateHandler(innerHandler, new InMemoryRecordingStore(), new HttpRecordingOptions { Mode = mode });
+        using var client = CreateClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/data");
+
+        Assert.Throws<NotSupportedException>(() => client.Send(request));
+        Assert.Equal(0, innerHandler.CallCount);
+    }
+
+    [Fact]
+    public async Task RedirectedRequests_AreReplayed()
+    {
+        var store = new InMemoryRecordingStore();
+        var (app, serverUrl) = await StartTestServerAsync();
+        try
+        {
+            using var innerHandler = new SocketsHttpHandler();
+            using var handler = CreateHandler(innerHandler, store, new HttpRecordingOptions { Mode = HttpRecordingMode.Record });
+            using var client = new HttpClient(handler);
+            await SendRequestsAsync(client, serverUrl);
+            await handler.SaveAsync();
+        }
+        finally
+        {
+            await app.StopAsync();
+            await app.DisposeAsync();
+        }
+
+        Assert.HasCount(2, store.SavedEntries);
+        var getEntry = store.SavedEntries[0];
+        Assert.Equal("GET", getEntry.Method);
+        Assert.Equal(new Uri(serverUrl, "/redirect?a=1").AbsoluteUri, getEntry.RequestUri);
+        Assert.Equal(new Uri(serverUrl, "/api/text").AbsoluteUri, getEntry.FinalRequestUri);
+
+        var postEntry = store.SavedEntries[1];
+        Assert.Equal("POST", postEntry.Method);
+        Assert.Equal(new Uri(serverUrl, "/login").AbsoluteUri, postEntry.RequestUri);
+        Assert.Equal(new Uri(serverUrl, "/api/text").AbsoluteUri, postEntry.FinalRequestUri);
+        Assert.Equal("u=1", Encoding.UTF8.GetString(postEntry.RequestBody!));
+        Assert.Equal(["Bearer token"], postEntry.RequestHeaders!["Authorization"]);
+        Assert.Equal(["text/plain; charset=utf-8"], postEntry.RequestHeaders["Content-Type"]);
+
+        using var replayHandler = new HttpRecordingHandler(new InMemoryRecordingStore(store.SavedEntries), new HttpRecordingOptions { Mode = HttpRecordingMode.Replay });
+        using var replayClient = new HttpClient(replayHandler);
+        await SendRequestsAsync(replayClient, serverUrl);
+
+        static async Task SendRequestsAsync(HttpClient client, Uri serverUrl)
+        {
+            using var getResponse = await client.GetAsync(new Uri(serverUrl, "/redirect?a=1"));
+            Assert.Equal("hello integration", await getResponse.Content.ReadAsStringAsync());
+            Assert.Equal(new Uri(serverUrl, "/api/text"), getResponse.RequestMessage?.RequestUri);
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(serverUrl, "/login")) { Content = new StringContent("u=1") };
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer token");
+            using var postResponse = await client.SendAsync(request);
+            Assert.Equal("hello integration", await postResponse.Content.ReadAsStringAsync());
+            Assert.Equal(new Uri(serverUrl, "/api/text"), postResponse.RequestMessage?.RequestUri);
+        }
+    }
+
+    [Fact]
+    public async Task TrailingHeaders_AreReplayed()
+    {
+        using var innerHandler = new FakeHttpHandler(() =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("hello") };
+            response.TrailingHeaders.TryAddWithoutValidation("grpc-status", "0");
+            response.TrailingHeaders.TryAddWithoutValidation("X-Secret", "secret");
+            return response;
+        });
+        var store = new InMemoryRecordingStore();
+        var options = new HttpRecordingOptions { Mode = HttpRecordingMode.Record, Sanitizers = { new HeaderRemovalSanitizer("x-secret") } };
+        using (var handler = CreateHandler(innerHandler, store, options))
+        {
+            using var client = CreateClient(handler);
+            using var response = await client.GetAsync("/api/data");
+            Assert.True(response.TrailingHeaders.Contains("X-Secret"));
+            await handler.SaveAsync();
+        }
+
+        using var replayHandler = new HttpRecordingHandler(new InMemoryRecordingStore(store.SavedEntries), new HttpRecordingOptions { Mode = HttpRecordingMode.Replay });
+        using var replayClient = CreateClient(replayHandler);
+        using var replayedResponse = await replayClient.GetAsync("/api/data");
+
+        var header = Assert.Single(replayedResponse.TrailingHeaders);
+        Assert.Equal("grpc-status", header.Key);
+        Assert.Equal("0", Assert.Single(header.Value));
+    }
+
+    [Fact]
+    public async Task RecordMode_StripsFragmentFromRequestUri()
+    {
+        using var innerHandler = new FakeHttpHandler(HttpStatusCode.OK, "hello");
+        var store = new InMemoryRecordingStore();
+        using (var handler = CreateHandler(innerHandler, store, new HttpRecordingOptions { Mode = HttpRecordingMode.Record }))
+        {
+            using var client = CreateClient(handler);
+            using var response = await client.GetAsync("/api/data?a=%C3%A9#access_token=secret");
+            await handler.SaveAsync();
+        }
+
+        var entry = Assert.Single(store.SavedEntries);
+        Assert.Equal("https://example.com/api/data?a=%C3%A9", entry.RequestUri);
+        Assert.Null(entry.FinalRequestUri);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/?a=1&api_key=secret#fragment", "https://example.com/?a=1&api_key=***#fragment")]
+    [InlineData("https://example.com/?%61pi_key=secret&API_KEY=secret", "https://example.com/?api_key=***&API_KEY=***")]
+    [InlineData("https://example.com/?my+key=secret&my%20key=secret&my%2Bkey=1", "https://example.com/?my+key=***&my%20key=***&my%2Bkey=1")]
+    [InlineData("https://example.com/%3Fapi_key=1?api_key=a=b", "https://example.com/%3Fapi_key=1?api_key=***")]
+    [InlineData("https://example.com/?api_key", "https://example.com/?api_key")]
+    public void UriQueryParameterSanitizer_MasksTheValues(string uri, string expected)
+    {
+        var entry = new HttpRecordingEntry { Method = "GET", RequestUri = uri, FinalRequestUri = uri, StatusCode = 200 };
+
+        new UriQueryParameterSanitizer("api_key", "my key").Sanitize(entry);
+
+        Assert.Equal(expected, entry.RequestUri);
+        Assert.Equal(expected, entry.FinalRequestUri);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/?a+b=secret", "https://example.com/?a+b=***")]
+    [InlineData("https://example.com/?a%2Bb=secret", "https://example.com/?a%2Bb=***")]
+    [InlineData("https://example.com/?a%20b=1&a=2", "https://example.com/?a%20b=1&a=2")]
+    public void UriQueryParameterSanitizer_NameWithPlusSign(string uri, string expected)
+    {
+        var entry = new HttpRecordingEntry { Method = "GET", RequestUri = uri, StatusCode = 200 };
+
+        new UriQueryParameterSanitizer("a+b").Sanitize(entry);
+
+        Assert.Equal(expected, entry.RequestUri);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/file?secret", "https://example.com/file?***")]
+    [InlineData("https://example.com/file?c2VjcmV0MQ==", "https://example.com/file?***")]
+    [InlineData("https://user:password@example.com/file?a=1&secret&&b=c=d&=e#fragment", "https://example.com/file?a=***&***&&b=***&=***")]
+    [InlineData("https://example.com/file?", "https://example.com/file?")]
+    public void MissException_MessageHasNoSecret(string uri, string expected)
+    {
+        var exception = new HttpRecordingMissException("GET", uri);
+
+        Assert.Equal($"No recorded response found for GET {expected}.", exception.Message);
+        Assert.Equal(uri, exception.RequestUri);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Sanitizers_CompressedResponse_ReceiveTheDecodedBody(bool isHar)
+    {
+        using var temporaryFile = TemporaryFile.Create(isHar ? "recordings.har" : "recordings.json");
+        var filePath = (string)temporaryFile;
+        IHttpRecordingStore CreateStore() => isHar ? new HarHttpRecordingStore(filePath) : new JsonHttpRecordingStore(filePath);
+
+        using var innerHandler = new FakeHttpHandler(() => CreateCompressedResponse("token=s3cr3t-t0ken"));
+        var options = new HttpRecordingOptions { Mode = HttpRecordingMode.Record, Sanitizers = { new HeaderRemovalSanitizer("X-Secret"), new ResponseBodySanitizer("s3cr3t-t0ken") } };
+        using (var handler = CreateHandler(innerHandler, CreateStore(), options))
+        {
+            using var client = CreateClient(handler);
+            using var response = await client.GetAsync("/api/data");
+
+            // Only the recording is sanitized
+            Assert.Equal(["gzip"], response.Content.Headers.ContentEncoding);
+            Assert.True(response.Headers.Contains("X-Secret"));
+            await handler.SaveAsync();
+        }
+
+        var entry = Assert.Single(await CreateStore().LoadAsync(CancellationToken.None));
+        Assert.Equal("token=***", Encoding.UTF8.GetString(entry.ResponseBody!));
+        Assert.Equal(["Content-Type"], entry.ResponseHeaders!.Keys);
+    }
+
+    [Theory]
+    [InlineData("X-Secret", new[] { "Content-Encoding", "Content-Length", "Content-Type" })]
+    [InlineData("content-length", new[] { "Content-Encoding", "Content-Type", "X-Secret" })]
+    public async Task Sanitizers_CompressedResponseThatDoesNotChange_KeepTheEncodedBody(string removedHeader, string[] expectedHeaders)
+    {
+        using var innerHandler = new FakeHttpHandler(() => CreateCompressedResponse("hello"));
+        var store = new InMemoryRecordingStore();
+        var options = new HttpRecordingOptions { Mode = HttpRecordingMode.Record, Sanitizers = { new HeaderRemovalSanitizer(removedHeader), new ResponseBodySanitizer("s3cr3t-t0ken") } };
+        using var handler = CreateHandler(innerHandler, store, options);
+        using var client = CreateClient(handler);
+        using var response = await client.GetAsync("/api/data");
+        await handler.SaveAsync();
+
+        var entry = Assert.Single(store.SavedEntries);
+        Assert.Equal(await response.Content.ReadAsByteArrayAsync(), entry.ResponseBody);
+        Assert.Equal(["gzip"], entry.ResponseHeaders!["Content-Encoding"]);
+        Assert.Equal(expectedHeaders, entry.ResponseHeaders.Keys.Order(StringComparer.Ordinal));
+    }
+
+    private static HttpResponseMessage CreateCompressedResponse(string text)
+    {
+        using var stream = new MemoryStream();
+        using (var gzipStream = new GZipStream(stream, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            gzipStream.Write(Encoding.UTF8.GetBytes(text));
+        }
+
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(stream.ToArray()) };
+        response.Headers.TryAddWithoutValidation("X-Secret", "secret");
+        response.Content.Headers.TryAddWithoutValidation("Content-Type", "text/plain");
+        response.Content.Headers.TryAddWithoutValidation("Content-Encoding", "gzip");
+        response.Content.Headers.ContentLength = stream.Length;
+        return response;
+    }
+
+    [Theory]
+    [InlineData(HttpRecordingMode.Record)]
+    [InlineData(HttpRecordingMode.Replay)]
+    [InlineData(HttpRecordingMode.Auto)]
+    public async Task AutoSave_WithoutRequest_KeepsTheFile(HttpRecordingMode mode)
+    {
+        using var temporaryFile = TemporaryFile.Create("recordings.json");
+        var filePath = (string)temporaryFile;
+        await File.WriteAllTextAsync(filePath, """[{"method":"GET","requestUri":"https://example.com/api/data","statusCode":200}]""");
+        var content = await File.ReadAllTextAsync(filePath);
+
+        using var innerHandler = new FakeHttpHandler(HttpStatusCode.OK, "live");
+        await using (var handler = CreateHandler(innerHandler, new JsonHttpRecordingStore(filePath), new HttpRecordingOptions { Mode = mode, AutoSave = true }))
+        {
+            await handler.SaveAsync();
+        }
+
+        Assert.Equal(content, await File.ReadAllTextAsync(filePath));
+    }
+
+    [Fact]
+    public async Task AutoSave_WhenEveryRequestIsReplayed_DoesNotWriteTheFile()
+    {
+        using var temporaryFile = TemporaryFile.Create("recordings.json");
+        var filePath = (string)temporaryFile;
+        await File.WriteAllTextAsync(filePath, """[{"method":"GET","requestUri":"https://example.com/api/data","statusCode":200}]""");
+        var content = await File.ReadAllTextAsync(filePath);
+
+        using var innerHandler = new FakeHttpHandler(HttpStatusCode.OK, "live");
+        await using (var handler = CreateHandler(innerHandler, new JsonHttpRecordingStore(filePath), new HttpRecordingOptions { AutoSave = true }))
+        {
+            using var client = CreateClient(handler);
+            using var response = await client.GetAsync("/api/data");
+        }
+
+        Assert.Equal(0, innerHandler.CallCount);
+        Assert.Equal(content, await File.ReadAllTextAsync(filePath));
+    }
+
+    [Fact]
+    public async Task AutoSave_WhenTheFileCannotBeLoaded_KeepsTheFile()
+    {
+        using var temporaryFile = TemporaryFile.Create("recordings.json");
+        var filePath = (string)temporaryFile;
+        await File.WriteAllTextAsync(filePath, "[ <<<<<<< HEAD");
+
+        using var innerHandler = new FakeHttpHandler(HttpStatusCode.OK, "live");
+        await using (var handler = CreateHandler(innerHandler, new JsonHttpRecordingStore(filePath), new HttpRecordingOptions { AutoSave = true }))
+        {
+            using var client = CreateClient(handler);
+            await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync("/api/data"));
+            await handler.SaveAsync();
+        }
+
+        Assert.Equal(0, innerHandler.CallCount);
+        Assert.Equal("[ <<<<<<< HEAD", await File.ReadAllTextAsync(filePath));
+    }
+
+    [Fact]
+    public async Task AutoSave_WhenTheSaveFails_DisposeAsyncTriesAgain()
+    {
+        using var innerHandler = new FakeHttpHandler(HttpStatusCode.OK, "live");
+        var store = new InMemoryRecordingStore { FailedSaveCount = 1 };
+        var handler = CreateHandler(innerHandler, store, new HttpRecordingOptions { AutoSave = true });
+        using (var client = CreateClient(handler))
+        {
+            using var response = await client.GetAsync("/api/data");
+        }
+
+        await Assert.ThrowsAsync<IOException>(async () => await handler.DisposeAsync());
+        Assert.Empty(store.SavedEntries);
+
+        await handler.DisposeAsync();
+        Assert.Single(store.SavedEntries);
+    }
+
+    [Fact]
+    public async Task MultipartRequest_IsReplayed()
+    {
+        using var innerHandler = new EchoHttpHandler();
+        var store = new InMemoryRecordingStore();
+        using (var handler = CreateHandler(innerHandler, store, new HttpRecordingOptions { Mode = HttpRecordingMode.Record }))
+        {
+            using var client = CreateClient(handler);
+            using var content = CreateMultipartContent("value");
+            using var response = await client.PostAsync("/api/upload", content);
+            await handler.SaveAsync();
+        }
+
+        using var replayHandler = new HttpRecordingHandler(new InMemoryRecordingStore(store.SavedEntries), new HttpRecordingOptions { Mode = HttpRecordingMode.Replay });
+        using var replayClient = CreateClient(replayHandler);
+        using var otherContent = CreateMultipartContent("other value");
+        await Assert.ThrowsAsync<HttpRecordingMissException>(() => replayClient.PostAsync("/api/upload", otherContent));
+
+        using var replayedContent = CreateMultipartContent("value");
+        using var replayedResponse = await replayClient.PostAsync("/api/upload", replayedContent);
+        Assert.Equal(HttpStatusCode.OK, replayedResponse.StatusCode);
+
+        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The multipart content disposes its parts")]
+        static MultipartFormDataContent CreateMultipartContent(string value) => new() { { new StringContent(value), "name" } };
+    }
+
+    [Fact]
+    public async Task ReplayMode_ReasonPhraseWithNewLine_ThrowsDiagnosableError()
+    {
+        var store = new InMemoryRecordingStore([new() { Method = "GET", RequestUri = "https://example.com/api/data?key=secret", StatusCode = 200, ReasonPhrase = "OK\r\nX: 1" }]);
+        using var handler = new HttpRecordingHandler(store, new HttpRecordingOptions { Mode = HttpRecordingMode.Replay });
+        using var client = CreateClient(handler);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/api/data?key=secret"));
+        Assert.Contains("https://example.com/api/data?key=***", exception.Message);
+    }
+
     private sealed class EchoHttpHandler : HttpMessageHandler
     {
         public int CallCount { get; private set; }
@@ -1401,6 +1733,8 @@ public sealed class HttpRecordingHandlerTests
 
         public List<HttpRecordingEntry> SavedEntries { get; private set; } = [];
 
+        public int FailedSaveCount { get; set; }
+
         public ValueTask<IReadOnlyList<HttpRecordingEntry>> LoadAsync(CancellationToken cancellationToken)
         {
             return new ValueTask<IReadOnlyList<HttpRecordingEntry>>(_entries);
@@ -1408,6 +1742,12 @@ public sealed class HttpRecordingHandlerTests
 
         public ValueTask SaveAsync(IReadOnlyList<HttpRecordingEntry> entries, CancellationToken cancellationToken)
         {
+            if (FailedSaveCount > 0)
+            {
+                FailedSaveCount--;
+                throw new IOException("The file is used by another process");
+            }
+
             SavedEntries = new List<HttpRecordingEntry>(entries);
             return default;
         }

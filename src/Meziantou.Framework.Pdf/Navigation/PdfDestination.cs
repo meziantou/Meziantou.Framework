@@ -222,7 +222,7 @@ public sealed class PdfDestination
 
     private static PdfDestination? ReadArray(PdfDocument document, PdfArray array)
     {
-        if (array.Count < 2 || array[0] is not PdfReference pageReference || document.Pages.Find(pageReference) is not { } page)
+        if (array.Count < 2 || FindPage(document, array[0]) is not { } page)
             return null;
 
         double? Get(int index) => array.TryGetResolved<PdfNumber>(index, out var number) ? number.DoubleValue : null;
@@ -240,6 +240,17 @@ public sealed class PdfDestination
     }
 
     /// <summary>
+    /// Finds the page of an explicit destination. The page of a destination of the document is a reference, and its index
+    /// the page of a remote destination (12.3.2.2); some producers write the index for both.
+    /// </summary>
+    private static PdfPage? FindPage(PdfDocument document, PdfObject value) => value switch
+    {
+        PdfReference reference => document.Pages.Find(reference),
+        PdfInteger index when index.Value >= 0 && index.Value < document.Pages.Count => document.Pages[(int)index.Value],
+        _ => null,
+    };
+
+    /// <summary>
     /// Finds a named destination (12.3.2.4). PDF 1.1 names the destinations with names, in the <c>/Dests</c> dictionary
     /// of the catalog; PDF 1.2 with strings, in the <c>/Dests</c> name tree. Producers mix the conventions, so a name
     /// that is not in the dictionary is looked up in the tree, and a string that is not in the tree in the dictionary:
@@ -252,9 +263,9 @@ public sealed class PdfDestination
         switch (name)
         {
             case PdfName key:
-                return dests?.GetResolved(key) ?? (tree is null ? null : PdfNameTree.Find(tree, key.Value));
+                return dests?.GetResolved(key) ?? (tree is null ? null : PdfNameTree.Find(document, tree, key.Value));
             case PdfString key:
-                if (tree is not null && PdfNameTree.Find(tree, key) is { } found)
+                if (tree is not null && PdfNameTree.Find(document, tree, key) is { } found)
                     return found;
 
                 if (dests is not null)

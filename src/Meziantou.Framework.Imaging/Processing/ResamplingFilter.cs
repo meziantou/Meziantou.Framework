@@ -13,7 +13,10 @@ namespace Meziantou.Framework.Imaging;
 /// </remarks>
 public enum ResamplingFilter
 {
-    /// <summary>Nearest-neighbor sampling (pixel centers, no blending).</summary>
+    /// <summary>
+    /// Nearest-neighbor sampling (pixel centers, no blending). The pixels are copied; a resize writes those whose alpha is
+    /// zero as transparent black, as the other filters do, and a transformation keeps their colors.
+    /// </summary>
     NearestNeighbor = 0,
 
     /// <summary>Bilinear (triangle) interpolation, with a support radius of 1.</summary>

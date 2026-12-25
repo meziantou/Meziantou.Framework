@@ -9,12 +9,27 @@ public sealed class TimeZoneTests
         Assert.Equal("Asia/Calcutta", calcutta.Id);
         Assert.Equal("Asia/Kolkata", calcutta.PrimaryId);
         Assert.Equal(TemporalTimeZone.FromId("Asia/Kolkata"), calcutta);
+        Assert.Equal(TemporalTimeZone.Utc, TemporalTimeZone.FromId("Etc/GMT"));
+        Assert.Equal(TemporalTimeZone.FromId("Etc/UTC"), TemporalTimeZone.FromId("Etc/GMT"));
+        Assert.NotEqual(TemporalTimeZone.Utc, TemporalTimeZone.FromId("+00:00"));
         Assert.False(calcutta.IsOffset);
         Assert.Contains("Europe/Paris", TemporalTimeZone.AvailableIds);
         Assert.Matches("^[0-9]{4}[a-z]$", TemporalTimeZone.DatabaseVersion);
         Assert.Throws<ArgumentOutOfRangeException>(() => TemporalTimeZone.FromId("Mars/Olympus"));
         Assert.False(TemporalTimeZone.TryFromId("Mars/Olympus", out _));
         Assert.Equal("UTC", TemporalTimeZone.Utc.Id);
+    }
+
+    [Fact]
+    public void Equality_LinksOfTheDatabase()
+    {
+        foreach (var id in TemporalTimeZone.AvailableIds)
+        {
+            var timeZone = TemporalTimeZone.FromId(id);
+            var primary = TemporalTimeZone.FromId(timeZone.PrimaryId);
+            Assert.Equal(primary, timeZone);
+            Assert.Equal(primary.GetHashCode(), timeZone.GetHashCode());
+        }
     }
 
     [Fact]
@@ -84,6 +99,122 @@ public sealed class TimeZoneTests
         // The value in a time zone of the database can be serialized
         var paris = zoned.WithTimeZone(TemporalTimeZone.FromId("Europe/Paris"));
         Assert.Equal(paris, System.Text.Json.JsonSerializer.Deserialize<ZonedDateTime>(System.Text.Json.JsonSerializer.Serialize(paris)));
+    }
+
+    [Fact]
+    public void CustomTimeZone_Equality()
+    {
+        #region TemporalTimeZone_CustomTimeZone
+        // Daylight saving time from March 1 to October 1, at 02:00
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            DateTime.MinValue.Date,
+            DateTime.MaxValue.Date,
+            daylightDelta: TimeSpan.FromHours(1),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0, DateTimeKind.Unspecified), month: 3, day: 1),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0, DateTimeKind.Unspecified), month: 10, day: 1));
+        var office = TimeZoneInfo.CreateCustomTimeZone("Custom/Office", TimeSpan.FromHours(1), "Office", "Office", "Office DST", [rule]);
+        var otherOffice = TimeZoneInfo.CreateCustomTimeZone("Custom/Office", TimeSpan.FromHours(5), "Office", "Office", "Office DST", [rule]);
+
+        var instant = Instant.Parse("2026-01-01T00:00:00Z");
+        var zoned = instant.ToZonedDateTime(office);
+        var otherZoned = instant.ToZonedDateTime(otherOffice);
+        Assert.Equal("2026-01-01T01:00:00+01:00[Custom/Office]", zoned.ToString());
+        Assert.Equal("2026-01-01T05:00:00+05:00[Custom/Office]", otherZoned.ToString());
+
+        // The identifiers are the same, but not the rules
+        Assert.NotEqual(zoned, otherZoned);
+        #endregion
+
+        Assert.NotEqual(zoned.TimeZone, otherZoned.TimeZone);
+        Assert.False(zoned.TimeZone == otherZoned.TimeZone);
+
+        // The difference in days depends on the time zone
+        var days = new TemporalDifferenceOptions { LargestUnit = TemporalUnit.Day };
+        Assert.Throws<ArgumentOutOfRangeException>(() => zoned.Until(otherZoned, days));
+
+        // Another instance with the same rules is equal, and so are its values
+        var sameOffice = TimeZoneInfo.CreateCustomTimeZone("Custom/Office", TimeSpan.FromHours(1), "Office", "Office", "Office DST", [rule]);
+        var sameZoned = instant.ToZonedDateTime(sameOffice);
+        Assert.Equal(zoned, sameZoned);
+        Assert.Equal(zoned.GetHashCode(), sameZoned.GetHashCode());
+        Assert.Equal(zoned.TimeZone.GetHashCode(), sameZoned.TimeZone.GetHashCode());
+        Assert.True(zoned.Until(sameZoned, days).IsZero);
+
+        // The same rules with another identifier
+        Assert.NotEqual(zoned.TimeZone, TimeZoneInfo.CreateCustomTimeZone("Custom/Home", TimeSpan.FromHours(1), "Home", "Home", "Home DST", [rule]));
+    }
+
+    [Theory]
+    [InlineData(4, 1, 60)] // The start of the daylight saving time
+    [InlineData(3, 2, 60)]
+    [InlineData(3, 1, 30)] // The offset of the daylight saving time
+    public void CustomTimeZone_Equality_DifferentRules(int startMonth, int startDay, int deltaMinutes)
+    {
+        TemporalTimeZone reference = CreateZone("Custom", 2000, 3, 1, 60);
+        Assert.Equal(reference, CreateZone("Custom", 2000, 3, 1, 60));
+        Assert.NotEqual(reference, CreateZone("Custom", 2000, startMonth, startDay, deltaMinutes));
+
+        // The first year of the rule
+        Assert.NotEqual(reference, CreateZone("Custom", 2001, 3, 1, 60));
+    }
+
+    [Fact]
+    public void CustomTimeZone_WithRules_OffsetIdentifier()
+    {
+        // The identifier is an offset, but the zone has daylight saving time: it is not an offset time zone
+        TemporalTimeZone timeZone = CreateZone("+01:00", 2000, 3, 1, 60);
+        Assert.False(timeZone.IsOffset);
+        Assert.Equal(TimeSpan.FromHours(1), timeZone.GetOffset(Instant.Parse("2024-01-01T00:00:00Z")));
+        Assert.Equal(TimeSpan.FromHours(2), timeZone.GetOffset(Instant.Parse("2024-06-01T00:00:00Z")));
+        Assert.NotEqual(TemporalTimeZone.FromId("+01:00"), timeZone);
+        Assert.NotEqual(timeZone, TemporalTimeZone.FromId("+01:00"));
+        Assert.NotEqual(timeZone, CreateZone("+01:00", 2000, 4, 1, 60));
+
+        // The string does not have the rules: it is read as an offset time zone, when the offset is the one of the identifier
+        var winter = Instant.Parse("2024-01-01T00:00:00Z").ToZonedDateTime(timeZone);
+        Assert.Equal("2024-01-01T01:00:00+01:00[+01:00]", winter.ToString());
+        Assert.Equal(TemporalTimeZone.FromId("+01:00"), ZonedDateTime.Parse(winter.ToString()).TimeZone);
+        Assert.Throws<FormatException>(() => ZonedDateTime.Parse("2024-06-01T02:00:00+02:00[+01:00]"));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Serialize(winter));
+    }
+
+    [Theory]
+    [InlineData("Europe/Paris")]
+    [InlineData("Romance Standard Time")]
+    public void CustomTimeZone_IdentifierOfTheDatabase(string id)
+    {
+        // The rules are the ones of the database, whatever the rules of the TimeZoneInfo
+        var custom = TimeZoneInfo.CreateCustomTimeZone(id, TimeSpan.FromHours(5), "Custom", "Custom");
+        var timeZone = TemporalTimeZone.FromTimeZoneInfo(custom);
+        Assert.Equal(TemporalTimeZone.FromId("Europe/Paris"), timeZone);
+        Assert.Equal("2026-01-01T01:00:00+01:00[Europe/Paris]", Instant.Parse("2026-01-01T00:00:00Z").ToZonedDateTime(timeZone).ToString());
+        Assert.Same(custom, timeZone.ToTimeZoneInfo());
+    }
+
+    [Theory]
+    [InlineData("UTC")]
+    [InlineData("utc")]
+    [InlineData("Etc/UTC")]
+    public void CustomTimeZone_IdentifierOfUtc(string id)
+    {
+        var custom = TimeZoneInfo.CreateCustomTimeZone(id, TimeSpan.FromHours(5), "Custom", "Custom");
+        var timeZone = TemporalTimeZone.FromTimeZoneInfo(custom);
+        Assert.Equal(TemporalTimeZone.Utc, timeZone);
+        Assert.Equal(TimeSpan.Zero, timeZone.GetOffset(Instant.UnixEpoch));
+        Assert.Same(custom, timeZone.ToTimeZoneInfo());
+        Assert.Same(TemporalTimeZone.Utc, TemporalTimeZone.FromTimeZoneInfo(TimeZoneInfo.Utc));
+    }
+
+    private static TimeZoneInfo CreateZone(string id, int firstYear, int startMonth, int startDay, int deltaMinutes)
+    {
+        var time = new DateTime(1, 1, 1, 2, 0, 0, DateTimeKind.Unspecified);
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            new DateTime(firstYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified),
+            DateTime.MaxValue.Date,
+            TimeSpan.FromMinutes(deltaMinutes),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(time, startMonth, startDay),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(time, 10, 1));
+        return TimeZoneInfo.CreateCustomTimeZone(id, TimeSpan.FromHours(1), "Custom", "Custom", "Custom DST", [rule]);
     }
 
     [Fact]

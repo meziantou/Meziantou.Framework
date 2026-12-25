@@ -63,6 +63,48 @@ public sealed class ModuleScriptTests : IDisposable
     }
 
     [Fact]
+    public void ImportMap_Merge_IgnoresTheRulesOfTheResolvedSpecifiers()
+    {
+        var document = Load("""
+            <script type=importmap>{ "imports": { "a": "/a1", "p/": "/p1/", "p/x/": "/p1x/" }, "scopes": { "/dir/": { "s": "/s1" } } }</script>
+            <script type=module>
+              const resolve = specifier => { try { return new URL(import.meta.resolve(specifier)).pathname; } catch (e) { return e.name; } };
+              const specifiers = ['a', 'p/x/y', 'p/z', 's', 'q/r', 'q0', 'new'];
+              // The specifiers resolved before the second import map keep their address (the ones that failed are not recorded)
+              const before = specifiers.slice(0, 5).map(resolve);
+              const map = document.createElement('script');
+              map.type = 'importmap';
+              map.textContent = JSON.stringify({
+                imports: { a: '/a2', 'p/x/': '/p2x/', 'p/': '/p2/', 'p/z': '/z2', 'q/': '/q2/', q0: '/q02', new: '/new2' },
+                scopes: { '/dir/': { s: '/s2', a: '/a3', new: '/new3', 'p/x/': '/p3x/', q0: '/q03' }, '/di': { a: '/a4' } },
+              });
+              document.head.append(map);
+              document.title = before + '|' + specifiers.map(resolve);
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("/a1,/p1x/y,/p1/z,/s1,TypeError|/a1,/p1x/y,/p1/z,/s1,/q2/r,/q03,/new3", document.Title);
+    }
+
+    [Fact]
+    public void ImportMap_ManyEntries_AreMergedInLinearTime()
+    {
+        // The import maps of the markup run in no script: no limit of the engine stops them
+        const int Count = 100_000;
+        var imports = string.Join(',', Enumerable.Range(0, Count).Select(i => $"\"m{i}\":\"/i{i}\""));
+        var scopes = string.Join(',', Enumerable.Range(0, Count).Select(i => $"\"/s{i}/\":{{\"m\":\"/{i}\"}}"));
+        var maps = string.Concat(Enumerable.Range(0, 5000).Select(i => $"<script type=importmap>{{\"imports\":{{\"n{i}\":\"/n{i}\"}}}}</script>"));
+        var document = CpuTimeBudget.Run("Merging import maps", TimeSpan.FromSeconds(30), () => Load(
+            "<script type=importmap>{\"imports\":{" + imports + "}}</script><script type=importmap>{\"scopes\":{" + scopes + "}}</script>"
+            + "<script type=module>let count = 0; for (let i = 0; i < 1000; i++) { try { import.meta.resolve('m' + i); count++; } catch { } } window.count = count;</script>"
+            + "<script type=importmap>{\"imports\":{" + imports + "},\"scopes\":{" + scopes + "}}</script>"
+            + maps
+            + "<script type=module>document.title = [window.count, import.meta.resolve('m99999'), import.meta.resolve('n4999')].join();</script>"));
+        Assert.Empty(_errors);
+        Assert.Equal("1000,https://example.com/i99999,https://example.com/n4999", document.Title);
+    }
+
+    [Fact]
     public void SvgModuleScripts_AreDeferredAndUseTheImportMap()
     {
         AddScript("https://example.com/vendor/lib.js", "export default 'mapped';");

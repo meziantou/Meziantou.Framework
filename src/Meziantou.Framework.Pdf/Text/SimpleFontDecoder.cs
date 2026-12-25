@@ -40,7 +40,7 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
             PdfDictionary dictionary => dictionary.GetName(PdfNames.BaseEncoding)?.Value,
             _ => null,
         };
-        if (encodingName is not null && FontEncodings.GetByName(encodingName) is { } named)
+        if (encodingName is not null && FontEncodings.GetByName(encodingName, isTrueType: subtype == PdfNames.TrueType) is { } named)
         {
             baseEncoding = named;
         }

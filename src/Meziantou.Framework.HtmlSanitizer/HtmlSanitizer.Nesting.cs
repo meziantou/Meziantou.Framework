@@ -48,7 +48,7 @@ public sealed partial class HtmlSanitizer
     private static readonly SearchValues<char> HtmlWhitespaces = SearchValues.Create("\t\n\f\r ");
 
     // The element is a kept element, so an element of the HTML namespace
-    private OpenElements GetChildrenState(Element element, OpenElements state)
+    private OpenElements GetChildrenState(Element element, OpenElements state, Dictionary<Element, bool> misplacedTableContents)
     {
         var name = element.LocalName;
         state &= ~OpenElements.TemplateContent;
@@ -78,14 +78,14 @@ public sealed partial class HtmlSanitizer
             "p" => state | OpenElements.Paragraph,
             "li" => state | OpenElements.ListItem,
             "dd" or "dt" => state | OpenElements.DefinitionItem,
-            "template" when HasOnlyOneKindOfTableParts(((HtmlTemplateElement)element).Content) => (state & ~OpenElements.Form) | OpenElements.TemplateContent,
+            "template" when HasOnlyOneKindOfTableParts(((HtmlTemplateElement)element).Content, misplacedTableContents) => (state & ~OpenElements.Form) | OpenElements.TemplateContent,
             "template" => state & ~OpenElements.Form,
             _ => state,
         };
     }
 
     // The element is allowed, and its parent is a kept element or the root of a fragment
-    private bool IsMisnested(Element element, Node parent, OpenElements state)
+    private bool IsMisnested(Element element, Node parent, OpenElements state, Dictionary<Element, bool> misplacedTableContents)
     {
         if (element.NamespaceUri != HtmlNamespace)
             return false;
@@ -126,7 +126,7 @@ public sealed partial class HtmlSanitizer
         if (isMisnested)
             return true;
 
-        return name is "table" or "tbody" or "thead" or "tfoot" or "tr" or "colgroup" && HasMisplacedTableContent(element);
+        return name is "table" or "tbody" or "thead" or "tfoot" or "tr" or "colgroup" && HasMisplacedTableContent(element, misplacedTableContents);
     }
 
     /// <summary>
@@ -134,7 +134,22 @@ public sealed partial class HtmlSanitizer
     /// parser moves (foster parenting) or that closes it: text that is not white space, or an element that is not
     /// one of its parts. The parser never builds such a table, but unwrapping an element it contains can.
     /// </summary>
-    private bool HasMisplacedTableContent(Element container)
+    /// <remarks>
+    /// The source nodes do not change, so the result of each element is kept in <paramref name="results"/>: a table part is
+    /// examined for each part that contains it, then when it is visited, and each time with the parts it contains.
+    /// </remarks>
+    private bool HasMisplacedTableContent(Element container, Dictionary<Element, bool> results)
+    {
+        if (!results.TryGetValue(container, out var result))
+        {
+            result = FindMisplacedTableContent(container, results);
+            results.Add(container, result);
+        }
+
+        return result;
+    }
+
+    private bool FindMisplacedTableContent(Element container, Dictionary<Element, bool> misplacedTableContents)
     {
         var containerName = container.LocalName;
 
@@ -157,7 +172,7 @@ public sealed partial class HtmlSanitizer
                     // A section or a row with misplaced content is unwrapped too, which puts its content in the
                     // container. The recursion is bounded: a table part only contains the next kind of parts.
                     case Element element when IsValidElement(element) && IsTablePart(containerName, element.LocalName):
-                        if (element.LocalName is "tbody" or "thead" or "tfoot" or "tr" or "colgroup" && HasMisplacedTableContent(element))
+                        if (element.LocalName is "tbody" or "thead" or "tfoot" or "tr" or "colgroup" && HasMisplacedTableContent(element, misplacedTableContents))
                         {
                             (pendingNodes ??= new()).Push(element);
                         }
@@ -196,7 +211,7 @@ public sealed partial class HtmlSanitizer
     /// (captions, column groups and sections; rows; cells; or columns) and of white space. The first start tag of the
     /// content decides how the parser reads the next ones: after a div, it ignores a tr, and after a tr, a tbody.
     /// </summary>
-    private bool HasOnlyOneKindOfTableParts(Node content)
+    private bool HasOnlyOneKindOfTableParts(Node content, Dictionary<Element, bool> misplacedTableContents)
     {
         var kind = 0;
         var pendingNodes = new Stack<Node>();
@@ -213,7 +228,7 @@ public sealed partial class HtmlSanitizer
                     case Element element when _blockedElements.Contains(element.LocalName) || HasRawTextContent(element):
                         break;
 
-                    case Element element when !IsValidElement(element) || (element.LocalName is "tbody" or "thead" or "tfoot" or "tr" or "colgroup" && HasMisplacedTableContent(element)):
+                    case Element element when !IsValidElement(element) || (element.LocalName is "tbody" or "thead" or "tfoot" or "tr" or "colgroup" && HasMisplacedTableContent(element, misplacedTableContents)):
                         pendingNodes.Push(element is HtmlTemplateElement template ? template.Content : element);
                         break;
 

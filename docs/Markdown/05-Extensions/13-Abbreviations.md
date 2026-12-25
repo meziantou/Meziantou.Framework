@@ -22,4 +22,4 @@ Assert.Equal("<p><abbr title=\"Hypertext Markup Language\">HTML</abbr> is the la
 
 The definition is a [MarkdownAbbreviationDefinitionSyntax](cref:Meziantou.Framework.Markdown.MarkdownAbbreviationDefinitionSyntax), which the renderer does not write. Each word of the text that is the abbreviation is a [MarkdownAbbreviationSyntax](cref:Meziantou.Framework.Markdown.MarkdownAbbreviationSyntax), whose [Definition](cref:Meziantou.Framework.Markdown.MarkdownAbbreviationSyntax.Definition) gives the definition. [MarkdownDocumentSyntax.GetAbbreviationDefinition](cref:Meziantou.Framework.Markdown.MarkdownDocumentSyntax.GetAbbreviationDefinition) finds a definition by its label.
 
-The titles that the abbreviations add are limited to the length of the text, and to at least 100,000 characters, so that a short text cannot render as a huge one.
+The titles that the abbreviations add to the HTML are limited to the length of the text of the document, or to 100,000 characters when the text is shorter, so that a short text cannot render as a huge one. The cells of the [grid tables](08-GridTables.md) share the limit of their document. Past it, an abbreviation is written as text.

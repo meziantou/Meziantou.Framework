@@ -1036,7 +1036,7 @@ public sealed class ComprehensiveRFC7234Tests
         await context.SnapshotResponse("http://example.com/resource", """
             StatusCode: 200 (OK)
             Headers:
-              Age: 3
+              Age: 0
               Cache-Control: must-revalidate, max-age=2
               ETag: "v1"
             Content:
@@ -1073,7 +1073,7 @@ public sealed class ComprehensiveRFC7234Tests
         await context.SnapshotResponse("http://example.com/resource", """
             StatusCode: 200 (OK)
             Headers:
-              Age: 3
+              Age: 0
               Cache-Control: proxy-revalidate, max-age=2
               ETag: "v1"
             Content:
@@ -1477,7 +1477,7 @@ public sealed class ComprehensiveRFC7234Tests
         await context.SnapshotResponse(request, """
             StatusCode: 200 (OK)
             Headers:
-              Age: 10
+              Age: 0
               Cache-Control: max-age=3600
               ETag: "v1"
             Content:
@@ -1517,7 +1517,7 @@ public sealed class ComprehensiveRFC7234Tests
         await context.SnapshotResponse(request, """
             StatusCode: 200 (OK)
             Headers:
-              Age: 6
+              Age: 0
               Cache-Control: max-age=10
               ETag: "v1"
             Content:

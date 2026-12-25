@@ -26,10 +26,7 @@ internal sealed class LoopbackWebTransport : IAsyncDisposable
         QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         global::Xunit.Assert.SkipUnless(MsQuicLibrary.IsSupported, "MsQuic is not available: " + MsQuicLibrary.NotSupportedReason);
 
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);
-        using var ephemeralCertificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(10));
-        var certificate = X509CertificateLoader.LoadPkcs12(ephemeralCertificate.Export(X509ContentType.Pkcs12), password: null, X509KeyStorageFlags.Exportable);
+        var certificate = CreateCertificate();
         var options = new WebTransportListenerOptions
         {
             ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
@@ -39,6 +36,14 @@ internal sealed class LoopbackWebTransport : IAsyncDisposable
         var listener = await WebTransportListener.ListenAsync(options);
 
         return new LoopbackWebTransport(listener, certificate);
+    }
+
+    internal static X509Certificate2 CreateCertificate()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);
+        using var ephemeralCertificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(10));
+        return X509CertificateLoader.LoadPkcs12(ephemeralCertificate.Export(X509ContentType.Pkcs12), password: null, X509KeyStorageFlags.Exportable);
     }
 
     public Uri GetUri(string path) => new($"https://localhost:{Listener.LocalEndPoint.Port}{path}");

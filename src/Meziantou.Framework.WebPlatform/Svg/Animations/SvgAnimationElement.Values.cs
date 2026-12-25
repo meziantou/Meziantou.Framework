@@ -366,13 +366,14 @@ public partial class SvgAnimationElement
                 // distance is animated linearly
                 keyTimes = ComputePacedKeyTimes(type, parsed) ?? (keyTimes.Count == count ? keyTimes : []);
             }
-            else if (keyTimes.Count != count)
+            else if (keyPoints.Count == 0 && keyTimes.Count != count)
             {
+                // (with key points, the key times are the ones of the key points, whatever the number of values)
                 keyTimes = [];
             }
 
             toAtEnd = parsed[count - 1];
-            if (percent == 1 || count == 1)
+            if (count == 1 || (percent == 1 && (keyPoints.Count == 0 || calcMode == CalcMode.Paced)))
             {
                 from = to = parsed[count - 1];
                 effective = 1;
@@ -385,6 +386,10 @@ public partial class SvgAnimationElement
                 from = parsed[index];
                 to = parsed[index + 1];
                 effective = (keyPointPercent * (count - 1)) - index;
+
+                // A key point can be between two values: a discrete animation jumps from a key point to the next one, not from a
+                // value to the next one
+                calcMode = CalcMode.Linear;
             }
             else
             {
@@ -478,6 +483,7 @@ public partial class SvgAnimationElement
             if (keyPoints.Count > 0 && calcMode != CalcMode.Paced)
             {
                 effective = GetPercentFromKeyPoints(percent, keyTimes, keyPoints, calcMode, keySplines);
+                calcMode = CalcMode.Linear;
             }
             else if (calcMode == CalcMode.Spline)
             {

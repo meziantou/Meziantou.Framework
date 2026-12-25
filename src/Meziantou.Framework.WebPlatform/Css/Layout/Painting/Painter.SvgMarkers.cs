@@ -263,37 +263,47 @@ internal sealed partial class Painter
             }, subpaths);
         }
 
+        // A segment of zero length, which has no direction, takes the one of the next segments at its start (or of the previous ones when
+        // they have none), and the one of the previous segments at its end (or of the next ones)
         var vertices = new List<SvgMarkerVertex>();
         foreach (var (start, segments) in subpaths)
         {
+            // The first direction of the segments at or after each one
+            var nextDirections = new SvgPoint[segments.Count];
+            var next = default(SvgPoint);
+            for (var i = segments.Count - 1; i >= 0; i--)
+            {
+                nextDirections[i] = next = FirstNonZero(segments[i].StartDirection, next);
+            }
+
+            var firstOut = next;
             var closed = segments.Count > 0 && segments[^1].IsClose;
-            var firstOut = segments.Count > 0 ? FirstDirection(segments, 0, forward: true) : default;
-            var lastIn = segments.Count > 0 ? FirstDirection(segments, segments.Count - 1, forward: false) : default;
+            var previous = default(SvgPoint);
+            if (closed)
+            {
+                for (var i = segments.Count - 1; i >= 0 && previous == default; i--)
+                {
+                    previous = segments[i].EndDirection;
+                }
+            }
 
             // The start of the subpath
-            var startIn = closed ? lastIn : firstOut;
+            var startIn = closed ? previous : firstOut;
             vertices.Add(new SvgMarkerVertex(start, Bisect(startIn, firstOut), Angle(firstOut)));
 
+            previous = default;
             for (var i = 0; i < segments.Count; i++)
             {
-                var incoming = FirstDirection(segments, i, forward: false);
-                SvgPoint outgoing;
-                if (i + 1 < segments.Count)
-                {
-                    outgoing = FirstDirection(segments, i + 1, forward: true);
-                }
-                else
-                {
-                    outgoing = closed ? firstOut : incoming;
-                }
-
+                previous = FirstNonZero(segments[i].EndDirection, previous);
+                var incoming = FirstNonZero(previous, nextDirections[i]);
+                var outgoing = i + 1 < segments.Count ? FirstNonZero(nextDirections[i + 1], previous) : closed ? firstOut : incoming;
                 vertices.Add(new SvgMarkerVertex(segments[i].End, Bisect(incoming, outgoing), Angle(outgoing)));
             }
         }
 
         return vertices;
 
-        static SvgPoint FirstNonZero(SvgPoint a, SvgPoint b, SvgPoint c) => a != default ? a : b != default ? b : c;
+        static SvgPoint FirstNonZero(SvgPoint a, SvgPoint b, SvgPoint c = default) => a != default ? a : b != default ? b : c;
 
         static SvgPoint ArcDirection(SvgArc arc, double theta)
         {
@@ -302,26 +312,6 @@ internal sealed partial class Painter
             var x = -arc.RadiusX * Math.Sin(theta) * sign;
             var y = arc.RadiusY * Math.Cos(theta) * sign;
             return new SvgPoint((arc.Cos * x) - (arc.Sin * y), (arc.Sin * x) + (arc.Cos * y));
-        }
-
-        // The direction at the start (or the end) of a segment; a segment of zero length takes the direction of the next (or previous) one
-        static SvgPoint FirstDirection(List<MarkerSegment> segments, int index, bool forward)
-        {
-            for (var i = index; i >= 0 && i < segments.Count; i += forward ? 1 : -1)
-            {
-                var direction = forward ? segments[i].StartDirection : segments[i].EndDirection;
-                if (direction != default)
-                    return direction;
-            }
-
-            for (var i = index; i >= 0 && i < segments.Count; i += forward ? -1 : 1)
-            {
-                var direction = forward ? segments[i].EndDirection : segments[i].StartDirection;
-                if (direction != default)
-                    return direction;
-            }
-
-            return default;
         }
 
         static double Angle(SvgPoint direction) => direction == default ? 0 : Math.Atan2(direction.Y, direction.X) * 180 / Math.PI;

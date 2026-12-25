@@ -9,27 +9,75 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 // The images of the textures: their specification, the upload of the pixels and the copies from the framebuffer
 public abstract partial class WebGLRenderingContextBase
 {
-    /// <summary>The textures of the context that have images, for the budget of their storage (a collected texture leaves the table).</summary>
-    private readonly ConditionalWeakTable<WebGLTexture, object?> _texturesWithImages = new();
+    /// <summary>The textures and the renderbuffers of the context that have images, for the budget of their storage (a collected object leaves the table).</summary>
+    private readonly ConditionalWeakTable<WebGLObject, object?> _objectsWithImages = new();
 
     /// <summary>
-    /// An upper bound of the storage of the images of the textures of the context: the images that are replaced and the
-    /// textures that are deleted or collected are subtracted when the bound exceeds the budget.
+    /// An upper bound of the storage of the images of the textures and of the renderbuffers of the context: the images that are
+    /// replaced and the objects that are deleted or collected are subtracted when the bound exceeds the budget.
     /// </summary>
     private long _textureStorageBytes;
 
-    /// <summary>The texels decoded from the data of an upload, in the order of the data (first row first).</summary>
-    private protected sealed class DecodedPixels(int width, int height, int depth)
+    /// <summary>Releases the images of the context, whose textures and renderbuffers are invalid after the context was lost.</summary>
+    private void ResetTextureStorage()
     {
-        public int Width { get; } = width;
+        foreach (var (value, _) in _objectsWithImages)
+        {
+            foreach (var image in GetImages(value))
+            {
+                image.ReleaseStorage();
+            }
+        }
 
-        public int Height { get; } = height;
+        _objectsWithImages.Clear();
+        _textureStorageBytes = 0;
+    }
 
-        public int Depth { get; } = depth;
+    /// <summary>Returns the images of a texture or of a renderbuffer.</summary>
+    private static IEnumerable<WebGLImage> GetImages(WebGLObject value) => value switch
+    {
+        WebGLTexture texture => texture.Images.Values,
+        WebGLRenderbuffer { Image: { } image } => [image],
+        _ => [],
+    };
 
-        public Vector4[] Colors { get; } = new Vector4[(long)width * height * depth];
+    /// <summary>Releases the texels of a texture or of a renderbuffer once it is deleted and no framebuffer references it.</summary>
+    private void ReleaseImagesOfUnusedObject(WebGLObject value)
+    {
+        if (!value.IsDeleted || value.AttachmentCount > 0)
+            return;
 
-        public int[]? Integers { get; set; }
+        foreach (var image in GetImages(value))
+        {
+            image.ReleaseStorage();
+        }
+
+        _objectsWithImages.Remove(value);
+    }
+
+    /// <summary>The texels decoded from the data of an upload, in the order of the data (first row first).</summary>
+    private protected sealed class DecodedPixels
+    {
+        public DecodedPixels(int width, int height, int depth, bool hasIntegers = false)
+        {
+            Width = width;
+            Height = height;
+            Depth = depth;
+            var count = (long)width * height * depth;
+            RunningScript.EnsureCanAllocate(count * (hasIntegers ? 32 : 16));
+            Colors = new Vector4[count];
+            Integers = hasIntegers ? new int[count * 4] : null;
+        }
+
+        public int Width { get; }
+
+        public int Height { get; }
+
+        public int Depth { get; }
+
+        public Vector4[] Colors { get; }
+
+        public int[]? Integers { get; }
 
         public int Index(int x, int y, int z) => (((z * Height) + y) * Width) + x;
     }
@@ -165,7 +213,7 @@ public abstract partial class WebGLRenderingContextBase
 
     /// <summary>
     /// Validates the storage of an image that replaces the image of a face (given by the target) and a level of a texture: see
-    /// <see cref="ReserveTextureStorage(WebGLTexture, long, long, long)"/>.
+    /// <see cref="ReserveTextureStorage(WebGLObject, long, long, long)"/>.
     /// </summary>
     private bool ReserveTextureImage(WebGLTexture texture, uint target, int level, int width, int height, int depth)
     {
@@ -175,16 +223,16 @@ public abstract partial class WebGLRenderingContextBase
     }
 
     /// <summary>
-    /// Validates that new images can be stored in a texture, before they are created: <c>OUT_OF_MEMORY</c> when the largest
-    /// one exceeds <see cref="WebGLLimits.MaxTextureImageBytes"/>, or when the images of the textures of the context would
+    /// Validates that new images can be stored in a texture or in a renderbuffer, before they are created: <c>OUT_OF_MEMORY</c> when
+    /// the largest one exceeds <see cref="WebGLLimits.MaxTextureImageBytes"/>, or when the images of the context would
     /// exceed <see cref="WebGLLimits.MaxTextureStorageBytes"/>. The texels of an image are allocated when they are first
     /// written, so a small upload must not allocate a storage larger than the budget.
     /// </summary>
-    /// <param name="texture">The texture of the new images.</param>
+    /// <param name="owner">The texture or the renderbuffer of the new images.</param>
     /// <param name="largestImageBytes">The storage of the largest new image.</param>
     /// <param name="bytes">The storage of all the new images.</param>
-    /// <param name="replacedBytes">The storage of the images of the texture that the new images replace.</param>
-    private protected bool ReserveTextureStorage(WebGLTexture texture, long largestImageBytes, long bytes, long replacedBytes)
+    /// <param name="replacedBytes">The storage of the images of the object that the new images replace.</param>
+    private protected bool ReserveTextureStorage(WebGLObject owner, long largestImageBytes, long bytes, long replacedBytes)
     {
         if (largestImageBytes > WebGLLimits.MaxTextureImageBytes)
         {
@@ -194,16 +242,13 @@ public abstract partial class WebGLRenderingContextBase
 
         if (_textureStorageBytes + bytes > WebGLLimits.MaxTextureStorageBytes)
         {
-            // The bound is over the budget: count the images of the live textures again, without the replaced images
+            // The bound is over the budget: count the images of the live objects again, without the replaced images
             var total = 0L;
-            foreach (var (other, _) in _texturesWithImages)
+            foreach (var (other, _) in _objectsWithImages)
             {
-                if (!other.IsDeleted)
+                foreach (var image in GetImages(other))
                 {
-                    foreach (var image in other.Images.Values)
-                    {
-                        total += image.StorageBytes;
-                    }
+                    total += image.StorageBytes;
                 }
             }
 
@@ -216,7 +261,7 @@ public abstract partial class WebGLRenderingContextBase
         }
 
         _textureStorageBytes += bytes;
-        _texturesWithImages.AddOrUpdate(texture, value: null);
+        _objectsWithImages.AddOrUpdate(owner, value: null);
         return true;
     }
 
@@ -262,7 +307,7 @@ public abstract partial class WebGLRenderingContextBase
         if (description is null || !ValidateLevelAndSize(target, level, width, height, depth, border) || !ValidateMutable(texture))
             return;
 
-        if (pixels is null && PixelUnpackBufferBinding is not null)
+        if (PixelUnpackBufferBinding is not null)
         {
             SynthesizeError(INVALID_OPERATION);
             return;
@@ -410,16 +455,10 @@ public abstract partial class WebGLRenderingContextBase
     /// <summary>Converts the pixels of an image source to the texels of an upload: the rows are packed (the unpack alignment does not apply).</summary>
     private protected DecodedPixels DecodeSourceBitmap(BitmapPixels bitmap, int width, int height, uint format)
     {
-        var decoded = new DecodedPixels(width, height, 1);
+        var decoded = new DecodedPixels(width, height, 1, hasIntegers: format is RED_INTEGER or RG_INTEGER or RGB_INTEGER or RGBA_INTEGER);
         var rgba = bitmap.Rgba;
         var skipX = IsWebGL2 ? UnpackSkipPixels : 0;
         var skipY = IsWebGL2 ? UnpackSkipRows : 0;
-        var integer = format is RED_INTEGER or RG_INTEGER or RGB_INTEGER or RGBA_INTEGER;
-        if (integer)
-        {
-            decoded.Integers = new int[decoded.Colors.Length * 4];
-        }
-
         for (var y = 0; y < height; y++)
         {
             // The first row of the data is the top row of the image, or its bottom row with UNPACK_FLIP_Y_WEBGL
@@ -522,13 +561,8 @@ public abstract partial class WebGLRenderingContextBase
             }
         }
 
-        var decoded = new DecodedPixels(width, height, depth);
         var integer = format is RED_INTEGER or RG_INTEGER or RGB_INTEGER or RGBA_INTEGER || format == DEPTH_STENCIL;
-        if (integer)
-        {
-            decoded.Integers = new int[decoded.Colors.Length * 4];
-        }
-
+        var decoded = new DecodedPixels(width, height, depth, hasIntegers: integer);
         Span<int> ints = stackalloc int[4];
         for (var z = 0; z < depth; z++)
         {
@@ -802,7 +836,7 @@ public abstract partial class WebGLRenderingContextBase
             return;
         }
 
-        if (pixels is null)
+        if (pixels is null || PixelUnpackBufferBinding is not null)
         {
             SynthesizeError(PixelUnpackBufferBinding is null ? INVALID_VALUE : INVALID_OPERATION);
             return;
@@ -820,6 +854,12 @@ public abstract partial class WebGLRenderingContextBase
         var image = GetSubImageTarget(target, level, is3D, out _);
         if (image is null || !ValidateSubImageFormat(image, format, type))
             return;
+
+        if (PixelUnpackBufferBinding is not null)
+        {
+            SynthesizeError(INVALID_OPERATION);
+            return;
+        }
 
         var bitmap = GetSourceBitmap(source);
         if (bitmap is null)
@@ -862,6 +902,16 @@ public abstract partial class WebGLRenderingContextBase
         return format;
     }
 
+    /// <summary>Validates the upload of an <c>ArrayBufferView</c>: an <c>INVALID_OPERATION</c> when a pixel unpack buffer is bound.</summary>
+    private protected bool ValidateUploadOfView()
+    {
+        if (PixelUnpackBufferBinding is null)
+            return true;
+
+        SynthesizeError(INVALID_OPERATION);
+        return false;
+    }
+
     private static long GetCompressedSize(WebGLFormat format, int width, int height, int depth) => (long)((width + 3) / 4) * ((height + 3) / 4) * depth * format.BlockBytes;
 
     /// <summary>Specifies a level of a 2D texture or of a face of a cube map with compressed data (https://registry.khronos.org/webgl/specs/latest/1.0/#5.14.8).</summary>
@@ -869,7 +919,7 @@ public abstract partial class WebGLRenderingContextBase
     [IdlMember("compressedTexImage2D", WebGLSpecs.WebGL1 + "#5.14.8")]
     public void CompressedTexImage2D(uint target, int level, uint internalformat, int width, int height, int border, object data)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexImage(target, level, internalformat, width, height, 1, border, data, 0, 0, is3D: false);
         }
@@ -938,7 +988,7 @@ public abstract partial class WebGLRenderingContextBase
     [IdlMember("compressedTexSubImage2D", WebGLSpecs.WebGL1 + "#5.14.8")]
     public void CompressedTexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, object data)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexSubImage(target, level, xoffset, yoffset, 0, width, height, 1, format, data, 0, 0, is3D: false);
         }
@@ -1099,7 +1149,7 @@ public abstract partial class WebGLRenderingContextBase
     /// </summary>
     private static bool IsSizedCopyCompatible(WebGLFormat source, WebGLFormat destination)
     {
-        if (source.Kind != destination.Kind || source.IsDepthOrStencil)
+        if (source.Kind != destination.Kind || source.IsDepthOrStencil || source.IsSrgb != destination.IsSrgb)
             return false;
 
         for (var i = 0; i < 4; i++)
@@ -1137,7 +1187,7 @@ public abstract partial class WebGLRenderingContextBase
         if (!TryGetReadSource(out var source))
             return;
 
-        if (image.Format.IsCompressed || image.Format.IsDepthOrStencil || source.Format.IsInteger != image.Format.IsInteger || !HasComponents(source.Format, image.Format))
+        if (image.Format.IsCompressed || image.Format.IsDepthOrStencil || source.Format.IsInteger != image.Format.IsInteger || source.Format.IsSrgb != image.Format.IsSrgb || !HasComponents(source.Format, image.Format))
         {
             SynthesizeError(INVALID_OPERATION);
             return;
@@ -1355,6 +1405,10 @@ public abstract partial class WebGLRenderingContextBase
         if (!ReserveTextureStorage(texture, largestBytes, bytes, replacedBytes))
             return;
 
+        var checkInterrupt = RunningScript.InterruptCheck;
+
+        // Only the levels of a 3D texture have fewer slices than the previous one
+        var slices = target == TEXTURE_3D ? 2 : 1;
         for (var face = 0; face < faces; face++)
         {
             var level = baseLevel;
@@ -1372,25 +1426,29 @@ public abstract partial class WebGLRenderingContextBase
                             // A box filter of the texels of the previous level
                             var sum = Vector4.Zero;
                             var count = 0;
-                            for (var dy = 0; dy < 2; dy++)
+                            for (var dz = 0; dz < slices; dz++)
                             {
-                                for (var dx = 0; dx < 2; dx++)
+                                var sz = target == TEXTURE_3D ? Math.Min(current.Depth - 1, (z * 2) + dz) : z;
+                                for (var dy = 0; dy < 2; dy++)
                                 {
-                                    var sx = Math.Min(current.Width - 1, (x * 2) + dx);
-                                    var sy = Math.Min(current.Height - 1, (y * 2) + dy);
-                                    var sz = target == TEXTURE_3D ? Math.Min(current.Depth - 1, z * 2) : z;
-                                    sum += current.GetColor(sx, sy, sz);
-                                    count++;
+                                    for (var dx = 0; dx < 2; dx++)
+                                    {
+                                        var sx = Math.Min(current.Width - 1, (x * 2) + dx);
+                                        var sy = Math.Min(current.Height - 1, (y * 2) + dy);
+                                        sum += current.GetLinearColor(sx, sy, sz);
+                                        count++;
+                                    }
                                 }
                             }
 
-                            next.SetColor(x, y, z, sum / count);
+                            next.SetLinearColor(x, y, z, sum / count);
                         }
                     }
                 }
 
                 texture.Images[(face, level)] = next;
                 current = next;
+                checkInterrupt?.Invoke();
             }
         }
     }

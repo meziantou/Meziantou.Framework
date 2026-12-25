@@ -32,7 +32,7 @@ internal abstract class ScriptingParser
     /// <summary>Gets whether the parser has finished (or was aborted).</summary>
     public bool IsFinished { get; private set; }
 
-    /// <summary>Gets whether the parser paused at least once, waiting for a script.</summary>
+    /// <summary>Gets whether the parser paused at least once, waiting for a script or because the host canceled the call that ran it.</summary>
     public bool HasPaused { get; private set; }
 
     /// <summary>
@@ -45,7 +45,14 @@ internal abstract class ScriptingParser
     protected virtual bool IsWaitingForInput => false;
 
     /// <summary>
-    /// Runs the tree construction until the end of the input, or until a parser-blocking script is pending.
+    /// Gets whether the tree construction stopped at the end tag of a script, as the host canceled the call that runs the parser
+    /// (see <see cref="DomEventLoop.IsRunCanceled"/>): the next call of <see cref="RunTreeConstruction"/> processes the end tag.
+    /// </summary>
+    protected virtual bool IsInterrupted => false;
+
+    /// <summary>
+    /// Runs the tree construction until the end of the input, until a parser-blocking script is pending, or until it is
+    /// interrupted (see <see cref="IsInterrupted"/>).
     /// </summary>
     /// <returns>True when the input is consumed (the parser stopped).</returns>
     protected abstract bool RunTreeConstruction();
@@ -174,6 +181,9 @@ internal abstract class ScriptingParser
                             return;
                         }
 
+                        if (IsRunCanceled())
+                            return;
+
                         _parsingBlockingScript = null;
                         if (IsAborted())
                             return;
@@ -190,6 +200,14 @@ internal abstract class ScriptingParser
 
                     if (!consumed)
                     {
+                        // The next call of the host resumes the parser, also when no more input arrives
+                        if (IsInterrupted)
+                        {
+                            HasPaused = true;
+                            Document.BrowsingContext?.EventLoop.QueueTask(ResumeInterruptedParser);
+                            return;
+                        }
+
                         // A script-created parser waits for document.write() or document.close()
                         if (IsWaitingForInput)
                             return;
@@ -231,6 +249,9 @@ internal abstract class ScriptingParser
                         return;
                     }
 
+                    if (IsRunCanceled())
+                        return;
+
                     script.Execute();
 
                     // The script may have changed the list (e.g. document.open() aborts the parser)
@@ -245,6 +266,37 @@ internal abstract class ScriptingParser
         finally
         {
             _running = false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the host canceled the call that runs the parser: the next script must not run now (as the scripts between the tags,
+    /// see <see cref="IsInterrupted"/>). The parser resumes in the next call of the host.
+    /// </summary>
+    private bool IsRunCanceled()
+    {
+        if (Document.BrowsingContext?.EventLoop is not { IsRunCanceled: true, IsScriptRunning: false } eventLoop)
+            return false;
+
+        HasPaused = true;
+        eventLoop.QueueTask(() =>
+        {
+            if (!IsFinished && !IsAborted())
+            {
+                using var activityScope = Document.EnterNavigationActivity();
+                Continue();
+            }
+        });
+        return true;
+    }
+
+    /// <summary>Resumes the parser, unless the input that arrived meanwhile did, or the parser was aborted.</summary>
+    private void ResumeInterruptedParser()
+    {
+        if (IsInterrupted && !IsFinished && !IsAborted())
+        {
+            using var activityScope = Document.EnterNavigationActivity();
+            Continue();
         }
     }
 
@@ -281,6 +333,8 @@ internal sealed class HtmlScriptingParser(Document document, HtmlTreeBuilder bui
 
     protected override bool IsWaitingForInput => TreeBuilder.IsWaitingForInput;
 
+    protected override bool IsInterrupted => TreeBuilder.IsInterrupted;
+
     protected override bool IsExecutingScript => TreeBuilder.ScriptNestingLevel > 0;
 
     protected override void AbortTreeConstruction() => TreeBuilder.Abort();
@@ -313,7 +367,7 @@ internal sealed class HtmlScriptingParser(Document document, HtmlTreeBuilder bui
 
         var tokenizer = TreeBuilder.Tokenizer;
         var remainingLength = tokenizer.PositionFromEnd;
-        if (_speculativeLength + remainingLength > MaxSpeculativeLength + ((long)MaxSpeculativeLengthPerInputCharacter * tokenizer.Input.Length))
+        if (_speculativeLength + remainingLength > MaxSpeculativeLength + ((long)MaxSpeculativeLengthPerInputCharacter * tokenizer.InputLength))
             return;
 
         _speculativeParser = SpeculativeHtmlParser.Start(Document, TreeBuilder);
@@ -353,6 +407,8 @@ internal sealed class HtmlScriptingParser(Document document, HtmlTreeBuilder bui
 internal sealed class XmlScriptingParser(Document document, string input, bool runTheEnd) : ScriptingParser(document, runTheEnd)
 {
     private readonly Xml.XmlTreeBuilder _builder = Xml.XmlTreeBuilder.CreateResumable(document, input);
+
+    protected override bool IsInterrupted => _builder.IsInterrupted;
 
     /// <summary>Whether a well-formedness error is thrown when the parser did not pause (the API of <see cref="XmlDocumentParser"/>).</summary>
     public bool ThrowOnError { get; init; }

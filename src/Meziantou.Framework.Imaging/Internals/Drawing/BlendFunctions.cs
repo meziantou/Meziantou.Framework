@@ -108,6 +108,17 @@ internal static class BlendFunctions
                 break;
         }
 
+        // Colors from 0 to 1 give a color from 0 to 1: the rounding of the operations may leave it a little outside
+        if (IsInRange(s) && IsInRange(d))
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                result[i] = Math.Clamp(result[i], 0, 1);
+            }
+        }
+
+        static bool IsInRange(ReadOnlySpan<double> color) => color[0] is >= 0 and <= 1 && color[1] is >= 0 and <= 1 && color[2] is >= 0 and <= 1;
+
         static double Luminosity(ReadOnlySpan<double> color) => (0.3 * color[0]) + (0.59 * color[1]) + (0.11 * color[2]);
 
         static double Saturation(ReadOnlySpan<double> color) => Math.Max(color[0], Math.Max(color[1], color[2])) - Math.Min(color[0], Math.Min(color[1], color[2]));

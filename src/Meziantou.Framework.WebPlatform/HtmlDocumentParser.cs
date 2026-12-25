@@ -20,7 +20,7 @@ public sealed class HtmlParserOptions
     public bool ScriptingEnabled { get; init; }
 
     /// <summary>Gets whether scripting is enabled for the parsed documents, including by the browsing context.</summary>
-    internal bool IsScriptingEnabled => ScriptingEnabled || BrowsingContext is { Options.ScriptingEnabled: true };
+    internal bool IsScriptingEnabled => ScriptingEnabled || BrowsingContext is { ScriptingEnabled: true };
 
     /// <summary>Gets or sets whether <c>&lt;template shadowrootmode&gt;</c> creates declarative shadow roots. The default is true.</summary>
     public bool AllowDeclarativeShadowRoots { get; init; } = true;
@@ -72,6 +72,49 @@ public sealed class HtmlParserOptions
     /// of elements. Set a limit when the markup comes from an untrusted source.
     /// </summary>
     public int? MaxElementCount
+    {
+        get;
+        init
+        {
+            if (value is not null)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(value.Value, nameof(value));
+            }
+
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the maximum number of elements that are open at the same time, or null for no limit (the default). When
+    /// the markup nests more elements, the parser throws an <see cref="HtmlParserLimitExceededException"/>. The root
+    /// <c>html</c> element is not counted. Many tags make the parser search the open elements, so the time it takes grows
+    /// with the number of elements multiplied by the depth: a few hundred kilobytes of deeply nested markup can take more
+    /// than 20 seconds. Set a limit when the markup comes from an untrusted source.
+    /// </summary>
+    public int? MaxDepth
+    {
+        get;
+        init
+        {
+            if (value is not null)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(value.Value, nameof(value));
+            }
+
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the maximum total length of the attributes (the characters of their names and values) of the elements the
+    /// parser creates, or null for no limit (the default). When the attributes of the elements would be longer, the parser
+    /// throws an <see cref="HtmlParserLimitExceededException"/>. This length is not bounded by the length of the markup: the
+    /// parser recreates the open formatting elements with their attributes in each new block, so the document can hold, and
+    /// its serialization writes, thousands of copies of a long attribute. Set a limit when the markup comes from an untrusted
+    /// source.
+    /// </summary>
+    public int? MaxTotalAttributeLength
     {
         get;
         init
@@ -213,6 +256,8 @@ public sealed class HtmlDocumentParser
             return document;
         }
 
+        // The rest of the body of a document that is aborted or destroyed is not read
+        streamedInput.FetchGroupRecord = document.FetchGroup.Add(() => ResponseBodies.Discard(remainingBytes));
         streamedInput.Receive(firstBytes.Span, endOfFile: false);
         parser.Resume();
         ReceiveNextChunk(streamedInput);
@@ -251,6 +296,9 @@ public sealed class HtmlDocumentParser
         public DomEventLoop? EventLoop => eventLoop;
 
         public IAsyncEnumerator<ReadOnlyMemory<byte>> Chunks => chunks;
+
+        /// <summary>The body in the fetch group of the document, until its end.</summary>
+        public IDisposable? FetchGroupRecord { get; set; }
 
         /// <summary>
         /// The bytes received so far while the encoding of the document is not declared and can still be detected (they are
@@ -543,6 +591,7 @@ public sealed class HtmlDocumentParser
                     // The parser was aborted (e.g. the document was unloaded): the rest of the response is ignored
                     if (parser.IsFinished)
                     {
+                        streamedInput.FetchGroupRecord?.Dispose();
                         _ = chunks.DisposeAsync().AsTask();
                         return;
                     }
@@ -559,6 +608,7 @@ public sealed class HtmlDocumentParser
                     }
                     else
                     {
+                        streamedInput.FetchGroupRecord?.Dispose();
                         streamedInput.Receive([], endOfFile: true);
                         parser.Document.MarkNavigationResponseEnd();
                         _ = chunks.DisposeAsync().AsTask();
@@ -636,7 +686,7 @@ public sealed class HtmlDocumentParser
     /// Runs the HTML fragment parsing algorithm (https://html.spec.whatwg.org/multipage/parsing.html#html-fragment-parsing-algorithm)
     /// with <paramref name="context"/> as the context element. The nodes are created in the context's node document.
     /// </summary>
-    public DocumentFragment ParseFragment(string html, Element context) => ParseFragment(context, html, allowDeclarativeShadowRoots: false, ParserScriptingMode.Inert, _options.ParseErrorHandler, maxElementCount: _options.MaxElementCount);
+    public DocumentFragment ParseFragment(string html, Element context) => ParseFragment(context, html, allowDeclarativeShadowRoots: false, ParserScriptingMode.Inert, _options.ParseErrorHandler, limits: _options);
 
     /// <param name="target">The context of the parsing: an element, or a shadow root.</param>
     /// <param name="input">The markup.</param>
@@ -644,12 +694,14 @@ public sealed class HtmlDocumentParser
     /// <param name="scriptingMode">The scripting mode of the parser.</param>
     /// <param name="errorHandler">The handler of the parse errors.</param>
     /// <param name="sanitizer">The sanitizer configuration applied while parsing (see <see cref="SanitizerConfiguration.GetEffectiveConfiguration"/>), or null.</param>
-    /// <param name="maxElementCount">The maximum number of elements the parser creates (see <see cref="HtmlParserOptions.MaxElementCount"/>), or null.</param>
-    internal static DocumentFragment ParseFragment(Node target, string input, bool allowDeclarativeShadowRoots, ParserScriptingMode scriptingMode, Action<HtmlParseError>? errorHandler, SanitizerConfiguration? sanitizer = null, int? maxElementCount = null)
+    /// <param name="limits">The options that give the limits of the parser (see <see cref="HtmlParserOptions.MaxElementCount"/>), or null for no limit. The other options are not used.</param>
+    internal static DocumentFragment ParseFragment(Node target, string input, bool allowDeclarativeShadowRoots, ParserScriptingMode scriptingMode, Action<HtmlParseError>? errorHandler, SanitizerConfiguration? sanitizer = null, HtmlParserOptions? limits = null)
     {
         var fragment = new DocumentFragment(target.NodeDocument);
         var (builder, _) = CreateFragmentParser(target, fragment, referenceChild: null, input, allowDeclarativeShadowRoots, scriptingMode, errorHandler, sanitizer, streaming: false);
-        builder.MaxElementCount = maxElementCount;
+        builder.MaxElementCount = limits?.MaxElementCount;
+        builder.MaxDepth = limits?.MaxDepth;
+        builder.MaxTotalAttributeLength = limits?.MaxTotalAttributeLength;
         builder.Run();
         return fragment;
     }
@@ -751,6 +803,8 @@ public sealed class HtmlDocumentParser
             AllowDeclarativeShadowRoots = _options.AllowDeclarativeShadowRoots,
             Sanitizer = sanitizer,
             MaxElementCount = _options.MaxElementCount,
+            MaxDepth = _options.MaxDepth,
+            MaxTotalAttributeLength = _options.MaxTotalAttributeLength,
         };
 
         // https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inhead: the meta element found by the prescan after
@@ -760,7 +814,7 @@ public sealed class HtmlDocumentParser
         {
             builder.MetaElementInsertedInHead = _ =>
             {
-                if (!ReferenceEquals(tokenizer.Input, input))
+                if (tokenizer.IsInputChanged)
                 {
                     builder.MetaElementInsertedInHead = null;
                     return;

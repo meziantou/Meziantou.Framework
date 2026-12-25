@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Cryptography;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Cryptography;
@@ -42,7 +44,7 @@ public sealed class EdwardsCurveTests
         var privateKeyBytes = Convert.FromHexString(privateKey);
         var messageBytes = Convert.FromHexString(message);
         Assert.Equal(publicKey, Convert.ToHexStringLower(Ed25519.GetPublicKey(privateKeyBytes)));
-        Assert.Equal(signature, Convert.ToHexStringLower(Ed25519.Sign(privateKeyBytes, messageBytes)));
+        Assert.Equal(signature, Convert.ToHexStringLower(Ed25519.Sign(privateKeyBytes, Convert.FromHexString(publicKey), messageBytes)));
         Assert.True(Ed25519.Verify(Convert.FromHexString(publicKey), messageBytes, Convert.FromHexString(signature)));
 
         var tamperedMessage = messageBytes.Length == 0 ? [0] : messageBytes.ToArray();
@@ -116,7 +118,7 @@ public sealed class EdwardsCurveTests
 
         var publicKey = Ed25519.GetPublicKey(privateKey);
         var message = "The quick brown fox jumps over the lazy dog"u8.ToArray();
-        var signature = Ed25519.Sign(privateKey, message);
+        var signature = Ed25519.Sign(privateKey, publicKey, message);
         Assert.Equal(Ed25519.SignatureSize, signature.Length);
         Assert.True(Ed25519.Verify(publicKey, message, signature));
         signature[63] ^= 0x01;
@@ -166,11 +168,168 @@ public sealed class EdwardsCurveTests
         }
     }
 
+    // The public keys and the signatures of the private keys derived from "<algorithm> <index>", computed with OpenSSL (Node.js)
+    [Fact]
+    public void Ed25519_ManyKeysMatchOpenSsl()
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (var i = 0; i < 100; i++)
+        {
+            var privateKey = SHA512.HashData(Encoding.UTF8.GetBytes($"Ed25519 {i}")).AsSpan(0, Ed25519.KeySize);
+            var message = Encoding.UTF8.GetBytes($"message {i}");
+            var publicKey = Ed25519.GetPublicKey(privateKey);
+            var signature = Ed25519.Sign(privateKey, publicKey, message);
+            hash.AppendData(publicKey);
+            hash.AppendData(signature);
+            Assert.True(Ed25519.Verify(publicKey, message, signature));
+            signature[i % Ed25519.SignatureSize] ^= 0x10;
+            Assert.False(Ed25519.Verify(publicKey, message, signature));
+        }
+
+        Assert.Equal("04db0020ef8214ba61f384db92000ebc42492acc1cba3f216d5afa25f180fbfb", Convert.ToHexStringLower(hash.GetHashAndReset()));
+    }
+
+    [Fact]
+    public void Ed448_ManyKeysMatchOpenSsl()
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (var i = 0; i < 50; i++)
+        {
+            var privateKey = SHA512.HashData(Encoding.UTF8.GetBytes($"Ed448 {i}")).AsSpan(0, Ed448.KeySize);
+            var message = Encoding.UTF8.GetBytes($"message {i}");
+            var publicKey = Ed448.GetPublicKey(privateKey);
+            var signature = Ed448.Sign(privateKey, publicKey, message, []);
+            hash.AppendData(publicKey);
+            hash.AppendData(signature);
+            Assert.True(Ed448.Verify(publicKey, message, signature, []));
+            signature[2 * i] ^= 0x10;
+            Assert.False(Ed448.Verify(publicKey, message, signature, []));
+        }
+
+        Assert.Equal("fd1ed7ae1ca9371cbb90a5b4536273b1abaa73d7b3162e361c520a9e96d6a6e6", Convert.ToHexStringLower(hash.GetHashAndReset()));
+    }
+
+    // The scalars whose digits are at the limits of the recodings, checked with additions of the base point
+    [Fact]
+    public void BasePointMultiplications_ExtremeScalars()
+    {
+        foreach (var scalar in GetScalars(255, Ed25519Order))
+        {
+            var bytes = new byte[Edwards25519Point.EncodedSize];
+            Assert.True(scalar.TryWriteBytes(bytes, out _, isUnsigned: true));
+            var expected = Edwards25519Point.Identity;
+            for (var bit = (int)scalar.GetBitLength() - 1; bit >= 0; bit--)
+            {
+                expected = Edwards25519Point.Double(expected);
+                expected = (scalar >> bit).IsEven ? expected : Edwards25519Point.Add(expected, Edwards25519Point.BasePoint);
+            }
+
+            Assert.True(Edwards25519Point.AreEqual(expected, Edwards25519Point.MultiplyBase(bytes)));
+            Assert.True(Edwards25519Point.AreEqual(expected, Edwards25519Point.MultiplyVariableTime(Edwards25519Point.BasePoint, bytes)));
+            Assert.Equal((scalar % Ed25519Order).IsZero, Edwards25519Point.MultiplyBase(bytes).IsIdentity());
+        }
+
+        foreach (var scalar in GetScalars(448, Ed448Order))
+        {
+            var bytes = new byte[Edwards448Point.EncodedSize];
+            Assert.True(scalar.TryWriteBytes(bytes, out _, isUnsigned: true));
+            var expected = Edwards448Point.Identity;
+            for (var bit = (int)scalar.GetBitLength() - 1; bit >= 0; bit--)
+            {
+                expected = Edwards448Point.Double(expected);
+                expected = (scalar >> bit).IsEven ? expected : Edwards448Point.Add(expected, Edwards448Point.BasePoint);
+            }
+
+            Assert.True(Edwards448Point.AreEqual(expected, Edwards448Point.MultiplyBase(bytes)));
+            Assert.True(Edwards448Point.AreEqual(expected, Edwards448Point.MultiplyVariableTime(Edwards448Point.BasePoint, bytes)));
+            Assert.Equal((scalar % Ed448Order).IsZero, Edwards448Point.MultiplyBase(bytes).IsIdentity());
+        }
+
+        static IEnumerable<BigInteger> GetScalars(int bitLength, BigInteger order)
+        {
+            var maximum = (BigInteger.One << bitLength) - 1;
+            for (var i = 0; i <= 33; i++)
+            {
+                yield return i;
+            }
+
+            yield return order - 1;
+            yield return order;
+            yield return order + 1;
+            yield return maximum;
+            yield return BigInteger.One << (bitLength - 1);
+            foreach (var digits in new[] { 0x77, 0x78, 0x87, 0x88, 0x89, 0x98, 0x55, 0xAA, 0x0F, 0xF0, 0x7F, 0x80 })
+            {
+                yield return new BigInteger(Enumerable.Repeat((byte)digits, 57).ToArray(), isUnsigned: true) & maximum;
+            }
+        }
+    }
+
+    [Fact]
+    public void FieldOperations_MatchBigInteger()
+    {
+        var p25519 = (BigInteger.One << 255) - 19;
+        var p448 = (BigInteger.One << 448) - (BigInteger.One << 224) - 1;
+        for (var i = 0; i < 200; i++)
+        {
+            // The values near 0 and p, then the other ones
+            var a = i < 8 ? p25519 - i : new BigInteger(SHA512.HashData(BitConverter.GetBytes(i)), isUnsigned: true) % p25519;
+            var b = i < 8 ? p25519 - 8 + i : new BigInteger(SHA512.HashData(BitConverter.GetBytes(~i)), isUnsigned: true) % p25519;
+            var x = To25519(a);
+            var y = To25519(b);
+            Assert.Equal(a * b % p25519, From25519(Field25519.Multiply(x, y)));
+            Assert.Equal(a * a % p25519, From25519(Field25519.Square(x)));
+            Assert.Equal((a + b) * (a - b + p25519) % p25519, From25519(Field25519.Multiply(Field25519.Add(x, y), Field25519.Subtract(x, y))));
+            Assert.Equal(BigInteger.ModPow(a, p25519 - 2, p25519), From25519(Field25519.Invert(x)));
+            Assert.Equal(BigInteger.ModPow(a, (p25519 - 5) / 8, p25519), From25519(Field25519.PowP58(x)));
+
+            var hash = SHA512.HashData(BitConverter.GetBytes(i));
+            a = i < 8 ? p448 - i : new BigInteger(hash, isUnsigned: true) % p448;
+            b = i < 8 ? (BigInteger.One << 224) - 4 + i : new BigInteger(SHA512.HashData(hash), isUnsigned: true) % p448;
+            var u = To448(a);
+            var v = To448(b);
+            Assert.Equal(a * b % p448, From448(Field448.Multiply(u, v)));
+            Assert.Equal(a * a % p448, From448(Field448.Square(u)));
+            Assert.Equal((a + b) * (a - b + p448) % p448, From448(Field448.Multiply(Field448.Add(u, v), Field448.Subtract(u, v))));
+            Assert.Equal(BigInteger.ModPow(a, p448 - 2, p448), From448(Field448.Invert(u)));
+            Assert.Equal(BigInteger.ModPow(a, (p448 - 3) / 4, p448), From448(Field448.PowP34(u)));
+        }
+
+        static Field25519 To25519(BigInteger value)
+        {
+            var bytes = new byte[Edwards25519Point.EncodedSize];
+            value.TryWriteBytes(bytes, out _, isUnsigned: true);
+            return Field25519.FromBytes(bytes);
+        }
+
+        static BigInteger From25519(Field25519 value)
+        {
+            var bytes = new byte[Edwards25519Point.EncodedSize];
+            value.ToBytes(bytes);
+            return new BigInteger(bytes, isUnsigned: true);
+        }
+
+        static Field448 To448(BigInteger value)
+        {
+            var bytes = new byte[Field448.EncodedSize];
+            value.TryWriteBytes(bytes, out _, isUnsigned: true);
+            return Field448.FromBytes(bytes);
+        }
+
+        static BigInteger From448(Field448 value)
+        {
+            var bytes = new byte[Field448.EncodedSize];
+            Field448.ToBytes(value, bytes);
+            return new BigInteger(bytes, isUnsigned: true);
+        }
+    }
+
     [Fact]
     public void Ed25519_InvalidPrivateKey_Throws()
     {
         Assert.Throws<ArgumentException>(() => Ed25519.GetPublicKey(new byte[31]));
-        Assert.Throws<ArgumentException>(() => Ed25519.Sign(new byte[33], []));
+        Assert.Throws<ArgumentException>(() => Ed25519.Sign(new byte[33], new byte[32], []));
+        Assert.Throws<ArgumentException>(() => Ed25519.Sign(new byte[32], new byte[33], []));
     }
 
     // RFC 8032 section 7.4: Blank, 1 octet, 1 octet (with context), 11 octets, 12 octets, 13 octets
@@ -226,7 +385,7 @@ public sealed class EdwardsCurveTests
         var contextBytes = Convert.FromHexString(context);
         var signatureBytes = Convert.FromHexString(signature);
         Assert.Equal(publicKey, Convert.ToHexStringLower(Ed448.GetPublicKey(privateKeyBytes)));
-        Assert.Equal(signature, Convert.ToHexStringLower(Ed448.Sign(privateKeyBytes, messageBytes, contextBytes)));
+        Assert.Equal(signature, Convert.ToHexStringLower(Ed448.Sign(privateKeyBytes, publicKeyBytes, messageBytes, contextBytes)));
         Assert.True(Ed448.Verify(publicKeyBytes, messageBytes, signatureBytes, contextBytes));
 
         // Another context, or another message
@@ -288,15 +447,16 @@ public sealed class EdwardsCurveTests
     public void Ed448_ContextTooLong_Throws()
     {
         var privateKey = new byte[Ed448.KeySize];
-        Assert.Throws<ArgumentException>(() => Ed448.Sign(privateKey, [], new byte[256]));
+        Assert.Throws<ArgumentException>(() => Ed448.Sign(privateKey, new byte[Ed448.KeySize], [], new byte[256]));
         Assert.Throws<ArgumentException>(() => Ed448.Verify(new byte[Ed448.KeySize], [], new byte[Ed448.SignatureSize], new byte[256]));
-        Assert.Equal(Ed448.SignatureSize, Ed448.Sign(privateKey, [], new byte[255]).Length);
+        Assert.Equal(Ed448.SignatureSize, Ed448.Sign(privateKey, Ed448.GetPublicKey(privateKey), [], new byte[255]).Length);
     }
 
     [Fact]
     public void Ed448_InvalidPrivateKey_Throws()
     {
         Assert.Throws<ArgumentException>(() => Ed448.GetPublicKey(new byte[56]));
-        Assert.Throws<ArgumentException>(() => Ed448.Sign(new byte[58], [], []));
+        Assert.Throws<ArgumentException>(() => Ed448.Sign(new byte[58], new byte[57], [], []));
+        Assert.Throws<ArgumentException>(() => Ed448.Sign(new byte[57], new byte[58], [], []));
     }
 }

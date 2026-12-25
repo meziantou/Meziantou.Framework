@@ -1,7 +1,10 @@
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
+using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.Imaging;
+
+#pragma warning disable CA5394 // The drawings need a reproducible sequence, not cryptographic randomness
 
 namespace Meziantou.Framework.WebPlatform.Imaging.Tests;
 
@@ -492,6 +495,115 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([0, 0, 0, 0], GetPixel(target, 25, 40));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.25)]
+    public void Clip_SuccessiveClipsAreRecordedOnce(double offset)
+    {
+        const int Count = 2000;
+        var (_, _, context) = Create();
+        for (var i = 0; i < Count; i++)
+        {
+            context.BeginPath();
+            context.Rect(offset, 0, 90, 40);
+            context.Clip();
+            context.FillRect(0, 0, 5, 5);
+        }
+
+        // The operations of a drawing do not repeat the paths of the previous clips
+        Assert.InRange(context.Bitmap.Builder.Count, Count, 10 * Count);
+        if (offset == 0)
+        {
+            // The clip of the next frames does not grow with the number of clips
+            Assert.Equal([0, 0, 0, 255], GetPixel(context, 2, 2));
+            context.FillRect(0, 0, 100, 50);
+            Assert.InRange(context.Bitmap.Builder.Count, 1, 10);
+            Assert.Equal([0, 0, 0, 255], GetPixel(context, 89, 39));
+            Assert.Equal([0, 0, 0, 0], GetPixel(context, 90, 39));
+        }
+    }
+
+    [Fact]
+    public void Clip_SharedClipsDrawTheSamePixels()
+    {
+        // The expected clips are not rectangles for the canvas (a rectangle with a vertex in the middle of a side), and each drawing
+        // is rasterized on its own
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            var (_, _, context) = Create(24, 20);
+            var (_, _, expected) = Create(24, 20);
+            for (var i = 0; i < 12; i++)
+            {
+                var action = random.Next(9);
+                var (x, y, right, bottom) = (GetCoordinate(8), GetCoordinate(6), 24 - GetCoordinate(8), 20 - GetCoordinate(6));
+                var color = $"rgba({random.Next(256)}, {random.Next(256)}, {random.Next(256)}, 0.6)";
+                var operation = random.Next(4) == 0 ? "copy" : "source-over";
+                foreach (var target in new[] { context, expected })
+                {
+                    switch (action)
+                    {
+                        case 0:
+                            target.Save();
+                            break;
+
+                        case 1:
+                            target.Restore();
+                            break;
+
+                        case 2 or 3 or 4:
+                            target.BeginPath();
+                            target.MoveTo(x, y);
+                            if (target == expected)
+                            {
+                                target.LineTo((x + right) / 2, y);
+                            }
+
+                            target.LineTo(right, y);
+                            target.LineTo(right, bottom);
+                            target.LineTo(x, bottom);
+                            target.ClosePath();
+                            target.Clip();
+                            break;
+
+                        case 5:
+                            target.BeginPath();
+                            target.Arc(12, 10, 6 + (x / 2), 0, 7);
+                            target.Clip();
+                            break;
+
+                        case 6:
+                            target.ClearRect(x, y, 10, 10);
+                            break;
+
+                        case 7:
+                            target.BeginPath();
+                            target.Rect(x, y, right - x, bottom - y);
+                            if (target == expected)
+                            {
+                                target.LineTo(right, y);
+                            }
+
+                            target.Clip();
+                            break;
+
+                        default:
+                            target.GlobalCompositeOperation = operation;
+                            target.FillStyle = color;
+                            target.FillRect(0, 0, 24, 20);
+                            break;
+                    }
+                }
+
+                _ = GetPixel(expected, 0, 0);
+            }
+
+            Assert.Equal(expected.GetImageData(0, 0, 24, 20).Data.ToArray(), context.GetImageData(0, 0, 24, 20).Data.ToArray());
+        }
+
+        double GetCoordinate(int max) => random.Next(3) == 0 ? random.NextDouble() * max : random.Next(max);
+    }
+
     [Fact]
     public void Compositing_CopyClearsTheClipRegion()
     {
@@ -811,6 +923,28 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Theory]
+    [InlineData(2560, 1440, 8)]
+    [InlineData(1200, 900, 12)]
+    public void Filter_GraphThatKeepsManyResultsOnALargeCanvasIsDrawn(int width, int height, int count)
+    {
+        var (_, canvas, context) = Create(width, height);
+        var blurs = string.Concat(Enumerable.Range(0, count).Select(i => $"<feGaussianBlur in=SourceGraphic stdDeviation=1 result=r{i} />"));
+        var merge = "<feMerge>" + string.Concat(Enumerable.Range(0, count).Select(i => $"<feMergeNode in=r{i} />")) + "</feMerge>";
+        canvas.OwnerDocument!.Body!.InsertAdjacentHtml("beforeend", $"<svg><filter id=f>{blurs}{merge}</filter></svg>");
+        context.Filter = "url(#f)";
+        context.FillStyle = "#00f";
+        context.FillRect(100, 100, width - 200, height - 200);
+        context.Filter = "none";
+        context.FillStyle = "#f00";
+        context.FillRect(0, 0, 50, 50);
+
+        // The drawings that are rasterized with the filtered one are drawn too
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 10, 10));
+        Assert.Equal([0, 0, 255, 255], GetPixel(context, width / 2, height / 2));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, width - 10, height - 10));
+    }
+
+    [Theory]
     [InlineData("currentcolor", true)]
     [InlineData("color-mix(in srgb, currentcolor 99%, transparent)", true)]
     [InlineData("red", false)]
@@ -1029,7 +1163,424 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([235, 212, 19, 255], GetPixel(atop, 20, 20));
     }
 
+    [Theory]
+    [InlineData(CanvasColorType.Unorm8)]
+    [InlineData(CanvasColorType.Float16)]
+    public void Canvas_WiderThanTheDefaultLimitOfTheImages(CanvasColorType colorType)
+    {
+        const int Width = 33_000;
+        var page = _pages.Load($"<canvas id=c width={Width} height=2 style='display: block; margin-left: {100 - Width}px'></canvas>", scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d", new CanvasRenderingContext2DSettings { ColorType = colorType })!;
+        context.FillStyle = "rgb(255, 0, 0)";
+        context.FillRect(Width - 10, 0, 10, 2);
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, Width - 5, 1));
+
+        // The pixels of the canvas in another canvas, in an image bitmap and in the page
+        var target = (CanvasRenderingContext2D)((HtmlCanvasElement)canvas.CloneNode()).GetContext("2d")!;
+        target.DrawImage(canvas, 0, 0);
+        Assert.Equal([255, 0, 0, 255], GetPixel(target, Width - 5, 1));
+        target.Reset();
+        target.DrawImage(new ImageBitmap(context.Bitmap.GetPixels()), 0, 0);
+        Assert.Equal([255, 0, 0, 255], GetPixel(target, Width - 5, 1));
+        using var screenshot = page.TakeScreenshot();
+        Assert.Equal(Colors.Red, screenshot.GetPixel(95, 1));
+        Assert.Equal(Colors.White, screenshot.GetPixel(85, 1));
+    }
+
+    [Theory]
+    [InlineData(CanvasColorType.Unorm8, 11_585)]
+    [InlineData(CanvasColorType.Float16, 8192)]
+    public void Canvas_BitmapAsLargeAsTheMemoryOfTheDrawings(CanvasColorType colorType, int size)
+    {
+        // The pixels of the bitmap use 512 MiB
+        var (_, _, context) = Create(size, size, new CanvasRenderingContext2DSettings { ColorType = colorType });
+        context.FillStyle = "rgb(255, 0, 0)";
+        context.FillRect(size - 10, size - 10, 10, 10);
+
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, size - 5, size - 5));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, size - 15, size - 5));
+    }
+
+    [Theory]
+    [InlineData("canvas.getContext('2d')", "started")]
+    [InlineData("canvas.width = 100; canvas.getContext('2d', { colorType: 'float16' }); canvas.width = 4000", "started")]
+    [InlineData("canvas.width = 100; canvas.getContext('2d')", "continued")]
+    public void Canvas_BitmapAboveTheMemoryLimitOfTheScript_IsNotAllocated(string script, string expected)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 32 * 1024 * 1024 });
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var page = _pages.Load("<canvas id=c width=4000 height=4000></canvas><script>const canvas = document.getElementById('c'); document.title = 'started'; " + script + "; document.title = 'continued'</script>", scriptEngine: engine);
+        Assert.Equal(expected, page.Document!.Title);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 40_000_000);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public async Task Canvas_HalfFloatsLargerThanTheLimit_HasNoPixels()
+    {
+        // The limit is in bytes: a canvas of 8-bit components of this size has pixels
+        const int Size = 16_384;
+        Assert.False(BitmapPixels.IsTooLarge(Size, Size));
+        var settings = new CanvasRenderingContext2DSettings { ColorType = CanvasColorType.Float16 };
+        var (page, canvas, context) = Create(Size, Size, settings);
+        var allocated = GC.GetTotalAllocatedBytes(precise: true);
+        context.FillRect(0, 0, 10, 10);
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 5, 5));
+        Assert.Equal("data:,", canvas.ToDataUrl());
+        var isCalled = false;
+        canvas.ToBlob(blob =>
+        {
+            isCalled = true;
+            Assert.Null(blob);
+        });
+        page.EventLoop.RunUntilIdle();
+        Assert.True(isCalled);
+
+        var offscreen = ((HtmlCanvasElement)canvas.CloneNode()).TransferControlToOffscreen();
+        ((OffscreenCanvasRenderingContext2D)offscreen.GetContext(OffscreenRenderingContextId.TwoD, settings)!).FillRect(0, 0, 10, 10);
+        Assert.Equal("UnknownError", Assert.Throws<DomException>(offscreen.TransferToImageBitmap).Name);
+        await AssertFails(offscreen.ConvertToBlob(), "EncodingError");
+        await AssertFails(canvas.OwnerDocument!.DefaultView!.CreateImageBitmap(canvas), "InvalidStateError");
+        await AssertFails(canvas.OwnerDocument!.DefaultView!.CreateImageBitmap(offscreen), "InvalidStateError");
+        Assert.InRange(GC.GetTotalAllocatedBytes(precise: true) - allocated, 0, 100_000_000);
+
+        async Task AssertFails(Task task, string name)
+        {
+            page.EventLoop.RunUntilIdle();
+            Assert.Equal(name, (await Assert.ThrowsAsync<DomException>(() => task)).Name);
+        }
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData(20)]
+    [InlineData(1000)]
+    public void DrawImage_DoesNotKeepTheCopiesOfACanvasThatChanges(int sourceSize)
+    {
+        var (_, canvas, context) = Create(900, 20);
+        var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+        source.Width = 1000;
+        source.Height = 1000;
+        var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+        sourceContext.FillStyle = "#f00";
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        var allocated = GC.GetTotalAllocatedBytes(precise: true);
+        for (var i = 0; i < 60; i++)
+        {
+            sourceContext.ClearRect(0, 0, 20, 20);
+            sourceContext.FillRect(i % 10, 0, 10, 10);
+            context.DrawImage(source, 0, 0, sourceSize, sourceSize, i * 15, 0, sourceSize, sourceSize);
+        }
+
+        // A copy of the canvas is 4 MB
+        Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - before, long.MinValue, 100_000_000);
+        if (sourceSize == 20)
+        {
+            Assert.InRange(GC.GetTotalAllocatedBytes(precise: true) - allocated, 0, 60_000_000);
+        }
+
+        for (var i = 0; i < 59; i++)
+        {
+            Assert.Equal([255, 0, 0, 255], GetPixel(context, (i * 15) + (i % 10) + 2, 5));
+        }
+    }
+
+    [Theory]
+    [InlineData(CanvasColorType.Unorm8, true)]
+    [InlineData(CanvasColorType.Float16, true)]
+    [InlineData(CanvasColorType.Unorm8, false)]
+    public void DrawImage_PartOfACanvasIsDrawnAsFromTheWholeCanvas(CanvasColorType colorType, bool alpha)
+    {
+        var random = new Random(42);
+        var (_, canvas, context) = Create(40, 40);
+        var expectedCanvas = (HtmlCanvasElement)canvas.CloneNode();
+        var expected = (CanvasRenderingContext2D)expectedCanvas.GetContext("2d")!;
+        var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+        source.Width = 32;
+        source.Height = 32;
+        var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d", new CanvasRenderingContext2DSettings { ColorType = colorType, Alpha = alpha })!;
+        for (var i = 0; i < 300; i++)
+        {
+            sourceContext.FillStyle = $"rgba({random.Next(256)}, {random.Next(256)}, {random.Next(256)}, {random.Next(1, 10) / 10d})";
+            sourceContext.FillRect(random.Next(-4, 32), random.Next(-4, 32), random.Next(1, 12), random.Next(1, 12));
+            var (sx, sy) = (GetCoordinate(-4, 34), GetCoordinate(-4, 34));
+            var (sw, sh) = (GetCoordinate(-12, 12), GetCoordinate(-12, 12));
+            var (dx, dy) = (GetCoordinate(-4, 34), GetCoordinate(-4, 34));
+            var (dw, dh) = (GetCoordinate(-20, 20), GetCoordinate(-20, 20));
+            var smoothing = random.Next(3);
+            var operation = random.Next(3) == 0 ? "copy" : "source-over";
+            Draw(context);
+
+            // The copy of the whole canvas is reused until the canvas changes
+            Assert.NotNull(sourceContext.Bitmap.GetRoundedSnapshot());
+            Draw(expected);
+            Assert.Equal(expected.GetImageData(0, 0, 40, 40).Data.ToArray(), context.GetImageData(0, 0, 40, 40).Data.ToArray());
+
+            void Draw(CanvasRenderingContext2D target)
+            {
+                target.ImageSmoothingEnabled = smoothing != 0;
+                target.ImageSmoothingQuality = smoothing == 1 ? ImageSmoothingQuality.Low : ImageSmoothingQuality.High;
+                target.GlobalCompositeOperation = operation;
+                target.DrawImage(source, sx, sy, sw, sh, dx, dy, dw, dh);
+            }
+        }
+
+        double GetCoordinate(int min, int max) => random.Next(2) == 0 ? random.Next(min, max) : min + (random.NextDouble() * (max - min));
+    }
+
+    [Fact]
+    public void DrawImage_PartsOfACanvasThatDoesNotChangeShareACopy()
+    {
+        var (_, canvas, context) = Create();
+        var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+        source.Width = 100;
+        source.Height = 100;
+        var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+        sourceContext.FillRect(0, 0, 100, 100);
+        for (var i = 0; i < 100; i++)
+        {
+            context.DrawImage(source, 10, 10, 20, 20, 0, 0, 20, 20);
+        }
+
+        var images = context.Bitmap.Builder.ToDisplayList(new Css.Layout.PhysicalSize(100, 50)).Items.ToArray().OfType<Rendering.DrawImageItem>().Select(item => item.Image).Distinct().ToList();
+        Assert.InRange(images.Sum(image => image.Width * image.Height), 100 * 100, 2 * 100 * 100);
+    }
+
 #pragma warning disable WEBPLATEXP0017 // The canvas layers are a proposal
+    [Theory(DisableParallelization = true)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Layers_DoNotKeepTheCopiesOfACanvasThatChanges(int layerCount)
+    {
+        var (_, canvas, context) = Create(900, 20);
+        var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+        source.Width = 1000;
+        source.Height = 1000;
+        var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+        sourceContext.FillStyle = "#f00";
+        for (var i = 0; i < layerCount; i++)
+        {
+            context.BeginLayer();
+        }
+
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        for (var i = 0; i < 60; i++)
+        {
+            sourceContext.ClearRect(0, 0, 20, 20);
+            sourceContext.FillRect(i % 10, 0, 10, 10);
+            context.DrawImage(source, 0, 0, 1000, 1000, i * 15, 0, 1000, 1000);
+            if (layerCount > 1 && i % 10 == 9)
+            {
+                // The images of a closed layer are the ones of its parent
+                context.EndLayer();
+                context.BeginLayer();
+            }
+        }
+
+        // A copy of the canvas is 4 MB
+        Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - before, long.MinValue, 150_000_000);
+        for (var i = 0; i < layerCount; i++)
+        {
+            context.EndLayer();
+        }
+
+        for (var i = 0; i < 59; i++)
+        {
+            Assert.Equal([255, 0, 0, 255], GetPixel(context, (i * 15) + (i % 10) + 2, 5));
+        }
+    }
+
+    [Theory]
+    [InlineData("none", null, false)]
+    [InlineData("blur(6px)", null, false)]
+    [InlineData("none", "drop-shadow(-50px 0 2px blue)", false)]
+    [InlineData("none", null, true)]
+    [InlineData("drop-shadow(-50px 0 0 blue)", "blur(3px)", true)]
+    [InlineData("url(#f)", null, false)]
+    [InlineData("none", "url(#f)", true)]
+    public void Layers_ManyImagesAreDrawnAsAFewImages(string filter, string? layerFilter, bool hasShadow)
+    {
+        // The large images outside of the canvas do not change the pixels, but their memory does
+        var expected = Draw(imageCount: 0);
+        var actual = Draw(imageCount: 40);
+        Assert.Contains(expected, value => value is not 0 and not 255);
+
+        // The colors of the transparent pixels are less precise, and an SVG filter converts them to the linear color space
+        var tolerance = layerFilter is "url(#f)" ? 2 : 1.01;
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.True(Math.Abs(Premultiply(expected, i) - Premultiply(actual, i)) <= tolerance, $"{i}: {expected[i]}, {actual[i]}");
+        }
+
+        static double Premultiply(byte[] pixels, int index) => index % 4 == 3 ? pixels[index] : pixels[index] * pixels[index | 3] / 255d;
+
+        byte[] Draw(int imageCount)
+        {
+            var (_, canvas, context) = Create(80, 40);
+            canvas.OwnerDocument!.Body!.InsertAdjacentHtml("beforeend", "<svg><filter id=f x=0 y=0 width=1 height=1><feGaussianBlur stdDeviation=3 /><feOffset dx=5 /></filter></svg>");
+            var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+            source.Width = 1000;
+            source.Height = 1000;
+            var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+            context.Scale(1.5, 1.5);
+            context.Filter = filter;
+            if (hasShadow)
+            {
+                context.ShadowColor = "lime";
+                context.ShadowOffsetX = -20;
+                context.ShadowOffsetY = 5;
+                context.ShadowBlur = 4;
+            }
+
+            context.GlobalAlpha = 0.7;
+            context.BeginLayer(new BeginLayerOptions { Filter = layerFilter });
+            context.BeginLayer();
+            context.FillStyle = "rgba(255, 0, 0, 0.6)";
+            context.FillRect(10, 5, 20, 15);
+            context.FillRect(56, 5, 20, 15);
+            for (var i = 0; i < imageCount; i++)
+            {
+                sourceContext.ClearRect(i, 0, 1, 1);
+                context.DrawImage(source, 0, 0, 1000, 1000, 5000, 5000, 1000, 1000);
+            }
+
+            context.GlobalCompositeOperation = "destination-out";
+            context.FillRect(15, 10, 5, 5);
+            context.EndLayer();
+            context.EndLayer();
+            return context.GetImageData(0, 0, 80, 40).Data.ToArray();
+        }
+    }
+
+    // The images of a layer that is not added to the display list (its shadow is merged with it, or it is not drawn) are counted
+    // again when they are drawn after the layer
+    [Theory(DisableParallelization = true)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Layers_DoNotKeepTheImagesFirstDrawnInADroppedLayer(bool hasShadow)
+    {
+        var (_, canvas, context) = Create(100, 20);
+        var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+        source.Width = 1000;
+        source.Height = 1000;
+        var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        for (var i = 0; i < 60; i++)
+        {
+            sourceContext.ClearRect(i, 0, 1, 1);
+            context.Save();
+            if (hasShadow)
+            {
+                context.ShadowColor = "red";
+                context.ShadowOffsetX = 5;
+            }
+            else
+            {
+                context.Scale(0, 1);
+            }
+
+            context.BeginLayer();
+            context.SetTransform(1, 0, 0, 1, 0, 0);
+            context.DrawImage(source, 0, 0, 10, 10);
+            context.EndLayer();
+            context.Restore();
+            context.DrawImage(source, 0, 0, 10, 10);
+        }
+
+        // A copy of the canvas is 4 MB
+        Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - before, long.MinValue, 150_000_000);
+        GC.KeepAlive(context);
+    }
+
+    // The image that replaces the drawings of an open layer does not hold the space between the canvas and the source of a far
+    // shadow, and it does not convert the images to the precision of the page: the script has a memory limit
+    [Theory]
+    [InlineData("none", 0)]
+    [InlineData("none", 30_000)]
+    [InlineData("drop-shadow(30000px 0 0 lime)", 0)]
+    public void Layers_ReplacingTheDrawingsDoesNotUseMoreMemoryThanTheImages(string filter, int shadowOffset)
+    {
+        var (expected, _) = Draw(imageCount: 0);
+        var (actual, allocatedBytes) = Draw(imageCount: 40);
+        Assert.Contains(expected, value => value is not 0);
+        Assert.Equal(expected, actual);
+
+        // The copies of the canvas are 160 MB
+        Assert.InRange(allocatedBytes, 0, 250_000_000);
+
+        (byte[] Pixels, long AllocatedBytes) Draw(int imageCount)
+        {
+            var (_, canvas, context) = Create(300, 300);
+            var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+            source.Width = 1000;
+            source.Height = 1000;
+            var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+            sourceContext.FillStyle = "red";
+            sourceContext.FillRect(0, 0, 1000, 1000);
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            context.Filter = filter;
+            if (shadowOffset > 0)
+            {
+                context.ShadowColor = "lime";
+                context.ShadowOffsetX = shadowOffset;
+            }
+
+            context.BeginLayer();
+            context.FillStyle = "red";
+            context.FillRect(20, 20, 40, 40);
+            context.FillRect(-29_900, 100, 40, 40);
+            for (var i = 0; i < imageCount; i++)
+            {
+                sourceContext.ClearRect(999, i, 1, 1);
+                context.DrawImage(source, 20, 20, 40, 40);
+            }
+
+            context.EndLayer();
+            var pixels = context.GetImageData(0, 0, 300, 300).Data.ToArray();
+            return (pixels, GC.GetAllocatedBytesForCurrentThread() - start);
+        }
+    }
+
+    [Fact]
+    public void Layers_ManyImagesInARotatedFilteredLayerAreInterpolated()
+    {
+        // The filter applies in the coordinates of the rotated layer: the image of the drawings is resampled
+        var expected = Draw(imageCount: 0);
+        var actual = Draw(imageCount: 20);
+        var difference = 0L;
+        for (var i = 3; i < expected.Length; i += 4)
+        {
+            var delta = expected[i] - actual[i];
+            difference += delta * delta;
+        }
+
+        Assert.InRange(Math.Sqrt(difference / (expected.Length / 4d)), 0, 5);
+
+        byte[] Draw(int imageCount)
+        {
+            var (_, canvas, context) = Create(200, 200);
+            var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+            source.Width = 1000;
+            source.Height = 1000;
+            var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+            context.Translate(100, 0);
+            context.Rotate(0.4);
+            context.BeginLayer(new BeginLayerOptions { Filter = "opacity(0.9)" });
+            for (var i = 0; i < 30; i++)
+            {
+                context.StrokeRect(20, 5 + (i * 5), 100, 2);
+            }
+
+            for (var i = 0; i < imageCount; i++)
+            {
+                sourceContext.ClearRect(i, 0, 1, 1);
+                context.DrawImage(source, 5000, 5000);
+            }
+
+            context.EndLayer();
+            return context.GetImageData(0, 0, 200, 200).Data.ToArray();
+        }
+    }
+
     [Fact]
     public void Layers_FilteredLayerOnAnOpaqueCanvasMatchesTheShadowOfDrawImage()
     {
@@ -1074,6 +1625,71 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([236, 212, 20, 255], GetPixel(context, 80, 40));
     }
 #pragma warning restore WEBPLATEXP0017
+
+    [Theory]
+    [InlineData(CanvasColorType.Unorm8, ImageDataPixelFormat.RgbaUnorm8)]
+    [InlineData(CanvasColorType.Unorm8, ImageDataPixelFormat.RgbaFloat16)]
+    [InlineData(CanvasColorType.Float16, ImageDataPixelFormat.RgbaUnorm8)]
+    public void PutImageData_OnlyReadsTheDirtyRectangle(CanvasColorType colorType, ImageDataPixelFormat pixelFormat)
+    {
+        var (_, _, context) = Create(settings: new CanvasRenderingContext2DSettings { ColorType = colorType });
+        var imageData = new ImageData(1024, 1024, new ImageDataSettings { PixelFormat = pixelFormat });
+        if (pixelFormat == ImageDataPixelFormat.RgbaFloat16)
+        {
+            var components = unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(imageData.Data.Span));
+            components.Fill(Half.One);
+        }
+        else
+        {
+            imageData.Data.Span.Fill(255);
+        }
+
+        context.PutImageData(imageData, 0, 0, 2, 3, 1, 1);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 20; i++)
+        {
+            context.PutImageData(imageData, 0, 0, 2, 3, 1, 1);
+        }
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1024 * 1024);
+        Assert.Equal([255, 255, 255, 255], GetPixel(context, 2, 3));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 3, 3));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 2, 2));
+    }
+
+    [Fact]
+    public void PutImageData_WritesThePartOfTheDirtyRectangleInTheBitmap()
+    {
+        var random = new Random(42);
+        var imageData = new ImageData(7, 5);
+        random.NextBytes(imageData.Data.Span);
+        for (var i = 0; i < imageData.Data.Length; i += 4)
+        {
+            imageData.Data.Span[i + 3] = 255;
+        }
+
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            var (_, _, context) = Create(6, 6);
+            var (dx, dy) = (random.Next(-8, 8), random.Next(-8, 8));
+            var (x, y, width, height) = (random.Next(-3, 9), random.Next(-3, 9), random.Next(-9, 9), random.Next(-9, 9));
+            context.PutImageData(imageData, dx, dy, x, y, width, height);
+
+            var expected = new byte[6 * 6 * 4];
+            for (var row = Math.Max(0, Math.Min(y, y + height)); row < Math.Min(5, Math.Max(y, y + height)); row++)
+            {
+                for (var column = Math.Max(0, Math.Min(x, x + width)); column < Math.Min(7, Math.Max(x, x + width)); column++)
+                {
+                    if (dx + column is >= 0 and < 6 && dy + row is >= 0 and < 6)
+                    {
+                        imageData.Data.Span.Slice(((row * 7) + column) * 4, 4).CopyTo(expected.AsSpan((((dy + row) * 6) + dx + column) * 4));
+                    }
+                }
+            }
+
+            Assert.Equal(expected, context.GetImageData(0, 0, 6, 6).Data.ToArray());
+        }
+    }
 
     [Fact]
     public void PutImageData_ConvertsTheColorSpace()

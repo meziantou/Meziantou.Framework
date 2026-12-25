@@ -24,13 +24,12 @@ public sealed class RenderingInteropTests
         }
     }
 
-    // The pages a renderer is known to draw differently from ISO 32000-2: MuPDF knocks out the fill of a path with its
-    // stroke in a knockout group (11.7.4.4 composites the stroke over the fill); Poppler does not knock out the elements
-    // of an isolated knockout group
+    // The pages a renderer is known to draw differently from ISO 32000-2: Poppler does not knock out the
+    // elements of an isolated knockout group, nor the fill of a path under its stroke
     private static readonly HashSet<(string Renderer, string Page)> KnownDeviations =
     [
-        ("mutool", "knockout-fill-and-stroke"),
         ("pdftoppm", "knockout-group"),
+        ("pdftoppm", "knockout-fill-and-stroke"),
     ];
 
     [Theory]

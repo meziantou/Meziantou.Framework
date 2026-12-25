@@ -67,7 +67,14 @@ internal sealed class FakeMsQuic : IDisposable
     // The server completes the handshake once it has a configuration
     public bool CompleteHandshakes { get; set; } = true;
 
+    // The send completes during the call of StreamSend
+    public bool CompleteSends { get; set; } = true;
+
+    public int StreamOpenStatus { get; set; }
+
     public int StreamShutdownStatus { get; set; }
+
+    public int OpenConfigurationCount => Handles.Values.Count(handle => handle.Owner == this && handle.Kind is "Configuration" && !handle.IsClosed);
 
     public async Task<(MsQuicConnection Connection, FakeHandle Handle)> CreateConnectionAsync(MsQuicServerConnectionOptions? options = null)
     {
@@ -264,6 +271,9 @@ internal sealed class FakeMsQuic : IDisposable
     private static int StreamOpen(nint connection, int flags, delegate* unmanaged[Cdecl]<nint, void*, QuicStreamEvent*, int> callback, void* context, nint* stream)
     {
         var status = Call(connection);
+        if (Handles[connection].Owner.StreamOpenStatus is not 0 and var openStatus)
+            return openStatus;
+
         unsafe
         {
             var handle = new FakeHandle(Handles[connection].Owner, "Stream", Handles[connection]);
@@ -293,7 +303,11 @@ internal sealed class FakeMsQuic : IDisposable
     private static int StreamSend(nint stream, QuicBuffer* buffers, uint bufferCount, int flags, void* context)
     {
         var status = Call(stream);
-        Handles[stream].IndicateStreamEvent(QuicStreamEvent.SendComplete);
+        if (Handles[stream].Owner.CompleteSends)
+        {
+            Handles[stream].IndicateStreamEvent(QuicStreamEvent.SendComplete);
+        }
+
         return status;
     }
 

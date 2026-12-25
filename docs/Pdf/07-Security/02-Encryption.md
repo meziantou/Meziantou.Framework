@@ -65,6 +65,8 @@ var protectedAgain = document.ToByteArray();
 
 - [IsEncrypted](cref:Meziantou.Framework.Pdf.PdfDocument.IsEncrypted) tells whether the file was encrypted, and [Permissions](cref:Meziantou.Framework.Pdf.PdfDocument.Permissions) what the password the document was opened with allows: every operation for the owner password or a file that is not encrypted.
 - A wrong password throws [PdfPasswordException](cref:Meziantou.Framework.Pdf.PdfPasswordException).
+- The `Encryption` of a document read from a file can be set on another document, such as the result of a merge: this document opens with the same passwords and has the same permissions.
+- A file can leave some of its streams in clear, with a `/Crypt` filter. A full save that keeps the encryption of the file keeps these filters; with another encryption, every stream is encrypted (except the XMP metadata when [EncryptMetadata](cref:Meziantou.Framework.Pdf.PdfEncryption.EncryptMetadata) is `false`).
 - An incremental save keeps the encryption of the file: it cannot remove or change it.
 - PDF/A documents cannot be encrypted.
 

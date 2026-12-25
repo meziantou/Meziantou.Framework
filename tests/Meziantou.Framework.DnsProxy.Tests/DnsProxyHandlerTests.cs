@@ -643,9 +643,17 @@ public sealed class DnsProxyHandlerTests
             if (query.Questions[0].Name is "other.example.com")
                 return CreateUpstreamResponse(query);
 
-            await using var registration = cancellationToken.Register(isCanceled.SetResult);
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            throw new InvalidOperationException("Unreachable");
+            // A callback registered on the token can be removed before it runs, because Task.Delay is canceled first
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                throw new InvalidOperationException("Unreachable");
+            }
+            catch (OperationCanceledException)
+            {
+                isCanceled.SetResult();
+                throw;
+            }
         });
         using var cancellationTokenSource = new CancellationTokenSource();
 

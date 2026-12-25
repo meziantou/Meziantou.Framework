@@ -12,11 +12,11 @@ namespace Meziantou.Framework.WebTransport;
 /// </remarks>
 public sealed class WebTransportListener : IAsyncDisposable
 {
-    // The limit of the timers and of CancellationTokenSource.CancelAfter
-    private static readonly TimeSpan MaxTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
-
     // The time the clients have to receive the pending responses when the listener is disposed
     private static readonly TimeSpan PendingResponsesTimeout = TimeSpan.FromSeconds(1);
+
+    // The time the disposal waits for the connections to close, pending responses included
+    private static readonly TimeSpan CloseConnectionsTimeout = TimeSpan.FromSeconds(5);
 
     private readonly MsQuicListener _listener;
     private readonly WebTransportListenerOptions _options;
@@ -64,11 +64,10 @@ public sealed class WebTransportListener : IAsyncDisposable
         if (options.MaxConnections < 1)
             throw new ArgumentException($"{nameof(WebTransportListenerOptions.MaxConnections)} must be at least 1.", nameof(options));
 
-        if (!IsValidTimeout(options.RequestHeadersTimeout))
-            throw new ArgumentException($"{nameof(WebTransportListenerOptions.RequestHeadersTimeout)} must be positive and at most uint.MaxValue - 1 milliseconds, or Timeout.InfiniteTimeSpan.", nameof(options));
-
-        if (!IsValidTimeout(options.UnusedConnectionTimeout))
-            throw new ArgumentException($"{nameof(WebTransportListenerOptions.UnusedConnectionTimeout)} must be positive and at most uint.MaxValue - 1 milliseconds, or Timeout.InfiniteTimeSpan.", nameof(options));
+        OptionValidation.ValidateTimeout(options.RequestHeadersTimeout, nameof(WebTransportListenerOptions.RequestHeadersTimeout), nameof(options));
+        OptionValidation.ValidateTimeout(options.UnusedConnectionTimeout, nameof(WebTransportListenerOptions.UnusedConnectionTimeout), nameof(options));
+        OptionValidation.ValidateMaxIncomingStreams(options.MaxIncomingStreams, nameof(options));
+        OptionValidation.ValidateIdleTimeout(options.IdleTimeout, nameof(options));
 
         var connectionOptions = new MsQuicServerConnectionOptions
         {
@@ -79,7 +78,7 @@ public sealed class WebTransportListener : IAsyncDisposable
             CongestionControlAlgorithm = options.CongestionControlAlgorithm,
             ReceivedDatagramQueueCapacity = Math.Max(options.ReceivedDatagramQueueCapacity, 1),
             DefaultCloseErrorCode = Http3ErrorCode.NoError,
-            DefaultStreamErrorCode = Http3ErrorCode.WebTransportSessionGone,
+            DefaultStreamErrorCode = Http3ErrorCode.DefaultStreamError,
             ServerAuthenticationOptions = new SslServerAuthenticationOptions
             {
                 ServerCertificate = options.ServerCertificate,
@@ -96,8 +95,6 @@ public sealed class WebTransportListener : IAsyncDisposable
         var listener = await MsQuicListener.ListenAsync(listenerOptions, cancellationToken).ConfigureAwait(false);
         return new WebTransportListener(listener, options);
     }
-
-    private static bool IsValidTimeout(TimeSpan timeout) => timeout == Timeout.InfiniteTimeSpan || (timeout > TimeSpan.Zero && timeout <= MaxTimeout);
 
     /// <summary>Waits for the next WebTransport CONNECT request. The requests their client abandoned are skipped.</summary>
     /// <exception cref="ObjectDisposedException">The listener is disposed.</exception>
@@ -298,7 +295,7 @@ public sealed class WebTransportListener : IAsyncDisposable
                 // The listener only serves WebTransport
                 connection.CloseSessionId(stream.Id);
                 var status = method == "CONNECT" && protocol is not null && protocol != "webtransport" ? "501" : method == "CONNECT" && protocol == "webtransport" ? "400" : "501";
-                connection.SendFinalResponse(stream, [new(":status", status)], readErrorCode: Http3ErrorCode.NoError);
+                connection.SendFinalResponse(stream, [new(":status", status)]);
                 return;
             }
         }
@@ -319,14 +316,18 @@ public sealed class WebTransportListener : IAsyncDisposable
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>Stops listening and closes the connections.</summary>
+    /// <remarks>
+    /// The sessions end immediately, and the requests the application did not accept are rejected. The method waits at most one
+    /// second for the clients to receive the responses, and at most 5 seconds in total for the connections to close, whatever
+    /// their number: past this time, they finish closing in the background.
+    /// </remarks>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 1)
             return;
 
-        await _disposeCancellation.CancelAsync().ConfigureAwait(false);
-        await _listener.DisposeAsync().ConfigureAwait(false);
+        // No connection and no request is added once _disposed is set
         Http3Connection[] connections;
         WebTransportSessionRequest[] requests;
         lock (_lock)
@@ -342,21 +343,38 @@ public sealed class WebTransportListener : IAsyncDisposable
             await request.RejectAsync(503).ConfigureAwait(false);
         }
 
-        // Closing a connection drops the responses that are not sent yet
+        foreach (var connection in connections)
+        {
+            connection.TerminateSessions(new ObjectDisposedException(GetType().FullName));
+        }
+
+        await _disposeCancellation.CancelAsync().ConfigureAwait(false);
+
+        // A client that does not answer delays the end of its connection, so the connections close at the same time
+        var closeTasks = connections.Select(CloseConnectionAsync).Append(_listener.DisposeAsync().AsTask());
         try
         {
-            await Task.WhenAll(connections.Select(connection => connection.WaitForPendingResponsesAsync())).WaitAsync(PendingResponsesTimeout).ConfigureAwait(false);
+            await Task.WhenAll(closeTasks).WaitAsync(CloseConnectionsTimeout).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
         }
 
-        foreach (var connection in connections)
+        _disposeCancellation.Dispose();
+    }
+
+    private static async Task CloseConnectionAsync(Http3Connection connection)
+    {
+        // Closing a connection drops the responses that are not sent yet
+        try
         {
-            await connection.CloseAsync(Http3ErrorCode.NoError).ConfigureAwait(false);
-            await connection.DisposeAsync().ConfigureAwait(false);
+            await connection.WaitForPendingResponsesAsync().WaitAsync(PendingResponsesTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
         }
 
-        _disposeCancellation.Dispose();
+        await connection.CloseAsync(Http3ErrorCode.NoError).ConfigureAwait(false);
+        await connection.DisposeAsync().ConfigureAwait(false);
     }
 }

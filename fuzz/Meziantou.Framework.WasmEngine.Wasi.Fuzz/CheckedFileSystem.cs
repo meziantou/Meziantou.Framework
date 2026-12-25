@@ -10,7 +10,8 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 /// </summary>
 internal sealed class CheckedFileSystem : WasiFileSystem
 {
-    private const string Jail = "jail";
+    /// <summary>The directory of <see cref="Inner"/> that has the files.</summary>
+    internal const string Jail = "jail";
 
     public CheckedFileSystem()
     {

@@ -3,15 +3,20 @@
 (function (global) {
   "use strict";
 
-  // NaN when the text is not a number
-  function parseNumber(value) {
+  // NaN when the text is not a number. sepStyle 2 and 3 have a decimal comma; the other styles, and no style, a decimal period
+  function parseNumber(value, sepStyle) {
     if (typeof value === "number") return value;
     var text = String(value === undefined || value === null ? "" : value).trim();
     if (text === "") return 0;
-    // A comma decimal separator is accepted when there is no period
-    if (text.indexOf(".") < 0 && /^-?[\d\s]*,\d+$/.test(text)) text = text.replace(",", ".");
-    text = text.replace(/[\s,]/g, "").replace(/^\((.*)\)$/, "-$1").replace(/[^\d.eE+\-]/g, "");
-    return Number(text);
+    text = text.replace(/\s/g, "").replace(/^\((.*)\)$/, "-$1").replace(/[^\d.,eE+\-]/g, "");
+    var hasDecimalComma = sepStyle === 2 || sepStyle === 3;
+    var group = hasDecimalComma ? "." : ",";
+    var point = hasDecimalComma ? "," : ".";
+    // A thousands separator alone in the text that does not separate thousands is the decimal separator of someone who
+    // does not type the one of the field: 1,5 and 1234,567, but not 1,234
+    var isPoint = text.indexOf(point) < 0 && text.split(group).length === 2 && !/^[+\-]?[1-9]\d{0,2}[.,]\d{3}$/.test(text);
+    if (isPoint) return Number(text.replace(group, "."));
+    return Number(text.split(group).join("").replace(point, "."));
   }
 
   function toNumber(value) {
@@ -66,14 +71,17 @@
       return;
     }
     if (String(value).trim() === "") return;
-    var normalized = String(value);
-    if (sepStyle === 2 || sepStyle === 3) normalized = normalized.replace(/\./g, "").replace(",", ".");
-    if (AFMakeNumber(normalized) === null || !/\d/.test(normalized)) {
-      event.rc = false;
-      app.alert("The value entered does not match the format of the field [ " + (event.target ? event.target.name : "") + " ]");
+    var number = parseNumber(value, sepStyle);
+    if (!isFinite(number) || !/\d/.test(value)) {
+      rejectFormat();
       return;
     }
-    event.value = String(AFMakeNumber(normalized));
+    event.value = String(number);
+  }
+
+  function rejectFormat() {
+    event.rc = false;
+    app.alert("The value entered does not match the format of the field [ " + (event.target ? event.target.name : "") + " ]");
   }
 
   function AFPercent_Format(nDec, sepStyle, bPercentPrepend) {
@@ -100,19 +108,31 @@
     return String(cFields).split(",").map(function (name) { return name.trim(); }).filter(function (name) { return name !== ""; });
   }
 
+  // The viewers round to 6 decimals, which removes the noise of the binary numbers: 0.1 + 0.2 is 0.3
+  function roundTotal(number) {
+    if (!isFinite(number) || Math.floor(number) === number) return number;
+    var scaled = number * 1e6;
+    // Above, the noise is before the sixth decimal
+    return Math.abs(scaled) <= Number.MAX_SAFE_INTEGER ? Math.round(scaled) / 1e6 : Number(number.toPrecision(15));
+  }
+
   function AFSimple_Calculate(cFunction, cFields) {
     var names = fieldNames(cFields);
     var result = cFunction === "PRD" ? 1 : 0;
     var count = 0;
     for (var i = 0; i < names.length; i++) {
-      var field = global.getField(names[i]);
-      if (!field) continue;
-      var number = toNumber(field.value);
-      result = count === 0 && (cFunction === "MIN" || cFunction === "MAX") ? number : AFSimple(cFunction, result, number);
-      count++;
+      var parent = global.getField(names[i]);
+      if (!parent) continue;
+      // The name of a parent field stands for the fields under it
+      var fields = parent.getArray();
+      for (var j = 0; j < fields.length; j++) {
+        var number = toNumber(fields[j].value);
+        result = count === 0 && (cFunction === "MIN" || cFunction === "MAX") ? number : AFSimple(cFunction, result, number);
+        count++;
+      }
     }
     if (cFunction === "AVG" && count > 0) result /= count;
-    event.value = result;
+    event.value = roundTotal(result);
   }
 
   function AFRange_Validate(bGreaterThan, nGreaterThan, bLessThan, nLessThan) {
@@ -144,7 +164,8 @@
 
   function printd(format, date) {
     if (!(date instanceof Date) || isNaN(date.getTime())) return "";
-    if (typeof format === "number") format = ["m/d", "mm/dd/yyyy", "yyyy/mm/dd HH:MM:ss"][format] || "mm/dd/yyyy";
+    // 0 is the format of the dates of PDF (the time zone of the scripts is UTC), 1 the universal format, 2 the local one
+    if (typeof format === "number") format = ["D:yyyymmddHHMMss+00'00'", "yyyy.mm.dd HH:MM:ss", "yyyy/mm/dd HH:MM:ss"][format] || "mm/dd/yyyy";
     var tokens = /yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|HH|H|hh|h|MM|M|ss|s|tt|t|\\.|./g;
     return String(format).replace(tokens, function (token) {
       var hours = date.getHours();
@@ -174,29 +195,45 @@
     });
   }
 
+  function startsWithName(name, word) { return name.substring(0, 3).toLowerCase() === word.substring(0, 3).toLowerCase(); }
+
+  // A year of one or two digits is in 1950-2049, whatever the format
+  function toYear(digits) {
+    var year = Number(digits);
+    if (digits.length > 2) return year;
+    return year < 50 ? 2000 + year : 1900 + year;
+  }
+
   function scand(format, text) {
     var value = String(text === undefined || text === null ? "" : text).trim();
     if (value === "") return null;
     var numbers = value.match(/\d+/g) || [];
     var order = [];
-    String(format).replace(/yyyy|yy|mmm+|mm|m|dd|d|HH|H|hh|h|MM|M|ss|s/g, function (token) { order.push(token); return token; });
+    var hasDayName = false;
+    String(format).replace(/yyyy|yy|mmm+|mm|m|ddd+|dd|d|HH|H|hh|h|MM|M|ss|s|\\./g, function (token) {
+      if (token.indexOf("ddd") === 0) hasDayName = true;
+      else if (token.charAt(0) !== "\\") order.push(token);
+      return token;
+    });
     var year = 2000, month = 0, day = 1, hours = 0, minutes = 0, seconds = 0, index = 0;
-    var monthName = /[A-Za-z]{3,}/.exec(value);
+    var words = value.match(/[A-Za-z]{3,}/g) || [];
+    // The name of the day says nothing the date does not say
+    if (hasDayName) words = words.filter(function (word) { return !dayNames.some(function (name) { return startsWithName(name, word); }); });
     for (var i = 0; i < order.length; i++) {
       var token = order[i];
       if (token.indexOf("mmm") === 0) {
-        if (!monthName) return null;
+        if (words.length === 0) return null;
         var found = -1;
-        for (var j = 0; j < 12; j++) if (monthNames[j].substring(0, 3).toLowerCase() === monthName[0].substring(0, 3).toLowerCase()) found = j;
+        for (var j = 0; j < 12; j++) if (startsWithName(monthNames[j], words[0])) found = j;
         if (found < 0) return null;
         month = found;
         continue;
       }
       if (index >= numbers.length) return null;
-      var number = Number(numbers[index++]);
+      var digits = numbers[index++];
+      var number = Number(digits);
       switch (token) {
-        case "yyyy": year = number; break;
-        case "yy": year = number < 50 ? 2000 + number : 1900 + number; break;
+        case "yyyy": case "yy": year = toYear(digits); break;
         case "mm": case "m": month = number - 1; break;
         case "dd": case "d": day = number; break;
         case "HH": case "H": case "hh": case "h": hours = number; break;
@@ -204,8 +241,11 @@
         case "ss": case "s": seconds = number; break;
       }
     }
-    // 12 am is midnight, 12 pm is noon
-    if (/(^|[^a-z])am([^a-z]|$)/i.test(value) && hours === 12) hours = 0;
+    if (hours > 23 || minutes > 59 || seconds > 59) return null;
+    // 12 am is midnight, 12 pm is noon; a format without hours has no am and pm
+    var hasHours = order.some(function (token) { return token.charAt(0).toLowerCase() === "h"; });
+    if (!hasHours) hours = 0;
+    else if (/(^|[^a-z])am([^a-z]|$)/i.test(value) && hours === 12) hours = 0;
     else if (/(^|[^a-z])pm([^a-z]|$)/i.test(value) && hours < 12) hours += 12;
     var date = new Date(year, month, day, hours, minutes, seconds);
     if (date.getMonth() !== month || date.getDate() !== day) return null;
@@ -258,16 +298,29 @@
     if (!event.willCommit) return;
     var digits = String(event.value).replace(/\D/g, "");
     var lengths = [[5], [9], [7, 10], [9]][psf] || [5];
-    if (digits !== "" && lengths.indexOf(digits.length) < 0) {
-      event.rc = false;
-      app.alert("The value entered does not match the format of the field [ " + (event.target ? event.target.name : "") + " ]");
+    if (digits !== "" && lengths.indexOf(digits.length) < 0) rejectFormat();
+  }
+
+  // The characters of a mask: 9 a digit, A a letter, O a letter or a digit, X any character; another one is itself
+  function matchesMask(mask, value) {
+    if (value.length !== mask.length) return false;
+    for (var i = 0; i < mask.length; i++) {
+      var character = value.charAt(i);
+      switch (mask.charAt(i)) {
+        case "9": if (!/[0-9]/.test(character)) return false; break;
+        case "A": if (!/[A-Za-z]/.test(character)) return false; break;
+        case "O": if (!/[A-Za-z0-9]/.test(character)) return false; break;
+        case "X": break;
+        default: if (character !== mask.charAt(i)) return false; break;
+      }
     }
+    return true;
   }
 
   function AFSpecial_KeystrokeEx(mask) {
     if (!event.willCommit) return;
     var value = String(event.value);
-    if (value !== "" && value.length !== String(mask).length) event.rc = false;
+    if (value !== "" && !matchesMask(String(mask), value)) rejectFormat();
   }
 
   // util.printf: %d, %f, %s, %x and %, with flags (",0" to ",4" for the separators, "+", " ", "0", "#"), width and precision

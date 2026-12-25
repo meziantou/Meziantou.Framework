@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -88,12 +90,23 @@ internal sealed class PixelStorageTransaction : IDisposable
             return;
 
         _completed = true;
+
+        // The allocator of the caller may throw: every replacement is released before the first exception goes on
+        ExceptionDispatchInfo? exception = null;
         foreach (var storage in _allocated)
         {
-            storage.Dispose();
+            try
+            {
+                storage.Dispose();
+            }
+            catch (Exception ex)
+            {
+                exception ??= ExceptionDispatchInfo.Capture(ex);
+            }
         }
 
         _allocated.Clear();
+        exception?.Throw();
     }
 
     private void ThrowIfCompleted()

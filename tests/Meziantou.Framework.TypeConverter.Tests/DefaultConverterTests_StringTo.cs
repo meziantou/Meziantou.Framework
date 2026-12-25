@@ -474,6 +474,44 @@ public class DefaultConverterTests_StringTo
         Assert.False(value);
     }
 
+    // A character gives the same result as the text that contains it
+    [Theory]
+    [InlineData('N', false)]
+    [InlineData('n', false)]
+    [InlineData('F', false)]
+    [InlineData('0', false)]
+    [InlineData('Y', true)]
+    [InlineData('t', true)]
+    [InlineData('1', true)]
+    [InlineData('x', null)]
+    [InlineData(' ', null)]
+    [InlineData('\0', null)]
+    [InlineData('\u0001', null)]
+    public void TryConvert_CharToBoolean(char input, bool? expected)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        foreach (var value in new object[] { input, input.ToString() })
+        {
+            Assert.Equal(expected is not null, converter.TryChangeType(value, cultureInfo, out bool result));
+            Assert.Equal(expected ?? false, result);
+        }
+    }
+
+    [Theory]
+    [InlineData("trueish")]
+    [InlineData("truefalse")]
+    [InlineData("falsehood")]
+    [InlineData("true false")]
+    [InlineData("yesterday")]
+    public void TryConvert_StringToBoolean_InvalidValue(string text)
+    {
+        var converter = new DefaultConverter();
+        Assert.False(converter.TryChangeType(text, CultureInfo.InvariantCulture, out bool value));
+        Assert.False(value);
+        Assert.True(converter.ChangeType(text, defaultValue: true, CultureInfo.InvariantCulture));
+    }
+
     [Theory]
     [InlineData("0x1F", 31)]
     [InlineData("0X1F", 31)]
@@ -653,6 +691,16 @@ public class DefaultConverterTests_StringTo
     [InlineData(typeof(double), "abc")]
     [InlineData(typeof(decimal), "abc")]
     [InlineData(typeof(bool), "true")]
+    [InlineData(typeof(bool), "abc")]
+    [InlineData(typeof(char), "abc")]
+    [InlineData(typeof(Guid), "abc")]
+    [InlineData(typeof(DateTime), "abc")]
+    [InlineData(typeof(DateTimeOffset), "abc")]
+    [InlineData(typeof(TimeSpan), "abc")]
+    [InlineData(typeof(TimeSpan), "99999999.00:00:00")]
+    [InlineData(typeof(DayOfWeek), "abc")]
+    [InlineData(typeof(FileAttributes), "ReadOnly, abc")]
+    [InlineData(typeof(DateTime?), "abc")]
     [InlineData(typeof(byte[]), "0A1B2C")]
     [InlineData(typeof(byte[]), "not base64")]
     public void TryConvert_DoesNotThrowInternally(Type type, string text)

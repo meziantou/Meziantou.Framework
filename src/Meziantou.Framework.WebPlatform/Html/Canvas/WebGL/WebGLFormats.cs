@@ -65,6 +65,9 @@ internal sealed class WebGLFormat
     /// <summary>Whether the format is luminance or alpha (the components are replicated when sampled).</summary>
     public bool IsLuminanceAlpha { get; init; }
 
+    /// <summary>Whether the red, green and blue components are stored with the sRGB transfer function (the shaders and the blending use linear values).</summary>
+    public bool IsSrgb => InternalFormat is SRGB8 or SRGB8_ALPHA8;
+
     /// <summary>The size of the compressed blocks in bytes (4x4 texels), for a compressed format.</summary>
     public int BlockBytes { get; init; }
 
@@ -72,6 +75,9 @@ internal sealed class WebGLFormat
     public string? Extension { get; init; }
 
     public bool HasDepth => DepthBits > 0;
+
+    /// <summary>Whether the depth is stored as a fixed-point value, in [0, 1] (the depth of the other formats is a 32-bit float).</summary>
+    public bool HasFixedPointDepth => DepthBits is 16 or 24;
 
     public bool HasStencil => StencilBits > 0;
 
@@ -95,6 +101,9 @@ internal sealed class WebGLFormat
 internal static class WebGLFormats
 {
     private static readonly Dictionary<uint, WebGLFormat> Formats = Create();
+
+    /// <summary>The formats of the textures of WebGL 1 with an unsized internal format and a type of <c>OES_texture_float</c> or <c>OES_texture_half_float</c>.</summary>
+    private static readonly Dictionary<(uint InternalFormat, uint Type), WebGLFormat> UnsizedFloatFormats = CreateUnsizedFloatFormats();
 
     /// <summary>Returns the description of a sized internal format, or of an unsized one.</summary>
     public static WebGLFormat? Get(uint internalFormat) => Formats.GetValueOrDefault(internalFormat);
@@ -140,7 +149,7 @@ internal static class WebGLFormats
             if (Array.IndexOf(description.Types, type) >= 0)
                 return description;
 
-            return !webgl2 && ((type == FLOAT && extensions.TextureFloat) || (type == HALF_FLOAT_OES && extensions.TextureHalfFloat)) && format is RGBA or RGB or ALPHA or LUMINANCE or LUMINANCE_ALPHA ? description : null;
+            return !webgl2 && ((type == FLOAT && extensions.TextureFloat) || (type == HALF_FLOAT_OES && extensions.TextureHalfFloat)) ? UnsizedFloatFormats.GetValueOrDefault((internalFormat, type)) : null;
         }
 
         if (!webgl2)
@@ -156,6 +165,10 @@ internal static class WebGLFormats
         // unsized copy is the sized format whose components are the smallest ones that hold the source
         if (source.Kind != WebGLComponentKind.UnsignedNormalized)
             return Get(unsizedFormat)!;
+
+        // Table 3.18: the copy of an sRGB source has the same encoding
+        if (source.IsSrgb && unsizedFormat is RGBA or RGB)
+            return Get(unsizedFormat == RGBA ? SRGB8_ALPHA8 : SRGB8)!;
 
         var bits = source.ColorBits;
         return unsizedFormat switch
@@ -178,8 +191,8 @@ internal static class WebGLFormats
         _ => 4,
     };
 
-    /// <summary>Whether a type packs all the components of a pixel in one value.</summary>
-    public static bool IsPackedType(uint type) => type is UNSIGNED_SHORT_5_6_5 or UNSIGNED_SHORT_4_4_4_4 or UNSIGNED_SHORT_5_5_5_1 or UNSIGNED_INT_2_10_10_10_REV or UNSIGNED_INT_10F_11F_11F_REV or UNSIGNED_INT_5_9_9_9_REV or UNSIGNED_INT_24_8 or FLOAT_32_UNSIGNED_INT_24_8_REV;
+    /// <summary>Whether a type packs all the components of a pixel, or of a vertex attribute, in one value.</summary>
+    public static bool IsPackedType(uint type) => type is UNSIGNED_SHORT_5_6_5 or UNSIGNED_SHORT_4_4_4_4 or UNSIGNED_SHORT_5_5_5_1 or INT_2_10_10_10_REV or UNSIGNED_INT_2_10_10_10_REV or UNSIGNED_INT_10F_11F_11F_REV or UNSIGNED_INT_5_9_9_9_REV or UNSIGNED_INT_24_8 or FLOAT_32_UNSIGNED_INT_24_8_REV;
 
     /// <summary>The number of bytes of a pixel of a format and a type.</summary>
     public static int GetPixelSize(uint format, uint type)
@@ -210,6 +223,31 @@ internal static class WebGLFormats
         FLOAT_32_UNSIGNED_INT_24_8_REV => null,
         _ => null,
     };
+
+    private static Dictionary<(uint InternalFormat, uint Type), WebGLFormat> CreateUnsizedFloatFormats()
+    {
+        var formats = new Dictionary<(uint InternalFormat, uint Type), WebGLFormat>();
+        foreach (var (type, bits) in new[] { (FLOAT, 32), (HALF_FLOAT_OES, 16) })
+        {
+            foreach (var internalFormat in new[] { RGBA, RGB, LUMINANCE_ALPHA, LUMINANCE, ALPHA })
+            {
+                // WEBGL_color_buffer_float and EXT_color_buffer_half_float only require the RGBA textures to be renderable
+                formats.Add((internalFormat, type), new WebGLFormat
+                {
+                    InternalFormat = internalFormat,
+                    Format = internalFormat,
+                    Types = [type],
+                    Kind = WebGLComponentKind.Float,
+                    ColorBits = Array.ConvertAll(Formats[internalFormat].ColorBits, value => value == 0 ? 0 : bits),
+                    IsUnsized = true,
+                    FloatRenderable = internalFormat == RGBA,
+                    IsLuminanceAlpha = Formats[internalFormat].IsLuminanceAlpha,
+                });
+            }
+        }
+
+        return formats;
+    }
 
     private static Dictionary<uint, WebGLFormat> Create()
     {

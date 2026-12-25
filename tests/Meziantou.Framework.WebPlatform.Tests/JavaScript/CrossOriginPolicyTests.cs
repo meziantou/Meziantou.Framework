@@ -287,6 +287,72 @@ public sealed class CrossOriginPolicyTests : IDisposable
         Assert.Equal("leaked:", document.Title);
     }
 
+    // The body methods of Fetch.js do not give the record of the response, which holds the response behind the opaque one, to
+    // the setters of Object.prototype
+    [Theory]
+    [InlineData("record")]
+    [InlineData("state")]
+    [InlineData("promise")]
+    [InlineData("response")]
+    [InlineData("internal")]
+    [InlineData("body")]
+    [InlineData("stream")]
+    public void ObjectPrototypeAccessor_DoesNotReadTheBodyOfAnOpaqueResponse(string member)
+    {
+        AddCrossOriginSecret();
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              const received = [];
+              Object.defineProperty(Object.prototype, '{{member}}', {
+                get() { received.push(this); return undefined; },
+                set(value) {
+                  received.push(this, value);
+                  Object.defineProperty(this, '{{member}}', { value, writable: true, enumerable: true, configurable: true });
+                },
+                configurable: true,
+              });
+              const visited = new Set();
+              const isSecret = (value) => {
+                if (typeof value === 'string') return value.includes('top-secret');
+                if (value === null || (typeof value !== 'object' && typeof value !== 'function') || visited.has(value) || visited.size > 50000) return false;
+                visited.add(value);
+                if (value instanceof Uint8Array) return new TextDecoder().decode(value).includes('top-secret');
+                return Reflect.ownKeys(value).some(key => {
+                  const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+                  return Object.hasOwn(descriptor, 'value') && isSecret(descriptor.value);
+                });
+              };
+              fetch('https://other.example/secret', { mode: 'no-cors', credentials: 'include' })
+                .then(async response => {
+                  const text = await response.text() + await response.clone().text();
+                  await new Promise(resolve => setTimeout(resolve, 20));
+                  const objects = received.splice(0);
+                  delete Object.prototype.{{member}};
+                  document.title = response.type + ',' + text + ',' + objects.filter(value => value !== globalThis).some(isSecret);
+                }, e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("opaque,,false", document.Title);
+    }
+
+    // A read-only member of Object.prototype does not prevent the body methods from storing their state
+    [Theory]
+    [InlineData("record")]
+    [InlineData("state")]
+    [InlineData("chunks")]
+    public void ReadOnlyMemberOfObjectPrototype_DoesNotBreakTheBodyMethods(string member)
+    {
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              Object.defineProperty(Object.prototype, '{{member}}', { value: 1, writable: false, configurable: true });
+              new Response('text').text().then(text => document.title = text, e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("text", document.Title);
+    }
+
     // The structured clone algorithm reads the internal slots of the objects of Fetch.js with the intrinsics of the realm
     [Fact]
     public void PatchedIntrinsics_DoNotExposeTheRecordsOfFetchToStructuredClone()
@@ -484,6 +550,8 @@ public sealed class CrossOriginPolicyTests : IDisposable
     [Theory]
     [InlineData("Array.prototype.slice = function () { throw new Error('patched'); }; const sheet = new CSSStyleSheet(); document.adoptedStyleSheets[0] = sheet; document.title = String(document.adoptedStyleSheets.length === 1 && document.adoptedStyleSheets[0] === sheet);")]
     [InlineData("Object.defineProperty(Array.prototype, '0', { set() { throw new Error('patched'); }, configurable: true }); const sheet = new CSSStyleSheet(); document.adoptedStyleSheets = []; document.adoptedStyleSheets[0] = sheet; delete Array.prototype[0]; document.title = String(document.adoptedStyleSheets[0] === sheet);")]
+    [InlineData("let calls = 0; const values = Array.prototype[Symbol.iterator]; Array.prototype[Symbol.iterator] = function () { calls++; return values.call(this); }; document.adoptedStyleSheets.push(new CSSStyleSheet()); document.adoptedStyleSheets.pop(); document.title = String(calls === 0);")]
+    [InlineData("delete Array.prototype[Symbol.iterator]; document.adoptedStyleSheets.push(new CSSStyleSheet()); document.title = String(document.adoptedStyleSheets.length === 1);")]
     [InlineData("const Original = TypeError; window.TypeError = function () { return { forged: true }; }; try { new Event(); } catch (e) { document.title = String(e instanceof Original); }")]
     [InlineData("const Original = TypeError; window.TypeError = function () { return { forged: true }; }; try { NodeFilter(); } catch (e) { document.title = String(e instanceof Original); }")]
     [InlineData("customElements.define('x-element', class extends HTMLElement { }); const Original = Promise; window.Promise = { resolve: () => 'forged', reject: () => 'forged' }; document.title = String(customElements.whenDefined('x-element') instanceof Original);")]

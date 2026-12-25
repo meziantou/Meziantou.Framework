@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Letter to the residents</title>
+<style>
+  /* A letter whose first page is narrower than the next ones, with absolutely positioned boxes around the breaks: the reference
+     beside the heading of the first page, two notes at their static position before the headings that start the second page (in
+     the margin truncated by the break) and the third one, and the date at the bottom of the second page. Each one is printed once,
+     in its page (https://github.com/meziantou/Meziantou.Framework/pull/8978) */
+  @page { size: 520px 300px; margin: 20px }
+  @page :first { margin-right: 220px }
+  body { margin: 0; font-size: 13px; line-height: 20px }
+  h1 { font-size: 16px; line-height: 20px; margin: 0 0 20px }
+  h2 { font-size: 14px; line-height: 20px; margin: 20px 0 0 }
+  p { margin: 0 0 20px }
+  .works { height: 220px; margin: 0 }
+  .reference { position: absolute; top: 0; left: 190px }
+  .note { position: absolute; left: 150px; font-style: italic }
+  .date { position: absolute; top: 490px; left: 20px }
+</style>
+</head>
+<body>
+<h1>Works in the hall</h1>
+<div class="reference">Ref. 2041</div>
+<p class="works">The lift of the north stairs is replaced in March, and the hall is closed to the public in the evening. The residents use the south stairs until the end of the works.</p>
+<div class="note">Keep this page.</div>
+<h2>Third floor</h2>
+<p>The residents of the third floor receive a second letter with the dates of the works in their corridor, and the name of the person who opens the technical rooms during the week.</p>
+<p>The parcels are delivered to the office on the ground floor until the end of the works, every day except Sunday, from eight in the morning to noon.</p>
+<div class="note">Room 12</div>
+<h2 style="break-before: page; margin: 0">Questions</h2>
+<p>The office answers the questions about the works on Monday and on Friday.</p>
+<div class="date">Sent on 3 February.</div>
+</body>
+</html>

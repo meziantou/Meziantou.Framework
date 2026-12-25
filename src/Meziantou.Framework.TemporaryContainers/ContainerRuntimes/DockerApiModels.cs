@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Meziantou.Framework.TemporaryContainers.Internals;
@@ -35,6 +36,10 @@ internal static class DockerApiModels
 
     internal sealed class PullProgress
     {
+        public string? Id { get; set; }
+
+        /// <summary>The data of the message, whose type depends on <see cref="Id"/>.</summary>
+        public JsonElement? Aux { get; set; }
         public string? Stream { get; set; }
         public string? Error { get; set; }
         public ErrorDetail? ErrorDetail { get; set; }
@@ -54,8 +59,8 @@ internal static class DockerApiModels
     {
         public bool Running { get; set; }
 
-        /// <summary>The exit code, which the daemon only records once it has processed the exit of the process.</summary>
-        public int? ExitCode { get; set; }
+        /// <summary>The exit code, which the daemon only records once it has processed the exit of the process. See <see cref="DockerStateDto.ExitCode"/> for its range.</summary>
+        public long? ExitCode { get; set; }
     }
 
     internal sealed class ExecCreateRequest
@@ -174,6 +179,9 @@ internal static class DockerApiModels
         public string[]? ExtraHosts { get; set; }
         public long? ShmSize { get; set; }
         public Ulimit[]? Ulimits { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool AutoRemove { get; set; }
     }
 
     internal sealed class Mount
@@ -201,6 +209,16 @@ internal static class DockerApiModels
         public Dictionary<string, AuthEntry>? Auths { get; set; }
         public string? CredsStore { get; set; }
         public Dictionary<string, string>? CredHelpers { get; set; }
+        public Dictionary<string, ProxyConfiguration?>? Proxies { get; set; }
+    }
+
+    internal sealed class ProxyConfiguration
+    {
+        public string? HttpProxy { get; set; }
+        public string? HttpsProxy { get; set; }
+        public string? NoProxy { get; set; }
+        public string? FtpProxy { get; set; }
+        public string? AllProxy { get; set; }
     }
 
     internal sealed class AuthEntry

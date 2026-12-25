@@ -20,7 +20,7 @@ public abstract partial class Image
         frames ??= GetAllFrames();
         EnsureLinearLightDomain(transfer, frames, "convolution", "convolve");
         var format = KernelPixelFormat;
-        using var copy = new WorkingFrameCopy(format, _size, options.EdgeMode, RowBands.GetWorkerCount(_size, _configuration.MaxDegreeOfParallelism), transfer, rowDoublesPerWorker: 0);
+        using var copy = new WorkingFrameCopy(format, _size, options.EdgeMode, RowBands.GetWorkerCount(_size, _configuration.MaxDegreeOfParallelism), transfer, rowDoublesPerWorker: 0, IgnoresKernelAlpha);
         copy.Prepare(Owner);
         _metadata.RemoveStaleThumbnail();
         foreach (var frame in frames)
@@ -42,7 +42,7 @@ public abstract partial class Image
         frames ??= GetAllFrames();
         var format = KernelPixelFormat;
         var rowDoubles = BilateralFilterer.GetRowDoubles(_size.Width, PixelFormats.GetComponentCount(format));
-        using var copy = new WorkingFrameCopy(format, _size, edgeMode, RowBands.GetWorkerCount(_size, _configuration.MaxDegreeOfParallelism), transfer: 0, rowDoubles);
+        using var copy = new WorkingFrameCopy(format, _size, edgeMode, RowBands.GetWorkerCount(_size, _configuration.MaxDegreeOfParallelism), transfer: 0, rowDoubles, IgnoresKernelAlpha);
         copy.Prepare(Owner);
         _metadata.RemoveStaleThumbnail();
         foreach (var frame in frames)
@@ -67,7 +67,7 @@ public abstract partial class Image
         var channels = PixelFormats.GetComponentCount(format);
         var grayGuide = !PixelFormats.HasColor(PixelFormat) || PixelFormats.IsGrayscale(PixelFormat);
         var coefficientCount = GuidedFilterer.GetCoefficientCount(GuidedFilterer.GetGuideChannels(format), channels);
-        using var copy = new WorkingFrameCopy(format, _size, edgeMode, workers: 1, transfer: 0, rowDoublesPerWorker: 0);
+        using var copy = new WorkingFrameCopy(format, _size, edgeMode, workers: 1, transfer: 0, rowDoublesPerWorker: 0, IgnoresKernelAlpha);
         copy.Prepare(Owner);
         var coefficients = Owner.Allocate(_size.Width, _size.Height, coefficientCount * sizeof(float), options: null, AllocationKind.Temporary);
         try
@@ -97,7 +97,7 @@ public abstract partial class Image
         cancellationToken.ThrowIfCancellationRequested();
         frames ??= GetAllFrames();
         var format = KernelPixelFormat;
-        using var copy = new WorkingFrameCopy(format, _size, edgeMode, workers: 1, transfer: 0, rowDoublesPerWorker: 0);
+        using var copy = new WorkingFrameCopy(format, _size, edgeMode, workers: 1, transfer: 0, rowDoublesPerWorker: 0, IgnoresKernelAlpha);
         copy.Prepare(Owner);
         using var scratch = ResampleWeights.Rent<double>(Owner.Scope, AdaptiveWienerFilterer.GetScratchDoubles(format, _size, radius));
         _metadata.RemoveStaleThumbnail();

@@ -168,7 +168,7 @@ internal static class StringBuiltins
             var next = JsOperations.ToNumber(argument);
             if (!double.IsFinite(next) || Math.Truncate(next) != next || next < 0 || next > 0x10FFFF)
             {
-                ThrowHelper.ThrowRangeError("Invalid code point " + NumberFormatting.ToString(next));
+                return ThrowHelper.ReturnRangeError("Invalid code point " + NumberFormatting.ToString(next));
             }
 
             StringOperations.AppendCodePoint(builder, (int)next);
@@ -383,7 +383,7 @@ internal static class StringBuiltins
     {
         var s = ThisToString(thisValue, "normalize");
         var formArgument = Arg(arguments, 0);
-        var form = NormalizationForm.FormC;
+        NormalizationForm? form = NormalizationForm.FormC;
         if (!formArgument.IsUndefined)
         {
             form = JsOperations.ToString(formArgument) switch
@@ -392,11 +392,14 @@ internal static class StringBuiltins
                 "NFD" => NormalizationForm.FormD,
                 "NFKC" => NormalizationForm.FormKC,
                 "NFKD" => NormalizationForm.FormKD,
-                _ => ThrowHelper.ThrowRangeError<NormalizationForm>("The normalization form should be one of NFC, NFD, NFKC, NFKD."),
+                _ => null,
             };
         }
 
-        return StringOperations.Normalize(s, form);
+        if (form is null)
+            return ThrowHelper.ReturnRangeError("The normalization form should be one of NFC, NFD, NFKC, NFKD.");
+
+        return StringOperations.Normalize(s, form.Value);
     }
 
     /// <summary>StringPaddingBuiltinsImpl(O, maxLength, fillString, placement)</summary>
@@ -436,9 +439,7 @@ internal static class StringBuiltins
         var s = ThisToString(thisValue, "repeat");
         var n = JsOperations.ToIntegerOrInfinity(Arg(arguments, 0));
         if (n < 0 || double.IsPositiveInfinity(n))
-        {
-            ThrowHelper.ThrowRangeError("Invalid count value: " + NumberFormatting.ToString(n));
-        }
+            return ThrowHelper.ReturnRangeError("Invalid count value: " + NumberFormatting.ToString(n));
 
         if (n == 0 || s.Length == 0)
             return JsValue.FromJsString(JsString.Empty);

@@ -14,7 +14,7 @@ internal sealed partial class ShaderCompiler
         {
             case "storageBarrier" or "workgroupBarrier" or "textureBarrier":
                 // A batch runs a whole workgroup in lockstep: the statements before the barrier already ran for all the invocations
-                return new ShaderValue(_program.AddRegister(1), WgslScalarType.Bool, static (_, _) => { });
+                return new ShaderValue(AddResult(1, work: 1), WgslScalarType.Bool, static (_, _) => { });
 
             case "workgroupUniformLoad":
             {
@@ -42,6 +42,12 @@ internal sealed partial class ShaderCompiler
 
             case "faceForward":
                 return CompileFaceForward(CompileValue(call.Arguments[0]), CompileValue(call.Arguments[1]), CompileValue(call.Arguments[2]));
+
+            case "reflect":
+                return CompileReflect(CompileValue(call.Arguments[0]), CompileValue(call.Arguments[1]));
+
+            case "cross":
+                return CompileCross(CompileValue(call.Arguments[0]), CompileValue(call.Arguments[1]));
 
             case "length":
                 return CompileLength(CompileValue(call.Arguments[0]), resultType!);
@@ -88,6 +94,9 @@ internal sealed partial class ShaderCompiler
         if (resultType is not null && IsComponentWise(function, target, arguments.Length))
             return CompileComponentWise(function, arguments, resultType);
 
+        if (resultType is not null && CompileComponentFunction(target, arguments) is { } componentFunction)
+            return componentFunction;
+
         return CompileEvaluation(target, arguments);
     }
 
@@ -101,7 +110,7 @@ internal sealed partial class ShaderCompiler
         var targetIsHalf = UsesHalf(resultType);
         var sourceCount = value.Type.ComponentCount;
         var count = resultType.ComponentCount;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 2);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             value.Run(execution, mask);
@@ -171,7 +180,7 @@ internal sealed partial class ShaderCompiler
         var isHalf = kind == WgslScalarKind.F16;
         var count = resultType.ComponentCount;
         var scalars = Array.ConvertAll(arguments, static argument => argument.Type.ComponentCount == 1);
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 4);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             foreach (var argument in arguments)
@@ -222,6 +231,245 @@ internal sealed partial class ShaderCompiler
         });
     }
 
+    /// <summary>
+    /// A function of the components of the arguments, one after the other. As with the constant evaluation, the result is zero when the
+    /// function returns false, or when a floating point component is not finite.
+    /// </summary>
+    private delegate bool ComponentFunction(ReadOnlySpan<double> arguments, Span<double> result);
+
+    /// <summary>
+    /// The functions that are not component-wise, on the registers: a fragment shader calls them for each pixel, so they must not
+    /// allocate. The results are the ones of the constant evaluation (see <see cref="CompileEvaluation"/>).
+    /// </summary>
+    private ShaderValue? CompileComponentFunction(WgslBuiltinCallTarget target, ShaderValue[] arguments)
+    {
+        var resultType = target.ReturnType!;
+        var count = target.ParameterTypes.Length > 0 ? target.ParameterTypes[0].ComponentCount : 0;
+        var isHalf = target.ParameterTypes.Length > 0 && target.ParameterTypes[0].ScalarType?.Kind == WgslScalarKind.F16;
+        switch (target.Function.Name)
+        {
+            case "transpose":
+            {
+                var type = (WgslMatrixType)resultType;
+                return Compile(EvaluationWork / 4, checkFinite: false, (values, result) =>
+                {
+                    for (var column = 0; column < type.Columns; column++)
+                    {
+                        for (var row = 0; row < type.Rows; row++)
+                        {
+                            result[(column * type.Rows) + row] = values[(row * type.Columns) + column];
+                        }
+                    }
+
+                    return true;
+                });
+            }
+
+            case "determinant":
+            {
+                var size = ((WgslMatrixType)target.ParameterTypes[0]).Columns;
+                return Compile(EvaluationWork, checkFinite: true, (values, result) =>
+                {
+                    result[0] = WgslBuiltins.Determinant(values, size);
+                    return true;
+                });
+            }
+
+            case "refract":
+                return Compile(EvaluationWork / 2, checkFinite: true, (values, result) =>
+                {
+                    // Every intermediate result must be representable
+                    var isFinite = true;
+                    var e1 = values[..count];
+                    var e2 = values.Slice(count, count);
+                    var eta = values[2 * count];
+                    var d = 0.0;
+                    for (var c = 0; c < count; c++)
+                    {
+                        d = Round(d + Round(e2[c] * e1[c], ref isFinite), ref isFinite);
+                    }
+
+                    var k = Round(1 - Round(Round(eta * eta, ref isFinite) * Round(1 - Round(d * d, ref isFinite), ref isFinite), ref isFinite), ref isFinite);
+                    if (!isFinite || k < 0)
+                        return false;
+
+                    var factor = Round(Round(eta * d, ref isFinite) + Math.Sqrt(k), ref isFinite);
+                    for (var c = 0; c < count; c++)
+                    {
+                        result[c] = Round(eta * e1[c], ref isFinite) - Round(factor * e2[c], ref isFinite);
+                    }
+
+                    return isFinite;
+                });
+
+            case "frexp":
+                return Compile(EvaluationWork / 4, checkFinite: true, (values, result) =>
+                {
+                    for (var c = 0; c < count; c++)
+                    {
+                        var (fraction, exponent) = WgslBuiltins.Frexp(values[c]);
+                        result[c] = fraction;
+                        result[count + c] = exponent;
+                    }
+
+                    return true;
+                });
+
+            case "modf":
+                return Compile(EvaluationWork / 4, checkFinite: true, (values, result) =>
+                {
+                    for (var c = 0; c < count; c++)
+                    {
+                        var whole = Math.Truncate(values[c]);
+                        result[c] = values[c] - whole;
+                        result[count + c] = whole;
+                    }
+
+                    return true;
+                });
+
+            case "extractBits":
+            {
+                var kind = resultType.ScalarType!.Kind;
+                return Compile(EvaluationWork / 4, checkFinite: false, (values, result) =>
+                {
+                    for (var c = 0; c < count; c++)
+                    {
+                        result[c] = WgslBuiltins.ExtractBits((long)values[c], (long)values[count], (long)values[count + 1], kind);
+                    }
+
+                    return true;
+                });
+            }
+
+            case "insertBits":
+            {
+                var kind = resultType.ScalarType!.Kind;
+                return Compile(EvaluationWork / 4, checkFinite: false, (values, result) =>
+                {
+                    for (var c = 0; c < count; c++)
+                    {
+                        result[c] = WgslBuiltins.InsertBits((long)values[c], (long)values[count + c], (long)values[2 * count], (long)values[(2 * count) + 1], kind);
+                    }
+
+                    return true;
+                });
+            }
+
+            case "dot4U8Packed":
+                return Compile(EvaluationWork / 4, checkFinite: false, static (values, result) =>
+                {
+                    result[0] = WgslPacking.Dot4U8Packed((uint)values[0], (uint)values[1]);
+                    return true;
+                });
+
+            case "dot4I8Packed":
+                return Compile(EvaluationWork / 4, checkFinite: false, static (values, result) =>
+                {
+                    result[0] = WgslPacking.Dot4I8Packed((uint)values[0], (uint)values[1]);
+                    return true;
+                });
+
+            case "pack2x16float":
+                return Compile(EvaluationWork / 4, checkFinite: false, static (values, result) =>
+                {
+                    if (Math.Abs(values[0]) > (double)Half.MaxValue || Math.Abs(values[1]) > (double)Half.MaxValue)
+                        return false;
+
+                    result[0] = WgslPacking.Pack2x16Float(values);
+                    return true;
+                });
+
+            default:
+                if (target.Function.Pack is { } pack)
+                {
+                    return Compile(EvaluationWork / 4, checkFinite: false, (values, result) =>
+                    {
+                        result[0] = pack(values);
+                        return true;
+                    });
+                }
+
+                if (target.Function.Unpack is { } unpack)
+                {
+                    return Compile(EvaluationWork / 4, checkFinite: true, (values, result) =>
+                    {
+                        unpack((uint)values[0], result);
+                        return true;
+                    });
+                }
+
+                return null;
+        }
+
+        double Round(double value, ref bool isFinite)
+        {
+            var rounded = isHalf ? (double)(Half)value : (float)value;
+            isFinite &= double.IsFinite(rounded);
+            return rounded;
+        }
+
+        ShaderValue Compile(int work, bool checkFinite, ComponentFunction function)
+        {
+            var argumentKinds = target.ParameterTypes.SelectMany(GetComponentKinds).ToArray();
+            var resultKinds = GetComponentKinds(resultType).ToArray();
+            var register = AddResult(resultKinds.Length, work);
+            return new ShaderValue(register, resultType, (execution, mask) =>
+            {
+                foreach (var argument in arguments)
+                {
+                    argument.Run(execution, mask);
+                }
+
+                var lanes = execution.Lanes;
+                var result = execution.Registers[register];
+
+                // (the largest arguments are a 4x4 matrix, and two vectors with two scalars)
+                Span<double> values = stackalloc double[16];
+                Span<double> output = stackalloc double[16];
+                values = values[..argumentKinds.Length];
+                foreach (var lane in ShaderMask.Lanes(mask))
+                {
+                    var index = 0;
+                    foreach (var argument in arguments)
+                    {
+                        var source = execution.Registers[argument.Register];
+                        for (var c = 0; c < argument.Type.ComponentCount; c++)
+                        {
+                            values[index] = ShaderOperations.ToDouble(source[(c * lanes) + lane], argumentKinds[index]);
+                            index++;
+                        }
+                    }
+
+                    var isValid = function(values, output);
+                    for (var c = 0; isValid && c < resultKinds.Length; c++)
+                    {
+                        var kind = resultKinds[c];
+                        if (kind is WgslScalarKind.F32 or WgslScalarKind.F16)
+                        {
+                            var bits = ShaderOperations.FromDouble(output[c], kind == WgslScalarKind.F16);
+                            isValid = !checkFinite || float.IsFinite(ShaderOperations.ToSingle(bits));
+                            result[(c * lanes) + lane] = bits;
+                        }
+                        else
+                        {
+                            result[(c * lanes) + lane] = unchecked((uint)(long)output[c]);
+                        }
+                    }
+
+                    for (var c = 0; !isValid && c < resultKinds.Length; c++)
+                    {
+                        result[(c * lanes) + lane] = 0;
+                    }
+                }
+            });
+        }
+
+        static IEnumerable<WgslScalarKind> GetComponentKinds(WgslType type) => type is WgslStructType structure
+            ? structure.Members.SelectMany(static member => GetComponentKinds(member.Type))
+            : Enumerable.Repeat(type.ScalarType!.Kind, type.ComponentCount);
+    }
+
     /// <summary>Evaluates a built-in function for each lane with its constant evaluation; a result that cannot be represented is zero.</summary>
     private ShaderValue CompileEvaluation(WgslBuiltinCallTarget target, ShaderValue[] arguments)
     {
@@ -229,7 +477,7 @@ internal sealed partial class ShaderCompiler
         var resultType = target.ReturnType!;
         var count = resultType.ComponentCount;
         var parameterTypes = target.ParameterTypes;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: EvaluationWork);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             foreach (var argument in arguments)
@@ -319,7 +567,7 @@ internal sealed partial class ShaderCompiler
         var condition = CompileValue(call.Arguments[2]);
         var count = resultType.ComponentCount;
         var scalarCondition = condition.Type.ComponentCount == 1;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 2);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             whenFalse.Run(execution, mask);
@@ -345,7 +593,7 @@ internal sealed partial class ShaderCompiler
     private ShaderValue CompileReduceBool(ShaderValue value, bool all)
     {
         var count = value.Type.ComponentCount;
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2);
         return new ShaderValue(register, WgslScalarType.Bool, (execution, mask) =>
         {
             value.Run(execution, mask);
@@ -372,7 +620,7 @@ internal sealed partial class ShaderCompiler
     {
         var kind = resultType.ScalarType!.Kind;
         var count = left.Type.ComponentCount;
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2 * count);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             left.Run(execution, mask);
@@ -415,7 +663,7 @@ internal sealed partial class ShaderCompiler
     {
         var dot = CompileDot(e2, e3, e1.Type.ScalarType!);
         var count = e1.Type.ComponentCount;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 2);
         return new ShaderValue(register, e1.Type, (execution, mask) =>
         {
             e1.Run(execution, mask);
@@ -436,11 +684,90 @@ internal sealed partial class ShaderCompiler
         });
     }
 
+    /// <summary>reflect(e1, e2) is e1 - 2 * dot(e2, e1) * e2 (https://gpuweb.github.io/gpuweb/wgsl/#reflect-builtin).</summary>
+    private ShaderValue CompileReflect(ShaderValue e1, ShaderValue e2)
+    {
+        var count = e1.Type.ComponentCount;
+        return CompileVectorFunction(e1, e2, work: 4, (a, b, result) =>
+        {
+            var dot = 0.0;
+            for (var c = 0; c < count; c++)
+            {
+                dot += b[c] * a[c];
+            }
+
+            for (var c = 0; c < count; c++)
+            {
+                result[c] = a[c] - (2 * dot * b[c]);
+            }
+        });
+    }
+
+    /// <summary>cross(e1, e2) (https://gpuweb.github.io/gpuweb/wgsl/#cross-builtin): the products are rounded to the type of the components.</summary>
+    private ShaderValue CompileCross(ShaderValue e1, ShaderValue e2)
+    {
+        var isHalf = e1.Type.ScalarType!.Kind == WgslScalarKind.F16;
+        double Multiply(double x, double y) => ShaderOperations.ToSingle(ShaderOperations.FromDouble(x * y, isHalf));
+        return CompileVectorFunction(e1, e2, work: 4, (a, b, result) =>
+        {
+            result[0] = Multiply(a[1], b[2]) - Multiply(a[2], b[1]);
+            result[1] = Multiply(a[2], b[0]) - Multiply(a[0], b[2]);
+            result[2] = Multiply(a[0], b[1]) - Multiply(a[1], b[0]);
+        });
+    }
+
+    private delegate void VectorFunction(ReadOnlySpan<double> e1, ReadOnlySpan<double> e2, Span<double> result);
+
+    /// <summary>
+    /// A function of two floating point vectors of the type of the result. As with the constant evaluation, the result is zero
+    /// when one of its components cannot be represented.
+    /// </summary>
+    private ShaderValue CompileVectorFunction(ShaderValue e1, ShaderValue e2, int work, VectorFunction function)
+    {
+        var isHalf = e1.Type.ScalarType!.Kind == WgslScalarKind.F16;
+        var count = e1.Type.ComponentCount;
+        var register = AddResult(count, work);
+        return new ShaderValue(register, e1.Type, (execution, mask) =>
+        {
+            e1.Run(execution, mask);
+            e2.Run(execution, mask);
+            var lanes = execution.Lanes;
+            var left = execution.Registers[e1.Register];
+            var right = execution.Registers[e2.Register];
+            var result = execution.Registers[register];
+            Span<double> a = stackalloc double[4];
+            Span<double> b = stackalloc double[4];
+            Span<double> values = stackalloc double[4];
+            foreach (var lane in ShaderMask.Lanes(mask))
+            {
+                for (var c = 0; c < count; c++)
+                {
+                    a[c] = ShaderOperations.ToSingle(left[(c * lanes) + lane]);
+                    b[c] = ShaderOperations.ToSingle(right[(c * lanes) + lane]);
+                }
+
+                function(a, b, values);
+                var isFinite = true;
+                for (var c = 0; c < count; c++)
+                {
+                    var bits = ShaderOperations.FromDouble(values[c], isHalf);
+                    isFinite &= float.IsFinite(ShaderOperations.ToSingle(bits));
+                    result[(c * lanes) + lane] = bits;
+                }
+
+                for (var c = 0; !isFinite && c < count; c++)
+                {
+                    result[(c * lanes) + lane] = 0;
+                }
+            }
+        });
+    }
+
     private ShaderValue CompileLength(ShaderValue value, WgslType resultType)
     {
         var isHalf = resultType.ScalarType!.Kind == WgslScalarKind.F16;
         var count = value.Type.ComponentCount;
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2 * count);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             value.Run(execution, mask);
@@ -468,7 +795,7 @@ internal sealed partial class ShaderCompiler
         var array = (WgslArrayType)((WgslPointerType)call.Arguments[0].Type!).StoreType;
         var stride = (uint)WgslLayout.StrideOf(array);
         var hasEnd = pointer.Type.ComponentCount == 3;
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2);
         return new ShaderValue(register, WgslScalarType.U32, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -500,7 +827,7 @@ internal sealed partial class ShaderCompiler
         var stride = WgslLayout.RuntimeSizedArrayOf(viewType) is { } array ? (ulong)WgslLayout.StrideOf(array) : 1;
         var resultType = new WgslPointerType(((WgslPointerType)pointer.Type).AddressSpace, viewType, ((WgslPointerType)pointer.Type).AccessMode);
         var hasEnd = resultType.ComponentCount == 3;
-        var register = _program.AddRegister(resultType.ComponentCount);
+        var register = AddResult(resultType.ComponentCount, work: 2);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -545,7 +872,7 @@ internal sealed partial class ShaderCompiler
     private ShaderValue CompileBufferLength(WgslCallExpression call)
     {
         var pointer = CompileValue(call.Arguments[0]);
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2);
         return new ShaderValue(register, WgslScalarType.U32, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -569,7 +896,7 @@ internal sealed partial class ShaderCompiler
     {
         var pointer = CompileValue(call.Arguments[0]);
         var value = CompileValue(call.Arguments[1]);
-        return new ShaderValue(_program.AddRegister(1), WgslScalarType.Bool, (execution, mask) =>
+        return new ShaderValue(AddResult(1, work: AtomicWork), WgslScalarType.Bool, (execution, mask) =>
         {
             pointer.Run(execution, mask);
             value.Run(execution, mask);
@@ -605,7 +932,7 @@ internal sealed partial class ShaderCompiler
         var atomic = (WgslAtomicType)((WgslPointerType)call.Arguments[0].Type!).StoreType;
         var signed = atomic.Element.Kind == WgslScalarKind.I32;
         var arguments = call.Arguments.Skip(1).Select(CompileValue).ToArray();
-        var register = _program.AddRegister(resultType?.ComponentCount ?? 1);
+        var register = AddResult(resultType?.ComponentCount ?? 1, work: AtomicWork);
         Func<uint, uint, uint>? operation = name switch
         {
             "atomicAdd" => static (current, value) => unchecked(current + value),

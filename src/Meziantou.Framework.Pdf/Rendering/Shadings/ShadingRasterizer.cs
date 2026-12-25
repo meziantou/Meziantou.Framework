@@ -54,7 +54,7 @@ internal static class ShadingRasterizer
         switch (dictionary.GetInteger(PdfName.Create("ShadingType"), 0))
         {
             case 1:
-                RasterizeFunctionBased(context, dictionary);
+                RasterizeFunctionBased(context, dictionary, cache);
                 break;
             case 2:
                 RasterizeAxial(context, dictionary, cache);
@@ -72,7 +72,7 @@ internal static class ShadingRasterizer
         return Image.ImportPixelData<Rgba32>(pixels, width, height, configuration: cache.Options.Configuration);
     }
 
-    private static void RasterizeFunctionBased(Context context, PdfDictionary dictionary)
+    private static void RasterizeFunctionBased(Context context, PdfDictionary dictionary, RenderCache cache)
     {
         var function = context.Function ?? throw new InvalidPdfContentException("A function-based shading has no function");
         if (function.InputCount != 2)
@@ -82,8 +82,7 @@ internal static class ShadingRasterizer
         if (!matrix.TryInvert(out var inverse))
             return;
 
-        var shader = new FunctionShader(function, context.ColorSpace, inverse, domain);
-        context.ForEachPixel(ref shader);
+        context.FillFunction(function, inverse, domain, cache);
     }
 
     private static void RasterizeAxial(Context context, PdfDictionary dictionary, RenderCache cache)
@@ -102,7 +101,7 @@ internal static class ShadingRasterizer
             return;
 
         var shader = new AxialShader(x0, y0, dx, dy, length, extendStart, extendEnd, lookup);
-        context.ForEachPixel(ref shader);
+        context.ForEachPixel(ref shader, cache);
     }
 
     private static void RasterizeRadial(Context context, PdfDictionary dictionary, RenderCache cache)
@@ -119,7 +118,7 @@ internal static class ShadingRasterizer
         var dr = r1 - r0;
         var a = (cdx * cdx) + (cdy * cdy) - (dr * dr);
         var shader = new RadialShader(x0, y0, r0, cdx, cdy, dr, a, extendStart, extendEnd, lookup);
-        context.ForEachPixel(ref shader);
+        context.ForEachPixel(ref shader, cache);
     }
 
     /// <summary>The colors of the positions from 0 to 1 of an axial or radial shading: the function at the matching value of the domain.</summary>
@@ -190,11 +189,12 @@ internal static class ShadingRasterizer
         public RenderFunction? Function { get; } = function;
 
         /// <summary>Sets each pixel whose center is in the bounding box to the color computed at its center in shading space; <see langword="null"/> leaves the pixel.</summary>
-        public void ForEachPixel<TShader>(ref TShader shader)
+        public void ForEachPixel<TShader>(ref TShader shader, RenderCache cache)
             where TShader : struct, IPixelShader
         {
             for (var y = 0; y < height; y++)
             {
+                cache.ThrowIfCancellationRequested();
                 for (var x = 0; x < width; x++)
                 {
                     var (sx, sy) = deviceToShading.Transform(left + x + 0.5, top + y + 0.5);
@@ -205,6 +205,56 @@ internal static class ShadingRasterizer
                     {
                         pixels[(y * width) + x] = value;
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Paints a function-based shading (8.7.4.5.2): the function of the coordinates, mapped to its domain by the
+        /// inverse of its matrix. The colors of a row are converted together, which costs less for the color spaces that
+        /// convert colors in batches.
+        /// </summary>
+        public void FillFunction(RenderFunction function, PdfMatrix inverse, double[] domain, RenderCache cache)
+        {
+            var uMin = Math.Min(domain[0], domain[1]);
+            var uMax = Math.Max(domain[0], domain[1]);
+            var vMin = Math.Min(domain[2], domain[3]);
+            var vMax = Math.Max(domain[2], domain[3]);
+            var componentCount = ColorSpace.ComponentCount;
+            Span<double> inputs = stackalloc double[2];
+            Span<double> outputs = stackalloc double[Math.Max(function.OutputCount, componentCount)];
+            var components = new double[width * componentCount];
+            var positions = new int[width];
+            var rgb = new byte[width * 3];
+            for (var y = 0; y < height; y++)
+            {
+                cache.ThrowIfCancellationRequested();
+                var count = 0;
+                for (var x = 0; x < width; x++)
+                {
+                    var (sx, sy) = deviceToShading.Transform(left + x + 0.5, top + y + 0.5);
+                    if (bbox is { } box && (sx < box.Left || sx > box.Right || sy < box.Bottom || sy > box.Top))
+                        continue;
+
+                    var (u, v) = inverse.Transform(sx, sy);
+                    if (u < uMin || u > uMax || v < vMin || v > vMax)
+                        continue;
+
+                    inputs[0] = u;
+                    inputs[1] = v;
+                    function.Evaluate(inputs, outputs);
+                    outputs[..componentCount].CopyTo(components.AsSpan(count * componentCount));
+                    positions[count] = (y * width) + x;
+                    count++;
+                }
+
+                if (count == 0)
+                    continue;
+
+                ColorSpace.ToRgb(components.AsSpan(0, count * componentCount), rgb);
+                for (var i = 0; i < count; i++)
+                {
+                    pixels[positions[i]] = new Rgba32(rgb[3 * i], rgb[(3 * i) + 1], rgb[(3 * i) + 2], 255);
                 }
             }
         }
@@ -284,33 +334,6 @@ internal static class ShadingRasterizer
     {
         /// <summary>Gets the color at a point of shading space; <see langword="false"/> leaves the pixel.</summary>
         bool TryGetColor(double x, double y, out Rgba32 color);
-    }
-
-    /// <summary>A function-based shading (8.7.4.5.2): the function of the coordinates mapped to its domain by the inverse of its matrix.</summary>
-    private readonly struct FunctionShader(RenderFunction function, RenderColorSpace colorSpace, PdfMatrix inverse, double[] domain) : IPixelShader
-    {
-        private readonly double _uMin = Math.Min(domain[0], domain[1]);
-        private readonly double _uMax = Math.Max(domain[0], domain[1]);
-        private readonly double _vMin = Math.Min(domain[2], domain[3]);
-        private readonly double _vMax = Math.Max(domain[2], domain[3]);
-        private readonly double[] _inputs = new double[2];
-        private readonly double[] _outputs = new double[Math.Max(function.OutputCount, colorSpace.ComponentCount)];
-
-        public bool TryGetColor(double x, double y, out Rgba32 color)
-        {
-            var (u, v) = inverse.Transform(x, y);
-            if (u < _uMin || u > _uMax || v < _vMin || v > _vMax)
-            {
-                color = default;
-                return false;
-            }
-
-            _inputs[0] = u;
-            _inputs[1] = v;
-            function.Evaluate(_inputs, _outputs);
-            color = ToPixel(colorSpace.ToRgb(_outputs.AsSpan(0, colorSpace.ComponentCount)));
-            return true;
-        }
     }
 
     /// <summary>An axial shading (8.7.4.5.3): the color of the projection of the point on the axis.</summary>

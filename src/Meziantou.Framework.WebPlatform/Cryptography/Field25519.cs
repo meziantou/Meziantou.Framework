@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.WebPlatform.Cryptography;
@@ -17,12 +16,6 @@ namespace Meziantou.Framework.WebPlatform.Cryptography;
 internal readonly struct Field25519
 {
     private const ulong Mask51 = (1UL << 51) - 1;
-
-    private static readonly BigInteger Prime = (BigInteger.One << 255) - 19;
-
-    // The exponents of the inversion (Fermat's little theorem) and of the square root (RFC 8032 section 5.1.3)
-    private static readonly byte[] InverseExponent = ToExponent(Prime - 2);
-    private static readonly byte[] SquareRootExponent = ToExponent((Prime - 5) / 8);
 
     private readonly ulong _l0;
     private readonly ulong _l1;
@@ -43,8 +36,8 @@ internal readonly struct Field25519
 
     public static Field25519 One => new(1, 0, 0, 0, 0);
 
-    /// <summary>The square root of -1, 2^((p-1)/4) (RFC 8032 section 5.1.3).</summary>
-    public static Field25519 SquareRootOfMinusOne { get; } = Pow(FromUInt64(2), ToExponent((Prime - 1) / 4));
+    /// <summary>The square root of -1, 2^((p-1)/4) (RFC 8032 section 5.1.3): (p-1)/4 = 2 * (p-5)/8 + 1.</summary>
+    public static Field25519 SquareRootOfMinusOne { get; } = Multiply(Square(PowP58(FromUInt64(2))), FromUInt64(2));
 
     public static Field25519 FromUInt64(ulong value) => new(value & Mask51, value >> 51, 0, 0, 0);
 
@@ -161,28 +154,47 @@ internal readonly struct Field25519
         var r3 = Math.BigMul(a0, b3) + Math.BigMul(a1, b2) + Math.BigMul(a2, b1) + Math.BigMul(a3, b0) + Math.BigMul(a4, b4x19);
         var r4 = Math.BigMul(a0, b4) + Math.BigMul(a1, b3) + Math.BigMul(a2, b2) + Math.BigMul(a3, b1) + Math.BigMul(a4, b0);
 
-        r1 += r0 >> 51;
-        var l0 = (ulong)r0 & Mask51;
-        r2 += r1 >> 51;
-        var l1 = (ulong)r1 & Mask51;
-        r3 += r2 >> 51;
-        var l2 = (ulong)r2 & Mask51;
-        r4 += r3 >> 51;
-        var l3 = (ulong)r3 & Mask51;
-        var l4 = (ulong)r4 & Mask51;
-        var t = (UInt128)l0 + ((r4 >> 51) * 19);
-        l0 = (ulong)t & Mask51;
-        l1 += (ulong)(t >> 51);
-        return new(l0, l1, l2, l3, l4);
+        return Reduce(r0, r1, r2, r3, r4);
     }
 
-    public static Field25519 Square(in Field25519 a) => Multiply(a, a);
+    public static Field25519 Square(in Field25519 a)
+    {
+        var a0 = a._l0;
+        var a1 = a._l1;
+        var a2 = a._l2;
+        var a3 = a._l3;
+        var a4 = a._l4;
 
-    /// <summary>Computes a^(p-2), the inverse of a (0 for 0).</summary>
-    public static Field25519 Invert(in Field25519 a) => Pow(a, InverseExponent);
+        // The products of two different limbs count twice, and the ones of weight 2^255 or more have a factor 19
+        var a0x2 = a0 * 2;
+        var a1x2 = a1 * 2;
+        var a1x38 = a1 * 38;
+        var a2x38 = a2 * 38;
+        var a3x19 = a3 * 19;
+        var a3x38 = a3 * 38;
+        var a4x19 = a4 * 19;
 
-    /// <summary>Computes a^((p-5)/8), used by the square root of RFC 8032 section 5.1.3.</summary>
-    public static Field25519 PowP58(in Field25519 a) => Pow(a, SquareRootExponent);
+        var r0 = Math.BigMul(a0, a0) + Math.BigMul(a1x38, a4) + Math.BigMul(a2x38, a3);
+        var r1 = Math.BigMul(a0x2, a1) + Math.BigMul(a2x38, a4) + Math.BigMul(a3x19, a3);
+        var r2 = Math.BigMul(a0x2, a2) + Math.BigMul(a1, a1) + Math.BigMul(a3x38, a4);
+        var r3 = Math.BigMul(a0x2, a3) + Math.BigMul(a1x2, a2) + Math.BigMul(a4x19, a4);
+        var r4 = Math.BigMul(a0x2, a4) + Math.BigMul(a1x2, a3) + Math.BigMul(a2, a2);
+        return Reduce(r0, r1, r2, r3, r4);
+    }
+
+    /// <summary>Computes a^(p-2), the inverse of a (0 for 0): p - 2 = 2^5 * (2^250 - 1) + 11.</summary>
+    public static Field25519 Invert(in Field25519 a) => Multiply(Square(PowP250(a, out var a11), 5), a11);
+
+    /// <summary>Computes a^((p-5)/8), used by the square root of RFC 8032 section 5.1.3: (p-5)/8 = 2^2 * (2^250 - 1) + 1.</summary>
+    public static Field25519 PowP58(in Field25519 a) => Multiply(Square(PowP250(a, out _), 2), a);
+
+    /// <summary>Returns <paramref name="b"/> when the mask has all its bits set, and <paramref name="a"/> when it is 0, without branching on it.</summary>
+    public static Field25519 Select(in Field25519 a, in Field25519 b, ulong mask) => new(
+        a._l0 ^ (mask & (a._l0 ^ b._l0)),
+        a._l1 ^ (mask & (a._l1 ^ b._l1)),
+        a._l2 ^ (mask & (a._l2 ^ b._l2)),
+        a._l3 ^ (mask & (a._l3 ^ b._l3)),
+        a._l4 ^ (mask & (a._l4 ^ b._l4)));
 
     /// <summary>Swaps a and b when <paramref name="swap"/> is 1, without branching on it.</summary>
     public static void ConditionalSwap(ref Field25519 a, ref Field25519 b, ulong swap)
@@ -197,19 +209,44 @@ internal readonly struct Field25519
         b = new(b._l0 ^ t0, b._l1 ^ t1, b._l2 ^ t2, b._l3 ^ t3, b._l4 ^ t4);
     }
 
-    private static Field25519 Pow(in Field25519 a, byte[] exponent)
+    // a^(2^250 - 1), and a^11
+    private static Field25519 PowP250(in Field25519 a, out Field25519 a11)
     {
-        var result = One;
-        for (var i = exponent.Length * 8 - 1; i >= 0; i--)
+        // xN is a^(2^N - 1): x(M + N) = xM^(2^N) * xN
+        var a2 = Square(a);
+        var a9 = Multiply(Square(a2, 2), a);
+        a11 = Multiply(a9, a2);
+        var x5 = Multiply(Square(a11), a9);
+        var x10 = Multiply(Square(x5, 5), x5);
+        var x20 = Multiply(Square(x10, 10), x10);
+        var x40 = Multiply(Square(x20, 20), x20);
+        var x50 = Multiply(Square(x40, 10), x10);
+        var x100 = Multiply(Square(x50, 50), x50);
+        var x200 = Multiply(Square(x100, 100), x100);
+        return Multiply(Square(x200, 50), x50);
+    }
+
+    // a^(2^count)
+    private static Field25519 Square(in Field25519 a, int count)
+    {
+        var result = a;
+        for (var i = 0; i < count; i++)
         {
             result = Square(result);
-            if (((exponent[i >> 3] >> (i & 7)) & 1) != 0)
-            {
-                result = Multiply(result, a);
-            }
         }
 
         return result;
+    }
+
+    // The sums of the products are less than 2^115: the carries fit in 64 bits, even with the factor 19 of the last one
+    private static Field25519 Reduce(UInt128 r0, UInt128 r1, UInt128 r2, UInt128 r3, UInt128 r4)
+    {
+        r1 += (ulong)(r0 >> 51);
+        r2 += (ulong)(r1 >> 51);
+        r3 += (ulong)(r2 >> 51);
+        r4 += (ulong)(r3 >> 51);
+        var l0 = ((ulong)r0 & Mask51) + ((ulong)(r4 >> 51) * 19);
+        return new(l0 & Mask51, ((ulong)r1 & Mask51) + (l0 >> 51), (ulong)r2 & Mask51, (ulong)r3 & Mask51, (ulong)r4 & Mask51);
     }
 
     private static Field25519 Carry(ulong l0, ulong l1, ulong l2, ulong l3, ulong l4)
@@ -226,6 +263,4 @@ internal readonly struct Field25519
         l4 &= Mask51;
         return new(l0, l1, l2, l3, l4);
     }
-
-    private static byte[] ToExponent(BigInteger value) => value.ToByteArray(isUnsigned: true, isBigEndian: false);
 }

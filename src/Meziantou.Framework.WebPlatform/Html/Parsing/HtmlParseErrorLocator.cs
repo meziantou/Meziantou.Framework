@@ -6,22 +6,24 @@ namespace Meziantou.Framework.WebPlatform.Html.Parsing;
 /// </summary>
 internal sealed class HtmlParseErrorLocator
 {
-    private readonly List<int> _lineStarts = [0];
+    private readonly List<int> _lineStarts = [];
     private string? _input;
+    private int _firstLine;
     private int _scannedUpTo;
 
-    public (int Line, int Column) GetPosition(string input, int offset)
+    public (int Line, int Column) GetPosition(string input, int index, HtmlLinePosition firstLine)
     {
-        // The input changes when characters are inserted by document.write()
+        // The input changes when characters are inserted by document.write(), and when a chunk of a document arrives
         if (!ReferenceEquals(input, _input))
         {
             _input = input;
             _lineStarts.Clear();
-            _lineStarts.Add(0);
-            _scannedUpTo = 0;
+            _lineStarts.Add(firstLine.LineStart);
+            _firstLine = firstLine.Line;
+            _scannedUpTo = firstLine.Position;
         }
 
-        var end = Math.Clamp(offset, 0, input.Length);
+        var end = Math.Clamp(index, 0, input.Length);
         for (var i = _scannedUpTo; i < end; i++)
         {
             var c = input[i];
@@ -33,21 +35,21 @@ internal sealed class HtmlParseErrorLocator
 
         _scannedUpTo = Math.Max(_scannedUpTo, end);
 
-        // The last line that starts at or before the offset
-        var index = _lineStarts.BinarySearch(end);
-        if (index < 0)
+        // The last line that starts at or before the index
+        var lineIndex = _lineStarts.BinarySearch(end);
+        if (lineIndex < 0)
         {
-            index = ~index - 1;
+            lineIndex = ~lineIndex - 1;
         }
 
         // Columns count UTF-16 code units; the carriage return of a CRLF pair is not counted
-        var lineStart = _lineStarts[index];
+        var lineStart = _lineStarts[lineIndex];
         var column = end - lineStart + 1;
-        if (end > lineStart && input[end - 1] == '\r')
+        if (end > Math.Max(lineStart, 0) && input[end - 1] == '\r')
         {
             column--;
         }
 
-        return (index + 1, column);
+        return (_firstLine + lineIndex, column);
     }
 }

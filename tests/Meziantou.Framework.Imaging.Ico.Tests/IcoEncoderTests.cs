@@ -33,6 +33,38 @@ public sealed class IcoEncoderTests
         TestImages.AssertSamePixels(source, decoded);
     }
 
+    [Theory]
+    [InlineData(1, IconKind.Icon)]
+    [InlineData(8, IconKind.Icon)]
+    [InlineData(13, IconKind.Cursor)]
+    [InlineData(32, IconKind.Cursor)]
+    [InlineData(33, IconKind.Icon)]
+    public void ATransparentImageStaysTransparentInADib(int width, IconKind kind)
+    {
+        // Readers take an alpha channel of zeros for an unused one, and the transparency from the mask
+        using var source = new Image<Rgba32>(width, 3);
+        using var stream = new MemoryStream();
+        source.Save(stream, new IcoEncoder { Kind = kind, PayloadFormat = IconPayloadFormat.Dib });
+        using var decoded = Image.Load<Rgba32>(stream.ToArray());
+        TestImages.AssertSamePixels(source, decoded);
+
+        // One bit per pixel, most significant bit first, in rows of whole 32-bit words whose padding stays clear
+        var maskRowLength = (width + 31) / 32 * 4;
+        var mask = stream.ToArray().AsSpan(^(maskRowLength * 3)..);
+        for (var i = 0; i < mask.Length * 8; i++)
+        {
+            Assert.Equal(i % (maskRowLength * 8) < width, (mask[i / 8] & (0x80 >> (i % 8))) != 0);
+        }
+
+        // One pixel that is not fully transparent: the alpha channel is used, and the mask stays clear
+        source.Frames[0][0, 1] = new Rgba32(0, 0, 0, 1);
+        stream.SetLength(0);
+        source.Save(stream, new IcoEncoder { Kind = kind, PayloadFormat = IconPayloadFormat.Dib });
+        Assert.All(stream.ToArray()[^(maskRowLength * 3)..], value => Assert.Equal(0, value));
+        using var partlyVisible = Image.Load<Rgba32>(stream.ToArray());
+        TestImages.AssertSamePixels(source, partlyVisible);
+    }
+
     [Fact]
     public void AutoWritesADibForSmallSizesAndAPngForLargeOnes()
     {

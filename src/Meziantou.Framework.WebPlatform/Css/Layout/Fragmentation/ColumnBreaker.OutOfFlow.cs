@@ -18,6 +18,21 @@ internal sealed class OutOfFlowFragmentainers(FlowMap map)
     public List<int> PortionStarts { get; } = [];
 }
 
+/// <summary>
+/// The fragmentainers of a strip that starts after the ones where the previous content was printed (the pages of another inline
+/// size, see <c>LayoutEngine.LayoutPageSegment</c>), for the placement of its absolutely positioned boxes
+/// (<see cref="ColumnBreaker.PlaceOutOfFlow"/>): none of them starts before the first fragmentainer, except the boxes that
+/// continue from the previous ones.
+/// </summary>
+/// <param name="FirstIndex">The index of the first fragmentainer of the content of the strip.</param>
+/// <param name="FirstOffset">The offset in that fragmentainer where the content of the strip starts.</param>
+/// <param name="StartOffsets">
+/// The offset from the start of that fragmentainer of the boxes whose position does not depend on the content of the strip: the
+/// boxes that continue from the previous fragmentainers (a negative offset), and the ones placed by their insets in a containing
+/// block that starts in them.
+/// </param>
+internal sealed record ResumedOutOfFlow(int FirstIndex, double FirstOffset, Dictionary<ContainerBox, double>? StartOffsets);
+
 internal static partial class ColumnBreaker
 {
     /// <summary>The result of the placement of the absolutely positioned boxes of a strip (see <see cref="PlaceOutOfFlow"/>).</summary>
@@ -50,7 +65,8 @@ internal static partial class ColumnBreaker
     /// <param name="portionStarts">The first fragmentainer of each portion of the strip (the content between two column spanners) that is placed: the boxes of the next portions are not placed.</param>
     /// <param name="allowedEnd">The number of fragmentainers that are allowed (see <see cref="OutOfFlowResult.Overflow"/>).</param>
     /// <param name="addFragmentainer">Creates the fragmentainer after the last one (it adds its block size to <paramref name="blockSizes"/>) when a box needs it, or null: the next fragmentainers have the block size <paramref name="nextBlockSize"/>.</param>
-    public static OutOfFlowResult PlaceOutOfFlow(FragmentationFlow flow, FlowMap map, List<double> blockSizes, double nextBlockSize, List<int> portionStarts, int allowedEnd = int.MaxValue, Action? addFragmentainer = null)
+    /// <param name="resumed">The fragmentainers of a strip that starts after other ones, or null.</param>
+    public static OutOfFlowResult PlaceOutOfFlow(FragmentationFlow flow, FlowMap map, List<double> blockSizes, double nextBlockSize, List<int> portionStarts, int allowedEnd = int.MaxValue, Action? addFragmentainer = null, ResumedOutOfFlow? resumed = null)
     {
         var count = 0;
         var shortage = double.PositiveInfinity;
@@ -139,6 +155,13 @@ internal static partial class ColumnBreaker
                 offset += placement.StaticMargin;
             }
 
+            var isResumed = false;
+            if (resumed?.StartOffsets is { } startOffsets && startOffsets.TryGetValue(item.Box!.Box, out var resumedOffset))
+            {
+                (index, offset) = (resumed.FirstIndex, resumedOffset);
+                isResumed = true;
+            }
+
             index = Math.Max(index, 0);
             while (offset >= GetBlockSize(index) - Epsilon && (offset > Epsilon || GetBlockSize(index) > Epsilon) && index < MaxFragmentainers)
             {
@@ -151,6 +174,13 @@ internal static partial class ColumnBreaker
             {
                 index--;
                 offset += GetBlockSize(index);
+            }
+
+            // (a box that was not in the fragmentainers before the strip starts in the strip, e.g. a box at its static position before
+            // the block-start margin of the content that starts the strip)
+            if (resumed is not null && !isResumed && (index < resumed.FirstIndex || (index == resumed.FirstIndex && offset < resumed.FirstOffset)))
+            {
+                (index, offset) = (resumed.FirstIndex, resumed.FirstOffset);
             }
 
             placement.StartIndex = index;

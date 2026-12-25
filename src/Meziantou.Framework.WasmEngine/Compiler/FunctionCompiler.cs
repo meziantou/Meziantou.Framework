@@ -11,8 +11,19 @@ namespace Meziantou.Framework.WasmEngine;
 /// </summary>
 internal sealed partial class FunctionCompiler
 {
+    // The maximum height of the operand stack: an instruction of 2 bytes can push 1,000 values
+    private const int MaxOperandCount = 1_000_000;
+
+    // The cancellation is checked each time the validation read this number of instructions
+    private const int CancellationInterval = 4096;
+
     private readonly ModuleInfo _module;
-    private readonly ValType[] _locals;
+    private readonly CancellationToken _cancellationToken;
+    private readonly LocalTypes _locals;
+    private readonly int _parameterCount;
+    // The types of the first locals, that most instructions use (the other ones are searched in the runs of the locals)
+    private readonly ValType[] _firstLocals;
+    private readonly int _firstLocalCount;
     private readonly bool _isConstant;
     private readonly int _globalLimit;
     private readonly Buffers _buffers;
@@ -24,7 +35,8 @@ internal sealed partial class FunctionCompiler
     private readonly List<Instr> _code;
     private readonly List<BranchTarget> _branchTables;
     private readonly List<HandlerInfo> _handlers;
-    private readonly bool[] _localInitialized;
+    // The locals that have no default value (non-nullable references) and that are set: _initializedLocals has their indexes
+    private bool[] _localInitialized;
     private readonly List<int> _initializedLocals;
     private int _maxHeight;
 
@@ -32,6 +44,10 @@ internal sealed partial class FunctionCompiler
     // one per nesting level of the handlers
     private int _exceptionLocalDepth;
     private int _exceptionLocalCount;
+
+    // Whether the list of the handlers has the ones of legacy try instructions without handler, whose start is -1
+    private bool _hasRemovedHandlers;
+    private int _branchTableCount;
 
     // The height of the operand stack before each instruction, and the number of operands it pops (the compiler to
     // .NET code maps the operands to locals): recorded by AnalyzeStack only
@@ -41,10 +57,12 @@ internal sealed partial class FunctionCompiler
     private int _instructionHeight;
     private int _minimumHeight;
 
-    private FunctionCompiler(ModuleInfo module, ValType[] locals, int parameterCount, bool isConstant, int globalLimit, bool recordStack = false)
+    private FunctionCompiler(ModuleInfo module, LocalTypes locals, bool isConstant, int globalLimit, CancellationToken cancellationToken, bool recordStack = false)
     {
         _module = module;
+        _cancellationToken = cancellationToken;
         _locals = locals;
+        _parameterCount = locals.Parameters.Length;
         _isConstant = isConstant;
         _globalLimit = globalLimit;
         _recordStack = recordStack;
@@ -57,11 +75,10 @@ internal sealed partial class FunctionCompiler
         _initializedLocals = _buffers.InitializedLocals;
         _heights = _buffers.Heights;
         _pops = _buffers.Pops;
-        _localInitialized = new bool[locals.Length];
-        for (var i = 0; i < locals.Length; i++)
-        {
-            _localInitialized[i] = i < parameterCount || locals[i].IsDefaultable;
-        }
+        _localInitialized = _buffers.LocalInitialized;
+        _firstLocals = _buffers.FirstLocals;
+        _firstLocalCount = Math.Min(locals.Length, _firstLocals.Length);
+        locals.CopyTo(_firstLocals.AsSpan(0, _firstLocalCount));
     }
 
     private enum ControlKind : byte
@@ -118,6 +135,12 @@ internal sealed partial class FunctionCompiler
 
         public HandlerInfo? Handler { get; set; }
 
+        /// <summary>The clauses of a legacy <c>try</c>, which <see cref="Handler"/> has at its end.</summary>
+        public List<CatchClause>? Catches { get; set; }
+
+        /// <summary>The number of the last <c>br_table</c> that targets the label (see <see cref="CompileBranchTable"/>).</summary>
+        public int LastBranchTable { get; set; }
+
         /// <summary>The local that holds the exception of the handlers of a legacy <c>try</c> (for <c>rethrow</c>), or -1.</summary>
         public int ExceptionLocal { get; set; } = -1;
 
@@ -132,6 +155,7 @@ internal sealed partial class FunctionCompiler
             Parameters = [];
             Results = [];
             Handler = null;
+            Catches = null;
             Delegates = null;
 
             // The list of a block with many branches is not kept (a br_table adds an entry per label)
@@ -146,14 +170,14 @@ internal sealed partial class FunctionCompiler
         }
     }
 
-    public static CompiledCode CompileFunction(ModuleInfo module, ref WasmReader reader, DefinedType type, ValType[] locals)
+    public static CompiledCode CompileFunction(ModuleInfo module, ref WasmReader reader, DefinedType type, LocalTypes locals, CancellationToken cancellationToken)
     {
-        var compiler = new FunctionCompiler(module, locals, type.Parameters.Length, isConstant: false, module.Globals.Count);
+        var compiler = new FunctionCompiler(module, locals, isConstant: false, module.Globals.Count, cancellationToken);
         try
         {
             compiler.PushControl(ControlKind.Function, [], type.Results);
             compiler.Compile(ref reader);
-            return compiler.CreateCode(type.Parameters.Length, type.Results);
+            return compiler.CreateCode(type.Results);
         }
         finally
         {
@@ -170,9 +194,9 @@ internal sealed partial class FunctionCompiler
     /// <param name="locals">The types of the locals (the parameters first).</param>
     /// <param name="code">The code of the function.</param>
     /// <returns>The operands of the instructions of <paramref name="code"/>, or null when the body does not give the same instructions (the binary of the module or its code cache changed).</returns>
-    public static StackInfo? AnalyzeStack(ModuleInfo module, ref WasmReader reader, DefinedType type, ValType[] locals, CompiledCode code)
+    public static StackInfo? AnalyzeStack(ModuleInfo module, ref WasmReader reader, DefinedType type, LocalTypes locals, CompiledCode code)
     {
-        var compiler = new FunctionCompiler(module, locals, type.Parameters.Length, isConstant: false, module.Globals.Count, recordStack: true);
+        var compiler = new FunctionCompiler(module, locals, isConstant: false, module.Globals.Count, CancellationToken.None, recordStack: true);
         try
         {
             compiler.PushControl(ControlKind.Function, [], type.Results);
@@ -194,14 +218,15 @@ internal sealed partial class FunctionCompiler
     /// <param name="reader">The reader of the expression, at its first instruction.</param>
     /// <param name="type">The type of the value of the expression.</param>
     /// <param name="globalLimit">The number of globals the expression can read (the previous globals).</param>
-    public static CompiledCode CompileConstant(ModuleInfo module, ref WasmReader reader, ValType type, int globalLimit)
+    /// <param name="cancellationToken">The token that cancels the compilation.</param>
+    public static CompiledCode CompileConstant(ModuleInfo module, ref WasmReader reader, ValType type, int globalLimit, CancellationToken cancellationToken)
     {
-        var compiler = new FunctionCompiler(module, [], 0, isConstant: true, globalLimit);
+        var compiler = new FunctionCompiler(module, LocalTypes.Empty, isConstant: true, globalLimit, cancellationToken);
         try
         {
             compiler.PushControl(ControlKind.Function, [], [type]);
             compiler.Compile(ref reader);
-            return compiler.CreateCode(0, [type]);
+            return compiler.CreateCode([type]);
         }
         finally
         {
@@ -215,19 +240,26 @@ internal sealed partial class FunctionCompiler
         // The values that remain on the stack (the code is not valid) do not keep the types of the module alive
         Array.Clear(_stack, 0, _stackCount);
         _stackCount = 0;
+        Array.Clear(_firstLocals, 0, _firstLocalCount);
+        ResetLocals(0);
         _buffers.Return();
     }
 
-    private CompiledCode CreateCode(int parameterCount, ValType[] results) => new()
+    private CompiledCode CreateCode(ValType[] results)
     {
-        Code = [.. _code],
-        BranchTables = [.. _branchTables],
-        Handlers = [.. _handlers],
-        Locals = _exceptionLocalCount is 0 ? _locals : [.. _locals, .. Enumerable.Repeat(ValType.ExnRef, _exceptionLocalCount)],
-        MaxStackHeight = _maxHeight,
-        ParameterCount = parameterCount,
-        Results = results,
-    };
+        if (_hasRemovedHandlers)
+        {
+            _handlers.RemoveAll(handler => handler.Start < 0);
+        }
+
+        return new([.. _code], [.. _branchTables], [.. _handlers])
+        {
+            Locals = _locals.Append(ValType.ExnRef, _exceptionLocalCount),
+            MaxStackHeight = _maxHeight,
+            ParameterCount = _parameterCount,
+            Results = results,
+        };
+    }
 
     private static WasmDecodeException Error(string message) => new(message);
 
@@ -246,6 +278,12 @@ internal sealed partial class FunctionCompiler
 
         /// <summary>The operand stack, whose slots above the height of the stack are empty.</summary>
         public ValType[] Stack { get; set; } = new ValType[64];
+
+        /// <summary>The types of the first locals of the function.</summary>
+        public ValType[] FirstLocals { get; } = new ValType[256];
+
+        /// <summary>Whether each local without a default value is set: all false between two functions.</summary>
+        public bool[] LocalInitialized { get; set; } = [];
 
         /// <summary>The blocks of the function, then the objects of the blocks that ended, which the next blocks reuse.</summary>
         public List<Control> Controls { get; } = [];
@@ -330,6 +368,9 @@ internal sealed partial class FunctionCompiler
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private ValType[] GrowStack()
     {
+        if (_stack.Length >= MaxOperandCount)
+            throw Error("too many operands on the stack");
+
         Array.Resize(ref _stack, _stack.Length * 2);
         _buffers.Stack = _stack;
         return _stack;
@@ -430,6 +471,7 @@ internal sealed partial class FunctionCompiler
         control.InitHeight = _initializedLocals.Count;
         control.Handler = handler;
         control.ExceptionLocal = -1;
+        control.LastBranchTable = 0;
         Push(parameters);
         return control;
     }
@@ -635,6 +677,9 @@ internal sealed partial class FunctionCompiler
 
     private ValType GetLocal(int index)
     {
+        if ((uint)index < (uint)_firstLocalCount)
+            return _firstLocals[index];
+
         if ((uint)index >= (uint)_locals.Length)
             throw Error("unknown local " + index);
 
@@ -718,8 +763,13 @@ internal sealed partial class FunctionCompiler
 
     private void Compile(ref WasmReader reader)
     {
-        while (true)
+        for (var count = 1; ; count++)
         {
+            if (count % CancellationInterval == 0)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+            }
+
             if (reader.AtEnd)
                 throw Error(_isConstant ? "unexpected end of section or function" : "unexpected end of section or function: END opcode expected");
 
@@ -793,11 +843,15 @@ internal sealed partial class FunctionCompiler
         switch (control.Kind)
         {
             case ControlKind.Try:
-                // A legacy try without handler is a block
-                _handlers.Remove(control.Handler!);
+                // A legacy try without handler is a block: its handler is removed at the end of the function, because the
+                // handlers of the blocks that it has are after it in the list
+                control.Handler!.Start = -1;
+                _hasRemovedHandlers = true;
                 break;
 
             case ControlKind.Catch or ControlKind.CatchAll:
+                control.Handler!.Catches = [.. control.Catches!];
+
                 // The handlers of a legacy try end at its first handler
                 _exceptionLocalDepth--;
                 break;
@@ -849,16 +903,15 @@ internal sealed partial class FunctionCompiler
         var jump = Emit(Op.Jump);
         control.Fixups.Add(new Fixup(FixupKind.Instruction, jump));
         EmitDelegates(control, jump: false);
-        var handler = control.Handler!;
         if (control.Kind == ControlKind.Try)
         {
-            handler.End = _code.Count;
+            control.Handler!.End = _code.Count;
             control.ExceptionLocal = _locals.Length + _exceptionLocalDepth;
             _exceptionLocalDepth++;
             _exceptionLocalCount = Math.Max(_exceptionLocalCount, _exceptionLocalDepth);
         }
 
-        handler.Catches = [.. handler.Catches, new CatchClause { Kind = all ? CatchKind.CatchAllRef : CatchKind.CatchRef, Tag = tag, Pc = _code.Count, Arity = values.Length + 1, Height = control.Height }];
+        (control.Catches ??= []).Add(new CatchClause { Kind = all ? CatchKind.CatchAllRef : CatchKind.CatchRef, Tag = tag, Pc = _code.Count, Arity = values.Length + 1, Height = control.Height });
 
         // The code of the handler starts with the values of the tag and the exception, which it stores
         _instructionHeight = control.Height + values.Length + 1;
@@ -1018,7 +1071,7 @@ internal sealed partial class FunctionCompiler
             {
                 var index = ReadIndex(ref reader);
                 var type = GetLocal(index);
-                if (!_localInitialized[index])
+                if (!type.IsDefaultable && !IsLocalInitialized(index))
                     throw Error("uninitialized local " + index);
 
                 Push(type);
@@ -1029,8 +1082,9 @@ internal sealed partial class FunctionCompiler
             case 0x21: // local.set
             {
                 var index = ReadIndex(ref reader);
-                Pop(GetLocal(index));
-                InitializeLocal(index);
+                var type = GetLocal(index);
+                Pop(type);
+                InitializeLocal(index, type);
                 Emit(Op.LocalSet, i0: index);
                 break;
             }
@@ -1040,7 +1094,7 @@ internal sealed partial class FunctionCompiler
                 var index = ReadIndex(ref reader);
                 var type = GetLocal(index);
                 Pop(type);
-                InitializeLocal(index);
+                InitializeLocal(index, type);
                 Push(type);
                 Emit(Op.LocalTee, i0: index);
                 break;
@@ -1252,50 +1306,8 @@ internal sealed partial class FunctionCompiler
                 break;
 
             case 0x0E: // br_table
-            {
-                var count = reader.ReadCount();
-                var depths = new uint[count + 1];
-                for (var i = 0; i <= count; i++)
-                {
-                    depths[i] = reader.ReadU32();
-                }
-
-                Pop(ValType.I32);
-                var heightBefore = Height;
-                var defaultLabel = GetLabel(depths[count]);
-                var arity = defaultLabel.LabelTypes.Length;
-                var tableStart = _branchTables.Count;
-                for (var i = 0; i <= count; i++)
-                {
-                    var label = GetLabel(depths[i]);
-                    var types = label.LabelTypes;
-                    if (types.Length != arity)
-                        throw Error("type mismatch: br_table targets have different arities");
-
-                    // Each label is checked against the operands (popped and pushed back)
-                    var popped = new ValType[types.Length];
-                    for (var j = types.Length - 1; j >= 0; j--)
-                    {
-                        popped[j] = Pop(types[j]);
-                    }
-
-                    foreach (var value in popped)
-                    {
-                        Push(value);
-                    }
-
-                    _branchTables.Add(new BranchTarget { Pc = label.StartPc, Arity = arity, Height = label.Height });
-                    if (label.Kind != ControlKind.Loop)
-                    {
-                        label.Fixups.Add(new Fixup(FixupKind.TableEntry, _branchTables.Count - 1));
-                    }
-                }
-
-                Pop(defaultLabel.LabelTypes);
-                Emit(Op.BrTable, i0: tableStart, i1: count + 1, i2: heightBefore);
-                SetUnreachable();
+                CompileBranchTable(ref reader);
                 break;
-            }
 
             case 0x0F: // return
                 Pop(_controls[0].Results);
@@ -1556,6 +1568,74 @@ internal sealed partial class FunctionCompiler
         }
     }
 
+    private void CompileBranchTable(ref WasmReader reader)
+    {
+        var count = reader.ReadCount();
+        var depths = new uint[count + 1];
+        for (var i = 0; i <= count; i++)
+        {
+            depths[i] = reader.ReadU32();
+        }
+
+        Pop(ValType.I32);
+        var heightBefore = Height;
+        var defaultLabel = GetLabel(depths[count]);
+        var arity = defaultLabel.LabelTypes.Length;
+        var tableStart = _branchTables.Count;
+        var number = ++_branchTableCount;
+        ValType[]? checkedTypes = null;
+        for (var i = 0; i <= count; i++)
+        {
+            // The operands are checked once for each label, and once for the consecutive labels of the same type
+            var label = GetLabel(depths[i]);
+            if (label.LastBranchTable != number)
+            {
+                label.LastBranchTable = number;
+                var types = label.LabelTypes;
+                if (types.Length != arity)
+                    throw Error("type mismatch: br_table targets have different arities");
+
+                if (!ReferenceEquals(types, checkedTypes))
+                {
+                    CheckOperands(types);
+                    checkedTypes = types;
+                }
+            }
+
+            _branchTables.Add(new BranchTarget { Pc = label.StartPc, Arity = arity, Height = label.Height });
+            if (label.Kind != ControlKind.Loop)
+            {
+                label.Fixups.Add(new Fixup(FixupKind.TableEntry, _branchTables.Count - 1));
+            }
+        }
+
+        Pop(defaultLabel.LabelTypes);
+        Emit(Op.BrTable, i0: tableStart, i1: count + 1, i2: heightBefore);
+        SetUnreachable();
+    }
+
+    /// <summary>Checks the types of the operands at the top of the stack, without popping them.</summary>
+    private void CheckOperands(ValType[] expected)
+    {
+        var control = CurrentControl;
+        var available = _stackCount - control.Height;
+        if (available < expected.Length)
+        {
+            if (!control.Unreachable)
+                throw Error("type mismatch: operand stack underflow");
+
+            // The missing operands have the bottom type, which matches any type
+            expected = expected[^available..];
+        }
+
+        var operands = _stack.AsSpan(_stackCount - expected.Length, expected.Length);
+        for (var i = 0; i < operands.Length; i++)
+        {
+            if (!TypeRelations.IsSubtype(operands[i], expected[i]))
+                throw Error("type mismatch: expected " + expected[i] + ", got " + operands[i]);
+        }
+    }
+
     private DefinedType GetFunction(int index)
     {
         if ((uint)index >= (uint)_module.Functions.Count)
@@ -1577,13 +1657,22 @@ internal sealed partial class FunctionCompiler
         }
     }
 
-    private void InitializeLocal(int index)
+    /// <summary>Whether a local whose type has no default value is set.</summary>
+    private bool IsLocalInitialized(int index) => index < _parameterCount || ((uint)index < (uint)_localInitialized.Length && _localInitialized[index]);
+
+    private void InitializeLocal(int index, ValType type)
     {
-        if (!_localInitialized[index])
+        if (type.IsDefaultable || IsLocalInitialized(index))
+            return;
+
+        if (index >= _localInitialized.Length)
         {
-            _localInitialized[index] = true;
-            _initializedLocals.Add(index);
+            Array.Resize(ref _localInitialized, _locals.Length);
+            _buffers.LocalInitialized = _localInitialized;
         }
+
+        _localInitialized[index] = true;
+        _initializedLocals.Add(index);
     }
 
     private void CompileTryTable(ref WasmReader reader)
@@ -1598,18 +1687,19 @@ internal sealed partial class FunctionCompiler
             if (kind > 3)
                 throw Error("malformed catch clause");
 
+            if (i % CancellationInterval == 0)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            // The values of the tag, then the exception
             var tagIndex = kind is 0 or 1 ? ReadIndex(ref reader) : -1;
             var label = GetLabel(reader.ReadU32());
-            ValType[] values = kind switch
-            {
-                0 => GetTag(tagIndex).Parameters,
-                1 => [.. GetTag(tagIndex).Parameters, new ValType(nullable: false, WasmHeapKind.Exn)],
-                2 => [],
-                _ => [new ValType(nullable: false, WasmHeapKind.Exn)],
-            };
-
+            var values = tagIndex >= 0 ? GetTag(tagIndex).Parameters : [];
+            var hasException = kind is 1 or 3;
+            var arity = values.Length + (hasException ? 1 : 0);
             var labelTypes = label.LabelTypes;
-            if (labelTypes.Length != values.Length)
+            if (labelTypes.Length != arity)
                 throw Error("type mismatch: catch clause does not match the label");
 
             for (var j = 0; j < values.Length; j++)
@@ -1618,7 +1708,10 @@ internal sealed partial class FunctionCompiler
                     throw Error("type mismatch: catch clause does not match the label");
             }
 
-            catches[i] = new CatchClause { Kind = (CatchKind)kind, Tag = tagIndex, Pc = label.StartPc, Arity = values.Length, Height = label.Height };
+            if (hasException && !TypeRelations.IsSubtype(new ValType(nullable: false, WasmHeapKind.Exn), labelTypes[^1]))
+                throw Error("type mismatch: catch clause does not match the label");
+
+            catches[i] = new CatchClause { Kind = (CatchKind)kind, Tag = tagIndex, Pc = label.StartPc, Arity = arity, Height = label.Height };
             labels[i] = label;
         }
 

@@ -388,6 +388,10 @@ and abort signals:
 - The operators that return an observable (`takeUntil()`, `map()`, `filter()`, `take()`, `drop()`, `flatMap()`,
   `switchMap()`, `inspect()`, `catch()`, `finally()`) and those that return a promise (`toArray()`, `forEach()`,
   `every()`, `first()`, `last()`, `find()`, `some()`, `reduce()`).
+- The memory limit of the scripts counts the allocations of these algorithms, which run for each value: the callbacks and the
+  intrinsics are called without an array of arguments (`uncurryThis` in `Intrinsics.js`), and the members of a subscription
+  that most subscriptions do not use (the `Subscriber` object, the abort controller, the teardowns) are created when they are
+  used. The inner subscriptions of `flatMap()` share one observer and one abort algorithm, as there is one at a time.
 - The subscribers and the abort signals are the ones of the DOM: an abort signal passed to `subscribe()` unsubscribes,
   and the teardowns run in the reverse order of their addition. An error that no observer handles is reported to the
   global object (an `error` event). Nothing happens in a window whose document is not fully active.
@@ -482,7 +486,9 @@ for the same object, and the conversions of the values, the types and the except
   and the buffer is detached when the memory grows (by `grow()` or by `memory.grow`). The buffers cannot be transferred.
 - The modules are compiled on the thread of the agent, and the promises are settled by a task.
 - `WasmWebAssemblyRuntime` keeps the compiled modules of the engine by the content of their binary (`WasmModuleCache`,
-  bounded by `ModuleCacheCapacity`, least recently used first): the pages that share the runtime and compile the same
+  bounded by `ModuleCacheCapacity` and `ModuleCacheMemoryCapacity`, least recently used first), for each partition
+  (`StorageKey.GetSitePartition`, so that the time of a compilation tells nothing about the pages of the other sites): the
+  pages of a site that share the runtime and compile the same
   bytes get the same module of the engine, so its functions compiled to IL are shared too, and a new `AdapterModule`
   (and `WebAssembly.Module` object) for each compilation. The binaries that are not valid are not kept.
 - A `WebAssembly.Module` is serializable within its agent cluster (`postMessage()` to a window, a dedicated worker or a worklet):

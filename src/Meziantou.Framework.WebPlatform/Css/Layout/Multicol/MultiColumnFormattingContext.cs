@@ -361,7 +361,8 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
     /// <param name="lanesBreaks">The fragmentainers of the grid lanes containers whose items are placed in each fragmentainer (see <see cref="GridLanesBreaks"/>), or null.</param>
     /// <param name="lineClamp">The state of the block overflow ellipsis of a container with <c>continue: discard</c> (see <see cref="LineClamp.CreateLineRecorder"/>), or null.</param>
     /// <param name="relayout">The inputs of the layout of the strip that depend on its fragmentation (see <see cref="StripRelayout"/>), or null.</param>
-    private static ColumnStrip LayoutStrip(LayoutContext context, ContainerBox box, in ContentArea content, double columnWidth, bool separatesOutOfFlow = false, Dictionary<ContainerBox, FloatPush>? floatPushes = null, Dictionary<ContainerBox, GridLanesBreaks>? lanesBreaks = null, LineClamp? lineClamp = null, StripRelayout? relayout = null)
+    /// <param name="separatedFloats">The floats that are fragmented apart (see <see cref="SeparatedFloats"/>), or null for the ones of the outer fragmentation context.</param>
+    private static ColumnStrip LayoutStrip(LayoutContext context, ContainerBox box, in ContentArea content, double columnWidth, bool separatesOutOfFlow = false, Dictionary<ContainerBox, FloatPush>? floatPushes = null, Dictionary<ContainerBox, GridLanesBreaks>? lanesBreaks = null, LineClamp? lineClamp = null, StripRelayout? relayout = null, SeparatedFloats? separatedFloats = null)
     {
         var writingDirection = content.WritingDirection;
         var multiColumnFlow = new MultiColumnFlow(box, writingDirection, content.InlineSize, content.PercentageBlockSize);
@@ -389,6 +390,11 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         context.FloatPushes = floatPushes;
         context.GridLanesBreaks = lanesBreaks;
         context.StripRelayout = relayout;
+
+        // (the floats of a nested container are separated by the fragmentation of the outer context)
+        var outerSeparatedFloats = context.SeparatedFloats;
+        context.SeparatedFloats = separatedFloats ??= outerSeparatedFloats;
+        var outerStrip = context.BeginStrip(hasInputs: floatPushes is not null || lanesBreaks is not null || relayout is { HasInputs: true } || separatedFloats is { HasInputs: true });
         relayout?.BeginLayout();
         ContentLayoutResult result;
         try
@@ -398,9 +404,11 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         finally
         {
             context.MultiColumnDepth--;
+            context.EndStrip(outerStrip);
             context.FloatPushes = outerFloatPushes;
             context.GridLanesBreaks = outerLanesBreaks;
             context.StripRelayout = outerRelayout;
+            context.SeparatedFloats = outerSeparatedFloats;
         }
 
         // (the floats of the block formatting context are given to the line clamping: the strip contains them)
@@ -414,7 +422,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         var outOfFlow = CollectOutOfFlowCandidates(stripBuilder, children);
         children = PositionedLayout.LayoutInlineContainingBlockCandidatesOfStrip(context, box, children, stripSize, outOfFlow);
         var spannerBoxes = multiColumnFlow.SpannerBoxes.Count > 0 ? multiColumnFlow.SpannerBoxes : null;
-        var flow = FragmentationFlow.Collect(children, stripSize, writingDirection, spannerBoxes, box, separatesOutOfFlow, floatPushes, relayout: relayout);
+        var flow = FragmentationFlow.Collect(children, stripSize, writingDirection, spannerBoxes, box, separatesOutOfFlow, floatPushes, relayout: relayout, separatedFloats: separatedFloats);
         return new ColumnStrip(children, stripSize, flow, spannerBoxes, outOfFlow);
     }
 
@@ -430,14 +438,14 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
     /// Lays out the content of a multi-column container nested in another fragmentation context in a new strip, for the
     /// fragmentation of the outer context (see <see cref="NestedColumns"/>).
     /// </summary>
-    private static NestedColumns CreateNestedColumns(LayoutContext context, ContainerBox box, ContentArea content, SegmentResumes resumes, int depth)
+    private static NestedColumns CreateNestedColumns(LayoutContext context, ContainerBox box, ContentArea content, SegmentResumes resumes, int stripLayoutCount, int depth)
     {
         var layout = box.Style.Layout;
         var fragmentation = layout.Fragmentation;
         var gap = GetColumnGap(layout, content.InlineSize);
         var (columnCount, exactColumnWidth) = GetColumns(fragmentation, content.InlineSize, gap);
         var columnWidth = FloorToLayoutUnit(exactColumnWidth);
-        var strip = LayoutNestedStrip(context, box, content, columnWidth, resumes, depth);
+        var strip = LayoutNestedStrip(context, box, content, columnWidth, resumes, stripLayoutCount, depth);
         var wraps = fragmentation.ColumnWrap == ColumnWrap.Wrap;
         return new NestedColumns
         {
@@ -464,25 +472,29 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
             MaxBlockSize = (content.BlockSize is null || content.IsBlockSizeImposed) && GetContainedBlockSize(content) is null ? content.MaxBlockSize : null,
             ContentOffset = content.Offset,
             ContentInlineSize = content.InlineSize,
-            CreateTrialFlow = () => LayoutNestedStrip(context, box, content, columnWidth, resumes, depth).Flow,
+            Trials = context.GetNestedColumnTrials(box, content, resumes, depth, () => LayoutNestedStrip(context, box, content, columnWidth, resumes, stripLayoutCount, depth).Flow),
         };
     }
 
     /// <summary>Lays out the strip of a multi-column container nested in another fragmentation context (see <see cref="CreateNestedColumns"/>), with the content after the break of the strip of the outer context.</summary>
+    /// <param name="stripLayoutCount">The identifier of the strip of the outer context whose content after the break is <paramref name="resumes"/> (see <see cref="LayoutContext.StripLayoutCount"/>): the measures of the boxes depend on it.</param>
     /// <param name="depth">The number of fragmentation contexts that the container is nested in (<see cref="LayoutContext.MultiColumnDepth"/> when it was laid out): the outer context lays out the strip again once its own strip is laid out.</param>
-    private static ColumnStrip LayoutNestedStrip(LayoutContext context, ContainerBox box, in ContentArea content, double columnWidth, SegmentResumes resumes, int depth)
+    private static ColumnStrip LayoutNestedStrip(LayoutContext context, ContainerBox box, in ContentArea content, double columnWidth, SegmentResumes resumes, int stripLayoutCount, int depth)
     {
         var outer = context.SetSegmentResumes(resumes);
+        var outerStripLayoutCount = context.StripLayoutCount;
         var outerDepth = context.MultiColumnDepth;
+        context.StripLayoutCount = stripLayoutCount;
         context.MultiColumnDepth = depth;
         try
         {
             // (as in a container that is not nested, the absolutely positioned boxes of the strip are fragmented apart)
-            return LayoutStrip(context, box, content, columnWidth, separatesOutOfFlow: true);
+            return LayoutStrip(context, box, content, columnWidth, separatesOutOfFlow: true, floatPushes: context.SeparatedFloats?.NestedPushes);
         }
         finally
         {
             context.MultiColumnDepth = outerDepth;
+            context.StripLayoutCount = outerStripLayoutCount;
             context.SetSegmentResumes(outer);
         }
     }
@@ -507,8 +519,9 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
             // another inline size, see LayoutContext.GetSegmentResumes)
             var nestedContent = content;
             var resumes = context.GetSegmentResumes();
+            var stripLayoutCount = context.StripLayoutCount;
             var depth = context.MultiColumnDepth;
-            var state = new MultiColumnState(() => CreateNestedColumns(context, box, nestedContent, resumes, depth));
+            var state = new MultiColumnState(() => CreateNestedColumns(context, box, nestedContent, resumes, stripLayoutCount, depth));
             box.LayoutState = state;
             context.NestedColumnStates.Add(state);
             ownState = state;
@@ -562,10 +575,11 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         // (the strip is laid out again for the boxes whose layout depends on the fragmentainers, see StripRelayout; not in the strip
         // of a container nested in another fragmentation context, which is fragmented by it)
         var stripRelayout = context.MultiColumnDepth == 0 ? new StripRelayout() : null;
+        var separatedFloats = context.MultiColumnDepth == 0 ? new SeparatedFloats() : null;
         for (var pass = 0; ; pass++)
         {
             discard = null;
-            (children, stripSize, flow, spannerBoxes, outOfFlow) = LayoutStrip(context, box, content, columnWidth, separatesOutOfFlow: true, floatPushes, lanesBreaks, lineClamp, stripRelayout);
+            (children, stripSize, flow, spannerBoxes, outOfFlow) = LayoutStrip(context, box, content, columnWidth, separatesOutOfFlow: true, floatPushes, lanesBreaks, lineClamp, stripRelayout, separatedFloats);
             fragmentainers = [];
             setEnds = [];
             gapRows = layout.HasGapRules ? [] : null;
@@ -616,7 +630,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
                             var rowContentEnd = isLastRow ? end : rowBreaks[((row + 1) * columnCount) - 1].Position;
                             var maxBlockSize = row == 0 ? firstAvailable : fixedBlockSize;
                             rowSizes[row] = isLastRow || balancesRows
-                                ? ColumnBreaker.Balance(flow, rowContentStart, rowContentEnd, columnCount, maxBlockSize, breaks, isLastRow ? extentEnd : rowContentEnd)
+                                ? ColumnBreaker.Balance(flow, rowContentStart, rowContentEnd, columnCount, maxBlockSize, breaks, isLastRow ? extentEnd : rowContentEnd, startOffset: row == 0 ? 0 : rowBreaks[(row * columnCount) - 1].DisplayOffset)
                                 : maxBlockSize;
                             if (fixedBlockSize < MinColumnBlockSize)
                             {
@@ -867,7 +881,8 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
                 }
             }
             else if (stripRelayout?.UpdateBrokenBoxes(flow, map, children, stripSize, writingDirection, outOfFlowFragmentainers.BlockSizes) == true
-                || stripRelayout?.UpdateNestedAnchors(flow, map) == true)
+                || stripRelayout?.UpdateNestedAnchors(flow, map) == true
+                || separatedFloats?.UpdateBoxes(flow, map) == true)
             {
                 // The broken boxes (and the anchor-positioned boxes of the anchors in the nested multi-column containers) are laid
                 // out again (see StripRelayout): the floats are pushed again from the start
@@ -875,6 +890,11 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
                 floatPushes = null;
                 lanesBreaks = null;
                 pass = -1;
+            }
+            else if (separatedFloats?.UpdateEnds(context, flow, map) == true)
+            {
+                restarts = true;
+                pass--;
             }
             else if (pass >= FloatPusher.MaxPasses)
             {
@@ -892,12 +912,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
             // (the nested multi-column containers of the strip are laid out again with it)
             if (context.MultiColumnDepth == 0)
             {
-                foreach (var nestedState in context.NestedColumnStates)
-                {
-                    nestedState.Clear();
-                }
-
-                context.NestedColumnStates.Clear();
+                context.ClearNestedColumnStates();
             }
         }
 
@@ -919,15 +934,10 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         // The fragments of the strip in the column boxes, with the column spanners between the rows
         var slicer = new FragmentSlicer(flow, map, fragmentainers, writingDirection);
         var placed = slicer.Slice(children, stripSize, spannerBoxes);
-        if (context.MultiColumnDepth == 0 && context.NestedColumnStates.Count > 0)
+        if (context.MultiColumnDepth == 0)
         {
             // The nested containers are fragmented: their states no longer need the layout pass
-            foreach (var nestedState in context.NestedColumnStates)
-            {
-                nestedState.Clear();
-            }
-
-            context.NestedColumnStates.Clear();
+            context.ClearNestedColumnStates();
         }
 
         // https://drafts.csswg.org/css-align-3/#baseline-export: as in the browsers, the first baseline is the highest first baseline of

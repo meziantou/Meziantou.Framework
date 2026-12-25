@@ -30,7 +30,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The whitespace of the HTML is collapsed, as a browser displays it: the line breaks and the indentation of the source do not reach the Markdown, unless a style preserves them (see [Preserved whitespace](#preserved-whitespace)). A heading is written on one line, so a `br` in a heading becomes a space.
+The whitespace of the HTML is collapsed, as a browser displays it: the line breaks and the indentation of the source do not reach the Markdown, unless a style preserves them (see [Preserved whitespace](#preserved-whitespace)). As in HTML, only the spaces, the tabs and the line breaks are collapsed: a no-break space (`&nbsp;`), an em space or an ideographic space stays the same character, and is written as a character reference where Markdown would remove it, such as at the start of a paragraph. A heading is written on one line, so a `br` in a heading becomes a space.
 
 ## Preserved whitespace
 
@@ -77,9 +77,11 @@ Assert.Equal("""
 
 - A link without `href` gives its text only, and an image without `src` gives nothing.
 - The spaces, `<`, `>` and backticks of a URL are percent-encoded (`%20`, `%3C`, `%3E`, `%60`), as a renderer writes them in the HTML; the other characters that would end the URL are escaped. The URL stays safe when a renderer does not recognize the link and reads it as text.
-- The text of a link that holds blocks, such as paragraphs or lists, is written on one line: a link cannot span blocks.
-- Nested emphasis of the same kind, such as `<strong><b>text</b></strong>`, gives one marker.
-- A code span uses more backticks than the longest run of backticks of its content. Its line breaks become spaces, as a code span renders them: a line break could end the paragraph, or start another block. In a table cell, its `|` are escaped.
+- The text of a link or of a heading that holds blocks, such as paragraphs or lists, is written on one line, where spaces separate the blocks: a link cannot span blocks. A link that holds blocks starts on a new line, and the text after it too. A link to an empty URL keeps its title.
+- An emphasis that holds blocks, such as `<b><p>a</p><p>b</p></b>`, is written in each block.
+- Nested emphasis of the same kind, such as `<strong><b>text</b></strong>`, gives one marker, and so does adjacent emphasis (`<b>a</b><b>b</b>` gives `**ab**`). An emphasis that only holds whitespace gives the whitespace.
+- The spaces and the line breaks at the start and at the end of an emphasis are written outside of its markers. Markdown does not read the markers in some places, such as in `**Note:**text`: the emphasis is then written with HTML tags (`<strong>Note:</strong>text`), without the attributes of the element.
+- A code span uses more backticks than the longest run of backticks of its content. Its line breaks, `br` included, become spaces, as a code span renders them: a line break could end the paragraph, or start another block. In a table cell, its `|` are escaped.
 - Two code spans that touch, such as `<code>a</code><code>b</code>`, are separated by a space (`` `a` `b` ``): their backticks would make a single run, which closes neither code span, and the code would be read as Markdown.
 - The line breaks of a `title` or of an `alt` text are written as `&#10;`. The characters that could start raw HTML or a code span are written as character references (`&lt;`, `&gt;` and `&#96;`), and a `|`, which could end a table cell, is escaped.
 
@@ -122,7 +124,7 @@ Assert.Equal("H<sub>2</sub>O, E = mc<sup>2</sup>, <u>underlined</u>, press <kbd>
 
 - `Html` writes the tags without their attributes, around the converted content: unlike an unknown element passed through, the Markdown inside is still converted, whatever [UnknownElementHandling](cref:Meziantou.Framework.UnknownElementHandling) is.
 - `Text` writes the converted content without any markup, and `CodeSpan` the text of the element.
-- `~` and `^` do not allow spaces: the spaces of the content are escaped (`~a\ b~`). Content that the markers cannot hold, such as a code span, a link or a nested subscript, is written with the HTML tags instead.
+- `~` and `^` do not allow spaces: the spaces of the content are escaped (`~a\ b~`). Content that the markers cannot hold, such as a line break, a code span, a link or a nested subscript, is written with the HTML tags instead.
 - When a syntax is chosen, the characters of the text that would start it are escaped: every `~` with [Tilde](cref:Meziantou.Framework.SubscriptStyle.Tilde), every `^` with [Caret](cref:Meziantou.Framework.SuperscriptStyle.Caret), and `++` with [PlusSigns](cref:Meziantou.Framework.UnderlineStyle.PlusSigns).
 - GitHub reads `~text~` as a strikethrough: use [Html](cref:Meziantou.Framework.SubscriptStyle.Html) for GitHub.
 
@@ -172,7 +174,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-`\`, `*`, `_`, `` ` ``, `[`, `]` and `|` are always escaped. `<` and `>` are always written `&lt;` and `&gt;`: a backslash escape has no effect in an HTML block, which an element written as raw HTML can start on the line of the text. `#`, `+` and `-` are escaped at the start of a text, `-` and `~` in runs of two, a number followed by `.` or `)` at the start of a line, and `&` when it could start an entity: it is written `&amp;`, so the text `&copy;` does not become `©`. A `!` before a link is escaped, so that the link does not become an image. The rules are conservative: the output can hold an escape that is not needed, such as `\+` after a link, which renders the same.
+`\`, `*`, `_`, `` ` ``, `[`, `]` and `|` are always escaped. `<` and `>` are always written `&lt;` and `&gt;`: a backslash escape has no effect in an HTML block, which an element written as raw HTML can start on the line of the text. `#`, `+` and `-` are escaped at the start of a text, `:` at the start of a line where it would start a definition or a table, a `#` at the end of a heading, `-` in runs of two, `~` where it can start or end a strikethrough, a number followed by `.` or `)` at the start of a line, and `&` when it could start an entity: it is written `&amp;`, so the text `&copy;` does not become `©`. A `!` before a link is escaped, so that the link does not become an image. The rules are conservative: the output can hold an escape that is not needed, such as `\+` after a link, which renders the same.
 
 The URLs of the text stay text: the colon of `http://`, `https://`, `ftp://` (whatever their case), `mailto:` and `tel:`, and the dot of `www.`, are escaped (`https\://example.com`, `www\.example.com`). GitHub Flavored Markdown and Markdig turn such a URL into a link that runs to the next whitespace or `<`, through the backtick that starts a code span after it: the code would be read as Markdown or raw HTML. The URL is escaped even when it is split over several elements, such as `ht<b></b>tps://`. The text of a link, its destination and its title are not escaped, since these URLs do not become links there. The text of an element written as raw HTML is escaped too, except when the element is alone in its paragraph: it can then be an HTML block, where a backslash is not an escape.
 
@@ -196,6 +198,7 @@ var markdown = HtmlToMarkdown.Convert("""
     """);
 Assert.Equal("""
     - Fruits
+
       3. Apple
       4. Banana
     - [x] Done
@@ -207,6 +210,10 @@ Assert.Equal("""
 A checkbox elsewhere is written with escaped brackets, `\[ \]` or `\[x\]`, which render the same text: its brackets would make a link with the parentheses that follow them, or a link reference definition with a colon.
 
 A list is tight (no empty line between the items), unless one of its items holds a block other than a nested list, such as a `p`: the items are then separated by an empty line. A `start` that is not a valid Markdown list number (negative, or more than nine digits) is replaced by 1. The other `input` elements are removed.
+
+Two lists that follow each other would be a single list in Markdown, so the second one gets another marker: `*` after `-`, or `1)` after `1.`. Markdown only reads the number of the first item, so a `value` attribute that changes the numbering of an `ol` starts another list, with the other marker. A nested list that Markdown would read as text of the item, because it does not start with 1, or starts with an empty item or with a table whose first row is empty, follows an empty line.
+
+The content of a `ul` or an `ol` that is not in a `li` is kept: a list directly in a list, which some editors write, is nested in the previous item, and the other content gets its own item.
 
 ## Code blocks
 
@@ -236,9 +243,9 @@ Assert.Equal("""
 ````
 <!-- endref -->
 
-- The content is the text of the block: the elements of a highlighted block (`<span class="keyword">`) are removed, their text is kept, and nothing is escaped.
+- The content is the text of the block, as a browser displays it: the elements of a highlighted block (`<span class="keyword">`) are removed and their text is kept, a `br` is a line break, each `div` is on its own line, and the `script` and `style` elements are ignored. Nothing is escaped.
 - The fence is longer than any run of fence characters in the code, so the code cannot close it.
-- With [CodeBlockStyle.Indented](cref:Meziantou.Framework.CodeBlockStyle.Indented), a code block after a list, or after another indented code block, is fenced: its indented lines would continue the last item of the list, where the code would be read as Markdown, or the other code block.
+- With [CodeBlockStyle.Indented](cref:Meziantou.Framework.CodeBlockStyle.Indented), a code block after a list, a definition list, or another indented code block, is fenced, and so is one that Markdown would read with the marker of its list item, such as `---`: its indented lines would continue the last item, where the code would be read as Markdown, or the other code block.
 - A language made of other characters than letters, digits, `-`, `+`, `_`, `.` and `#` is dropped, so that it cannot end the fence line.
 - A code block can only be written as a block where the Markdown of its parents is made of blocks: in the body, a block quote, a list item, or a `div`-like container. Elsewhere, such as in a heading, a table cell, a definition (`dd`), a link, an emphasis or an unknown element, each non-blank line of the code becomes a code span, and the lines are separated by line breaks (`<br>` in a table cell).
 
@@ -270,7 +277,10 @@ Assert.Equal("""
 
 - The rows of `thead` come first, then the rows of `tbody` (or the rows directly in the table), then the rows of `tfoot`. Without `thead`, the first row is the header.
 - A row of a pipe table is one line: a `br`, or several blocks in a cell, become `<br>`.
-- The rows that have fewer cells than the longest row are completed with empty cells.
+- A `caption` is a paragraph before the table.
+- A table in a cell is written on the line of the cell: a space separates its cells, and a `<br>` its rows. So are the headings and the block quotes, without their Markdown syntax.
+- A table without cells is not written.
+- The rows that have fewer cells than the longest row are completed with empty cells, unless the table would then be larger than 100,000 cells (rows × columns): the renderers accept the shorter rows.
 
 ### Spanned cells
 
@@ -338,7 +348,7 @@ A table is complex when:
 - a cell holds a heading, a list, a code block, a block quote, a table, a horizontal rule, a definition list or several paragraphs;
 - a cell spans several columns or rows, and [TableSpanHandling](cref:Meziantou.Framework.TableSpanHandling) is [Ignore](cref:Meziantou.Framework.TableSpanHandling.Ignore). With the other values, the spans are written in the pipe table.
 
-The other tables stay pipe tables. The HTML is the one of the table, with its attributes, without its `script`, `style` and `noscript` elements, as for an [unknown element](05-UnknownElementsAndUntrustedHtml.md): sanitize untrusted HTML first. A blank line would end the HTML block, so a blank line of a text, such as an empty line of a `pre`, gets an empty comment (`<!---->`), which renders nothing. The blank lines of comments, attribute values and `textarea` elements are removed. The same applies to the unknown elements and the embedded content written as raw HTML.
+The other tables stay pipe tables. The HTML is the one of the table, with its attributes, without its `script`, `style` and `noscript` elements, as for an [unknown element](05-UnknownElementsAndUntrustedHtml.md): sanitize untrusted HTML first. A blank line would end the HTML block, so a blank line of a text, such as an empty line of a `pre`, gets an empty comment (`<!---->`), which renders nothing. The blank lines of comments and `textarea` elements are removed, and the line breaks of the attribute values are written as `&#10;`. The same applies to the unknown elements and the embedded content written as raw HTML.
 
 ## Definition lists
 
@@ -364,7 +374,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The lines that follow the first line of a definition are indented, so a definition can hold several paragraphs.
+The lines that follow the first line of a definition are indented, so a definition can hold several paragraphs. The terms and the definitions can be in `div` elements, as HTML allows. The other content of the `dl` is written between the definitions.
 
 ## Containers, scripts and styles
 

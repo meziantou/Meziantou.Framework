@@ -294,7 +294,18 @@ public sealed class SingleInstanceTests
             await client.ConnectAsync(30_000);
             await client.WriteAsync(message.AsMemory(0, 5));
             singleInstance.Dispose();
-            await Assert.ThrowsAnyAsync<IOException>(async () => await client.WriteAsync(message.AsMemory(5)));
+
+            // On Unix, the connection can be accepted while the instance is disposed. It is closed just after, so the end of the message can be sent.
+            var stopwatch = Stopwatch.StartNew();
+            await Assert.ThrowsAnyAsync<IOException>(async () =>
+            {
+                await client.WriteAsync(message.AsMemory(5));
+                while (stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+                {
+                    await Task.Delay(50);
+                    await client.WriteAsync(new byte[] { 1 });
+                }
+            });
         }
 
         await Task.Delay(200);

@@ -46,6 +46,10 @@ order and mirrored first, and default-ignorable characters, such as U+200B ZERO 
 that take a `UnicodeBidiDirection` compare the text as displayed in a right-to-left paragraph, or in the direction of its
 first strong character.
 
+Of UTS #39, the package implements the skeletons and the detection of mixed scripts. It does not implement the profile of
+the characters recommended in identifiers (`Identifier_Status` and `Identifier_Type`), the restriction levels, or the
+detection of mixed numbers.
+
 > The skeleton is a comparison key, not displayable text. Do not show it to users or store it
 > in place of the original string.
 
@@ -294,7 +298,7 @@ of a list that you provide. No word list is included in this package: [ICU](http
 publishes word lists for Thai, Lao, Khmer and Burmese (`thaidict.txt`, `laodict.txt`, `khmerdict.txt`,
 `burmesedict.txt` in `icu4c/source/data/brkitr/dictionaries`) under the Unicode License; its `LICENSE` file has
 additional notices for some of them. The [Meziantou.Framework.Unicode.Dictionaries](../Meziantou.Framework.Unicode.Dictionaries/readme.md)
-package embeds these lists (`IcuWordDictionary.CreateLineBreakDictionary()` creates a `LineBreakDictionary` from them),
+package embeds these lists (`IcuWordDictionary.CreateLineBreakDictionary()` gives a `LineBreakDictionary` of them),
 with the dictionary break engines of ICU.
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/UnicodeTests.cs;region=Unicode_LineBreakDictionary;format=md-fenced-code-block;dedent=true -->
@@ -357,7 +361,8 @@ Assert.Equal<int>([4], positions[..count]);
 The Unicode Standard says where a line can break, including after a soft hyphen (U+00AD), but hyphenating a word
 needs data for its language. `Hyphenator` applies the pattern algorithm of TeX (Franklin Liang) to patterns that you
 provide. No pattern is included in this package: the [hyph-utf8](https://ctan.org/pkg/hyph-utf8) project publishes
-patterns for many languages, each under its own license.
+patterns for many languages, each under its own license, and the `Meziantou.Framework.Unicode.Hyphenation` package has the
+dictionaries of 46 languages.
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/HyphenatorTests.cs;region=Hyphenator_Hyphenate;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -460,6 +465,9 @@ Assert.Equal("b\u00FCcher", decoded);
 ```
 <!-- endref -->
 
+With the default options, `TryToAscii` rejects a name that ends with a dot, such as `example.com.`, because UTS #46 does not
+allow the empty label of the root when it verifies the lengths. Remove the dot, or set `VerifyDnsLength` to `false`.
+
 ## Character information
 
 `Unicode.GetCharacterInfo` gives the full record of a character, including its name. It is meant for inspection
@@ -476,6 +484,9 @@ Assert.Equal(UnicodeBidirectionalCategory.LeftToRight, info.Value.BidiCategory);
 Assert.Equal("Basic Latin", info.Value.Block.Name);
 ```
 <!-- endref -->
+
+`Name` is the name of the standard, including the names derived from the code point (`CJK UNIFIED IDEOGRAPH-4E00`,
+`HANGUL SYLLABLE GA`). The control and private-use characters have no name: they have a label such as `<control>`.
 
 The names and the text properties (`DecompositionMapping`, `NumericValue`, `Unicode1Name`, `IsoComment`), like every
 other table of the library, are read in place from the assembly: reading them allocates no table, and the operating

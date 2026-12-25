@@ -24,6 +24,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// A code-block whose last coding passes are not in the codestream is decoded as far as it goes: it is not an error.
 /// </description></item>
 /// <item><description>
+/// Reduced decoding: a tile-component with fewer decomposition levels than the decoder discards is rebuilt at its lowest
+/// resolution level, then halved by the forward wavelet transformation, before the component transformation.
+/// </description></item>
+/// <item><description>
 /// Parallelism (<see cref="Jpeg2000Workers"/>): the packets are read in their order on the calling thread, which gives
 /// every code-block its codeword segments. A code-block is then decoded from its own segments, with contexts and states
 /// that never cross its edges (the code-block styles only change the passes of one code-block), into its own area of the
@@ -71,7 +75,7 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
     /// <param name="geometry">The partition of the tile, which says the resolution levels to decode.</param>
     /// <param name="tile">The data of the tile.</param>
     /// <param name="window">
-    /// The area of the reference grid, at the decoded resolution, that is needed (it meets the tile), or
+    /// The area of the reference grid, at the decoded resolution, that is needed, or
     /// <see langword="null"/> for the whole tile: only the samples the area needs are rebuilt
     /// (<see cref="Jpeg2000TileComponent.SampleArea"/>), from the code-blocks that reach them (<see cref="Jpeg2000RegionPlan"/>).
     /// </param>
@@ -174,6 +178,7 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
                 Jpeg2000Dwt.InverseIrreversible(component.Coefficients, component.Width, resolutions, unsafe(MemoryMarshal.Cast<int, float>(scratch.Span)));
             }
 
+            ReduceMissingLevels(component, [scratch], workers: 1);
             plan?.Reconstruct(component, [scratch], workers: 1);
         }
 
@@ -296,12 +301,53 @@ internal sealed class Jpeg2000TileDecoder : IDisposable
                 Jpeg2000Dwt.InverseIrreversible(component.Plane!, component.Width, resolutions, scratch, workers);
             }
 
+            ReduceMissingLevels(component, scratch, workers);
             plan?.Reconstruct(component, scratch, workers);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         FinishSamples(coding, geometry, workers);
         return tools;
+    }
+
+    /// <summary>
+    /// Reduces the rebuilt samples of a tile-component that has fewer decomposition levels than the decoder discards
+    /// (<see cref="Jpeg2000TileComponent.MissingLevels"/>): the levels it lacks are the low-pass sub-bands that the forward
+    /// transformation of its filter gives, which are those an encoder with more levels stores.
+    /// </summary>
+    private static void ReduceMissingLevels(Jpeg2000TileComponent component, Av1PooledArray<int>[] scratch, int workers)
+    {
+        var levels = component.MissingLevels;
+        if (levels == 0)
+            return;
+
+        var area = new Jpeg2000Area(component.X0, component.Y0, component.X1, component.Y1);
+        var resolutions = new Jpeg2000ResolutionGeometry[levels + 1];
+        for (var r = 0; r <= levels; r++)
+        {
+            var resolution = area.Reduce(levels - r);
+            resolutions[r] = new Jpeg2000ResolutionGeometry { X0 = resolution.X0, Y0 = resolution.Y0, X1 = resolution.X1, Y1 = resolution.Y1 };
+        }
+
+        var plane = component.Plane!;
+        if (component.Style.IsReversible)
+        {
+            Jpeg2000Dwt.ForwardReversible(plane, component.Width, resolutions, scratch, workers);
+        }
+        else
+        {
+            Jpeg2000Dwt.ForwardIrreversible(plane, component.Width, resolutions, scratch, workers);
+        }
+
+        // The low-pass sub-band is at the top left of the plane: its rows are made contiguous
+        var width = resolutions[0].Width;
+        var height = resolutions[0].Height;
+        for (var y = 1; y < height; y++)
+        {
+            plane.Span.Slice(y * component.Width, width).CopyTo(plane.Span.Slice(y * width, width));
+        }
+
+        component.SetSampleArea(component.OutputArea);
     }
 
     /// <summary>Determines whether a code-block has coefficients in a window of its sub-band.</summary>

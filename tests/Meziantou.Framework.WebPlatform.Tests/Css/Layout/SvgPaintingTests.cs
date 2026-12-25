@@ -114,6 +114,31 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.Contains("fill #008000", Dump(document), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("M0 0H10V10", new double[] { 0, 45, 90 })]
+
+    // A segment of zero length takes the direction of the next segments at its start, and the one of the previous segments at its end
+    [InlineData("M0 0h0H10h0V10v0", new double[] { 0, 0, 45, 45, 90, 90 })]
+    [InlineData("M0 0h0h0", new double[] { 0, 0, 0 })]
+    [InlineData("M0 0h0H10V10Z", new double[] { -67.5, 0, 45, 157.5, -67.5 })]
+    [InlineData("M0 0h0ZM0 0V10h0", new double[] { 0, 0, 0, 90, 90, 90 })]
+    public void Marker_Directions(string data, double[] expected)
+    {
+        // (a rotation of the content, so that the display list has a matrix for the markers that are not rotated)
+        var document = Parse("<svg width=100 height=100 style='display: block'><marker id=m orient=auto overflow=visible markerUnits=userSpaceOnUse><rect width=1 height=1 fill=red transform=rotate(10) /></marker><path fill=none d='" + data + "' style='marker: url(#m)' /></svg>");
+        var angles = Items(document).OfType<TransformItem>().Select(item => item.Matrix).Where(matrix => matrix.Matrix3d is null).Select(matrix => GetAngle(matrix.Apply(new PhysicalOffset(0, 0)), matrix.Apply(new PhysicalOffset(1, 0))));
+        Assert.Equal(expected, angles);
+
+        static double GetAngle(PhysicalOffset origin, PhysicalOffset unit) => Math.Round(Math.Atan2(unit.Y - origin.Y, unit.X - origin.X) * 180 / Math.PI, 6, MidpointRounding.ToEven) - 10;
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Marker_ManySegmentsOfZeroLength()
+    {
+        var document = Parse("<svg><marker id=m></marker><path marker-mid='url(#m)' d='M0 0" + string.Concat(Enumerable.Repeat("h0", 300_000)) + "' /></svg>");
+        _ = CpuTimeBudget.Run("Painting the markers of segments without direction", TimeSpan.FromSeconds(20), () => document.GetDisplayList());
+    }
+
     [Fact]
     public void Pattern_TileIsADisplayList()
     {
@@ -144,6 +169,83 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.All(content.Content.Items.ToArray().OfType<DrawPathItem>(), item => Assert.Null(item.Paint.Shader));
         Assert.Contains("stroke #008000", content.Content.Dump(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Pattern_TileIsPaintedOnceForTheElementsItFills()
+    {
+        // 1,100 shapes and 100 elements by tile: more elements than the limit of the nested contents of a painting
+        var document = Parse($"""
+            <svg width=800 height=600 style='display: block'>
+              <pattern id=p width=8 height=8 patternUnits=userSpaceOnUse>{string.Concat(Enumerable.Repeat("<rect width=8 height=8 fill='rgb(0, 0, 255)'/>", 100))}</pattern>
+              {string.Concat(Enumerable.Range(0, 1100).Select(i => string.Create(CultureInfo.InvariantCulture, $"<rect x={i % 60 * 10} y={i / 60 * 10} width={5 + (i % 3)} height=9 fill='url(#p)'/>")))}
+            </svg>
+            """);
+        var tiles = Items(document).OfType<DrawPathItem>().Select(item => GetTile(item)).ToArray();
+        Assert.Equal(1100, tiles.Length);
+        Assert.All(tiles, tile => Assert.Same(tiles[0], tile));
+        Assert.Equal(100, tiles[0].Items.ToArray().OfType<DrawPathItem>().Count());
+    }
+
+    [Theory]
+    [InlineData("patternUnits=objectBoundingBox width='.5' height='.5'", "<rect width=10 height=10 />")]
+    [InlineData("patternUnits=userSpaceOnUse width=10 height=10 patternContentUnits=objectBoundingBox", "<rect width='.1' height='.1' />")]
+    [InlineData("patternUnits=userSpaceOnUse width=10 height=10", "<rect width=10 height=10 fill='context-fill' />")]
+    [InlineData("patternUnits=userSpaceOnUse width=10 height=10", "<rect width=10 height=10 fill='url(#n)' />")]
+    public void Pattern_TileIsPaintedForTheContextOfTheElement(string attributes, string content)
+    {
+        // The two uses give another bounding box and other context paints to the element filled by the pattern
+        var shape = "<rect width=20 height=20 fill='url(#p)' />";
+        string Svg(string uses) => $"""
+            <svg width=800 height=600 style='display: block'>
+              <pattern id=p {attributes}>{content}</pattern>
+              <pattern id=n width=5 height=5 patternUnits=userSpaceOnUse><rect width=5 height=5 fill='context-fill' /></pattern>
+              <g id=a>{shape}</g><g id=b>{shape.Replace("width=20", "width=40", StringComparison.Ordinal)}</g>{uses}
+            </svg>
+            """;
+        const string First = "<use href='#a' fill='rgb(255, 0, 0)' />";
+        const string Second = "<use href='#b' fill='rgb(0, 0, 255)' />";
+        var expected = new[] { First, Second }.Select(use => GetTile(Items(Parse(Svg(use))).OfType<DrawPathItem>().Last()).Dump());
+        var tiles = Items(Parse(Svg(First + Second))).OfType<DrawPathItem>().TakeLast(2).Select(item => GetTile(item).Dump());
+        Assert.Equal(expected, tiles);
+    }
+
+    [Fact]
+    public void Pattern_TileWithACycleIsNotReusedOutsideOfTheCycle()
+    {
+        // The reference of b to a is only invalid in the content of a
+        var document = Parse("""
+            <svg width=100 height=100 style='display: block'>
+              <pattern id=a width=10 height=10 patternUnits=userSpaceOnUse><rect width=10 height=10 fill='url(#b) rgb(1, 1, 1)'/></pattern>
+              <pattern id=b width=10 height=10 patternUnits=userSpaceOnUse><rect width=10 height=10 fill='url(#a) rgb(2, 2, 2)'/></pattern>
+              <rect width=50 height=50 fill='url(#a)'/><rect width=50 height=50 fill='url(#b)'/><rect width=50 height=50 fill='url(#a)'/>
+            </svg>
+            """);
+        Assert.Equal(["#020202", "#010101", "#020202"], Items(document).OfType<DrawPathItem>().Select(item =>
+        {
+            var nested = GetTile(Assert.Single(GetTile(item).Items.ToArray().OfType<DrawPathItem>()));
+            return nested.Dump().Split("fill ")[1][..7];
+        }));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Pattern_ElementsPaintedByNestedPatternsAreLimited()
+    {
+        // Each pattern has 10 rects filled by the previous one: the rendering of the last one draws 10^8 rects
+        var patterns = new StringBuilder("<pattern id=p0 width=9 height=9 patternUnits=userSpaceOnUse><rect width=9 height=9 /></pattern>");
+        for (var i = 1; i <= 8; i++)
+        {
+            patterns.Append(CultureInfo.InvariantCulture, $"<pattern id=p{i} width=9 height=9 patternUnits=userSpaceOnUse>").Insert(patterns.Length, $"<rect width=9 height=9 fill='url(#p{i - 1})' />", 10).Append("</pattern>");
+        }
+
+        var document = Parse($"<svg width=100 height=100 style='display: block'>{patterns}<rect width=100 height=100 fill='url(#p8)' /></svg>");
+        var count = CpuTimeBudget.Run("Painting nested patterns", TimeSpan.FromSeconds(10), () => Count(document.GetDisplayList()!));
+        Assert.InRange(count, 10_000, 300_000);
+
+        static long Count(DisplayList list) => list.Items.ToArray().OfType<DrawPathItem>().Sum(item => 1 + (item.Paint.Shader is TiledShader ? Count(GetTile(item)) : 0));
+    }
+
+    private static DisplayList GetTile(DrawPathItem item)
+        => Assert.IsType<DisplayListShader>(Assert.IsType<TiledShader>(item.Paint.Shader).Content).Content;
 
     [Fact]
     public void Stroke_PathLengthScalesTheDashes()
@@ -333,6 +435,52 @@ public sealed class SvgPaintingTests : IDisposable
         var document = Parse($"<svg width=100 height=100 style='display: block'><defs>{groups}</defs><use href='#g8'/></svg>");
         var count = CpuTimeBudget.Run("Painting a fan-out of use elements", TimeSpan.FromSeconds(10), () => Items(document).OfType<DrawPathItem>().Count());
         Assert.InRange(count, 10_000, 100_000);
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("clipPath", "clip-path", 3, false)]
+    [InlineData("clipPath", "clip-path", 8, true)]
+    [InlineData("mask", "mask", 3, false)]
+    [InlineData("mask", "mask", 7, true)]
+    public void NestedClipPathsAndMasks_LayersOpenedByAFanOutAreLimited(string elementName, string property, int depth, bool isLimited)
+    {
+        // Each element has 8 children that use the previous one: 8^depth references, that open layers
+        var elements = new StringBuilder($"<{elementName} id=e0><rect width=5 height=5 fill=white /></{elementName}>");
+        for (var i = 1; i <= depth; i++)
+        {
+            elements.Append(CultureInfo.InvariantCulture, $"<{elementName} id=e{i}>");
+            elements.Insert(elements.Length, string.Create(CultureInfo.InvariantCulture, $"<rect width=9 height=9 fill=white {property}='url(#e{i - 1})' />"), 8);
+            elements.Append(CultureInfo.InvariantCulture, $"</{elementName}>");
+        }
+
+        var document = Parse(string.Create(CultureInfo.InvariantCulture, $"<svg width=100 height=100 style='display: block'><defs>{elements}</defs><rect width=100 height=100 {property}='url(#e{depth})' /></svg>"));
+        var count = CpuTimeBudget.Run("Painting a fan-out of nested SVG resources", TimeSpan.FromSeconds(10), () => Items(document).OfType<SaveLayerItem>().Count());
+        if (isLimited)
+        {
+            Assert.InRange(count, 5_000, 20_000);
+        }
+        else
+        {
+            // The layer of each clipped rect (8 + 8^2 + 8^3), and the one of its clip path or its mask (and of the mask layer)
+            Assert.Equal((8 + 64 + 512 + 1) * (elementName == "mask" ? 3 : 2), count);
+        }
+
+        // The point is in the clipping path of the rects, and not in the one of the first element of the chain
+        if (elementName == "clipPath")
+        {
+            Assert.Null(CpuTimeBudget.Run("Hit testing a fan-out of nested clip paths", TimeSpan.FromSeconds(10), () => document.ElementFromPoint(7, 7) as SvgRectElement));
+        }
+    }
+
+    [Theory]
+    [InlineData("<mask id=a><rect id=r width=50 height=50 fill=white mask='url(#a)' /></mask>")]
+    [InlineData("<mask id=a><rect id=r width=50 height=50 fill=white mask='url(#b)' /></mask><mask id=b><rect width=20 height=20 fill=white mask='url(#a)' /></mask>")]
+    [InlineData("<mask id=a><rect id=r width=50 height=50 fill='url(#p)' /></mask><pattern id=p width=10 height=10 patternUnits=userSpaceOnUse><rect width=10 height=10 fill=white mask='url(#a)' /></pattern>")]
+    public void Mask_ReferenceCycleIsIgnored(string elements)
+    {
+        // https://drafts.fxtf.org/css-masking/#MaskElement: the reference to the mask being painted is invalid
+        var document = Parse($"<svg width=100 height=100 style='display: block'>{elements}<rect width=100 height=100 mask='url(#a)' /></svg>");
+        Assert.Contains(Items(document).OfType<DrawPathItem>(), item => ReferenceEquals(item.Source, document.GetElementById("r")));
     }
 
     [Fact(DisableParallelization = true)]

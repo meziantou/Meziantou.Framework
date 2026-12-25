@@ -385,6 +385,25 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>
+    /// Returns the error of the radii of an arc that are scaled up because they are too small for its ends, for an error of the
+    /// coordinates of the ends. The radii are scaled up by sqrt(lambda), computed from the half distance between the ends (x1, y1)
+    /// in the axes of the ellipse: its relative error, (|x1| / rx² + |y1| / ry²) / lambda times the error of the ends, is the
+    /// one of the radii, and of the points far from the ends (a thin half ellipse).
+    /// </summary>
+    private static double GetScaledArcError(SvgPathData.SvgArc arc, double[] values, SvgPathData.SvgPoint start, SvgPathData.SvgPoint end, double error)
+    {
+        var (rx, ry) = (Math.Abs(values[0]), Math.Abs(values[1]));
+        if (arc.RadiusX <= rx)
+            return 0;
+
+        var (dx, dy) = ((start.X - end.X) / 2, (start.Y - end.Y) / 2);
+        var x1 = Math.Abs((arc.Cos * dx) + (arc.Sin * dy));
+        var y1 = Math.Abs((-arc.Sin * dx) + (arc.Cos * dy));
+        var lambda = (x1 * x1 / (rx * rx)) + (y1 * y1 / (ry * ry));
+        return error * Math.Max(arc.RadiusX, arc.RadiusY) * ((x1 / (rx * rx)) + (y1 / (ry * ry))) / lambda;
+    }
+
+    /// <summary>
     /// Checks that two path data have the same geometry, whatever their segments: the same subpaths that have a length, open or
     /// closed, with the same start, the same length and the same points along them, up to the rounding of the coordinates and
     /// the approximation of the length of the curves. The length and the points are computed by <see cref="SvgPathGeometry"/>,
@@ -411,21 +430,68 @@ public static partial class WebPlatformFuzzTargets
 
         var magnitude = values.Aggregate(1d, (max, value) => Math.Max(max, Math.Abs(value)));
         var coordinateTolerance = (Math.Max(expectedSegments.Count, actualSegments.Count) + 2) * 2.4e-7 * magnitude;
+        var arcTolerance = Math.Max(GetArcsTolerance(expectedSegments, coordinateTolerance), GetArcsTolerance(actualSegments, coordinateTolerance));
         var expectedSubpaths = GetSubpathsWithLength(expectedSegments);
         var actualSubpaths = GetSubpathsWithLength(actualSegments);
-        FuzzAssert.Equal(expectedSubpaths.Count, actualSubpaths.Count, $"The path data {FuzzAssert.Format(expected)} is rewritten with other subpaths: {FuzzAssert.Format(actual)}");
-        for (var i = 0; i < expectedSubpaths.Count; i++)
+        // Several pairs of subpaths can match when they are short, so the search goes back to the other choices when it fails
+        string? firstDifference = null;
+        var visited = new HashSet<(int Expected, int Actual)>();
+        var pending = new Stack<(int Expected, int Actual)>();
+        pending.Push((0, 0));
+        var isSame = false;
+        while (pending.TryPop(out var position))
         {
-            var (expectedGeometry, expectedClosed) = expectedSubpaths[i];
-            var (actualGeometry, actualClosed) = actualSubpaths[i];
-            var message = $"The subpath {i.ToString(CultureInfo.InvariantCulture)} of {FuzzAssert.Format(expected)} is rewritten with another geometry: {FuzzAssert.Format(actual)}";
-            FuzzAssert.Equal(expectedClosed, actualClosed, message);
+            if (!visited.Add(position))
+                continue;
+
+            var (expectedIndex, actualIndex) = position;
+            if (expectedIndex == expectedSubpaths.Count && actualIndex == actualSubpaths.Count)
+            {
+                isSame = true;
+                break;
+            }
+
+            var expectedSubpath = expectedIndex < expectedSubpaths.Count ? expectedSubpaths[expectedIndex] : default;
+            var actualSubpath = actualIndex < actualSubpaths.Count ? actualSubpaths[actualIndex] : default;
+            if (IsNegligible(actualSubpath.Geometry))
+            {
+                pending.Push((expectedIndex, actualIndex + 1));
+            }
+
+            if (IsNegligible(expectedSubpath.Geometry))
+            {
+                pending.Push((expectedIndex + 1, actualIndex));
+            }
+
+            if (GetDifference(expectedSubpath, actualSubpath) is { } difference)
+            {
+                firstDifference ??= $"subpath {expectedIndex.ToString(CultureInfo.InvariantCulture)}: {difference}";
+            }
+            else
+            {
+                pending.Push((expectedIndex + 1, actualIndex + 1));
+            }
+        }
+
+        FuzzAssert.True(isSame, $"The path data {FuzzAssert.Format(expected)} is rewritten with another geometry: {FuzzAssert.Format(actual)} ({firstDifference})");
+
+        // A subpath that is shorter than the error of its points can have no length once its coordinates are rounded (v500v50v5 and
+        // v555 at y=11217141760, where the single-precision numbers are multiples of 1024)
+        bool IsNegligible(SvgPathGeometry? geometry) => geometry is not null && geometry.TotalLength <= coordinateTolerance;
+
+        string? GetDifference((SvgPathGeometry? Geometry, bool Closed) expectedSubpath, (SvgPathGeometry? Geometry, bool Closed) actualSubpath)
+        {
+            if (expectedSubpath.Geometry is not { } expectedGeometry || actualSubpath.Geometry is not { } actualGeometry)
+                return $"{expectedSubpaths.Count} subpaths, then {actualSubpaths.Count}";
+
+            if (expectedSubpath.Closed != actualSubpath.Closed)
+                return $"closed: {expectedSubpath.Closed}, then {actualSubpath.Closed}";
 
             // The length of a curve is approximated within a relative error of 1e-5
             var length = Math.Max(expectedGeometry.TotalLength, actualGeometry.TotalLength);
-            var lengthTolerance = (1e-5 * Math.Max(1, length)) + (4 * coordinateTolerance);
-            FuzzAssert.True(Math.Abs(expectedGeometry.TotalLength - actualGeometry.TotalLength) <= lengthTolerance,
-                $"{message} (length {expectedGeometry.TotalLength.ToString(CultureInfo.InvariantCulture)} != {actualGeometry.TotalLength.ToString(CultureInfo.InvariantCulture)})");
+            var lengthTolerance = (1e-5 * Math.Max(1, length)) + (4 * coordinateTolerance) + arcTolerance;
+            if (!(Math.Abs(expectedGeometry.TotalLength - actualGeometry.TotalLength) <= lengthTolerance))
+                return $"length {expectedGeometry.TotalLength.ToString(CultureInfo.InvariantCulture)} != {actualGeometry.TotalLength.ToString(CultureInfo.InvariantCulture)}";
 
             var commonLength = Math.Min(expectedGeometry.TotalLength, actualGeometry.TotalLength);
             for (var k = 0; k <= 16; k++)
@@ -433,9 +499,46 @@ public static partial class WebPlatformFuzzTargets
                 var distance = commonLength * k / 16;
                 var expectedPoint = expectedGeometry.GetPointAtLength(distance);
                 var actualPoint = actualGeometry.GetPointAtLength(distance);
-                FuzzAssert.True((expectedPoint - actualPoint).Length <= (2 * lengthTolerance) + coordinateTolerance,
-                    $"{message} (the point at {distance.ToString(CultureInfo.InvariantCulture)} is {FormatPoint(actualPoint)} instead of {FormatPoint(expectedPoint)})");
+                if (!((expectedPoint - actualPoint).Length <= (2 * lengthTolerance) + coordinateTolerance))
+                    return $"the point at {distance.ToString(CultureInfo.InvariantCulture)} is {FormatPoint(actualPoint)} instead of {FormatPoint(expectedPoint)}";
             }
+
+            return null;
+        }
+
+        // The error of the length of the arcs whose radii are scaled up: at most the one of the circumference of an ellipse. An arc
+        // with a radius smaller than the error of its ends can be any part of its ellipse, or not be drawn when its ends are equal.
+        static double GetArcsTolerance(List<(char Type, double[] Values)> segments, double error)
+        {
+            var result = 0d;
+            SvgPathData.SvgPoint current = default, start = default;
+            foreach (var (type, values) in segments)
+            {
+                if (type == 'Z')
+                {
+                    current = start;
+                    continue;
+                }
+
+                var end = new SvgPathData.SvgPoint(values[^2], values[^1]);
+                if (type == 'A' && Math.Min(Math.Abs(values[0]), Math.Abs(values[1])) is > 0 and var minRadius && minRadius <= error)
+                {
+                    result += 2 * Math.PI * Math.Max(Math.Abs(values[0]), Math.Abs(values[1]));
+                }
+
+                if (type == 'A' && SvgPathData.SvgArc.TryCreate(current, values[0], values[1], values[2], values[3] != 0, values[4] != 0, end, out var arc))
+                {
+                    result += 2 * Math.PI * GetScaledArcError(arc, values, current, end, error);
+                }
+
+                current = end;
+                if (type == 'M')
+                {
+                    start = end;
+                }
+            }
+
+            return result;
         }
 
         static string FormatPoint(SvgPathData.SvgPoint point) => point.X.ToString("R", CultureInfo.InvariantCulture) + " " + point.Y.ToString("R", CultureInfo.InvariantCulture);

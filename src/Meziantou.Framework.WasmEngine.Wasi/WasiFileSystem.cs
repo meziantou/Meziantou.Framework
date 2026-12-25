@@ -1,3 +1,5 @@
+using Meziantou.Framework.WasmEngine.Wasi.Internal;
+
 namespace Meziantou.Framework.WasmEngine.Wasi;
 
 /// <summary>
@@ -11,7 +13,8 @@ namespace Meziantou.Framework.WasmEngine.Wasi;
 /// segments; the root is the empty string. WASI resolves the paths of the module before calling the file system: it
 /// follows the symbolic links (<see cref="ReadSymbolicLink"/>) and rejects the paths that leave the directory they are
 /// relative to, so that the module cannot reach the files outside of the file system. The entries of a path before the
-/// last one are directories, never symbolic links: a file system does not need to follow a link.
+/// last one are directories, never symbolic links: a file system does not need to follow a link. A path has at most 1,024
+/// directories.
 /// </para>
 /// <para>
 /// WASI checks the preconditions of the operations before calling the methods (the type of the file, an existing
@@ -32,6 +35,22 @@ public abstract class WasiFileSystem
 
     /// <summary>The device of the files of the file system, distinct for each file system.</summary>
     internal ulong Device { get; }
+
+    /// <summary>
+    /// Whether the open directories of the file system (<see cref="OpenRootDirectory"/>) designate the same directory until
+    /// they are disposed, even when it is moved, and the file system finds an open file from its stream
+    /// (<see cref="GetOpenFileStat"/>). The descriptors of the module then hold them, else they hold paths.
+    /// </summary>
+    internal virtual bool KeepsOpenDirectories => false;
+
+    /// <summary>Opens the root of the file system: WASI resolves the paths of the module from it, directory by directory.</summary>
+    internal virtual WasiOpenDirectory OpenRootDirectory() => new WasiPathDirectory(this, "");
+
+    /// <summary>Returns the status of a file from the stream that <see cref="OpenFile"/> returned, or null when the file system only knows the paths.</summary>
+    internal virtual WasiFileStat? GetOpenFileStat(Stream stream) => null;
+
+    /// <summary>Changes the times of a file from the stream that <see cref="OpenFile"/> returned, or returns false when the file system only knows the paths.</summary>
+    internal virtual bool TrySetOpenFileTimes(Stream stream, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime) => false;
 
     /// <summary>Gets whether the module can only read the file system: the operations that change it return <see cref="WasiErrno.ReadOnlyFileSystem"/>.</summary>
     public virtual bool IsReadOnly => false;
@@ -68,7 +87,11 @@ public abstract class WasiFileSystem
 
     /// <summary>Moves a file, a directory or a symbolic link.</summary>
     /// <param name="sourcePath">The path of the existing file, which is not the root.</param>
-    /// <param name="destinationPath">The new path of the file, which does not exist. Its parent is an existing directory, which is not inside <paramref name="sourcePath"/>.</param>
+    /// <param name="destinationPath">
+    /// The new path of the file, which does not exist. Its parent is an existing directory, which is not inside
+    /// <paramref name="sourcePath"/>. When the file system ignores the case of the names, it can also be the path of the
+    /// source with another case: the file gets the new name.
+    /// </param>
     public abstract void Move(string sourcePath, string destinationPath);
 
     /// <summary>

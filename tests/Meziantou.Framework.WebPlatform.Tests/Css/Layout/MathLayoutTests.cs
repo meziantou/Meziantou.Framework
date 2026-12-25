@@ -359,6 +359,50 @@ public sealed class MathLayoutTests : IDisposable
     }
 
     [Fact]
+    public void GlyphAssembly_PositionsOfTheGlyphs()
+    {
+        // The parts are 10, 5, 5... and 20 font units long and overlap by 1 unit
+        var font = GetArimo();
+        var glyph = font.GetGlyph('|');
+        var other = font.GetGlyph('_');
+        MathAssemblyPart[] parts = [new(glyph, 0, 1, 10, IsExtender: false), new(other, 1, 1, 5, IsExtender: true), new(glyph, 1, 0, 20, IsExtender: false)];
+        var shaped = MathStretchyGlyphs.ShapeAssembly(font, 20, new MathConstruction([], parts, 0, 1), 60, vertical: false);
+        var glyphs = new List<MathPlacedGlyph>();
+        foreach (var placed in shaped.Glyphs)
+        {
+            glyphs.Add(placed);
+        }
+
+        Assert.Equal(shaped.Glyphs.Length, glyphs.Count);
+        Assert.True(glyphs.Count > 5);
+        Assert.Equal(glyph, glyphs[0].Glyph);
+        Assert.Equal(glyph, glyphs[^1].Glyph);
+        Assert.Equal(0, glyphs[0].X);
+        Assert.All(glyphs, placed => Assert.Equal(0, placed.Y));
+        for (var i = 1; i < glyphs.Count - 1; i++)
+        {
+            Assert.Equal(other, glyphs[i].Glyph);
+            Assert.True(glyphs[i].X > glyphs[i - 1].X);
+            Assert.True(i < 3 || Math.Abs((glyphs[i].X - glyphs[i - 1].X) - (glyphs[2].X - glyphs[1].X)) < 1e-9);
+        }
+
+        Assert.Equal(shaped.Width, glyphs[^1].X + (20 * 20d / font.Font.UnitsPerEm), 6);
+    }
+
+    [Fact]
+    public void GlyphAssembly_TheRepetitionsOfAnExtenderAreStoredOnce()
+    {
+        var font = GetArimo();
+        var glyph = font.GetGlyph('|');
+        MathStretchyGlyphs.Shape(font, 20, glyph, '|', vertical: true, 100);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var shaped = MathStretchyGlyphs.Shape(font, 20, glyph, '|', vertical: true, 100_000)!;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(shaped.Glyphs.Length > 1000);
+        Assert.True(allocated < 4096, $"Allocated {allocated} bytes for {shaped.Glyphs.Length} glyphs");
+    }
+
+    [Fact]
     public void GlyphAssembly_TheNumberOfGlyphsIsLimitedWhenTheAssemblyHasManyExtenders()
     {
         // An assembly of 1,000 tiny extenders, each repeated to reach a huge size
@@ -402,6 +446,115 @@ public sealed class MathLayoutTests : IDisposable
         Assert.True(glyph > 0);
         var rect = GetRect(document, "s");
         Assert.Equal(isMirrored, items[glyph - 1] is TransformItem { Matrix: { A: -1, D: 1 } matrix } && matrix.E / 2 > rect.Left + (rect.Width / 2));
+    }
+
+    [Theory]
+    [InlineData("mi")]
+    [InlineData("mn")]
+    [InlineData("mo")]
+    [InlineData("ms")]
+    [InlineData("mtext")]
+    [InlineData("mrow")]
+    [InlineData("mstyle")]
+    [InlineData("msqrt")]
+    [InlineData("mpadded")]
+    [InlineData("mfrac")]
+    [InlineData("mtd")]
+    public void AbsolutelyPositionedChild_HasOneFragment(string name)
+    {
+        foreach (var content in new[] { "", "X", "<div>X</div>" })
+        {
+            var document = Parse($"<math><{name} id=parent>{content}<div id=a style='position: absolute; width: 7px; height: 5px'></div></{name}></math>");
+            var element = document.GetElementById("a")!;
+            Assert.Equal(1u, element.GetClientRects().Length);
+            Assert.Equal((7d, 5d), (GetRect(document, "a").Width, GetRect(document, "a").Height));
+
+            // It stays the only one when its contents change
+            element.AppendChild(document.CreateElement("br"));
+            Assert.Equal(1u, element.GetClientRects().Length);
+        }
+    }
+
+    [Fact]
+    public void AbsolutelyPositionedChild_OfATokenElement_IsAtItsStaticPosition()
+    {
+        // The static position in the contents of the token element: after the block, in the line
+        var document = Parse("""
+            <math><mtext><div style="width: 30px; height: 20px"></div><div id=a style="position: absolute">X</div></mtext></math>
+            <math><mtext id=t>XX<span id=b style="position: absolute">X</span></mtext></math>
+            """);
+        Assert.Equal(20, GetRect(document, "a").Top);
+        Assert.Equal(GetRect(document, "t").Left + 40, GetRect(document, "b").Left);
+    }
+
+    [Fact]
+    public void AbsolutelyPositionedChild_OfATokenElement_ContentsChanged()
+    {
+        var document = Parse("<math><mtext><div style='position: absolute'><span><span style='display: table-caption'>a<b id=m style='display: inline-block'>m</b></span>lorem ipsum<br id=br> </span></div></mtext></math>");
+        var element = document.GetElementById("m")!;
+        Assert.Equal(1u, element.GetClientRects().Length);
+        document.GetElementById("br")!.After(document.CreateElement("i"));
+        Assert.Equal(1u, element.GetClientRects().Length);
+    }
+
+    [Fact]
+    public void AbsolutelyPositionedChild_NestedTokenElements_AreLaidOutOnce()
+    {
+        Assert.InRange(Count(100), 100, 2 * Count(50));
+
+        long Count(int depth)
+        {
+            var document = Parse(string.Concat(Enumerable.Repeat("<math><mtext><div style='position: absolute'>", depth)) + "<b id=x style='display: inline-block'>x</b>");
+            var engine = document.GetLayoutEngine();
+            Assert.Equal(1u, document.GetElementById("x")!.GetClientRects().Length);
+            return engine.BoxLayoutCount;
+        }
+    }
+
+    // The children of a row, the operands of the scripts and the cells are laid out again once their target size is known: with
+    // twice the layouts at each level, 12 more levels would multiply the allocations by 4096. The printed documents and the ones with
+    // scroll markers do not keep the layouts of a pass for the next ones
+    [Theory]
+    [InlineData("screen", "<mfrac><mo>(</mo><mrow>")]
+    [InlineData("print", "<mfrac><mo>(</mo><mrow>")]
+    [InlineData("scroll-markers", "<mfrac><mo>(</mo><mrow>")]
+    [InlineData("screen", "<msub><mo>(</mo><mrow>")]
+    [InlineData("print", "<msub><mo>(</mo><mrow>")]
+    [InlineData("print", "<msup><mo>(</mo><mrow>")]
+    [InlineData("print", "<munder><mo>(</mo><mrow>")]
+    [InlineData("print", "<mmultiscripts><mo>(</mo><mrow>")]
+    [InlineData("print", "<mrow><mo>(</mo><mrow>")]
+    [InlineData("screen", "<mtable><mtr><mtd style='padding: 0'>")]
+    [InlineData("print", "<mtable><mtr><mtd style='padding: 0'>")]
+    [InlineData("print", "<mtable><mtr><mtd><mo>(</mo></mtd><mtd>")]
+    public void NestedElements_AreLaidOutInPolynomialTime(string mode, string level)
+    {
+        Measure(4);
+        var allocated = Measure(12);
+        var allocatedDeeper = Measure(24);
+        Assert.True(allocatedDeeper < allocated * 24, $"Allocated {allocated} bytes for 12 levels and {allocatedDeeper} bytes for 24 levels");
+
+        // (work that allocates nothing must not be exponential either: this layout would not end)
+        Measure(40);
+
+        long Measure(int depth)
+        {
+            var html = "<!DOCTYPE html><math><mrow>" + string.Concat(Enumerable.Repeat(level, depth)) + "<mi>x</mi>";
+            var document = Parse(mode == "scroll-markers" ? "<style>#s { overflow: auto; height: 10px; scroll-marker-group: after } #s div::scroll-marker { content: '' }</style><div id=s><div>x</div></div>" + html : html);
+            document.GetStyleEngine();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            if (mode == "print")
+            {
+                using var session = document.BeginPrint(new PrintOptions());
+                Assert.Single(session.GetPages());
+            }
+            else
+            {
+                document.GetLayoutEngine().EnsureLayout();
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     [Fact]

@@ -233,6 +233,85 @@ public sealed class ImageDecodingTests : IDisposable
     }
 
     [Fact]
+    public async Task ImageDecoder_CloseCancelsTheStream()
+    {
+        var engine = TestScriptEngines.Create();
+        try
+        {
+            var context = _pages.Load("""
+                <script>
+                  const log = [];
+                  const bytes = Uint8Array.from(atob('R0lGODlhAQABAIAAAP8AAAAAACwAAAAAAQABAAACAkQBADs='), c => c.charCodeAt(0));
+                  const data = new ReadableStream({
+                    start(controller) { controller.enqueue(bytes); },
+                    cancel() { log.push('cancel'); },
+                  });
+                  const decoder = new ImageDecoder({ type: 'image/gif', data });
+                  decoder.tracks.ready.then(() => {
+                    const completed = decoder.completed;
+                    decoder.close();
+                    return completed;
+                  }).catch(e => {
+                    log.push(e.name);
+                    document.title = log.join(' ');
+                  });
+                </script>
+                """, scriptEngine: engine);
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            while (context.Document.Title.Length == 0)
+            {
+                Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30), "The decoder was not closed");
+                using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                await context.EventLoop.RunUntilIdleAsync(cancellation.Token);
+                if (context.Document.Title.Length == 0)
+                {
+                    await Task.Delay(1);
+                }
+            }
+
+            Assert.Equal("cancel AbortError", context.Document.Title);
+        }
+        finally
+        {
+            TestScriptEngines.Dispose(engine);
+        }
+    }
+
+    [Fact]
+    public async Task ImageDecoder_DecodesARequestPerTask()
+    {
+        using var context = new BrowsingContext(new BrowsingContextOptions { RenderingBackend = new ImagingRenderingBackend() });
+        context.Navigate("https://example.com/", _ => "<p>Image</p>");
+        context.EventLoop.RunUntilIdle();
+
+        // The host cancels the event loop when the first frame is decoded: the other requests are not
+        var decoder = new WebCodecs.ImageDecoder(context.Window, new WebCodecs.ImageDecoderInit { Type = "image/gif", Data = ResetGifOfWpt.AsMemory() });
+        using var cancellation = new CancellationTokenSource();
+        var first = decoder.Decode();
+        var decodes = Enumerable.Range(0, 100).Select(_ => decoder.Decode()).ToArray();
+        var canceled = first.ContinueWith(_ => cancellation.Cancel(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(cancellation.Token));
+        await canceled;
+        Assert.DoesNotContain(decodes, decode => decode.IsCompleted);
+
+        context.EventLoop.RunUntilIdle();
+        var frames = (await Task.WhenAll(decodes)).Select(result => result.Image).ToArray();
+
+        // The frames of the same image share its pixels, and closing one does not change the others
+        var frame = (await first).Image;
+        var pixels = frame.GetRenderedPixels();
+        Assert.NotNull(pixels);
+        Assert.All(frames, other => Assert.Same(pixels, other.GetRenderedPixels()));
+        frame.Close();
+        Assert.Equal(pixels.PixelBytes.Length, (int)frames[0].AllocationSize());
+
+        // The other frames of the animation have their own pixels
+        var next = decoder.Decode(new WebCodecs.ImageDecodeOptions { FrameIndex = 1 });
+        context.EventLoop.RunUntilIdle();
+        Assert.NotSame(pixels, (await next).Image.GetRenderedPixels());
+    }
+
+    [Fact]
     public async Task ImageDecoder_RejectsTheFramesTheImageDoesNotHave()
     {
         using var context = new BrowsingContext(new BrowsingContextOptions { RenderingBackend = new ImagingRenderingBackend() });
@@ -1628,6 +1707,21 @@ public sealed class ImageDecodingTests : IDisposable
             seed = (seed * 1664525) + 1013904223;
             return (int)((seed >> 8) % (uint)maxValue);
         }
+    }
+
+    [Theory]
+    [InlineData(33_000, 4)]
+    [InlineData(4, 33_000)]
+    public void Limits_ImageLargerThanTheDefaultLimitsOfTheImagesIsDrawn(int width, int height)
+    {
+        var pixels = new Rgba32[width * height];
+        Array.Fill(pixels, Colors.Red);
+        _pages.Resources["/strip.png"] = (TestPages.CreatePng(width, height, pixels), "image/png");
+        var context = _pages.Load("<img src='/strip.png' style='display: block'>", width: 100, height: 100);
+
+        using var screenshot = context.TakeScreenshot();
+        Assert.Equal(Colors.Red, screenshot.GetPixel(2, 2));
+        Assert.Equal(Colors.White, screenshot.GetPixel(50, 50));
     }
 
     [Fact]

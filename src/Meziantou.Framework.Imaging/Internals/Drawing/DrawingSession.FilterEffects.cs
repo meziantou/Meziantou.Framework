@@ -236,9 +236,9 @@ internal sealed partial class DrawingSession
         var filter = (DropShadowFilter)level.Filter!;
         var (scaleX, scaleY) = level.FilterScale;
         var (residualX, residualY) = level.CasterResidual;
-        var (red, green, blue, alpha) = (filter.Color.R / 65535.0, filter.Color.G / 65535.0, filter.Color.B / 65535.0, filter.Color.A / 65535.0);
         var area = new Rectangle(0, 0, target.Image.Width, target.Image.Height);
         var processor = GetFilterProcessor(Math.Max(area.Width, caster?.Image.Width ?? 0));
+        var (red, green, blue, alpha) = processor.GetColor(filter.Color);
         var row = unsafe(MemoryMarshal.Cast<byte, Rgba64>(_filterRow!.Span));
         var targetFrame = target.Image.Frames[0];
         var targetStorage = targetFrame.GetStorage();
@@ -448,6 +448,23 @@ internal sealed partial class DrawingSession
             (int)Math.Min(drawn.Bottom + margin, bounds.Bottom));
     }
 
+    /// <summary>
+    /// Runs the callback of a filter on an image that becomes a part of its result. The callback draws as the draw calls
+    /// of this session do (<see cref="InheritRendering"/>), but its canvas is that image.
+    /// </summary>
+    /// <param name="image">The transparent image.</param>
+    /// <param name="placement">The transformation from the drawing to the pixels of the image.</param>
+    /// <param name="action">The callback.</param>
+    internal void DrawOnFilterImage(Image<Rgba64> image, AffineTransform placement, DrawingAction action)
+    {
+        var frame = image.Frames[0];
+        using var session = Begin(image, [frame], [frame.GetStorage()], _cancellationToken);
+        InheritRendering(session);
+        session.CanvasWidth = image.Width;
+        session.CanvasHeight = image.Height;
+        new DrawingCanvas(session).Transform(placement, action);
+    }
+
     /// <summary>Gets the processor of the filters and the row its pixels are read through.</summary>
     private FilterProcessor GetFilterProcessor(int width)
     {
@@ -458,7 +475,7 @@ internal sealed partial class DrawingSession
             _filterRow = ResampleWeights.Rent<Rgba64>(_image.Owner.Scope, Math.Max(width, Width));
         }
 
-        return _filterProcessor ??= new FilterProcessor(_image.Owner.Scope, _image.Configuration);
+        return _filterProcessor ??= new FilterProcessor(_image.Owner.Scope, _image.Configuration, this);
     }
 
     /// <summary>Gets the linear part of the transformation of the canvas, divided by <c>M33</c> when it is projective.</summary>

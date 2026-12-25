@@ -25,22 +25,33 @@ internal sealed class GridExplicitAxis
     /// </summary>
     public const int MaxLine = 10000;
 
-    private readonly Dictionary<string, List<int>>? _lineNames;
+    /// <summary>The implicitly-assigned names of the lines at the edges of the named areas (an area may be clamped), or null.</summary>
+    private readonly Dictionary<string, int>? _areaLines;
 
-    private GridExplicitAxis(GridTrackSize[] templateTracks, int trackCount, GridTrackSize[] autoTracks, Dictionary<string, List<int>>? lineNames, string[]?[]? explicitLineNames, int autoRepeatStart, int autoRepeatCount, bool autoFit)
+    /// <summary>The names given by the parent grid to the lines of a subgridded axis, or null.</summary>
+    private readonly SubgridLineNames? _inheritedNames;
+
+    /// <summary>The lines of the names used by the items of a subgridded axis that inherits names (null when no line has the name).</summary>
+    private Dictionary<string, List<int>?>? _resolvedLines;
+
+    /// <summary>The track sizing functions of the track list, the repetitions expanded, or null for a subgridded axis (its tracks are the ones of the parent grid).</summary>
+    private readonly GridTrackSize[]? _templateTracks;
+
+    private GridExplicitAxis(GridTrackSize[]? templateTracks, int trackCount, GridTrackSize[] autoTracks, GridLineNames? explicitNames, Dictionary<string, int>? areaLines, SubgridLineNames? inheritedNames, int autoRepeatStart, int autoRepeatCount, bool autoFit)
     {
-        TemplateTracks = templateTracks;
+        _templateTracks = templateTracks;
         TrackCount = trackCount;
         AutoTracks = autoTracks;
-        _lineNames = lineNames;
-        ExplicitLineNames = explicitLineNames;
+        ExplicitNames = explicitNames;
+        _areaLines = areaLines;
+        _inheritedNames = inheritedNames;
         AutoRepeatStart = autoRepeatStart;
         AutoRepeatCount = autoRepeatCount;
         IsAutoFit = autoFit;
     }
 
     /// <summary>The track sizing functions of the tracks of the track list (<c>grid-template-rows</c>, <c>grid-template-columns</c>), the repetitions expanded.</summary>
-    public GridTrackSize[] TemplateTracks { get; }
+    public GridTrackSize[] TemplateTracks => _templateTracks ?? [];
 
     /// <summary>The number of explicit tracks: the tracks of the track list, or the rows/columns of <c>grid-template-areas</c> when there are more.</summary>
     public int TrackCount { get; }
@@ -49,7 +60,10 @@ internal sealed class GridExplicitAxis
     public GridTrackSize[] AutoTracks { get; }
 
     /// <summary>The explicitly-assigned names of each explicit line (<see cref="TrackCount"/> + 1 entries; null when no line has a name), for the resolved value.</summary>
-    public string[]?[]? ExplicitLineNames { get; }
+    public string[]?[]? ExplicitLineNames => ExplicitNames?.Lines;
+
+    /// <summary>The explicitly-assigned names of the explicit lines, without the ones inherited by a subgridded axis, or null when no line has a name.</summary>
+    public GridLineNames? ExplicitNames { get; }
 
     /// <summary>The index of the first track of the automatic repetition (<c>auto-fill</c>, <c>auto-fit</c>).</summary>
     public int AutoRepeatStart { get; }
@@ -64,7 +78,7 @@ internal sealed class GridExplicitAxis
     /// Creates the stacking axis of a grid lanes container (https://drafts.csswg.org/css-grid-3/#abspos): one track, the stacking
     /// range, whose lines 1 (-2) and 2 (-1) are the start and end edges of the stacking range; the track lists are ignored.
     /// </summary>
-    public static GridExplicitAxis CreateStackingAxis() => new([GridTrackSize.Auto], 1, [GridTrackSize.Auto], null, null, 0, 0, autoFit: false);
+    public static GridExplicitAxis CreateStackingAxis() => new([GridTrackSize.Auto], 1, [GridTrackSize.Auto], null, null, null, 0, 0, autoFit: false);
 
     /// <summary>Returns whether an explicit track is one of the repetitions of <c>auto-fit</c>.</summary>
     public bool IsAutoFitTrack(int index) => IsAutoFit && index >= AutoRepeatStart && index < AutoRepeatStart + AutoRepeatCount;
@@ -77,21 +91,59 @@ internal sealed class GridExplicitAxis
     /// </summary>
     public GridTrackSize GetTrackSize(int index)
     {
-        if (index >= 0 && index < TemplateTracks.Length)
-            return TemplateTracks[index];
+        var templateCount = _templateTracks?.Length ?? TrackCount;
+        if (index >= 0 && index < templateCount)
+            return _templateTracks is null ? GridTrackSize.Auto : _templateTracks[index];
 
         var count = AutoTracks.Length;
         if (index >= 0)
-            return AutoTracks[(index - TemplateTracks.Length) % count];
+            return AutoTracks[(index - templateCount) % count];
 
         return AutoTracks[count - 1 - ((-index - 1) % count)];
     }
 
     /// <summary>Returns the explicit lines (in increasing order) that have a name, or null.</summary>
-    public List<int>? GetLines(string name) => _lineNames is not null && _lineNames.TryGetValue(name, out var lines) ? lines : null;
+    public List<int>? GetLines(string name)
+    {
+        var lines = ExplicitNames?.GetLines(name);
+        if (_areaLines is null && _inheritedNames is null)
+            return lines;
 
-    /// <summary>Returns whether a line has a name.</summary>
-    public bool HasLineName(string name) => _lineNames is not null && _lineNames.ContainsKey(name);
+        if (_resolvedLines is not null && _resolvedLines.TryGetValue(name, out var resolved))
+            return resolved;
+
+        List<int>? otherLines = null;
+        if (_areaLines is not null && _areaLines.TryGetValue(name, out var areaLine))
+        {
+            otherLines = [areaLine];
+        }
+
+        _inheritedNames?.AddLines(name, ref otherLines);
+        if (otherLines is not null)
+        {
+            if (lines is not null)
+            {
+                otherLines.AddRange(lines);
+            }
+
+            // (several ancestors may give the same name to a line)
+            otherLines.Sort();
+            var count = 1;
+            for (var i = 1; i < otherLines.Count; i++)
+            {
+                if (otherLines[i] != otherLines[count - 1])
+                {
+                    otherLines[count++] = otherLines[i];
+                }
+            }
+
+            otherLines.RemoveRange(count, otherLines.Count - count);
+            lines = otherLines;
+        }
+
+        (_resolvedLines ??= new Dictionary<string, List<int>?>(StringComparer.Ordinal))[name] = lines;
+        return lines;
+    }
 
     /// <summary>
     /// Creates the explicit grid of an axis of a grid container whose content box has the given size in that axis (null when it
@@ -105,10 +157,10 @@ internal sealed class GridExplicitAxis
     /// <param name="minSize">The definite minimum size of the content box in the axis, or null.</param>
     /// <param name="gap">The used gap of the axis.</param>
     /// <param name="subgridSpan">The number of tracks of a subgridded axis (its explicit grid is the tracks it spans in its parent grid), or null for a standalone axis.</param>
-    /// <param name="inheritedLineNames">The names of the lines of a subgridded axis given by the parent grid (one entry per line), or null.</param>
+    /// <param name="inheritedLineNames">The names of the lines of a subgridded axis given by the parent grid, or null.</param>
     /// <param name="intrinsicSizes">The hypothetical sizes of the tracks with intrinsic sizing functions of a grid lanes container (https://drafts.csswg.org/css-grid-3/#repeat-intrinsic), or null.</param>
     /// <param name="repetitions">The number of repetitions of the automatic repetition, when it is imposed (the hypothetical layout of the intrinsic repetitions), or null.</param>
-    public static GridExplicitAxis Create(GridLayoutStyle grid, GridAxis axis, double? size, double? maxSize, double? minSize, double gap, int? subgridSpan = null, string[]?[]? inheritedLineNames = null, GridIntrinsicRepeatSizes? intrinsicSizes = null, int? repetitions = null)
+    public static GridExplicitAxis Create(GridLayoutStyle grid, GridAxis axis, double? size, double? maxSize, double? minSize, double gap, int? subgridSpan = null, SubgridLineNames? inheritedLineNames = null, GridIntrinsicRepeatSizes? intrinsicSizes = null, int? repetitions = null)
     {
         var trackList = axis == GridAxis.Columns ? grid.TemplateColumns : grid.TemplateRows;
         var autoTracks = axis == GridAxis.Columns ? grid.AutoColumns : grid.AutoRows;
@@ -128,11 +180,6 @@ internal sealed class GridExplicitAxis
             if (trackList.IsSubgrid)
             {
                 AddSubgridLineNames(trackList, span, lineNames);
-            }
-
-            for (var i = 0; i < span; i++)
-            {
-                tracks.Add(GridTrackSize.Auto);
             }
         }
         else if (!trackList.IsSubgrid)
@@ -172,42 +219,21 @@ internal sealed class GridExplicitAxis
         }
 
         var trackCount = subgridSpan ?? Math.Min(MaxLine, Math.Max(tracks.Count, areaCount));
-        var explicitNames = new string[]?[trackCount + 1];
-        var hasExplicitNames = false;
-        Dictionary<string, List<int>>? names = null;
+        string[]?[]? explicitNames = null;
         for (var line = 0; line < lineNames.Count && line <= trackCount; line++)
         {
             if (lineNames[line] is not { Count: > 0 } lineNameList)
                 continue;
 
-            explicitNames[line] = [.. lineNameList];
-            hasExplicitNames = true;
-            foreach (var name in lineNameList)
-            {
-                AddName(ref names, name, line);
-            }
-        }
-
-        // https://drafts.csswg.org/css-grid-2/#subgrid-line-name-inheritance: the subgridded lines receive the explicitly-assigned
-        // line names of the parent grid (and the names of its areas, see below), in addition to their own
-        if (inheritedLineNames is not null)
-        {
-            for (var line = 0; line < inheritedLineNames.Length && line <= trackCount; line++)
-            {
-                if (inheritedLineNames[line] is not { } inherited)
-                    continue;
-
-                foreach (var name in inherited)
-                {
-                    AddName(ref names, name, line);
-                }
-            }
+            (explicitNames ??= new string[]?[trackCount + 1])[line] = [.. lineNameList];
         }
 
         // https://drafts.csswg.org/css-grid-2/#implicit-named-lines: the named grid areas create implicitly-assigned line names
         // (foo-start and foo-end) on the lines of their edges (also in a subgridded axis, whose explicit grid they do not extend)
+        Dictionary<string, int>? areaLines = null;
         if (!areas.IsNone)
         {
+            areaLines = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var areaName in areas.AreaNames)
             {
                 if (!areas.TryGetArea(areaName, out var area))
@@ -223,30 +249,23 @@ internal sealed class GridExplicitAxis
 
                 if (start <= trackCount)
                 {
-                    AddName(ref names, areaName + "-start", start);
+                    areaLines[areaName + "-start"] = start;
                 }
 
                 if (end <= trackCount)
                 {
-                    AddName(ref names, areaName + "-end", end);
+                    areaLines[areaName + "-end"] = end;
                 }
             }
         }
 
-        if (names is not null)
-        {
-            foreach (var list in names.Values)
-            {
-                list.Sort();
-            }
-        }
-
         return new GridExplicitAxis(
-            [.. tracks.Count > trackCount ? tracks.GetRange(0, trackCount) : tracks],
+            subgridSpan is not null ? null : [.. tracks.Count > trackCount ? tracks.GetRange(0, trackCount) : tracks],
             trackCount,
             autoTracks.Length == 0 ? [GridTrackSize.Auto] : autoTracks,
-            names,
-            hasExplicitNames ? explicitNames : null,
+            explicitNames is null ? null : new GridLineNames(explicitNames),
+            areaLines,
+            inheritedLineNames,
             autoRepeatStart,
             autoRepeatCount,
             autoFit);
@@ -325,20 +344,6 @@ internal sealed class GridExplicitAxis
                         result.Add(namesOfLine.Length == 0 ? null : [.. namesOfLine]);
                     }
                 }
-            }
-        }
-
-        static void AddName(ref Dictionary<string, List<int>>? names, string name, int line)
-        {
-            names ??= new Dictionary<string, List<int>>(StringComparer.Ordinal);
-            if (!names.TryGetValue(name, out var list))
-            {
-                names[name] = list = [];
-            }
-
-            if (!list.Contains(line))
-            {
-                list.Add(line);
             }
         }
     }

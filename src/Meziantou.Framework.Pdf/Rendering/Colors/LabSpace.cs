@@ -3,10 +3,18 @@ using Meziantou.Framework.Pdf.Rendering.Functions;
 
 namespace Meziantou.Framework.Pdf.Rendering.Colors;
 
-internal sealed class LabSpace(PdfDictionary? dictionary) : RenderColorSpace
+internal sealed class LabSpace : RenderColorSpace
 {
-    private readonly double[] _whitePoint = CieConversion.ReadWhitePoint(dictionary);
-    private readonly double[] _range = RenderFunction.ReadNumbers(dictionary?.Get<PdfArray>(PdfName.Create("Range"))) is { Length: 4 } range ? range : [-100, 100, -100, 100];
+    private readonly double[] _whitePoint;
+    private readonly CieConversion _conversion;
+    private readonly double[] _range;
+
+    public LabSpace(PdfDictionary? dictionary)
+    {
+        _whitePoint = CieConversion.ReadWhitePoint(dictionary);
+        _conversion = new CieConversion(_whitePoint);
+        _range = ReadRange(dictionary);
+    }
 
     public override int ComponentCount => 3;
 
@@ -20,7 +28,24 @@ internal sealed class LabSpace(PdfDictionary? dictionary) : RenderColorSpace
         var m = (l + 16) / 116;
         var lx = m + (a / 500);
         var nz = m - (b / 200);
-        return CieConversion.FromXyz(_whitePoint[0] * G(lx), _whitePoint[1] * G(m), _whitePoint[2] * G(nz), _whitePoint);
+        return _conversion.FromXyz(_whitePoint[0] * G(lx), _whitePoint[1] * G(m), _whitePoint[2] * G(nz));
+    }
+
+    /// <summary>Reads the ranges of the a* and b* components: a pair that is reversed or not finite is the default one.</summary>
+    private static double[] ReadRange(PdfDictionary? dictionary)
+    {
+        if (RenderFunction.ReadNumbers(dictionary?.Get<PdfArray>(PdfName.Create("Range"))) is not { Length: 4 } range)
+            return [-100, 100, -100, 100];
+
+        for (var i = 0; i < range.Length; i += 2)
+        {
+            if (!double.IsFinite(range[i]) || !double.IsFinite(range[i + 1]) || range[i] > range[i + 1])
+            {
+                (range[i], range[i + 1]) = (-100, 100);
+            }
+        }
+
+        return range;
     }
 
     private static double G(double x) => x >= 6.0 / 29 ? x * x * x : 108.0 / 841 * (x - (4.0 / 29));

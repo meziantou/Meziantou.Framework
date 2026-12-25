@@ -18,10 +18,18 @@ internal static class ValueMatcher
     private const int MaxDepth = 64;
 
     /// <summary>
+    /// The most functions nested in each other that a value matches: the arguments of each one are matched by recursion, which
+    /// uses up to 10 KB of stack per function. As for <see cref="MaxRepetitions"/>, a fixed limit makes a value valid or not
+    /// whatever the size of the stack of the thread.
+    /// </summary>
+    internal const int MaxFunctionDepth = 64;
+
+    /// <summary>
     /// The most repetitions of a component a value matches: each repetition nests an enumerator, and a value that does not
     /// match is backtracked through all of them, so the cost grows with the square of the repetitions. A fixed limit makes
     /// a value with more repetitions (e.g. 100,000 tracks) not match in the same way and in the same time on every
-    /// platform, rather than as deep as the stack of the thread allows (much deeper on Linux than on macOS).
+    /// platform, rather than as deep as the stack of the thread allows (much deeper on Linux than on macOS). The longer
+    /// comma-separated lists (e.g. the vertices of a polygon()) are matched without nesting, see <see cref="MatchLongList"/>.
     /// </summary>
     internal const int MaxRepetitions = 1000;
 
@@ -29,7 +37,7 @@ internal static class ValueMatcher
     public static readonly FrozenSet<string> CssWideKeywords = FrozenSet.Create(StringComparer.Ordinal, "initial", "inherit", "unset", "revert", "revert-layer", "revert-rule");
 
     private static readonly FrozenSet<string> MathFunctions = FrozenSet.Create(StringComparer.Ordinal,
-        "calc", "min", "max", "clamp", "round", "mod", "rem", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "abs", "sign", "progress", "random", "calc-mix");
+        "calc", "-webkit-calc", "min", "max", "clamp", "round", "mod", "rem", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "abs", "sign", "progress", "random", "calc-mix");
 
     private static readonly FrozenSet<string> LengthUnits = FrozenSet.Create(StringComparer.Ordinal,
         "em", "rem", "ex", "rex", "cap", "rcap", "ch", "rch", "ic", "ric", "lh", "rlh",
@@ -55,7 +63,20 @@ internal static class ValueMatcher
     /// <param name="type">The type whose grammar is matched (e.g. grid-line), which may exclude keywords from &lt;custom-ident&gt;.</param>
     public static bool MatchAll(GrammarNode grammar, List<CssComponentValue> values, List<GrammarCapture>? captures, string? type = null)
     {
-        var context = new MatchContext(values, captures is not null, type is null ? null : CustomIdentExclusions.GetValueOrDefault(type), AcceptsPercentages(grammar), GetKeywords(grammar), GetAnchorFunctions(grammar), IsFlexBasisGrammar(grammar), AcceptsLengthPercentages(grammar));
+        if (MatchAll(grammar, values, captures, type, parent: null, out var exhaustedStack))
+            return true;
+
+        // Whether a value matches does not depend on the stack that is left when it is matched
+        return exhaustedStack && StackGuard.CanRunOnNewStack && MatchAllOnNewStack(grammar, values, captures, type);
+    }
+
+    private static bool MatchAllOnNewStack(GrammarNode grammar, List<CssComponentValue> values, List<GrammarCapture>? captures, string? type)
+        => StackGuard.RunOnNewStack(() => MatchAll(grammar, values, captures, type, parent: null, out _));
+
+    /// <param name="parent">The context of the value that contains the function whose arguments are matched.</param>
+    private static bool MatchAll(GrammarNode grammar, List<CssComponentValue> values, List<GrammarCapture>? captures, string? type, MatchContext? parent, out bool exhaustedStack)
+    {
+        var context = new MatchContext(parent, values, captures is not null, type is null ? null : CustomIdentExclusions.GetValueOrDefault(type), AcceptsPercentages(grammar), GetKeywords(grammar), GetAnchorFunctions(grammar), IsFlexBasisGrammar(grammar), AcceptsLengthPercentages(grammar));
         foreach (var (end, path) in MatchNode(grammar, context, 0, 0, root: true))
         {
             if (end == values.Count)
@@ -71,10 +92,12 @@ internal static class ValueMatcher
                     captures.Reverse();
                 }
 
+                exhaustedStack = false;
                 return true;
             }
         }
 
+        exhaustedStack = context.ExhaustedStack;
         return false;
     }
 
@@ -137,8 +160,55 @@ internal static class ValueMatcher
 
     private sealed record CapturePath(GrammarCapture Capture, CapturePath? Previous);
 
-    private sealed class MatchContext(List<CssComponentValue> values, bool capture, FrozenSet<string>? excludedIdents = null, bool percentagesAllowed = true, HashSet<string>? keywords = null, CssAnchorFunctions anchorFunctions = CssAnchorFunctions.None, bool excludesReferencedAnchorFunctions = false, bool percentagesAreLengths = false)
+    private sealed class MatchContext(MatchContext? parent, List<CssComponentValue> values, bool capture, FrozenSet<string>? excludedIdents = null, bool percentagesAllowed = true, HashSet<string>? keywords = null, CssAnchorFunctions anchorFunctions = CssAnchorFunctions.None, bool excludesReferencedAnchorFunctions = false, bool percentagesAreLengths = false)
     {
+        private readonly MatchContext? _root = parent?._root ?? parent;
+        private Dictionary<(FunctionNode Function, CssFunction Value), bool>? _functionResults;
+        private int _functionDepth;
+        private bool _exhaustedStack;
+
+        /// <summary>Whether the value was not matched entirely because the stack was nearly exhausted.</summary>
+        public bool ExhaustedStack => (_root ?? this)._exhaustedStack;
+
+        /// <summary>Returns whether the stack has enough space for another level of the grammar.</summary>
+        public bool EnsureSufficientStack()
+        {
+            if (StackGuard.HasSufficientStack)
+                return true;
+
+            (_root ?? this)._exhaustedStack = true;
+            return false;
+        }
+
+        /// <summary>
+        /// Returns whether a function matches the arguments of a function of the grammar. The arguments that contain functions
+        /// are matched once in the whole value: a function whose grammar has several alternatives (e.g. cross-fade()) matches
+        /// them with each one, so the work is otherwise multiplied at each level of nested functions.
+        /// </summary>
+        public bool MatchesArguments(FunctionNode function, CssFunction value)
+        {
+            var arguments = RemoveWhitespace(value.Value);
+            if (function.Arguments is null)
+                return arguments.Count == 0;
+
+            // The deeper functions do not match, in the same way whatever the size of the stack of the thread
+            var root = _root ?? this;
+            if (root._functionDepth >= MaxFunctionDepth)
+                return false;
+
+            if (!arguments.Exists(argument => argument is CssFunction))
+                return MatchAll(function.Arguments, arguments, captures: null, type: null, this, out _);
+
+            if (root._functionResults is { } results && results.TryGetValue((function, value), out var result))
+                return result;
+
+            root._functionDepth++;
+            result = MatchAll(function.Arguments, arguments, captures: null, type: null, this, out _);
+            root._functionDepth--;
+            (root._functionResults ??= [])[(function, value)] = result;
+            return result;
+        }
+
         /// <summary>
         /// Whether the percentages of the grammar resolve against lengths (it accepts a &lt;length-percentage&gt;): calc(10% / 1px) is
         /// then a &lt;number&gt; (https://drafts.csswg.org/css-values-4/#calc-type-checking), e.g. in line-height.
@@ -201,7 +271,7 @@ internal static class ValueMatcher
 
     private static IEnumerable<(int End, CapturePath? Path)> MatchNode(GrammarNode node, MatchContext context, int position, int depth, bool root = false, CapturePath? path = null)
     {
-        if (depth > MaxDepth || !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (depth > MaxDepth || !context.EnsureSufficientStack())
             return [];
 
         // A component without multiplier matches once: its results are the ones of the component (most components of the
@@ -209,21 +279,99 @@ internal static class ValueMatcher
         if (node is { Min: 1, Max: 1, Required: false })
             return MatchOnce(node, context, position, depth, root, path);
 
+        if (node.CommaSeparated && node.Max > MaxRepetitions && HasMoreCommasThanRepetitions(context, position))
+            return MatchLongList(node, context, position, depth, path, root);
+
         // Repetitions
         return MatchRepeated(node, context, position, depth, 0, path, root, context.NextRepetitionId++);
     }
+
+    /// <summary>Returns whether a comma-separated list may have more components than <see cref="MatchRepeated"/> matches.</summary>
+    private static bool HasMoreCommasThanRepetitions(MatchContext context, int position)
+    {
+        // (a list of n components has n - 1 commas)
+        var values = context.Values;
+        var count = 0;
+        for (var i = position; i < values.Count; i++)
+        {
+            if (IsComma(values[i]) && ++count >= MaxRepetitions)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Matches a comma-separated list that is too long for <see cref="MatchRepeated"/>, in a time that is linear in the number of its
+    /// components: a component ends at the first comma where it matches, and the ways of matching the components before it are not
+    /// tried again. The longest list comes first, then the lists of its first components (the end of the values, e.g. a comma that
+    /// is not in the list, may be matched by what follows the list in the grammar).
+    /// </summary>
+    private static IEnumerable<(int End, CapturePath? Path)> MatchLongList(GrammarNode node, MatchContext context, int position, int depth, CapturePath? path, bool root)
+    {
+        var values = context.Values;
+        var results = new List<(int End, CapturePath? Path)>();
+        var start = position;
+        var initialPath = path;
+        for (var count = 1; count <= node.Max; count++)
+        {
+            (int End, CapturePath? Path)? next = null;
+            var shorterResults = results.Count;
+            foreach (var (end, childPath) in MatchOnce(node, context, start, depth, root, path))
+            {
+                if (end == start)
+                    continue;
+
+                if (end < values.Count && IsComma(values[end]))
+                {
+                    next = (end, childPath);
+                    break;
+                }
+
+                // (the list ends with this component)
+                if (count >= node.Min)
+                {
+                    results.Insert(shorterResults, (end, childPath));
+                }
+            }
+
+            if (next is not { } component)
+                break;
+
+            if (count >= node.Min)
+            {
+                results.Add(component);
+            }
+
+            start = component.End + 1;
+            path = component.Path;
+        }
+
+        for (var i = results.Count - 1; i >= 0; i--)
+        {
+            yield return results[i];
+        }
+
+        // An optional list may be missing: what follows it in the grammar matches the values
+        if (node.Min == 0)
+        {
+            yield return (position, initialPath);
+        }
+    }
+
+    private static bool IsComma(CssComponentValue value) => value is CssPreservedToken { Type: CssTokenType.Comma };
 
     /// <param name="repetitionId">Identifies the repetitions started by a call of <see cref="MatchNode"/>, whose states are recorded in <see cref="MatchContext.RepetitionStates"/>.</param>
     private static IEnumerable<(int End, CapturePath? Path)> MatchRepeated(GrammarNode node, MatchContext context, int position, int depth, int count, CapturePath? path, bool root, int repetitionId)
     {
         // Greedy: try one more repetition first. Each repetition nests the enumerators: a value with more repetitions than
         // MaxRepetitions (e.g. 100,000 tracks) does not match, nor one with more than the stack holds
-        if (count < node.Max && count < MaxRepetitions && System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (count < node.Max && count < MaxRepetitions && context.EnsureSufficientStack())
         {
             var start = position;
             if (count > 0 && node.CommaSeparated)
             {
-                if (start < context.Values.Count && context.Values[start] is CssPreservedToken { Type: CssTokenType.Comma })
+                if (start < context.Values.Count && IsComma(context.Values[start]))
                 {
                     start++;
                 }
@@ -291,8 +439,7 @@ internal static class ValueMatcher
             case FunctionNode function:
                 if (position < context.Values.Count && context.Values[position] is CssFunction value && InfraAscii.EqualsIgnoreAsciiCase(value.Name, function.Name))
                 {
-                    var arguments = RemoveWhitespace(value.Value);
-                    if ((function.Arguments is null ? arguments.Count == 0 : MatchAll(function.Arguments, arguments, captures: null)) && IsValidFunction(value))
+                    if (context.MatchesArguments(function, value) && IsValidFunction(value))
                         return [(position + 1, path)];
                 }
 
@@ -476,7 +623,7 @@ internal static class ValueMatcher
         {
             if (CssPropertyRegistry.Get(type.Name) is { } property && CssPropertyRegistry.GetGrammar(property) is { } propertyGrammar)
             {
-                foreach (var (end, _) in MatchNode(propertyGrammar, new MatchContext(values, capture: false, percentagesAllowed: AcceptsPercentages(propertyGrammar), keywords: context.Keywords, anchorFunctions: context.ExcludesReferencedAnchorFunctions || IsFlexBasisGrammar(propertyGrammar) ? CssAnchorFunctions.None : GetAnchorFunctions(propertyGrammar), excludesReferencedAnchorFunctions: context.ExcludesReferencedAnchorFunctions || IsFlexBasisGrammar(propertyGrammar), percentagesAreLengths: AcceptsLengthPercentages(propertyGrammar)), position, depth + 1))
+                foreach (var (end, _) in MatchNode(propertyGrammar, new MatchContext(context, values, capture: false, percentagesAllowed: AcceptsPercentages(propertyGrammar), keywords: context.Keywords, anchorFunctions: context.ExcludesReferencedAnchorFunctions || IsFlexBasisGrammar(propertyGrammar) ? CssAnchorFunctions.None : GetAnchorFunctions(propertyGrammar), excludesReferencedAnchorFunctions: context.ExcludesReferencedAnchorFunctions || IsFlexBasisGrammar(propertyGrammar), percentagesAreLengths: AcceptsLengthPercentages(propertyGrammar)), position, depth + 1))
                 {
                     yield return end;
                 }
@@ -592,7 +739,7 @@ internal static class ValueMatcher
         // Types defined by the specifications
         if (CssPropertyRegistry.GetTypeGrammar(type.GrammarName) is { } grammar)
         {
-            foreach (var (end, _) in MatchNode(grammar, new MatchContext(values, capture: false, CustomIdentExclusions.GetValueOrDefault(type.Name) ?? context.ExcludedIdents, context.PercentagesAllowed, context.Keywords, context.AnchorFunctions, context.ExcludesReferencedAnchorFunctions, context.PercentagesAreLengths), position, depth + 1))
+            foreach (var (end, _) in MatchNode(grammar, new MatchContext(context, values, capture: false, CustomIdentExclusions.GetValueOrDefault(type.Name) ?? context.ExcludedIdents, context.PercentagesAllowed, context.Keywords, context.AnchorFunctions, context.ExcludesReferencedAnchorFunctions, context.PercentagesAreLengths), position, depth + 1))
             {
                 // The range of the type applies to the numeric values (e.g. <length-percentage [0,∞]>)
                 if (end == position + 1 && (type.RangeMin is not null || type.RangeMax is not null) && values[position] is CssPreservedToken { Token: { Type: CssTokenType.Number or CssTokenType.Percentage or CssTokenType.Dimension } numericToken }

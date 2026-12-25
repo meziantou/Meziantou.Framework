@@ -3,6 +3,7 @@ using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering.Colors;
+using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf.Rendering.Graphics;
 
@@ -26,7 +27,9 @@ internal sealed partial class ContentRenderer
 
     private readonly RenderCache _cache;
     private readonly PdfDocument _document;
-    private readonly Stack<RenderGraphicsState> _savedStates = new();
+
+    // The matrices of the text are saved too, as the text extraction and the redaction do: they are where the glyphs are
+    private readonly Stack<(RenderGraphicsState State, PdfMatrix TextMatrix, PdfMatrix LineMatrix)> _savedStates = new();
     private readonly OptionalContent _optionalContent;
 
     // The images of the brushes of patterns, disposed when the drawing that uses them is done
@@ -40,9 +43,26 @@ internal sealed partial class ContentRenderer
         _document = document;
         _state = state;
         _depth = depth;
-        _optionalContent = optionalContent ?? new OptionalContent(document, cache.Options);
+        _optionalContent = optionalContent ?? new OptionalContent(document, cache);
         if (depth > MaxDepth)
             throw new InvalidPdfContentException("The content paints forms, patterns or glyphs nested too deeply");
+    }
+
+    /// <summary>Runs the content of a form, a pattern cell or a glyph procedure: one that runs many times is decoded and parsed once.</summary>
+    /// <param name="canvas">The canvas.</param>
+    /// <param name="content">The content stream.</param>
+    /// <param name="resources">The resources of the content.</param>
+    /// <param name="isRepeated">Whether the content is known to run many times.</param>
+    private void Run(DrawingCanvas canvas, PdfStream content, PdfDictionary? resources, bool isRepeated = false)
+    {
+        if (_cache.GetParsedContent(content, isRepeated) is { } parsed)
+        {
+            Run(canvas, parsed, resources);
+        }
+        else
+        {
+            Run(canvas, content.GetDecodedData(), resources);
+        }
     }
 
     /// <summary>Runs a content stream with its resources.</summary>
@@ -67,7 +87,7 @@ internal sealed partial class ContentRenderer
     }
 
     /// <summary>Runs the operations of a content stream read before, as <see cref="Run(DrawingCanvas, ReadOnlyMemory{byte}, PdfDictionary?)"/> runs the stream.</summary>
-    public void Run(DrawingCanvas canvas, ParsedContent content, PdfDictionary? resources)
+    private void Run(DrawingCanvas canvas, ParsedContent content, PdfDictionary? resources)
     {
         _cache.Charge((content.Length / 16) + 1);
         var operands = new List<PdfObject>();
@@ -111,7 +131,7 @@ internal sealed partial class ContentRenderer
     {
         while (_savedStates.Count > savedDepth)
         {
-            _state = _savedStates.Pop();
+            (_state, _textMatrix, _lineMatrix) = _savedStates.Pop();
         }
 
         EndText();
@@ -130,7 +150,7 @@ internal sealed partial class ContentRenderer
             case "q":
                 if (_savedStates.Count < MaxSavedStates)
                 {
-                    _savedStates.Push(_state);
+                    _savedStates.Push((_state, _textMatrix, _lineMatrix));
                     _state = _state.Clone();
                 }
 
@@ -138,7 +158,7 @@ internal sealed partial class ContentRenderer
             case "Q":
                 if (_savedStates.Count > 0)
                 {
-                    _state = _savedStates.Pop();
+                    (_state, _textMatrix, _lineMatrix) = _savedStates.Pop();
                 }
 
                 break;
@@ -172,7 +192,7 @@ internal sealed partial class ContentRenderer
                 _state.DashPhase = Number(operands, 1);
                 break;
             case "gs" when operands.Count >= 1 && operands[^1] is PdfName gsName:
-                SetGraphicsState(resources?.Get<PdfDictionary>(PdfNames.ExtGState)?.Get<PdfDictionary>(gsName));
+                SetGraphicsState(resources?.Get<PdfDictionary>(PdfNames.ExtGState)?.Get<PdfDictionary>(gsName), resources);
                 break;
 
             // Paths (8.5)
@@ -332,6 +352,7 @@ internal sealed partial class ContentRenderer
             case "d1" when StencilColor is { } stencil:
                 // A Type 3 glyph that is a stencil (9.6.4): its colors are the fill color of the text
                 ForcedColor = stencil;
+                PaintsNothing |= IsStencilUnpainted;
                 break;
 
             // Shadings, images, external objects (8.7.4.2, 8.9, 8.8)
@@ -369,7 +390,7 @@ internal sealed partial class ContentRenderer
     private static int ToDevicePixel(double value) => double.IsFinite(value) ? (int)Math.Clamp(Math.Round(value, MidpointRounding.AwayFromZero), -(1 << 24), 1 << 24) : 0;
 
     /// <summary>Sets the parameters of a graphics state parameter dictionary (8.4.5).</summary>
-    private void SetGraphicsState(PdfDictionary? dictionary)
+    private void SetGraphicsState(PdfDictionary? dictionary, PdfDictionary? resources)
     {
         if (dictionary is null)
             return;
@@ -395,9 +416,9 @@ internal sealed partial class ContentRenderer
                     _state.DashArray = [.. dashes.Select(item => PdfReference.ResolveIfReference(item) is PdfNumber n ? Math.Abs(n.DoubleValue) : 0)];
                     _state.DashPhase = dash.GetNumber(1);
                     break;
-                case "Font" when value is PdfArray { Count: >= 2 } font && font[0] is PdfReference fontReference && fontReference.Resolve() is PdfDictionary fontDictionary:
+                case "Font" when ExtGStateFont.TryGet(dictionary, out var fontDictionary, out var fontSize):
                     _state.Font = GetFont(fontDictionary);
-                    _state.FontSize = font.GetNumber(1);
+                    _state.FontSize = fontSize;
                     break;
                 case "CA" when value is PdfNumber number:
                     _state.StrokeAlpha = Math.Clamp(number.DoubleValue, 0, 1);
@@ -431,7 +452,7 @@ internal sealed partial class ContentRenderer
                     _state.TextKnockout = textKnockout.Value;
                     break;
                 case "SMask":
-                    _state.SoftMask = value is PdfDictionary mask ? (mask, _state.Ctm) : null;
+                    _state.SoftMask = value is PdfDictionary mask ? new SoftMask(mask, _state.Ctm, resources) : null;
                     break;
 
                 // TR2 replaces TR (8.4.5)

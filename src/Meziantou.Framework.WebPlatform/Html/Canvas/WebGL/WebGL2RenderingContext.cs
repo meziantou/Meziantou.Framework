@@ -13,7 +13,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 [IdlInterface("WebGL2RenderingContext", WebGLSpecs.WebGL2 + "#3.7")]
 public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
 {
-    private readonly WebGLTransformFeedback _defaultTransformFeedback;
+    private WebGLTransformFeedback _defaultTransformFeedback;
     private readonly Dictionary<uint, WebGLQuery> _activeQueries = [];
 
     internal WebGL2RenderingContext(HtmlCanvasElement canvas, WebGLContextAttributes attributes)
@@ -32,6 +32,14 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
 
     internal override bool IsWebGL2 => true;
 
+    private protected override void ResetState()
+    {
+        base.ResetState();
+        _activeQueries.Clear();
+        _defaultTransformFeedback = new WebGLTransformFeedback(this) { WasBound = true };
+        TransformFeedback = _defaultTransformFeedback;
+    }
+
     /// <summary>The bound transform feedback object.</summary>
     internal WebGLTransformFeedback TransformFeedback { get; private set; }
 
@@ -45,10 +53,10 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
         if (!Begin())
             return;
 
-        if (GetViewRange(srcData, srcOffset, length) is not { } bytes)
-            return;
-
-        SetBufferData(target, bytes.ToArray(), usage);
+        if (GetViewRange(srcData, srcOffset, length) is { } bytes)
+        {
+            SetBufferData(target, bytes.Span, usage);
+        }
     }
 
     /// <summary>Writes a range of an <c>ArrayBufferView</c> into the data store of the bound buffer (https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.3).</summary>
@@ -301,7 +309,8 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
                         }
                         else
                         {
-                            image.SetColor(x, y, z, filter == LINEAR ? SampleLinear(source, sx, sy) : source.Image.GetColor(ix, iy, source.Z));
+                            // The colors are converted between the encodings of the source and of the destination
+                            image.SetLinearColor(x, y, z, filter == LINEAR ? SampleLinear(source, sx, sy) : source.Image.GetLinearColor(ix, iy, source.Z));
                         }
                     }
 
@@ -333,7 +342,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
         var y0 = (int)Math.Floor(y - 0.5);
         var a = (float)(x - 0.5 - x0);
         var b = (float)(y - 0.5 - y0);
-        Vector4 Get(int i, int j) => image.GetColor(Math.Clamp(i, 0, image.Width - 1), Math.Clamp(j, 0, image.Height - 1), source.Z);
+        Vector4 Get(int i, int j) => image.GetLinearColor(Math.Clamp(i, 0, image.Width - 1), Math.Clamp(j, 0, image.Height - 1), source.Z);
         return Vector4.Lerp(Vector4.Lerp(Get(x0, y0), Get(x0 + 1, y0), a), Vector4.Lerp(Get(x0, y0 + 1), Get(x0 + 1, y0 + 1), a), b);
     }
 
@@ -780,7 +789,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     [IdlMember("compressedTexImage3D", WebGLSpecs.WebGL2 + "#3.7.6")]
     public void CompressedTexImage3D(uint target, int level, uint internalformat, int width, int height, int depth, int border, object srcData, ulong srcOffset = 0, uint srcLengthOverride = 0)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexImage(target, level, internalformat, width, height, depth, border, srcData, (long)Math.Min(srcOffset, long.MaxValue), (int)Math.Min(srcLengthOverride, int.MaxValue), is3D: true);
         }
@@ -802,7 +811,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     [IdlMember("compressedTexSubImage3D", WebGLSpecs.WebGL2 + "#3.7.6")]
     public void CompressedTexSubImage3D(uint target, int level, int xoffset, int yoffset, int zoffset, int width, int height, int depth, uint format, object srcData, ulong srcOffset = 0, uint srcLengthOverride = 0)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexSubImage(target, level, xoffset, yoffset, zoffset, width, height, depth, format, srcData, (long)Math.Min(srcOffset, long.MaxValue), (int)Math.Min(srcLengthOverride, int.MaxValue), is3D: true);
         }
@@ -914,7 +923,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     [IdlMember("compressedTexImage2D", WebGLSpecs.WebGL2 + "#3.7.6")]
     public void CompressedTexImage2D(uint target, int level, uint internalformat, int width, int height, int border, object srcData, ulong srcOffset, uint srcLengthOverride = 0)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexImage(target, level, internalformat, width, height, 1, border, srcData, (long)Math.Min(srcOffset, long.MaxValue), (int)Math.Min(srcLengthOverride, int.MaxValue), is3D: false);
         }
@@ -936,7 +945,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     [IdlMember("compressedTexSubImage2D", WebGLSpecs.WebGL2 + "#3.7.6")]
     public void CompressedTexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, object srcData, ulong srcOffset, uint srcLengthOverride = 0)
     {
-        if (Begin())
+        if (Begin() && ValidateUploadOfView())
         {
             CompressedTexSubImage(target, level, xoffset, yoffset, 0, width, height, 1, format, srcData, (long)Math.Min(srcOffset, long.MaxValue), (int)Math.Min(srcLengthOverride, int.MaxValue), is3D: false);
         }
@@ -972,7 +981,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
     {
         if (Begin())
         {
-            ReadPixelsCore(x, y, width, height, format, type, dstData, (long)Math.Min(dstOffset, long.MaxValue));
+            ReadPixelsToView(x, y, width, height, format, type, dstData, (long)Math.Min(dstOffset, long.MaxValue));
         }
     }
 

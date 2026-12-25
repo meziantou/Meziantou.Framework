@@ -227,7 +227,7 @@ internal static class LinkPreload
 
         if (relations.HasFlag(LinkHeaderRelations.ModulePreload))
         {
-            if (document.BrowsingContext?.Options is not { ScriptingEnabled: true, ScriptEngine: { SupportsModuleScripts: true } engine } || document.DefaultView is not { } window || !ReferenceEquals(window.Document, document))
+            if (document.BrowsingContext is not { ScriptingEnabled: true, Options.ScriptEngine: { SupportsModuleScripts: true } engine } || document.DefaultView is not { } window || !ReferenceEquals(window.Document, document))
                 return;
 
             var (moduleDestination, moduleType) = TranslateModulePreloadDestination(link.GetParameter("as"));
@@ -297,7 +297,7 @@ internal static class LinkPreload
             {
                 if (response.ToDocumentResource() is { } resource && CssImportFetching.TryGetStyleSheetText(document, url.Serialize(), resource, document.Encoding, out var text, out var responseUrl, out var sameOrigin))
                 {
-                    var sheet = new CssStyleSheet(document, text, responseUrl, link.GetParameter("media"), link.GetParameter("title"), alternate, sameOrigin)
+                    var sheet = new CssStyleSheet(document, text, url.Serialize(), responseUrl, link.GetParameter("media"), link.GetParameter("title"), alternate, sameOrigin)
                     {
                         ResourceReferrer = CssResourceReferrer.Create(url.Serialize(), responseUrl, resource),
                     };

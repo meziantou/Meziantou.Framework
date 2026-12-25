@@ -384,6 +384,7 @@ internal static class CustomElementReactions
         }
 
         // The element may now be in other categories (e.g. listed elements) and match other selectors (:defined)
+        element.NodeDocument.OnFormOwnersChanged();
         element.NodeDocument.IncrementDomVersion();
         element.NodeDocument.IncrementElementStateVersion();
     }

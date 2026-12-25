@@ -1,9 +1,9 @@
-using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
 using Meziantou.Framework.WasmEngine.Components;
+using Meziantou.Framework.WasmEngine.Wasi.Internal;
 using static Meziantou.Framework.WasmEngine.Wasi.Components.WasiComponentValues;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Components;
@@ -16,6 +16,9 @@ internal sealed class WasiHttp
 {
     private const int BufferSize = 64 * 1024;
 
+    /// <summary>The largest length of the method, the scheme, the authority and the path of a request.</summary>
+    private const int MaxRequestPartLength = 64 * 1024;
+
     private static readonly HashSet<string> ContentHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
         "allow", "content-disposition", "content-encoding", "content-language", "content-length", "content-location", "content-md5", "content-range", "content-type", "expires", "last-modified",
@@ -23,15 +26,29 @@ internal sealed class WasiHttp
 
     private readonly WasiHttpClient? _client;
     private readonly long _maxResponseBodySize;
-    private readonly ComponentResourceType _fields = new("fields");
-    private readonly ComponentResourceType _request = new("request", resource => DisposeUnconsumed(((Request)resource.Representation!).Body));
-    private readonly ComponentResourceType _response = new("response", resource => DisposeUnconsumed(((Response)resource.Representation!).Body));
+    private readonly WasiComponentLimits _limits;
+    private readonly ComponentResourceType _fields = new("fields", resource => ((WasiHttpFields)resource.Representation!).Release());
+    private readonly ComponentResourceType _request = new("request", resource =>
+    {
+        var request = (Request)resource.Representation!;
+        request.Headers.Release();
+        DisposeUnconsumed(request.Body);
+    });
+
+    private readonly ComponentResourceType _response = new("response", resource =>
+    {
+        var response = (Response)resource.Representation!;
+        response.Headers.Release();
+        DisposeUnconsumed(response.Body);
+    });
+
     private readonly ComponentResourceType _requestOptions = new("request-options");
 
-    public WasiHttp(WasiHttpClient? client, long maxResponseBodySize)
+    public WasiHttp(WasiHttpClient? client, long maxResponseBodySize, WasiComponentLimits limits)
     {
         _client = client;
         _maxResponseBodySize = maxResponseBodySize;
+        _limits = limits;
     }
 
     /// <summary>
@@ -43,7 +60,7 @@ internal sealed class WasiHttp
         if (!body.IsConsumed)
         {
             body.IsConsumed = true;
-            body.HostContent?.Dispose();
+            body.DisposeHostContent();
             body.Contents?.AsStreamReader().Dispose();
             body.Trailers?.AsFutureReader().Dispose();
         }
@@ -55,16 +72,6 @@ internal sealed class WasiHttp
     // ------------------------------------------------------------------------------------------------------------
     // The state of the resources
     // ------------------------------------------------------------------------------------------------------------
-
-    /// <summary>The fields of a request or a response: the names are in lower case (as HTTP/2 sends them), the values are bytes.</summary>
-    private sealed class Fields(List<(string Name, byte[] Value)> entries, bool isImmutable)
-    {
-        public List<(string Name, byte[] Value)> Entries { get; } = entries;
-
-        public bool IsImmutable { get; } = isImmutable;
-
-        public Fields Clone(bool isImmutable) => new([.. Entries], isImmutable);
-    }
 
     private sealed class RequestOptions(bool isImmutable)
     {
@@ -91,6 +98,9 @@ internal sealed class WasiHttp
 
         public HttpContent? HostContent { get; init; }
 
+        /// <summary>The response of the client that has the content of the host, or null.</summary>
+        public ClientResponse? ClientResponse { get; init; }
+
         public Func<HttpHeaders?>? HostTrailers { get; init; }
 
         public bool IsConsumed { get; set; }
@@ -100,6 +110,113 @@ internal sealed class WasiHttp
 
         /// <summary>The time without data after which the reading of a body of the host fails (<c>between-bytes-timeout</c>).</summary>
         public TimeSpan? BetweenBytesTimeout { get; init; }
+
+        /// <summary>Closes the content of the host, and the connection of the response that has it.</summary>
+        public void DisposeHostContent()
+        {
+            HostContent?.Dispose();
+            ClientResponse?.Dispose();
+        }
+
+        /// <summary>Reads bytes of the content of the host, in the time between the bytes.</summary>
+        public async ValueTask<int> ReadHostAsync(Stream stream, Memory<byte> buffer, CancellationToken cancellationToken)
+        {
+            if (BetweenBytesTimeout is not { } timeout)
+                return await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(true);
+
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cancellation.CancelAfter(timeout);
+            try
+            {
+                return await stream.ReadAsync(buffer, cancellation.Token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new HttpRequestException("No data was received in the between-bytes timeout", new TimeoutException());
+            }
+        }
+    }
+
+    /// <summary>
+    /// The response of a request that the component sent: it keeps the connection, and the place of the request in the limit
+    /// of the requests, until the component read or dropped the body, or the store is disposed.
+    /// </summary>
+    private sealed class ClientResponse : IDisposable
+    {
+        private readonly HttpRequestMessage _request;
+        private readonly WasiLimiter.Lease _lease;
+        private readonly CancellationTokenRegistration _storeDisposed;
+        private int _disposed;
+
+        private ClientResponse(HttpRequestMessage request, HttpResponseMessage message, WasiLimiter.Lease lease, CancellationToken storeDisposed)
+        {
+            _request = request;
+            _lease = lease;
+            Message = message;
+            _storeDisposed = storeDisposed.Register(static response => ((ClientResponse)response!).Dispose(), this);
+        }
+
+        public HttpResponseMessage Message { get; }
+
+        /// <summary>
+        /// Sends a request. It does not continue on the thread of the store: the response is closed when the store is
+        /// disposed before the client returns it. A client that ignores the cancellation keeps the place of the request until
+        /// it ends, but the component does not wait for it.
+        /// </summary>
+        public static async Task<ClientResponse> SendAsync(WasiHttpClient client, HttpRequestMessage request, WasiLimiter.Lease lease, CancellationToken storeDisposed, CancellationToken cancellationToken)
+        {
+            Task<HttpResponseMessage>? pending = null;
+            try
+            {
+                pending = client.SendAsync(request, cancellationToken);
+                var response = await pending.WaitAsync(cancellationToken).ConfigureAwait(false);
+                return new ClientResponse(request, response, lease, storeDisposed);
+            }
+            catch
+            {
+                if (pending is null or { IsFaulted: true } or { IsCanceled: true })
+                {
+                    request.Dispose();
+                    lease.Dispose();
+                }
+                else
+                {
+                    _ = CloseAsync(pending, request, lease);
+                }
+
+                throw;
+            }
+        }
+
+        /// <summary>Closes the response that a client returns after the cancellation of the request.</summary>
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Nothing waits for the request")]
+        private static async Task CloseAsync(Task<HttpResponseMessage> pending, HttpRequestMessage request, WasiLimiter.Lease lease)
+        {
+            try
+            {
+                using var response = await pending.ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // The request is cancelled: its error is not reported
+            }
+            finally
+            {
+                request.Dispose();
+                lease.Dispose();
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+
+            _storeDisposed.Unregister();
+            Message.Dispose();
+            _request.Dispose();
+            _lease.Dispose();
+        }
     }
 
     private sealed class Request
@@ -112,7 +229,7 @@ internal sealed class WasiHttp
 
         public string? Authority { get; set; }
 
-        public required Fields Headers { get; init; }
+        public required WasiHttpFields Headers { get; init; }
 
         public required Body Body { get; init; }
 
@@ -137,7 +254,7 @@ internal sealed class WasiHttp
     {
         public int StatusCode { get; set; } = 200;
 
-        public required Fields Headers { get; init; }
+        public required WasiHttpFields Headers { get; init; }
 
         public required Body Body { get; init; }
 
@@ -151,6 +268,26 @@ internal sealed class WasiHttp
     private static ComponentFunction Sync(Func<ComponentCallContext, ComponentValue[], ComponentValue?> body) => Function((context, arguments) => body(context, arguments.ToArray()));
 
     private static ComponentValue HeaderError(string code) => ComponentValue.Error(ComponentValue.FromCase(code));
+
+    /// <summary>
+    /// The error of the limit of the fields: <c>size-exceeded</c> when the component knows this case, which the first
+    /// versions of WASI 0.3 do not have. The functions that return no error trap.
+    /// </summary>
+    private static ComponentValue TooManyFields(ComponentCallContext context)
+    {
+        if (context.Type.Result is ComponentResultType { Error: ComponentVariantType error })
+        {
+            if (error.Cases.Any(@case => @case.Name == "size-exceeded"))
+                return HeaderError("size-exceeded");
+
+            if (error.Cases.Any(@case => @case.Name == "other"))
+                return ComponentValue.Error(ComponentValue.FromCase("other", ComponentValue.Some(String("The fields are too large"))));
+        }
+
+        throw new WasmTrapException("The component has too many HTTP fields");
+    }
+
+    private ComponentValue Clone(ComponentCallContext context, WasiHttpFields fields) => fields.TryClone(_limits.HttpFields) is { } clone ? Resource(_fields, clone) : TooManyFields(context);
 
     private static ComponentValue Method(string method) => method switch
     {
@@ -168,7 +305,7 @@ internal sealed class WasiHttp
 
     private static string? ToMethod(ComponentValue value) => value.CaseName switch
     {
-        "other" => value.Payload!.Value.AsString() is var other && WasiHttpSyntax.IsToken(other) ? other : null,
+        "other" => value.Payload!.Value.AsString() is { Length: <= MaxRequestPartLength } other && WasiHttpSyntax.IsToken(other) ? other : null,
         var name => name!.ToUpperInvariant(),
     };
 
@@ -181,7 +318,7 @@ internal sealed class WasiHttp
 
     private static string? ToScheme(ComponentValue value) => value.CaseName switch
     {
-        "other" => value.Payload!.Value.AsString() is var other && WasiHttpSyntax.IsValidScheme(other) ? other : null,
+        "other" => value.Payload!.Value.AsString() is { Length: <= MaxRequestPartLength } other && WasiHttpSyntax.IsValidScheme(other) ? other : null,
         var name => name,
     };
 
@@ -191,9 +328,9 @@ internal sealed class WasiHttp
 
     private static ulong? ToOptionalDuration(ComponentValue value) => value.IsCase("some") ? value.Payload!.Value.AsU64() : null;
 
-    private static ComponentValue FieldEntries(Fields fields) => ComponentValue.FromList(fields.Entries.Select(entry => ComponentValue.FromTuple(String(entry.Name), ComponentValue.FromBytes(entry.Value))));
+    private static ComponentValue FieldEntries(WasiHttpFields fields) => ComponentValue.FromList(fields.Entries.Select(entry => ComponentValue.FromTuple(String(entry.Name), ComponentValue.FromBytes(entry.Value))));
 
-    private static IEnumerable<byte[]> GetValues(Fields fields, string name) => fields.Entries.Where(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase)).Select(entry => entry.Value);
+    private static IEnumerable<byte[]> GetValues(WasiHttpFields fields, string name) => fields.Entries.Where(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase)).Select(entry => entry.Value);
 
     /// <summary>Checks a field: <c>invalid-syntax</c>, or <c>forbidden</c> for the headers of the connection.</summary>
     private static string? CheckField(string name, ReadOnlySpan<byte> value)
@@ -204,27 +341,24 @@ internal sealed class WasiHttp
         return WasiHttpSyntax.IsForbiddenHeader(name) ? "forbidden" : null;
     }
 
-    /// <summary>The fields of .NET headers: the values are their bytes (ISO-8859-1, as HTTP/1.1 sends them).</summary>
-    private static Fields ToFields(IEnumerable<KeyValuePair<string, IEnumerable<string>>> headers, bool isImmutable)
-    {
-        var entries = new List<(string, byte[])>();
-        foreach (var (name, values) in headers)
-        {
-            foreach (var value in values)
-            {
-                entries.Add((name.ToLowerInvariant(), Encoding.Latin1.GetBytes(value)));
-            }
-        }
+    private static bool IsContentLength(string name) => string.Equals(name, "content-length", StringComparison.OrdinalIgnoreCase);
 
-        return new Fields(entries, isImmutable);
-    }
-
-    private static void AddHeaders(Fields fields, HttpHeaders headers, HttpContent? content)
+    private static void AddHeaders(WasiHttpFields fields, HttpHeaders headers, HttpContent? content)
     {
+        var hasContentLength = false;
         foreach (var (name, value) in fields.Entries)
         {
             if (WasiHttpSyntax.IsForbiddenHeader(name))
                 continue;
+
+            // The values of content-length are the same: .NET would send them all, separated by commas
+            if (IsContentLength(name))
+            {
+                if (hasContentLength)
+                    continue;
+
+                hasContentLength = true;
+            }
 
             var text = Encoding.Latin1.GetString(value);
             if (ContentHeaders.Contains(name))
@@ -244,7 +378,8 @@ internal sealed class WasiHttp
         return exception switch
         {
             UnauthorizedAccessException => ComponentValue.FromCase("HTTP-request-denied"),
-            TimeoutException or TaskCanceledException => ComponentValue.FromCase("connection-timeout"),
+            TimeoutException or OperationCanceledException => ComponentValue.FromCase("connection-timeout"),
+            HttpRequestException { InnerException: TimeoutException } => ComponentValue.FromCase("HTTP-response-timeout"),
             _ when socketError is SocketError.ConnectionRefused => ComponentValue.FromCase("connection-refused"),
             _ when socketError is SocketError.AccessDenied => ComponentValue.FromCase("destination-IP-prohibited"),
             _ when socketError is SocketError.HostUnreachable or SocketError.NetworkUnreachable => ComponentValue.FromCase("destination-IP-unroutable"),
@@ -254,7 +389,9 @@ internal sealed class WasiHttp
             HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => ComponentValue.FromCase("TLS-protocol-error"),
             HttpRequestException { HttpRequestError: HttpRequestError.ResponseEnded } or IOException => ComponentValue.FromCase("HTTP-response-incomplete"),
             HttpRequestException { HttpRequestError: HttpRequestError.InvalidResponse } => ComponentValue.FromCase("HTTP-protocol-error"),
-            _ => ComponentValue.FromCase("internal-error", ComponentValue.Some(String(exception.Message))),
+
+            // The message of the exception is not given, as it can contain details of the host
+            _ => ComponentValue.FromCase("internal-error", ComponentValue.Some(String(exception.GetType().Name))),
         };
     }
 
@@ -279,33 +416,40 @@ internal sealed class WasiHttp
         DefineResponse(types);
         imports.Define(name("wasi:http/types"), types);
         imports.Define(name("wasi:http/client"), new ComponentImports()
-            .Define("send", AsyncFunction(async (context, arguments) => await SendAsync(context, Get<Request>(arguments[0])).ConfigureAwait(true))));
+            .Define("send", AsyncFunction(async (context, arguments, cancellationToken) => await SendAsync(context, Get<Request>(arguments[0]), cancellationToken).ConfigureAwait(true))));
     }
 
     private void DefineFields(ComponentImports types)
     {
         types
-            .Define("[constructor]fields", Sync((context, arguments) => Resource(_fields, new Fields([], isImmutable: false))))
+            .Define("[constructor]fields", Sync((context, arguments) => Resource(_fields, new WasiHttpFields(_limits.HttpFields))))
             .Define("[static]fields.from-list", Sync((context, arguments) =>
             {
-                var entries = new List<(string, byte[])>();
+                var fields = new WasiHttpFields(_limits.HttpFields);
                 foreach (var entry in arguments[0].AsList())
                 {
                     var parts = entry.AsRecord();
                     var (name, value) = (parts[0].AsString(), parts[1].AsBytes());
                     if (CheckField(name, value) is { } error)
+                    {
+                        fields.Release();
                         return HeaderError(error);
+                    }
 
-                    entries.Add((name.ToLowerInvariant(), value));
+                    if (!fields.TryAdd(name, value))
+                    {
+                        fields.Release();
+                        return TooManyFields(context);
+                    }
                 }
 
-                return ComponentValue.Ok(Resource(_fields, new Fields(entries, isImmutable: false)));
+                return ComponentValue.Ok(Resource(_fields, fields));
             }))
-            .Define("[method]fields.get", Sync((context, arguments) => ComponentValue.FromList(GetValues(Get<Fields>(arguments[0]), arguments[1].AsString()).Select(value => ComponentValue.FromBytes(value)))))
-            .Define("[method]fields.has", Sync((context, arguments) => ComponentValue.FromBool(GetValues(Get<Fields>(arguments[0]), arguments[1].AsString()).Any())))
+            .Define("[method]fields.get", Sync((context, arguments) => ComponentValue.FromList(GetValues(Get<WasiHttpFields>(arguments[0]), arguments[1].AsString()).Select(value => ComponentValue.FromBytes(value)))))
+            .Define("[method]fields.has", Sync((context, arguments) => ComponentValue.FromBool(GetValues(Get<WasiHttpFields>(arguments[0]), arguments[1].AsString()).Any())))
             .Define("[method]fields.set", Sync((context, arguments) =>
             {
-                var fields = Get<Fields>(arguments[0]);
+                var fields = Get<WasiHttpFields>(arguments[0]);
                 var name = arguments[1].AsString();
                 var values = arguments[2].AsList().Select(value => value.AsBytes()).ToArray();
                 if (fields.IsImmutable)
@@ -320,13 +464,11 @@ internal sealed class WasiHttp
                         return HeaderError(error);
                 }
 
-                fields.Entries.RemoveAll(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
-                fields.Entries.AddRange(values.Select(value => (name.ToLowerInvariant(), value)));
-                return ComponentValue.Ok();
+                return fields.TrySet(name, values) ? ComponentValue.Ok() : TooManyFields(context);
             }))
             .Define("[method]fields.delete", Sync((context, arguments) =>
             {
-                var fields = Get<Fields>(arguments[0]);
+                var fields = Get<WasiHttpFields>(arguments[0]);
                 var name = arguments[1].AsString();
                 if (fields.IsImmutable)
                     return HeaderError("immutable");
@@ -334,12 +476,12 @@ internal sealed class WasiHttp
                 if (CheckField(name, []) is { } error)
                     return HeaderError(error);
 
-                fields.Entries.RemoveAll(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
+                fields.Remove(name);
                 return ComponentValue.Ok();
             }))
             .Define("[method]fields.get-and-delete", Sync((context, arguments) =>
             {
-                var fields = Get<Fields>(arguments[0]);
+                var fields = Get<WasiHttpFields>(arguments[0]);
                 var name = arguments[1].AsString();
                 if (fields.IsImmutable)
                     return HeaderError("immutable");
@@ -348,12 +490,12 @@ internal sealed class WasiHttp
                     return HeaderError(error);
 
                 var values = GetValues(fields, name).ToArray();
-                fields.Entries.RemoveAll(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
+                fields.Remove(name);
                 return ComponentValue.Ok(ComponentValue.FromList(values.Select(value => ComponentValue.FromBytes(value))));
             }))
             .Define("[method]fields.append", Sync((context, arguments) =>
             {
-                var fields = Get<Fields>(arguments[0]);
+                var fields = Get<WasiHttpFields>(arguments[0]);
                 var name = arguments[1].AsString();
                 var value = arguments[2].AsBytes();
                 if (fields.IsImmutable)
@@ -362,11 +504,10 @@ internal sealed class WasiHttp
                 if (CheckField(name, value) is { } error)
                     return HeaderError(error);
 
-                fields.Entries.Add((name.ToLowerInvariant(), value));
-                return ComponentValue.Ok();
+                return fields.TryAdd(name, value) ? ComponentValue.Ok() : TooManyFields(context);
             }))
-            .Define("[method]fields.copy-all", Sync((context, arguments) => FieldEntries(Get<Fields>(arguments[0]))))
-            .Define("[method]fields.clone", Sync((context, arguments) => Resource(_fields, Get<Fields>(arguments[0]).Clone(isImmutable: false))));
+            .Define("[method]fields.copy-all", Sync((context, arguments) => FieldEntries(Get<WasiHttpFields>(arguments[0]))))
+            .Define("[method]fields.clone", Sync((context, arguments) => Clone(context, Get<WasiHttpFields>(arguments[0]))));
     }
 
     private void DefineRequest(ComponentImports types)
@@ -377,7 +518,7 @@ internal sealed class WasiHttp
                 var transmission = ComponentFutureWriter.Create(GetTransmissionType(context.Type), out var future);
                 var request = new Request
                 {
-                    Headers = Get<Fields>(arguments[0]).Clone(isImmutable: true),
+                    Headers = Get<WasiHttpFields>(arguments[0]).Take(),
                     Body = new Body { Contents = arguments[1].IsCase("some") ? arguments[1].Payload : null, Trailers = arguments[2] },
                     Options = arguments[3].IsCase("some") ? Get<RequestOptions>(arguments[3].Payload!.Value).Clone(isImmutable: true) : null,
                     Transmission = transmission,
@@ -399,7 +540,7 @@ internal sealed class WasiHttp
             .Define("[method]request.set-path-with-query", Sync((context, arguments) =>
             {
                 var value = arguments[1].IsCase("some") ? arguments[1].Payload!.Value.AsString() : null;
-                if (value is not null && !WasiHttpSyntax.IsValidPathWithQuery(value))
+                if (value is not null && (value.Length > MaxRequestPartLength || !WasiHttpSyntax.IsValidPathWithQuery(value)))
                     return ComponentValue.Error();
 
                 // An empty path is the root, and the fragment is not part of the path
@@ -429,15 +570,15 @@ internal sealed class WasiHttp
             .Define("[method]request.set-authority", Sync((context, arguments) =>
             {
                 var value = arguments[1].IsCase("some") ? arguments[1].Payload!.Value.AsString() : null;
-                if (value is not null && !WasiHttpSyntax.IsValidAuthority(value))
+                if (value is not null && (value.Length > MaxRequestPartLength || !WasiHttpSyntax.IsValidAuthority(value)))
                     return ComponentValue.Error();
 
                 Get<Request>(arguments[0]).Authority = value;
                 return ComponentValue.Ok();
             }))
             .Define("[method]request.get-options", Sync((context, arguments) => Get<Request>(arguments[0]).Options is { } options ? ComponentValue.Some(Resource(_requestOptions, options.Clone(isImmutable: true))) : ComponentValue.NoneValue))
-            .Define("[method]request.get-headers", Sync((context, arguments) => Resource(_fields, Get<Request>(arguments[0]).Headers)))
-            .Define("[static]request.consume-body", Sync((context, arguments) => ConsumeBody(context, Get<Request>(arguments[0]).Body, arguments[1])));
+            .Define("[method]request.get-headers", Sync((context, arguments) => Resource(_fields, Get<Request>(arguments[0]).Headers.Share())))
+            .Define("[static]request.consume-body", Sync((context, arguments) => ConsumeBody(context, Get<Request>(arguments[0]).Headers, Get<Request>(arguments[0]).Body, arguments[1])));
     }
 
     private void DefineRequestOptions(ComponentImports types)
@@ -471,7 +612,7 @@ internal sealed class WasiHttp
                 var transmission = ComponentFutureWriter.Create(GetTransmissionType(context.Type), out var future);
                 var response = new Response
                 {
-                    Headers = Get<Fields>(arguments[0]).Clone(isImmutable: true),
+                    Headers = Get<WasiHttpFields>(arguments[0]).Take(),
                     Body = new Body { Contents = arguments[1].IsCase("some") ? arguments[1].Payload : null, Trailers = arguments[2] },
                     Transmission = transmission,
                 };
@@ -489,17 +630,19 @@ internal sealed class WasiHttp
                 Get<Response>(arguments[0]).StatusCode = statusCode;
                 return ComponentValue.Ok();
             }))
-            .Define("[method]response.get-headers", Sync((context, arguments) => Resource(_fields, Get<Response>(arguments[0]).Headers)))
-            .Define("[static]response.consume-body", Sync((context, arguments) => ConsumeBody(context, Get<Response>(arguments[0]).Body, arguments[1])));
+            .Define("[method]response.get-headers", Sync((context, arguments) => Resource(_fields, Get<Response>(arguments[0]).Headers.Share())))
+            .Define("[static]response.consume-body", Sync((context, arguments) => ConsumeBody(context, Get<Response>(arguments[0]).Headers, Get<Response>(arguments[0]).Body, arguments[1])));
     }
 
     /// <summary>The type of the result of the transmission (<c>future&lt;result&lt;_, error-code&gt;&gt;</c>) of the tuple returned by <c>new</c>.</summary>
     private static ComponentValueType? GetTransmissionType(ComponentFunctionType type) => type.Result is ComponentTupleType { Types: [_, ComponentFutureType future] } ? future.ElementType : null;
 
-    /// <summary>Gives a body to the component: its stream and its future of trailers.</summary>
+    /// <summary>Gives a body to the component: its stream and its future of trailers. The component does not have the message, and its headers, anymore.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The background copy disposes the writer")]
-    private ComponentValue ConsumeBody(ComponentCallContext context, Body body, ComponentValue result)
+    private ComponentValue ConsumeBody(ComponentCallContext context, WasiHttpFields headers, Body body, ComponentValue result)
     {
+        headers.Release();
+
         // The result of the processing of the body is the result of the transmission for the producer of a body of a
         // component; the host does not wait for it
         var processed = result.AsFutureReader();
@@ -546,41 +689,13 @@ internal sealed class WasiHttp
         context.RunInBackground(async () =>
         {
             ComponentValue status;
-            var timedOut = false;
             try
             {
-                var stream = await content.ReadAsStreamAsync(writer.ReaderDroppedToken).ConfigureAwait(true);
-                var buffer = new byte[BufferSize];
-                while (!writer.IsReaderDropped)
-                {
-                    int read;
-                    using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(writer.ReaderDroppedToken))
-                    {
-                        if (body.BetweenBytesTimeout is { } betweenBytes)
-                        {
-                            timeout.CancelAfter(betweenBytes);
-                        }
-
-                        try
-                        {
-                            read = await stream.ReadAsync(buffer, timeout.Token).ConfigureAwait(true);
-                        }
-                        catch (OperationCanceledException) when (!writer.IsReaderDropped)
-                        {
-                            // No data was received in the between-bytes timeout
-                            timedOut = true;
-                            throw;
-                        }
-                    }
-
-                    if (read == 0)
-                        break;
-
-                    await writer.WriteAsync(buffer.AsMemory(0, read)).ConfigureAwait(true);
-                }
-
-                status = body.HostTrailers?.Invoke() is { } headers && headers.Any()
-                    ? ComponentValue.Ok(ComponentValue.Some(Resource(_fields, ToFields(headers, isImmutable: true))))
+                using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(writer.ReaderDroppedToken, context.StoreDisposedToken);
+                var stream = await content.ReadAsStreamAsync(cancellation.Token).ConfigureAwait(true);
+                await _limits.ReadBuffers.CopyAsync(buffer => body.ReadHostAsync(stream, buffer, cancellation.Token), writer, context.StoreDisposedToken).ConfigureAwait(true);
+                status = body.HostTrailers?.Invoke() is { } trailers && WasiHttpFields.FromHeaders(trailers) is { Entries.Count: > 0 } trailerFields
+                    ? ComponentValue.Ok(ComponentValue.Some(Resource(_fields, trailerFields)))
                     : ComponentValue.Ok(ComponentValue.NoneValue);
             }
             catch (OperationCanceledException) when (writer.IsReaderDropped)
@@ -589,12 +704,12 @@ internal sealed class WasiHttp
             }
             catch (Exception ex) when (IsError(ex))
             {
-                status = ComponentValue.Error(timedOut ? ComponentValue.FromCase("HTTP-response-timeout") : ErrorCode(ex));
+                status = ComponentValue.Error(ErrorCode(ex));
             }
             finally
             {
                 writer.Dispose();
-                content.Dispose();
+                body.DisposeHostContent();
             }
 
             trailersWriter.Write(status);
@@ -608,7 +723,7 @@ internal sealed class WasiHttp
     // ------------------------------------------------------------------------------------------------------------
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The response owns the request")]
-    private async ValueTask<ComponentValue?> SendAsync(ComponentCallContext context, Request request)
+    private async ValueTask<ComponentValue?> SendAsync(ComponentCallContext context, Request request, CancellationToken cancellationToken)
     {
         var bodyStarted = false;
         var scheme = request.Scheme ?? "HTTP";
@@ -621,15 +736,24 @@ internal sealed class WasiHttp
         if (hostPort is null || request.PathWithQuery == "*" || !Uri.TryCreate(scheme.ToLowerInvariant() + "://" + hostPort + (request.PathWithQuery ?? "/"), UriKind.Absolute, out var uri))
             return Fail(ComponentValue.FromCase("HTTP-request-URI-invalid"));
 
+        // Two servers can read a request with several lengths differently (request smuggling): the length is a single value
+        var hasBody = request.Body.Contents is not null || request.Body is { HostContent: not null, IsConsumed: false };
+        if (!TryGetContentLength(request.Headers.Entries, out var contentLength) || (!hasBody && contentLength > 0))
+            return Fail(ComponentValue.FromCase("HTTP-protocol-error"));
+
         if (_client is null)
             return Fail(ComponentValue.FromCase("HTTP-request-denied"));
 
+        var lease = _limits.HttpRequests.TryAcquire();
+        if (lease is null)
+            return Fail(ComponentValue.FromCase("connection-limit-reached"));
+
         var message = new HttpRequestMessage(new HttpMethod(request.Method), uri);
         message.Headers.TryAddWithoutValidation("Host", hostPort);
-        var pipe = request.Body.Contents is not null ? new Pipe(new PipeOptions(useSynchronizationContext: true)) : null;
+        var pipe = request.Body.Contents is not null ? new WasiBytePipe() : null;
         if (pipe is not null)
         {
-            message.Content = new StreamContent(pipe.Reader.AsStream());
+            message.Content = new StreamContent(new WasiBytePipeStream(pipe));
         }
         else if (request.Body is { HostContent: { } hostContent, IsConsumed: false })
         {
@@ -638,6 +762,11 @@ internal sealed class WasiHttp
             hostContent.Headers.Clear();
             message.Content = hostContent;
         }
+        else if (request.Headers.Entries.Any(entry => ContentHeaders.Contains(entry.Name)))
+        {
+            // .NET has the headers of the content in the content: a request without body has an empty one for them
+            message.Content = new ByteArrayContent([]);
+        }
 
         if (request.Options?.ConnectTimeout is { } connectTimeout)
         {
@@ -645,6 +774,7 @@ internal sealed class WasiHttp
         }
 
         AddHeaders(request.Headers, message.Headers, message.Content);
+        request.Headers.Release();
 
         // A body of unknown length is sent in chunks, which can carry trailers
         if (message.Content is { Headers.ContentLength: null })
@@ -657,40 +787,47 @@ internal sealed class WasiHttp
         var transmitted = StartRequestBody(context, request, pipe, trailers);
         bodyStarted = true;
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (request.Options?.FirstByteTimeout is { } firstByte)
         {
             timeout.CancelAfter(ToTimeout(firstByte));
         }
 
-        HttpResponseMessage response;
+        ClientResponse client;
         try
         {
-            response = await _client.SendAsync(message, timeout.Token).ConfigureAwait(true);
+            client = await ClientResponse.SendAsync(_client, message, lease, context.StoreDisposedToken, timeout.Token).ConfigureAwait(true);
         }
-        catch (Exception ex) when (IsError(ex) && !context.CancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (IsError(ex) && !cancellationToken.IsCancellationRequested)
         {
-            message.Dispose();
             return Fail(ex is OperationCanceledException && request.Options?.FirstByteTimeout is not null ? ComponentValue.FromCase("HTTP-response-timeout") : ErrorCode(ex));
         }
         catch (OperationCanceledException)
         {
-            // The component cancelled the request: the body is not sent, and the transmission fails
-            message.Dispose();
-            request.WriteTransmission(ComponentValue.Error(ComponentValue.FromCase("internal-error", ComponentValue.Some(String("The request was cancelled")))));
-            throw;
+            throw Cancelled();
         }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            // The client ignored the cancellation: the component does not receive the response
+            client.Dispose();
+            throw Cancelled();
+        }
+
+        // A client that did not read the body will not read it: the component does not wait for it
+        pipe?.CompleteReaderIfNotStarted();
 
         // The request is transmitted once the server answered and the body is sent
         context.RunInBackground(async () => request.WriteTransmission(await transmitted.ConfigureAwait(true)));
-        var headers = ToFields(response.Headers.Concat(response.Content.Headers), isImmutable: true);
+        var response = client.Message;
         var result = new Response
         {
             StatusCode = (int)response.StatusCode,
-            Headers = headers,
+            Headers = WasiHttpFields.FromHeaders(response.Headers, response.Content.Headers),
             Body = new Body
             {
                 HostContent = response.Content,
+                ClientResponse = client,
                 HostTrailers = () => response.TrailingHeaders,
                 BetweenBytesTimeout = request.Options?.BetweenBytesTimeout is { } betweenBytes ? ToTimeout(betweenBytes) : null,
             },
@@ -698,12 +835,22 @@ internal sealed class WasiHttp
 
         return ComponentValue.Ok(Resource(_response, result));
 
+        // The component cancelled the request: the body is not sent, and the transmission fails
+        OperationCanceledException Cancelled()
+        {
+            request.WriteTransmission(ComponentValue.Error(ComponentValue.FromCase("internal-error", ComponentValue.Some(String("The request was cancelled")))));
+            return new OperationCanceledException(cancellationToken);
+        }
+
         ComponentValue Fail(ComponentValue error)
         {
+            request.Headers.Release();
+
             // A body that is not read yet is dropped: the component that writes it does not wait for the host
             if (!bodyStarted && !request.Body.IsConsumed)
             {
                 request.Body.IsConsumed = true;
+                request.Body.DisposeHostContent();
                 request.Body.Contents?.AsStreamReader().Dispose();
                 request.Body.Trailers?.AsFutureReader().Dispose();
             }
@@ -714,7 +861,7 @@ internal sealed class WasiHttp
     }
 
     /// <summary>Copies the body of a request of the component to the content of the .NET request, and reports the end of the transmission.</summary>
-    private static Task<ComponentValue> StartRequestBody(ComponentCallContext context, Request request, Pipe? pipe, TaskCompletionSource<HttpHeaders?> requestTrailers)
+    private static Task<ComponentValue> StartRequestBody(ComponentCallContext context, Request request, WasiBytePipe? pipe, TaskCompletionSource<HttpHeaders?> requestTrailers)
     {
         var contents = request.Body.Contents;
         var trailers = request.Body.Trailers;
@@ -723,6 +870,13 @@ internal sealed class WasiHttp
         context.RunInBackground(async () =>
         {
             ComponentValue status = ComponentValue.Ok();
+
+            // A client that reads the content does not wait for a store that is disposed
+            using var storeDisposed = context.StoreDisposedToken.Register(() =>
+            {
+                requestTrailers.TrySetResult(null);
+                pipe?.CompleteWriter(new IOException("The store of the component is disposed"));
+            });
             try
             {
                 if (contents is { } value && pipe is not null)
@@ -735,12 +889,8 @@ internal sealed class WasiHttp
                         if (read == 0 && reader.IsCompleted)
                             break;
 
-                        if (read > 0)
-                        {
-                            var flush = await pipe.Writer.WriteAsync(buffer.AsMemory(0, read)).ConfigureAwait(true);
-                            if (flush.IsCompleted)
-                                break;
-                        }
+                        if (read > 0 && !await pipe.WriteAsync(buffer.AsMemory(0, read), context.StoreDisposedToken).ConfigureAwait(true))
+                            break;
                     }
                 }
 
@@ -752,10 +902,13 @@ internal sealed class WasiHttp
                     if (trailersResult is { } ok && ok.IsCase("ok") && ok.Payload is { } option && option.IsCase("some"))
                     {
                         var headers = new HttpRequestMessage().Headers;
-                        foreach (var (fieldName, fieldValue) in Get<Fields>(option.Payload!.Value).Entries)
+                        var trailerFields = Get<WasiHttpFields>(option.Payload!.Value);
+                        foreach (var (fieldName, fieldValue) in trailerFields.Entries)
                         {
                             headers.TryAddWithoutValidation(fieldName, Encoding.Latin1.GetString(fieldValue));
                         }
+
+                        trailerFields.Release();
 
                         requestTrailers.TrySetResult(headers);
                     }
@@ -764,28 +917,18 @@ internal sealed class WasiHttp
                     {
                         trailersResult = error;
                         status = error;
-                        if (pipe is not null)
-                        {
-                            await pipe.Writer.CompleteAsync(new IOException("The component reported an error in the body of the request")).ConfigureAwait(true);
-                            pipe = null;
-                        }
+                        pipe?.CompleteWriter(new IOException("The component reported an error in the body of the request"));
                     }
                 }
 
                 requestTrailers.TrySetResult(null);
-                if (pipe is not null)
-                {
-                    await pipe.Writer.CompleteAsync().ConfigureAwait(true);
-                }
+                pipe?.CompleteWriter();
             }
             catch (Exception ex) when (IsError(ex))
             {
                 requestTrailers.TrySetResult(null);
                 status = ComponentValue.Error(ErrorCode(ex));
-                if (pipe is not null)
-                {
-                    await pipe.Writer.CompleteAsync(ex).ConfigureAwait(true);
-                }
+                pipe?.CompleteWriter(ex);
             }
 
             transmitted.SetResult(status);
@@ -803,46 +946,85 @@ internal sealed class WasiHttp
     public async Task<HttpResponseMessage> HandleAsync(ComponentFunction handle, HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var uri = request.RequestUri ?? throw new ArgumentException("The request has no URI", nameof(request));
-        var headers = ToFields(request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>()), isImmutable: true);
         var incoming = new Request
         {
             Method = request.Method.Method,
             PathWithQuery = uri.IsAbsoluteUri ? uri.PathAndQuery : uri.OriginalString,
             Scheme = uri.IsAbsoluteUri ? uri.Scheme.ToUpperInvariant() : "HTTP",
             Authority = uri.IsAbsoluteUri ? uri.Authority : request.Headers.Host,
-            Headers = headers,
+            Headers = WasiHttpFields.FromHeaders(request.Headers, request.Content?.Headers),
             // A request without content has an empty body, and is forwarded without content
             Body = new Body { HostContent = request.Content, HostTrailers = () => null },
         };
 
         var result = handle.Call(Resource(_request, incoming)) ?? throw new InvalidOperationException("The handler returned no result");
         if (result.IsCase("error"))
-            return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new ByteArrayContent([]) };
+            return InternalServerError();
 
         var response = Get<Response>(result.Payload!.Value);
-        var (body, trailers) = await ReadBodyAsync(response.Body, _maxResponseBodySize, cancellationToken).ConfigureAwait(true);
-
-        // The body is larger than the limit, or does not have the length that the component declared: the response that
-        // the server of the host would send could not be read by its client
-        if (body is null || !HasValidContentLength(response.Headers, body.Length, request.Method, response.StatusCode))
+        try
         {
-            response.Transmission?.Write(ComponentValue.Error(ComponentValue.FromCase("HTTP-response-body-size", body is null ? ComponentValue.NoneValue : ComponentValue.Some(ComponentValue.FromU64((ulong)body.Length)))));
-            return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new ByteArrayContent([]) };
-        }
+            // The status is not sent yet: a body that fails is an error for the client, instead of a truncated body
+            var (body, trailers, error) = await ReadBodyAsync(response.Body, _maxResponseBodySize, cancellationToken).ConfigureAwait(true);
 
-        response.Transmission?.Write(ComponentValue.Ok());
-
-        var message = new HttpResponseMessage((HttpStatusCode)response.StatusCode) { Content = new ByteArrayContent(body) };
-        AddHeaders(response.Headers, message.Headers, message.Content);
-        if (trailers is not null)
-        {
-            foreach (var (name, value) in trailers.Entries)
+            // The body does not have the length that the component declared: the response that the server of the host would
+            // send could not be read by its client
+            if (body is not null && !HasValidContentLength(response.Headers.Entries, body.Length, request.Method, response.StatusCode))
             {
-                message.TrailingHeaders.TryAddWithoutValidation(name, Encoding.Latin1.GetString(value));
+                error = ComponentValue.FromCase("HTTP-response-body-size", ComponentValue.Some(ComponentValue.FromU64((ulong)body.Length)));
             }
+
+            if (body is null || error is not null)
+            {
+                trailers?.Release();
+                response.Transmission?.Write(error is { } code ? ComponentValue.Error(code) : ComponentValue.Ok());
+                return InternalServerError();
+            }
+
+            response.Transmission?.Write(ComponentValue.Ok());
+
+            var message = new HttpResponseMessage((HttpStatusCode)response.StatusCode) { Content = new ByteArrayContent(body) };
+            AddHeaders(response.Headers, message.Headers, message.Content);
+            if (trailers is not null)
+            {
+                foreach (var (name, value) in trailers.Entries)
+                {
+                    message.TrailingHeaders.TryAddWithoutValidation(name, Encoding.Latin1.GetString(value));
+                }
+
+                trailers.Release();
+            }
+
+            return message;
+        }
+        finally
+        {
+            response.Headers.Release();
+        }
+    }
+
+    /// <summary>The response to a request whose handler failed.</summary>
+    internal static HttpResponseMessage InternalServerError() => new(HttpStatusCode.InternalServerError) { Content = new ByteArrayContent([]) };
+
+    /// <summary>
+    /// Returns the length of the <c>content-length</c> fields of a message, or null when it has none: returns false when a
+    /// value is not a length, or when two values are different.
+    /// </summary>
+    internal static bool TryGetContentLength(IEnumerable<(string Name, byte[] Value)> fields, out long? contentLength)
+    {
+        contentLength = null;
+        foreach (var (name, value) in fields)
+        {
+            if (!IsContentLength(name))
+                continue;
+
+            if (!WasiHttpSyntax.TryParseContentLength(value, out var length) || (contentLength is { } previous && previous != length))
+                return false;
+
+            contentLength = length;
         }
 
-        return message;
+        return true;
     }
 
     /// <summary>
@@ -852,17 +1034,8 @@ internal sealed class WasiHttp
     /// </summary>
     internal static bool HasValidContentLength(IEnumerable<(string Name, byte[] Value)> fields, long bodyLength, HttpMethod method, int statusCode)
     {
-        long? declared = null;
-        foreach (var (name, value) in fields)
-        {
-            if (!string.Equals(name, "content-length", StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            if (!WasiHttpSyntax.TryParseContentLength(value, out var length) || (declared is { } previous && previous != length))
-                return false;
-
-            declared = length;
-        }
+        if (!TryGetContentLength(fields, out var declared))
+            return false;
 
         if (declared is null)
             return true;
@@ -873,31 +1046,41 @@ internal sealed class WasiHttp
         return declared == bodyLength;
     }
 
-    private static bool HasValidContentLength(Fields fields, long bodyLength, HttpMethod method, int statusCode) => HasValidContentLength(fields.Entries, bodyLength, method, statusCode);
-
-    /// <summary>Reads a body: its bytes and its trailers, or a null body when it is larger than <paramref name="maxSize"/> (the body is then dropped).</summary>
-    private static async Task<(byte[]? Body, Fields? Trailers)> ReadBodyAsync(Body body, long maxSize, CancellationToken cancellationToken)
+    /// <summary>
+    /// Reads a body: its bytes and its trailers, or an error when the body is larger than <paramref name="maxSize"/>, when the
+    /// component reports an error in its trailers, or when the content of the host fails. The rest of the body is dropped then.
+    /// </summary>
+    private static async Task<(byte[]? Body, WasiHttpFields? Trailers, ComponentValue? Error)> ReadBodyAsync(Body body, long maxSize, CancellationToken cancellationToken)
     {
         body.IsConsumed = true;
+        var tooLarge = ComponentValue.FromCase("HTTP-response-body-size", ComponentValue.NoneValue);
         using var output = new MemoryStream();
         var buffer = new byte[BufferSize];
         if (body.HostContent is { } content)
         {
-            // The stream is disposed when the body is too large: the connection of a response of a server is closed
-            var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(true);
-            await using (stream.ConfigureAwait(true))
+            try
             {
+                var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(true);
                 int read;
-                while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(true)) > 0)
+                while ((read = await body.ReadHostAsync(stream, buffer, cancellationToken).ConfigureAwait(true)) > 0)
                 {
                     if (read > maxSize - output.Length)
-                        return (null, null);
+                        return (null, null, tooLarge);
 
                     output.Write(buffer, 0, read);
                 }
-            }
 
-            return (output.ToArray(), body.HostTrailers?.Invoke() is { } hostTrailers ? ToFields(hostTrailers, isImmutable: true) : null);
+                return (output.ToArray(), body.HostTrailers?.Invoke() is { } hostTrailers ? WasiHttpFields.FromHeaders(hostTrailers) : null, null);
+            }
+            catch (Exception ex) when (IsError(ex) && !cancellationToken.IsCancellationRequested)
+            {
+                return (null, null, ErrorCode(ex));
+            }
+            finally
+            {
+                // The connection of the response of a server is closed when its body is not read until the end
+                body.DisposeHostContent();
+            }
         }
 
         if (body.Contents is { } contents)
@@ -913,24 +1096,32 @@ internal sealed class WasiHttp
                 {
                     // The reader is dropped, so that the component stops writing, and so are the trailers
                     body.Trailers?.AsFutureReader().Dispose();
-                    return (null, null);
+                    return (null, null, tooLarge);
                 }
 
                 output.Write(buffer, 0, read);
             }
         }
 
-        Fields? trailers = null;
+        WasiHttpFields? trailers = null;
         if (body.Trailers is { } future)
         {
             using var reader = future.AsFutureReader();
             var value = await reader.ReadAsync(cancellationToken).ConfigureAwait(true);
-            if (value is { } trailersResult && trailersResult.IsCase("ok") && trailersResult.Payload is { } option && option.IsCase("some"))
+
+            // The error of the trailers tells that the body is not complete. So does a producer that ended without trailers
+            if (value is not { } trailersResult)
+                return (null, null, ComponentValue.FromCase("HTTP-response-incomplete"));
+
+            if (trailersResult.IsCase("error"))
+                return (null, null, trailersResult.Payload ?? ComponentValue.FromCase("HTTP-response-incomplete"));
+
+            if (trailersResult.Payload is { } option && option.IsCase("some"))
             {
-                trailers = Get<Fields>(option.Payload!.Value);
+                trailers = Get<WasiHttpFields>(option.Payload!.Value);
             }
         }
 
-        return (output.ToArray(), trailers);
+        return (output.ToArray(), trailers, null);
     }
 }

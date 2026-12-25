@@ -12,7 +12,7 @@ internal class NodeRareData
     public Dictionary<string, EventHandlerAttribute>? EventHandlers;
 
     /// <summary>The event listener list of the node (see <see cref="EventTarget.EventListenerList"/>).</summary>
-    public EventListenerEntry[]? EventListeners;
+    public EventListenerEntry?[]? EventListeners;
 
     /// <summary>
     /// Incremented whenever the children of the node change, once the version was requested (see <see cref="Node.ChildrenVersion"/>):
@@ -20,15 +20,24 @@ internal class NodeRareData
     /// </summary>
     public int ChildrenVersion;
 
-    /// <summary>
-    /// For each element child, by its element index: the number of its previous siblings of the same type, then the number of
-    /// element children of its type. It is cached for the :*-of-type() pseudo-classes, and valid when
-    /// <see cref="ChildTypeIndexesStamp"/> is <see cref="ChildrenVersion"/> plus one.
-    /// </summary>
-    public int[]? ChildTypeIndexes;
+    /// <summary>The positions of the children of a node that has many children, until its children change.</summary>
+    public ChildPositions? ChildPositions;
 
-    /// <summary><see cref="ChildrenVersion"/> plus one when <see cref="ChildTypeIndexes"/> was computed, or 0.</summary>
-    public int ChildTypeIndexesStamp;
+    /// <summary>The labels of the controls of the tree whose root is the node (see <see cref="LabelIndex.Get"/>).</summary>
+    public LabelIndex? LabelIndex;
+
+    /// <summary>The checked radio buttons of the tree whose root is the node.</summary>
+    public CheckedRadioButtons? CheckedRadioButtons;
+
+    /// <summary>The radio button groups of the tree whose root is the node (see <see cref="RadioButtonGroupIndex.GetGroup"/>).</summary>
+    public RadioButtonGroupIndex? RadioButtonGroups;
+
+    /// <summary>Called when the children of the node change.</summary>
+    public void OnChildrenChanged()
+    {
+        ChildrenVersion++;
+        ChildPositions?.Clear();
+    }
 
     /// <summary>
     /// The number of element children, cached with their indexes (see <see cref="Element.ElementIndex"/>) for :nth-last-child()
@@ -44,6 +53,53 @@ internal class NodeRareData
     /// <summary>Returns the live collection of a <c>getElementsBy*()</c> method of the node (see <see cref="NodeCollectionCache"/>).</summary>
     public HtmlCollection GetCollection(Node root, HtmlCollectionKind kind, string? @namespace, string name)
         => (_collections ??= new()).Get(root, kind, @namespace, name);
+}
+
+/// <summary>The caches of the positions of the children of a node, which are cleared when its children change.</summary>
+internal sealed class ChildPositions
+{
+    /// <summary>
+    /// For each element child, by its element index: the number of its previous siblings of the same type, then the number of
+    /// element children of its type. It is cached for the :*-of-type() pseudo-classes.
+    /// </summary>
+    public int[]? TypeIndexes;
+
+    /// <summary>The position of each child (see <see cref="Node.GetIndex"/>).</summary>
+    public SiblingIndex? SiblingIndex;
+
+    /// <summary>The number of siblings visited to find the position of the children since the children changed.</summary>
+    public int VisitedSiblingCount;
+
+    public void Clear()
+    {
+        TypeIndexes = null;
+        SiblingIndex = null;
+        VisitedSiblingCount = 0;
+    }
+}
+
+/// <summary>The children of a node, by position, and the position of each child.</summary>
+internal sealed class SiblingIndex
+{
+    private readonly Node[] _children;
+    private readonly Dictionary<Node, int> _positions;
+
+    public SiblingIndex(Node parent)
+    {
+        _children = new Node[parent.ChildCount];
+        _positions = new Dictionary<Node, int>(_children.Length, ReferenceEqualityComparer.Instance);
+        var position = 0;
+        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+        {
+            _children[position] = child;
+            _positions.Add(child, position);
+            position++;
+        }
+    }
+
+    public Node this[int position] => _children[position];
+
+    public int GetPosition(Node child) => _positions[child];
 }
 
 /// <summary>The methods that return a live collection cached by its node.</summary>
@@ -177,6 +233,13 @@ internal sealed class ElementRareData : NodeRareData
     {
         get => _attributeCache?.SvgProperties;
         set => GetAttributeCache(value is not null)?.SvgProperties = value;
+    }
+
+    /// <summary>The SVG DOM objects whose serialization is the value of an attribute, not computed yet (see <see cref="Element.TrySetOutdatedAttribute"/>).</summary>
+    public List<SvgAttributeBinding>? OutdatedAttributes
+    {
+        get => _attributeCache?.OutdatedAttributes;
+        set => GetAttributeCache(value is not null)?.OutdatedAttributes = value;
     }
 
     /// <summary>The DOMTokenList objects of reflected attributes (e.g. relList), by content attribute name.</summary>
@@ -484,6 +547,7 @@ internal sealed class ElementRareData : NodeRareData
         public string? ClassNamesSource;
         public List<string>? ClassNames;
         public Dictionary<string, object>? SvgProperties;
+        public List<SvgAttributeBinding>? OutdatedAttributes;
         public Dictionary<string, DomTokenList>? TokenLists;
         public Dictionary<string, WeakReference<Element>>? ExplicitlySetAttrElements;
         public Dictionary<string, List<WeakReference<Element>>>? ExplicitlySetAttrElementLists;

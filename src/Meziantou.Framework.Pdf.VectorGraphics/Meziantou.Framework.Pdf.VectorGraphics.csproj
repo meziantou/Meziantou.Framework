@@ -19,6 +19,9 @@
   <ItemGroup>
     <!-- Places the spans of the texts as the SVG renderer and the other renderers do -->
     <Compile Include="../Meziantou.Framework.VectorGraphics/Internals/TextPlacement.cs" Link="Internal/TextPlacement.cs" />
+
+    <!-- The rules of SVG for the values that are not valid -->
+    <Compile Include="../Meziantou.Framework.VectorGraphics/Internals/SceneValues.cs" Link="Internal/SceneValues.cs" />
   </ItemGroup>
 
   <ItemGroup>

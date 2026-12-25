@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Redaction;
+using Meziantou.Framework.Pdf.Structure;
 using Meziantou.Framework.Pdf.Text;
 using Meziantou.Framework.Pdf.Writing;
 
@@ -24,18 +25,25 @@ internal abstract class ContentEditor
 
     private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfStream, InPlaceEdit> _editedInPlace = new(ReferenceEqualityComparer.Instance);
+    private readonly FormCopyCache _formCopies = new();
     private long _operations;
     private int _pageOperation = -1;
 
     /// <summary>Gets the index of the operator of the content of the page being run: the <c>Do</c> of the form that paints the current content (as <see cref="PdfImageOccurrence.OperationIndex"/> and <see cref="PdfTextGlyph.OperationIndex"/>), or -1 outside a page.</summary>
     protected int PageOperation => _pageOperation;
 
-    protected ContentEditor(PdfDocument document)
+    /// <param name="document">The document.</param>
+    /// <param name="structureContent">The forms and the images that the edit replaces, when several editors change the pages. The caller completes it once the pages are edited.</param>
+    protected ContentEditor(PdfDocument document, StructureContentBatch? structureContent = null)
     {
         Document = document;
+        StructureContent = structureContent ?? new StructureContentBatch(document);
     }
 
     public PdfDocument Document { get; }
+
+    /// <summary>Gets the forms and the images that the edit replaces, which the structure tree must not keep in the file.</summary>
+    public StructureContentBatch StructureContent { get; }
 
     /// <summary>Gets a value indicating whether the forms are changed in place rather than copied: the change applies to every place that paints them.</summary>
     protected virtual bool EditsFormsInPlace => false;
@@ -71,8 +79,9 @@ internal abstract class ContentEditor
     /// <param name="stream">The stream.</param>
     /// <param name="resources">The resources of the content: its own, or those it inherits.</param>
     /// <param name="matrix">The transformation matrix at the start of the content.</param>
+    /// <param name="type3Font">The font whose glyph the content is: it has the resources of its glyphs. Otherwise <see langword="null"/>.</param>
     /// <returns>Whether the content changed.</returns>
-    public bool EditStream(PdfStream stream, PdfDictionary? resources, PdfMatrix matrix) => EditStream(stream, resources, new EditState { Ctm = matrix }, depth: 1, out _);
+    public bool EditStream(PdfStream stream, PdfDictionary? resources, PdfMatrix matrix, PdfDictionary? type3Font = null) => EditStream(stream, resources, new EditState { Ctm = matrix }, depth: 1, out _, type3Font);
 
     /// <summary>Edits a form in place, with the state of the content that paints it.</summary>
     /// <param name="stream">The form.</param>
@@ -83,8 +92,9 @@ internal abstract class ContentEditor
     /// The content of the form before it was edited, when the form was already edited in place with inherited color spaces
     /// that this painting changes: the caller edits a copy of it. Otherwise <see langword="null"/>.
     /// </param>
+    /// <param name="type3Font">The font whose glyph the content is, or <see langword="null"/>.</param>
     /// <returns>Whether the content changed.</returns>
-    private bool EditStream(PdfStream stream, PdfDictionary? resources, EditState state, int depth, out byte[]? original)
+    private bool EditStream(PdfStream stream, PdfDictionary? resources, EditState state, int depth, out byte[]? original, PdfDictionary? type3Font = null)
     {
         original = null;
         if (_editedInPlace.TryGetValue(stream, out var edit))
@@ -117,7 +127,11 @@ internal abstract class ContentEditor
                 return false;
 
             var content = run.Build();
-            content.ApplyTo(GetOwnResources(stream, resources));
+            if (content.ChangesResources)
+            {
+                content.ApplyTo(CopyResources(type3Font ?? stream.Dictionary, resources), keepsReplaced: type3Font is not null);
+            }
+
             stream.SetData(content.Data);
             return true;
         }
@@ -130,22 +144,16 @@ internal abstract class ContentEditor
     private static bool IsSameColorSpace(PdfObject a, PdfObject b)
         => ReferenceEquals(a, b) || (a is PdfName nameA && b is PdfName nameB && nameA == nameB) || ReferenceEquals(PdfReference.ResolveIfReference(a), PdfReference.ResolveIfReference(b));
 
-    /// <summary>Gets the resources of a stream that can be changed: its own, created when it shares those of the content that paints it.</summary>
-    private static PdfDictionary GetOwnResources(PdfStream stream, PdfDictionary? inherited)
+    /// <summary>
+    /// Gives a content resources that can be changed: a copy of its own, which other contents can share, or of those of the
+    /// content that paints it.
+    /// </summary>
+    /// <param name="owner">The dictionary of the form, or of the font of the glyph.</param>
+    /// <param name="inherited">The resources of the content that paints it.</param>
+    private static PdfDictionary CopyResources(PdfDictionary owner, PdfDictionary? inherited)
     {
-        if (stream.Dictionary.Get<PdfDictionary>(PdfNames.Resources) is { } own)
-            return own;
-
-        var copy = new PdfDictionary();
-        if (inherited is not null)
-        {
-            foreach (var (key, value) in inherited)
-            {
-                copy[key] = value;
-            }
-        }
-
-        stream.Dictionary[PdfNames.Resources] = copy;
+        var copy = (owner.Get<PdfDictionary>(PdfNames.Resources) ?? inherited)?.CloneShallow() ?? new PdfDictionary();
+        owner[PdfNames.Resources] = copy;
         return copy;
     }
 
@@ -170,6 +178,9 @@ internal abstract class ContentEditor
     /// </summary>
     /// <returns>Whether the operator was replaced.</returns>
     protected virtual bool OnOperator(EditRun run, string name, List<PdfObject> operands) => false;
+
+    /// <summary>Indicates whether a glyph has an outline, which clips in the clipping modes of the text. Called only for the operators that show text in these modes.</summary>
+    protected virtual bool HasOutline(EditState state, uint code) => true;
 
     /// <summary>Called before a form is edited, with the matrix it is painted with.</summary>
     /// <returns>Whether the form can change: <see langword="false"/> keeps it as it is, without reading it.</returns>
@@ -288,7 +299,6 @@ internal abstract class ContentEditor
     /// <summary>The edition of one content stream.</summary>
     internal sealed class EditRun
     {
-        private static readonly PdfName FontKey = PdfName.Create("Font");
 
         private readonly ContentEditor _owner;
         private readonly int _depth;
@@ -302,6 +312,12 @@ internal abstract class ContentEditor
         private readonly HashSet<(PdfName Category, PdfName Name)> _replaced = [];
         private EditState _state;
         private int _nextName = 1;
+
+        // The text object lost glyphs shown in a clipping mode (9.3.6)
+        private bool _lostClippingGlyphs;
+
+        // The names given to the copies of the forms: a copy painted several times has one
+        private readonly Dictionary<PdfReference, PdfName> _copyNames = [];
 
         public EditRun(ContentEditor owner, PdfDictionary? resources, EditState state, int depth)
         {
@@ -326,7 +342,26 @@ internal abstract class ContentEditor
         /// <summary>Gets or sets a value indicating whether an edit depends on the color spaces the content inherits from the content that paints it.</summary>
         public bool UsesInheritedState { get; set; }
 
+        /// <summary>Gets or sets a value indicating whether the text object has a glyph with an outline shown in a clipping mode.</summary>
+        public bool HasClippingGlyph { get; set; }
+
         public void MarkChanged() => Changed = true;
+
+        /// <summary>Takes into account a glyph that the original operator shows in a clipping mode.</summary>
+        /// <param name="state">The state the glyph is shown with.</param>
+        /// <param name="code">The code of the glyph.</param>
+        /// <param name="isRemoved">Whether the edit removes the glyph.</param>
+        public void AddClippingGlyph(EditState state, uint code, bool isRemoved)
+        {
+            if (isRemoved)
+            {
+                _lostClippingGlyphs = _lostClippingGlyphs || _owner.HasOutline(state, code);
+            }
+            else
+            {
+                HasClippingGlyph = HasClippingGlyph || _owner.HasOutline(state, code);
+            }
+        }
 
         public void Execute(ReadOnlyMemory<byte> content)
         {
@@ -357,7 +392,7 @@ internal abstract class ContentEditor
             {
                 var name = PdfName.Create("Ed" + _nextName.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 _nextName++;
-                if ((existing is null || !existing.ContainsKey(name)) && !_added.Exists(item => item.Category == category && item.Name == name))
+                if (existing is null || !existing.ContainsKey(name))
                 {
                     _added.Add((category, name, value));
                     return name;
@@ -422,6 +457,20 @@ internal abstract class ContentEditor
                     _state.TextMatrix = PdfMatrix.Identity;
                     _state.LineMatrix = PdfMatrix.Identity;
                     break;
+                case "ET":
+                    _ops.Add(new ContentOp(name, [.. operands]));
+                    if (_lostClippingGlyphs && !HasClippingGlyph)
+                    {
+                        // Readers do not clip to a text object without a glyph that has an outline (9.3.6): it would show
+                        // what was hidden around its glyphs
+                        Emit("re", PdfInteger.Get(0), PdfInteger.Get(0), PdfInteger.Get(0), PdfInteger.Get(0));
+                        Emit("W");
+                        Emit("n");
+                    }
+
+                    _lostClippingGlyphs = false;
+                    HasClippingGlyph = false;
+                    return;
                 case "Tc" when operands.Count >= 1:
                     _state.CharacterSpacing = Number(operands, 0);
                     break;
@@ -528,12 +577,12 @@ internal abstract class ContentEditor
             if (Resources?.Get<PdfDictionary>(PdfNames.ExtGState)?.Get<PdfDictionary>(name) is not { } state)
                 return;
 
-            if (state.Get<PdfArray>(FontKey) is { Count: 2 } font && font.GetResolved(0) is PdfDictionary fontDictionary && font.GetResolved(1) is PdfNumber size)
+            if (ExtGStateFont.TryGet(state, out var fontDictionary, out var size))
             {
                 _state.FontDictionary = fontDictionary;
                 _state.Font = _owner.Document.TextDecoders.Get(fontDictionary);
                 _state.FontName = null;
-                _state.FontSize = size.DoubleValue;
+                _state.FontSize = size;
             }
         }
 
@@ -560,6 +609,7 @@ internal abstract class ContentEditor
             var font = _state.Font;
             if (font is null)
             {
+                HasClippingGlyph |= _state.TextRenderingMode >= 4;
                 _ops.Add(new ContentOp(name, original));
                 return;
             }
@@ -597,6 +647,11 @@ internal abstract class ContentEditor
                 // The text that follows starts where the original text ended, whatever the editor wrote
                 _state = after;
                 return;
+            }
+
+            for (var i = 0; before.TextRenderingMode >= 4 && i < glyphs.Count && !HasClippingGlyph; i++)
+            {
+                AddClippingGlyph(before, glyphs[i].Code, isRemoved: false);
             }
 
             _ops.Add(new ContentOp(name, original));
@@ -718,6 +773,7 @@ internal abstract class ContentEditor
             }
 
             RedactedContent? content = null;
+            _owner.Charge(ContentRedactor.FormCost);
             _owner._activeForms.Add(form);
             try
             {
@@ -741,22 +797,26 @@ internal abstract class ContentEditor
             }
 
             // A copy of the form: the form can be painted elsewhere, where it does not change
-            var dictionary = form.Dictionary.CloneShallow();
-            var resources = new PdfDictionary();
-            if (formResources is not null)
+            if (!_owner._formCopies.TryGet(form, formResources, content, out var reference))
             {
-                foreach (var (key, value) in formResources)
-                {
-                    resources[key] = value;
-                }
+                _owner.Charge(ContentRedactor.FormCopyCost + (content.Data.Length / 4) + (formResources?.Get<PdfDictionary>(PdfNames.XObject)?.Count ?? 0));
+                var dictionary = form.Dictionary.CloneShallow();
+                var resources = formResources?.CloneShallow() ?? new PdfDictionary();
+                content.ApplyTo(resources);
+                dictionary[PdfNames.Resources] = resources;
+                var copy = new PdfStream(dictionary);
+                copy.SetData(content.Data);
+                reference = _owner.Document.Objects.Add(copy);
+                _owner._formCopies.Add(form, formResources, content, reference);
+                _owner.StructureContent.AddReplacement(form, reference);
             }
 
-            content.ApplyTo(resources);
-            dictionary[PdfNames.Resources] = resources;
-            var copy = new PdfStream(dictionary);
-            copy.SetData(content.Data);
-            var reference = _owner.Document.Objects.Add(copy);
-            var newName = AddResource(PdfNames.XObject, reference);
+            if (!_copyNames.TryGetValue(reference, out var newName))
+            {
+                newName = AddResource(PdfNames.XObject, reference);
+                _copyNames.Add(reference, newName);
+            }
+
             _replaced.Add((PdfNames.XObject, name));
             _ops.Add(new ContentOp("Do", [.. operands.SkipLast(1), newName]));
             Changed = true;

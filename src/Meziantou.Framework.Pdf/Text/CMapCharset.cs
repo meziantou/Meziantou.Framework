@@ -11,6 +11,7 @@ namespace Meziantou.Framework.Pdf.Text;
 internal sealed class CMapCharset
 {
     private static readonly ConcurrentDictionary<int, Encoding?> Encodings = new();
+    private static readonly ConcurrentDictionary<int, Encoding?> BestFitEncodings = new();
 
     private readonly CMapCharsetKind _kind;
     private readonly int _codePage;
@@ -75,7 +76,14 @@ internal sealed class CMapCharset
                     }
 
                     var text = encoding.GetString(bytes);
-                    return text.Length == 0 || text.Contains('�', StringComparison.Ordinal) ? null : text;
+                    if (text.Length > 0 && !text.Contains('�', StringComparison.Ordinal))
+                        return text;
+
+                    // A second code of a character (the IBM extensions of the rows 0xED and 0xEE of Shift-JIS, some codes of Big
+                    // Five): only the default decoder of the code page maps it. It gives U+30FB or a question mark for a code without
+                    // character: the codes of these two characters are decoded above.
+                    text = GetBestFitEncoding(_codePage)?.GetString(bytes);
+                    return string.IsNullOrEmpty(text) || text.AsSpan().ContainsAny('�', '\u30FB', '?') ? null : text;
                 }
         }
     }
@@ -85,6 +93,9 @@ internal sealed class CMapCharset
     {
         return Encodings.GetOrAdd(codePage, static codePage => CodePagesEncodingProvider.Instance.GetEncoding(codePage, EncoderFallback.ReplacementFallback, new DecoderReplacementFallback("�")));
     }
+
+    /// <summary>Gets the encoding of a code page with its default decoder, which also maps the codes whose character has another code (the "best fit" codes).</summary>
+    private static Encoding? GetBestFitEncoding(int codePage) => BestFitEncodings.GetOrAdd(codePage, CodePagesEncodingProvider.Instance.GetEncoding);
 
     private enum CMapCharsetKind
     {

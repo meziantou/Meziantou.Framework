@@ -32,6 +32,9 @@ internal static class JsonBuiltins
             return JsonParser.Parse(realm, jsonString, trackSource: false, out _);
 
         var unfiltered = JsonParser.Parse(realm, jsonString, trackSource: true, out var snapshot);
+        if (unfiltered.Cell is ThrowCompletion)
+            return unfiltered;
+
         var root = new JsObject(realm.Intrinsics.ObjectPrototype);
         var rootName = new PropertyKey("");
         root.CreateDataPropertyOrThrow(rootName, unfiltered);
@@ -127,12 +130,12 @@ internal static class JsonBuiltins
         var jsonString = JsOperations.ToString(arguments.Length > 0 ? arguments[0] : default);
         if (jsonString.Length == 0 || IsJsonWhiteSpace(jsonString[0]) || IsJsonWhiteSpace(jsonString[^1]))
         {
-            ThrowHelper.ThrowSyntaxError("Invalid value for JSON.rawJSON");
+            return ThrowHelper.ReturnSyntaxError("Invalid value for JSON.rawJSON");
         }
 
         JsEngine.CountCurrentLongWork(jsonString.Length);
-        JsonParser.ValidatePrimitive(function.Realm, jsonString);
-        return new JsRawJsonObject(jsonString);
+        var result = JsonParser.ValidatePrimitive(function.Realm, jsonString);
+        return result.Cell is ThrowCompletion ? result : new JsRawJsonObject(jsonString);
     }
 
     private static bool IsJsonWhiteSpace(char c) => c is '\t' or '\n' or '\r' or ' ';

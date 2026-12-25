@@ -48,19 +48,23 @@ internal sealed partial class LatexMathParser
         _ => null,
     };
 
-    private static string? GetSize(string command) => command switch
+    // The commands of a space whose length is an argument
+    private static bool IsSpaceCommand(string command) => command is "\\kern" or "\\mkern" or "\\hskip" or "\\mskip" or "\\hspace" or "\\mspace";
+
+    // The size, in em of the size of the formula: it does not depend on the size around the switch
+    private static double? GetSize(string command) => command switch
     {
-        "\\tiny" or "\\Tiny" => "0.5em",
-        "\\sixptsize" => "0.6em",
-        "\\scriptsize" => "0.7em",
-        "\\footnotesize" => "0.8em",
-        "\\small" or "\\Small" => "0.9em",
-        "\\normalsize" => "1em",
-        "\\large" => "1.2em",
-        "\\Large" => "1.44em",
-        "\\LARGE" => "1.728em",
-        "\\huge" => "2.074em",
-        "\\Huge" => "2.488em",
+        "\\tiny" or "\\Tiny" => 0.5,
+        "\\sixptsize" => 0.6,
+        "\\scriptsize" => 0.7,
+        "\\footnotesize" => 0.8,
+        "\\small" or "\\Small" => 0.9,
+        "\\normalsize" => 1,
+        "\\large" => 1.2,
+        "\\Large" => 1.44,
+        "\\LARGE" => 1.728,
+        "\\huge" => 2.074,
+        "\\Huge" => 2.488,
         _ => null,
     };
 
@@ -110,9 +114,13 @@ internal sealed partial class LatexMathParser
             return ParseRejected(token, count);
         }
 
+        if (IsSpaceCommand(token.Text))
+        {
+            return ParseSpace(token);
+        }
+
         return token.Text switch
         {
-            "\\kern" or "\\mkern" or "\\hskip" or "\\mskip" or "\\hspace" or "\\mspace" => ParseSpace(token),
             "\\relax" or "\\allowbreak" or "\\nobreak" or "\\notag" or "\\nonumber" => new MathMLNode("mrow", MathAtomClass.Space),
             "\\phantom" => MathMLNode.Element("mphantom", ParseArgument(token)),
             "\\hphantom" => Pad(MathMLNode.Element("mphantom", ParseArgument(token)), " height=\"0\" depth=\"0\""),
@@ -610,6 +618,13 @@ internal sealed partial class LatexMathParser
             if (attributes.Length > 0 && nodes.Count > _start)
             {
                 var content = nodes[_start..];
+
+                // An operator that starts the segment is the first child of its element, but it follows the nodes before it
+                if (content[0] is { Name: "mo", Class: MathAtomClass.Binary } symbol && !symbol.Attributes.Contains(" form=", StringComparison.Ordinal) && FindLastAtom(nodes, _start) is not null)
+                {
+                    symbol.Attributes += " form=\"infix\"";
+                }
+
                 nodes.RemoveRange(_start, nodes.Count - _start);
                 nodes.Add(new MathMLNode("mstyle", content[^1].Class) { Attributes = attributes, Children = content });
             }

@@ -15,6 +15,7 @@ namespace Meziantou.Framework.Markdown.Parsing;
 internal sealed class InlineParser
 {
     private const int MaximumLinkDestinationParentheses = 32;
+    private const int MaximumLinkLabelLength = 999;
 
     // The characters that a link destination without angle brackets stops at, or reads in a special way: the escapes, the
     // parentheses, the spaces and the control characters but NUL, which is U+FFFD for CommonMark
@@ -85,8 +86,18 @@ internal sealed class InlineParser
     private InlineNode? _anchorScanNode;
     private bool _anchorScanIsOpen;
 
-    // The last search for the end of the URL of a Markdig autolink that found unbalanced parentheses: see GetMarkdigUrlEnd
+    // The last search for the end of the URL of a Markdig autolink: see GetMarkdigUrlEnd
     private MarkdigUrlScan _markdigUrlScan;
+
+    // The last domains that the autolinks of GFM and of Markdig refused: see IsInRefusedDomain
+    private RefusedDomain _refusedDomain;
+    private RefusedDomain _refusedMarkdigDomain;
+
+    // Where the last search for the @ of a mailto: autolink of Markdig started, and what it found: see GetNextAt
+    private (int From, int Position) _nextAt;
+
+    // The last searches for the dollars that close a formula, for the formulas opened with one $ and with two: see FindMathEnd
+    private readonly MathEnd[] _mathEnds = new MathEnd[2];
     private List<int>? _markdigUrlDepths;
     private List<int>? _markdigUrlLowerDepths;
 
@@ -117,7 +128,7 @@ internal sealed class InlineParser
     private readonly List<InlineNode> _nodes = new(16);
     private List<InlineNode>? _pooledNodes;
     private List<InlineNode>? _linkSuffix;
-    private Dictionary<(char, int), Delimiter?>? _openersBottom;
+    private Dictionary<(char, int), int>? _openersBottom;
     private int _usedNodes;
     private Delimiter? _delimiters;
     private Bracket? _brackets;
@@ -143,6 +154,7 @@ internal sealed class InlineParser
 
     // The line of the last colon before a pipe, and whether it is a delimiter row under a row
     private int _colonLineStart;
+    private int _colonLineEnd;
     private bool _colonLineResult;
 
     // The characters where a run of text can end, for each set of enabled extensions: a superset of the characters that
@@ -496,7 +508,7 @@ internal sealed class InlineParser
             LinkEmailAddresses(_root);
         }
 
-        var hasAbbreviations = _abbreviations is { Count: > 0 };
+        var hasAbbreviations = HasAbbreviations;
         if (hasAbbreviations)
         {
             MarkAbbreviations(_root);
@@ -526,6 +538,7 @@ internal sealed class InlineParser
         _scanningPipeTable = true;
         _table = null;
         _colonLineStart = -1;
+        _colonLineEnd = -1;
         _firstNestedLineBreak = -1;
         PipeTableScan? scan;
         try
@@ -780,12 +793,12 @@ internal sealed class InlineParser
             return false;
         }
 
-        var lineStart = _textStart + _text.AsSpan(_textStart, _pos - _textStart).LastIndexOf('\n') + 1;
-        if (lineStart == _colonLineStart)
+        if (_pos >= _colonLineStart && _pos < _colonLineEnd)
         {
             return _colonLineResult;
         }
 
+        var lineStart = _textStart + _text.AsSpan(_textStart, _pos - _textStart).LastIndexOf('\n') + 1;
         var lineEnd = _text.AsSpan(_pos, _textEnd - _pos).IndexOf('\n') is >= 0 and var length ? _pos + length : _textEnd;
 
         var result = lineStart > _textStart;
@@ -818,6 +831,7 @@ internal sealed class InlineParser
         }
 
         _colonLineStart = lineStart;
+        _colonLineEnd = lineEnd;
         _colonLineResult = result;
         return result;
     }
@@ -1244,6 +1258,10 @@ internal sealed class InlineParser
         _anchorScanNode = null;
         _anchorScanIsOpen = false;
         _markdigUrlScan = default;
+        _refusedDomain = default;
+        _refusedMarkdigDomain = default;
+        _nextAt = (int.MaxValue, 0);
+        Array.Clear(_mathEnds);
     }
 
     // Parses a link reference definition at the start of the subject. Returns where it ends, or -1 when there is none.
@@ -1700,7 +1718,8 @@ internal sealed class InlineParser
         var trimmed = urlEnd;
         while (trimmed > start && IsPendingDelimiter(_text[trimmed - 1]))
         {
-            trimmed--;
+            // The run of the delimiter is skipped at once
+            trimmed = start + _text.AsSpan(start, trimmed - start).LastIndexOfAnyExcept(_text[trimmed - 1]) + 1;
         }
 
         if (trimmed > start)
@@ -1740,17 +1759,17 @@ internal sealed class InlineParser
                 domainOffset = -1;
                 break;
             default:
-                var at = link.IndexOf('@');
-                if (at is -1 or 7)
+                var at = GetNextAt(start);
+                if (at >= end || at == start + 7)
                 {
                     return false;
                 }
 
-                domainOffset = at + 1;
+                domainOffset = at - start + 1;
                 break;
         }
 
-        if (domainOffset >= 0 && !IsValidMarkdigDomain(link, domainOffset, _markdigAutolinks!.AllowDomainWithoutPeriod))
+        if (domainOffset >= 0 && (IsInRefusedDomain(_refusedMarkdigDomain, start + domainOffset, end) || !IsValidMarkdigDomain(link, start, domainOffset)))
         {
             return false;
         }
@@ -1779,6 +1798,23 @@ internal sealed class InlineParser
             return false;
         }
     }
+
+    // The next @ of the subject from the position, or int.MaxValue. The autolinks are read forward: the result of the last search
+    // is reused until the position passes it.
+    private int GetNextAt(int position)
+    {
+        if (position < _nextAt.From || position > _nextAt.Position)
+        {
+            var index = _text.AsSpan(position, _textEnd - position).IndexOf('@');
+            _nextAt = (position, index < 0 ? int.MaxValue : position + index);
+        }
+
+        return _nextAt.Position;
+    }
+
+    // Whether a domain that starts at the position is refused as the one that it is a part of, without reading it again: it has
+    // the character that refused the other one, and ends where the other one ends
+    private static bool IsInRefusedDomain(RefusedDomain refused, int start, int end) => start > refused.Start && start <= refused.Until && end == refused.TextEnd;
 
     // Whether a raw <a> that is not closed is before the position, in the inlines of the container. The inlines read before are
     // not read again: a node of the container can only move into a link, which needs an active bracket before it, and no
@@ -1812,13 +1848,18 @@ internal sealed class InlineParser
     }
 
     // Where the URL of a Markdig autolink ends: at the first ) that closes no parenthesis, or at the end of the URL when its
-    // parentheses are balanced. Returns -1 when they are not. When they are not, the depths of the parentheses up to the end of
-    // the URL are kept, for the autolinks that start in it.
+    // parentheses are balanced. Returns -1 when they are not. The autolink can be refused, because of its parentheses or of its
+    // domain: the end of the URL, and the depths of its parentheses when it has some, are kept for the autolinks that start in it.
     private int GetMarkdigUrlEnd(int start)
     {
         var scan = _markdigUrlScan;
         if (ReferenceEquals(scan.Text, _text) && scan.TextEnd == _end && start > scan.Start && start < scan.End)
         {
+            if (!scan.HasParentheses)
+            {
+                return scan.End;
+            }
+
             // The depth before the start is the one of the scan at start - 1: the first position whose depth is lower closes no
             // parenthesis, else the parentheses are balanced when the depth at the end is the same
             var index = start - 1 - scan.Start;
@@ -1833,11 +1874,13 @@ internal sealed class InlineParser
 
         var position = start;
         var depth = 0;
+        var hasParentheses = false;
         while (true)
         {
             var c = position < _end ? _text[position] : '\0';
             if (c == '(')
             {
+                hasParentheses = true;
                 depth++;
             }
             else if (c == ')')
@@ -1845,7 +1888,7 @@ internal sealed class InlineParser
                 depth--;
                 if (depth < 0)
                 {
-                    return position;
+                    break;
                 }
             }
             else if (IsMarkdigUrlEnd(position, c))
@@ -1856,16 +1899,19 @@ internal sealed class InlineParser
             position++;
         }
 
-        if (depth == 0)
+        // A ) that closes no parenthesis ends the URL
+        var endsAtParenthesis = depth < 0;
+        _markdigUrlScan = new MarkdigUrlScan(_text, _end, start, position, hasParentheses);
+        if (!hasParentheses)
         {
             return position;
         }
 
-        // The depth after each character, and the first character after it whose depth is lower
+        // The depth after each character, and the first character after it whose depth is lower, the ) that ends the URL included
         var urlDepths = _markdigUrlDepths ??= [];
         urlDepths.Clear();
         depth = 0;
-        for (var i = start; i < position; i++)
+        for (var i = start; i < (endsAtParenthesis ? position + 1 : position); i++)
         {
             depth += _text[i] switch
             {
@@ -1897,8 +1943,7 @@ internal sealed class InlineParser
             lowerDepths[i] = -1;
         }
 
-        _markdigUrlScan = new MarkdigUrlScan(_text, _end, start, position);
-        return -1;
+        return endsAtParenthesis || depth == 0 ? position : -1;
     }
 
     private bool IsMarkdigUrlEnd(int position, char c)
@@ -1920,12 +1965,15 @@ internal sealed class InlineParser
 
     // A domain of segments of letters, digits, hyphens and underscores separated by periods, with at least one period, and no
     // underscore in its last two segments. Markdig accepts the characters that are not ASCII and not punctuation or spaces.
-    private static bool IsValidMarkdigDomain(ReadOnlySpan<char> link, int start, bool allowDomainWithoutPeriod)
+    private bool IsValidMarkdigDomain(ReadOnlySpan<char> link, int linkStart, int start)
     {
         var segmentCount = 1;
         var segmentHasCharacters = false;
         var lastUnderscoreSegment = -1;
-        for (var i = start; i < link.Length; i++)
+        var lastUnderscore = -1;
+        var linkEnd = linkStart + link.Length;
+        int i;
+        for (i = start; i < link.Length; i++)
         {
             var c = link[i];
             if (!char.IsAsciiLetterOrDigit(c))
@@ -1934,7 +1982,7 @@ internal sealed class InlineParser
                 {
                     if (!segmentHasCharacters)
                     {
-                        return false;
+                        return Refuse(i);
                     }
 
                     segmentCount++;
@@ -1950,17 +1998,30 @@ internal sealed class InlineParser
                 if (c == '_')
                 {
                     lastUnderscoreSegment = segmentCount;
+                    lastUnderscore = i;
                 }
                 else if (c != '-' && IsSpaceOrPunctuation(c))
                 {
-                    return false;
+                    return Refuse(i);
                 }
             }
 
             segmentHasCharacters = true;
         }
 
-        return (segmentCount != 1 || allowDomainWithoutPeriod) && segmentHasCharacters && segmentCount - lastUnderscoreSegment >= 2;
+        if ((segmentCount == 1 && !_markdigAutolinks!.AllowDomainWithoutPeriod) || !segmentHasCharacters)
+        {
+            return Refuse(i);
+        }
+
+        // An underscore only refuses the domains that have it
+        return segmentCount - lastUnderscoreSegment >= 2 || Refuse(lastUnderscore);
+
+        bool Refuse(int until)
+        {
+            _refusedMarkdigDomain = new RefusedDomain(linkStart + start, linkStart + until, linkEnd);
+            return false;
+        }
 
         static bool IsSpaceOrPunctuation(char c) => c <= 127
             ? c is '\0' or '\t' or '\n' or '\f' or '\r' or ' ' || Scanners.IsEscapable(c)
@@ -2459,6 +2520,40 @@ internal sealed class InlineParser
     /// <summary>Gets the labels of the abbreviations of the document, with the length of their title, which the block parser adds as it reads their definitions.</summary>
     public Dictionary<string, int> Abbreviations => _abbreviations ??= new(StringComparer.Ordinal);
 
+    /// <summary>Gets or sets the labels of the link reference definitions of the document, for a part of it or for a cell of a grid table.</summary>
+    public SharedLabels? SharedReferences { get; set; }
+
+    /// <summary>Gets or sets the labels of the footnotes of the document, for a part of it or for a cell of a grid table.</summary>
+    public SharedLabels? SharedFootnotes { get; set; }
+
+    /// <summary>Gets or sets the definitions of the document, for a part of it: they are looked up after the ones of the part.</summary>
+    public DocumentDefinitions? SharedDefinitions { get; set; }
+
+    private bool HasAbbreviations => _abbreviations is { Count: > 0 } || SharedDefinitions is { Abbreviations.Count: > 0 };
+
+    private bool HasReferenceTargets => _references is { Count: > 0 } || _footnotes is { Count: > 0 } || _headingLabels is { Count: > 0 } || SharedReferences is not null || SharedFootnotes is not null || SharedDefinitions is not null;
+
+    private bool IsReference(string label) => (_references is not null && _references.ContainsKey(label)) || SharedReferences?.Contains(label) is true;
+
+    private bool IsFootnote(string label) => (_footnotes is not null && _footnotes.Contains(label)) || SharedFootnotes?.Contains(label) is true;
+
+    private bool IsHeading(string label) => (_headingLabels is not null && _headingLabels.Contains(label)) || SharedDefinitions?.HeadingLabels.Contains(label) is true;
+
+    // The matcher of the abbreviations of the text and of the document, which is the one of the document when the text has no other
+    private AbbreviationMatcher GetAbbreviationMatcher()
+    {
+        if (_abbreviationMatcher is null || _abbreviationMatcherLabelCount != Abbreviations.Count)
+        {
+            var shared = SharedDefinitions is { Abbreviations.Count: > 0 } ? SharedDefinitions : null;
+            _abbreviationMatcher = shared is not null && Abbreviations.Keys.All(shared.Abbreviations.ContainsKey)
+                ? shared.AbbreviationMatcher
+                : new AbbreviationMatcher(shared is null ? Abbreviations.Keys : Abbreviations.Keys.Concat(shared.Abbreviations.Keys));
+            _abbreviationMatcherLabelCount = Abbreviations.Count;
+        }
+
+        return _abbreviationMatcher;
+    }
+
     /// <summary>Gets or sets how many characters the abbreviations can add to the document, so that a short text cannot render as a huge one.</summary>
     public long MaximumAbbreviationExpansion { get; set; }
 
@@ -2518,21 +2613,17 @@ internal sealed class InlineParser
         var after = run[^1].End < _textEnd ? _text[run[^1].End] : '\0';
         var ranges = new List<(int Start, int End)>();
         var start = 0;
+        var lastEnding = (Start: int.MaxValue, End: 0, IsValid: false);
 
         // The longest label at each position
-        if (_abbreviationMatcher is null || _abbreviationMatcherLabelCount != Abbreviations.Count)
-        {
-            _abbreviationMatcher = new AbbreviationMatcher(Abbreviations.Keys);
-            _abbreviationMatcherLabelCount = Abbreviations.Count;
-        }
-
+        var matcher = GetAbbreviationMatcher();
         if (_abbreviationLabels.Length < text.Length)
         {
             _abbreviationLabels = new string?[Math.Max(text.Length, _abbreviationLabels.Length * 2)];
         }
 
         var labels = _abbreviationLabels;
-        _abbreviationMatcher.FindLongestLabels(text, labels.AsSpan(0, text.Length));
+        matcher.FindLongestLabels(text, labels.AsSpan(0, text.Length));
         for (var i = 0; i < text.Length; i++)
         {
             // An abbreviation starts at the start of the literal or after whitespace
@@ -2553,13 +2644,13 @@ internal sealed class InlineParser
             }
 
             var label = labels[i];
-            if (label is null || !IsValidAbbreviationEnding(text, i + label.Length, after))
+            if (label is null || !IsValidAbbreviationEnding(text, i + label.Length, after, ref lastEnding))
             {
                 continue;
             }
 
             var length = label.Length;
-            var titleLength = Abbreviations[label];
+            var titleLength = Abbreviations.TryGetValue(label, out var ownLength) ? ownLength : SharedDefinitions!.Abbreviations[label];
 
             // Each abbreviation writes its title
             if (_abbreviationExpansion + titleLength > MaximumAbbreviationExpansion)
@@ -2589,12 +2680,20 @@ internal sealed class InlineParser
         return true;
     }
 
-    // After the abbreviation, ASCII punctuation up to whitespace, the end of the text, or the character after the literal
-    private static bool IsValidAbbreviationEnding(string text, int index, char after)
+    // After the abbreviation, ASCII punctuation up to whitespace, the end of the text, or the character after the literal. The
+    // result is the same for each position in the punctuation: the last one is kept, so that the punctuation is read once.
+    private static bool IsValidAbbreviationEnding(string text, int index, char after, ref (int Start, int End, bool IsValid) last)
     {
-        for (; index <= text.Length; index++)
+        if (index >= last.Start && index <= last.End)
         {
-            var c = index < text.Length ? text[index] : after;
+            return last.IsValid;
+        }
+
+        var end = index;
+        var isValid = true;
+        for (; end <= text.Length; end++)
+        {
+            var c = end < text.Length ? text[end] : after;
             if (IsAbbreviationWhitespace(c))
             {
                 break;
@@ -2602,11 +2701,13 @@ internal sealed class InlineParser
 
             if (c != '\0' && !(c is (>= '!' and <= '/') or (>= ':' and <= '@') or (>= '[' and <= '`') or (>= '{' and <= '~')))
             {
-                return false;
+                isValid = false;
+                break;
             }
         }
 
-        return true;
+        last = (index, end, isValid);
+        return isValid;
     }
 
     private static bool IsAbbreviationWhitespace(char c) => c is ' ' or '\t' or '\n' or '\v' or '\f' or '\r';
@@ -2796,70 +2897,19 @@ internal sealed class InlineParser
         }
 
         var contentStart = i;
-        var lastWhitespace = -1;
-        var closeDollars = 0;
-        var pc = '$';
-        while (c != '\0')
-        {
-            if (c is '\r' or '\n')
-            {
-                return false;
-            }
-
-            if (pc != '\\')
-            {
-                if (c is ' ' or '\t')
-                {
-                    if (lastWhitespace < 0)
-                    {
-                        lastWhitespace = i;
-                    }
-                }
-                else
-                {
-                    var closing = c == '$';
-                    if (closing)
-                    {
-                        while (MathAt(i) == '$')
-                        {
-                            closeDollars++;
-                            i++;
-                        }
-
-                        c = MathAt(i);
-                    }
-
-                    if (closeDollars >= openDollars)
-                    {
-                        break;
-                    }
-
-                    lastWhitespace = -1;
-                    if (closing)
-                    {
-                        pc = '$';
-                        continue;
-                    }
-                }
-            }
-
-            if (closeDollars > 0)
-            {
-                closeDollars = 0;
-            }
-            else
-            {
-                pc = c;
-                c = MathAt(++i);
-            }
-        }
-
-        if (closeDollars < openDollars)
+        var mathEnd = FindMathEnd(contentStart, openDollars);
+        if (mathEnd.End == mathEnd.Start)
         {
             return false;
         }
 
-        var closePreviousIsWhitespace = IsMathWhitespace(pc);
+        i = mathEnd.End;
+        c = MathAt(i);
+        var closeDollars = mathEnd.End - mathEnd.Start;
+
+        // The dollars that open the formula are before the ones that close it when it has no content
+        var closePreviousIsWhitespace = mathEnd.Start > contentStart && IsMathWhitespace(_text[mathEnd.Start - 1]);
+        var lastWhitespace = mathEnd.Start > contentStart ? mathEnd.WhitespaceStart : -1;
         if ((!IsMathPunctuation(c) && !IsMathWhitespace(c)) || openNextIsWhitespace != closePreviousIsWhitespace)
         {
             return false;
@@ -2891,6 +2941,71 @@ internal sealed class InlineParser
         _root.Append(math);
         _pos = i;
         return true;
+    }
+
+    // The dollars that close a formula whose content starts at the position: the first run of at least as many $ as the opening on
+    // the line, where a $ after a backslash is not in a run. They are the same for every content that starts between the
+    // position and them, and the formula can be refused because of the character after them: they are kept.
+    private MathEnd FindMathEnd(int contentStart, int openDollars)
+    {
+        ref var last = ref _mathEnds[openDollars - 1];
+        if (ReferenceEquals(last.Text, _text) && last.TextEnd == _end && contentStart >= last.From && contentStart <= last.Start)
+        {
+            return last;
+        }
+
+        var whitespaceStart = -1;
+        var i = contentStart;
+        while (MathAt(i) is not ('\0' or '\r' or '\n') and var c)
+        {
+            if (c == '\\')
+            {
+                // The character after a backslash is text. Another backslash is not escaped: \\$ does not close the formula.
+                whitespaceStart = -1;
+                i++;
+                if (MathAt(i) is not ('\0' or '\r' or '\n' or '\\'))
+                {
+                    i++;
+                }
+
+                continue;
+            }
+
+            if (c is ' ' or '\t')
+            {
+                if (whitespaceStart < 0)
+                {
+                    whitespaceStart = i;
+                }
+
+                i++;
+                continue;
+            }
+
+            if (c == '$')
+            {
+                var runEnd = i + 1;
+                while (MathAt(runEnd) == '$')
+                {
+                    runEnd++;
+                }
+
+                if (runEnd - i >= openDollars)
+                {
+                    return last = new MathEnd(_text, _end, contentStart, i, runEnd, whitespaceStart);
+                }
+
+                i = runEnd;
+            }
+            else
+            {
+                i++;
+            }
+
+            whitespaceStart = -1;
+        }
+
+        return last = new MathEnd(_text, _end, contentStart, i, i, WhitespaceStart: -1);
     }
 
     private char MathAt(int index) => index < _end ? _text[index] : '\0';
@@ -2947,7 +3062,10 @@ internal sealed class InlineParser
         var afterText = false;
         if (_text.AsSpan(end, _end - end).IndexOfAnyExcept(" \t\n\v\f\r") < 0)
         {
-            while (GetLastNonAttributes(_root) is { Kind: SyntaxKind.TextToken, IsDelimiterRun: false } text)
+            // The attributes from marked to the last ones are already for the block
+            InlineNode? marked = null;
+            var text = GetLastNonAttributes(_root.LastChild);
+            while (text is { Kind: SyntaxKind.TextToken, IsDelimiterRun: false })
             {
                 afterText = true;
                 while (text.End > text.Start && _text[text.End - 1] is ' ' or '\t' or '\v' or '\f')
@@ -2961,7 +3079,7 @@ internal sealed class InlineParser
                 }
 
                 // The attributes after the whitespace were after text: they are for the block
-                for (var next = text.Next; next is not null; next = next.Next)
+                for (var next = text.Next; next is not null && next != marked; next = next.Next)
                 {
                     if (next.FirstChild is { Value: 0 } token)
                     {
@@ -2969,13 +3087,16 @@ internal sealed class InlineParser
                     }
                 }
 
+                marked = text.Next ?? marked;
+                var previous = text.Previous;
                 text.Unlink();
+                text = GetLastNonAttributes(previous);
             }
         }
 
         var attributes = NewNode(SyntaxKind.GenericAttributes, _pos, end);
         AppendLines(attributes, SyntaxKind.AttributesToken, _pos, end);
-        if (afterText && attributes.FirstChild is { } first && (GetLastNonAttributes(_root) is not { Kind: SyntaxKind.TextToken } last || last.End < _pos))
+        if (afterText && attributes.FirstChild is { } first && (GetLastNonAttributes(_root.LastChild) is not { Kind: SyntaxKind.TextToken } last || last.End < _pos))
         {
             // The whitespace before them was text: they are for the block
             first.Value = 2;
@@ -3298,9 +3419,9 @@ internal sealed class InlineParser
         }
     }
 
-    private static InlineNode? GetLastNonAttributes(InlineNode parent)
+    // The last node up to the node that is not generic attributes
+    private static InlineNode? GetLastNonAttributes(InlineNode? node)
     {
-        var node = parent.LastChild;
         while (node is { Kind: SyntaxKind.GenericAttributes })
         {
             node = node.Previous;
@@ -3353,7 +3474,7 @@ internal sealed class InlineParser
             return new Rune(_text[index - 2], _text[index - 1]);
         }
 
-        return Rune.IsValid(_text[index - 1]) ? new Rune(_text[index - 1]) : Rune.ReplacementChar;
+        return ToRune(_text[index - 1]);
     }
 
     private Rune GetRuneAt(int index)
@@ -3363,8 +3484,11 @@ internal sealed class InlineParser
             return new Rune(_text[index], _text[index + 1]);
         }
 
-        return Rune.IsValid(_text[index]) ? new Rune(_text[index]) : Rune.ReplacementChar;
+        return ToRune(_text[index]);
     }
+
+    // NUL is U+FFFD for CommonMark, as a lone surrogate
+    private static Rune ToRune(char c) => c == '\0' || !Rune.TryCreate(c, out var rune) ? Rune.ReplacementChar : rune;
 
     private void ParseOpenBracket(bool image)
     {
@@ -3460,26 +3584,32 @@ internal sealed class InlineParser
             // A reference link: [text][label], [text][] or [text]
             var beforeLabel = _pos;
             var labelLength = ScanLinkLabel();
-            string? label = null;
+            if (labelLength > 2 && _text.AsSpan(beforeLabel + 1, labelLength - 2).IndexOfAnyExcept(" \t\n") < 0)
+            {
+                // A label has a character that is not whitespace: [text][ ] is the link [text], and the text [ ]
+                labelLength = 0;
+            }
+
             if (labelLength == 0)
             {
                 _pos = savePosition;
             }
 
-            if (_references is not null || _footnotes is not null || _headingLabels is not null)
+            if (HasReferenceTargets)
             {
+                string? label = null;
                 if (labelLength > 2)
                 {
                     label = _text[(beforeLabel + 1)..(beforeLabel + labelLength - 1)];
                 }
-                else if (!opener.BracketAfter)
+                else if (!opener.BracketAfter && closeStart - opener.Index <= MaximumLinkLabelLength)
                 {
                     label = _text[opener.Index..closeStart];
                 }
 
                 // A label of a footnote makes a reference to the footnote, as in Markdig, an image included
                 var normalized = label is null ? null : Scanners.NormalizeLabel(label);
-                if (normalized is not null && ((_references is not null && _references.ContainsKey(normalized)) || (footnote = _footnotes is not null && _footnotes.Contains(normalized)) || (_headingLabels is not null && _headingLabels.Contains(normalized) && !HasActiveBracketBelow(opener))))
+                if (normalized is not null && (IsReference(normalized) || (footnote = IsFootnote(normalized)) || (IsHeading(normalized) && !HasActiveBracketBelow(opener))))
                 {
                     matched = true;
                     if (labelLength >= 2)
@@ -3539,18 +3669,11 @@ internal sealed class InlineParser
         // There are no links in links. A link deactivated the brackets below an inactive one already, as in cmark.
         if (!opener.Image)
         {
-            for (var bracket = _brackets; bracket is not null; bracket = bracket.Previous)
+            // The brackets of the images stay active, and are not read.
+            for (var bracket = _brackets is { Image: true } ? _brackets.PreviousLink : _brackets; bracket is { Active: true }; bracket = bracket.PreviousLink)
             {
-                if (!bracket.Image)
-                {
-                    if (!bracket.Active)
-                    {
-                        break;
-                    }
-
-                    bracket.Active = false;
-                    _activeBrackets--;
-                }
+                bracket.Active = false;
+                _activeBrackets--;
             }
         }
     }
@@ -3678,7 +3801,7 @@ internal sealed class InlineParser
         }
 
         var position = _pos + 1;
-        while (position < _end && position - _pos <= 1000)
+        while (position < _end && position - _pos <= MaximumLinkLabelLength + 1)
         {
             switch (_text[position])
             {
@@ -3747,7 +3870,8 @@ internal sealed class InlineParser
         }
 
         // The lowest delimiter that can open for a closer, by character, whether the closer can open, and length modulo 3
-        var openersBottom = _openersBottom ??= new Dictionary<(char, int), Delimiter?>(8);
+        // It is a position: the delimiter there can be used by another closer, and removed.
+        var openersBottom = _openersBottom ??= new Dictionary<(char, int), int>(8);
         openersBottom.Clear();
 
         var closer = _delimiters;
@@ -3775,10 +3899,10 @@ internal sealed class InlineParser
             }
 
             var bottomIndex = (closer.Character, (closer.CanOpen ? 3 : 0) + (closer.OriginalCount % 3));
-            var bottom = openersBottom.GetValueOrDefault(bottomIndex, stackBottom);
+            var bottom = openersBottom.GetValueOrDefault(bottomIndex, -1);
             var opener = closer.Previous;
             var openerFound = false;
-            while (opener is not null && opener != stackBottom && opener != bottom)
+            while (opener is not null && opener != stackBottom && opener.Position >= bottom)
             {
                 var oddMatch = (closer.CanOpen || opener.CanClose) && closer.OriginalCount % 3 != 0 && (opener.OriginalCount + closer.OriginalCount) % 3 == 0;
                 if (opener.Character == closer.Character && opener.CanOpen && !oddMatch && (!extra || opener.Count >= GetMinimumCount(opener.Character)))
@@ -3796,7 +3920,7 @@ internal sealed class InlineParser
                 closer = closer.Next;
 
                 // The openers below the closer cannot match the closers that follow it
-                openersBottom[bottomIndex] = oldCloser.Previous;
+                openersBottom[bottomIndex] = oldCloser.Position;
                 if (!oldCloser.CanOpen)
                 {
                     RemoveDelimiter(oldCloser);
@@ -3981,13 +4105,26 @@ internal sealed class InlineParser
     {
         foreach (var scheme in (ReadOnlySpan<string>)["http://", "https://", "ftp://"])
         {
-            if (_end - start > scheme.Length && _text.AsSpan(start, scheme.Length).Equals(scheme, StringComparison.OrdinalIgnoreCase) && char.IsAsciiLetterOrDigit(_text[start + scheme.Length]))
+            if (_end - start > scheme.Length && _text.AsSpan(start, scheme.Length).Equals(scheme, StringComparison.OrdinalIgnoreCase) && IsHostStart(start + scheme.Length))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    // Whether the character after a scheme can start a host: it is not whitespace or punctuation. The ASCII symbols are
+    // punctuation, and the other ones are not: a host can start with an emoji.
+    private bool IsHostStart(int position)
+    {
+        var c = _text[position];
+        if (c < 0x80)
+        {
+            return char.IsAsciiLetterOrDigit(c);
+        }
+
+        return Rune.DecodeFromUtf16(_text.AsSpan(position, _end - position), out var rune, out _) == OperationStatus.Done && !Rune.IsPunctuation(rune) && !Scanners.IsUnicodeWhitespace(rune);
     }
 
     private void AppendAutolink(int start, int end)
@@ -4019,6 +4156,18 @@ internal sealed class InlineParser
     // paragraph, as in cmark-gfm.
     private int CheckDomain(int data, int size, bool allowShort)
     {
+        if (IsInRefusedDomain(_refusedDomain, data, data + size))
+        {
+            return 0;
+        }
+
+        // A character that is not ASCII ends the domain, as below, even when it is the first one
+        if (_text[data] >= 0x80)
+        {
+            return allowShort ? 1 : 0;
+        }
+
+        var lastUnderscore = -1;
         var dots = 0;
         var underscoresBefore = 0;
         var underscores = 0;
@@ -4034,6 +4183,7 @@ internal sealed class InlineParser
             if (c == '_')
             {
                 underscores++;
+                lastUnderscore = data + i;
             }
             else if (c == '.')
             {
@@ -4049,6 +4199,7 @@ internal sealed class InlineParser
 
         if (underscoresBefore > 0 || underscores > 0)
         {
+            _refusedDomain = new RefusedDomain(data, lastUnderscore, data + size);
             return 0;
         }
 
@@ -4134,7 +4285,7 @@ internal sealed class InlineParser
             {
                 LinkEmailAddresses(run);
                 run.Clear();
-                if (child.Kind is SyntaxKind.Emphasis or SyntaxKind.StrongEmphasis or SyntaxKind.Strikethrough or SyntaxKind.Subscript or SyntaxKind.Superscript or SyntaxKind.Inserted or SyntaxKind.Marked or SyntaxKind.CustomContainerInline or SyntaxKind.Citation or SyntaxKind.Image)
+                if (child.Kind is SyntaxKind.Emphasis or SyntaxKind.StrongEmphasis or SyntaxKind.Strikethrough or SyntaxKind.Subscript or SyntaxKind.Superscript or SyntaxKind.Inserted or SyntaxKind.Marked or SyntaxKind.CustomContainerInline or SyntaxKind.Citation or SyntaxKind.Image or SyntaxKind.ExtensionInline)
                 {
                     LinkEmailAddresses(child);
                 }
@@ -4608,6 +4759,9 @@ internal sealed class InlineParser
 
         public InlineNode Node { get; } = node;
 
+        // Where the run of the delimiter starts, which the emphasis made with it does not change
+        public int Position { get; } = node.Start;
+
         public bool CanOpen { get; } = canOpen;
 
         public bool CanClose { get; } = canClose;
@@ -4628,14 +4782,35 @@ internal sealed class InlineParser
     /// <param name="TextEnd">The end of the subject.</param>
     /// <param name="Start">Where the URL starts.</param>
     /// <param name="End">Where the URL ends.</param>
+    /// <param name="HasParentheses">Whether the URL has parentheses, whose depths are kept.</param>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct MarkdigUrlScan(string? Text, int TextEnd, int Start, int End);
+    private readonly record struct MarkdigUrlScan(string? Text, int TextEnd, int Start, int End, bool HasParentheses);
+
+    /// <summary>A domain that an autolink refused, such as one with an underscore in its last two segments.</summary>
+    /// <param name="Start">Where the domain starts.</param>
+    /// <param name="Until">The last position where a domain that starts there is refused for the same reason, such as the last underscore.</param>
+    /// <param name="TextEnd">The end of the text that the domain was read in.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct RefusedDomain(int Start, int Until, int TextEnd);
+
+    /// <summary>The dollars that close the formulas whose content starts between two positions.</summary>
+    /// <param name="Text">The text that was searched, or <see langword="null"/> when there was no search.</param>
+    /// <param name="TextEnd">The end of the text that was searched.</param>
+    /// <param name="From">Where the search started.</param>
+    /// <param name="Start">Where the dollars start, or where the search ended when there are none.</param>
+    /// <param name="End">Where the dollars end, which is <paramref name="Start"/> when there are none.</param>
+    /// <param name="WhitespaceStart">Where the whitespace before the dollars starts, or -1 when there is none.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct MathEnd(string? Text, int TextEnd, int From, int Start, int End, int WhitespaceStart);
 
     private sealed class Bracket(InlineNode node, Bracket? previous, Delimiter? previousDelimiter, int index, bool image)
     {
         public InlineNode Node { get; } = node;
 
         public Bracket? Previous { get; } = previous;
+
+        // The last bracket below this one that is not the one of an image
+        public Bracket? PreviousLink { get; } = previous is { Image: true } ? previous.PreviousLink : previous;
 
         public Delimiter? PreviousDelimiter { get; } = previousDelimiter;
 

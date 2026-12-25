@@ -196,7 +196,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (Adapter.IsObject(prototype))
             return prototype;
 
-        var realm = Agent.GetAssociatedRealm(newTarget) ?? this;
+        var realm = Agent.GetFunctionRealm(newTarget) ?? this;
         return realm.EnsureInterfaceObject(binding).Prototype;
     }
 }

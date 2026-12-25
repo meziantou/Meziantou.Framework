@@ -2499,7 +2499,7 @@ internal sealed class CSharpCompilableFormatter
             return;
 
         writer.Space();
-        writer.Text("/* " + Convert.ToString(value, CultureInfo.InvariantCulture) + " */");
+        writer.Text("/* " + CSharpLiteralFormatter.FormatEnumNumericValue(value) + " */");
     }
 
     // The value that follows a cast to an enum type. The compiler reads "(Type)-1" as a subtraction.

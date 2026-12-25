@@ -12,6 +12,12 @@ internal sealed partial class ShaderCompiler
 {
     private ShaderValue CompileSubgroup(string name, WgslCallExpression call, WgslType resultType)
     {
+        // The quad functions read the lanes of a quad, which always run together
+        if (name.StartsWith("subgroup", StringComparison.Ordinal))
+        {
+            _program.UsesSubgroups = true;
+        }
+
         switch (name)
         {
             case "subgroupElect":
@@ -80,7 +86,15 @@ internal sealed partial class ShaderCompiler
     }
 
     /// <summary>The active invocations of a subgroup function: the lanes of the mask, without the helper invocations.</summary>
-    private static ulong[] GetActiveLanes(ShaderExecution execution, ulong[] mask) => execution.IsQuad ? ShaderMask.AndNot(mask, execution.Helpers) : mask;
+    private static ulong[] GetActiveLanes(ShaderExecution execution, ulong[] mask)
+    {
+        if (!execution.IsQuad)
+            return mask;
+
+        var active = new ulong[execution.Words];
+        ShaderMask.AndNot(mask, execution.Helpers, active);
+        return active;
+    }
 
     /// <summary>Runs an action for the active lanes of each subgroup of a mask: the first lane of the subgroup and its active lanes.</summary>
     private static void ForEachSubgroup<TState>(ShaderExecution execution, ulong[] mask, TState state, Action<ShaderExecution, int, List<int>, TState> action)
@@ -114,7 +128,7 @@ internal sealed partial class ShaderCompiler
 
     private ShaderValue CompileSubgroupElect()
     {
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 4);
         return new ShaderValue(register, WgslScalarType.Bool, (execution, mask) =>
         {
             var result = execution.Registers[register];
@@ -131,7 +145,7 @@ internal sealed partial class ShaderCompiler
     /// <summary>subgroupBallot: the bit i of the result is set when the invocation i of the subgroup is active and its predicate is true.</summary>
     private ShaderValue CompileSubgroupBallot(ShaderValue predicate)
     {
-        var register = _program.AddRegister(4);
+        var register = AddResult(4, work: 4);
         return new ShaderValue(register, new WgslVectorType(4, WgslScalarType.U32), (execution, mask) =>
         {
             predicate.Run(execution, mask);
@@ -167,7 +181,7 @@ internal sealed partial class ShaderCompiler
     private ShaderValue CompileSubgroupShuffle(ShaderValue value, ShaderValue? index, bool quad, Func<long, long, uint, long> source)
     {
         var count = value.Type.ComponentCount;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 4);
         return new ShaderValue(register, value.Type, (execution, mask) =>
         {
             value.Run(execution, mask);
@@ -202,7 +216,7 @@ internal sealed partial class ShaderCompiler
     private ShaderValue CompileSubgroupReduce(ShaderValue value, WgslType resultType, Func<uint, uint, uint> operation, uint identity, SubgroupScan scan)
     {
         var count = resultType.ComponentCount;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 4);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             value.Run(execution, mask);

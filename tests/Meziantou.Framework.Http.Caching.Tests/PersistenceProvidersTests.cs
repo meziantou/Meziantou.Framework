@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Net;
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Data.Sqlite;
@@ -876,72 +877,6 @@ public class PersistenceProvidersTests
     }
 
     [Fact]
-    public async Task SqliteProviderPruneHandlesLegacyRowsWithoutCleanupMetadata()
-    {
-        var tempDirectory = Path.Combine(Path.GetTempPath(), "meziantou-http-cache", Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
-        var databasePath = Path.Combine(tempDirectory, "http-cache.db");
-        var connectionString = CreateSqliteConnectionString(databasePath);
-        var primaryKey = "http://example.com/cleanup";
-        var now = new DateTimeOffset(2026, 03, 12, 12, 00, 00, TimeSpan.Zero);
-
-        try
-        {
-            Directory.CreateDirectory(tempDirectory);
-
-            var entry = CreatePersistenceEntry(now, maxAge: TimeSpan.FromMinutes(1), mustRevalidate: true);
-            var payload = JsonSerializer.SerializeToUtf8Bytes(entry);
-
-            var connectionStringBuilder = new SqliteConnectionStringBuilder
-            {
-                DataSource = databasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                Cache = SqliteCacheMode.Shared,
-                Pooling = false,
-            };
-
-            using (var connection = new SqliteConnection(connectionStringBuilder.ToString()))
-            {
-                await connection.OpenAsync(CancellationToken.None);
-
-                using (var createCommand = connection.CreateCommand())
-                {
-                    createCommand.CommandText =
-                        "CREATE TABLE HttpCacheEntries (" +
-                        "PrimaryKey TEXT NOT NULL, " +
-                        "SecondaryKey TEXT NOT NULL, " +
-                        "Payload BLOB NOT NULL, " +
-                        "PRIMARY KEY(PrimaryKey, SecondaryKey))";
-                    await createCommand.ExecuteNonQueryAsync(CancellationToken.None);
-                }
-
-                using (var insertCommand = connection.CreateCommand())
-                {
-                    insertCommand.CommandText =
-                        "INSERT INTO HttpCacheEntries (PrimaryKey, SecondaryKey, Payload) " +
-                        "VALUES ($primaryKey, $secondaryKey, $payload)";
-                    insertCommand.Parameters.AddWithValue("$primaryKey", primaryKey);
-                    insertCommand.Parameters.AddWithValue("$secondaryKey", "legacy-row");
-                    insertCommand.Parameters.AddWithValue("$payload", payload);
-                    await insertCommand.ExecuteNonQueryAsync(CancellationToken.None);
-                }
-            }
-
-            using var provider = new SqliteHttpCacheStore(connectionString);
-            await provider.PruneObsoleteEntriesAsync(now, CancellationToken.None);
-            var remainingEntries = await provider.GetEntriesAsync(primaryKey, CancellationToken.None);
-
-            Assert.Empty(remainingEntries);
-        }
-        finally
-        {
-            if (Directory.Exists(tempDirectory))
-            {
-                Directory.Delete(tempDirectory, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
     public async Task InMemoryProviderConcurrentWritesToTheSameKeyKeepOneEntryPerSecondaryKey()
     {
         var provider = new InMemoryHttpCacheStore();
@@ -1260,59 +1195,469 @@ public class PersistenceProvidersTests
         }
     }
 
-    [Fact]
-    public async Task SqliteProviderBoundsCountTheRowsOfAnUnboundedStoreAndOfAnEarlierVersion()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SqliteProviderBoundsCountTheRowsOfAnUnboundedStoreAndOfAnEarlierVersion(bool hasLastAccess)
     {
-        var tempDirectory = Path.Combine(Path.GetTempPath(), "meziantou-http-cache", Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
-        var databasePath = Path.Combine(tempDirectory, "http-cache.db");
-        var connectionString = CreateSqliteConnectionString(databasePath);
+        await using var directory = TemporaryDirectory.Create();
+        var connectionString = CreateSqliteConnectionString(directory / "http-cache.db");
         var now = new DateTimeOffset(2026, 03, 12, 12, 00, 00, TimeSpan.Zero);
 
-        try
+        // A database written by a version that had neither the statistics nor No-Vary-Search. A later one had the recency in the table.
+        using (var connection = new SqliteConnection(connectionString))
         {
-            Directory.CreateDirectory(tempDirectory);
-
-            // A database written by a version that had neither LastAccess nor the statistics
-            using (var connection = new SqliteConnection(connectionString))
+            await connection.OpenAsync(CancellationToken.None);
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE HttpCacheEntries (
+                PrimaryKey TEXT NOT NULL, SecondaryKey TEXT NOT NULL, SecondaryKeyMatchNone INTEGER NOT NULL, SecondaryKeyHeadersJson TEXT NULL,
+                RequestTimeUtcTicks INTEGER NOT NULL, ResponseTimeUtcTicks INTEGER NOT NULL, ResponseDateUtcTicks INTEGER NOT NULL, AgeValueTicks INTEGER NOT NULL,
+                MaxAgeTicks INTEGER NULL, SharedMaxAgeTicks INTEGER NULL, ExpiresUtcTicks INTEGER NULL,
+                MustRevalidate INTEGER NOT NULL, ProxyRevalidate INTEGER NOT NULL, ResponseNoCache INTEGER NOT NULL, Public INTEGER NOT NULL, Private INTEGER NOT NULL,
+                NoTransform INTEGER NOT NULL, Immutable INTEGER NOT NULL, StaleIfErrorTicks INTEGER NULL, ETag TEXT NULL, LastModifiedUtcTicks INTEGER NULL,
+                SerializedResponse BLOB NOT NULL, StaleAtUtcTicks INTEGER NULL, DeleteWhenExpired INTEGER NULL, Payload BLOB NULL,
+                PRIMARY KEY(PrimaryKey, SecondaryKey));
+                """;
+            await command.ExecuteNonQueryAsync(CancellationToken.None);
+            if (hasLastAccess)
             {
-                await connection.OpenAsync(CancellationToken.None);
-                using var createCommand = connection.CreateCommand();
-                createCommand.CommandText =
-                    "CREATE TABLE HttpCacheEntries (" +
-                    "PrimaryKey TEXT NOT NULL, " +
-                    "SecondaryKey TEXT NOT NULL, " +
-                    "Payload BLOB NULL, " +
-                    "PRIMARY KEY(PrimaryKey, SecondaryKey))";
-                await createCommand.ExecuteNonQueryAsync(CancellationToken.None);
-
-                using var insertCommand = connection.CreateCommand();
-                insertCommand.CommandText = "INSERT INTO HttpCacheEntries (PrimaryKey, SecondaryKey, Payload) VALUES ('legacy', 'legacy-row', $payload)";
-                insertCommand.Parameters.AddWithValue("$payload", JsonSerializer.SerializeToUtf8Bytes(CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false)));
-                await insertCommand.ExecuteNonQueryAsync(CancellationToken.None);
+                command.CommandText = "ALTER TABLE HttpCacheEntries ADD COLUMN LastAccess INTEGER NULL";
+                await command.ExecuteNonQueryAsync(CancellationToken.None);
             }
 
-            using (var unboundedProvider = new SqliteHttpCacheStore(connectionString))
+            // The first row is the most recently used one
+            foreach (var (primaryKey, lastAccess) in new[] { ("legacy1", 2), ("legacy2", 1) })
             {
-                await unboundedProvider.SetEntryAsync("a", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
-                await unboundedProvider.SetEntryAsync("b", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
-            }
-
-            using var boundedProvider = new SqliteHttpCacheStore(connectionString, new HttpCacheStoreLimits { MaximumEntryCount = 2 });
-            await boundedProvider.SetEntryAsync("c", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
-
-            // The row without a recency goes first, then the least recently used one
-            Assert.Empty(await boundedProvider.GetEntriesAsync("legacy", CancellationToken.None));
-            Assert.Empty(await boundedProvider.GetEntriesAsync("a", CancellationToken.None));
-            Assert.Single(await boundedProvider.GetEntriesAsync("b", CancellationToken.None));
-            Assert.Single(await boundedProvider.GetEntriesAsync("c", CancellationToken.None));
-        }
-        finally
-        {
-            if (Directory.Exists(tempDirectory))
-            {
-                Directory.Delete(tempDirectory, recursive: true);
+                command.CommandText =
+                    "INSERT INTO HttpCacheEntries (PrimaryKey, SecondaryKey, SecondaryKeyMatchNone, RequestTimeUtcTicks, ResponseTimeUtcTicks, ResponseDateUtcTicks, AgeValueTicks, MaxAgeTicks, " +
+                    "MustRevalidate, ProxyRevalidate, ResponseNoCache, Public, Private, NoTransform, Immutable, SerializedResponse, StaleAtUtcTicks, DeleteWhenExpired) " +
+                    "VALUES ($primaryKey, $secondaryKey, 0, $now, $now, $now, 0, 36000000000, 0, 0, 0, 0, 0, 0, 0, X'010203', $now + 36000000000, 1)";
+                command.Parameters.Clear();
+                command.Parameters.AddWithValue("$primaryKey", primaryKey);
+                command.Parameters.AddWithValue("$secondaryKey", new HttpCachePersistenceEntry().ComputeSecondaryKeyHash());
+                command.Parameters.AddWithValue("$now", now.UtcTicks);
+                await command.ExecuteNonQueryAsync(CancellationToken.None);
+                if (hasLastAccess)
+                {
+                    command.CommandText = "UPDATE HttpCacheEntries SET LastAccess = $lastAccess WHERE PrimaryKey = $primaryKey";
+                    command.Parameters.AddWithValue("$lastAccess", lastAccess);
+                    await command.ExecuteNonQueryAsync(CancellationToken.None);
+                }
             }
         }
+
+        using (var unboundedProvider = new SqliteHttpCacheStore(connectionString))
+        {
+            var legacyEntry = Assert.Single(await unboundedProvider.GetEntriesAsync("legacy1", CancellationToken.None));
+            Assert.Equal(TimeSpan.FromHours(1), legacyEntry.MaxAge);
+            Assert.Equal<byte>([1, 2, 3], legacyEntry.SerializedResponse.ToArray());
+            await unboundedProvider.SetEntryAsync("a", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
+            await unboundedProvider.SetEntryAsync("b", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
+        }
+
+        if (hasLastAccess)
+        {
+            using var provider = new SqliteHttpCacheStore(connectionString, new HttpCacheStoreLimits { MaximumEntryCount = 4 });
+            await provider.SetEntryAsync("c", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
+            Assert.Empty(await provider.GetEntriesAsync("legacy2", CancellationToken.None));
+            await provider.RemoveEntriesAsync("c", CancellationToken.None);
+        }
+
+        // The rows of the earlier version go first, then the least recently used one
+        using var boundedProvider = new SqliteHttpCacheStore(connectionString, new HttpCacheStoreLimits { MaximumEntryCount = 2 });
+        await boundedProvider.SetEntryAsync("c", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
+        Assert.Empty(await boundedProvider.GetEntriesAsync("legacy1", CancellationToken.None));
+        Assert.Empty(await boundedProvider.GetEntriesAsync("legacy2", CancellationToken.None));
+        Assert.Empty(await boundedProvider.GetEntriesAsync("a", CancellationToken.None));
+        Assert.Single(await boundedProvider.GetEntriesAsync("b", CancellationToken.None));
+        Assert.Single(await boundedProvider.GetEntriesAsync("c", CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SqliteProviderCanBeReadWhileAnotherConnectionHoldsTheWriteLock(bool bounded)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = directory / "http-cache.db", Pooling = false, DefaultTimeout = 1 }.ToString();
+        var limits = bounded ? new HttpCacheStoreLimits { MaximumEntryCount = 10 } : null;
+        var errors = new List<Exception>();
+        using var originHandler = new CallbackHandler((_, _) => CreateCacheableResponse("Hello"));
+        using var store = new SqliteHttpCacheStore(connectionString, limits);
+        using var handler = new HttpCachingDelegateHandler(originHandler, store, new HttpCachingOptions { OnStoreError = errors.Add });
+        using var client = new HttpClient(handler);
+        Assert.Equal("Hello", await client.GetStringAsync("https://example.com/data", CancellationToken.None));
+
+        using var writer = new SqliteConnection(connectionString);
+        await writer.OpenAsync(CancellationToken.None);
+        await using var transaction = await writer.BeginTransactionAsync(CancellationToken.None);
+        using (var command = writer.CreateCommand())
+        {
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = "UPDATE HttpCacheEntries SET ETag = 'locked'";
+            await command.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+
+        Assert.Equal("Hello", await client.GetStringAsync("https://example.com/data", CancellationToken.None));
+
+        // An application that starts in the meantime reads the database too
+        using var secondStore = new SqliteHttpCacheStore(connectionString, limits);
+        using var secondHandler = new HttpCachingDelegateHandler(originHandler, secondStore, new HttpCachingOptions { OnStoreError = errors.Add });
+        using var secondClient = new HttpClient(secondHandler);
+        Assert.Equal("Hello", await secondClient.GetStringAsync("https://example.com/data", CancellationToken.None));
+
+        Assert.Equal(1, originHandler.RequestCount);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public async Task SqliteProviderReadsDoNotWriteTheResponses()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var databasePath = directory / "http-cache.db";
+        using var provider = new SqliteHttpCacheStore(new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString(), new HttpCacheStoreLimits { MaximumEntryCount = 10 });
+        var now = new DateTimeOffset(2026, 03, 12, 12, 00, 00, TimeSpan.Zero);
+        await provider.SetEntryAsync("a", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
+
+        var content = await ReadDatabaseAsync();
+        Assert.Single(await provider.GetEntriesAsync("a", CancellationToken.None));
+        Assert.Equal(content, await ReadDatabaseAsync());
+
+        // The next write records the read
+        await provider.SetEntryAsync("b", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
+        Assert.NotEqual(content, await ReadDatabaseAsync());
+
+        async Task<byte[]> ReadDatabaseAsync()
+        {
+            // The store has the file open
+            await using var stream = new FileStream(databasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var result = new MemoryStream();
+            await stream.CopyToAsync(result, CancellationToken.None);
+            return result.ToArray();
+        }
+    }
+
+    [Fact]
+    public async Task SqliteProviderKeepsTheRecencyOfManyReads()
+    {
+        using var provider = new SqliteHttpCacheStore(CreateInMemorySqliteConnectionString(), new HttpCacheStoreLimits { MaximumEntryCount = 5000 });
+        var now = new DateTimeOffset(2026, 03, 12, 12, 00, 00, TimeSpan.Zero);
+        for (var i = 0; i < 5000; i++)
+        {
+            await provider.SetEntryAsync(i.ToString(CultureInfo.InvariantCulture), CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
+        }
+
+        // More reads than what the store remembers between two writes: the last ones count
+        for (var i = 0; i < 4500; i++)
+        {
+            Assert.Single(await provider.GetEntriesAsync(i.ToString(CultureInfo.InvariantCulture), CancellationToken.None));
+        }
+
+        await provider.SetEntryAsync("new", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false), CancellationToken.None);
+        Assert.Empty(await provider.GetEntriesAsync("0", CancellationToken.None));
+        Assert.Single(await provider.GetEntriesAsync("4499", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SqliteProviderReturnsTheMetadataWithoutTheResponses()
+    {
+        using var provider = new SqliteHttpCacheStore(CreateInMemorySqliteConnectionString());
+        await AssertMetadataAsync(provider);
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Linux)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RedisProviderReturnsTheMetadataWithoutTheResponses(bool bounded)
+    {
+        await using var redisContainer = await StartRedisContainerAsync();
+        using var connection = await ConnectionMultiplexer.ConnectAsync(redisContainer.GetConnectionString());
+        await AssertMetadataAsync(new RedisHttpCacheStore(connection, "test", bounded ? new HttpCacheStoreLimits { MaximumEntryCount = 10 } : null));
+
+        // The entries, and what goes with them, are removed together
+        var database = connection.GetDatabase();
+        Assert.Equal(0L, await database.SetLengthAsync("test:primary-keys"));
+        Assert.Equal(bounded ? 1L : 0L, (long)await database.ExecuteAsync("DBSIZE"));
+    }
+
+    private static async Task AssertMetadataAsync(IHttpCacheStore provider)
+    {
+        var now = new DateTimeOffset(2026, 03, 12, 12, 00, 00, TimeSpan.Zero);
+        await provider.SetEntryAsync("a", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false, languageVariant: "fr", size: 3), CancellationToken.None);
+        await provider.SetEntryAsync("a", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(2), mustRevalidate: true, languageVariant: "en", eTag: "\"v1\"", size: 5), CancellationToken.None);
+        await provider.SetEntryAsync("b", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(3), mustRevalidate: false, size: 4), CancellationToken.None);
+
+        var metadata = await provider.GetEntriesMetadataAsync(["b", "missing", "a"], CancellationToken.None);
+        Assert.NotNull(metadata);
+        Assert.Equal([1, 0, 2], metadata.Select(static entries => entries.Count));
+        Assert.All(metadata.SelectMany(static entries => entries), static entry => Assert.Equal(0, entry.SerializedResponse.Length));
+
+        var selected = metadata[2].Single(static entry => entry.SecondaryKeyHeaders!["Accept-Language"] is "en");
+        Assert.Equal(TimeSpan.FromHours(2), selected.MaxAge);
+        Assert.Equal("\"v1\"", selected.ETag);
+        Assert.True(selected.MustRevalidate);
+
+        var entry = await provider.GetEntryAsync("a", selected, CancellationToken.None);
+        Assert.NotNull(entry);
+        Assert.Equal(TimeSpan.FromHours(2), entry.MaxAge);
+        Assert.Equal<byte>([1, 2, 3, 4, 5], entry.SerializedResponse.ToArray());
+
+        // The entry was removed since its metadata was read
+        await provider.RemoveEntriesAsync("a", CancellationToken.None);
+        Assert.Null(await provider.GetEntryAsync("a", selected, CancellationToken.None));
+        Assert.Single(await provider.GetEntriesAsync("b", CancellationToken.None));
+        await provider.RemoveEntriesAsync("b", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task WhenTheStoreReturnsTheMetadataThenOnlyTheSelectedResponseIsLoaded()
+    {
+        var store = new MetadataStore();
+        using var originHandler = new CallbackHandler((request, _) =>
+        {
+            var response = CreateCacheableResponse("Hello " + request.Headers.AcceptLanguage);
+            response.Headers.TryAddWithoutValidation("Vary", "Accept-Language");
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(originHandler, store);
+        using var client = new HttpClient(handler);
+        for (var i = 0; i < 2; i++)
+        {
+            foreach (var language in new[] { "en", "fr", "de" })
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "https://example.com/data");
+                request.Headers.AcceptLanguage.ParseAdd(language);
+                using var response = await client.SendAsync(request, CancellationToken.None);
+                Assert.Equal("Hello " + language, await response.Content.ReadAsStringAsync(CancellationToken.None));
+            }
+        }
+
+        Assert.Equal(3, originHandler.RequestCount);
+        Assert.Equal(6, store.MetadataLookupCount);
+        Assert.Equal(3, store.EntryLookupCount);
+    }
+
+    private sealed class MetadataStore : IHttpCacheStore
+    {
+        private readonly InMemoryHttpCacheStore _inner = new();
+
+        public int MetadataLookupCount { get; private set; }
+        public int EntryLookupCount { get; private set; }
+
+        public ValueTask<IReadOnlyCollection<HttpCachePersistenceEntry>> GetEntriesAsync(string primaryKey, CancellationToken cancellationToken) => throw new InvalidOperationException("The responses must not be loaded");
+
+        public async ValueTask<IReadOnlyList<IReadOnlyCollection<HttpCachePersistenceEntry>>?> GetEntriesMetadataAsync(IReadOnlyList<string> primaryKeys, CancellationToken cancellationToken)
+        {
+            MetadataLookupCount++;
+            var result = new List<IReadOnlyCollection<HttpCachePersistenceEntry>>();
+            foreach (var primaryKey in primaryKeys)
+            {
+                var entries = (await _inner.GetEntriesAsync(primaryKey, cancellationToken)).Select(static entry => entry.Clone()).ToList();
+                entries.ForEach(static entry => entry.SerializedResponse = default);
+                result.Add(entries);
+            }
+
+            return result;
+        }
+
+        public async ValueTask<HttpCachePersistenceEntry?> GetEntryAsync(string primaryKey, HttpCachePersistenceEntry metadata, CancellationToken cancellationToken)
+        {
+            EntryLookupCount++;
+            return (await _inner.GetEntriesAsync(primaryKey, cancellationToken)).FirstOrDefault(entry => HttpCachePersistenceEntry.HasSameSecondaryKey(entry, metadata));
+        }
+
+        public ValueTask SetEntryAsync(string primaryKey, HttpCachePersistenceEntry entry, CancellationToken cancellationToken) => _inner.SetEntryAsync(primaryKey, entry, cancellationToken);
+        public ValueTask RemoveEntriesAsync(string primaryKey, CancellationToken cancellationToken) => _inner.RemoveEntriesAsync(primaryKey, cancellationToken);
+    }
+
+    [Theory]
+    [MemberData(nameof(BoundedStoreKinds))]
+    public async Task WhenTheResponseWasStoredByAnEarlierVersionThenItIsServed(string storeKind)
+    {
+        await using var store = CreateBoundedStore(storeKind, new HttpCacheStoreLimits { MaximumEntryCount = 10 });
+        var now = DateTimeOffset.UtcNow;
+        await store.Store.SetEntryAsync(
+            "GET https://example.com/data",
+            new HttpCachePersistenceEntry
+            {
+                RequestTime = now,
+                ResponseTime = now,
+                ResponseDate = now,
+                MaxAge = TimeSpan.FromHours(1),
+                SerializedResponse = """{"HttpStatusCode":200,"ReasonPhrase":"OK","Headers":[{"Key":"Cache-Control","Value":["max-age=3600"]}],"ContentHeaders":[{"Key":"Content-Type","Value":["text/plain"]}],"TrailingHeaders":[],"Content":"SGVsbG8="}"""u8.ToArray(),
+            },
+            CancellationToken.None);
+
+        using var originHandler = new CallbackHandler((_, _) => throw new InvalidOperationException("The response is stored"));
+        using var handler = new HttpCachingDelegateHandler(originHandler, store.Store);
+        using var client = new HttpClient(handler);
+        using var response = await client.GetAsync("https://example.com/data", CancellationToken.None);
+        Assert.Equal("Hello", await response.Content.ReadAsStringAsync(CancellationToken.None));
+        Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Theory]
+    [InlineData("""{"Entries":{"a":null}}""", false, 0)]
+    [InlineData("""{"Entries":{"a":null}}""", true, 0)]
+    [InlineData("""{"Entries":{"a":[null]}}""", false, 0)]
+    [InlineData("""{"Entries":{"a":[null]}}""", true, 0)]
+    [InlineData("""{"Entries":{"b":null,"a":[null,{"MaxAge":"01:00:00","SerializedResponse":"AAAA"}]}}""", false, 1)]
+    [InlineData("""{"Entries":{"b":null,"a":[null,{"MaxAge":"01:00:00","SerializedResponse":"AAAA"}]}}""", true, 1)]
+    [InlineData("""{"Entries":null}""", false, 0)]
+    [InlineData("null", true, 0)]
+    public async Task InMemoryProviderIgnoresTheNullsOfAFile(string json, bool bounded, int expectedCount)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var filePath = directory / "http-cache.json";
+        await File.WriteAllTextAsync(filePath, json, CancellationToken.None);
+        var provider = bounded ? new InMemoryHttpCacheStore(new HttpCacheStoreLimits { MaximumEntryCount = 10 }) : new InMemoryHttpCacheStore();
+        await provider.LoadFromFileAsync(filePath, CancellationToken.None);
+
+        Assert.HasCount(expectedCount, await provider.GetEntriesAsync("a", CancellationToken.None));
+        Assert.Empty(await provider.GetEntriesAsync("b", CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RedisProviderStopsWaitingWhenTheCallerCancels(bool bounded)
+    {
+        // The server never answers
+        using var connection = DispatchProxy.Create<IConnectionMultiplexer, RedisProxy>();
+        var provider = new RedisHttpCacheStore(connection, "test", bounded ? new HttpCacheStoreLimits { MaximumEntryCount = 10 } : null);
+        var entry = CreatePersistenceEntry(DateTimeOffset.UtcNow, maxAge: TimeSpan.FromHours(1), mustRevalidate: false);
+
+        await AssertCanceledAsync(async cancellationToken => await provider.GetEntriesAsync("a", cancellationToken));
+        await AssertCanceledAsync(async cancellationToken => await provider.GetEntriesMetadataAsync(["a"], cancellationToken));
+        await AssertCanceledAsync(async cancellationToken => await provider.GetEntryAsync("a", entry, cancellationToken));
+        await AssertCanceledAsync(async cancellationToken => await provider.SetEntryAsync("a", entry, cancellationToken));
+        await AssertCanceledAsync(async cancellationToken => await provider.RemoveEntriesAsync("a", cancellationToken));
+        await AssertCanceledAsync(async cancellationToken => await provider.PruneObsoleteEntriesAsync(cancellationToken));
+
+        static async Task AssertCanceledAsync(Func<CancellationToken, Task> action)
+        {
+            using var cancellationTokenSource = new CancellationTokenSource();
+            var task = action(cancellationTokenSource.Token);
+            Assert.False(task.IsCompleted);
+            await cancellationTokenSource.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+        }
+    }
+
+    [Fact]
+    public async Task RedisProviderSendsTheCommandsOfALookupTogether()
+    {
+        using var connection = DispatchProxy.Create<IConnectionMultiplexer, RedisProxy>();
+        var proxy = (RedisProxy)connection;
+        var provider = new RedisHttpCacheStore(connection, "test");
+        using var cancellationTokenSource = new CancellationTokenSource();
+
+        // The server has not answered the first command when the second one is sent
+        var lookup = provider.GetEntriesMetadataAsync(["a", "b"], cancellationTokenSource.Token).AsTask();
+        Assert.Equal([nameof(IDatabase.HashValuesAsync), nameof(IDatabase.HashValuesAsync)], proxy.Database.Commands);
+        await cancellationTokenSource.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => lookup);
+    }
+
+    [Fact]
+    public async Task RedisProviderPruneRemovesTheEntriesOfTheVersionsWithoutPayloads()
+    {
+        using var connection = DispatchProxy.Create<IConnectionMultiplexer, RedisProxy>();
+        var proxy = (RedisProxy)connection;
+        var provider = new RedisHttpCacheStore(connection, "test");
+        var now = new DateTimeOffset(2026, 03, 12, 12, 00, 00, TimeSpan.Zero);
+
+        // Both entries have a validator, so they can be used when they are stale. The earlier versions wrote the whole entry in one hash.
+        var entry = CreatePersistenceEntry(now, maxAge: TimeSpan.FromMinutes(1), mustRevalidate: false);
+        entry.ETag = "\"v1\"";
+        RedisValue metadata = JsonSerializer.Serialize(entry);
+        proxy.Database.Results[nameof(IDatabase.SetMembersAsync)] = new RedisValue[] { "test:entries:key" };
+        proxy.Database.Results[nameof(IDatabase.HashGetAllAsync)] = new HashEntry[] { new("legacy", metadata), new("current", metadata) };
+        proxy.Database.Results[nameof(IDatabase.HashKeysAsync)] = new RedisValue[] { "current" };
+        proxy.Database.Results[nameof(IDatabase.ScriptEvaluateAsync)] = RedisResult.Create((RedisValue)0);
+
+        await provider.PruneObsoleteEntriesAsync(now, CancellationToken.None);
+        Assert.Equal(new RedisValue[] { "unchanged", "legacy", metadata }, proxy.Database.ScriptArguments);
+    }
+
+    /// <summary>A connection to a server that never answers, except the commands that have a result. It implements the connection and the database.</summary>
+    [SuppressMessage("Performance", "CA1852:Seal internal types", Justification = "DispatchProxy derives from it")]
+    public class RedisProxy : DispatchProxy
+    {
+        private IDatabase? _database;
+
+        private readonly List<string> _commands = [];
+
+        public IReadOnlyList<string> Commands => _commands;
+
+        /// <summary>Gets the results of the commands, by name.</summary>
+        public Dictionary<string, object> Results { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Gets the arguments of the last script.</summary>
+        public IReadOnlyList<RedisValue>? ScriptArguments { get; private set; }
+
+        public RedisProxy Database => (RedisProxy)(object)(_database ??= DispatchProxy.Create<IDatabase, RedisProxy>());
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            ArgumentNullException.ThrowIfNull(targetMethod);
+            if (targetMethod.Name is nameof(IConnectionMultiplexer.GetDatabase))
+                return Database;
+
+            if (targetMethod.ReturnType == typeof(void))
+                return null;
+
+            _commands.Add(targetMethod.Name);
+            if (targetMethod.Name is nameof(IDatabase.ScriptEvaluateAsync))
+            {
+                ScriptArguments = args?.OfType<RedisValue[]>().SingleOrDefault();
+            }
+
+            // Without a result, the task never completes
+            var resultType = targetMethod.ReturnType.GetGenericArguments().Single();
+            var completionSource = Activator.CreateInstance(typeof(TaskCompletionSource<>).MakeGenericType(resultType))!;
+            if (Results.TryGetValue(targetMethod.Name, out var result))
+            {
+                completionSource.GetType().GetMethod(nameof(TaskCompletionSource<>.SetResult))!.Invoke(completionSource, [result]);
+            }
+
+            return completionSource.GetType().GetProperty(nameof(TaskCompletionSource<>.Task))!.GetValue(completionSource);
+        }
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux)]
+    public async Task RedisProviderPruneRemovesEverythingAboutTheEntries()
+    {
+        await using var redisContainer = await StartRedisContainerAsync();
+        using var connection = await ConnectionMultiplexer.ConnectAsync(redisContainer.GetConnectionString());
+        var database = connection.GetDatabase();
+        var provider = new RedisHttpCacheStore(connection, "test");
+        var now = new DateTimeOffset(2026, 03, 12, 12, 00, 00, TimeSpan.Zero);
+
+        await provider.SetEntryAsync("obsolete", CreatePersistenceEntry(now, maxAge: TimeSpan.FromMinutes(1), mustRevalidate: false), CancellationToken.None);
+        await provider.SetEntryAsync("mixed", CreatePersistenceEntry(now, maxAge: TimeSpan.FromMinutes(1), mustRevalidate: false, languageVariant: "en"), CancellationToken.None);
+        await provider.SetEntryAsync("mixed", CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false, languageVariant: "fr"), CancellationToken.None);
+
+        // A key whose hash expired or was removed by another tool, and an entry that cannot be read
+        await database.SetAddAsync("test:primary-keys", "test:entries:missing");
+        await database.SetAddAsync("test:primary-keys", "test:entries:corrupted");
+        await database.HashSetAsync("test:entries:corrupted", "field", "not json");
+
+        // An entry of a version that kept the response with the metadata: it has a validator, but no payload
+        var legacyEntry = CreatePersistenceEntry(now, maxAge: TimeSpan.FromHours(1), mustRevalidate: false);
+        legacyEntry.ETag = "\"v1\"";
+        await database.SetAddAsync("test:primary-keys", "test:entries:legacy");
+        await database.HashSetAsync("test:entries:legacy", "field", JsonSerializer.Serialize(legacyEntry));
+
+        await provider.PruneObsoleteEntriesAsync(now, CancellationToken.None);
+        Assert.Empty(await provider.GetEntriesAsync("obsolete", CancellationToken.None));
+        var entry = Assert.Single(await provider.GetEntriesAsync("mixed", CancellationToken.None));
+        Assert.Equal("fr", entry.SecondaryKeyHeaders!["Accept-Language"]);
+        Assert.Equal(1L, await database.SetLengthAsync("test:primary-keys"));
+
+        // The index, the metadata and the payloads of the remaining key
+        Assert.Equal(3L, (long)await database.ExecuteAsync("DBSIZE"));
     }
 
     [Fact, RunIf(TestOperatingSystems.Linux)]

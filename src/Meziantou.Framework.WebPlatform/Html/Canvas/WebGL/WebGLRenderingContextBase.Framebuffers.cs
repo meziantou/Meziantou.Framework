@@ -66,14 +66,24 @@ public abstract partial class WebGLRenderingContextBase
             return;
         }
 
-        if (value is null)
+        framebuffer.Attachments.Remove(attachment, out var previous);
+        if (value is not null)
         {
-            framebuffer.Attachments.Remove(attachment);
+            framebuffer.Attachments.Add(attachment, value);
+            value.Object.AttachmentCount++;
         }
-        else
-        {
-            framebuffer.Attachments[attachment] = value;
-        }
+
+        ReleaseAttachment(previous);
+    }
+
+    /// <summary>Releases the images of a deleted texture or renderbuffer when the attachment of a framebuffer that is removed was the last one that references it.</summary>
+    private void ReleaseAttachment(WebGLAttachment? attachment)
+    {
+        if (attachment is null)
+            return;
+
+        attachment.Object.AttachmentCount--;
+        ReleaseImagesOfUnusedObject(attachment.Object);
     }
 
     /// <summary>Attaches a renderbuffer to the bound framebuffer (https://registry.khronos.org/webgl/specs/latest/1.0/#5.14.6).</summary>
@@ -163,7 +173,7 @@ public abstract partial class WebGLRenderingContextBase
         foreach (var (point, attachment) in framebuffer.Attachments)
         {
             var image = attachment.Image;
-            if (image is null || image.Width == 0 || image.Height == 0 || attachment.Object.IsDeleted)
+            if (image is null || image.Width == 0 || image.Height == 0)
                 return FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
 
             var format = image.Format;
@@ -310,7 +320,7 @@ public abstract partial class WebGLRenderingContextBase
                     _ => UNSIGNED_NORMALIZED,
                 };
             case FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING:
-                return format.InternalFormat is SRGB8 or SRGB8_ALPHA8 ? SRGB : LINEAR;
+                return format.IsSrgb ? SRGB : LINEAR;
             default:
                 SynthesizeError(INVALID_ENUM);
                 return null;
@@ -426,7 +436,10 @@ public abstract partial class WebGLRenderingContextBase
 
     private static WebGLTexture? GetAttachedTexture(WebGLReadSource source) => source.Attachment?.Texture;
 
-    /// <summary>Copies a rectangle of the read framebuffer into an image; the pixels outside the framebuffer are transparent black.</summary>
+    /// <summary>
+    /// Copies a rectangle of the read framebuffer into an image, with the components of its format; the pixels outside the
+    /// framebuffer are transparent black. The source and the destination have the same encoding: the stored values are copied.
+    /// </summary>
     private protected static void CopyFromReadSource(WebGLReadSource source, WebGLImage destination, int x, int y, int xoffset, int yoffset, int zoffset, int width, int height)
     {
         var image = source.Image;
@@ -445,7 +458,7 @@ public abstract partial class WebGLRenderingContextBase
                 else
                 {
                     var color = inside ? image.GetColor(sx, sy, source.Z) : Vector4.Zero;
-                    destination.SetColor(xoffset + column, yoffset + row, zoffset, color);
+                    destination.SetColor(xoffset + column, yoffset + row, zoffset, ApplyFormat(color, destination.Format.Format));
                 }
             }
         }
@@ -524,6 +537,7 @@ public abstract partial class WebGLRenderingContextBase
 
         var (x0, y0, x1, y1) = GetClearRectangle(target);
         var mask = ColorWriteMask;
+        color = image.Encode(color);
         for (var y = y0; y < y1; y++)
         {
             for (var x = x0; x < x1; x++)
@@ -587,8 +601,20 @@ public abstract partial class WebGLRenderingContextBase
     {
         if (Begin())
         {
-            ReadPixelsCore(x, y, width, height, format, type, pixels, 0);
+            ReadPixelsToView(x, y, width, height, format, type, pixels, 0);
         }
+    }
+
+    /// <summary>Reads pixels into an <c>ArrayBufferView</c>: an <c>INVALID_OPERATION</c> when a pixel pack buffer is bound.</summary>
+    private protected void ReadPixelsToView(int x, int y, int width, int height, uint format, uint type, object? pixels, long dstOffset)
+    {
+        if (PixelPackBufferBinding is not null)
+        {
+            SynthesizeError(INVALID_OPERATION);
+            return;
+        }
+
+        ReadPixelsCore(x, y, width, height, format, type, pixels, dstOffset);
     }
 
     /// <summary>The format and the type <c>readPixels</c> accepts besides <c>RGBA</c>/<c>UNSIGNED_BYTE</c> for a read buffer.</summary>

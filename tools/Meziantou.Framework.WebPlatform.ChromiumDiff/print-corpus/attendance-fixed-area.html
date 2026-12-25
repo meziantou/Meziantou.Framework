@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Attendance sheet</title>
+<style>
+  /* An attendance sheet whose names are in a column of a flex container, in an area of a fixed height; the first page is narrower
+     than the next ones. The list is longer than its area and continues in the next pages, after the end of the flex container:
+     every name is printed (https://github.com/meziantou/Meziantou.Framework/pull/8978) */
+  @page { size: 560px 240px; margin: 20px }
+  @page :first { margin-right: 220px }
+  body { margin: 0; font-size: 13px; line-height: 20px }
+  h1 { font-size: 16px; line-height: 20px; margin: 0 0 20px }
+  p { margin: 0 }
+  .sheet { display: flex }
+  .names { height: 40px }
+</style>
+</head>
+<body>
+<h1>Attendance sheet</h1>
+<p>The meeting starts at nine in the large room.</p>
+<p>Each member signs beside their name.</p>
+<div class="sheet">
+<div>
+<div class="names">
+<p>Members</p>
+<div>
+<p>Alice Martin</p>
+<p>Bruno Keller</p>
+<p>Chloe Dubois</p>
+<p>David Lindgren</p>
+<p>Emma Rossi</p>
+<p>Felix Novak</p>
+<p>Grace Osei</p>
+<p>Henry Walsh</p>
+<p>Ines Moreau</p>
+<p>Jonas Berg</p>
+<p>Karin Holm</p>
+<p>Louis Petit</p>
+<p>Maria Santos</p>
+<p>Nils Larsen</p>
+<p>Olga Ivanova</p>
+<p>Peter Janssen</p>
+<p>Rosa Blanco</p>
+<p>Simon Clarke</p>
+<p>Tina Vogel</p>
+<p>Victor Hugon</p>
+<p>Wendy Shaw</p>
+<p>Yann Le Goff</p>
+<p>Zoe Adler</p>
+</div>
+</div>
+</div>
+</div>
+</body>
+</html>

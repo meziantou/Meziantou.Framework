@@ -31,6 +31,10 @@ internal static class Http3ErrorCode
     public const long WebTransportApplicationErrorFirst = 0x52E4A40FA8DB;
     public const long WebTransportApplicationErrorLast = 0x52E5AC983162;
 
+    // The code of the streams that are disposed or canceled while their session is open: the application error code 0.
+    // WT_SESSION_GONE would tell the peer that the session ended.
+    public const long DefaultStreamError = WebTransportApplicationErrorFirst;
+
     public static long FromWebTransportErrorCode(uint errorCode) => WebTransportApplicationErrorFirst + errorCode + (errorCode / 0x1E);
 
     public static uint? ToWebTransportErrorCode(long http3ErrorCode)

@@ -218,6 +218,9 @@ internal sealed partial class ServiceWorkerRegistry
             RedirectMode = isMainScript ? FetchRedirectMode.Manual : FetchRedirectMode.Follow,
             CacheMode = noCache ? "no-cache" : "default",
             ServiceWorkersMode = ServiceWorkersMode.None,
+
+            // The job goes on when its page is closed: the registration is the one of all the pages of the origin
+            OutlivesPage = true,
         };
 
         if (isMainScript)

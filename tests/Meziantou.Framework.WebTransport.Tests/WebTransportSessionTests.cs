@@ -242,6 +242,35 @@ public sealed class WebTransportSessionTests
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }));
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, UnusedConnectionTimeout = TimeSpan.Zero }));
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, UnusedConnectionTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }));
+
+        foreach (var maxIncomingStreams in new[] { -1, 65536 })
+        {
+            var exception = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, MaxIncomingStreams = maxIncomingStreams }));
+            Assert.Contains(nameof(WebTransportListenerOptions.MaxIncomingStreams), exception.Message);
+        }
+
+        var idleTimeoutException = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, IdleTimeout = Timeout.InfiniteTimeSpan }));
+        Assert.Contains(nameof(WebTransportListenerOptions.IdleTimeout), idleTimeoutException.Message);
+    }
+
+    [Fact]
+    public async Task Connect_InvalidOptions()
+    {
+        // The options are checked before connecting: no server is needed
+        var uri = new Uri("https://localhost:1/");
+        (WebTransportClientOptions Options, string Name)[] cases =
+        [
+            (new() { MaxIncomingStreams = -1 }, nameof(WebTransportClientOptions.MaxIncomingStreams)),
+            (new() { MaxIncomingStreams = 65536 }, nameof(WebTransportClientOptions.MaxIncomingStreams)),
+            (new() { IdleTimeout = Timeout.InfiniteTimeSpan }, nameof(WebTransportClientOptions.IdleTimeout)),
+            (new() { ConnectTimeout = TimeSpan.Zero }, nameof(WebTransportClientOptions.ConnectTimeout)),
+            (new() { ConnectTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }, nameof(WebTransportClientOptions.ConnectTimeout)),
+        ];
+        foreach (var (options, name) in cases)
+        {
+            var exception = await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportSession.ConnectAsync(uri, options));
+            Assert.Contains(name, exception.Message);
+        }
     }
 
     [Fact]
@@ -641,14 +670,16 @@ public sealed class WebTransportSessionTests
     {
         await using var server = await LoopbackWebTransport.StartAsync(options => options.MaxPendingSessionRequests = 1);
         await using var quic = await server.ConnectQuicAsync();
-        await using var connectStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/abandoned");
+        await using var firstStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/first");
+        await using var secondStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/second");
 
-        // The request is in the queue once the next one is rejected
-        await using (var nextStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/next"))
-        {
-            var response = await Http3Connection.ReadHeadersAsync(new Http3FrameReader(nextStream), firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Equal("503", response.Single(field => field.Name == ":status").Value);
-        }
+        // The streams are independent, so any of the requests can enter the queue. It is there once the other one is rejected.
+        var firstResponse = ReadStatusAsync(firstStream);
+        var secondResponse = ReadStatusAsync(secondStream);
+        var rejectedResponse = await Task.WhenAny(firstResponse, secondResponse).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("503", await rejectedResponse);
+        var (connectStream, rejectedStream) = rejectedResponse == firstResponse ? (secondStream, firstStream) : (firstStream, secondStream);
+        await rejectedStream.DisposeAsync();
 
         switch (action)
         {
@@ -672,6 +703,12 @@ public sealed class WebTransportSessionTests
         // The application did not accept any request yet
         var path = await ConnectWithRetryAsync(server, "/live");
         Assert.Equal("/live", path);
+
+        static async Task<string> ReadStatusAsync(MsQuicStream stream)
+        {
+            var response = await Http3Connection.ReadHeadersAsync(new Http3FrameReader(stream), firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None);
+            return response.Single(field => field.Name == ":status").Value;
+        }
     }
 
     [Fact]

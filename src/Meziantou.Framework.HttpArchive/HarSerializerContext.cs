@@ -8,5 +8,6 @@ namespace Meziantou.Framework.HttpArchive;
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     PropertyNameCaseInsensitive = true,
     RespectNullableAnnotations = true,
-    RespectRequiredConstructorParameters = true)]
+    RespectRequiredConstructorParameters = true,
+    Converters = [typeof(HarInt32Converter), typeof(HarInt64Converter), typeof(HarDoubleConverter), typeof(HarDateTimeOffsetConverter), typeof(HarExpirationConverter), typeof(HarJsonElementConverter)])]
 internal sealed partial class HarSerializerContext : JsonSerializerContext;

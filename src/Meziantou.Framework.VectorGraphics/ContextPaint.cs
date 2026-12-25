@@ -6,8 +6,9 @@ namespace Meziantou.Framework.VectorGraphics;
 /// </summary>
 /// <remarks>
 /// In the content of a <see cref="SceneMarker"/>, <see cref="Fill"/> paints with the fill of the path or the line the
-/// marker is drawn on, and <see cref="Stroke"/> with its stroke: one marker serves lines of every color. Elsewhere
-/// (outside of the markers, or in the content of a pattern), it paints nothing.
+/// marker is drawn on, and <see cref="Stroke"/> with its stroke: one marker serves lines of every color. A
+/// gradient or a pattern stays in the coordinates of that path or line, whatever the transforms of the marker and of its
+/// content. Elsewhere (outside of the markers, or in the content of a pattern), it paints nothing.
 /// </remarks>
 public sealed class ContextPaint : ScenePaint
 {

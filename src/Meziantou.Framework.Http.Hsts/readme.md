@@ -1,6 +1,6 @@
 # Meziantou.Framework.Http.Hsts
 
-This package provides a `DelegatingHandler`, `HstsClientHandler`, that automatically upgrades HTTP requests to HTTPS when the server supports HSTS. It comes with a list of preloaded HSTS hosts.
+This package provides a `DelegatingHandler`, `HstsClientHandler`, that automatically upgrades HTTP requests to HTTPS, and `ws` requests to `wss`, when the server supports HSTS. It handles both `SendAsync` and the synchronous `Send`. It comes with a list of preloaded HSTS hosts.
 
 <!-- ref:../../samples/Meziantou.Framework.Http.HstsSample/ReadmeExamples.cs;region=HstsClientHandler_UpgradePreloadedHost;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -12,7 +12,7 @@ using var response = await client.GetAsync("http://github.com");
 ```
 <!-- endref -->
 
-The handler reads the `Strict-Transport-Security` header of HTTPS responses and adds the host to the collection, so later requests to that host are upgraded. A header received over plaintext HTTP is ignored, as are headers from an IP address. Policies learned this way are kept in memory only, and an expired one is dropped either when a request looks up its host or by a periodic sweep; use `Remove` to drop a policy before it expires.
+The handler reads the `Strict-Transport-Security` header of the responses received over HTTPS or `wss` and adds the host to the collection, so later requests to that host are upgraded. A header received over plaintext HTTP is ignored, as are headers from an IP address. Policies learned this way are kept in memory only, and an expired one is dropped either when a request looks up its host or by a periodic sweep; use `Remove` to drop a policy before it expires.
 
 `Add` rejects a host name a request can never produce — one carrying a scheme, a port, a path, userinfo, whitespace or an empty label — rather than storing a policy that would silently never match.
 
@@ -101,7 +101,7 @@ using var client = new HttpClient(new HstsClientHandler(inner, policies), dispos
 ```
 <!-- endref -->
 
-The rules match `SocketsHttpHandler`: a redirect from HTTPS to HTTP is never followed, `300`, `301` and `302` turn a POST into a GET, `303` turns any method other than GET and HEAD into a GET, `307` and `308` keep the method and the body, the `Authorization` and `Proxy-Authorization` headers are cleared, and the fragment of the original request carries over to a `Location` that has none. A `Location` that does not give a valid request URI (it does not resolve, its host is empty, or IDNA cannot convert its host to ASCII) is not followed: the redirect response is returned.
+The rules match `SocketsHttpHandler`: a redirect from `https` or `wss` to `http` or `ws` is never followed, `300`, `301` and `302` turn a POST into a GET, `303` turns any method other than GET and HEAD into a GET, `307` and `308` keep the method and the body, the `Authorization` and `Proxy-Authorization` headers are cleared, and the fragment of the original request carries over to a `Location` that has none. A `Location` that does not give a valid request URI (it does not resolve, its host is empty, or IDNA cannot convert its host to ASCII) is not followed: the redirect response is returned.
 
 ### Redirects and credentials
 

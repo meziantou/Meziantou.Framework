@@ -1,3 +1,5 @@
+using Meziantou.Framework.TemporaryContainers.Strategies;
+
 namespace Meziantou.Framework.TemporaryContainers;
 
 /// <summary>
@@ -24,7 +26,9 @@ public static class ContainerDefinitionRedisExtensions
             var definition = new RedisContainerDefinition(image);
             definition.Ports.Add(6379);
             definition.WaitStrategies.Add(Wait.ForLogMessage("Ready to accept connections"));
-            definition.WaitStrategies.Add(Wait.ForPort(6379));
+
+            // The message shows that the server listens, so only the port forwarder can still be missing
+            definition.WaitStrategies.Add(new PortWaitStrategy(6379, PortWaitStrategy.ShortProbeDuration));
             return definition;
         }
     }

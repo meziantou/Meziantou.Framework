@@ -42,20 +42,76 @@ internal static class ContainerQueries
         if ((condition.Features & ContainerQueryFeatures.Unknown) != ContainerQueryFeatures.None)
             return null;
 
-        var skipsOriginatingElement = (condition.Features & SizeFeatures) != ContainerQueryFeatures.None && IsSiblingOfOriginatingElement(element, pseudoElement);
-        for (var ancestor = pseudoElement is null ? StyleEngine.GetInheritanceParent(element) : element; ancestor is not null; ancestor = StyleEngine.GetInheritanceParent(ancestor))
+        var start = pseudoElement is null ? StyleEngine.GetInheritanceParent(element) : element;
+        if (start is null)
+            return null;
+
+        ComputedStyle? container = null;
+        if (skipsElementsWithoutBox || ((condition.Features & SizeFeatures) != ContainerQueryFeatures.None && IsSiblingOfOriginatingElement(element, pseudoElement)))
         {
-            if (skipsOriginatingElement && ReferenceEquals(ancestor, element))
-                continue;
-
-            var style = engine.GetStyle(ancestor);
-            if (!IsEligible(condition, style) || (skipsElementsWithoutBox && BoxGeneration.Get(style).IsDisplayNone))
-                continue;
-
-            return condition.Query is null ? true : condition.Query.Evaluate(new ContainerQueryContext(style));
+            for (var ancestor = ReferenceEquals(start, element) && !skipsElementsWithoutBox ? StyleEngine.GetInheritanceParent(start) : start; ancestor is not null; ancestor = StyleEngine.GetInheritanceParent(ancestor))
+            {
+                var style = engine.GetStyle(ancestor);
+                if (IsEligible(condition, style) && !(skipsElementsWithoutBox && BoxGeneration.Get(style).IsDisplayNone))
+                {
+                    container = style;
+                    break;
+                }
+            }
+        }
+        else
+        {
+            container = FindContainer(condition, engine, start);
         }
 
-        return null;
+        if (container is null)
+            return null;
+
+        return condition.Query is null ? true : condition.Query.Evaluate(container.GetQueryContext());
+    }
+
+    /// <summary>
+    /// Returns the style of the nearest inclusive ancestor of an element that is eligible for a query, or null. The result is kept
+    /// by the style of the element, for the other rules, the other children of the element and the descendants (whose search ends
+    /// at the first ancestor that knows its container): the containers of the ancestors are the same as long as the element has this
+    /// style, which inherits from them. The element of the container is kept, not its style: the style of an ancestor can be replaced
+    /// alone, when its changes do not change the styles of its descendants (see <see cref="StyleEngine.CanReplaceStyle"/>).
+    /// </summary>
+    private static ComputedStyle? FindContainer(ContainerCondition condition, StyleEngine engine, Element start)
+    {
+        var startStyle = engine.GetStyle(start);
+        if (condition.Name is { } name && !startStyle.MayBeInContainerNamed(name))
+            return null;
+
+        var style = startStyle;
+        var ancestor = start;
+        while (true)
+        {
+            if (IsEligible(condition, style))
+                break;
+
+            if (style.TryGetQueryContainer(condition.Name, condition.Features, out var container))
+            {
+                style = container is null ? null : engine.GetStyle(container);
+                break;
+            }
+
+            ancestor = StyleEngine.GetInheritanceParent(ancestor);
+            if (ancestor is null)
+            {
+                style = null;
+                break;
+            }
+
+            style = engine.GetStyle(ancestor);
+        }
+
+        if (!ReferenceEquals(style, startStyle))
+        {
+            startStyle.SetQueryContainer(condition.Name, condition.Features, style?.Element);
+        }
+
+        return style;
     }
 
     private const ContainerQueryFeatures SizeFeatures = ContainerQueryFeatures.Width | ContainerQueryFeatures.Height | ContainerQueryFeatures.InlineSize | ContainerQueryFeatures.BlockSize;
@@ -76,11 +132,19 @@ internal static class ContainerQueries
         if (condition.Name is { } name && !HasContainerName(style, name))
             return false;
 
-        var features = condition.Features;
-        if ((features & ContainerQueryFeatures.ScrollState) != ContainerQueryFeatures.None && !GetContainerTypes(style).Contains("scroll-state", StringComparer.Ordinal))
+        // (all the elements are style containers)
+        var features = condition.Features & ~(ContainerQueryFeatures.Style | ContainerQueryFeatures.Unknown);
+        if (features == ContainerQueryFeatures.None)
+            return true;
+
+        var types = style.OwnContainerType;
+        if (types == ContainerType.Normal)
             return false;
 
-        if ((features & ContainerQueryFeatures.Anchored) != ContainerQueryFeatures.None && (style.Layout.ContainerType & ContainerType.Anchored) == ContainerType.Normal)
+        if ((features & ContainerQueryFeatures.ScrollState) != ContainerQueryFeatures.None && (types & ContainerType.ScrollState) == ContainerType.Normal)
+            return false;
+
+        if ((features & ContainerQueryFeatures.Anchored) != ContainerQueryFeatures.None && (types & ContainerType.Anchored) == ContainerType.Normal)
             return false;
 
         if ((features & ContainerQueryFeatures.Width) != ContainerQueryFeatures.None && !SupportsSizeQueries(style, ContainerUnitAxis.Width))
@@ -99,22 +163,7 @@ internal static class ContainerQueries
     }
 
     /// <summary>https://drafts.csswg.org/css-conditional-5/#container-name: the names are compared case-sensitively.</summary>
-    private static bool HasContainerName(ComputedStyle style, string name)
-    {
-        var value = style.GetComputedValue("container-name");
-        if (value == "none")
-            return false;
-
-        foreach (var token in CssParser.ParseListOfComponentValues(value))
-        {
-            if (token is CssPreservedToken { Type: CssTokenType.Ident } ident && ident.Value == name)
-                return true;
-        }
-
-        return false;
-    }
-
-    private static string[] GetContainerTypes(ComputedStyle style) => style.GetComputedValue("container-type").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    private static bool HasContainerName(ComputedStyle style, string name) => style.MayHaveNonInheritedValue("container-name") && style.ContainerNames.Contains(name, StringComparer.Ordinal);
 
     /// <summary>
     /// Returns whether the element is a query container for the size queries of an axis
@@ -123,11 +172,11 @@ internal static class ContainerQueries
     /// </summary>
     private static bool SupportsSizeQueries(ComputedStyle style, ContainerUnitAxis axis)
     {
-        var types = GetContainerTypes(style);
-        if (types.Contains("size", StringComparer.Ordinal))
+        var types = style.OwnContainerType;
+        if ((types & ContainerType.Size) != ContainerType.Normal)
             return true;
 
-        if (!types.Contains("inline-size", StringComparer.Ordinal))
+        if ((types & ContainerType.InlineSize) == ContainerType.Normal)
             return false;
 
         return axis switch
@@ -296,6 +345,13 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
 
     public ComputedStyle Container { get; } = container;
 
+    /// <summary>Forgets the size of the container, which can change: the context evaluates another query.</summary>
+    public void Reset()
+    {
+        _widthResolved = false;
+        _heightResolved = false;
+    }
+
     /// <summary>
     /// Whether the query is a style() test of an if() condition (https://drafts.csswg.org/css-values-5/#if-notation), evaluated
     /// against the element itself: only the custom properties can be queried, and a value that is invalid at computed-value
@@ -378,7 +434,7 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
         var result = true;
         foreach (var (comparison, tokens) in comparisons)
         {
-            var resolved = feature == ContainerSizeFeature.AspectRatio ? ResolveRatio(tokens) : ResolveLength(tokens);
+            var resolved = ResolveComparisonValue(feature, tokens);
             if (resolved is not { } other)
                 return null;
 
@@ -386,6 +442,48 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Resolves the value that a size feature is compared to. The style of the container keeps the values that only depend on its
+    /// computed values: the query is evaluated for many descendants of the container.
+    /// </summary>
+    private double? ResolveComparisonValue(ContainerSizeFeature feature, List<CssComponentValue> tokens)
+    {
+        if (!DependsOnlyOnStyle(tokens))
+            return Resolve();
+
+        if (!Container.QueryValues.TryGetValue(tokens, out var value))
+        {
+            value = Resolve();
+            Container.QueryValues[tokens] = value;
+        }
+
+        return value;
+
+        double? Resolve() => feature == ContainerSizeFeature.AspectRatio ? ResolveRatio(tokens) : ResolveLength(tokens);
+    }
+
+    /// <summary>
+    /// Returns whether a value only depends on the computed values of the element it refers to: numbers, dimensions other than the
+    /// container-relative lengths (they depend on the size of another container), and their math functions.
+    /// </summary>
+    private static bool DependsOnlyOnStyle(List<CssComponentValue> values)
+    {
+        foreach (var value in values)
+        {
+            var result = value switch
+            {
+                CssPreservedToken token => token.Type != CssTokenType.Dimension || !token.Value.StartsWith("cq", StringComparison.OrdinalIgnoreCase),
+                CssFunction function => InfraAscii.ToAsciiLowercase(function.Name) is "calc" or "min" or "max" or "clamp" && DependsOnlyOnStyle(function.Value),
+                CssSimpleBlock block => DependsOnlyOnStyle(block.Value),
+                _ => false,
+            };
+            if (!result)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -444,7 +542,11 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
     private string? Substitute(List<CssComponentValue> tokens)
     {
         var text = CssSerializer.SerializeValue(tokens.Count == 1 ? tokens : InsertSpaces(tokens), property: null);
-        return CssSubstitution.MayContainSubstitution(text) ? CssSubstitution.Substitute(text, Container) : text;
+        if (!CssSubstitution.MayContainSubstitution(text))
+            return text;
+
+        Container.Engine.OnContainerQueryValueSubstituted(text);
+        return CssSubstitution.Substitute(text, Container);
     }
 
     private static List<CssComponentValue> InsertSpaces(List<CssComponentValue> values)
@@ -566,11 +668,36 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
     // ----------------------------------------------------------------------------------------------------------------
 
     /// <summary>
+    /// Evaluates a style feature (see <see cref="ComputeStyleFeature"/>). The style of the container keeps the results that only
+    /// depend on its computed values: the query is evaluated for many descendants of the container.
+    /// </summary>
+    public bool? EvaluateStyleFeature(string name, string? value)
+    {
+        if (!IsIfTest && !CssPropertyRegistry.IsCustomProperty(name))
+        {
+            Container.Engine.QueriesStandardPropertiesOfContainers = true;
+        }
+
+        // (the value of an if() test may be a variable of a function; a function in a value may refer to another state than the
+        // computed values, e.g. attr() and sibling-index(), and a container-relative length to the size of another container)
+        if (IsIfTest || Frame is not null || (value is not null && (value.Contains('(', StringComparison.Ordinal) || value.Contains("cq", StringComparison.OrdinalIgnoreCase))))
+            return ComputeStyleFeature(name, value);
+
+        if (!Container.StyleQueryResults.TryGetValue((name, value), out var result))
+        {
+            result = ComputeStyleFeature(name, value);
+            Container.StyleQueryResults[(name, value)] = result;
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// A &lt;style-feature-plain&gt; is true when the computed value of the property on the container matches the value
     /// computed with respect to the container; a &lt;style-feature-boolean&gt; is true when the computed value is not the
     /// initial value. A shorthand matches when all its longhands match.
     /// </summary>
-    public bool? EvaluateStyleFeature(string name, string? value)
+    private bool? ComputeStyleFeature(string name, string? value)
     {
         if (IsIfTest && !CssPropertyRegistry.IsCustomProperty(name))
             return false;
@@ -628,6 +755,18 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
         {
             if (longhand.ShorthandName is null && InfraAscii.ToAsciiLowercase(longhand.Value.Trim()) is "revert" or "revert-layer" or "revert-rule")
                 return false;
+        }
+
+        // The value of an unregistered custom property is a token sequence, which is already computed when it has no substitution
+        // function and is not a keyword (the initial value is the guaranteed-invalid value): the declarations of the container are
+        // not copied for each test of a long chain of if()
+        if (longhands is [var customProperty] && CssPropertyRegistry.IsCustomProperty(customProperty.Name) && !Container.RegisteredProperties.ContainsKey(customProperty.Name))
+        {
+            if (value is null)
+                return Container.GetCustomPropertyValue(customProperty.Name) is not null;
+
+            if (!CssSubstitution.MayContainSubstitution(customProperty.Value) && !ValueMatcher.CssWideKeywords.Contains(InfraAscii.ToAsciiLowercase(customProperty.Value.Trim())))
+                return customProperty.Value == Container.GetCustomPropertyValue(customProperty.Name);
         }
 
         // The value of the query is not animated
@@ -803,6 +942,11 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
     /// <summary>Substitutes the arbitrary substitution functions of a value of the query, in the custom function of an if() test.</summary>
     private string? Substitute(string text)
     {
+        if (!IsIfTest)
+        {
+            Container.Engine.OnContainerQueryValueSubstituted(text);
+        }
+
         var substituted = CssSubstitution.Substitute(text, Frame is { } frame ? frame.Context : new SubstitutionContext(Container, TreeScope: null), out var taintedRanges);
         UsesTaintedValue |= taintedRanges is not null;
         return substituted;

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 
@@ -16,10 +17,21 @@ namespace Meziantou.Framework.WebPlatform.Scripting;
 /// The format starts with a version byte. A value is a tag followed by its data; the objects (records, arrays, byte arrays
 /// and platform objects) are numbered in the order of their first occurrence, and the next occurrences are references to
 /// their number, so that the shared and the cyclic references are kept.
+/// <para>
+/// The version 1 holds the records of the structured clone helper, or a primitive. The version 2 holds a common value (see
+/// <see cref="SerializedCommonObject"/>): its objects are the dates, the ordinary objects and the arrays.
+/// </para>
 /// </remarks>
 internal static class StructuredValueEncoding
 {
-    private const byte Version = 1;
+    private const byte RecordVersion = 1;
+    private const byte CommonValueVersion = 2;
+
+    /// <summary>
+    /// The number of arrays that can be nested in each other without a record between them, in the values that are decoded. The
+    /// values of the pages have a few of them: each array of the page is in a record.
+    /// </summary>
+    private const int MaxArrayDepth = 10_000;
 
     private enum Tag : byte
     {
@@ -34,6 +46,31 @@ internal static class StructuredValueEncoding
         Array,
         Record,
         Platform,
+        Reference,
+    }
+
+    /// <summary>The tags of the version 2. No tag is 0.</summary>
+    private enum CommonTag : byte
+    {
+        Undefined = 1,
+        Null,
+        False,
+        True,
+        Number,
+        String,
+        BigInt,
+        Date,
+
+        /// <summary>The number of properties, then the name and the value of each one.</summary>
+        Object,
+
+        /// <summary>An array that has no hole and no other property: its length, then its elements.</summary>
+        Elements,
+
+        /// <summary>Another array: its length, then its properties as the ones of an object.</summary>
+        Array,
+
+        /// <summary>The number of an object that precedes.</summary>
         Reference,
     }
 
@@ -61,8 +98,17 @@ internal static class StructuredValueEncoding
     {
         ArgumentNullException.ThrowIfNull(value);
         var writer = new Writer();
-        writer.Buffer.WriteByte(Version);
-        writer.Write(value.Root);
+        if (value.Root is SerializedCommonObject commonObject)
+        {
+            writer.Buffer.WriteByte(CommonValueVersion);
+            writer.WriteCommonValue(commonObject);
+        }
+        else
+        {
+            writer.Buffer.WriteByte(RecordVersion);
+            writer.Write(value.Root);
+        }
+
         return writer.Buffer.ToArray();
     }
 
@@ -70,11 +116,11 @@ internal static class StructuredValueEncoding
     /// <exception cref="FormatException">The bytes are not an encoded value.</exception>
     public static AgentSerializedValue Decode(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.IsEmpty || bytes[0] != Version)
+        if (bytes.IsEmpty || bytes[0] is not (RecordVersion or CommonValueVersion))
             throw new FormatException("The value has an unsupported format");
 
         var reader = new Reader(bytes[1..].ToArray());
-        var root = reader.Read();
+        var root = bytes[0] == CommonValueVersion ? reader.ReadCommonValue() : reader.Read();
         if (reader.Position != reader.Length)
             throw new FormatException("The value has trailing bytes");
 
@@ -83,11 +129,143 @@ internal static class StructuredValueEncoding
 
     private sealed class Writer
     {
-        private readonly Dictionary<object, int> _objects = new(ReferenceEqualityComparer.Instance);
+        private Dictionary<object, int>? _objects;
 
         public MemoryStream Buffer { get; } = new();
 
-        public void Write(object? value)
+        // The arrays and the records being written, the innermost last: a value nested deeply does not need a deep call stack
+        private Stack<IEnumerator<KeyValuePair<string?, object?>>>? _containers;
+
+        /// <summary>
+        /// Writes a common value. The objects are numbered as the other version does, but only the shared ones are remembered.
+        /// </summary>
+        public void WriteCommonValue(SerializedCommonObject root)
+        {
+            var containers = new Stack<(SerializedProperties Node, int Index)>();
+            var objectCount = 0;
+            WriteCommonItem(root, containers, ref objectCount);
+            while (containers.TryPop(out var item))
+            {
+                var (node, index) = item;
+                while (index < node.Values.Length)
+                {
+                    if (node.Names is { } names)
+                    {
+                        WriteString(names[index]);
+                    }
+
+                    var value = node.Values[index];
+                    index++;
+                    if (value is SerializedProperties)
+                    {
+                        // The properties of the value are written before the next ones of the node
+                        containers.Push((node, index));
+                        var depth = containers.Count;
+                        WriteCommonItem(value, containers, ref objectCount);
+                        if (containers.Count > depth)
+                            break;
+
+                        containers.Pop();
+                    }
+                    else
+                    {
+                        WriteCommonItem(value, containers, ref objectCount);
+                    }
+                }
+            }
+        }
+
+        private void WriteCommonItem(object? value, Stack<(SerializedProperties Node, int Index)> containers, ref int objectCount)
+        {
+            switch (value)
+            {
+                case null:
+                    WriteTag(CommonTag.Null);
+                    return;
+                case UndefinedValue:
+                    WriteTag(CommonTag.Undefined);
+                    return;
+                case bool boolean:
+                    WriteTag(boolean ? CommonTag.True : CommonTag.False);
+                    return;
+                case double number:
+                    WriteTag(CommonTag.Number);
+                    WriteDouble(number);
+                    return;
+                case string text:
+                    WriteTag(CommonTag.String);
+                    WriteString(text);
+                    return;
+                case BigInteger bigInt:
+                    WriteTag(CommonTag.BigInt);
+                    WriteBytes(bigInt.ToByteArray());
+                    return;
+            }
+
+            if (value is not SerializedCommonObject node)
+                throw new DomException($"An object of type '{value.GetType().Name}' could not be stored", "DataCloneError");
+
+            if (node.IsShared)
+            {
+                _objects ??= new(ReferenceEqualityComparer.Instance);
+                if (!_objects.TryAdd(node, objectCount))
+                {
+                    WriteTag(CommonTag.Reference);
+                    WriteLength(_objects[node]);
+                    return;
+                }
+            }
+
+            objectCount++;
+            switch (node)
+            {
+                case SerializedDate date:
+                    WriteTag(CommonTag.Date);
+                    WriteDouble(date.TimeValue);
+                    return;
+                case SerializedProperties { IsArray: false } properties:
+                    WriteTag(CommonTag.Object);
+                    WriteLength(properties.Values.Length);
+                    containers.Push((properties, 0));
+                    return;
+                case SerializedProperties { Names: null } elements:
+                    WriteTag(CommonTag.Elements);
+                    WriteLength(elements.Values.Length);
+                    containers.Push((elements, 0));
+                    return;
+                default:
+                    var array = (SerializedProperties)node;
+                    WriteTag(CommonTag.Array);
+                    WriteDouble(array.Length);
+                    WriteLength(array.Values.Length);
+                    containers.Push((array, 0));
+                    return;
+            }
+        }
+
+        public void Write(object? root)
+        {
+            _containers = new();
+            WriteItem(root);
+            while (_containers.TryPeek(out var container))
+            {
+                if (!container.MoveNext())
+                {
+                    _containers.Pop();
+                    continue;
+                }
+
+                var (key, value) = container.Current;
+                if (key is not null)
+                {
+                    WriteString(key);
+                }
+
+                WriteItem(value);
+            }
+        }
+
+        private void WriteItem(object? value)
         {
             switch (value)
             {
@@ -114,6 +292,7 @@ internal static class StructuredValueEncoding
                     return;
             }
 
+            _objects ??= new(ReferenceEqualityComparer.Instance);
             if (_objects.TryGetValue(value, out var index))
             {
                 WriteTag(Tag.Reference);
@@ -131,21 +310,12 @@ internal static class StructuredValueEncoding
                 case object?[] items:
                     WriteTag(Tag.Array);
                     WriteLength(items.Length);
-                    foreach (var item in items)
-                    {
-                        Write(item);
-                    }
-
+                    _containers!.Push(items.Select(item => new KeyValuePair<string?, object?>(null, item)).GetEnumerator());
                     break;
                 case ExportedRecord record:
                     WriteTag(Tag.Record);
                     WriteLength(record.Fields.Count);
-                    foreach (var (key, field) in record.Fields)
-                    {
-                        WriteString(key);
-                        Write(field);
-                    }
-
+                    _containers!.Push(record.Fields.Select(field => new KeyValuePair<string?, object?>(field.Key, field.Value)).GetEnumerator());
                     break;
                 case ExportedPlatformObject platformObject:
                     WriteTag(Tag.Platform);
@@ -257,6 +427,8 @@ internal static class StructuredValueEncoding
 
         private void WriteTag(Tag tag) => Buffer.WriteByte((byte)tag);
 
+        private void WriteTag(CommonTag tag) => Buffer.WriteByte((byte)tag);
+
         private void WritePlatformTag(PlatformTag tag) => Buffer.WriteByte((byte)tag);
 
         private void WriteLength(int value)
@@ -294,17 +466,21 @@ internal static class StructuredValueEncoding
         }
 
         // The strings are sequences of UTF-16 code units, possibly with lone surrogates
-        private void WriteString(string value) => WriteBytes(ToUtf16Bytes(value));
-
-        private static ReadOnlySpan<byte> ToUtf16Bytes(string value)
+        private void WriteString(string value)
         {
-            var bytes = new byte[value.Length * 2];
-            for (var i = 0; i < value.Length; i++)
+            WriteLength(checked(value.Length * 2));
+            if (BitConverter.IsLittleEndian)
             {
-                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i * 2), value[i]);
+                Buffer.Write(unsafe(MemoryMarshal.AsBytes(value.AsSpan())));
+                return;
             }
 
-            return bytes;
+            Span<byte> bytes = stackalloc byte[2];
+            foreach (var c in value)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes, c);
+                Buffer.Write(bytes);
+            }
         }
     }
 
@@ -316,9 +492,137 @@ internal static class StructuredValueEncoding
 
         public int Length => bytes.Length;
 
+        // The arrays and the records being read, the innermost last, with the number of items that remain
+        private readonly Stack<(object Container, int Count, int ArrayDepth)> _containers = new();
+
         public object? Read()
         {
-            EnsureSufficientExecutionStack();
+            var root = ReadItem();
+            while (_containers.TryPop(out var item))
+            {
+                var (container, count, arrayDepth) = item;
+                if (count == 0)
+                    continue;
+
+                _containers.Push((container, count - 1, arrayDepth));
+                if (container is object?[] items)
+                {
+                    items[^count] = ReadItem();
+                }
+                else
+                {
+                    var key = ReadString();
+                    ((ExportedRecord)container).Fields.Add(new(key, ReadItem()));
+                }
+            }
+
+            return root;
+        }
+
+        /// <summary>Reads a common value, whose root is an object.</summary>
+        public SerializedCommonObject ReadCommonValue()
+        {
+            var containers = new Stack<(SerializedProperties Node, int Index)>();
+            if (ReadCommonItem(containers) is not SerializedCommonObject root)
+                throw new FormatException("The value has an invalid root");
+
+            while (containers.TryPop(out var item))
+            {
+                var (node, index) = item;
+                while (index < node.Values.Length)
+                {
+                    if (node.Names is { } names)
+                    {
+                        names[index] = ReadString();
+                    }
+
+                    var depth = containers.Count;
+                    var value = ReadCommonItem(containers);
+                    node.Values[index] = value;
+                    index++;
+                    if (containers.Count > depth)
+                    {
+                        // The properties of the value precede the next ones of the node
+                        var child = containers.Pop();
+                        containers.Push((node, index));
+                        containers.Push(child);
+                        break;
+                    }
+                }
+            }
+
+            return root;
+        }
+
+        private object? ReadCommonItem(Stack<(SerializedProperties Node, int Index)> containers)
+        {
+            switch ((CommonTag)ReadByte())
+            {
+                case CommonTag.Undefined:
+                    return UndefinedValue.Instance;
+                case CommonTag.Null:
+                    return null;
+                case CommonTag.False:
+                    return false;
+                case CommonTag.True:
+                    return true;
+                case CommonTag.Number:
+                    return ReadDouble();
+                case CommonTag.String:
+                    return ReadString();
+                case CommonTag.BigInt:
+                    return new BigInteger(ReadBytes());
+                case CommonTag.Reference:
+                {
+                    var index = ReadLength();
+                    var node = index < _objects.Count ? (SerializedCommonObject)_objects[index] : throw new FormatException("The value has an invalid reference");
+                    node.IsShared = true;
+                    return node;
+                }
+
+                case CommonTag.Date:
+                {
+                    var date = new SerializedDate(ReadDouble());
+                    _objects.Add(date);
+                    return date;
+                }
+
+                case CommonTag.Object:
+                {
+                    var count = ReadCount();
+                    return Add(new SerializedProperties(isArray: false) { Names = count == 0 ? [] : new string[count], Values = count == 0 ? [] : new object?[count] });
+                }
+
+                case CommonTag.Elements:
+                {
+                    var count = ReadCount();
+                    return Add(new SerializedProperties(isArray: true) { Length = (uint)count, Values = count == 0 ? [] : new object?[count] });
+                }
+
+                case CommonTag.Array:
+                {
+                    var length = ReadDouble();
+                    if (!(length is >= 0 and <= uint.MaxValue) || length != Math.Floor(length))
+                        throw new FormatException("The value has an invalid length");
+
+                    var count = ReadCount();
+                    return Add(new SerializedProperties(isArray: true) { Length = (uint)length, Names = count == 0 ? [] : new string[count], Values = count == 0 ? [] : new object?[count] });
+                }
+
+                default:
+                    throw new FormatException("The value has an invalid tag");
+            }
+
+            SerializedProperties Add(SerializedProperties node)
+            {
+                _objects.Add(node);
+                containers.Push((node, 0));
+                return node;
+            }
+        }
+
+        private object? ReadItem()
+        {
             switch ((Tag)ReadByte())
             {
                 case Tag.Undefined:
@@ -350,13 +654,13 @@ internal static class StructuredValueEncoding
 
                 case Tag.Array:
                 {
+                    var arrayDepth = _containers.TryPeek(out var parent) ? parent.ArrayDepth + 1 : 1;
+                    if (arrayDepth > MaxArrayDepth)
+                        throw new FormatException("The value is nested too deeply");
+
                     var items = new object?[ReadCount()];
                     _objects.Add(items);
-                    for (var i = 0; i < items.Length; i++)
-                    {
-                        items[i] = Read();
-                    }
-
+                    _containers.Push((items, items.Length, arrayDepth));
                     return items;
                 }
 
@@ -364,13 +668,7 @@ internal static class StructuredValueEncoding
                 {
                     var record = new ExportedRecord();
                     _objects.Add(record);
-                    var count = ReadCount();
-                    for (var i = 0; i < count; i++)
-                    {
-                        var key = ReadString();
-                        record.Fields.Add(new(key, Read()));
-                    }
-
+                    _containers.Push((record, ReadCount(), 0));
                     return record;
                 }
 
@@ -499,7 +797,7 @@ internal static class StructuredValueEncoding
             return components;
         }
 
-        // The values nest as deeply as the stack allows (a stored value may come from a thread with a larger stack)
+        // Only a FileList contains platform objects: a list of lists is not valid, but it is read before it is rejected
         private static void EnsureSufficientExecutionStack()
         {
             if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
@@ -555,14 +853,22 @@ internal static class StructuredValueEncoding
 
         private string ReadString()
         {
-            var data = ReadBytes();
-            if (data.Length % 2 != 0)
+            var length = ReadLength();
+            if (length > bytes.Length - Position)
+                throw new FormatException("The value is truncated");
+
+            if (length % 2 != 0)
                 throw new FormatException("The value has an invalid string");
 
-            var chars = new char[data.Length / 2];
+            var data = bytes.AsSpan(Position, length);
+            Position += length;
+            if (BitConverter.IsLittleEndian)
+                return new string(unsafe(MemoryMarshal.Cast<byte, char>(data)));
+
+            var chars = new char[length / 2];
             for (var i = 0; i < chars.Length; i++)
             {
-                chars[i] = (char)BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(i * 2));
+                chars[i] = (char)BinaryPrimitives.ReadUInt16LittleEndian(data[(i * 2)..]);
             }
 
             return new string(chars);

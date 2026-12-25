@@ -26,9 +26,9 @@ Assert.Equal(42, results[0].I32);
 <!-- endref -->
 
 - [Compile](cref:Meziantou.Framework.WasmEngine.WasmRuntime.Compile) takes the binary of a module and throws a [WasmCompileException](cref:Meziantou.Framework.WasmEngine.WasmCompileException) when it is not valid. [Validate](cref:Meziantou.Framework.WasmEngine.WasmRuntime.Validate) only tells whether it is valid. A large module compiles faster in the next runs of the application from its [code cache](11-CodeCache.md).
-- [WatToWasm](cref:Meziantou.Framework.WasmEngine.WasmRuntime.WatToWasm) converts the text format to the binary format; it throws a `FormatException` when the text is not valid.
+- [WatToWasm](cref:Meziantou.Framework.WasmEngine.WasmRuntime.WatToWasm) converts the text format to the binary format; it throws a `FormatException` when the text is not valid. An overload takes a `CancellationToken`, and the nesting of the text is limited (see [Text format](06-LimitsAndInterruption.md#text-format)).
 - A module is immutable: compile it once, and instantiate it in as many stores as you need, from any thread. Its [Imports](cref:Meziantou.Framework.WasmEngine.WasmModule.Imports) and [Exports](cref:Meziantou.Framework.WasmEngine.WasmModule.Exports) describe their types, and [GetCustomSections](cref:Meziantou.Framework.WasmEngine.WasmModule.GetCustomSections) returns the contents of its custom sections.
-- A store is not thread-safe: use it from one thread at a time. Dispose it when it is no longer used: its objects can no longer be used afterwards. A store that is not disposed is released when it is collected.
+- A store is not thread-safe: use it from one thread at a time. Dispose it when it is no longer used: its objects can no longer be used afterwards. A store of modules that is not disposed is released when it is collected. Always dispose a store of [components](13-Components/01-Overview.md): a component that is suspended in the middle of a call keeps its store alive, and only `Dispose` [releases the resources of the host](13-Components/03-Resources.md#dispose-the-store) that the components own.
 
 ## Calling functions
 

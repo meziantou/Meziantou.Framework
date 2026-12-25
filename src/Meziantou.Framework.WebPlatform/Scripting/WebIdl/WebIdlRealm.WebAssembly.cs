@@ -25,6 +25,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     internal WebAssemblyRuntime? WebAssemblyRuntime => GlobalScope.Options.WebAssemblyRuntime;
 
+    /// <summary>Compiles a module for the realm.</summary>
+    /// <exception cref="WasmCompileException">The module is not valid.</exception>
+    internal WasmModule CompileWasmBytes(byte[] bytes) => WebAssemblyRuntime!.Compile(bytes, StorageKey.GetSitePartition(GlobalScope.EnvironmentDocument));
+
     /// <summary>The WebAssembly state of the agent: its store and its object caches.</summary>
     internal WebAssemblyAgentState<TValue> WebAssemblyState => Agent.WebAssemblyState ??= new(WebAssemblyRuntime!.CreateStore(new WebAssemblyHost(Agent.Host, CreateWasmSharedMemoryBytes)));
 
@@ -75,7 +79,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             // constructor of the same name in the realm of the NewTarget (GetFunctionRealm)
             var realmPrototype = Adapter.CreateFunction("realmPrototype", 2, (_, arguments) =>
             {
-                var realm = Agent.GetAssociatedRealm(arguments[0]) ?? this;
+                var realm = Agent.GetFunctionRealm(arguments[0]) ?? this;
                 var namespaceObject = realm.GetWebAssemblyNamespace();
                 return Adapter.Get(Adapter.Get(namespaceObject, arguments[1]), Key("prototype"));
             });
@@ -217,7 +221,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         WasmModule module;
         try
         {
-            module = WebAssemblyRuntime.Compile(bytes);
+            module = CompileWasmBytes(bytes);
         }
         catch (WasmCompileException)
         {
@@ -260,7 +264,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         {
             try
             {
-                module = WebAssemblyRuntime!.Compile(bytes);
+                module = CompileWasmBytes(bytes);
             }
             catch (WasmCompileException ex)
             {
@@ -484,10 +488,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private bool IsTypeError(TValue value)
     {
         var typeError = GetIntrinsic("TypeError_");
-        return Adapter.IsObject(value) && Adapter.IsObject(typeError) && Adapter.ToBoolean(Adapter.Call(_wasmIsInstance ??= EvaluateBuiltIn("(function (value, constructor) { return value instanceof constructor; })"), Adapter.Undefined, [value, typeError]));
+        return Adapter.IsObject(value) && Adapter.IsObject(typeError) && Adapter.ToBoolean(Adapter.Call(GetIntrinsic("functionHasInstance"), typeError, [value]));
     }
-
-    private TValue? _wasmIsInstance;
 
     /// <summary>https://webassembly.github.io/spec/js-api/#instantiate-the-core-of-a-webassembly-module and https://webassembly.github.io/spec/js-api/#initialize-an-instance-object</summary>
     internal WebAssemblyInstanceObject InstantiateWasmModule(WebAssemblyModuleObject moduleObject, IReadOnlyList<WasmExtern> imports)

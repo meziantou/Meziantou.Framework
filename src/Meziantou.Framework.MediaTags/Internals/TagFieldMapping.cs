@@ -118,7 +118,8 @@ internal static class TagFieldMapping
         }
     }
 
-    private static string? GetMusicBrainzProperty(string fieldName)
+    /// <summary>Gets the name of the property that a Vorbis or iTunes name of a MusicBrainz identifier is read into, or <see langword="null"/> for another field.</summary>
+    public static string? GetMusicBrainzProperty(string fieldName)
     {
         if (Matches(fieldName, MusicBrainzTrackIdVorbis) || Matches(fieldName, MusicBrainzTrackIdItunes))
             return nameof(MediaTagInfo.MusicBrainzTrackId);

@@ -2,6 +2,10 @@ using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.JavaScriptEngine.Tests.Builtins;
 
+// The tests force hundreds of full garbage collections. Each one stops all the threads, for a time that depends on the memory of
+// the whole process: next to the tests that use gigabytes, the collections would follow each other for a minute, and the other
+// tests would exceed their time limits
+[TestClass(DisableParallelization = true)]
 public sealed class WeakCollectionTests
 {
     private static JsValue Invoke(JsValue target, string name, params JsValue[] arguments) => CollectionsTestEngine.Invoke(target, name, arguments);

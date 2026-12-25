@@ -24,7 +24,7 @@ public sealed class WorkerTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private Document Load(string html, int maxWorkers = BrowsingContextOptions.DefaultMaxWorkers)
+    private Document Load(string html, int maxWorkers = BrowsingContextOptions.DefaultMaxWorkers, long? maxFontDataLength = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
@@ -39,6 +39,11 @@ public sealed class WorkerTests : IDisposable
                 }
             },
         });
+
+        if (maxFontDataLength is { } length)
+        {
+            context.WebFontFiles.MaxDecodedLength = length;
+        }
 
         return context.Navigate("https://example.com/dir/page.html", _ => html);
     }
@@ -69,6 +74,52 @@ public sealed class WorkerTests : IDisposable
         }
 
         return document.Title;
+    }
+
+    [Theory]
+    [InlineData("w.js", "blocked NetworkError")]
+    [InlineData("data:", "blocked NetworkError")]
+    [InlineData("blob:", "blocked NetworkError")]
+    [InlineData("other.js", "imported")]
+    public async Task IntegrityPolicy_BlocksTheScriptsOfTheWorker(string url, string expected)
+    {
+        // The worker has the policy of its response, or the one of its creator when its URL is a local scheme
+        const string Source = "try { importScripts('https://example.com/dir/lib.js'); postMessage('imported'); } catch (e) { postMessage('blocked ' + e.name); }";
+        List<KeyValuePair<string, string>> headers = [new("Content-Type", "text/javascript"), new("Access-Control-Allow-Origin", "*")];
+        _loader.Resources["https://example.com/dir/w.js"] = new DocumentResource(Source) { Headers = [.. headers, new("Integrity-Policy", "blocked-destinations=(script)")] };
+        _loader.Resources["https://example.com/dir/other.js"] = new DocumentResource(Source) { Headers = headers };
+        _loader.Resources["https://example.com/dir/lib.js"] = new DocumentResource("") { Headers = headers };
+        _loader.Resources["https://example.com/dir/protected.html"] = new DocumentResource($$"""
+            <script>
+              const source = {{System.Text.Json.JsonSerializer.Serialize(Source)}};
+              const url = '{{url}}';
+              const worker = new Worker(url === 'data:' ? 'data:text/javascript,' + encodeURIComponent(source) : url === 'blob:' ? URL.createObjectURL(new Blob([source], { type: 'text/javascript' })) : url);
+              worker.onmessage = e => parent.document.title = e.data;
+            </script>
+            """) { Headers = [new("Content-Type", "text/html"), new("Integrity-Policy", "blocked-destinations=(script)")] };
+        var document = Load("<iframe src='protected.html'></iframe>");
+
+        Assert.Equal(expected, await WaitForTitleAsync(document));
+        lock (_loader.Requests)
+        {
+            Assert.Equal(expected == "imported" ? 1 : 0, _loader.Requests.Count(request => request.Url.EndsWith("/lib.js", StringComparison.Ordinal)));
+        }
+    }
+
+    [Fact]
+    public async Task IntegrityPolicyReportOnly_ReportsTheUrlOfTheWorker()
+    {
+        _loader.Resources["https://example.com/dir/lib.js"] = new DocumentResource("") { Headers = [new("Content-Type", "text/javascript")] };
+        _loader.Resources["https://example.com/dir/w.js"] = new DocumentResource("""
+            new ReportingObserver(reports => postMessage(reports.map(({ type, body }) => [type, body.documentURL, body.blockedURL, body.destination, body.reportOnly].join(' ')).join('|'))).observe();
+            importScripts('lib.js');
+            """)
+        {
+            Headers = [new("Content-Type", "text/javascript"), new("Integrity-Policy-Report-Only", "blocked-destinations=(script), endpoints=(integrity)"), new("Reporting-Endpoints", "integrity=\"/reports\"")],
+        };
+        var document = Load("<script>new Worker('w.js').onmessage = e => document.title = e.data;</script>");
+
+        Assert.Equal("integrity-violation https://example.com/dir/w.js https://example.com/dir/lib.js script true", await WaitForTitleAsync(document));
     }
 
     [Fact]
@@ -597,6 +648,51 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedWorker_StartsWhenItsCreatorIsClosedBeforeItsScriptArrives()
+    {
+        // The script arrives once the popup that creates the worker is closed
+        var isClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            DocumentLoader = new DelegateDocumentLoader(async (url, cancellationToken) =>
+            {
+                switch (url)
+                {
+                    case "https://example.com/dir/shared.js":
+                        await isClosed.Task.WaitAsync(cancellationToken);
+                        return new DocumentResource("onconnect = e => e.ports[0].postMessage('hello');") { Headers = [new("Content-Type", "text/javascript")] };
+
+                    case "https://example.com/dir/popup.html":
+                        return new DocumentResource("<script>new SharedWorker('shared.js'); opener.connect();</script>");
+
+                    case "https://example.com/dir/closed":
+                        isClosed.TrySetResult();
+                        return new DocumentResource("");
+
+                    default:
+                        return new DocumentResource("");
+                }
+            }),
+        });
+        var document = context.Navigate("https://example.com/dir/page.html", _ => """
+            <script>
+              const popup = window.open('popup.html');
+              async function connect() {
+                const worker = new SharedWorker('shared.js');
+                worker.onerror = () => document.title = 'error';
+                worker.port.onmessage = e => document.title = e.data;
+                popup.close();
+                while (!popup.closed) await fetch('wait');
+                await fetch('closed');
+              }
+            </script>
+            """);
+
+        Assert.Equal("hello", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
     public async Task SharedWorker_DistinctOpaqueOriginsDoNotShareAWorker()
     {
         // The two sandboxed frames have distinct opaque origins, which both serialize to "null": each one gets its own worker,
@@ -1059,5 +1155,42 @@ public sealed class WorkerTests : IDisposable
 
         var title = await WaitForTitleAsync(document);
         Assert.Equal("unloaded,loaded,loaded,loaded,NetworkError,error,1,false,SyntaxError,SyntaxError", title);
+    }
+
+    [Fact]
+    public async Task Worker_Fonts_TheSizeOfTheDataIsLimitedWithTheFontsOfThePage()
+    {
+        // The first font is loaded by the page, and by the worker with the same data; the size of the other ones exceeds the limit
+        var data = TestFonts.Ahem;
+        AddScript("https://example.com/dir/worker.js", """
+            onmessage = async e => {
+              const results = [];
+              for (const bytes of e.data) {
+                const face = new FontFace('F', bytes);
+                self.fonts.add(face);
+                try { await face.loaded; } catch { }
+                results.push(face.status);
+              }
+
+              postMessage(results.join());
+            };
+            """);
+        var document = Load($$"""
+            <script>
+              (async () => {
+                const data = Uint8Array.from(atob('{{Convert.ToBase64String(data)}}'), c => c.charCodeAt(0));
+                const fonts = [0, 1, 2].map(i => { const bytes = new Uint8Array(data.length + 1); bytes.set(data); bytes[data.length] = i; return bytes; });
+                const face = new FontFace('F', fonts[0]);
+                document.fonts.add(face);
+                await face.loaded;
+                const worker = new Worker('worker.js');
+                worker.onmessage = e => document.title = face.status + ':' + e.data;
+                worker.postMessage(fonts);
+              })();
+            </script>
+            """, maxFontDataLength: data.Length + 10);
+
+        var title = await WaitForTitleAsync(document);
+        Assert.Equal("loaded:loaded,error,error", title);
     }
 }

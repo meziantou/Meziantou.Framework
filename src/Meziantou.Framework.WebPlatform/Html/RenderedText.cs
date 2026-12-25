@@ -30,6 +30,12 @@ internal sealed class RenderedText
     /// <summary>The range whose text is collected (the nodes outside of it are ignored), or null to collect all the text.</summary>
     private readonly Dom.Range? _range;
 
+    // For the inclusive ancestors of the containers of the boundary points of the range, the first child that intersects the
+    // range, and the child that follows the last one (null when there is none). All the children of the other nodes that
+    // intersect the range intersect it.
+    private readonly Dictionary<Node, Node?>? _rangeFirstChildren;
+    private readonly Dictionary<Node, Node?>? _rangeStopChildren;
+
     /// <summary>
     /// Whether the used value of <c>user-select</c> of the element whose children are collected is <c>none</c>: its text cannot
     /// be selected, so it is not in the text of a range (see <see cref="IsUserSelectNone"/>).
@@ -40,6 +46,20 @@ internal sealed class RenderedText
     {
         _engine = engine;
         _range = range;
+        if (range is null)
+            return;
+
+        _rangeFirstChildren = new(ReferenceEqualityComparer.Instance) { [range.StartContainer] = range.StartContainer.GetChildAt(range.StartOffset) };
+        for (var node = range.StartContainer; node.ParentNode is { } parent; node = parent)
+        {
+            _rangeFirstChildren.Add(parent, node);
+        }
+
+        _rangeStopChildren = new(ReferenceEqualityComparer.Instance) { [range.EndContainer] = range.EndContainer.GetChildAt(range.EndOffset) };
+        for (var node = range.EndContainer; node.ParentNode is { } parent; node = parent)
+        {
+            _rangeStopChildren.Add(parent, node.NextSibling);
+        }
     }
 
     /// <summary>
@@ -54,7 +74,7 @@ internal sealed class RenderedText
         if (element is null || !HasRenderedText(element))
             return null;
 
-        if (IsReplaced(element, element.NodeDocument.GetStyleEngine().GetStyle(element)))
+        if (IsReplaced(element, element.NodeDocument.GetStyleEngine().GetStyle(element)) || !range.IntersectsNode(element))
             return "";
 
         var collector = new RenderedText(element.NodeDocument.GetStyleEngine(), range);
@@ -257,11 +277,16 @@ internal sealed class RenderedText
                 }
             }
         }
-        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
-        {
-            if (_range is not null && !_range.IntersectsNode(child))
-                continue;
 
+        var first = parent.FirstChild;
+        if (_rangeFirstChildren is not null && _rangeFirstChildren.TryGetValue(parent, out var rangeFirstChild))
+        {
+            first = rangeFirstChild;
+        }
+
+        var stop = _rangeStopChildren?.GetValueOrDefault(parent);
+        for (var child = first; child is not null && !ReferenceEquals(child, stop); child = child.NextSibling)
+        {
             switch (child)
             {
                 case Text text when mode == ChildrenMode.Normal && !IsTableWhitespace(text, parentStyle):

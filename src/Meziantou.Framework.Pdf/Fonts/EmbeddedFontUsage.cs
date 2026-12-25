@@ -51,7 +51,8 @@ internal sealed class EmbeddedFontUsage
     /// <summary>
     /// Gets or sets a value indicating whether the font program is embedded whole: every glyph, and the text of every
     /// glyph of the character map in the <c>ToUnicode</c> CMap. The fonts of the default resources of an interactive form
-    /// need it, so that viewers can show the text typed in a field (ISO 32000-2, 12.7.4.3).
+    /// need it, so that viewers can show the text typed in a field (ISO 32000-2, 12.7.4.3), as well as the fonts whose
+    /// license forbids subsetting.
     /// </summary>
     public bool EmbedAllGlyphs
     {

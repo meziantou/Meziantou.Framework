@@ -1,3 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.WebPlatform.Glsl;
 
 /// <summary>The storage qualifier of a variable.</summary>
@@ -84,6 +87,27 @@ internal sealed class GlslInterfaceBlock(string name, string? instanceName, int 
     public GlslVariable? Instance { get; set; }
 
     public bool IsRowMajor { get; set; }
+}
+
+/// <summary>The types of the parameters of a function, which identify it among its overloads.</summary>
+internal readonly struct GlslParameterTypes(List<GlslType> types) : IEquatable<GlslParameterTypes>
+{
+    private readonly List<GlslType> _types = types;
+
+    public bool Equals(GlslParameterTypes other) => CollectionsMarshal.AsSpan(_types).SequenceEqual(CollectionsMarshal.AsSpan(other._types));
+
+    public override bool Equals([NotNullWhen(true)] object? obj) => obj is GlslParameterTypes other && Equals(other);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (var type in _types)
+        {
+            hash.Add(type);
+        }
+
+        return hash.ToHashCode();
+    }
 }
 
 /// <summary>A user-defined function.</summary>

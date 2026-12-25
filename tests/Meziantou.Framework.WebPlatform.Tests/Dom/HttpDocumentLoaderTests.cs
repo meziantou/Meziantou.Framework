@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Dom;
@@ -234,10 +235,160 @@ public sealed class HttpDocumentLoaderTests
         Assert.Null(await DocumentLoader.Create(client).LoadAsync(new DocumentRequest("https://example.com/"), TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("fetch(url).catch(() => {})", "", false)]
+    [InlineData("load(Object.assign(document.createElement('script'), { crossOrigin: 'anonymous', src: url }))", "", false)]
+    [InlineData("load(Object.assign(document.createElement('img'), { src: url }))", "Cross-Origin-Resource-Policy: same-origin\r\n", false)]
+    [InlineData("new Promise(resolve => { const xhr = new XMLHttpRequest(); xhr.open('GET', url, false); try { xhr.send() } catch { } resolve() })", "", false)]
+    [InlineData("load(Object.assign(document.createElement('img'), { src: url }))", "Location: /end\r\n", true)]
+    public async Task BrowsingContext_BlockedResponses_CloseTheirConnections(string load, string headers, bool redirect)
+    {
+        // The responses without Access-Control-Allow-Origin have a body that is not received: the page needs their connections
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var openConnections = 0;
+        var acceptedConnections = 0;
+        var server = Task.Run(async () =>
+        {
+            while (true)
+            {
+                var connection = await listener.AcceptTcpClientAsync(stop.Token);
+                Interlocked.Increment(ref openConnections);
+                Interlocked.Increment(ref acceptedConnections);
+                _ = Task.Run(async () =>
+                {
+                    using (connection)
+                    {
+                        try
+                        {
+                            var stream = connection.GetStream();
+                            var buffer = new byte[4096];
+                            _ = await stream.ReadAsync(buffer, stop.Token);
+                            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {(redirect ? "302 Found" : "200 OK")}\r\nContent-Type: text/plain\r\n{headers}Content-Length: 100000000\r\n\r\nbody"), stop.Token);
+
+                            // The client closes the connection
+                            while (await stream.ReadAsync(buffer, stop.Token) > 0)
+                            {
+                            }
+                        }
+                        catch (Exception ex) when (ex is IOException or OperationCanceledException)
+                        {
+                        }
+                    }
+
+                    Interlocked.Decrement(ref openConnections);
+                }, CancellationToken.None);
+            }
+        }, TestContext.Current.CancellationToken);
+
+        var engine = Scripting.TestScriptEngines.Create();
+        using var handler = new SocketsHttpHandler { MaxConnectionsPerServer = 2, AllowAutoRedirect = false };
+
+        // (a synchronous request blocks the event loop: when it waits for the body, the requests last longer than the timeout of the test)
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+        using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = DocumentLoader.Create(client), ScriptEngine = engine });
+        var document = context.Navigate("http://localhost/", _ => $$"""
+            <script>
+              function load(element) {
+                document.documentElement.append(element);
+                return new Promise(resolve => { element.onload = element.onerror = resolve; });
+              }
+
+              (async () => {
+                for (let i = 0; i < {{(redirect ? 1 : 6)}}; i++) {
+                  const url = 'http://127.0.0.1:{{port}}/' + i;
+                  await {{load}};
+                }
+
+                document.title = 'done';
+              })();
+            </script>
+            """);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(1));
+        await context.EventLoop.RunUntilAsync(() => document.Title == "done", timeout.Token);
+        Assert.False(timeout.IsCancellationRequested);
+
+        // (the redirect is followed until the limit of the fetch standard, 20 redirects)
+        Assert.Equal(redirect ? 21 : 6, Volatile.Read(ref acceptedConnections));
+        while (Volatile.Read(ref openConnections) > 0)
+        {
+            await Task.Delay(5, timeout.Token);
+        }
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => server);
+        context.Dispose();
+        Scripting.TestScriptEngines.Dispose(engine);
+    }
+
+    [Fact]
+    public async Task BrowsingContext_Dispose_ReleasesTheBodyOfTheDocumentBeingParsed()
+    {
+        var body = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
+        var stream = new ChannelStream(body.Reader);
+        using var handler = new StubHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) };
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/html") { CharSet = "utf-8" };
+            return response;
+        });
+
+        using var client = new HttpClient(handler);
+        var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = DocumentLoader.Create(client) });
+        context.Navigate("https://example.com/");
+        body.Writer.TryWrite("<p id=a>a</p>"u8.ToArray());
+        await context.EventLoop.RunUntilAsync(() => context.Document.GetElementById("a") is not null, TestContext.Current.CancellationToken);
+        Assert.False(stream.IsDisposed);
+
+        // The end of the body never arrives. The canceled read releases the stream on another thread
+        context.Dispose();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(1));
+        while (!stream.IsDisposed)
+        {
+            await Task.Delay(5, timeout.Token);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_StreamedBody_UsesLargerChunksWhenTheDataIsAvailable()
+    {
+        var content = new byte[1024 * 1024];
+        for (var i = 0; i < content.Length; i++)
+        {
+            content[i] = (byte)(i % 251);
+        }
+
+        using var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) });
+        using var client = new HttpClient(handler);
+        var resource = await DocumentLoader.Create(client).LoadAsync(new DocumentRequest("https://example.com/") { StreamsResponseBody = true, FollowRedirects = false }, TestContext.Current.CancellationToken);
+        Assert.NotNull(resource?.RemainingContentBytes);
+        var chunks = new List<byte[]>();
+        await foreach (var chunk in resource.RemainingContentBytes.WithCancellation(TestContext.Current.CancellationToken))
+        {
+            chunks.Add(chunk.ToArray());
+        }
+
+        Assert.Equal(content, chunks.SelectMany(chunk => chunk).ToArray());
+        Assert.All(chunks, chunk => Assert.True(chunk.Length <= 64 * 1024));
+        Assert.True(chunks.Count < 32, $"{chunks.Count} chunks");
+    }
+
     /// <summary>A stream whose bytes are written to a channel.</summary>
     private sealed class ChannelStream(System.Threading.Channels.ChannelReader<byte[]> reader) : Stream
     {
         private ReadOnlyMemory<byte> _current;
+
+        public bool IsDisposed { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            IsDisposed = true;
+            base.Dispose(disposing);
+        }
 
         public override bool CanRead => true;
 

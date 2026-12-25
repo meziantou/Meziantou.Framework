@@ -166,8 +166,11 @@ internal sealed class JpegXlJpegReconstructor : JpegXlDecodeObserver
         model.Width = (int)header.Width;
         model.Height = (int)header.Height;
 
-        // The channels of the frame are Cb, Y and Cr, or red, green and blue; a gray file only has the second one
-        if ((data.ComponentKind is JpegXlJpegReconstructionData.ComponentsGray or JpegXlJpegReconstructionData.ComponentsYCbCr) != frame.IsYCbCr && data.ComponentKind != JpegXlJpegReconstructionData.ComponentsCustom)
+        // The channels of the frame are Cb, Y and Cr, or red, green and blue; a gray file only has the second one. The kind
+        // of the components only gives their identifiers: a JPEG file may have red, green and blue components of the
+        // identifiers 1, 2 and 3 (its Adobe segment says so), or luma and chroma components of the identifiers 'R', 'G' and
+        // 'B' (it has a JFIF segment), which cjxl writes with that kind and djxl rebuilds
+        if (data.ComponentKind == JpegXlJpegReconstructionData.ComponentsGray && !frame.IsYCbCr)
             throw JpegXlFormat.Invalid("the components that the JPEG reconstruction data describe are not the ones of the frame.");
 
         ReadOnlySpan<int> channels = data.IsGray ? [1] : frame.IsYCbCr ? [1, 0, 2] : [0, 1, 2];

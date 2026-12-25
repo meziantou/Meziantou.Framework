@@ -8,10 +8,10 @@ internal static class DockerContainerInfoParser
     public static ContainerInfo ParseInspectOutput(string output)
     {
         var parsed = JsonSerializer.Deserialize(output, DockerInspectJsonContext.Default.DockerInspectResultArray);
-        if (parsed is null || parsed.Length == 0)
+        if (parsed is not [{ } result, ..])
             throw new InvalidOperationException("Unable to inspect the container: the runtime returned no data.");
 
-        return ParseInspectResult(parsed[0]);
+        return ParseInspectResult(result);
     }
 
     /// <summary>Reads an inspect output that may describe several containers. A malformed or empty output means no container, which is what a listing on an empty daemon reports.</summary>
@@ -20,7 +20,7 @@ internal static class DockerContainerInfoParser
         if (string.IsNullOrWhiteSpace(output))
             return [];
 
-        DockerInspectResult[]? parsed;
+        DockerInspectResult?[]? parsed;
         try
         {
             parsed = JsonSerializer.Deserialize(output, DockerInspectJsonContext.Default.DockerInspectResultArray);
@@ -35,7 +35,10 @@ internal static class DockerContainerInfoParser
 
         var results = new List<ContainerInfo>(parsed.Length);
         foreach (var result in parsed)
-            results.Add(ParseInspectResult(result));
+        {
+            if (result is not null)
+                results.Add(ParseInspectResult(result));
+        }
 
         return results;
     }
@@ -62,7 +65,7 @@ internal static class DockerContainerInfoParser
                 // A port published on every interface is reported once per address family, with the same host port.
                 foreach (var binding in bindings)
                 {
-                    if (int.TryParse(binding.HostPort, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hostPort))
+                    if (binding is not null && int.TryParse(binding.HostPort, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hostPort))
                     {
                         if (ports.TryAdd(containerPort, hostPort) && !string.IsNullOrEmpty(binding.HostIp))
                             hostIps[containerPort] = binding.HostIp;
@@ -85,8 +88,9 @@ internal static class DockerContainerInfoParser
             FinishedAt = ParseDate(result.State?.FinishedAt),
             ExitCode = result.State is null ? null : unchecked((int)result.State.ExitCode),
             Health = ParseHealth(health?.Status),
-            HealthCheckOutput = health?.Log is [.., var lastCheck] ? lastCheck.Output : null,
-            IPAddress = result.NetworkSettings?.IPAddress,
+            HealthCheckOutput = health?.Log is [.., var lastCheck] ? lastCheck?.Output : null,
+            IPAddress = GetIPAddress(result),
+            HasTerminal = result.Config?.Tty is true,
             Ports = ports,
             PortHostIps = hostIps,
             Labels = result.Config?.Labels ?? result.Labels ?? new Dictionary<string, string>(StringComparer.Ordinal),
@@ -94,14 +98,33 @@ internal static class DockerContainerInfoParser
         };
     }
 
+    /// <summary>Gets the address of the container on its primary network. Since version 29, docker only reports the addresses by network.</summary>
+    private static string? GetIPAddress(DockerInspectResult result)
+    {
+        if (result.NetworkSettings is not { } settings)
+            return null;
+
+        if (!string.IsNullOrEmpty(settings.IPAddress))
+            return settings.IPAddress;
+
+        if (settings.Networks is not { } networks)
+            return settings.IPAddress;
+
+        // The container was created on this network, and connected to the other ones afterwards
+        if (result.HostConfig?.NetworkMode is { } primaryNetwork && networks.TryGetValue(primaryNetwork, out var network) && !string.IsNullOrEmpty(network?.IPAddress))
+            return network.IPAddress;
+
+        return networks.Values.FirstOrDefault(static network => !string.IsNullOrEmpty(network?.IPAddress))?.IPAddress ?? settings.IPAddress;
+    }
+
     /// <summary>Reads a list of <c>NAME=value</c> entries. A variable listed twice takes the last value, as it does in the process.</summary>
-    public static IReadOnlyDictionary<string, string> ParseEnvironment(IEnumerable<string>? variables)
+    public static IReadOnlyDictionary<string, string> ParseEnvironment(IEnumerable<string?>? variables)
     {
         var environment = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var variable in variables ?? [])
         {
-            var separator = variable.IndexOf('=', StringComparison.Ordinal);
-            if (separator > 0)
+            var separator = variable?.IndexOf('=', StringComparison.Ordinal) ?? -1;
+            if (variable is not null && separator > 0)
                 environment[variable[..separator]] = variable[(separator + 1)..];
         }
 

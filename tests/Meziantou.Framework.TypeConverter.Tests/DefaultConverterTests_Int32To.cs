@@ -146,4 +146,67 @@ public class DefaultConverterTests_Int32To
         Assert.NotNull(value);
         Assert.Equal([0x78, 0x56, 0x34, 0x12], value);
     }
+
+    // CultureInfo.GetCultureInfo throws an ArgumentOutOfRangeException for these identifiers, on Windows
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public void TryConvert_InvalidLcidToCultureInfo(object input)
+    {
+        var converter = new DefaultConverter();
+        Assert.False(converter.TryChangeType(input, CultureInfo.InvariantCulture, out CultureInfo? value));
+        Assert.Null(value);
+        Assert.Same(CultureInfo.InvariantCulture, converter.ChangeType(input, CultureInfo.InvariantCulture, CultureInfo.InvariantCulture));
+    }
+
+    private enum SByteEnum : sbyte
+    {
+        Negative = -2,
+    }
+
+    [Fact]
+    public void TryConvert_SByteToByteArray()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        foreach (var (input, expected) in new (object, byte)[] { ((sbyte)-1, 0xFF), (sbyte.MinValue, 0x80), ((sbyte)0, 0x00), (sbyte.MaxValue, 0x7F), (SByteEnum.Negative, 0xFE) })
+        {
+            Assert.True(converter.TryChangeType(input, cultureInfo, out byte[]? value));
+            Assert.Equal([expected], value);
+        }
+    }
+
+    public static TheoryData<object, bool> NumbersToBoolean() => new()
+    {
+        { 0.4d, true },
+        { -0.4d, true },
+        { double.Epsilon, true },
+        { double.MaxValue, true },
+        { double.PositiveInfinity, true },
+        { double.NaN, true },
+        { 0d, false },
+        { -0d, false },
+        { 0.4f, true },
+        { float.NaN, true },
+        { 0f, false },
+        { 0.5m, true },
+        { decimal.MaxValue, true },
+        { 0m, false },
+        { ulong.MaxValue, true },
+        { 0ul, false },
+        { 2, true },
+        { 0, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(NumbersToBoolean))]
+    public void TryConvert_NumberToBoolean(object input, bool expected)
+    {
+        var converter = new DefaultConverter();
+        Assert.True(converter.TryChangeType(input, CultureInfo.InvariantCulture, out bool value));
+        Assert.Equal(expected, value);
+    }
 }

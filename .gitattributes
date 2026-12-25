@@ -9,3 +9,5 @@ src/Meziantou.Framework.Unicode/Data/** binary linguist-generated=true
 # tools/Meziantou.Framework.Http.Hsts.Generator from the files they name
 src/Meziantou.Framework.Http.Hsts/HstsPreloadData.g.cs linguist-generated=true -diff
 src/Meziantou.Framework.Pdf/Rendering/Fonts/SubstitutionFontData.g.cs linguist-generated=true -diff
+src/Meziantou.Framework.Pdf/Text/CidCollectionData.g.cs linguist-generated=true -diff
+src/Meziantou.Framework.Pdf/Text/CharacterCollections/*.bin binary linguist-generated=true

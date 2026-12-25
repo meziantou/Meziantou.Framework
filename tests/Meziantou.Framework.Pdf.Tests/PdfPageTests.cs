@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -388,6 +389,250 @@ public sealed class PdfPageTests
         }
     }
 
+    [Theory]
+    [InlineData("/Threads [<< /F 11 0 R >>]", "", "")]
+    [InlineData("/AA << /WC << /S /GoTo /D [4 0 R /Fit] >> >>", "", "")]
+    [InlineData("/OpenAction << /S /URI /URI (u) /Next << /S /GoTo /D [4 0 R /Fit] >> >>", "", "")]
+    [InlineData("/AcroForm << /Fields [<< /FT /Tx /T (f) /AA << /C << /S /GoTo /D [4 0 R /Fit] >> >> >>] >>", "", "")]
+    [InlineData("", "/AA << /O << /S /GoTo /D [4 0 R /Fit] >> >>", "")]
+    [InlineData("", "/B [10 0 R]", "")]
+    [InlineData("", "", "/A << /S /URI /URI (u) /Next << /S /GoTo /D [4 0 R /Fit] >> >>")]
+    [InlineData("", "", "/AA << /E << /S /GoTo /D [4 0 R /Fit] >> >>")]
+    [InlineData("", "", "/Private 9 0 R")]
+    [InlineData("/PieceInfo << /App << /Private 8 0 R >> >>", "", "")]
+    public void AFullSaveDoesNotWriteAPageThatTheRemainingObjectsReferTo(string catalog, string page, string annotation)
+    {
+        // The objects 8 and 9 are references to the page removed: a chain
+        var original = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R " + catalog + " >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [5 0 R] " + page + " >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 6 0 R /B [11 0 R] >>")
+            .Add(5, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] " + annotation + " >>")
+            .Add(6, HandWrittenPdf.Stream("% The content of the removed page"))
+            .Add(8, "9 0 R")
+            .Add(9, "4 0 R")
+            .Add(10, "<< /Type /Bead /P 3 0 R /R [0 0 50 50] /N 11 0 R /V 11 0 R >>")
+            .Add(11, "<< /Type /Bead /P 4 0 R /R [0 0 50 50] /N 10 0 R /V 10 0 R >>")
+            .ToArray();
+        foreach (var linearize in new[] { false, true })
+        {
+            var document = PdfDocument.Open(original);
+            document.Pages.RemoveAt(1);
+            var saved = document.ToByteArray(new PdfSaveOptions { CompressStreams = false, Linearize = linearize });
+
+            Assert.DoesNotContain("The content of the removed page", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+            var read = PdfDocument.Open(saved);
+            Assert.Single(read.Pages);
+            Assert.Empty(read.Diagnostics);
+        }
+    }
+
+    [Fact]
+    public void RemovingAPageRemovesItsBeadsFromTheArticleThreads()
+    {
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Threads [10 0 R 20 0 R] >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /B [11 0 R 21 0 R] >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /B [12 0 R] >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /B [13 0 R] >>")
+            .Add(10, "<< /Type /Thread /F 11 0 R /I << /Title (Article) >> >>")
+            .Add(11, "<< /Type /Bead /T 10 0 R /P 3 0 R /R [0 0 50 50] /N 12 0 R /V 13 0 R >>")
+            .Add(12, "<< /Type /Bead /P 4 0 R /R [0 0 50 50] /N 13 0 R /V 11 0 R >>")
+            .Add(13, "<< /Type /Bead /P 5 0 R /R [0 0 50 50] /N 11 0 R /V 12 0 R >>")
+            .Add(20, "<< /Type /Thread /F 21 0 R >>")
+            .Add(21, "<< /Type /Bead /T 20 0 R /P 3 0 R /R [0 0 50 50] /N 21 0 R /V 21 0 R >>")
+            .ToArray());
+        document.Pages.RemoveAt(0);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var threads = read.Catalog.Get<PdfArray>(PdfName.Create("Threads"))!;
+        var thread = Assert.IsType<PdfDictionary>(threads.GetResolved(0));
+        Assert.HasCount(1, threads);
+        var first = thread.Get<PdfDictionary>(PdfNames.F)!;
+        var second = first.Get<PdfDictionary>(PdfNames.N)!;
+        Assert.Same(read.Pages[0].Dictionary, first.Get<PdfDictionary>(PdfNames.P));
+        Assert.Same(read.Pages[1].Dictionary, second.Get<PdfDictionary>(PdfNames.P));
+        Assert.Same(thread, first.Get<PdfDictionary>(PdfName.Create("T")));
+        Assert.Same(first, second.Get<PdfDictionary>(PdfNames.N));
+        Assert.Same(second, first.Get<PdfDictionary>(PdfName.Create("V")));
+        Assert.Same(first, second.Get<PdfDictionary>(PdfName.Create("V")));
+
+        document.Pages.RemoveRange(0, 2);
+        Assert.False(PdfDocument.Open(document.ToByteArray()).Catalog.ContainsKey(PdfName.Create("Threads")));
+    }
+
+    [Theory]
+    [InlineData("[3 0 R 3 0 R 4 0 R]", "[]", 3)]
+    [InlineData("[3 0 R 5 0 R 4 0 R]", "[3 0 R 6 0 R 3 0 R]", 5)]
+    [InlineData("[7 0 R 4 0 R]", "[]", 2)]
+    [InlineData("[7 0 R 3 0 R 4 0 R]", "[]", 3)]
+    public void APageSeveralTimesInThePageTreeIsRemoved(string kids, string otherKids, int count)
+    {
+        // The object 7 is a reference to the page removed, which the catalog refers to
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Private [3 0 R 7 0 R] >>")
+            .Add(2, $"<< /Type /Pages /Kids {kids} /Count {count} /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Private (Removed) >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, $"<< /Type /Pages /Parent 2 0 R /Kids {otherKids} /Count 3 >>")
+            .Add(6, "<< /Type /Page /Parent 5 0 R >>")
+            .Add(7, "3 0 R")
+            .ToArray();
+        foreach (var together in new[] { false, true })
+        {
+            var document = PdfDocument.Open(file);
+            var pageCount = document.Pages.Count;
+            if (together)
+            {
+                Assert.Equal(1, document.Pages.RemoveAll(page => page.Dictionary.ContainsKey(PdfName.Create("Private"))));
+            }
+            else
+            {
+                document.Pages.RemoveAt(0);
+            }
+
+            var saved = document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false });
+            Assert.DoesNotContain("(Removed)", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+            var read = PdfDocument.Open(saved);
+            Assert.Equal(pageCount - 1, read.Pages.Count);
+            Assert.Equal(pageCount - 1, read.Catalog.Get<PdfDictionary>(PdfNames.Pages)!.GetInteger(PdfNames.Count));
+            Assert.Empty(read.Diagnostics);
+        }
+    }
+
+    [Fact]
+    public void APagePutBackInThePageTreeIsWritten()
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A5);
+        var page = document.Pages.Add(PdfSize.A4);
+        document.Pages.RemoveAt(1);
+        document.Catalog.Get<PdfDictionary>(PdfNames.Pages)!.Get<PdfArray>(PdfNames.Kids)!.Add(page.Reference);
+
+        Assert.HasCount(2, PdfDocument.Open(document.ToByteArray()).Pages);
+    }
+
+    /// <summary>Creates a tagged file: each page has a bookmark, a link, and elements nested in a chain under its own element.</summary>
+    private static byte[] CreateTaggedPages(int pageCount, int elementsPerPage)
+    {
+        const int First = 10;
+        var stride = elementsPerPage + 3;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 3 0 R /StructTreeRoot 4 0 R >>")
+            .Add(2, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Pages /Count {pageCount} /Kids [{string.Join(' ', Enumerable.Range(0, pageCount).Select(i => $"{First + (i * stride)} 0 R"))}] >>"))
+            .Add(3, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Outlines /First {First + 1} 0 R /Last {First + ((pageCount - 1) * stride) + 1} 0 R >>"))
+            .Add(4, string.Create(CultureInfo.InvariantCulture, $"<< /Type /StructTreeRoot /K [{string.Join(' ', Enumerable.Range(0, pageCount).Select(i => $"{First + (i * stride) + 3} 0 R"))}] >>"));
+        for (var i = 0; i < pageCount; i++)
+        {
+            var page = First + (i * stride);
+            var next = i + 1 < pageCount ? string.Create(CultureInfo.InvariantCulture, $"/Next {page + stride + 1} 0 R") : "";
+            file.Add(page, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 {100 + i}] /Annots [{page + 2} 0 R] >>"));
+            file.Add(page + 1, string.Create(CultureInfo.InvariantCulture, $"<< /Title (Page) /Parent 3 0 R /Dest [{page} 0 R /Fit] {next} >>"));
+            file.Add(page + 2, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest [{First} 0 R /Fit] >>"));
+            for (var j = 0; j < elementsPerPage; j++)
+            {
+                var element = page + 3 + j;
+                var kid = j + 1 < elementsPerPage ? string.Create(CultureInfo.InvariantCulture, $"{element + 1} 0 R") : "0";
+                file.Add(element, string.Create(CultureInfo.InvariantCulture, $"<< /Type /StructElem /S /P /P {(j == 0 ? 4 : element - 1)} 0 R /Pg {page} 0 R /K {kid} >>"));
+            }
+        }
+
+        return file.ToArray();
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(70)]
+    [InlineData(1000)]
+    public void RemovingAPageRemovesItsContentFromTheDeepStructureElements(int depth)
+    {
+        var document = PdfDocument.Open(CreateTaggedPages(pageCount: 2, elementsPerPage: depth));
+        document.Pages.RemoveAt(1);
+
+        // The save writes the references left as null: the elements must not have them anymore
+        var kid = document.Catalog.Get<PdfDictionary>(PdfNames.StructTreeRoot)!.Get<PdfArray>(PdfNames.K)!.GetResolved(1) as PdfDictionary;
+        var count = 0;
+        for (; kid is not null; kid = kid.Get<PdfDictionary>(PdfNames.K))
+        {
+            Assert.False(kid.ContainsKey(PdfName.Create("Pg")));
+            count++;
+        }
+
+        Assert.Equal(depth, count);
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Single(read.Objects.GetReferences(), reference => reference.Resolve() is PdfDictionary dictionary && dictionary.IsType(PdfNames.Page));
+    }
+
+    [Fact]
+    public void RemovingPagesTogetherGivesTheResultOfRemovingThemOneByOne()
+    {
+        var file = CreateTaggedPages(pageCount: 12, elementsPerPage: 3);
+        var expected = PdfDocument.Open(file);
+        foreach (var index in new[] { 11, 7, 6, 5, 2, 0 })
+        {
+            expected.Pages.RemoveAt(index);
+        }
+
+        var all = PdfDocument.Open(file);
+        var heights = new HashSet<double> { 100, 102, 105, 106, 107, 111 };
+        #region PdfPageCollection_RemoveAll
+        // Read the structures of the document once, whatever the number of pages
+        var removedCount = all.Pages.RemoveAll(page => heights.Contains(page.MediaBox.Height));
+        #endregion
+
+        var ranges = PdfDocument.Open(file);
+        ranges.Pages.RemoveRange(11, 1);
+        ranges.Pages.RemoveRange(5, 3);
+        ranges.Pages.RemoveRange(2, 1);
+        ranges.Pages.RemoveRange(4, 0);
+        ranges.Pages.RemoveRange(0, 1);
+
+        Assert.Equal(6, removedCount);
+        Assert.Equal([101, 103, 104, 108, 109, 110], all.Pages.Select(page => page.MediaBox.Height));
+        Assert.Equal([0, 1, 2, 3, 4, 5], all.Pages.Select(all.Pages.IndexOf));
+        var options = new PdfSaveOptions { CompressStreams = false };
+        Assert.Equal(expected.ToByteArray(options), all.ToByteArray(options));
+        Assert.Equal(expected.ToByteArray(options), ranges.ToByteArray(options));
+        Assert.Equal(0, all.Pages.RemoveAll(_ => false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => all.Pages.RemoveRange(-1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => all.Pages.RemoveRange(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => all.Pages.RemoveRange(5, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => all.Pages.RemoveRange(7, 0));
+        Assert.HasCount(6, all.Pages);
+    }
+
+    [Fact]
+    public void RemovingManyTaggedPagesAllocatesInProportionToTheDocument()
+    {
+        Assert.InRange(Measure(400, removeAll: true) / Measure(100, removeAll: true), 0, 7);
+
+        // One by one too: the memory of the walks is reused
+        Assert.InRange(Measure(400, removeAll: false) / Measure(100, removeAll: false), 0, 7);
+
+        static double Measure(int pageCount, bool removeAll)
+        {
+            var document = PdfDocument.Open(CreateTaggedPages(pageCount, elementsPerPage: 20));
+            Assert.HasCount(pageCount, document.Pages);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            if (removeAll)
+            {
+                document.Pages.RemoveAll(page => page.MediaBox.Height > 100);
+            }
+            else
+            {
+                while (document.Pages.Count > 1)
+                {
+                    document.Pages.RemoveAt(document.Pages.Count - 1);
+                }
+            }
+
+            Assert.Single(document.Pages);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     [Fact]
     public void RemovingAPageRemovesItsContentFromTheStructureTree()
     {
@@ -595,6 +840,212 @@ public sealed class PdfPageTests
         Assert.Equal(read.Pages[1].Reference, annotation.Dictionary[PdfNames.P]);
         Assert.False(annotation.Dictionary.ContainsKey(PdfName.Create("NM")));
         Assert.HasCount(2, read.Pages[0].Annotations);
+    }
+
+    [Fact]
+    public void AChangeOfADuplicatedPageDoesNotChangeTheOriginal()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /AA << /O << /S /URI /URI (https://example.com) /Next [<< /S /Named /N /NextPage >>] >> >> /Group << /S /Transparency /CS [/CalGray << /WhitePoint [1 1 1] >>] >> /PieceInfo << /App << /Private << /A [1 [2 3]] >> >> >> /Resources << /ExtGState << /G << /CA 1 /D [[1] 0] >> >> /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Annots [6 0 R << /Type /Annot /Subtype /Square /Rect [0 0 5 5] /BS << /W 1 >> >>] >>")
+            .Add(6, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /BS << /W 1 /D [3 2] >> /A << /S /URI /URI (https://example.com) >> /MK << /BG [1 0 0] >> /AP << /N 7 0 R >> /P 3 0 R >>")
+            .Add(7, HandWrittenPdf.Stream("", " /Type /XObject /Subtype /Form /BBox [0 0 1 1]"));
+        var document = PdfDocument.Open(file.ToArray());
+        var original = document.Pages[0];
+        var expected = GetTexts(original);
+
+        var copy = document.Pages.Duplicate(0);
+
+        Assert.HasCount(2, copy.Annotations);
+        Assert.Same(original.Annotations[0].Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))!.GetResolved(PdfNames.N), copy.Annotations[0].Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))!.GetResolved(PdfNames.N));
+        copy.AdditionalActions[PdfActionTrigger.PageOpen] = null;
+        copy.Annotations[0].Border.Width = 5;
+
+        // Each direct dictionary and array of the page and of its annotations
+        var changes = Change(copy.Dictionary) + copy.Annotations.Sum(annotation => Change(annotation.Dictionary));
+        Assert.True(changes > 20, $"{changes} changes");
+        Assert.Equal(expected.Page, GetTexts(original).Page);
+        Assert.Equal(expected.Annotations, GetTexts(original).Annotations);
+
+        static (string Page, string[] Annotations) GetTexts(PdfPage page) => (page.Dictionary.ToString()!, [.. page.Annotations.Select(annotation => annotation.Dictionary.ToString()!)]);
+
+        static int Change(PdfObject value)
+        {
+            var count = 1;
+            switch (value)
+            {
+                case PdfDictionary dictionary:
+                    foreach (var (_, item) in dictionary)
+                    {
+                        count += item is PdfDictionary or PdfArray ? Change(item) : 0;
+                    }
+
+                    dictionary[PdfName.Create("Changed")] = PdfBoolean.True;
+                    break;
+
+                case PdfArray array:
+                    foreach (var item in array)
+                    {
+                        count += item is PdfDictionary or PdfArray ? Change(item) : 0;
+                    }
+
+                    array.Add(PdfBoolean.True);
+                    break;
+            }
+
+            return count;
+        }
+    }
+
+    [Theory]
+    [InlineData("add")]
+    [InlineData("insert")]
+    [InlineData("duplicate")]
+    [InlineData("add twice")]
+    public void TheRepliesOfACopiedPageAreRepliesToTheCopies(string operation)
+    {
+        // The replies come before their comment, one replies to a widget, one is a direct object, and an action names an annotation
+        var source = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /AA << /O << /S /Hide /T 10 0 R >> >> /Annots [12 0 R 11 0 R 10 0 R 13 0 R 14 0 R << /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (direct) /IRT 10 0 R >> 15 0 R 16 0 R] >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /Annots [17 0 R] >>")
+            .Add(10, "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (comment) /P 3 0 R /Popup 14 0 R >>")
+            .Add(11, "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (reply) /IRT 10 0 R /RT /Group /P 3 0 R >>")
+            .Add(12, "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (reply of reply) /IRT 11 0 R /P 3 0 R >>")
+            .Add(13, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (f) /Rect [0 0 9 9] /P 3 0 R >>")
+            .Add(14, "<< /Type /Annot /Subtype /Popup /Rect [0 0 9 9] /Parent 10 0 R >>")
+            .Add(15, "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (reply to widget) /IRT 13 0 R /RT /R >>")
+            .Add(16, "<< /Subtype /Link /Rect [0 0 9 9] /Contents (link) /A << /S /Hide /T [11 0 R 17 0 R] >> >>")
+            .Add(17, "<< /Subtype /Text /Rect [0 0 9 9] /Contents (other page) >>")
+            .ToArray());
+        var target = operation == "duplicate" ? source : new PdfDocument();
+        var pageCount = operation == "add twice" ? 2 : 1;
+        for (var i = 0; i < pageCount; i++)
+        {
+            _ = operation switch
+            {
+                "insert" => target.Pages.Insert(0, source.Pages[0]),
+                "duplicate" => target.Pages.Duplicate(0),
+                _ => target.Pages.Add(source.Pages[0]),
+            };
+        }
+
+        var read = PdfDocument.Open(target.ToByteArray());
+        foreach (var page in read.Pages.Where((_, index) => operation != "duplicate" || index == 1))
+        {
+            var annotations = page.Annotations.ToDictionary(annotation => annotation.Contents!, StringComparer.Ordinal);
+            Assert.Equal(["comment", "direct", "link", "reply", "reply of reply", "reply to widget"], annotations.Keys.Order(StringComparer.Ordinal));
+            Assert.Same(annotations["comment"], ((PdfMarkupAnnotation)annotations["reply"]).InReplyTo);
+            Assert.Same(annotations["reply"], ((PdfMarkupAnnotation)annotations["reply of reply"]).InReplyTo);
+            Assert.Same(annotations["comment"], ((PdfMarkupAnnotation)annotations["direct"]).InReplyTo);
+            Assert.False(annotations["reply to widget"].Dictionary.ContainsKey(PdfName.Create("IRT")));
+            Assert.False(annotations["reply to widget"].Dictionary.ContainsKey(PdfName.Create("RT")));
+            Assert.Equal(PdfName.Create("Group"), annotations["reply"].Dictionary[PdfName.Create("RT")]);
+            Assert.Same(annotations["comment"].Dictionary, page.Dictionary.Get<PdfDictionary>(PdfName.Create("AA"))!.Get<PdfDictionary>(PdfName.Create("O"))!.GetResolved(PdfName.Create("T")));
+            var hidden = annotations["link"].Dictionary.Get<PdfDictionary>(PdfNames.A)!.Get<PdfArray>(PdfName.Create("T"))!;
+            Assert.Same(annotations["reply"].Dictionary, hidden.GetResolved(0));
+        }
+
+        if (operation != "duplicate")
+        {
+            // No annotation is on no page
+            var annotations = read.Objects.GetReferences().Select(reference => reference.Resolve()).OfType<PdfDictionary>().Count(dictionary => dictionary.ContainsKey(PdfNames.Rect));
+            Assert.Equal(6 * pageCount, annotations);
+
+            // The annotation of the other page is known once this page is imported
+            target.Pages.Add(source.Pages[1]);
+            var last = PdfDocument.Open(target.ToByteArray());
+            Assert.Same(last.Pages[^1].Annotations[0].Dictionary, last.Pages[0].Annotations.Single(annotation => annotation.Contents == "link").Dictionary.Get<PdfDictionary>(PdfNames.A)!.Get<PdfArray>(PdfName.Create("T"))!.GetResolved(1));
+        }
+    }
+
+    [Fact]
+    public void ALongChainOfRepliesIsImported()
+    {
+        // More replies than the depth of the objects the importer follows
+        const int Count = 1000;
+        var source = new PdfDocument();
+        var annotations = source.Pages.Add(PdfSize.A4).Annotations;
+        PdfMarkupAnnotation comment = annotations.AddNote(new PdfPoint(10, 10), "comment");
+        for (var i = 0; i < Count; i++)
+        {
+            comment = annotations.AddReply(comment, "reply");
+        }
+
+        var target = new PdfDocument();
+        var page = target.Pages.Add(source.Pages[0]);
+
+        var copies = page.Annotations.OfType<PdfMarkupAnnotation>().ToArray();
+        Assert.HasCount(Count + 1, copies);
+        for (var i = 1; i < copies.Length; i++)
+        {
+            Assert.Same(copies[i - 1], copies[i].InReplyTo);
+        }
+    }
+
+    [Theory]
+    [InlineData("/Type /StructElem ")]
+    [InlineData("")]
+    public void TheStructureIsNotImportedWithTheStructureDestinationOfALink(string type)
+    {
+        var source = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 9 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 6 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /GoTo /D [5 0 R /Fit] /SD [10 0 R /Fit] >> >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(6, "<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /Element 11 0 R /Dest [10 0 R /Fit] /A << /S /URI /URI (https://example.com) /P 5 0 R >> >>")
+            .Add(9, "<< /Type /StructTreeRoot /K [10 0 R 11 0 R] >>")
+            .Add(10, "<< " + type + "/S /H1 /P 9 0 R /Pg 5 0 R /Alt (Secret heading) >>")
+            .Add(11, "<< " + type + "/S /P /P 10 0 R /Pg 5 0 R /Alt (Secret text) >>")
+            .ToArray());
+
+        var target = new PdfDocument();
+        target.Pages.Add(source.Pages[0]);
+
+        var file = target.ToByteArray(new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false });
+        var text = Encoding.Latin1.GetString(file);
+        Assert.DoesNotContain("Secret", text);
+        Assert.DoesNotContain("StructElem", text);
+        Assert.DoesNotContain("StructTreeRoot", text);
+        Assert.DoesNotContain("/SD", text);
+
+        target.Pages.Add(source.Pages[1]);
+        var read = PdfDocument.Open(target.ToByteArray());
+        Assert.Same(read.Pages[1], ((PdfLinkAnnotation)read.Pages[0].Annotations[0]).Destination!.Page);
+        Assert.Equal("https://example.com", read.Pages[0].Annotations[1].Dictionary.Get<PdfDictionary>(PdfNames.A)!.GetText(PdfName.Create("URI")));
+
+        // The structure of a duplicated page is the one of its document
+        source.Pages.Duplicate(0);
+        Assert.NotNull(((PdfLinkAnnotation)source.Pages[1].Annotations[0]).Destination!.StructureElement);
+    }
+
+    [Fact]
+    public void TheMediaOfARenditionActionIsImported()
+    {
+        // The /Type of a rendition and of a media clip is optional. As a structure element, they have a /S name and a /P dictionary
+        var source = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Screen /Rect [0 0 9 9] /P 3 0 R /A << /S /Rendition /OP 0 /AN 4 0 R /R 5 0 R >> >>")
+            .Add(5, "<< /S /MR /N (Video) /C 6 0 R /P << /MH << /C true >> >> >>")
+            .Add(6, "<< /S /MCD /CT (video/mp4) /D << /Type /Filespec /F (video.mp4) >> /P << /TF (TEMPACCESS) >> >>")
+            .ToArray());
+
+        var target = new PdfDocument();
+        target.Pages.Add(source.Pages[0]);
+
+        var read = PdfDocument.Open(target.ToByteArray());
+        var action = Assert.Single(read.Pages[0].Annotations).Dictionary.Get<PdfDictionary>(PdfNames.A);
+        var rendition = action!.Get<PdfDictionary>(PdfName.Create("R"));
+        Assert.NotNull(rendition);
+        Assert.Equal("Video", rendition.GetText(PdfNames.N));
+        var clip = rendition.Get<PdfDictionary>(PdfNames.C);
+        Assert.NotNull(clip);
+        Assert.Equal("video/mp4", clip.GetText(PdfName.Create("CT")));
     }
 
     [Fact]
@@ -1599,6 +2050,217 @@ public sealed class PdfPageTests
         Assert.Throws<ArgumentNullException>(() => document.RedactText((string)null!));
     }
 
+    [Theory]
+    [InlineData("Witness: secret", "14 TL T* (next) Tj")]
+    [InlineData("Witness: secret", "0 -14 Td (next) Tj")]
+    [InlineData("Witness: secret", "0 -14 TD (next) Tj")]
+    [InlineData("Witness: secret", "14 TL (next) '")]
+    [InlineData("Witness: secret", "14 TL 0 0 (next) \"")]
+    [InlineData("Witness: secret", "1 0 0 1 10 86 Tm (next) Tj")]
+    [InlineData("Witness: secret", "ET BT 10 86 Td (next) Tj")]
+    [InlineData("secret", "0 -14 Td (next) Tj")]
+    [InlineData("secret", "ET Q q BT /F1 10 Tf 10 86 Td (next) Tj")]
+    [InlineData("secret", "ET Q q q Q BT /F1 10 Tf 10 86 Td (next) Tj")]
+    public void RedactText_DoesNotWriteTheWidthOfTheTextRemovedAtTheEndOfALine(string text, string next)
+    {
+        var document = CreateRedactionDocument($"q BT /F1 10 Tf 10 100 Td ({text}) Tj {next} ET Q");
+
+        document.Pages[0].RedactText("secret", redactionOptions: new PdfRedactionOptions { FillColor = null });
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.DoesNotMatch(@"-\d+(\.\d+)?\s*\]", Encoding.Latin1.GetString(page.GetContentData()));
+        Assert.Equal(text.Replace("secret", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal) + "next", Regex.Replace(page.ExtractText(), @"\s", "", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal(86, FindGlyph(page, "x").Bounds.Bottom + 2, tolerance: 1);
+        Assert.Equal(21.12, FindGlyph(page, "x").Bounds.Left, tolerance: 0.01);
+    }
+
+    [Theory]
+    [InlineData("(ab) Tj (secret) Tj (z) Tj")]
+    [InlineData("(ab) Tj (sec) Tj [(re) 100 (t)] TJ (z) Tj")]
+    [InlineData("(ab) Tj (secret) Tj 1 0 0 rg [-200] TJ (z) Tj")]
+    [InlineData("(ab) Tj (secret) Tj /F1 20 Tf (z) Tj")]
+    [InlineData("(absecretz) Tj")]
+    [InlineData("(ab) Tj (secret) Tj ET (z) Tj BT /F1 10 Tf 10 100 Td")]
+    [InlineData("(ab) Tj (secret) Tj q 50 50 Td Q (z) Tj")]
+    [InlineData("0 Tr /F1 0 Tf 0 Tc (ab) Tj /F1 10 Tf (secret) Tj (z) Tj")]
+    public void RedactText_KeepsTheTextOfTheSameLineInPlace(string content)
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td " + content + " 0 -20 Td (next) Tj ET");
+        var expected = FindGlyph(document.Pages[0], "z").Bounds.Left;
+
+        document.Pages[0].RedactText("secret");
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.DoesNotContain("s", page.ExtractText(), StringComparison.Ordinal);
+        Assert.Equal(expected, FindGlyph(page, "z").Bounds.Left, tolerance: 0.01);
+        Assert.Equal(10, FindGlyph(page, "n").Bounds.Left, tolerance: 0.01);
+    }
+
+    [Theory]
+    [InlineData(14)]
+    [InlineData(10)]
+    [InlineData(8)]
+    public void RedactText_ErasesTheImageUnderTheWholeMatch(int leading)
+    {
+        // The text layer of a scanned page: the visible words are in the image
+        var document = CreateRedactionDocument(
+            $"q 200 0 0 200 0 0 cm /Im1 Do Q BT 3 Tr {leading} TL /F1 12 Tf 10 100 Td (above) Tj T* (a secret word) Tj T* (below) Tj ET",
+            "/XObject << /Im1 6 0 R >>",
+            "<< /Type /XObject /Subtype /Image /Width 200 /Height 200 /ColorSpace /DeviceGray /BitsPerComponent 1 /Length 5000 >>\nstream\n" + new string('\0', 5000) + "\nendstream");
+        var match = Assert.Single(document.Pages[0].FindText("secret"));
+        var box = match.Glyphs.Aggregate(match.Glyphs[0].Bounds, (union, glyph) => new PdfRectangle(Math.Min(union.Left, glyph.Bounds.Left), Math.Min(union.Bottom, glyph.Bounds.Bottom), Math.Max(union.Right, glyph.Bounds.Right), Math.Max(union.Top, glyph.Bounds.Top)));
+
+        var result = document.Pages[0].RedactText("secret", redactionOptions: new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(6, result.RemovedGlyphCount);
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Contains("above", page.ExtractText(), StringComparison.Ordinal);
+        Assert.Contains("below", page.ExtractText(), StringComparison.Ordinal);
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        for (var y = (int)Math.Ceiling(box.Bottom); y < (int)box.Top; y++)
+        {
+            for (var x = (int)Math.Ceiling(box.Left); x < (int)box.Right; x++)
+            {
+                AssertColor(Pixel(image, x, y), 255, 255, 255);
+            }
+        }
+
+        AssertColor(Pixel(image, 150, 50), 0, 0, 0);
+    }
+
+    [Theory]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SEC) Tj [(RE) 10 (T)] TJ ( ) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    [InlineData("q BT 4 Tr 1 1 1 rg /F1 24 Tf 20 100 Td (SECRET) Tj 3 Tr (kept) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    [InlineData("q BT 7 Tr /None 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    public void Redact_ATextThatClipsShowsNothingMore(string content)
+    {
+        var document = CreateRedactionDocument(content);
+
+        document.Pages[0].Redact([new PdfRectangle(10, 90, 130, 125)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(0, CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]));
+    }
+
+    [Theory]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj 0 -60 Td (KEPT) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    [InlineData("q BT 0 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 80 re f Q")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET Q BT 7 Tr /F1 24 Tf 20 40 Td (KEPT) Tj ET 1 0 0 rg 0 0 200 200 re f")]
+    public void Redact_ATextThatClipsKeepsWhatItsOtherGlyphsShow(string content)
+    {
+        var document = CreateRedactionDocument(content);
+
+        document.Pages[0].Redact([new PdfRectangle(10, 90, 150, 125)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.InRange(CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]), 50, 16_000);
+    }
+
+    [Fact]
+    public void Redact_RemovesTheTextShownAfterAMatrixThatIsRestored()
+    {
+        // The text moves inside q and Q: the text after them is on the first line again, for the renderer as for the redaction
+        var document = CreateRedactionDocument("BT /F1 24 Tf 1 0 0 rg 20 100 Td q 0 -60 Td (kept) Tj Q (SECRET) Tj ET");
+        var before = CountRedPixels(document.Pages[0]);
+
+        var result = document.Pages[0].Redact([new PdfRectangle(0, 90, 200, 130)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(6, result.RemovedGlyphCount);
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.InRange(CountRedPixels(page), 1, before - 1);
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        Assert.All(Enumerable.Range(0, 200 * 40), i => AssertColor(Pixel(image, i % 200, 90 + (i / 200)), 255, 255, 255));
+    }
+
+    [Fact]
+    public void Redact_RemovesTheThumbnailAndThePrivateDataOfTheApplications()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /PieceInfo << /App << /Private 9 0 R >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> /XObject << /Fm1 6 0 R >> /Properties << /P1 << /MCAF [8 0 R] >> >> >> /Contents 5 0 R /Thumb 7 0 R /Metadata 8 0 R /PieceInfo << /App << /Private << /Text (LEAK1) >> >> >> >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .Add(5, HandWrittenPdf.Stream("/Fm1 Do /Span /P1 BDC BT /F1 10 Tf 10 50 Td (SECRET) Tj ET EMC"))
+            .Add(6, HandWrittenPdf.Stream("BT /F1 10 Tf 10 100 Td (SECRET) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /PieceInfo << /App << /Private 8 0 R >> >> /Metadata 8 0 R /OPI << /2.0 << /F (LEAK2) >> >> /Ref << /F (LEAK3) /Page 0 >> /AF [8 0 R]"))
+            .Add(7, HandWrittenPdf.Stream("LEAK4", " /Width 5 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"))
+            .Add(8, HandWrittenPdf.Stream("LEAK5"))
+            .Add(9, HandWrittenPdf.Stream("LEAK6"));
+        var document = PdfDocument.Open(file.ToArray());
+
+        var result = document.Pages[0].Redact([new PdfRectangle(0, 0, 200, 200)]);
+
+        Assert.Equal(12, result.RemovedGlyphCount);
+        var bytes = document.ToByteArray(new PdfSaveOptions { CompressStreams = false });
+        Assert.DoesNotContain("LEAK", Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET", Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2, 12)]
+    [InlineData(4, 8)]
+    public void Redact_CopiesAFormOnceForTheSameContent(int fanOut, int depth)
+    {
+        // Each form paints the next one several times at the same place
+        var paint = string.Concat(Enumerable.Repeat("/X Do ", fanOut));
+        var forms = Enumerable.Range(0, depth).Select(i => HandWrittenPdf.Stream(
+            i == depth - 1 ? "BT /F1 10 Tf 10 100 Td (S) Tj 0 -50 Td (K) Tj ET" : paint,
+            $" /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> /XObject << /X {7 + i} 0 R >> >>")).ToArray();
+        forms[^1] = forms[^1].Replace($"/X {6 + depth} 0 R", "", StringComparison.Ordinal);
+        var document = CreateRedactionDocument(paint, "/XObject << /X 6 0 R >>", forms);
+        var length = document.ToByteArray().Length;
+
+        var result = document.Pages[0].Redact([new PdfRectangle(0, 90, 200, 120)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal((int)Math.Pow(fanOut, depth), result.RemovedGlyphCount);
+        var bytes = document.ToByteArray();
+        Assert.HasCountLessThan(2 * length, bytes);
+        using var image = PdfDocument.Open(bytes).Pages[0].Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        AssertColor(Pixel(image, 11, 53), 0, 0, 0, tolerance: 200);
+        Assert.Empty(result.FindRetainedResources());
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Redact_StoresAnImagePaintedSeveralTimesOnce()
+    {
+        // 80 paintings at a place, 2 at another
+        var random = new Random(0);
+        var pixels = string.Create(100 * 100, random, static (span, random) =>
+        {
+            foreach (ref var c in span)
+            {
+                c = (char)random.Next(1, 256);
+            }
+        });
+        var paint = "q 100 0 0 100 0 0 cm " + string.Concat(Enumerable.Repeat("/Im1 Do ", 80)) + "Q q 100 0 0 100 50 0 cm /Im1 Do /Im1 Do Q";
+        var document = CreateRedactionDocument(paint, "/XObject << /Im1 6 0 R >>", HandWrittenPdf.Stream(pixels, " /Type /XObject /Subtype /Image /Width 100 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 8"));
+
+        var result = document.Pages[0].Redact([new PdfRectangle(60, 0, 80, 100)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(82, result.RedactedImageCount);
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal(2, page.Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Count);
+        Assert.Equal(82, page.GetImages().Count);
+    }
+
+    private static int CountRedPixels(PdfPage page)
+    {
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        var count = 0;
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                var pixel = image.Frames[0][x, y];
+                if (pixel.R > 200 && pixel.G < 128)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
     [Fact]
     public void Redact_KeepsTheOtherGlyphsInPlace()
     {
@@ -2018,6 +2680,24 @@ public sealed class PdfPageTests
         AssertColor(Pixel(image, 150, 120), 0, 0, 255);
     }
 
+    [Theory]
+    [InlineData("/a 0 200 200 re f")]
+    [InlineData("0 0 m 200 0 l 200 200 l (a) 200 l f")]
+    [InlineData("80 80 m 90 80 l 90 90 l h (a) 0 200 200 re f")]
+    [InlineData("0 0 200 200 90 re f")]
+    public void Redact_ClipsThePathsWhosePointsCannotBeRead(string content)
+    {
+        // Readers use 0 for an operand that is not a number: the path is painted across the area
+        var document = CreateRedactionDocument(content);
+
+        var result = document.Pages[0].Redact([new PdfRectangle(50, 50, 100, 100)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.ClippedPathCount);
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false, Dpi = 72 });
+        AssertColor(Pixel(image, 85, 75), 255, 255, 255);
+        AssertColor(Pixel(image, 150, 30), 0, 0, 0);
+    }
+
     [Fact]
     public void Redact_ClipsThePathsPaintedWithDifferentTransformationMatrices()
     {
@@ -2030,13 +2710,55 @@ public sealed class PdfPageTests
         Assert.Equal(5, result.ClippedPathCount);
         var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
         var operators = Encoding.ASCII.GetString(page.GetContentData()).Split('\n');
-        Assert.Equal(["30 20 m", "30 20 m", "20 20 m", "30 20 m", "40 40 m"], operators.Where(line => line is "30 20 m" or "20 20 m" or "40 40 m"));
-        Assert.Equal(["50 40 l", "50 40 l", "30 30 l", "50 40 l", "60 60 l"], operators.Where(line => line is "50 40 l" or "30 30 l" or "60 60 l"));
+        Assert.Equal(["30 20 20 20 re", "30 20 20 20 re", "20 20 10 10 re", "30 20 20 20 re", "40 40 20 20 re"], operators.Where(line => line is "30 20 20 20 re" or "20 20 10 10 re" or "40 40 20 20 re"));
         using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
         AssertColor(Pixel(image, 50, 50), 255, 255, 255);
         AssertColor(Pixel(image, 35, 50), 0, 0, 0);
         AssertColor(Pixel(image, 65, 50), 0, 0, 0);
         AssertColor(Pixel(image, 50, 65), 0, 0, 0);
+    }
+
+    [Fact]
+    public void Redact_ClipsAPathOnlyWithTheAreasItTouches()
+    {
+        // A rule across each area: a clip of all the areas for each rule would be 200 times longer
+        var content = string.Concat(Enumerable.Range(0, 200).Select(i => string.Create(CultureInfo.InvariantCulture, $"0 {i} 200 1 re f ")));
+        var document = CreateRedactionDocument(content);
+
+        var result = document.Pages[0].Redact(Enumerable.Range(0, 200).Select(i => new PdfRectangle(50, i, 60, i + 1)), new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(200, result.ClippedPathCount);
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.HasCountLessThan(10 * content.Length, page.GetContentData());
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        Assert.All(Enumerable.Range(0, 200), y =>
+        {
+            AssertColor(Pixel(image, 55, y), 255, 255, 255);
+            Assert.True(Pixel(image, 45, y).R < 200);
+            Assert.True(Pixel(image, 65, y).R < 200);
+        });
+    }
+
+    [Theory]
+    [InlineData("0 0 m 200 200 l S")]
+    [InlineData("q 0.7 0.7 -0.7 0.7 0 0 cm 0 -100 300 200 re f Q")]
+    [InlineData("q 0 1 -1 0 200 0 cm 0 0 200 200 re f Q")]
+    [InlineData("q 0 0 180 200 re W n /Sh1 sh Q")]
+    [InlineData("/Sh1 sh")]
+    public void Redact_APathDoesNotPaintInAnyAreaItTouches(string content)
+    {
+        var document = CreateRedactionDocument(content, "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 200 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0.5] /N 1 >> /Extend [true true] >> >>");
+        PdfRectangle[] areas = [new(10, 10, 30, 30), new(90, 90, 110, 110), new(170, 170, 195, 195), new(0, 150, 10, 160)];
+
+        document.Pages[0].Redact(areas, new PdfRedactionOptions { FillColor = null });
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        foreach (var area in areas)
+        {
+            AssertColor(Pixel(image, (int)area.Left + 5, (int)area.Bottom + 5), 255, 255, 255);
+        }
+
+        Assert.True(Pixel(image, 60, 60).R < 200);
     }
 
     [Theory]
@@ -2135,6 +2857,24 @@ public sealed class PdfPageTests
 
         Assert.Equal(1, result.RemovedPathCount);
         Assert.DoesNotContain("20 20 20 20 re", Encoding.Latin1.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData()));
+    }
+
+    [Theory]
+    [InlineData("20 20 20 20 re /Sh1 sh 150 150 20 20 re f")]
+    [InlineData("20 20 20 20 re BT ET f")]
+    [InlineData("q 20 20 20 20 re /Sh1 sh Q q 150 150 20 20 re W n /Sh1 sh Q")]
+    [InlineData("20 20 20 20 re W BT ET n 0 0 200 200 re f")]
+    public void Redact_RemovesThePathsThatAnotherOperatorEnds(string content)
+    {
+        // The path is not painted by the operator that should: a reader can keep it for the next one
+        var document = CreateRedactionDocument(content, "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 200 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0] /N 1 >> >> >>");
+
+        document.Pages[0].Redact([new PdfRectangle(10, 10, 50, 50)], new PdfRedactionOptions { FillColor = null });
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.DoesNotContain("20 20 20 20 re", Encoding.Latin1.GetString(page.GetContentData()));
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        AssertColor(Pixel(image, 30, 30), 255, 255, 255);
     }
 
     [Fact]
@@ -2441,6 +3181,40 @@ public sealed class PdfPageTests
         var read = PdfDocument.Open(document.ToByteArray());
         Assert.Empty(read.Pages[0].GetImages());
         Assert.Single(read.Pages[1].GetImages());
+    }
+
+    [Fact]
+    public void GetImages_CountsTheSameImagesOfAForm()
+    {
+        // The images of a form have the operator of the page that paints the form: the ordinal is among the same images
+        var document = new PdfDocument();
+        using var source = new Image<Rgb24>(1, 1);
+        var image = PdfImage.FromImage(source);
+        var form = document.CreateForm(new PdfRectangle(0, 0, 100, 100));
+        const string InlineImage = "BI /W 1 /H 1 /BPC 8 /CS /G ID {0} EI ";
+        form.CreateContentBuilder().AppendRawContent(Encoding.ASCII.GetBytes(string.Concat("ABAAB".Select(c => InlineImage.Replace("{0}", c.ToString(), StringComparison.Ordinal))))).DrawImage(image, 0, 0, 10, 10).DrawImage(image, 10, 0, 10, 10);
+        document.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder().DrawForm(form).DrawForm(form);
+
+        var images = document.Pages[0].GetImages();
+
+        Assert.Equal([0, 0, 1, 2, 1, 0, 1, 0, 0, 1, 2, 1, 0, 1], images.Select(occurrence => occurrence.Ordinal));
+        Assert.HasCount(2, images.Select(occurrence => occurrence.OperationIndex).Distinct());
+    }
+
+    [Fact]
+    public void GetImages_ManyInlineImagesOfAForm()
+    {
+        // 50,000 images of 1,000 bytes painted by one operator: comparing them with each other would read 1 TB
+        const int Count = 50_000;
+        var document = new PdfDocument();
+        var form = document.CreateForm(new PdfRectangle(0, 0, 100, 100));
+        form.CreateContentBuilder().AppendRawContent(Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("BI /W 40 /H 25 /BPC 8 /CS /G ID " + new string('A', 1000) + " EI ", Count))));
+        document.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder().DrawForm(form);
+
+        var images = document.Pages[0].GetImages();
+
+        Assert.HasCount(Count, images);
+        Assert.Equal(Count - 1, images[^1].Ordinal);
     }
 
     [Fact]
@@ -2853,6 +3627,90 @@ public sealed class PdfPageTests
         Assert.Equal(digit.X, FindGlyph(read, "4").Origin.X, 0.001);
     }
 
+    [Theory]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q", "")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q", " ")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SEC) Tj [(RE) 10 (T)] TJ ( ) Tj ET 1 0 0 rg 0 0 200 200 re f Q", "")]
+    [InlineData("q BT 4 Tr 1 1 1 rg /F1 24 Tf 20 100 Td (SECRET) Tj 3 Tr (kept) Tj ET 1 0 0 rg 0 0 200 200 re f Q", "")]
+    public void ReplaceText_ATextThatClips_ShowsNothingMore(string content, string replacement)
+    {
+        var document = CreateRedactionDocument(content);
+
+        var result = document.ReplaceText("SECRET", replacement);
+
+        Assert.Equal(1, result.ReplacedCount);
+        Assert.Equal(0, CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]));
+    }
+
+    [Theory]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj 0 -60 Td (KEPT) Tj ET 1 0 0 rg 0 0 200 200 re f Q", "")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q", "PUBLIC")]
+    [InlineData("q BT 0 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 80 re f Q", "")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET Q BT 7 Tr /F1 24 Tf 20 40 Td (KEPT) Tj ET 1 0 0 rg 0 0 200 200 re f", "")]
+    public void ReplaceText_ATextThatClips_KeepsWhatItsOtherGlyphsShow(string content, string replacement)
+    {
+        var document = CreateRedactionDocument(content);
+
+        var result = document.ReplaceText("SECRET", replacement);
+
+        Assert.Equal(1, result.ReplacedCount);
+        Assert.InRange(CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]), 50, 16_000);
+    }
+
+    [Fact]
+    public void ReplaceText_WithoutAMatch_DoesNotReadTheContentAgain()
+    {
+        // The text is not searched here: the matches are those of a search that found nothing
+        var content = string.Concat(Enumerable.Range(0, 2000).Select(i => string.Create(CultureInfo.InvariantCulture, $"BT /F1 1 Tf 10 {i % 200} Td (Lorem ipsum dolor sit amet) Tj ET\n")));
+        var document = CreateRedactionDocument(content);
+        var page = document.Pages[0];
+        var matches = page.FindText("absent").ToList();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = page.ReplaceText(matches, "new");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, result.ReplacedCount);
+        Assert.Empty(result.SkippedMatches);
+        Assert.True(allocated < 10_000, $"{allocated} bytes allocated");
+        Assert.Equal(content, Encoding.ASCII.GetString(page.GetContentData()).TrimEnd() + "\n");
+    }
+
+    [Fact]
+    public void ReplaceText_ManyMatchesAtTheSamePlace()
+    {
+        // Each glyph was looked for from the start of the list of the glyphs of its place
+        const int Count = 20_000;
+        var document = CreateRedactionDocument(string.Concat(Enumerable.Repeat("BT /F1 10 Tf 10 100 Td (secret) Tj ET\n", Count)));
+
+        var result = document.Pages[0].ReplaceText("secret", "public");
+
+        Assert.Equal(Count, result.ReplacedCount);
+        Assert.Empty(result.SkippedMatches);
+        Assert.DoesNotContain("secret", Encoding.ASCII.GetString(document.Pages[0].GetContentData()), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2, 12)]
+    [InlineData(4, 6)]
+    public void ReplaceText_CopiesAFormOnceForTheSameContent(int fanOut, int depth)
+    {
+        // Each form paints the next one several times at the same place
+        var paint = string.Concat(Enumerable.Repeat("/X Do ", fanOut));
+        var forms = Enumerable.Range(0, depth).Select(i => HandWrittenPdf.Stream(
+            i == depth - 1 ? "BT /F1 10 Tf 10 100 Td (S) Tj ET" : paint,
+            " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >>" + (i == depth - 1 ? "" : $" /XObject << /X {7 + i} 0 R >>") + " >>")).ToArray();
+        var document = CreateRedactionDocument(paint, "/XObject << /X 6 0 R >>", forms);
+        var length = document.ToByteArray().Length;
+
+        var result = document.Pages[0].ReplaceText("S", "T");
+
+        Assert.Empty(result.SkippedMatches);
+        var bytes = document.ToByteArray();
+        Assert.HasCountLessThan(2 * length, bytes);
+        Assert.DoesNotContain("S", PdfDocument.Open(bytes).Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ReplaceText_InAFormPaintedByTwoPages_ChangesOnlyThePage()
     {
@@ -2993,6 +3851,34 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void RemoveImage_ReadsOnlyThePagesThatCanPaintTheImage()
+    {
+        // The second page paints the image through two forms; the content of the third one cannot be read
+        const string Image = " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 9 0 R /Fm1 10 0 R >> >> /Contents 11 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 6 0 R >> >> /Contents 12 0 R >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 10 0 R >> >> /Contents 13 0 R >>")
+            .Add(6, HandWrittenPdf.Stream("/Fm2 Do", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /XObject << /Fm2 7 0 R /Fm1 6 0 R >> >>"))
+            .Add(7, HandWrittenPdf.Stream("q 100 0 0 100 0 0 cm /Im1 Do Q", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /XObject << /Im1 8 0 R >> >>"))
+            .Add(8, HandWrittenPdf.Stream("a", Image))
+            .Add(9, HandWrittenPdf.Stream("b", Image))
+            .Add(10, HandWrittenPdf.Stream("/Im1 Do", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /XObject << /Im1 9 0 R >> >>"))
+            .Add(11, HandWrittenPdf.Stream("/Im1 Do /Fm1 Do"))
+            .Add(12, HandWrittenPdf.Stream("/Fm1 Do /Fm1 Do"))
+            .Add(13, HandWrittenPdf.Stream("not deflated", " /Filter /FlateDecode"));
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.Equal(2, document.RemoveImage(document.Pages[1].GetImages()[0].Reference!));
+
+        Assert.HasCount(2, document.Pages[0].GetImages());
+        Assert.Empty(document.Pages[1].GetImages());
+        Assert.ThrowsAny<PdfException>(() => document.RemoveImage(document.Pages[0].GetImages()[0].Reference!));
+    }
+
+    [Fact]
     public void RemoveImage_KeepsTheResourceOfAType3FontWithoutResources()
     {
         var document = CreateRedactionDocument(
@@ -3025,6 +3911,310 @@ public sealed class PdfPageTests
         var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
         Assert.HasCount(2, read.GetImages());
         Assert.Contains("\u0091\u0007", Encoding.Latin1.GetString(read.GetContentData()), StringComparison.Ordinal);
+    }
+
+    /// <summary>A page whose image is in an optional content group that is hidden.</summary>
+    private static PdfDocument CreateDocumentWithAHiddenImage(string image)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("q 200 0 0 200 0 0 cm /Im1 Do Q"))
+            .Add(5, image)
+            .Add(6, "<< /Type /OCG /Name (Scan) >>");
+        return PdfDocument.Open(file.ToArray());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void AnImageThatReplacesAHiddenImage_StaysHidden(int operation)
+    {
+        // A page of dark dots, large enough to compress
+        var random = new Random(0);
+        var pixels = string.Create(400 * 400, random, static (span, random) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                var isInk = i % 400 % 20 < 4 && i / 400 % 20 < 4;
+                span[i] = (char)(isInk ? 10 : random.Next(225, 250));
+            }
+        });
+        var document = CreateDocumentWithAHiddenImage(HandWrittenPdf.Stream(pixels, " /Type /XObject /Subtype /Image /Width 400 /Height 400 /ColorSpace /DeviceGray /BitsPerComponent 8 /OC 6 0 R /StructParent 3"));
+        using var red = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        var page = document.Pages[0];
+        var occurrence = Assert.Single(page.GetImages());
+        switch (operation)
+        {
+            case 0:
+                Assert.True(page.ReplaceImage(occurrence, PdfImage.FromImage(red), PdfImageFit.Stretch));
+                break;
+            case 1:
+                document.ReplaceImage(occurrence.Reference!, PdfImage.FromImage(red));
+                Assert.Equal(3, Assert.Single(page.GetImages()).Dictionary.GetInteger(PdfName.Create("StructParent"), -1));
+                break;
+            default:
+                Assert.Equal(1, document.CompressScannedImages());
+                break;
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(0, CountPaintedPixels(read));
+
+        // The image is there: it is shown with its group
+        Assert.True(read.Catalog.Get<PdfDictionary>(PdfName.Create("OCProperties"))!.Get<PdfDictionary>(PdfName.Create("D"))!.Remove(PdfName.Create("OFF")));
+        Assert.Equal(200 * 200, CountPaintedPixels(PdfDocument.Open(read.ToByteArray())));
+
+        static int CountPaintedPixels(PdfDocument document)
+        {
+            using var image = document.Pages[0].Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false, Background = null });
+            var count = 0;
+            for (var y = 0; y < image.Height; y++)
+            {
+                for (var x = 0; x < image.Width; x++)
+                {
+                    count += image.Frames[0][x, y].A > 0 ? 1 : 0;
+                }
+            }
+
+            return count;
+        }
+    }
+
+    /// <summary>A tagged document whose figure has an image as its content, with an object reference.</summary>
+    /// <param name="content">The content of each page, which paints the image /Im1.</param>
+    /// <param name="isSingleKid">Whether the kids of the figure are the reference, not an array.</param>
+    private static PdfDocument CreateDocumentWithATaggedImage(string[] content, bool isSingleKid)
+    {
+        // A page of dark dots, large enough to compress
+        var pixels = string.Create(400 * 400, 0, static (span, _) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                var isInk = i % 400 % 20 < 4 && i / 400 % 20 < 4;
+                span[i] = (char)(isInk ? 10 : 225 + (i * 7919 % 25));
+            }
+        });
+        var kid = "<< /Type /OBJR /Obj 5 0 R /Pg 10 0 R >>";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 6 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [" + string.Join(' ', content.Select((_, i) => FormattableString.Invariant($"{10 + (2 * i)} 0 R"))) + "] /Count " + content.Length.ToString(CultureInfo.InvariantCulture) + " /MediaBox [0 0 200 200] >>")
+            .Add(5, HandWrittenPdf.Stream(pixels, " /Type /XObject /Subtype /Image /Width 400 /Height 400 /ColorSpace /DeviceGray /BitsPerComponent 8 /StructParent 0"))
+            .Add(6, "<< /Type /StructTreeRoot /K [7 0 R] /ParentTree << /Nums [0 7 0 R] >> /ParentTreeNextKey 1 >>")
+            .Add(7, "<< /Type /StructElem /S /Figure /P 6 0 R /Alt (A scan) /K " + (isSingleKid ? kid : "[" + kid + "]") + " >>");
+        for (var i = 0; i < content.Length; i++)
+        {
+            file.Add(10 + (2 * i), FormattableString.Invariant($"<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 5 0 R >> >> /Contents {11 + (2 * i)} 0 R >>"));
+            file.Add(11 + (2 * i), HandWrittenPdf.Stream(content[i]));
+        }
+
+        return PdfDocument.Open(file.ToArray());
+    }
+
+    [Theory]
+    [InlineData(false, false, 1, 1)]
+    [InlineData(false, true, 1, 1)]
+    [InlineData(false, false, 2, 2)] // Another page paints the old image
+    [InlineData(true, false, 1, 1)]
+    [InlineData(true, true, 1, 1)]
+    [InlineData(true, false, 3, 3)] // Each page has its own content in the structure
+    public void AnImageThatReplacesATaggedImage_IsInTheStructure(bool compress, bool isSingleKid, int pageCount, int referenceCount)
+    {
+        var document = CreateDocumentWithATaggedImage([.. Enumerable.Repeat("q 200 0 0 200 0 0 cm /Im1 Do Q", pageCount)], isSingleKid);
+        using var red = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        if (compress)
+        {
+            Assert.Equal(pageCount, document.CompressScannedImages());
+        }
+        else
+        {
+            Assert.True(document.Pages[0].ReplaceImage(document.Pages[0].GetImages()[0], PdfImage.FromImage(red), PdfImageFit.Stretch));
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var figure = Assert.Single(read.StructureTree.Elements);
+        var parentTree = read.Catalog.Get<PdfDictionary>(PdfName.Create("StructTreeRoot"))!.Get<PdfDictionary>(PdfName.Create("ParentTree"))!.Get<PdfArray>(PdfName.Create("Nums"))!;
+        var kids = figure.Dictionary.Get<PdfArray>(PdfNames.K)!.Select(kid => Assert.IsType<PdfDictionary>(PdfReference.ResolveIfReference(kid))).ToList();
+        Assert.HasCount(referenceCount, kids);
+        var painted = read.Pages.SelectMany(page => page.Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Select(entry => PdfReference.ResolveIfReference(entry.Value))).ToList();
+        foreach (var kid in kids)
+        {
+            // The element has an object that a page paints, and the parent tree gives the element of this object
+            var stream = kid.Get<PdfStream>(PdfName.Create("Obj"))!;
+            Assert.Contains(stream, painted);
+            var key = stream.Dictionary.GetInteger(PdfName.Create("StructParent"), -1);
+            var index = Enumerable.Range(0, parentTree.Count / 2).Single(i => parentTree.GetNumber(2 * i) == key);
+            Assert.Same(figure.Dictionary, parentTree.GetResolved((2 * index) + 1));
+        }
+
+        Assert.HasCount(referenceCount, kids.Select(kid => kid.Get<PdfStream>(PdfName.Create("Obj"))).Distinct());
+        Assert.HasCount(referenceCount * 2, parentTree);
+
+        // The image replaced everywhere is not in the file anymore
+        var scans = read.Objects.GetReferences().Count(reference => reference.Resolve() is PdfStream stream && stream.Dictionary.GetInteger(PdfNames.Width, 0) == 400 && stream.Dictionary.GetName(PdfNames.ColorSpace) == PdfNames.DeviceGray && !stream.Dictionary.GetBoolean(PdfNames.ImageMask));
+        Assert.Equal(!compress && pageCount > 1 ? 1 : 0, scans);
+        if (!compress)
+        {
+            using var image = read.Pages[0].Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+            Assert.Equal(new Rgba32(255, 0, 0, 255), image.Frames[0][0, 0]);
+            Assert.Equal(new Rgba32(255, 0, 0, 255), image.Frames[0][199, 199]);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ATaggedImageThatIsRemoved_IsNotInTheFile(int operation)
+    {
+        var document = CreateDocumentWithATaggedImage(["q 100 0 0 100 0 0 cm /Im1 Do Q"], isSingleKid: false);
+        var page = document.Pages[0];
+        switch (operation)
+        {
+            case 0:
+                Assert.True(page.RemoveImage(page.GetImages()[0]));
+                break;
+            case 1:
+                Assert.Equal(1, document.RemoveImage(page.GetImages()[0].Reference!));
+                break;
+            case 2:
+                page.Redact([new PdfRectangle(0, 0, 200, 200)]);
+                break;
+            default:
+                // Half of the image: the pixels under the area must not be in the file
+                page.Redact([new PdfRectangle(0, 0, 50, 200)]);
+                break;
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var painted = read.Pages[0].GetImages().Select(image => image.Reference!.Resolve()).ToList();
+        Assert.HasCount(operation == 3 ? 1 : 0, painted);
+
+        // The images of the file are the one the page paints, and its soft mask
+        painted.AddRange([.. painted.Select(image => ((PdfStream)image!).Dictionary.GetResolved(PdfName.Create("SMask"))!)]);
+        var images = read.Objects.GetReferences().Select(reference => reference.Resolve()).Where(item => item is PdfStream stream && stream.Dictionary.GetName(PdfNames.Subtype) == PdfNames.Image).ToList();
+        Assert.HasCount(painted.Count, images);
+        foreach (var image in images)
+        {
+            Assert.Contains(image, painted);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Redact_TheStructureDoesNotKeepARedactedForm(bool isPaintedElsewhere)
+    {
+        var second = isPaintedElsewhere ? " 8 0 R" : "";
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R" + second + "] /Count " + (isPaintedElsewhere ? "2" : "1") + " /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 5 0 R >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("/Fm1 Do"))
+            .Add(5, HandWrittenPdf.Stream("/P << /MCID 0 >> BDC BT /F1 10 Tf 10 100 Td (public) Tj 0 -50 Td (secret) Tj ET EMC", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /StructParents 0 /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>"))
+            .Add(6, "<< /Type /StructTreeRoot /K 7 0 R /ParentTree << /Nums [0 [7 0 R]] >> /ParentTreeNextKey 1 >>")
+            .Add(7, "<< /Type /StructElem /S /P /P 6 0 R /K << /Type /MCR /Pg 3 0 R /Stm 5 0 R /MCID 0 >> >>")
+            .Add(8, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 5 0 R >> >> /Contents 9 0 R >>")
+            .Add(9, HandWrittenPdf.Stream("/Fm1 Do"))
+            .ToArray());
+
+        var result = document.Pages[0].Redact([new PdfRectangle(0, 40, 200, 70)]);
+
+        Assert.HasCount(isPaintedElsewhere ? 1 : 0, result.FindRetainedResources());
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal("public", read.Pages[0].ExtractText().Trim());
+        var contents = read.Objects.GetReferences().Select(reference => reference.Resolve()).OfType<PdfStream>().Select(stream => Encoding.Latin1.GetString(stream.GetDecodedData()));
+        Assert.Equal(isPaintedElsewhere, contents.Any(content => content.Contains("secret", StringComparison.Ordinal)));
+
+        // The element keeps the content of the form that a page paints
+        var form = Assert.Single(read.StructureTree.Elements).Dictionary.Get<PdfDictionary>(PdfNames.K)!.Get<PdfStream>(PdfName.Create("Stm"));
+        Assert.Same(read.Pages[isPaintedElsewhere ? 1 : 0].Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Select(entry => PdfReference.ResolveIfReference(entry.Value)).Single(), form);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(0, true)]
+    [InlineData(3, true)]
+    public void TheStructureDoesNotKeepAnEditedForm(int operation, bool isPaintedElsewhere)
+    {
+        // The form 5 has a tagged text and an image, and the form 12 paints it
+        var second = isPaintedElsewhere ? " 8 0 R" : "";
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R" + second + "] /Count " + (isPaintedElsewhere ? "2" : "1") + " /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm2 12 0 R >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("/Fm2 Do"))
+            .Add(5, HandWrittenPdf.Stream("/P << /MCID 0 >> BDC BT /F1 10 Tf 10 100 Td (public) Tj 0 -50 Td (secret) Tj ET EMC q 9 0 0 9 0 0 cm /Im1 Do Q", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /StructParents 0 /Resources << /XObject << /Im1 10 0 R >> /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>"))
+            .Add(6, "<< /Type /StructTreeRoot /K 7 0 R /ParentTree << /Nums [0 [7 0 R]] >> /ParentTreeNextKey 1 >>")
+            .Add(7, "<< /Type /StructElem /S /P /P 6 0 R /K << /Type /MCR /Pg 3 0 R /Stm 5 0 R /MCID 0 >> >>")
+            .Add(8, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 5 0 R >> >> /Contents 9 0 R >>")
+            .Add(9, HandWrittenPdf.Stream("/Fm1 Do"))
+            .Add(10, HandWrittenPdf.Stream("X", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"))
+            .Add(12, HandWrittenPdf.Stream("/Fm1 Do", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /XObject << /Fm1 5 0 R >> >>"))
+            .ToArray());
+        var page = document.Pages[0];
+        var isText = operation < 3;
+        switch (operation)
+        {
+            case 0:
+                Assert.Single(page.ReplaceText("secret", "public").ReplacedMatches);
+                break;
+            case 1:
+                Assert.Single(page.DeleteText("secret").ReplacedMatches);
+                break;
+            case 2:
+                Assert.Single(document.ReplaceText("secret", "public").ReplacedMatches);
+                break;
+            case 3:
+                Assert.True(page.RemoveImage(page.GetImages()[0]));
+                break;
+            default:
+                Assert.Equal(1, document.RemoveImage(page.GetImages()[0].Reference!));
+                break;
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var streams = read.Objects.GetReferences().Select(reference => reference.Resolve()).OfType<PdfStream>().ToList();
+        var isInTheFile = isText
+            ? streams.Exists(stream => Encoding.Latin1.GetString(stream.GetDecodedData()).Contains("secret", StringComparison.Ordinal))
+            : streams.Exists(stream => stream.Dictionary.GetName(PdfNames.Subtype) == PdfNames.Image);
+        Assert.Equal(isPaintedElsewhere, isInTheFile);
+
+        // The element has the content of the form that a page paints
+        var form = Assert.Single(read.StructureTree.Elements).Dictionary.Get<PdfDictionary>(PdfNames.K)!.Get<PdfStream>(PdfName.Create("Stm"));
+        var resources = read.Pages[isPaintedElsewhere ? 1 : 0].Resources!;
+        if (!isPaintedElsewhere)
+        {
+            resources = GetForm(resources).Dictionary.Get<PdfDictionary>(PdfNames.Resources)!;
+        }
+
+        Assert.Same(GetForm(resources), form);
+
+        static PdfStream GetForm(PdfDictionary resources) => (PdfStream)PdfReference.ResolveIfReference(Assert.Single(resources.Get<PdfDictionary>(PdfNames.XObject)!).Value);
+    }
+
+    [Fact]
+    public void ReplaceImage_TheReplacementKeepsNoTraceOfTheGroupOfAnotherImage()
+    {
+        // The same new image replaces an image of a group and one that is in no group
+        using var red = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        var replacement = PdfImage.FromImage(red);
+        var document = CreateDocumentWithAHiddenImage(HandWrittenPdf.Stream("a", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /OC 6 0 R"));
+        document.ReplaceImage(document.Pages[0].GetImages()[0].Reference!, replacement);
+
+        document.Pages.Add(new PdfSize(200, 200)).CreateContentBuilder().DrawImage(replacement, 0, 0, 200, 200);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(0, CountRedPixels(read.Pages[0]));
+        Assert.Equal(200 * 200, CountRedPixels(read.Pages[1]));
     }
 
     [Fact]
@@ -3111,6 +4301,28 @@ public sealed class PdfPageTests
         // The black of DeviceGray becomes the black ink alone
         Assert.Contains("0 0 0 1 k", content, StringComparison.Ordinal);
         Assert.Equal("Text", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void ConvertColors_ToCmyk_ConvertsAColorOnceForAllItsOperators()
+    {
+        var content = string.Concat(Enumerable.Range(0, 5000).Select(i => string.Create(CultureInfo.InvariantCulture, $"0.{i % 10} 0.3 0.7 rg 0 0 1 1 re f\n")));
+
+        // The first conversion solves the grid of the inks, once for all the documents
+        Convert(PdfDeviceColorSpace.Cmyk);
+        var gray = Convert(PdfDeviceColorSpace.Gray);
+        var cmyk = Convert(PdfDeviceColorSpace.Cmyk);
+
+        // The CMYK operators have four operands; solving the inks allocates about 400 bytes for each operator
+        Assert.True(cmyk - gray < 5000 * 250, $"{cmyk} bytes allocated, {gray} to convert to gray");
+
+        long Convert(PdfDeviceColorSpace target)
+        {
+            var document = CreateRedactionDocument(content);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            document.ConvertColors(target);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     [Fact]
@@ -3254,6 +4466,56 @@ public sealed class PdfPageTests
         var read = PdfDocument.Open(document.ToByteArray());
         var glyph = (PdfStream)read.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F2"))!.Get<PdfDictionary>(PdfName.Create("CharProcs"))!.GetResolved(PdfName.Create("a"))!;
         Assert.Matches(@"0\.\d+ g", Encoding.ASCII.GetString(glyph.GetDecodedData()));
+    }
+
+    [Fact]
+    public void ConvertColors_FormsThatShareTheirResources()
+    {
+        // Two forms have the same resource dictionary and paint a third one, which uses the color space of the content that
+        // paints it: it is converted once for each color space
+        const string Shared = " /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Resources 9 0 R";
+        var document = CreateRedactionDocument(
+            "/DeviceRGB cs /X Do q 1 0 0 1 50 0 cm /Lab cs /A Do Q q 1 0 0 1 100 0 cm /DeviceRGB cs /B Do Q",
+            "/XObject << /X 6 0 R /A 7 0 R /B 8 0 R >> /ColorSpace << /Lab [/Lab << /WhitePoint [0.9505 1 1.089] /Range [-100 100 -100 100] >>] >>",
+            HandWrittenPdf.Stream("1 0 0 sc 0 0 50 50 re f", " /Type /XObject /Subtype /Form /BBox [0 0 50 50]"),
+            HandWrittenPdf.Stream("/X Do", Shared),
+            HandWrittenPdf.Stream("/X Do", Shared),
+            "<< /XObject << /X 6 0 R >> >>");
+
+        document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        using var image = PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new PdfRenderOptions { Dpi = 72, Background = null });
+        foreach (var x in new[] { 25, 75, 125 })
+        {
+            Assert.Equal(255, image.Frames[0][x, image.Height - 25].A);
+        }
+
+        Assert.Equal(0, image.Frames[0][175, image.Height - 25].A);
+    }
+
+    [Fact]
+    public void ConvertColors_GlyphsThatPaintAFormInSeveralColorSpaces()
+    {
+        // The resources of the glyphs are those of the font (9.6.4): the form is converted for each color space, and both
+        // glyphs find their copy, and the one that does not change still finds the form
+        var document = CreateRedactionDocument(
+            "BT /F2 50 Tf 0 100 Td (abc) Tj ET",
+            "/Font << /F2 6 0 R >>",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 7 0 R /b 8 0 R /c 9 0 R >> /Encoding << /Differences [97 /a /b /c] >> /FirstChar 97 /LastChar 99 /Widths [1000 1000 1000] /Resources << /XObject << /X 10 0 R >> /ColorSpace << /CS0 [/Indexed /DeviceRGB 1 <0000FF00FF00>] /Lab [/Lab << /WhitePoint [0.9505 1 1.089] /Range [-100 100 -100 100] >>] >> >> >>",
+            HandWrittenPdf.Stream("1000 0 d0 /DeviceRGB cs /X Do"),
+            HandWrittenPdf.Stream("1000 0 d0 /Lab cs /X Do"),
+            HandWrittenPdf.Stream("1000 0 d0 /CS0 cs /X Do"),
+            HandWrittenPdf.Stream("1 sc 0 0 1000 1000 re f", " /Type /XObject /Subtype /Form /BBox [0 0 1000 1000]"));
+
+        document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        using var image = PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new PdfRenderOptions { Dpi = 72, Background = null });
+        foreach (var x in new[] { 25, 75, 125 })
+        {
+            var pixel = image.Frames[0][x, image.Height - 125];
+            Assert.Equal(255, pixel.A);
+            Assert.True(pixel.R == pixel.G && pixel.G == pixel.B, $"The pixel at {x} is {pixel}");
+        }
     }
 
     [Fact]
@@ -3402,6 +4664,120 @@ public sealed class PdfPageTests
 
         var mean = difference / (3.0 * original.Width * original.Height);
         Assert.True(mean < 4, $"The mean difference is {mean}");
+    }
+
+    [Fact]
+    public void CompressScannedImages_SeveralImagesOfAPage()
+    {
+        var (_, scan) = CreateScannedDocument();
+        using var original = scan;
+        using var top = scan.Clone();
+        top.Crop(new Rectangle(0, 0, scan.Width, scan.Height / 2));
+        using var bottom = scan.Clone();
+        bottom.Crop(new Rectangle(0, scan.Height / 2, scan.Width, scan.Height / 2));
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.Letter).CreateContentBuilder()
+            .DrawImage(PdfImage.FromImage(top), 0, 396, 612, 396)
+            .DrawImage(PdfImage.FromImage(bottom), 0, 0, 612, 396);
+        document = PdfDocument.Open(document.ToByteArray());
+        var options = new PdfScanCompressionOptions { MinPageCoverage = 0.4 };
+
+        Assert.Equal(2, document.CompressScannedImages(options));
+
+        document = PdfDocument.Open(document.ToByteArray());
+        Assert.HasCount(4, document.Pages[0].GetImages());
+        Assert.Equal(0, document.CompressScannedImages(options));
+    }
+
+    [Fact]
+    public void CompressScannedImages_AScanOfSeveralPagesIsCompressedOnce()
+    {
+        var (single, scan) = CreateScannedDocument();
+        using var original = scan;
+        var image = PdfImage.FromImage(scan);
+        var document = new PdfDocument();
+        for (var i = 0; i < 10; i++)
+        {
+            // The scan is also painted twice on a page, and by some pages at half its size
+            var builder = document.Pages.Add(i % 2 == 0 ? PdfSize.Letter : new PdfSize(306, 396)).CreateContentBuilder();
+            builder.DrawImage(image, 0, 0, i % 2 == 0 ? 612 : 306, i % 2 == 0 ? 792 : 396);
+            if (i == 0)
+            {
+                builder.DrawImage(image, 0, 0, 612, 792);
+            }
+        }
+
+        document = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(1, single.CompressScannedImages());
+
+        Assert.Equal(11, document.CompressScannedImages());
+
+        // The images of the two sizes, and the pages
+        var (expected, actual) = (single.ToByteArray().Length, document.ToByteArray().Length);
+        Assert.True(actual < (2 * expected) + 10_000, $"{actual} bytes, {expected} for a page");
+        var references = PdfDocument.Open(document.ToByteArray()).Pages.SelectMany(page => page.GetImages()).Select(item => item.Reference).Distinct();
+        Assert.HasCount(4, references);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void CompressScannedImages_AScanWhoseColorsAreThoseOfEachPage()
+    {
+        // The default color space of the second page replaces the white of the scan by pink
+        var random = new Random(0);
+        var pixels = string.Create(400 * 400, random, static (span, random) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                var isInk = i % 400 % 20 < 4 && i / 400 % 20 < 4;
+                span[i] = (char)(isInk ? 10 : random.Next(225, 250));
+            }
+        });
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 6 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 6 0 R >> /ColorSpace << /DefaultGray [/Separation /Red /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [1 0.7 0.7] /N 1 >>] >> >> /Contents 5 0 R >>")
+            .Add(5, HandWrittenPdf.Stream("q 200 0 0 200 0 0 cm /Im1 Do Q"))
+            .Add(6, HandWrittenPdf.Stream(pixels, " /Type /XObject /Subtype /Image /Width 400 /Height 400 /ColorSpace /DeviceGray /BitsPerComponent 8"));
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.Equal(2, document.CompressScannedImages());
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        AssertPaper(read.Pages[0], 237, 237);
+        AssertPaper(read.Pages[1], 237, 166);
+
+        static void AssertPaper(PdfPage page, byte red, byte green)
+        {
+            using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+            AssertColor(Pixel(image, 106, 106), red, green, green, tolerance: 20);
+        }
+    }
+
+    [Fact]
+    public void CompressScannedImages_AFinePatternTakesATimeInProportionOfItsPixels()
+    {
+        // Dots that cover the page: only a corner has the color of the paper, which the cells of the background take one after
+        // the other. It took minutes when each step looked at all the cells.
+        const int Size = 2000;
+        using var image = new Image<Rgba32>(Size, Size, new Rgba32(255, 255, 255, 255));
+        for (var y = 0; y < Size; y++)
+        {
+            for (var x = 0; x < Size; x++)
+            {
+                if ((x > 100 || y > 100) && x % 4 < 2 && y % 3 == 0)
+                {
+                    image.Frames[0][x, y] = new Rgba32(0, 0, 0, 255);
+                }
+            }
+        }
+
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(1440, 1440)).CreateContentBuilder().DrawImage(PdfImage.FromImage(image), 0, 0, 1440, 1440);
+
+        // The file has the image: whether its layers are smaller does not matter
+        Assert.InRange(document.CompressScannedImages(new PdfScanCompressionOptions { BackgroundResolution = 100 }), 0, 1);
     }
 
     [Fact]

@@ -25,7 +25,8 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// contents, does not collapse through its block-end edge (as in Blink).</item>
 /// <item>A block container whose contents are aligned by <c>align-content</c> and that is broken (<see cref="IsUnaligned"/>):
 /// the alignment of fragmented contents is undefined (https://drafts.csswg.org/css-align-3/#distribution-block), the contents
-/// are not aligned (one of the two behaviors that the WPT tests accept).</item>
+/// are not aligned (one of the two behaviors that the WPT tests accept). Also a table cell, whatever its
+/// <c>vertical-align</c>: as in Blink, its contents fill its first fragment.</item>
 /// <item>A float kept in the page before a forced page break that its margin box crosses (<see cref="GetFloatExclusionEnd"/>):
 /// its exclusion ends at the break.</item>
 /// <item>An anchor-positioned box whose anchor is in a nested multi-column container (<see cref="GetNestedAnchorRect"/>): the
@@ -43,7 +44,7 @@ internal sealed class StripRelayout
     /// <summary>The boxes of the strip that avoid the floats, laid out beside floats, and the block offset of their border box in their block formatting context.</summary>
     private Dictionary<ContainerBox, double>? _floatAvoiders;
 
-    /// <summary>The block containers of the strip whose contents are aligned by <c>align-content</c>.</summary>
+    /// <summary>The block containers and the table cells of the strip whose contents are aligned (<c>align-content</c>, <c>vertical-align</c>).</summary>
     private HashSet<ContainerBox>? _alignedBoxes;
 
     /// <summary>
@@ -55,7 +56,7 @@ internal sealed class StripRelayout
     /// <summary>The breaks of the boxes that avoid the floats (see <see cref="GetFloatAvoiderBreaks"/>).</summary>
     private Dictionary<ContainerBox, double[]>? _floatAvoiderBreaks;
 
-    /// <summary>The broken block containers whose contents are not aligned (see <see cref="IsUnaligned"/>).</summary>
+    /// <summary>The broken block containers and table cells whose contents are not aligned (see <see cref="IsUnaligned"/>).</summary>
     private HashSet<ContainerBox>? _unalignedBoxes;
 
     /// <summary>The boxes whose block-end margin does not collapse with the ones of their last children (see <see cref="SeparatesEndMargin"/>).</summary>
@@ -136,6 +137,9 @@ internal sealed class StripRelayout
 
         return changed;
     }
+
+    /// <summary>Whether the layout of the strip depends on its previous fragmentation.</summary>
+    public bool HasInputs => _floatAvoiderBreaks is not null || _unalignedBoxes is not null || _separatedEndMargins is not null || _floatExclusionEnds is not null || _nestedAnchorRects is not null || _cellReductions is not null;
 
     /// <summary>Starts a layout of the strip: the records of the previous layout are cleared (the inputs are kept).</summary>
     public void BeginLayout()
@@ -277,7 +281,7 @@ internal sealed class StripRelayout
     /// <summary>Records a box that avoids the floats, placed beside floats at a block offset of its block formatting context (its border box).</summary>
     public void RecordFloatAvoider(ContainerBox box, double blockOffset) => (_floatAvoiders ??= [])[box] = blockOffset;
 
-    /// <summary>Records a block container whose contents are aligned by <c>align-content</c>.</summary>
+    /// <summary>Records a block container whose contents are aligned by <c>align-content</c>, or a table cell whose contents are aligned by <c>vertical-align</c>.</summary>
     public void RecordAlignedBox(ContainerBox box) => (_alignedBoxes ??= []).Add(box);
 
     /// <summary>
@@ -293,7 +297,7 @@ internal sealed class StripRelayout
     /// </summary>
     public double[]? GetFloatAvoiderBreaks(ContainerBox box) => _floatAvoiderBreaks is { } breaks && breaks.TryGetValue(box, out var result) ? result : null;
 
-    /// <summary>Returns whether the contents of a block container are not aligned by <c>align-content</c>: it is broken.</summary>
+    /// <summary>Returns whether the contents of a block container or of a table cell are not aligned (<c>align-content</c>, <c>vertical-align</c>): it is broken.</summary>
     public bool IsUnaligned(ContainerBox box) => _unalignedBoxes is not null && _unalignedBoxes.Contains(box);
 
     /// <summary>
@@ -373,9 +377,17 @@ internal sealed class StripRelayout
             var parentMap = (fragment.Parent is BoxFragment parent ? flow.GetContainingItem(parent)?.Map : null) ?? map;
             var start = parentMap.Map(top).Index;
             var end = parentMap.MapEnd(bottom, top).Index;
-            if (!floatAvoiders && _alignedBoxes is not null && _alignedBoxes.Contains(box) && end > start && (_unalignedBoxes ??= []).Add(box))
+            if (!floatAvoiders && _alignedBoxes is not null && _alignedBoxes.Contains(box))
             {
-                changed = true;
+                // (a table cell that spans several rows may start before a break at the position of its first row, when this row has no
+                // block size, and continue after a break at the position of its block-end edge: its own flow knows its fragments)
+                var (firstIndex, lastIndex) = flow.GetContainingItem(fragment) is { Map: { } itemMap } item && ReferenceEquals(item.Box, fragment)
+                    ? (Math.Min(start, item.MaxStart.Index), Math.Max(end, itemMap.MapEnd(bottom, top).Index))
+                    : (start, end);
+                if (lastIndex > firstIndex && (_unalignedBoxes ??= []).Add(box))
+                {
+                    changed = true;
+                }
             }
 
             // (the margins are after the end of the fragmentainer where the box ends)

@@ -96,4 +96,25 @@ public class DefaultConverterTests_ImplicitConverter
         Assert.False(new ImplicitOperatorConverter().TryConvert(input, conversionType));
         return new WeakReference(type);
     }
+
+    private sealed class Email(string address)
+    {
+        public string Address { get; } = address;
+
+        public static implicit operator Email(string address) => address.Contains('@', StringComparison.Ordinal) ? new(address) : throw new ArgumentException("Not an email", nameof(address));
+    }
+
+    [Fact]
+    public void TryConvert_ImplicitConverter_ThrowingOperator_IsNotConverted()
+    {
+        var converter = new DefaultConverter();
+        Assert.True(converter.TryChangeType("sample@example.com", CultureInfo.InvariantCulture, out Email? value));
+        Assert.Equal("sample@example.com", value?.Address);
+
+        Assert.False(converter.TryChangeType("abc", CultureInfo.InvariantCulture, out value));
+        Assert.Null(value);
+
+        var defaultValue = new Email("default@example.com");
+        Assert.Same(defaultValue, converter.ChangeType("abc", defaultValue, CultureInfo.InvariantCulture));
+    }
 }

@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Animations;
+using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 using Microsoft.Extensions.Time.Testing;
@@ -134,6 +135,194 @@ public sealed class CssTransitionsTests : IDisposable
         Assert.Equal("0.5", GetComputed(target, "opacity"));
     }
 
+    [Theory]
+    [InlineData("div { width: 10px }", ".unused { width: 20px }", 0)]
+    [InlineData("div { width: 10px }", "div { width: 20px }", 1)]
+    [InlineData("div { --a: 10px; width: var(--a) }", ".unused { --a: 20px }", 0)]
+    [InlineData("div { --a: 10px; width: var(--a) }", "body { --a: 20px }", 0)]
+    [InlineData("body { --a: 10px } div { width: var(--a) }", "body { --a: 20px }", 1)]
+    [InlineData("div { width: var(--a, 10px) }", "@property --a { syntax: '<length>'; inherits: false; initial-value: 20px }", 1)]
+    [InlineData("@function --f() { result: 10px } div { width: --f() }", "@function --f() { result: 20px }", 1)]
+    [InlineData("@layer a { div { width: 10px } } @layer b { div { width: revert-layer } }", "@layer a { div { width: 20px } }", 1)]
+    [InlineData("@layer a { div { width: 10px } } @layer b { div { width: var(--a, revert-layer) } }", "@layer a { div { width: 20px } }", 1)]
+    [InlineData("div { width: 10vw }", "html { overflow: scroll; scrollbar-gutter: stable; scrollbar-width: auto }", 1)]
+    [InlineData("body { container-type: inline-size; width: 100px } div { width: 10cqw }", "body { width: 200px }", 1)]
+    public void StyleSheetChange_StartsTheTransitionsOfTheComputedValuesThatChange(string css, string added, int transitions)
+    {
+        var document = Load($"<!DOCTYPE html><style>div {{ transition: all 1s }} {css}</style><body><div id=target></div>");
+        var target = document.GetElementById("target")!;
+        var width = GetComputed(target, "width");
+        ((CssStyleSheet)document.StyleSheets[0]!).InsertRule(added, ((CssStyleSheet)document.StyleSheets[0]!).CssRules.Length);
+        Assert.Equal(transitions, target.GetAnimations().OfType<CssTransition>().Count(transition => transition.TransitionProperty == "width"));
+        Assert.Equal(width, GetComputed(target, "width"));
+    }
+
+    [Theory]
+    [InlineData("#target { width: 50cqw }")]
+    [InlineData("#target { --w: 50cqw; width: var(--w) }")]
+    [InlineData("@function --f() { result: 50cqw } #target { width: --f() }")]
+    public void ContainerResizedByASibling_StartsTheTransitionsOfTheContainerUnits(string css)
+    {
+        var document = Load("<!DOCTYPE html><style>#flex { display: flex; width: 400px } #sibling { width: 100px } #container { flex: 1; container-type: inline-size } #target { transition: width 1s linear } " + css
+            + "</style><div id=flex><div id=sibling></div><div id=container><div id=target></div></div></div>");
+        var target = document.GetElementById("target")!;
+        Assert.Equal("150px", GetComputed(target, "width"));
+
+        document.GetElementById("sibling")!.SetAttribute("style", "width: 200px");
+        Assert.Equal("150px", GetComputed(target, "width"));
+        Assert.Single(target.GetAnimations());
+        Advance(2000);
+        Assert.Equal("100px", GetComputed(target, "width"));
+    }
+
+    [Theory]
+    [InlineData("#target { width: attr(data-w type(<length>)) }", true)]
+    [InlineData("#target { width: calc(10px * sibling-index()) }", false)]
+    [InlineData("@function --f() { result: attr(data-w type(<length>)) } #target { width: --f() }", true)]
+    [InlineData("@function --f(--w) { result: var(--w) } #target { width: --f(attr(data-w type(<length>))) }", true)]
+    [InlineData("@function --f() { result: --g() } @function --g() { result: attr(data-w type(<length>)) } #target { width: calc(--f() + 0px) }", true)]
+    [InlineData("@function --\\66 () { result: attr(data-w type(<length>)) } #target { width: --\\66 () }", true)]
+    [InlineData("@mixin --m(--w <length>: attr(data-w type(<length>))) { width: var(--w) } #target { @apply --m() }", true)]
+    [InlineData("@function --f() { result: calc(10px * sibling-index()) } #target { width: --f() }", false)]
+    [InlineData("@mixin --m(--w <length>: calc(10px * sibling-index())) { width: var(--w) } #target { @apply --m() }", false)]
+    public void ValueOfTheElementReadByAFunction_StartsATransition(string css, bool changeAttribute)
+    {
+        var document = Load("<!DOCTYPE html><style>#target { transition: width 1s linear } " + css + "</style><div><div id=target data-w=10px></div></div>");
+        var target = document.GetElementById("target")!;
+        Assert.Equal("10px", GetComputed(target, "width"));
+
+        if (changeAttribute)
+        {
+            target.SetAttribute("data-w", "20px");
+        }
+        else
+        {
+            target.ParentNode!.InsertBefore(document.CreateElement("p"), target);
+        }
+
+        Assert.Equal("10px", GetComputed(target, "width"));
+        Assert.Single(target.GetAnimations());
+        Advance(2000);
+        Assert.Equal("20px", GetComputed(target, "width"));
+    }
+
+    [Theory]
+    [InlineData("opacity", "opacity: 0.9", 0)]
+    [InlineData("opacity", "opacity: inherit", 1)]
+    [InlineData("opacity", "--a: inherit; opacity: var(--b, inherit)", 1)]
+    [InlineData("background-color", "background: inherit", 1)]
+    [InlineData("color", "", 1)]
+    [InlineData("color", "color: red", 0)]
+    public void AnimatedAncestor_StartsTheTransitionsOfTheInheritedValues(string property, string css, int transitions)
+    {
+        var document = Load($"<!DOCTYPE html><style>span {{ {css}; transition: all 1s }}</style><div id=parent><b><span id=target></span></b></div><style>b {{ all: inherit }}</style>");
+        var target = document.GetElementById("target")!;
+        var (from, to) = property == "opacity" ? ("0", "1") : ("rgb(0, 0, 0)", "rgb(200, 200, 200)");
+        var animation = document.GetElementById("parent")!.Animate([new Keyframe { Properties = { [property] = from } }, new Keyframe { Properties = { [property] = to } }], new KeyframeAnimationOptions { Duration = 1000 });
+        animation.Pause();
+        animation.CurrentTime = 100;
+        _ = GetComputed(target, property);
+        animation.CurrentTime = 600;
+        _ = GetComputed(target, property);
+        Assert.Equal(transitions, target.GetAnimations().OfType<CssTransition>().Count(transition => transition.TransitionProperty == property));
+    }
+
+    // The element inherited the value of the animation, which no longer applies when its style is compared with the new one
+    [Theory]
+    [InlineData("cancel", "color", false, 1)]
+    [InlineData("cancel", "color", true, 1)]
+    [InlineData("finish", "color", false, 1)]
+    [InlineData("finish", "color", true, 1)]
+    [InlineData("effect", "color", true, 1)]
+    [InlineData("keyframes", "color", false, 1)]
+    [InlineData("keyframes", "color", true, 1)]
+    [InlineData("cancel", "font-size", true, 1)]
+    [InlineData("cancel", "opacity", false, 0)]
+    [InlineData("cancel", "opacity", true, 0)]
+    [InlineData("cancel", "outline-width", true, 1)]
+    public void StoppedAnimationOfAnAncestor_StartsTheTransitionsOfTheInheritedValues(string action, string property, bool hasOtherAnimation, int transitions)
+    {
+        var document = Load("<!DOCTYPE html><style>#parent { color: rgb(0, 0, 255); font-size: 20px; outline: 5px solid } #target { width: 1em; outline-style: solid; outline-width: inherit; transition: all 1s }</style><div id=parent><b><span id=target></span></b></div><style>b { outline: inherit }</style>");
+        var parent = document.GetElementById("parent")!;
+        var target = document.GetElementById("target")!;
+        if (hasOtherAnimation)
+        {
+            parent.Animate([new Keyframe { Properties = { ["opacity"] = "0.5" } }, new Keyframe { Properties = { ["opacity"] = "0.6" } }], new KeyframeAnimationOptions { Duration = 1000 }).Pause();
+        }
+
+        var value = property switch { "color" => "rgb(255, 0, 0)", "opacity" => "0.2", _ => "10px" };
+        var animation = parent.Animate([new Keyframe { Properties = { [property] = value } }, new Keyframe { Properties = { [property] = value } }], new KeyframeAnimationOptions { Duration = 1000 });
+        animation.Pause();
+        _ = GetComputed(target, property);
+        Advance(2000);
+        Assert.Equal(property == "opacity" ? "1" : value, GetComputed(target, property));
+        Assert.Empty(target.GetAnimations());
+
+        switch (action)
+        {
+            case "cancel":
+                animation.Cancel();
+                break;
+
+            case "finish":
+                animation.Finish();
+                break;
+
+            case "effect":
+                animation.Effect = null;
+                break;
+
+            default:
+                ((KeyframeEffect)animation.Effect!).SetKeyframes([new Keyframe { Properties = { ["opacity"] = "1" } }, new Keyframe { Properties = { ["opacity"] = "1" } }]);
+                break;
+        }
+
+        _ = GetComputed(target, property);
+        Assert.Equal(transitions, target.GetAnimations().OfType<CssTransition>().Count(transition => transition.TransitionProperty == property));
+    }
+
+    [Theory]
+    [InlineData("transition: all 1s", true)]
+    [InlineData("transition: all 0s", true)]
+    [InlineData("transition: color .15s, background-color .15s, border-color .15s, box-shadow .15s", true)]
+    [InlineData("transition: all 1s", false)]
+    public void UnrelatedChange_DoesNotComputeTheTransitionedProperties(string declaration, bool changeStyleSheet)
+    {
+        // 200 elements
+        var reference = Measure("transition: none");
+        var allocated = Measure(declaration);
+        Assert.True(allocated < reference * 2, $"{allocated} bytes, {reference} bytes without transition");
+
+        long Measure(string css)
+        {
+            var document = Load($"<!DOCTYPE html><style>b {{ {css} }}</style><div id=parent>{string.Concat(Enumerable.Repeat("<b></b>", 200))}</div>");
+            var elements = document.GetElementById("parent")!.ChildNodes.Cast<Element>().ToArray();
+            var engine = document.GetStyleEngine();
+            var animation = changeStyleSheet ? null : document.GetElementById("parent")!.Animate([new Keyframe { Properties = { ["opacity"] = "0" } }], new KeyframeAnimationOptions { Duration = 1000 });
+            animation?.Pause();
+            for (var i = 0; ; i++)
+            {
+                if (animation is not null)
+                {
+                    animation.CurrentTime = i * 10;
+                }
+                else
+                {
+                    ((CssStyleSheet)document.StyleSheets[0]!).InsertRule(".unused { color: red }", 0);
+                }
+
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                foreach (var element in elements)
+                {
+                    _ = engine.GetStyle(element).GetComputedValue("color");
+                }
+
+                if (i == 3)
+                    return GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+        }
+    }
+
     [Fact]
     public void DiscreteValues_NeedAllowDiscrete()
     {
@@ -217,6 +406,21 @@ public sealed class CssTransitionsTests : IDisposable
         target.Style.SetProperty("width", "0px");
         var transition = Assert.IsType<CssTransition>(Assert.Single(target.GetAnimations()));
         Assert.True(transition.Effect!.GetTiming().Duration.Value is double duration && duration < 30_000, "The reversed transition is shortened");
+    }
+
+    [Theory]
+    [InlineData("stroke-dasharray", "calc(var(--value) / 100 * 283px) 283px", "165.555px, 283px")]
+    [InlineData("text-indent", "hanging calc(1px * var(--value) / 7)", "8.357143px hanging")]
+    [InlineData("offset-rotate", "calc(var(--value) * 1deg / 7) auto", "auto 8.357143deg")]
+    public void MathFunctionWhoseResultIsRounded_StartsATransition(string property, string value, string expected)
+    {
+        // (57 / 100 * 283 is not a number with 6 decimals in double precision: the serialization of the value rounds it)
+        var document = Load($"<div id=target style='--value: 60; {property}: {value}; transition: {property} 100s linear'></div>");
+        var target = (HtmlElement)document.GetElementById("target")!;
+        GetComputed(target, property);
+        target.Style.SetProperty("--value", "57");
+        Assert.Single(target.GetAnimations()).CurrentTime = 50_000;
+        Assert.Equal(expected, GetComputed(target, property));
     }
 
     [Fact]

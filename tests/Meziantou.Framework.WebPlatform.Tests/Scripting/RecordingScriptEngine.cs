@@ -126,3 +126,18 @@ internal sealed class RecordingLoader : DocumentLoader
         }
     }
 }
+
+/// <summary>A document loader that calls a delegate with the URL of the request.</summary>
+internal sealed class DelegateDocumentLoader(Func<string, CancellationToken, ValueTask<DocumentResource?>> load) : DocumentLoader
+{
+    public DocumentRequest? LastRequest { get; private set; }
+
+    public List<DocumentRequest> Requests { get; } = [];
+
+    public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+    {
+        LastRequest = request;
+        Requests.Add(request);
+        return load(request.Url, cancellationToken);
+    }
+}

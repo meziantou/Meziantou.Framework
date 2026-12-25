@@ -9,6 +9,7 @@ namespace Meziantou.Framework.WebTransport
     public sealed class WebTransportClientOptions
     {
         public Meziantou.Framework.MsQuic.MsQuicCongestionControlAlgorithm CongestionControlAlgorithm { get => throw null; set { } }
+        public System.TimeSpan ConnectTimeout { get => throw null; set { } }
         public System.Collections.Generic.IList<System.Collections.Generic.KeyValuePair<string, string>> Headers { get => throw null; }
         public System.TimeSpan IdleTimeout { get => throw null; set { } }
         public int MaxIncomingStreams { get => throw null; set { } }

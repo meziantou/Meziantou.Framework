@@ -1,0 +1,1 @@
+//p/following-sibling::*[1] != //li/following-sibling::*[1]

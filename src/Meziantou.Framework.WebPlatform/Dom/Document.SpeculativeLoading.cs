@@ -16,9 +16,14 @@ public partial class Document
     private List<HtmlScriptElement>? _speculationRulesScripts;
     private string? _speculationRulesBaseUrl;
     private int _speculationRulesDomVersion = -1;
+    private int _speculationRuleSetsVersion;
+    private SpeculativeLoads? _speculativeLoads;
 
     /// <summary>https://html.spec.whatwg.org/multipage/speculative-loading.html#document-sr-sets</summary>
     internal List<SpeculationRuleSet>? SpeculationRuleSets { get; private set; }
+
+    /// <summary>The number of times the candidates of the speculation rules were computed (for the tests).</summary>
+    internal int SpeculativeLoadComputationCount { get; private set; }
 
     /// <summary>https://wicg.github.io/nav-speculation/prefetch.html#document-prefetch-records (the prerender records included).</summary>
     internal List<PrefetchRecord>? PrefetchRecords { get; private set; }
@@ -53,6 +58,7 @@ public partial class Document
     internal void AddSpeculationRuleSet(SpeculationRuleSet ruleSet)
     {
         (SpeculationRuleSets ??= []).Add(ruleSet);
+        _speculationRuleSetsVersion++;
         ConsiderSpeculativeLoads();
     }
 
@@ -60,6 +66,7 @@ public partial class Document
     {
         if (SpeculationRuleSets?.Remove(ruleSet) == true)
         {
+            _speculationRuleSetsVersion++;
             ConsiderSpeculativeLoads();
         }
     }
@@ -80,7 +87,8 @@ public partial class Document
     /// <summary>
     /// The rendering of the document was updated: "when style recalculation would cause selector matching results to change,
     /// the user agent must consider speculative loads" (the selectors of the document rules, and whether the links are
-    /// rendered). The candidates are computed again by each rendering update of a document that has document rules.
+    /// rendered). The links that are rendered are looked for by each rendering update of a document that has document rules, and
+    /// the candidates are computed again when they changed.
     /// </summary>
     internal void ConsiderSpeculativeLoadsForRendering()
     {
@@ -135,81 +143,122 @@ public partial class Document
             }
         }
 
+        if (SpeculationRuleSets is not { Count: > 0 } ruleSets)
+        {
+            _speculativeLoads = null;
+            CancelRecordsNoLongerSpeculated([]);
+            return;
+        }
+
+        // The links are gathered, then the candidates are computed again only when the rules or the selected links changed: the
+        // rendering updates (e.g. the frames of an animation) usually change neither
+        var previous = _speculativeLoads;
+        var canPrerender = NavigationalPrefetch.CanPrerender(this);
+        var hasDocumentRules = HasDocumentSpeculationRules;
+        var hyperlinks = hasDocumentRules ? FindSpeculationHyperlinks(previous) : null;
+        var links = hyperlinks?.Hyperlinks.FindAll(static link => link.Url is not null && FocusModel.IsBeingRendered(link.Element)) ?? [];
+        SpeculativeLoads loads;
+        if (previous is not null && previous.RuleSetsVersion == _speculationRuleSetsVersion && previous.CanPrerender == canPrerender && previous.Links.SequenceEqual(links)
+            && (!previous.HasSelectors || (previous.DomVersion == DomVersion && previous.ElementStateVersion == ElementStateVersion)))
+        {
+            loads = previous;
+            loads.Hyperlinks = hyperlinks;
+        }
+        else
+        {
+            loads = new SpeculativeLoads
+            {
+                RuleSetsVersion = _speculationRuleSetsVersion,
+                CanPrerender = canPrerender,
+                DomVersion = DomVersion,
+                ElementStateVersion = ElementStateVersion,
+                HasSelectors = hasDocumentRules && ruleSets.Exists(static ruleSet => ruleSet.PrefetchRules.Exists(static rule => rule.Predicate is { HasSelectors: true }) || ruleSet.PrerenderRules.Exists(static rule => rule.Predicate is { HasSelectors: true })),
+                Hyperlinks = hyperlinks,
+                Links = links,
+                Candidates = GetSpeculativeLoadCandidates(ruleSets, links, canPrerender),
+            };
+            _speculativeLoads = loads;
+            SpeculativeLoadComputationCount++;
+            CancelRecordsNoLongerSpeculated(loads.Candidates);
+        }
+
+        // Without interest of the user, only the immediate candidates can be enacted
+        if (interests is null && !loads.HasImmediateCandidates)
+            return;
+
+        foreach (var group in loads.Groups)
+        {
+            if (ShouldEnact(group[0], interests))
+            {
+                NavigationalPrefetch.Start(this, group[0], group);
+            }
+        }
+    }
+
+    /// <summary>The candidates of the rule sets: the URLs of the list rules, and the links that the document rules select.</summary>
+    private static List<SpeculativeLoadCandidate> GetSpeculativeLoadCandidates(List<SpeculationRuleSet> ruleSets, List<SpeculationLink> links, bool canPrerender)
+    {
+        // The equal search variances share an instance, so that comparing the candidates does not compare their parameters
+        var variances = new Dictionary<UrlSearchVariance, UrlSearchVariance>();
         var candidates = new List<SpeculativeLoadCandidate>();
-        if (SpeculationRuleSets is { } ruleSets)
+        foreach (var ruleSet in ruleSets)
         {
             // The prerender rules are treated as prefetch rules when the navigable cannot prerender
-            var canPrerender = NavigationalPrefetch.CanPrerender(this);
-            List<(Element Link, UrlRecord Url)>? links = null;
-            foreach (var ruleSet in ruleSets)
-            {
-                AddCandidates(ruleSet.PrefetchRules, isPrerender: false);
-                AddCandidates(ruleSet.PrerenderRules, isPrerender: canPrerender);
-            }
-
-            void AddCandidates(List<SpeculationRule> rules, bool isPrerender)
-            {
-                foreach (var rule in rules)
-                {
-                    foreach (var url in rule.Urls)
-                    {
-                        candidates.Add(new SpeculativeLoadCandidate(url, rule, rule.ReferrerPolicy, isPrerender));
-                    }
-
-                    if (rule.Predicate is { } predicate)
-                    {
-                        links ??= FindSpeculationLinks();
-                        foreach (var (link, url) in links)
-                        {
-                            if (predicate.Matches(link, url))
-                            {
-                                // https://html.spec.whatwg.org/multipage/speculative-loading.html#compute-a-speculative-load-referrer-policy
-                                var referrerPolicy = rule.ReferrerPolicy.Length > 0 ? rule.ReferrerPolicy : HyperlinkElementUtils.GetReferrerPolicy(link);
-                                candidates.Add(new SpeculativeLoadCandidate(url, rule, referrerPolicy, isPrerender));
-                            }
-                        }
-                    }
-                }
-            }
+            AddCandidates(ruleSet.PrefetchRules, isPrerender: false);
+            AddCandidates(ruleSet.PrerenderRules, isPrerender: canPrerender);
         }
 
-        if (PrefetchRecords is { } records)
+        return candidates;
+
+        void AddCandidates(List<SpeculationRule> rules, bool isPrerender)
         {
-            foreach (var record in records.ToArray())
+            foreach (var rule in rules)
             {
-                if (!candidates.Exists(record.IsStillBeingSpeculated))
+                if (!variances.TryGetValue(rule.NoVarySearchHint, out var noVarySearchHint))
                 {
-                    NavigationalPrefetch.CancelAndDiscard(this, record);
+                    noVarySearchHint = rule.NoVarySearchHint;
+                    variances.Add(noVarySearchHint, noVarySearchHint);
+                }
+
+                foreach (var url in rule.Urls)
+                {
+                    candidates.Add(new SpeculativeLoadCandidate(url, rule, noVarySearchHint, rule.ReferrerPolicy, isPrerender));
+                }
+
+                if (rule.Predicate is not { } predicate)
+                    continue;
+
+                foreach (var link in links)
+                {
+                    if (predicate.Matches(link.Element, link.Url!))
+                    {
+                        // https://html.spec.whatwg.org/multipage/speculative-loading.html#compute-a-speculative-load-referrer-policy
+                        var referrerPolicy = rule.ReferrerPolicy.Length > 0 ? rule.ReferrerPolicy : HyperlinkElementUtils.GetReferrerPolicy(link.Element);
+                        candidates.Add(new SpeculativeLoadCandidate(link.Url!, rule, noVarySearchHint, referrerPolicy, isPrerender));
+                    }
                 }
             }
         }
+    }
 
-        // The groups of redundant candidates: the candidates of a group that are at least as eager as its first candidate
-        var groups = new List<List<SpeculativeLoadCandidate>>();
+    /// <summary>Cancels and discards the prefetch records that no candidate still speculates (https://wicg.github.io/nav-speculation/prefetch.html#prefetch-record-still-being-speculated).</summary>
+    private void CancelRecordsNoLongerSpeculated(List<SpeculativeLoadCandidate> candidates)
+    {
+        if (PrefetchRecords is not { Count: > 0 } records)
+            return;
+
+        var speculated = new HashSet<PrefetchRecordKey>();
         foreach (var candidate in candidates)
         {
-            var group = new List<SpeculativeLoadCandidate> { candidate };
-            foreach (var other in candidates)
-            {
-                if (!ReferenceEquals(other, candidate) && other.IsPrerender == candidate.IsPrerender && other.Eagerness <= candidate.Eagerness && candidate.IsRedundantWith(other))
-                {
-                    group.Add(other);
-                }
-            }
-
-            if (!groups.Exists(existing => existing.Count == group.Count && existing.TrueForAll(group.Contains)))
-            {
-                groups.Add(group);
-            }
+            speculated.Add(candidate.GetRecordKey());
         }
 
-        foreach (var group in groups)
+        foreach (var record in records.ToArray())
         {
-            var candidate = group[0];
-            if (!ShouldEnact(candidate, interests))
-                continue;
-
-            NavigationalPrefetch.Start(this, new PrefetchRecord(candidate, CollectTags(group)));
+            if (!speculated.Contains(record.Key))
+            {
+                NavigationalPrefetch.CancelAndDiscard(this, record);
+            }
         }
     }
 
@@ -228,51 +277,44 @@ public partial class Document
 
         foreach (var (url, eagerness) in interests)
         {
-            if (eagerness >= candidate.Eagerness && candidate.Rule.NoVarySearchHint.AreEquivalent(candidate.Url, url))
+            if (eagerness >= candidate.Eagerness && candidate.NoVarySearchHint.AreEquivalent(candidate.Url, url))
                 return true;
         }
 
         return false;
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/speculative-loading.html#collect-tags-from-speculative-load-candidates</summary>
-    private static List<string?> CollectTags(List<SpeculativeLoadCandidate> candidates)
-    {
-        var tags = new List<string?>();
-        foreach (var candidate in candidates)
-        {
-            foreach (var tag in candidate.Rule.Tags)
-            {
-                if (!tags.Contains(tag))
-                {
-                    tags.Add(tag);
-                }
-            }
-        }
-
-        tags.Sort(static (a, b) => a is null ? (b is null ? 0 : -1) : b is null ? 1 : string.CompareOrdinal(a, b));
-        return tags;
-    }
-
     /// <summary>
-    /// The links of https://html.spec.whatwg.org/multipage/speculative-loading.html#find-matching-links: the <c>a</c> and
-    /// <c>area</c> elements with an <c>href</c> attribute that are being rendered, whose URL is an HTTP(S) URL.
+    /// The hyperlinks that https://html.spec.whatwg.org/multipage/speculative-loading.html#find-matching-links considers, whether
+    /// they are rendered or not: the <c>a</c> and <c>area</c> elements with an <c>href</c> attribute. The hyperlinks that
+    /// did not change since <paramref name="previous"/> keep their object.
     /// </summary>
-    private List<(Element Link, UrlRecord Url)> FindSpeculationLinks()
+    private SpeculationHyperlinks FindSpeculationHyperlinks(SpeculativeLoads? previous)
     {
-        var links = new List<(Element, UrlRecord)>();
+        var baseUrl = DocumentBaseUrl.Serialize();
+        var previousHyperlinks = previous?.Hyperlinks is { } candidate && candidate.BaseUrl == baseUrl && candidate.Encoding == Encoding ? candidate : null;
+        if (previousHyperlinks is not null && previousHyperlinks.DomVersion == DomVersion)
+            return previousHyperlinks;
+
+        var hyperlinks = new List<SpeculationLink>();
         foreach (var node in ShadowIncludingInclusiveDescendants())
         {
-            if (node is not Element element || element is not (HtmlAnchorElement or HtmlAreaElement) || !element.HasAttribute("href"))
+            if (node is not Element element || element is not (HtmlAnchorElement or HtmlAreaElement) || element.GetAttributeValue("href") is not { } href)
                 continue;
 
-            if (HyperlinkElementUtils.GetUrl(element) is not { Scheme: "http" or "https" } url || !FocusModel.IsBeingRendered(element))
+            var rel = element.GetAttributeValue("rel");
+            var referrerPolicy = element.GetAttributeValue("referrerpolicy");
+            if (previousHyperlinks is not null && hyperlinks.Count < previousHyperlinks.Hyperlinks.Count && previousHyperlinks.Hyperlinks[hyperlinks.Count] is var known
+                && ReferenceEquals(known.Element, element) && known.Href == href && known.Rel == rel && known.ReferrerPolicy == referrerPolicy)
+            {
+                hyperlinks.Add(known);
                 continue;
+            }
 
-            links.Add((element, url));
+            hyperlinks.Add(new SpeculationLink(element, href, rel, referrerPolicy, HyperlinkElementUtils.GetUrl(element) is { Scheme: "http" or "https" } url ? url : null));
         }
 
-        return links;
+        return new SpeculationHyperlinks(DomVersion, baseUrl, Encoding, hyperlinks);
     }
 
     /// <summary>
@@ -492,12 +534,109 @@ public partial class Document
     }
 }
 
+/// <summary>A hyperlink that the document rules may select. <see cref="Url"/> is null when it is not an HTTP(S) URL.</summary>
+internal sealed class SpeculationLink(Element element, string href, string? rel, string? referrerPolicy, UrlRecord? url)
+{
+    public Element Element { get; } = element;
+
+    public string Href { get; } = href;
+
+    public string? Rel { get; } = rel;
+
+    public string? ReferrerPolicy { get; } = referrerPolicy;
+
+    public UrlRecord? Url { get; } = url;
+}
+
+/// <summary>The hyperlinks of a document in shadow-including tree order, and what their URLs were computed with.</summary>
+internal sealed record SpeculationHyperlinks(int DomVersion, string BaseUrl, Encodings.WebEncodingId Encoding, List<SpeculationLink> Hyperlinks);
+
+/// <summary>The candidates of the speculation rules of a document, and what they were computed with.</summary>
+internal sealed class SpeculativeLoads
+{
+    private bool? _hasImmediateCandidates;
+
+    public required int RuleSetsVersion { get; init; }
+
+    public required bool CanPrerender { get; init; }
+
+    public required int DomVersion { get; init; }
+
+    public required int ElementStateVersion { get; init; }
+
+    /// <summary>Whether the candidates depend on selectors: on the DOM and on the states of the elements.</summary>
+    public required bool HasSelectors { get; init; }
+
+    /// <summary>All the hyperlinks of the document, or null when no rule selects links.</summary>
+    public required SpeculationHyperlinks? Hyperlinks { get; set; }
+
+    /// <summary>The hyperlinks with an HTTP(S) URL that are being rendered.</summary>
+    public required List<SpeculationLink> Links { get; init; }
+
+    public required List<SpeculativeLoadCandidate> Candidates { get; init; }
+
+    public bool HasImmediateCandidates => _hasImmediateCandidates ??= Candidates.Exists(static candidate => candidate.Eagerness == SpeculationEagerness.Immediate);
+
+    /// <summary>
+    /// The groups of redundant candidates (https://html.spec.whatwg.org/multipage/speculative-loading.html#sl-candidate-redundant-with):
+    /// each group starts with a candidate, followed by the other candidates redundant with it that are at least as eager. The
+    /// candidates of the same eagerness that are redundant with each other have the same group.
+    /// </summary>
+    public List<List<SpeculativeLoadCandidate>> Groups => field ??= CreateGroups(Candidates);
+
+    private static List<List<SpeculativeLoadCandidate>> CreateGroups(List<SpeculativeLoadCandidate> candidates)
+    {
+        var redundantCandidates = new Dictionary<(bool IsPrerender, UrlSearchVariance NoVarySearchHint, string Url), List<SpeculativeLoadCandidate>>();
+        var knownGroups = new HashSet<(List<SpeculativeLoadCandidate> RedundantCandidates, SpeculationEagerness Eagerness)>();
+        var firstCandidates = new List<(SpeculativeLoadCandidate Candidate, List<SpeculativeLoadCandidate> RedundantCandidates)>();
+        foreach (var candidate in candidates)
+        {
+            var key = (candidate.IsPrerender, candidate.NoVarySearchHint, candidate.NoVarySearchHint.GetEquivalenceKey(candidate.Url));
+            if (!redundantCandidates.TryGetValue(key, out var list))
+            {
+                list = [];
+                redundantCandidates.Add(key, list);
+            }
+
+            if (knownGroups.Add((list, candidate.Eagerness)))
+            {
+                firstCandidates.Add((candidate, list));
+            }
+
+            list.Add(candidate);
+        }
+
+        var groups = new List<List<SpeculativeLoadCandidate>>(firstCandidates.Count);
+        foreach (var (candidate, list) in firstCandidates)
+        {
+            var group = new List<SpeculativeLoadCandidate> { candidate };
+            foreach (var other in list)
+            {
+                if (!ReferenceEquals(other, candidate) && other.Eagerness <= candidate.Eagerness)
+                {
+                    group.Add(other);
+                }
+            }
+
+            groups.Add(group);
+        }
+
+        return groups;
+    }
+}
+
+/// <summary>What a prefetch record and a candidate have in common when the record is still being speculated (https://wicg.github.io/nav-speculation/prefetch.html#prefetch-record-still-being-speculated).</summary>
+internal readonly record struct PrefetchRecordKey(bool IsPrerender, string Url, bool RequiresAnonymousClientIp, UrlSearchVariance NoVarySearchHint, string ReferrerPolicy);
+
 /// <summary>https://html.spec.whatwg.org/multipage/speculative-loading.html#speculative-load-candidate (a prefetch candidate or a prerender candidate).</summary>
-internal sealed class SpeculativeLoadCandidate(UrlRecord url, SpeculationRule rule, string referrerPolicy, bool isPrerender)
+internal sealed class SpeculativeLoadCandidate(UrlRecord url, SpeculationRule rule, UrlSearchVariance noVarySearchHint, string referrerPolicy, bool isPrerender)
 {
     public UrlRecord Url { get; } = url;
 
     public SpeculationRule Rule { get; } = rule;
+
+    /// <summary>The hint of the rule: the candidates with equal hints share its instance.</summary>
+    public UrlSearchVariance NoVarySearchHint { get; } = noVarySearchHint;
 
     public SpeculationEagerness Eagerness => Rule.Eagerness;
 
@@ -505,7 +644,5 @@ internal sealed class SpeculativeLoadCandidate(UrlRecord url, SpeculationRule ru
 
     public bool IsPrerender { get; } = isPrerender;
 
-    /// <summary>https://html.spec.whatwg.org/multipage/speculative-loading.html#sl-candidate-redundant-with</summary>
-    public bool IsRedundantWith(SpeculativeLoadCandidate other)
-        => Rule.NoVarySearchHint.Equals(other.Rule.NoVarySearchHint) && Rule.NoVarySearchHint.AreEquivalent(Url, other.Url);
+    public PrefetchRecordKey GetRecordKey() => new(IsPrerender, Url.Serialize(), Rule.RequiresAnonymousClientIp, NoVarySearchHint, ReferrerPolicy);
 }

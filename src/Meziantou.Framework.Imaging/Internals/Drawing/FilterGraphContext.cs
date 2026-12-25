@@ -221,9 +221,7 @@ internal sealed class FilterGraphContext : IDisposable
     /// <summary>Gets a color in the colors of the primitive being computed, as fractions of one, with straight alpha.</summary>
     public (double Red, double Green, double Blue, double Alpha) GetColor(Rgba64 color)
     {
-        var red = color.R / 65535.0;
-        var green = color.G / 65535.0;
-        var blue = color.B / 65535.0;
+        var (red, green, blue, alpha) = Processor.GetColor(color);
         if (!_current!.IsColorSpaceNeutral && _current.ColorSpace == FilterColorSpace.LinearRgb)
         {
             red = DeterministicSrgbTransfer.Decode(red);
@@ -231,7 +229,7 @@ internal sealed class FilterGraphContext : IDisposable
             blue = DeterministicSrgbTransfer.Decode(blue);
         }
 
-        return (red, green, blue, color.A / 65535.0);
+        return (red, green, blue, alpha);
     }
 
     /// <summary>Makes the pixels of a surface outside a rectangle transparent.</summary>

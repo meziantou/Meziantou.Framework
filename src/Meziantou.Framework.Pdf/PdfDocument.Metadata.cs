@@ -19,6 +19,7 @@ public sealed partial class PdfDocument
     /// <param name="packet">The XMP packet.</param>
     public void SetXmpMetadata(ReadOnlySpan<byte> packet)
     {
+        _information?.ClearRemoved();
         if (Catalog[PdfNames.Metadata] is PdfReference && Catalog.Get<PdfStream>(PdfNames.Metadata) is { } existing)
         {
             if (HasMetadata(existing, packet))
@@ -61,7 +62,7 @@ public sealed partial class PdfDocument
     public void UpdateXmpMetadata(int padding)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(padding);
-        SetXmpMetadata(XmpPacketWriter.Write(Information, [], existingPacket: TryGetXmpMetadata(), padding: padding));
+        SetXmpMetadata(XmpPacketWriter.Write(Information, [], existingPacket: XmpPacketWriter.Parse(TryGetXmpMetadata()), padding: padding));
     }
 
     /// <summary>Gets the XMP metadata, or <see langword="null"/> when the document has none or its stream cannot be decoded.</summary>

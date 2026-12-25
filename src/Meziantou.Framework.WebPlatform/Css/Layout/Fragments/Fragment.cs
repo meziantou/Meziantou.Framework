@@ -212,6 +212,9 @@ internal abstract class Fragment
         Offset = offset;
     }
 
+    /// <summary>Removes the fragment from its parent, which keeps it in its <see cref="Children"/>: it is placed again by another parent.</summary>
+    private protected void Detach() => Parent = null;
+
     /// <summary>Whether the fragment is a copy of a fragment that is painted elsewhere (see <see cref="CloneSubtree"/>).</summary>
     internal bool IsRepeated { get; private set; }
 
@@ -319,13 +322,17 @@ internal sealed class BoxFragment : Fragment
             _flags |= OverflowFlags.ScrollContainer;
         }
 
-        // https://drafts.csswg.org/css-transforms-1/#transformable-element: the non-replaced inline boxes are not transformable
-        if (!box.IsInlineBox && box.Kind is not (ContainerBoxKind.Viewport or ContainerBoxKind.TableGrid) && layout.HasTransform)
-        {
-            _flags |= OverflowFlags.Transformed;
-        }
-
+        UpdateTransformed();
         _inFlowChildCount = ChildrenSpan.Length;
+    }
+
+    /// <summary>Updates whether the fragment is transformed by the style of its box (see <see cref="LayoutResultCache.SetPlacedBoxStyle"/>).</summary>
+    internal void UpdateTransformed()
+    {
+        // https://drafts.csswg.org/css-transforms-1/#transformable-element: the non-replaced inline boxes are not transformable
+        var box = Box;
+        var isTransformed = SvgTransform is not null || (!box.IsInlineBox && box.Kind is not (ContainerBoxKind.Viewport or ContainerBoxKind.TableGrid) && box.Style.Layout.HasTransform);
+        _flags = isTransformed ? _flags | OverflowFlags.Transformed : _flags & ~OverflowFlags.Transformed;
     }
 
     /// <summary>
@@ -381,6 +388,7 @@ internal sealed class BoxFragment : Fragment
         public double StitchedOffset;
         public (BoxFragment Fragment, PhysicalOffset Offset)[]? DecorationParts;
         public GapGeometry? GapGeometry;
+        public Dictionary<ContainerBox, double>? ClearanceExtents;
         public LogicalRect[]? ColumnRects;
         public GridContainerState? GridState;
         public MathFragmentData? MathData;
@@ -392,6 +400,7 @@ internal sealed class BoxFragment : Fragment
         public PendingOutOfFlowList? PendingOutOfFlow;
         public PhysicalRect? ReplacedContentRect;
         public PhysicalOffset RelativeOffset;
+        public PhysicalOffset? InlineFlowOffset;
         public double[]? SvgTransform;
 
         public RareData Clone() => (RareData)MemberwiseClone();
@@ -542,6 +551,18 @@ internal sealed class BoxFragment : Fragment
     }
 
     /// <summary>
+    /// For the children split out of inline boxes (see <see cref="ContainerBox.SplitInlineParent"/>) that were moved down below
+    /// floats, the distance from the position they would have without their clearance and their block-start margin to their
+    /// border box, or null: the anonymous block box that contains them starts at that position. (They are kept by the parent,
+    /// which places the children: a child can be used again at another position, see <see cref="LayoutResultCache"/>.)
+    /// </summary>
+    internal Dictionary<ContainerBox, double>? ClearanceExtents
+    {
+        get => _rareData?.ClearanceExtents;
+        set => GetRareData(value is not null)?.ClearanceExtents = value;
+    }
+
+    /// <summary>
     /// The column boxes of a multi-column container (https://drafts.csswg.org/css-multicol-2/#column-pseudo), in the logical
     /// coordinates of the fragment, in the order of the columns (the column boxes have no fragment): the originating boxes of the
     /// <c>::column::scroll-marker</c> pseudo-elements and the snap areas of <c>::column</c>; they contribute to the scrollable
@@ -668,6 +689,32 @@ internal sealed class BoxFragment : Fragment
     }
 
     /// <summary>
+    /// The position of a fragment of a relatively positioned inline box without its <see cref="RelativeOffset"/>, when it is not zero:
+    /// the fragment is moved from this position (see <see cref="MoveInlineBox"/>), so the rounding errors do not add up.
+    /// </summary>
+    internal PhysicalOffset? InlineFlowOffset
+    {
+        get => _rareData?.InlineFlowOffset;
+        set => GetRareData(value is not null)?.InlineFlowOffset = value;
+    }
+
+    /// <summary>
+    /// Moves a fragment of an inline box to the position given by the new insets of its box (see
+    /// <see cref="LayoutResultCache.SetPlacedInlineBoxStyle"/>).
+    /// </summary>
+    /// <param name="space">The constraint space of the contents of the block container.</param>
+    internal void MoveInlineBox(in ConstraintSpace space)
+    {
+        var flowOffset = InlineFlowOffset is { } offset && offset + RelativeOffset == Offset ? offset : Offset - RelativeOffset;
+        PositionedLayout.SetRelativeOffset(Box, this, space);
+        Offset = flowOffset + RelativeOffset;
+        InlineFlowOffset = RelativeOffset == PhysicalOffset.Zero ? null : flowOffset;
+    }
+
+    /// <summary>Discards the overflow rectangles of the fragment: a descendant moved.</summary>
+    internal void InvalidateOverflow() => _flags &= ~OverflowFlags.OverflowComputed;
+
+    /// <summary>
     /// The offset of a sticky positioned box (https://drafts.csswg.org/css-position-3/#stickypos-insets) for the current scroll
     /// positions (see <see cref="StickyConstraints"/>): <see cref="Fragment.Offset"/> includes it.
     /// </summary>
@@ -716,17 +763,21 @@ internal sealed class BoxFragment : Fragment
             }
         }
 
-        return new ReuseState(Margin, FirstBaseline, LastBaseline, offsets);
+        return new ReuseState(Margin, RelativeOffset, FirstBaseline, LastBaseline, offsets);
     }
 
     /// <summary>
     /// Restores the state of a fragment kept by the layout result cache before it is used again by a new layout pass: its parent
-    /// sets its used margins (a flex or grid item, an absolutely positioned box), hides it, or moves its children and its
-    /// baselines (the alignment of the contents of a table cell); the sticky offsets are applied after each pass.
+    /// sets its used margins (a flex or grid item, an absolutely positioned box), adds the relative offset of the inline box that is
+    /// its containing block to its own one, hides it, or moves its children and its baselines (the alignment of the contents of a
+    /// table cell); the sticky offsets are applied after each pass. As a fragment that was just laid out, it has no parent until it is
+    /// placed: its position in the previous fragment tree is not the one of the layout in progress (see <see cref="AnchorQuery"/>).
     /// </summary>
     internal void PrepareForReuse(in ReuseState state)
     {
+        Detach();
         Margin = state.Margin;
+        RelativeOffset = state.RelativeOffset;
         FirstBaseline = state.FirstBaseline;
         LastBaseline = state.LastBaseline;
         IsHiddenForPaint = false;
@@ -739,7 +790,7 @@ internal sealed class BoxFragment : Fragment
     }
 
     /// <summary>The state of a fragment restored when it is used again (see <see cref="SaveStateForReuse"/>).</summary>
-    internal readonly record struct ReuseState(Sides<double> Margin, double? FirstBaseline, double? LastBaseline, PhysicalOffset[]? ChildOffsets);
+    internal readonly record struct ReuseState(Sides<double> Margin, PhysicalOffset RelativeOffset, double? FirstBaseline, double? LastBaseline, PhysicalOffset[]? ChildOffsets);
 
     /// <summary>The number of the layout pass that created the fragment (<see cref="LayoutContext.Pass"/>), set by <see cref="LayoutContext.LayoutBox"/>.</summary>
     internal int LayoutPass { get; set; }
@@ -776,6 +827,21 @@ internal sealed class BoxFragment : Fragment
         foreach (var child in ChildrenSpan)
         {
             if (child is BoxFragment box && (box.ChildTakenPass == pass || box.DescendantTakenPass == pass))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Returns whether a fragment of the subtree, below the children, was placed in another parent in any layout pass (see <see cref="LostDescendantInPass"/>).</summary>
+    internal bool LostDescendant()
+    {
+        if (DescendantTakenPass != 0)
+            return true;
+
+        foreach (var child in ChildrenSpan)
+        {
+            if (child is BoxFragment { ChildTakenPass: not 0 } or BoxFragment { DescendantTakenPass: not 0 })
                 return true;
         }
 
@@ -1198,6 +1264,17 @@ internal sealed class BoxFragment : Fragment
     {
         AppendChildren(children);
         _flags &= ~OverflowFlags.OverflowComputed;
+    }
+
+    /// <summary>
+    /// Adds an empty fragment of an inline box, which is painted (with its effects) and is not a fragment of the layout of the box
+    /// (see <see cref="PageInlineLayer"/>).
+    /// </summary>
+    internal BoxFragment AddEmptyInlineFragment(ContainerBox inline, PhysicalOffset offset)
+    {
+        var fragment = new BoxFragment(inline, PhysicalSize.Zero, border: default, padding: default, margin: default, children: null) { Offset = offset };
+        base.AppendChildren([fragment]);
+        return fragment;
     }
 
     /// <summary>

@@ -20,9 +20,9 @@ public abstract partial class WebGLRenderingContextBase
 
     internal WebGLBuffer? UniformBufferBinding { get; private protected set; }
 
-    internal WebGLIndexedBinding[] UniformBufferBindings { get; }
+    internal WebGLIndexedBinding[] UniformBufferBindings { get; private set; }
 
-    internal WebGLVertexArrayState DefaultVertexArray { get; }
+    internal WebGLVertexArrayState DefaultVertexArray { get; private set; }
 
     internal WebGLVertexArrayState BoundVertexArray { get; private protected set; }
 
@@ -37,9 +37,9 @@ public abstract partial class WebGLRenderingContextBase
     internal int ActiveTextureUnit { get; private set; }
 
     /// <summary>The textures bound to the units, by unit and target (<see cref="GetTargetIndex"/>).</summary>
-    internal WebGLTexture?[][] TextureUnits { get; }
+    internal WebGLTexture?[][] TextureUnits { get; private set; }
 
-    internal WebGLSampler?[] SamplerUnits { get; }
+    internal WebGLSampler?[] SamplerUnits { get; private set; }
 
     /// <summary>The index of a texture target in <see cref="TextureUnits"/>.</summary>
     internal static int GetTargetIndex(uint target) => target switch
@@ -204,7 +204,10 @@ public abstract partial class WebGLRenderingContextBase
             return;
         }
 
-        SetBufferData(target, new byte[size], usage);
+        if (GetBufferDataTarget(target, usage) is { } buffer)
+        {
+            buffer.Data = AllocateBufferData(size);
+        }
     }
 
     /// <summary>
@@ -227,31 +230,43 @@ public abstract partial class WebGLRenderingContextBase
         if (!WebGLData.TryGetBytes(data, out var bytes, out _))
             throw new TypeErrorException("The data is not a buffer source");
 
-        SetBufferData(target, bytes.ToArray(), usage);
+        SetBufferData(target, bytes.Span, usage);
     }
 
-    private protected void SetBufferData(uint target, byte[] data, uint usage)
+    private protected void SetBufferData(uint target, ReadOnlySpan<byte> data, uint usage)
     {
-        if (!IsValidUsage(usage))
+        if (GetBufferDataTarget(target, usage) is { } buffer)
         {
-            SynthesizeError(INVALID_ENUM);
-            return;
+            var copy = AllocateBufferData(data.Length);
+            data.CopyTo(copy);
+            buffer.Data = copy;
         }
+    }
 
-        if (!TryGetBufferBinding(target, out var get, out _))
+    /// <summary>Returns the buffer whose data is replaced, after setting its usage, or null with an error.</summary>
+    private WebGLBuffer? GetBufferDataTarget(uint target, uint usage)
+    {
+        if (!IsValidUsage(usage) || !TryGetBufferBinding(target, out var get, out _))
         {
             SynthesizeError(INVALID_ENUM);
-            return;
+            return null;
         }
 
         if (get() is not { } buffer)
         {
             SynthesizeError(INVALID_OPERATION);
-            return;
+            return null;
         }
 
-        buffer.Data = data;
         buffer.Usage = usage;
+        return buffer;
+    }
+
+    /// <summary>Allocates the data of a buffer, after the check of the memory limit of the script.</summary>
+    private static byte[] AllocateBufferData(long size)
+    {
+        RunningScript.EnsureCanAllocate(size);
+        return new byte[size];
     }
 
     private bool IsValidUsage(uint usage) => usage is STREAM_DRAW or STATIC_DRAW or DYNAMIC_DRAW || (IsWebGL2 && usage is STREAM_READ or STREAM_COPY or STATIC_READ or STATIC_COPY or DYNAMIC_READ or DYNAMIC_COPY);
@@ -385,6 +400,13 @@ public abstract partial class WebGLRenderingContextBase
         {
             ReadFramebufferBinding = null;
         }
+
+        foreach (var attachment in framebuffer.Attachments.Values)
+        {
+            ReleaseAttachment(attachment);
+        }
+
+        framebuffer.Attachments.Clear();
     }
 
     /// <summary>Creates a renderbuffer (https://registry.khronos.org/webgl/specs/latest/1.0/#5.14.7).</summary>
@@ -434,6 +456,7 @@ public abstract partial class WebGLRenderingContextBase
         }
 
         DetachFromBoundFramebuffers(renderbuffer);
+        ReleaseImagesOfUnusedObject(renderbuffer);
     }
 
     /// <summary>Detaches a deleted object from the framebuffers bound to the context.</summary>
@@ -449,6 +472,7 @@ public abstract partial class WebGLRenderingContextBase
                 if (attachment.Object == value)
                 {
                     framebuffer.Attachments.Remove(point);
+                    ReleaseAttachment(attachment);
                 }
             }
         }
@@ -494,6 +518,10 @@ public abstract partial class WebGLRenderingContextBase
             SynthesizeError(INVALID_OPERATION);
             return;
         }
+
+        var bytes = (long)width * height * WebGLImage.BytesPerTexel;
+        if (!ReserveTextureStorage(renderbuffer, bytes, bytes, renderbuffer.Image?.StorageBytes ?? 0))
+            return;
 
         renderbuffer.Image = new WebGLImage(width, height, 1, format, 0);
         renderbuffer.Samples = samples == 0 ? 0 : WebGLLimits.MaxSamples;
@@ -647,6 +675,7 @@ public abstract partial class WebGLRenderingContextBase
         }
 
         DetachFromBoundFramebuffers(texture);
+        ReleaseImagesOfUnusedObject(texture);
     }
 
     /// <summary>Returns the texture bound to a target of the active unit (the cube map for its faces).</summary>

@@ -60,6 +60,8 @@ public abstract class AudioScheduledSourceNode : AudioNode
     /// <summary>Marks the source as started at a time (for the overloads of start that take more arguments).</summary>
     private protected void MarkStarted(double when)
     {
+        Context.AddToRendering(this);
+        Context.EnsureCanAllocateRenderingBuffers(this);
         IsStarted = true;
         StartTime = when;
         OnStarted();
@@ -91,6 +93,8 @@ public abstract class AudioScheduledSourceNode : AudioNode
     }
 
     internal override bool RequiresProcessing => IsStarted && !HasEnded;
+
+    private protected override bool CanBeSuspended => true;
 
     /// <summary>The first frame of the playback (the frame at or after the start time).</summary>
     private protected long StartFrame => FrameAtOrAfter(StartTime);

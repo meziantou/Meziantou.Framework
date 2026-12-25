@@ -311,6 +311,20 @@ internal readonly record struct StorageKey(string Origin, Guid? PartitionNonce, 
     }
 
     /// <summary>
+    /// The partition of the caches whose content a page could observe with the time of an operation: the storage key of an
+    /// environment (see <see cref="Obtain"/>) with the site of its origin instead of its origin, serialized. An environment
+    /// whose origin is opaque has its own partition.
+    /// </summary>
+    public static string GetSitePartition(Document environment)
+    {
+        if (Obtain(environment) is not { } key)
+            return GetOpaqueSite(environment.Origin);
+
+        var partition = (key with { Origin = GetSite(environment.Origin), Bucket = null }).Serialize();
+        return key.PartitionNonce is { } nonce ? partition + "^" + nonce.ToString("D") : partition;
+    }
+
+    /// <summary>
     /// The storage key of an environment of origin <paramref name="origin"/> created in <paramref name="navigable"/> (e.g. the
     /// reserved client of a navigation), or of a worker created by the document of <paramref name="navigable"/> when
     /// <paramref name="isNavigable"/> is false.
@@ -374,7 +388,7 @@ internal readonly record struct StorageKey(string Origin, Guid? PartitionNonce, 
 
         var topLevelOrigin = parent.Top.Document.Origin;
         if (topLevelOrigin.IsOpaque)
-            return (OpaqueSites.GetValue(topLevelOrigin, static _ => "opaque:" + Guid.NewGuid().ToString("D")), false);
+            return (GetOpaqueSite(topLevelOrigin), false);
 
         var site = GetSite(topLevelOrigin);
         if (!OriginRecord.IsSameSite(origin, topLevelOrigin))
@@ -391,6 +405,8 @@ internal readonly record struct StorageKey(string Origin, Guid? PartitionNonce, 
 
     // The serialization of the sites of the opaque origins: an opaque origin is only same site with itself
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OriginRecord, string> OpaqueSites = [];
+
+    private static string GetOpaqueSite(OriginRecord origin) => OpaqueSites.GetValue(origin, static _ => "opaque:" + Guid.NewGuid().ToString("D"));
 
     /// <summary>The site of a tuple origin (https://html.spec.whatwg.org/multipage/browsers.html#obtain-a-site), serialized: <c>scheme://registrable-domain</c>.</summary>
     private static string GetSite(OriginRecord origin) => origin.Scheme + "://" + (Urls.PublicSuffixList.GetRegistrableDomain(origin.Host) ?? origin.Host.Serialized);

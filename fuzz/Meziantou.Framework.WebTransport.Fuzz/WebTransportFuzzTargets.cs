@@ -381,6 +381,48 @@ public static partial class WebTransportFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The first byte gives the size of the chunks (1 to 16 bytes) a stream returns the rest of the input in. The reads of a
+    /// CONNECT stream do not depend on these chunks: the datagrams, the requests to drain, the code and the reason that close
+    /// the session and the error are the ones of a stream that returns the whole input at once.
+    /// </summary>
+    [FuzzTarget("webtransport-connect-stream")]
+    [FuzzSeedSource(nameof(GetConnectStreamSeeds))]
+    internal static void ConnectStreamTarget(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+
+        var content = data[1..].ToArray();
+        var expected = ReadConnectStream(content, chunkSize: int.MaxValue);
+        var actual = ReadConnectStream(content, chunkSize: (data[0] & 0x0F) + 1);
+        FuzzAssert.Equal(expected.CloseInfo, actual.CloseInfo, "The close code or reason depends on the chunks");
+        FuzzAssert.Equal(expected.HasMoreData, actual.HasMoreData, "The data after the CLOSE capsule depends on the chunks");
+        FuzzAssert.Equal(expected.DrainCount, actual.DrainCount, "The number of DRAIN capsules depends on the chunks");
+        FuzzAssert.Equal(expected.Error, actual.Error, "The error depends on the chunks");
+        FuzzAssert.True(expected.Datagrams.SequenceEqual(actual.Datagrams), "The datagrams depend on the chunks");
+        if (expected.Error is { } error)
+        {
+            FuzzAssert.True(error is Http3ErrorCode.FrameError or Http3ErrorCode.FrameUnexpected or Http3ErrorCode.MessageError or Http3ErrorCode.ExcessiveLoad, "The stream was rejected with an unexpected error");
+        }
+    }
+
+    private static (WebTransportCloseInfo? CloseInfo, bool HasMoreData, int DrainCount, List<string> Datagrams, long? Error) ReadConnectStream(byte[] content, int chunkSize)
+    {
+        var drainCount = 0;
+        var datagrams = new List<string>();
+        try
+        {
+            var reader = new Http3FrameReader(new ChunkedStream(content, chunkSize));
+            var (closeInfo, hasMoreData) = WebTransportSession.ReadCapsulesAsync(reader, () => drainCount++, payload => datagrams.Add(Convert.ToHexString(payload.Span))).GetAwaiter().GetResult();
+            return (closeInfo, hasMoreData, drainCount, datagrams, Error: null);
+        }
+        catch (Http3ProtocolException ex)
+        {
+            return (null, false, drainCount, datagrams, ex.ErrorCode);
+        }
+    }
+
     /// <summary>A SETTINGS frame that parses has unique, non-reserved identifiers.</summary>
     [FuzzTarget("webtransport-settings")]
     [FuzzSeedSource(nameof(GetSettingsSeeds))]
@@ -393,6 +435,31 @@ public static partial class WebTransportFuzzTargets
         }
         catch (Http3ProtocolException)
         {
+        }
+    }
+
+    /// <summary>
+    /// A GOAWAY frame that decodes holds one variable-length integer, which the client only accepts when it identifies a
+    /// request. The other ones are rejected with H3_FRAME_ERROR or H3_ID_ERROR.
+    /// </summary>
+    [FuzzTarget("webtransport-goaway")]
+    [FuzzSeedSource(nameof(GetVariableLengthIntegerSeeds))]
+    internal static void GoAwayTarget(ReadOnlySpan<byte> data)
+    {
+        var isValid = VariableLengthInteger.TryRead(data, out var expectedId, out var length) && length == data.Length;
+        foreach (var isServer in (ReadOnlySpan<bool>)[true, false])
+        {
+            var isValidId = isServer || expectedId % 4 == 0;
+            try
+            {
+                FuzzAssert.Equal(expectedId, Http3Connection.DecodeGoAway(data, isServer), "The identifier is wrong");
+                FuzzAssert.True(isValid && isValidId, "An invalid GOAWAY frame was accepted");
+            }
+            catch (Http3ProtocolException ex)
+            {
+                FuzzAssert.False(isValid && isValidId, "A valid GOAWAY frame was rejected");
+                FuzzAssert.Equal(isValid ? Http3ErrorCode.IdError : Http3ErrorCode.FrameError, ex.ErrorCode, "The frame was rejected with the wrong error");
+            }
         }
     }
 
@@ -532,6 +599,22 @@ public static partial class WebTransportFuzzTargets
         yield return ("close", Capsule.EncodeClose(42, "bye"));
         yield return ("drain", Capsule.Encode(Capsule.DrainWebTransportSession, []));
         yield return ("datagram-and-close", [.. Capsule.Encode(Capsule.Datagram, "payload"u8), .. Capsule.EncodeClose(0, "")]);
+    }
+
+    // The first byte is the size of the chunks, minus 1
+    private static IEnumerable<(string Name, byte[] Data)> GetConnectStreamSeeds()
+    {
+        var close = Capsule.EncodeClose(42, "bye");
+        var datagram = Capsule.Encode(Capsule.Datagram, "payload"u8);
+        var drain = Capsule.Encode(Capsule.DrainWebTransportSession, []);
+        byte[] oversized = [0x00, 0xBF, 0xFF, 0xFF, 0xFF];
+        yield return ("datagram-drain-and-close", [0, .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, [.. datagram, .. drain, .. close])]);
+        yield return ("close-in-two-frames", [2, .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, close.AsSpan(0, 5)), .. Http3FrameReader.EncodeFrame(0x21, "reserved"u8), .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, close.AsSpan(5))]);
+        yield return ("data-after-close", [0, .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, [.. close, .. datagram])]);
+        yield return ("invalid-capsule-after-close", [0, .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, [.. close, .. oversized])]);
+        yield return ("invalid-capsule-after-datagram", [0, .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, [.. datagram, .. oversized])]);
+        yield return ("truncated-capsule", [15, .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, close.AsSpan(0, 6))]);
+        yield return ("settings", [0, .. Http3FrameReader.EncodeFrame(Http3FrameType.Settings, [])]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetSettingsSeeds()

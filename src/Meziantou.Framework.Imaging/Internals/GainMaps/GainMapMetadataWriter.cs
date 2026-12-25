@@ -13,9 +13,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal static class GainMapMetadataWriter
 {
     private const string GainMapNamespace = "http://ns.adobe.com/hdr-gain-map/1.0/";
-    private const string ContainerNamespace = "http://ns.google.com/photos/1.0/container/";
-    private const string ItemNamespace = "http://ns.google.com/photos/1.0/container/item/";
-    private const string RdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    internal const string ContainerNamespace = "http://ns.google.com/photos/1.0/container/";
+    internal const string ItemNamespace = "http://ns.google.com/photos/1.0/container/item/";
+    internal const string RdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
     private const string XmpMetaNamespace = "adobe:ns:meta/";
 
     /// <summary>
@@ -193,8 +193,11 @@ internal static class GainMapMetadataWriter
 
         return output.ToArray();
 
-        static bool IsGainMapNode(XmlNode node) => node.NamespaceURI is GainMapNamespace or ContainerNamespace or ItemNamespace;
+        static bool IsGainMapNode(XmlNode node) => IsGainMapNamespace(node.NamespaceURI);
     }
+
+    /// <summary>Determines whether a namespace is one of the properties that this class writes.</summary>
+    internal static bool IsGainMapNamespace(string namespaceUri) => namespaceUri is GainMapNamespace or ContainerNamespace or ItemNamespace;
 
     private static string Format(double value) => value.ToString(CultureInfo.InvariantCulture);
 

@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
@@ -198,6 +199,7 @@ public sealed class OpenTelemetryReceiverTests
         using var response = await app.HttpClient.PostAsync("/v1/logs", content, XunitCancellationToken);
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Contains("text/plain", await ReadErrorMessageAsync(response, "application/x-protobuf"), StringComparison.Ordinal);
         Assert.Empty(app.Receiver.Logs);
     }
 
@@ -212,7 +214,91 @@ public sealed class OpenTelemetryReceiverTests
         using var response = await app.HttpClient.PostAsync("/v1/traces", content, XunitCancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.StartsWith("The request body is not a valid OTLP message: ", await ReadErrorMessageAsync(response, "application/x-protobuf"), StringComparison.Ordinal);
         Assert.Empty(app.Receiver.Traces);
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("null")]
+    [InlineData("""{"resourceSpans":1}""")]
+    public async Task Http_InvalidJsonPayload_Returns400WithAJsonStatus(string payload)
+    {
+        await using var app = await TestApplication.CreateAsync();
+
+        using var response = await PostJsonAsync(app.HttpClient, "/v1/traces", payload);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.StartsWith("The request body is not a valid OTLP message: ", await ReadErrorMessageAsync(response, "application/json"), StringComparison.Ordinal);
+        Assert.Empty(app.Receiver.Traces);
+    }
+
+    [Theory]
+    [InlineData("gzip", false)]
+    [InlineData("identity,unknown", false)]
+    [InlineData("unknown", true)]
+    public async Task Http_UnsupportedContentEncoding_Returns415(string contentEncoding, bool useRequestDecompression)
+    {
+        await using var app = await TestApplication.CreateAsync(
+            configureServices: static services => services.AddRequestDecompression(),
+            configureApp: app =>
+            {
+                if (useRequestDecompression)
+                {
+                    app.UseRequestDecompression();
+                }
+            });
+
+        using var content = new ByteArrayContent([0x1F, 0x8B]);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        Assert.True(content.Headers.TryAddWithoutValidation("Content-Encoding", contentEncoding));
+        using var response = await app.HttpClient.PostAsync("/v1/logs", content, XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Equal(["identity"], response.Headers.GetValues("Accept-Encoding"));
+        var message = await ReadErrorMessageAsync(response, "application/json");
+        Assert.Contains($"'{contentEncoding}'", message, StringComparison.Ordinal);
+        Assert.Contains("UseRequestDecompression", message, StringComparison.Ordinal);
+        Assert.Empty(app.Receiver.Logs);
+    }
+
+    [Fact]
+    public async Task Http_IdentityContentEncoding_IsAccepted()
+    {
+        await using var app = await TestApplication.CreateAsync();
+
+        using var content = new ByteArrayContent(new ExportLogsServiceRequest().ToByteArray());
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/x-protobuf");
+        content.Headers.ContentEncoding.Add("identity");
+        using var response = await app.HttpClient.PostAsync("/v1/logs", content, XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Single(app.Receiver.Logs);
+    }
+
+    [Fact]
+    public async Task Http_BodyRefusedByTheServer_ReturnsItsStatusCode()
+    {
+        await using var app = await TestApplication.CreateAsync(configureApp: static app => app.Use(static (context, next) =>
+        {
+            context.Request.Body = new ChunkedReadStream([1, 2, 3], chunkSize: 3, new BadHttpRequestException("Request body too large.", StatusCodes.Status413PayloadTooLarge));
+            return next(context);
+        }));
+
+        using var response = await PostAsync(app.HttpClient, "/v1/logs", new ExportLogsServiceRequest());
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Contains("Request body too large.", await ReadErrorMessageAsync(response, "application/x-protobuf"), StringComparison.Ordinal);
+        Assert.Empty(app.Receiver.Logs);
+    }
+
+    private static async Task<string> ReadErrorMessageAsync(HttpResponseMessage response, string expectedContentType)
+    {
+        Assert.Equal(expectedContentType, response.Content.Headers.ContentType?.MediaType);
+        var status = expectedContentType is "application/json"
+            ? JsonParser.Default.Parse<Google.Rpc.Status>(await response.Content.ReadAsStringAsync(XunitCancellationToken))
+            : Google.Rpc.Status.Parser.ParseFrom(await response.Content.ReadAsByteArrayAsync(XunitCancellationToken));
+        return status.Message;
     }
 
     [Fact]
@@ -424,39 +510,563 @@ public sealed class OpenTelemetryReceiverTests
         Assert.DoesNotContain(spans, span => span.Name == "child-2");
     }
 
+    [Theory]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans, "root,child-1,child-2,child-3", "root,child-1")]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans, "child-1,root,child-2,child-3", "child-1,root")]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans, "child-1,child-2,root,child-3", "child-1,root")]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans, "child-1,child-2,child-3,root", "child-1,root")]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropOldestSpans, "root,child-1,child-2,child-3", "root,child-3")]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropOldestSpans, "child-1,root,child-2,child-3", "root,child-3")]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropOldestSpans, "child-1,child-2,root,child-3", "root,child-3")]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropOldestSpans, "child-1,child-2,child-3,root", "child-3,root")]
+    public async Task TailSampler_PerTraceLimit_KeepsTheRootSpan(OpenTelemetryTailBufferOverflowPolicy overflowPolicy, string spans, string expected)
+    {
+        foreach (var useSeveralRequests in new[] { false, true })
+        {
+            var contexts = new List<OpenTelemetryTailTraceContext>();
+            var handler = CreateTailSamplerHandler(new FakeTimeProvider());
+            var tailSampler = new OpenTelemetryTailSampler
+            {
+                MaxBufferedSpansPerTrace = 2,
+                OverflowPolicy = overflowPolicy,
+                DecisionDelay = TimeSpan.FromSeconds(1),
+                ShouldSample = (context, _) =>
+                {
+                    contexts.Add(context);
+                    return ValueTask.FromResult(true);
+                },
+            };
+
+            var names = spans.Split(',');
+            var rejectedCount = 0L;
+            foreach (var requestNames in useSeveralRequests ? names.Chunk(1) : [names])
+            {
+                rejectedCount += await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(
+                    "00000000000000000000000000000071",
+                    [.. requestNames.Select(static name => ("0000000000000071", name is "root" ? null : "0000000000000071", name))]));
+            }
+
+            await handler.StopAsync(tailSampler, static (_, _, _) => ValueTask.CompletedTask, XunitCancellationToken);
+
+            var context = Assert.Single(contexts);
+            Assert.Equal(expected, string.Join(',', context.Spans.Select(static span => span.Name)));
+            Assert.Equal("root", context.RootSpan?.Name);
+            Assert.False(context.TimedOut);
+            Assert.Equal(2, rejectedCount);
+        }
+    }
+
     [Fact]
-    public async Task Http_TailFilter_DropOldestSpans_WhenPerTraceLimitIsExceeded()
+    public async Task Http_TailFilter_DropNewestSpans_EvaluatesTheTraceWhenItsRootSpanArrivesLast()
+    {
+        await using var app = await TestApplication.CreateAsync(configureServices: static services => services.Configure<OpenTelemetryReceiverOptions>(static options => options.Samplers.Add(new OpenTelemetryTailSampler
+        {
+            MaxBufferedSpansPerTrace = 2,
+            OverflowPolicy = OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans,
+            ShouldSample = static (context, _) => ValueTask.FromResult(context.RootSpan?.Name is "root" && !context.TimedOut),
+        })));
+
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest(
+            "00000000000000000000000000000071",
+            ("0000000000000072", "0000000000000071", "child-1"),
+            ("0000000000000073", "0000000000000071", "child-2")));
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest("00000000000000000000000000000071", ("0000000000000071", null, "root")));
+
+        Assert.Equal(["child-1", "root"], GetTraceSpans(app.Receiver).Select(static span => span.Name).ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Http_TailFilter_SpansReceivedAfterTheRootSpan_FollowTheDecision(bool useShouldSample)
+    {
+        var sampleCount = 0;
+        await using var app = await TestApplication.CreateAsync(configureServices: services => services.Configure<OpenTelemetryReceiverOptions>(options => options.Samplers.Add(new OpenTelemetryTailSampler
+        {
+            ShouldSample = !useShouldSample ? null : (context, _) =>
+            {
+                sampleCount++;
+                return ValueTask.FromResult(context.RootSpan?.Name is "POST /checkout");
+            },
+        })));
+
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest("00000000000000000000000000000071", ("0000000000000071", null, "POST /checkout")));
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest("00000000000000000000000000000072", ("0000000000000072", null, "GET /health")));
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest("00000000000000000000000000000071", ("0000000000000073", "0000000000000071", "payment service: charge")));
+        using var response = await PostAsync(app.HttpClient, "/v1/traces", CreateTraceRequest("00000000000000000000000000000072", ("0000000000000074", "0000000000000072", "health child")));
+
+        string[] expected = useShouldSample ? ["POST /checkout", "payment service: charge"] : ["POST /checkout", "GET /health", "payment service: charge", "health child"];
+        Assert.Equal(expected, GetTraceSpans(app.Receiver).Select(static span => span.Name).ToArray());
+        Assert.Equal(useShouldSample ? 2 : 0, sampleCount);
+
+        // The trace is dropped on purpose: its spans are not rejected
+        Assert.Null(ExportTraceServiceResponse.Parser.ParseFrom(await response.Content.ReadAsByteArrayAsync(XunitCancellationToken)).PartialSuccess);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TailSampler_SpansReceivedDuringTheEvaluation_FollowTheDecisionWithoutWaitingForIt(bool isKept)
+    {
+        var decision = new TaskCompletionSource<bool>();
+        var sampleCount = 0;
+        var dispatched = new ConcurrentQueue<string>();
+        var handler = CreateTailSamplerHandler(new FakeTimeProvider());
+        var tailSampler = new OpenTelemetryTailSampler
+        {
+            ShouldSample = (_, _) =>
+            {
+                sampleCount++;
+                return new ValueTask<bool>(decision.Task);
+            },
+        };
+
+        const string TraceId = "00000000000000000000000000000071";
+        var rootTask = HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000071", null, "root")), dispatched);
+        Assert.Equal(0, await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000072", "0000000000000071", "child-1")), dispatched));
+        Assert.Equal(0, await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000073", "0000000000000071", "child-2")), dispatched));
+        Assert.False(rootTask.IsCompleted);
+        Assert.Empty(dispatched);
+
+        decision.SetResult(isKept);
+        await rootTask;
+
+        Assert.Equal(1, sampleCount);
+        Assert.Equal(isKept ? ["root", "child-1", "child-2"] : [], dispatched.ToArray());
+
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000074", "0000000000000071", "child-3")), dispatched);
+        Assert.Equal(1, sampleCount);
+        Assert.Equal(isKept ? ["root", "child-1", "child-2", "child-3"] : [], dispatched.ToArray());
+    }
+
+    [Fact]
+    public async Task TailSampler_SpansReceivedDuringTheEvaluation_AreBounded()
+    {
+        var decision = new TaskCompletionSource<bool>();
+        var dispatched = new ConcurrentQueue<string>();
+        var handler = CreateTailSamplerHandler(new FakeTimeProvider());
+        var tailSampler = new OpenTelemetryTailSampler
+        {
+            MaxBufferedSpansPerTrace = 2,
+            ShouldSample = (_, _) => new ValueTask<bool>(decision.Task),
+        };
+
+        const string TraceId = "00000000000000000000000000000071";
+        var rootTask = HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000071", null, "root")), dispatched);
+        Assert.Equal(0, await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000072", "0000000000000071", "child-1")), dispatched));
+        Assert.Equal(1, await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000073", "0000000000000071", "child-2"), ("0000000000000074", "0000000000000071", "child-3")), dispatched));
+        Assert.Equal(1, await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000075", "0000000000000071", "child-4")), dispatched));
+
+        decision.SetResult(true);
+        await rootTask;
+        Assert.Equal(["root", "child-1", "child-2"], dispatched.ToArray());
+    }
+
+    [Theory]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropWholeTrace)]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropOldestSpans)]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans)]
+    public async Task TailSampler_SpansReceivedBetweenTheDeadlineAndTheSweep_DoNotDropTheTrace(OpenTelemetryTailBufferOverflowPolicy overflowPolicy)
+    {
+        var timeProvider = new FakeTimeProvider();
+        var sampled = new List<int>();
+        var dispatched = new ConcurrentQueue<string>();
+        var handler = CreateTailSamplerHandler(timeProvider);
+        var tailSampler = new OpenTelemetryTailSampler
+        {
+            MaxTraceDuration = TimeSpan.FromMinutes(2),
+            MaxBufferedSpansPerTrace = 2,
+            OverflowPolicy = overflowPolicy,
+            ShouldSample = (context, _) =>
+            {
+                sampled.Add(context.Spans.Count);
+                return ValueTask.FromResult(context.TimedOut);
+            },
+        };
+
+        const string TraceId = "00000000000000000000000000000071";
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000072", "0000000000000071", "child-1"), ("0000000000000073", "0000000000000071", "child-2")), dispatched);
+        timeProvider.Advance(TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(5));
+        Assert.Equal(0, await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000074", "0000000000000071", "child-3")), dispatched));
+
+        Assert.Equal([2], sampled);
+        Assert.Equal(["child-1", "child-2", "child-3"], dispatched.ToArray());
+        Assert.Equal((0, 0L), handler.BufferUsage);
+    }
+
+    [Fact]
+    public async Task TailSampler_ShouldSampleException_DropsTheTrace()
+    {
+        var sampleCount = 0;
+        var dispatched = new ConcurrentQueue<string>();
+        var handler = CreateTailSamplerHandler(new FakeTimeProvider());
+        var tailSampler = new OpenTelemetryTailSampler
+        {
+            ShouldSample = (_, _) =>
+            {
+                sampleCount++;
+                throw new InvalidOperationException("Cannot decide");
+            },
+        };
+
+        const string TraceId = "00000000000000000000000000000071";
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000071", null, "root")), dispatched);
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000072", "0000000000000071", "child")), dispatched);
+
+        Assert.Equal(1, sampleCount);
+        Assert.Empty(dispatched);
+    }
+
+    [Fact]
+    public async Task TailSampler_Decision_IsForgottenAfterMaxTraceDuration()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var sampleCount = 0;
+        var handler = CreateTailSamplerHandler(timeProvider);
+        var tailSampler = new OpenTelemetryTailSampler
+        {
+            MaxTraceDuration = TimeSpan.FromMinutes(1),
+            ShouldSample = (_, _) =>
+            {
+                sampleCount++;
+                return ValueTask.FromResult(true);
+            },
+        };
+
+        // Each span extends the duration
+        for (var i = 0; i < 3; i++)
+        {
+            await HandleTracesAsync(handler, tailSampler, CreateTraceRequest("00000000000000000000000000000071", ("0000000000000071", null, "root")));
+            Assert.Equal(1, sampleCount);
+            timeProvider.Advance(TimeSpan.FromSeconds(59));
+        }
+
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest("00000000000000000000000000000071", ("0000000000000071", null, "root")));
+        Assert.Equal(2, sampleCount);
+    }
+
+    [Fact]
+    public async Task TailSampler_Decisions_AreBounded()
+    {
+        var sampled = new HashSet<string>(StringComparer.Ordinal);
+        var handler = CreateTailSamplerHandler(new FakeTimeProvider());
+        var tailSampler = new OpenTelemetryTailSampler
+        {
+            ShouldSample = (context, _) =>
+            {
+                sampled.Add(context.TraceId);
+                return ValueTask.FromResult(true);
+            },
+        };
+
+        static ExportTraceServiceRequest CreateRequest(int traceId) => CreateTraceRequest(traceId.ToString("X32", CultureInfo.InvariantCulture), ("0000000000000071", null, "root"));
+
+        for (var i = 1; i <= OpenTelemetryTraceTailSamplerHandler.MaxRememberedDecisionCount + 1; i++)
+        {
+            await HandleTracesAsync(handler, tailSampler, CreateRequest(i));
+        }
+
+        // Only the least recent decision is forgotten
+        sampled.Clear();
+        await HandleTracesAsync(handler, tailSampler, CreateRequest(2));
+        Assert.Empty(sampled);
+        await HandleTracesAsync(handler, tailSampler, CreateRequest(1));
+        Assert.Single(sampled);
+    }
+
+    [Fact]
+    public async Task Http_TailFilter_DecisionDelay_IsAppliedByTheBackgroundService()
     {
         var timeProvider = new FakeTimeProvider();
         await using var app = await TestApplication.CreateAsync(configureServices: services =>
         {
             services.AddSingleton<TimeProvider>(timeProvider);
-            services.Configure<OpenTelemetryReceiverOptions>(static options => options.Samplers.Add(new OpenTelemetryTailSampler
+            #region OpenTelemetryCollector_DecisionDelay
+            services.Configure<OpenTelemetryReceiverOptions>(options =>
             {
-                MaxTraceDuration = TimeSpan.FromMinutes(1),
-                SweepInterval = TimeSpan.FromHours(1),
-                MaxBufferedSpansPerTrace = 2,
-                MaxBufferedSpans = 10,
-                OverflowPolicy = OpenTelemetryTailBufferOverflowPolicy.DropOldestSpans,
-                ShouldSample = static (context, _) => ValueTask.FromResult(context.TimedOut),
-            }));
+                options.Samplers.Add(new OpenTelemetryTailSampler
+                {
+                    // Wait for the spans that the other services export after the root span
+                    DecisionDelay = TimeSpan.FromSeconds(10),
+                    ShouldSample = static (context, _) => ValueTask.FromResult(context.Spans.Any(span => span.Name is "POST /payment")),
+                });
+            });
+            #endregion
         });
 
-        await SendTracesAsync(app.HttpClient, CreateTraceRequest(
+        const string TraceId = "00000000000000000000000000000071";
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest(TraceId, ("0000000000000071", null, "root")));
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest(TraceId, ("0000000000000072", "0000000000000071", "POST /payment")));
+        Assert.Empty(app.Receiver.Traces);
+
+        await WaitForAsync(() =>
+        {
+            if (GetTraceSpans(app.Receiver).Count > 0)
+                return true;
+
+            timeProvider.Advance(TimeSpan.FromSeconds(10));
+            return false;
+        });
+
+        Assert.Single(app.Receiver.Traces);
+        Assert.Equal(["root", "POST /payment"], GetTraceSpans(app.Receiver).Select(static span => span.Name).ToArray());
+    }
+
+    [Fact]
+    public async Task TailSampler_DecisionDelay_DoesNotExceedMaxTraceDuration()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var contexts = new List<OpenTelemetryTailTraceContext>();
+        var handler = CreateTailSamplerHandler(timeProvider);
+        var tailSampler = new OpenTelemetryTailSampler
+        {
+            MaxTraceDuration = TimeSpan.FromMinutes(1),
+            DecisionDelay = TimeSpan.FromSeconds(30),
+            ShouldSample = (context, _) =>
+            {
+                contexts.Add(context);
+                return ValueTask.FromResult(true);
+            },
+        };
+
+        const string TraceId = "00000000000000000000000000000071";
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000072", "0000000000000071", "child")));
+        timeProvider.Advance(TimeSpan.FromSeconds(50));
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(TraceId, ("0000000000000071", null, "root")));
+        timeProvider.Advance(TimeSpan.FromSeconds(9));
+        await handler.FlushTimedOutTracesAsync(tailSampler, static (_, _, _) => ValueTask.CompletedTask, XunitCancellationToken);
+        Assert.Empty(contexts);
+
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        await handler.FlushTimedOutTracesAsync(tailSampler, static (_, _, _) => ValueTask.CompletedTask, XunitCancellationToken);
+        var context = Assert.Single(contexts);
+        Assert.False(context.TimedOut);
+        Assert.HasCount(2, context.Spans);
+    }
+
+    [Fact]
+    public async Task TailSampler_ClockGoingBackwards_DoesNotDelayTheOtherTraces()
+    {
+        var timeProvider = new ManualTimeProvider(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var dispatched = new ConcurrentQueue<string>();
+        var handler = CreateTailSamplerHandler(timeProvider);
+        var tailSampler = new OpenTelemetryTailSampler { MaxTraceDuration = TimeSpan.FromMinutes(1) };
+
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest("00000000000000000000000000000071", ("0000000000000072", "0000000000000071", "future")), dispatched);
+        timeProvider.UtcNow = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest("00000000000000000000000000000081", ("0000000000000082", "0000000000000081", "present")), dispatched);
+        timeProvider.UtcNow += TimeSpan.FromMinutes(1);
+        await handler.FlushTimedOutTracesAsync(tailSampler, (_, request, _) => EnqueueSpans(dispatched, request), XunitCancellationToken);
+
+        Assert.Equal(["present"], dispatched.ToArray());
+    }
+
+    [Fact]
+    public async Task Http_TailFilter_EvaluatesTheBufferedTracesWhenTheApplicationStops()
+    {
+        await using var app = await TestApplication.CreateAsync(configureServices: static services => services.Configure<OpenTelemetryReceiverOptions>(static options => options.Samplers.Add(new OpenTelemetryTailSampler
+        {
+            ShouldSample = static (context, _) => ValueTask.FromResult(context.TimedOut && context.Spans[0].Name is "keep"),
+        })));
+
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest("00000000000000000000000000000071", ("0000000000000072", "0000000000000071", "keep")));
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest("00000000000000000000000000000081", ("0000000000000082", "0000000000000081", "drop")));
+        Assert.Empty(app.Receiver.Traces);
+
+        await app.App.StopAsync(XunitCancellationToken);
+
+        Assert.Equal(["keep"], GetTraceSpans(app.Receiver).Select(static span => span.Name).ToArray());
+    }
+
+    [Fact]
+    public async Task TailSampler_Stop_DoesNotBufferTheNextSpans()
+    {
+        var dispatched = new ConcurrentQueue<string>();
+        var handler = CreateTailSamplerHandler(new FakeTimeProvider());
+        var tailSampler = new OpenTelemetryTailSampler();
+
+        await handler.StopAsync(tailSampler, static (_, _, _) => ValueTask.CompletedTask, XunitCancellationToken);
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest("00000000000000000000000000000071", ("0000000000000072", "0000000000000071", "child")), dispatched);
+
+        Assert.Equal(["child"], dispatched.ToArray());
+        Assert.Equal((0, 0L), handler.BufferUsage);
+    }
+
+    [Fact]
+    public async Task TailSampler_Stop_LogsTheTracesThatAreLost()
+    {
+        var logger = new FakeLogger<OpenTelemetryTraceTailSamplerHandler>();
+        var handler = new OpenTelemetryTraceTailSamplerHandler(new FakeTimeProvider(), logger);
+        var tailSampler = new OpenTelemetryTailSampler();
+        for (var i = 1; i <= 3; i++)
+        {
+            await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(i.ToString("X32", CultureInfo.InvariantCulture), ("0000000000000072", "0000000000000071", "child")));
+        }
+
+        // The token is canceled while the first trace is dispatched
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var dispatchCount = 0;
+        await handler.StopAsync(tailSampler, async (_, _, _) =>
+        {
+            dispatchCount++;
+            await cancellationTokenSource.CancelAsync();
+        }, cancellationTokenSource.Token);
+
+        Assert.Equal(1, dispatchCount);
+        Assert.StartsWith("2 buffered traces are lost", Assert.Single(logger.Messages), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Http_TailFilter_SpansWithoutTraceId_AreReportedToTheClient()
+    {
+        await using var app = await CreateTailSamplingApplicationAsync();
+
+        var request = CreateTraceRequest(
+            "",
+            ("0000000000000071", null, "no-trace-id-1"),
+            ("0000000000000072", null, "no-trace-id-2"));
+        using var response = await PostAsync(app.HttpClient, "/v1/traces", request);
+        var partialSuccess = ExportTraceServiceResponse.Parser.ParseFrom(await response.Content.ReadAsByteArrayAsync(XunitCancellationToken)).PartialSuccess;
+        Assert.Equal(2, partialSuccess.RejectedSpans);
+        Assert.Equal("Spans without a trace id were dropped", partialSuccess.ErrorMessage);
+        Assert.Empty(app.Receiver.Traces);
+
+        request.ResourceSpans.Add(CreateTraceRequest("00000000000000000000000000000071", ("0000000000000071", null, "root")).ResourceSpans);
+        using var mixedResponse = await PostAsync(app.HttpClient, "/v1/traces", request);
+        Assert.Equal(2, ExportTraceServiceResponse.Parser.ParseFrom(await mixedResponse.Content.ReadAsByteArrayAsync(XunitCancellationToken)).PartialSuccess.RejectedSpans);
+        Assert.Equal(["root"], GetTraceSpans(app.Receiver).Select(static span => span.Name).ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TailSampler_MaxBufferedBytes_EvictsTheLargestTraces(bool useResource)
+    {
+        var dispatched = new ConcurrentQueue<string>();
+        var handler = CreateTailSamplerHandler(new FakeTimeProvider());
+        var tailSampler = new OpenTelemetryTailSampler { MaxBufferedBytes = 100_000 };
+
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest("FF", ("0000000000000072", "0000000000000071", "small")), dispatched);
+        for (var i = 1; i <= 40; i++)
+        {
+            var name = new string((char)('a' + (i % 26)), 20_000);
+            var request = CreateTraceRequest(i.ToString("X32", CultureInfo.InvariantCulture), ("0000000000000072", "0000000000000071", useResource ? "child" : name));
+            if (useResource)
+            {
+                request.ResourceSpans[0].Resource = new() { Attributes = { new KeyValue { Key = "service.name", Value = new AnyValue { StringValue = name } } } };
+            }
+
+            // The spans that are evicted were sent by other requests
+            Assert.Equal(0, await HandleTracesAsync(handler, tailSampler, request, dispatched));
+            Assert.InRange(handler.BufferUsage.Size, 1, tailSampler.MaxBufferedBytes);
+        }
+
+        // The small trace is not evicted
+        await HandleTracesAsync(handler, tailSampler, CreateTraceRequest("FF", ("0000000000000071", null, "root")), dispatched);
+        Assert.Equal(["small", "root"], dispatched.ToArray());
+    }
+
+    [Theory]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropWholeTrace, 3)]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropOldestSpans, 2)]
+    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans, 1)]
+    public async Task TailSampler_EvictedSpansOfTheRequest_AreReportedToTheClient(OpenTelemetryTailBufferOverflowPolicy overflowPolicy, int maxBufferedSpansPerTrace)
+    {
+        var handler = CreateTailSamplerHandler(new FakeTimeProvider());
+        var tailSampler = new OpenTelemetryTailSampler { MaxBufferedBytes = 1_000, MaxBufferedSpansPerTrace = maxBufferedSpansPerTrace, OverflowPolicy = overflowPolicy };
+
+        var name = new string('a', 2_000);
+        var request = CreateTraceRequest(
             "00000000000000000000000000000071",
-            ("0000000000000071", null, "root"),
-            ("0000000000000072", "0000000000000071", "child-1"),
-            ("0000000000000073", "0000000000000071", "child-2")));
+            ("0000000000000072", "0000000000000071", name),
+            ("0000000000000073", "0000000000000071", name),
+            ("0000000000000074", "0000000000000071", name));
+        request.ResourceSpans.Add(CreateTraceRequest("00000000000000000000000000000081", ("0000000000000082", "0000000000000081", "small")).ResourceSpans);
 
-        timeProvider.Advance(TimeSpan.FromMinutes(2));
-        await SendTracesAsync(app.HttpClient, CreateTraceRequest("00000000000000000000000000000072", ("0000000000000074", null, "other-root")));
+        // Some spans can exceed the limit of the trace, and the other ones are evicted: each one is counted once
+        Assert.Equal(3, await HandleTracesAsync(handler, tailSampler, request));
+        Assert.Equal(1, handler.BufferUsage.SpanCount);
+    }
 
-        var spans = GetTraceSpans(app.Receiver);
-        var names = spans.Select(span => span.Name).ToList();
-        Assert.HasCount(2, names);
-        Assert.DoesNotContain("root", names);
-        Assert.Contains("child-1", names);
-        Assert.Contains("child-2", names);
+    [Fact]
+    public async Task TailSampler_MaxBufferedBytes_CountsTheSharedResourcesOnce()
+    {
+        const int TraceCount = 100;
+        static string GetTraceId(int index) => index.ToString("X32", CultureInfo.InvariantCulture);
+
+        var scopeSpans = new ScopeSpans { Scope = new() { Name = new string('b', 5_000) } };
+        for (var i = 1; i <= TraceCount; i++)
+        {
+            scopeSpans.Spans.Add(CreateTraceRequest(GetTraceId(i), ("0000000000000072", "0000000000000071", "child")).ResourceSpans[0].ScopeSpans[0].Spans);
+        }
+
+        var resource = new global::OpenTelemetry.Proto.Resource.V1.Resource { Attributes = { new KeyValue { Key = "service.name", Value = new AnyValue { StringValue = new string('a', 5_000) } } } };
+        var request = new ExportTraceServiceRequest { ResourceSpans = { new ResourceSpans { Resource = resource, ScopeSpans = { scopeSpans } } } };
+        var handler = CreateTailSamplerHandler(new FakeTimeProvider());
+        var tailSampler = new OpenTelemetryTailSampler { MaxBufferedBytes = request.CalculateSize() };
+
+        await HandleTracesAsync(handler, tailSampler, request);
+        Assert.Equal(TraceCount, handler.BufferUsage.SpanCount);
+        Assert.InRange(handler.BufferUsage.Size, 10_000, tailSampler.MaxBufferedBytes);
+
+        // The resource and the scope stay in memory until their last span leaves the buffer
+        for (var i = 1; i <= TraceCount; i++)
+        {
+            Assert.InRange(handler.BufferUsage.Size, 10_000, tailSampler.MaxBufferedBytes);
+            await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(GetTraceId(i), ("0000000000000071", null, "root")));
+        }
+
+        Assert.Equal((0, 0L), handler.BufferUsage);
+    }
+
+    [Fact]
+    public async Task TailSampler_MaxBufferedSpans_EvictsToALowerThreshold()
+    {
+        var handler = CreateTailSamplerHandler(new FakeTimeProvider());
+        var tailSampler = new OpenTelemetryTailSampler { MaxBufferedSpans = 100 };
+        for (var i = 1; i <= 101; i++)
+        {
+            Assert.Equal(i - 1, handler.BufferUsage.SpanCount);
+            await HandleTracesAsync(handler, tailSampler, CreateTraceRequest(i.ToString("X32", CultureInfo.InvariantCulture), ("0000000000000072", "0000000000000071", "child")));
+        }
+
+        Assert.Equal(90, handler.BufferUsage.SpanCount);
+    }
+
+    private static OpenTelemetryTraceTailSamplerHandler CreateTailSamplerHandler(TimeProvider timeProvider)
+    {
+        return new OpenTelemetryTraceTailSamplerHandler(timeProvider, Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenTelemetryTraceTailSamplerHandler>.Instance);
+    }
+
+    /// <summary>Sends a request to the handler, and returns the number of spans that are reported as rejected.</summary>
+    private static async Task<long> HandleTracesAsync(OpenTelemetryTraceTailSamplerHandler handler, OpenTelemetryTailSampler tailSampler, ExportTraceServiceRequest request, ConcurrentQueue<string>? dispatchedSpans = null)
+    {
+        var partialSuccess = new OpenTelemetryPartialSuccess();
+        await handler.HandleAsync(OpenTelemetryHandlerContext.CreateHttp("request", partialSuccess), request, tailSampler, (_, dispatchedRequest, _) => EnqueueSpans(dispatchedSpans, dispatchedRequest), XunitCancellationToken);
+        return partialSuccess.RejectedCount;
+    }
+
+    private static ValueTask EnqueueSpans(ConcurrentQueue<string>? queue, ExportTraceServiceRequest request)
+    {
+        foreach (var span in request.ResourceSpans.SelectMany(static resourceSpans => resourceSpans.ScopeSpans).SelectMany(static scopeSpans => scopeSpans.Spans))
+        {
+            queue?.Enqueue(span.Name);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private sealed class FakeLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Messages.Enqueue(formatter(state, exception));
     }
 
     [Fact]
@@ -765,6 +1375,7 @@ public sealed class OpenTelemetryReceiverTests
         using var response = await app.HttpClient.PostAsync("/v1/logs", content, XunitCancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.StartsWith("The request body cannot be decompressed: ", await ReadErrorMessageAsync(response, "application/x-protobuf"), StringComparison.Ordinal);
         Assert.Empty(app.Receiver.Logs);
     }
 
@@ -1223,6 +1834,21 @@ public sealed class OpenTelemetryReceiverTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => sampler.MaxBufferedSpans = value);
         Assert.Throws<ArgumentOutOfRangeException>(() => sampler.MaxBufferedSpansPerTrace = value);
+        Assert.Throws<ArgumentOutOfRangeException>(() => sampler.MaxBufferedBytes = value);
+    }
+
+    [Fact]
+    public void OpenTelemetryTailSampler_RejectsUndefinedOverflowPolicies()
+    {
+        var sampler = new OpenTelemetryTailSampler();
+        foreach (var policy in Enum.GetValues<OpenTelemetryTailBufferOverflowPolicy>())
+        {
+            sampler.OverflowPolicy = policy;
+            Assert.Equal(policy, sampler.OverflowPolicy);
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => sampler.OverflowPolicy = (OpenTelemetryTailBufferOverflowPolicy)3);
+        Assert.Throws<ArgumentOutOfRangeException>(() => sampler.OverflowPolicy = (OpenTelemetryTailBufferOverflowPolicy)(-1));
     }
 
     [Fact]
@@ -1232,7 +1858,47 @@ public sealed class OpenTelemetryReceiverTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => sampler.MaxTraceDuration = TimeSpan.Zero);
         Assert.Throws<ArgumentOutOfRangeException>(() => sampler.MaxTraceDuration = TimeSpan.FromSeconds(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => sampler.DecisionDelay = TimeSpan.FromSeconds(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => sampler.SweepInterval = TimeSpan.Zero);
+        Assert.Throws<ArgumentOutOfRangeException>(() => sampler.SweepInterval = TimeSpan.FromTicks(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => sampler.SweepInterval = TimeSpan.FromMilliseconds(uint.MaxValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => sampler.SweepInterval = TimeSpan.MaxValue);
+    }
+
+    [Fact]
+    public void OpenTelemetryTailSampler_SweepInterval_IsSupportedByTheTimer()
+    {
+        AssertInterval(TimeSpan.FromSeconds(30), new OpenTelemetryTailSampler());
+        AssertInterval(TimeSpan.FromHours(1), new OpenTelemetryTailSampler { MaxTraceDuration = TimeSpan.MaxValue });
+        AssertInterval(TimeSpan.FromHours(1), new OpenTelemetryTailSampler { MaxTraceDuration = TimeSpan.MaxValue, DecisionDelay = TimeSpan.MaxValue });
+        AssertInterval(TimeSpan.FromMilliseconds(1), new OpenTelemetryTailSampler { MaxTraceDuration = TimeSpan.FromTicks(1) });
+        AssertInterval(TimeSpan.FromSeconds(2), new OpenTelemetryTailSampler { DecisionDelay = TimeSpan.FromSeconds(8) });
+        AssertInterval(TimeSpan.FromMinutes(5), new OpenTelemetryTailSampler { DecisionDelay = TimeSpan.FromSeconds(8), SweepInterval = TimeSpan.FromMinutes(5) });
+        AssertInterval(TimeSpan.FromMilliseconds(1), new OpenTelemetryTailSampler { SweepInterval = TimeSpan.FromMilliseconds(1) });
+        AssertInterval(TimeSpan.FromMilliseconds(uint.MaxValue - 1), new OpenTelemetryTailSampler { SweepInterval = TimeSpan.FromMilliseconds(uint.MaxValue - 1) });
+
+        static void AssertInterval(TimeSpan expected, OpenTelemetryTailSampler sampler)
+        {
+            Assert.Equal(expected, sampler.GetSweepInterval());
+            using var timer = new PeriodicTimer(sampler.GetSweepInterval());
+        }
+    }
+
+    [Fact]
+    public async Task Http_TailFilter_MaxTraceDurationWithoutLimit_DoesNotStopTheApplication()
+    {
+        await using var app = await TestApplication.CreateAsync(configureServices: static services => services.Configure<OpenTelemetryReceiverOptions>(static options => options.Samplers.Add(new OpenTelemetryTailSampler
+        {
+            MaxTraceDuration = TimeSpan.MaxValue,
+        })));
+
+        var backgroundService = Assert.Single(app.App.Services.GetServices<IHostedService>().OfType<OpenTelemetryTailSamplerBackgroundService>());
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest("00000000000000000000000000000071", ("0000000000000072", "0000000000000071", "child")));
+        await SendTracesAsync(app.HttpClient, CreateTraceRequest("00000000000000000000000000000071", ("0000000000000071", null, "root")));
+
+        Assert.HasCount(2, GetTraceSpans(app.Receiver));
+        Assert.False(backgroundService.ExecuteTask!.IsCompleted);
+        Assert.False(app.App.Lifetime.ApplicationStopping.IsCancellationRequested);
     }
 
     [Fact]
@@ -1562,33 +2228,6 @@ public sealed class OpenTelemetryReceiverTests
         Assert.Fail("The condition was not met before the timeout");
     }
 
-#pragma warning disable CA5394 // The randomized tests are not security sensitive
-    [Theory]
-    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropWholeTrace)]
-    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropOldestSpans)]
-    [InlineData(OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans)]
-    public async Task TailSampler_LowerBoundsOfExpiration_GiveTheResultsOfAFullScan(OpenTelemetryTailBufferOverflowPolicy overflowPolicy)
-    {
-        var sampledCount = 0;
-        var dispatchedCount = 0;
-        var timedOutCount = 0;
-        for (var seed = 0; seed < 20; seed++)
-        {
-            var expected = await RunTailSamplerScenarioAsync(seed, overflowPolicy, disableExpirationLowerBounds: true);
-            var actual = await RunTailSamplerScenarioAsync(seed, overflowPolicy, disableExpirationLowerBounds: false);
-            Assert.Equal(expected, actual);
-
-            sampledCount += expected.Count(line => line.StartsWith("sample ", StringComparison.Ordinal));
-            dispatchedCount += expected.Count(line => line.StartsWith("dispatch ", StringComparison.Ordinal));
-            timedOutCount += expected.Count(line => line.Contains("timedOut=True", StringComparison.Ordinal));
-        }
-
-        // The scenarios accept and reject traces, and some of them time out
-        Assert.True(dispatchedCount > 0);
-        Assert.True(sampledCount > dispatchedCount);
-        Assert.True(timedOutCount > 0);
-    }
-
     private static readonly string[] JsonNormalizationInputs =
     [
         """{"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":"5B8EFFF798038103D269B633813FC60C","spanId":"EEE19B7EC3C1B174","parentSpanId":"EEE19B7EC3C1B173","name":"span"}]}]}]}""",
@@ -1661,6 +2300,7 @@ public sealed class OpenTelemetryReceiverTests
         AssertJsonNormalizationMatchesTheDocumentPath(Convert.FromHexString(hex.Replace(" ", "", StringComparison.Ordinal)));
     }
 
+#pragma warning disable CA5394 // The randomized tests are not security sensitive
     [Fact]
     public void Json_Normalization_RandomMutations_MatchTheDocumentPath()
     {
@@ -1700,6 +2340,8 @@ public sealed class OpenTelemetryReceiverTests
             AssertJsonNormalizationMatchesTheDocumentPath([.. data]);
         }
     }
+
+#pragma warning restore CA5394
 
     [Fact]
     public void Json_Normalization_UsualPayloadsAreConvertedInPlace()
@@ -1772,86 +2414,6 @@ public sealed class OpenTelemetryReceiverTests
             }
         }
     }
-
-    private static async Task<List<string>> RunTailSamplerScenarioAsync(int seed, OpenTelemetryTailBufferOverflowPolicy overflowPolicy, bool disableExpirationLowerBounds)
-    {
-        var random = new Random(seed);
-        var timeProvider = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
-        var handler = new OpenTelemetryTraceTailSamplerHandler(timeProvider, Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenTelemetryTraceTailSamplerHandler>.Instance)
-        {
-            DisableExpirationLowerBounds = disableExpirationLowerBounds,
-        };
-
-        var log = new List<string>();
-        var tailSampler = new OpenTelemetryTailSampler
-        {
-            MaxTraceDuration = TimeSpan.FromSeconds(random.Next(1, 60)),
-            MaxBufferedSpansPerTrace = random.Next(1, 8),
-            MaxBufferedSpans = random.Next(1, 200),
-            OverflowPolicy = overflowPolicy,
-            ShouldSample = (context, _) =>
-            {
-                log.Add($"sample {context.TraceId} {context.HandlerContext.Method} timedOut={context.TimedOut} spans={context.Spans.Count} root={context.IsRootSpanObserved} first={context.FirstSpanReceivedAt:O} at={context.EvaluationTime:O}");
-                // The trace ids differ in their first byte: its low nibble keeps 15 traces out of 16
-                return ValueTask.FromResult(context.TraceId[1] is not '0');
-            },
-        };
-
-        ValueTask Dispatch(OpenTelemetryHandlerContext context, ExportTraceServiceRequest request, CancellationToken cancellationToken)
-        {
-            log.Add($"dispatch {context.Method} {Convert.ToHexString(request.ToByteArray())}");
-            return ValueTask.CompletedTask;
-        }
-
-        var traceCount = random.Next(4, 300);
-        for (var i = 0; i < 3000; i++)
-        {
-            switch (random.Next(20))
-            {
-                case 0:
-                    // The clock can go backwards
-                    timeProvider.UtcNow += TimeSpan.FromMilliseconds(random.Next(-20_000, 60_000));
-                    break;
-
-                case 1:
-                    timeProvider.UtcNow += TimeSpan.FromMinutes(random.Next(-10, 11));
-                    break;
-
-                case 2:
-                    await handler.FlushTimedOutTracesAsync(tailSampler, Dispatch, XunitCancellationToken);
-                    log.Add($"flush {i}");
-                    break;
-
-                default:
-                    var scopeSpans = new ScopeSpans();
-                    var spanCount = random.Next(1, 5);
-                    for (var j = 0; j < spanCount; j++)
-                    {
-                        var traceId = new byte[16];
-                        BitConverter.TryWriteBytes(traceId, random.Next(traceCount));
-                        var spanId = new byte[8];
-                        random.NextBytes(spanId);
-                        scopeSpans.Spans.Add(new Span
-                        {
-                            TraceId = ByteString.CopyFrom(traceId),
-                            SpanId = ByteString.CopyFrom(spanId),
-                            ParentSpanId = random.Next(6) is 0 ? ByteString.Empty : ByteString.CopyFrom(spanId),
-                            Name = "span-" + j.ToString(CultureInfo.InvariantCulture),
-                        });
-                    }
-
-                    var request = new ExportTraceServiceRequest();
-                    request.ResourceSpans.Add(new ResourceSpans { ScopeSpans = { scopeSpans } });
-                    var partialSuccess = new OpenTelemetryPartialSuccess();
-                    await handler.HandleAsync(OpenTelemetryHandlerContext.CreateHttp("request-" + i.ToString(CultureInfo.InvariantCulture), partialSuccess), request, tailSampler, Dispatch, XunitCancellationToken);
-                    log.Add($"request {i} at {timeProvider.UtcNow:O} rejected={partialSuccess.RejectedCount} {partialSuccess.ErrorMessage}");
-                    break;
-            }
-        }
-
-        return log;
-    }
-#pragma warning restore CA5394
 
     private sealed class ManualTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {

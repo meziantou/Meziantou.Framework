@@ -134,7 +134,7 @@ internal ref partial struct Av1TileCoder
         _recordPosition = 0;
         if (_defersSymbols)
         {
-            workspace.AppendTape(int.MinValue | (r << 15) | c);
+            workspace.Tape.AppendSuperblock(r, c);
             _sink = SymbolSink.Tape;
         }
         else

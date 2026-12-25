@@ -1,5 +1,6 @@
 using System.Formats.Asn1;
 using System.Numerics;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using Meziantou.Framework.WebPlatform.Infra;
 
@@ -79,7 +80,11 @@ internal sealed class RsaKey
     /// a public exponent that is less than 3, even, or not less than 2^modulusLength - 1 is an OperationError). The base class
     /// library generates the keys with the common public exponent 65537, and the other ones are generated here.
     /// </summary>
-    public static RsaKey Generate(int modulusLength, BigInteger publicExponent)
+    /// <remarks>
+    /// The token stops the search of the primes between two tests of a candidate. The generation of the base class library cannot
+    /// be stopped: <paramref name="nativeGenerator"/> limits the concurrent ones.
+    /// </remarks>
+    public static RsaKey Generate(int modulusLength, BigInteger publicExponent, NativeRsaKeyGenerator nativeGenerator, CancellationToken cancellationToken)
     {
         // As the browsers, only the moduli of 256 to 16384 bits, multiples of 8, are supported. It is checked first so that
         // 2^modulusLength is only computed for a supported length.
@@ -99,11 +104,9 @@ internal sealed class RsaKey
             if (OperatingSystem.IsBrowser())
                 throw BrowserPlatform.NotSupported("RSA key generation");
 
-            using var rsa = RSA.Create();
-            if (rsa.LegalKeySizes.Any(size => modulusLength >= size.MinSize && modulusLength <= size.MaxSize && (size.SkipSize == 0 || (modulusLength - size.MinSize) % size.SkipSize == 0)))
+            if (IsLegalKeySize(modulusLength))
             {
-                rsa.KeySize = modulusLength;
-                var parameters = rsa.ExportParameters(includePrivateParameters: true);
+                var parameters = nativeGenerator.Generate(modulusLength, cancellationToken);
                 return new RsaKey(ToInteger(parameters.Modulus!), ToInteger(parameters.Exponent!), ToInteger(parameters.D!), ToInteger(parameters.P!), ToInteger(parameters.Q!), ToInteger(parameters.DP!), ToInteger(parameters.DQ!), ToInteger(parameters.InverseQ!));
             }
         }
@@ -112,8 +115,8 @@ internal sealed class RsaKey
         // modulusLength bits, and p - 1 is coprime with e
         while (true)
         {
-            var p = GeneratePrime(modulusLength - (modulusLength / 2), publicExponent);
-            var q = GeneratePrime(modulusLength / 2, publicExponent);
+            var p = GeneratePrime(modulusLength - (modulusLength / 2), publicExponent, cancellationToken);
+            var q = GeneratePrime(modulusLength / 2, publicExponent, cancellationToken);
             if (p == q)
                 continue;
 
@@ -130,6 +133,13 @@ internal sealed class RsaKey
             var d = ModInverse(publicExponent, lambda);
             return new RsaKey(n, publicExponent, d, p, q, d % (p - 1), d % (q - 1), ModInverse(q, p));
         }
+    }
+
+    [UnsupportedOSPlatform("browser")]
+    private static bool IsLegalKeySize(int modulusLength)
+    {
+        using var rsa = RSA.Create();
+        return rsa.LegalKeySizes.Any(size => modulusLength >= size.MinSize && modulusLength <= size.MaxSize && (size.SkipSize == 0 || (modulusLength - size.MinSize) % size.SkipSize == 0));
     }
 
     /// <summary>
@@ -578,11 +588,12 @@ internal sealed class RsaKey
         return ((oldS % m) + m) % m;
     }
 
-    private static BigInteger GeneratePrime(int bits, BigInteger publicExponent)
+    private static BigInteger GeneratePrime(int bits, BigInteger publicExponent, CancellationToken cancellationToken)
     {
         var bytes = new byte[(bits + 7) / 8];
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             RandomNumberGenerator.Fill(bytes);
             var excessBits = (bytes.Length * 8) - bits;
             bytes[0] &= (byte)(0xFF >> excessBits);
@@ -595,7 +606,7 @@ internal sealed class RsaKey
 
             bytes[^1] |= 1;
             var candidate = ToInteger(bytes);
-            if (!IsProbablePrime(candidate))
+            if (!IsProbablePrime(candidate, cancellationToken))
                 continue;
 
             if (BigInteger.GreatestCommonDivisor(candidate - 1, publicExponent) == 1)
@@ -604,7 +615,7 @@ internal sealed class RsaKey
     }
 
     // Trial division by the small primes, then the Miller-Rabin test (FIPS 186-5 appendix B.3)
-    private static bool IsProbablePrime(BigInteger n)
+    private static bool IsProbablePrime(BigInteger n, CancellationToken cancellationToken)
     {
         foreach (var prime in SmallPrimes)
         {
@@ -627,6 +638,7 @@ internal sealed class RsaKey
         var bytes = new byte[n.GetByteCount(isUnsigned: true)];
         for (var i = 0; i < rounds; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             BigInteger a;
             do
             {

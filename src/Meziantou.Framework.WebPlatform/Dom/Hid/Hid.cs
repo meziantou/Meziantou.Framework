@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -501,7 +502,9 @@ public sealed class HidDevice : EventTarget
     private readonly HashSet<TaskCompletionSource<object>> _pendingReceiveFeatureReports = [];
     private HidDeviceState _deviceState = HidDeviceState.Closed;
     private HidDeviceSession? _session;
+    private HostSessionOpening<HidDeviceSession>? _opening;
     private CancellationTokenSource? _sessionCancellation;
+    private TaskCompletionSource? _forgetting;
 
     internal HidDevice(GlobalHid state, HidHostDevice device)
     {
@@ -561,6 +564,21 @@ public sealed class HidDevice : EventTarget
 
     internal override GlobalScope? RelevantGlobal => Global;
 
+    /// <summary>The task of a <see cref="Forget"/> whose session is not closed yet, or null.</summary>
+    internal Task? PendingForget => _forgetting?.Task;
+
+    /// <summary>
+    /// The page gets the device from <see cref="Hid.RequestDevice"/> or <see cref="Hid.GetDevices"/>: a device that was
+    /// forgotten can be opened again (https://hid.spec.whatwg.org/#requestdevice-method, "set device.[[state]] to closed").
+    /// </summary>
+    internal void OnAllowed()
+    {
+        if (_deviceState == HidDeviceState.Forgotten)
+        {
+            _deviceState = HidDeviceState.Closed;
+        }
+    }
+
     /// <summary>
     /// Opens the device (https://hid.spec.whatwg.org/#open-method) with <see cref="HidHostDevice.OpenAsync"/>: the device then
     /// gets the <c>inputreport</c> events. The task fails with an <c>InvalidStateError</c> <see cref="DomException"/> when the
@@ -571,6 +589,12 @@ public sealed class HidDevice : EventTarget
     [IdlMember("open", "https://hid.spec.whatwg.org/#dom-hiddevice-open")]
     public Task Open()
     {
+        if (!Global.CanOpenDevices)
+            return Task.FromException(DomException.InvalidState("The document is not fully active, or the worker is closing."));
+
+        if (_deviceState is HidDeviceState.Forgetting or HidDeviceState.Forgotten)
+            return Task.FromException(DomException.InvalidState("The device was forgotten."));
+
         if (_deviceState != HidDeviceState.Closed)
             return Task.FromException(DomException.InvalidState("The device is already open."));
 
@@ -581,37 +605,29 @@ public sealed class HidDevice : EventTarget
             return Task.FromException(new DomException("The device is not connected.", "NetworkError"));
 
         _deviceState = HidDeviceState.Opening;
+        _state.AddUsedDevice(this);
         var cancellation = new CancellationTokenSource();
         _sessionCancellation = cancellation;
         var result = new TaskCompletionSource();
-        Task<HidDeviceSession> opening;
-        try
-        {
-            opening = HostDevice.OpenAsync(cancellation.Token);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            opening = Task.FromException<HidDeviceSession>(exception);
-        }
-
-        _ = opening.ContinueWith(
-            task => Global.QueueGlobalTask(() =>
+        _opening = HostSessionOpening<HidDeviceSession>.Start(
+            HostDevice.OpenAsync,
+            cancellation,
+            static session => _ = session.CloseAsync(),
+            Global.QueueGlobalTask,
+            (opening, session, _) =>
             {
-                if (!task.IsCompletedSuccessfully)
+                // The device was forgotten, disconnected or closed during the opening: its state is up to date
+                if (opening.IsAbandoned)
                 {
-                    if (_deviceState == HidDeviceState.Opening)
-                    {
-                        _deviceState = HidDeviceState.Closed;
-                    }
-
                     result.TrySetException(new DomException("Failed to open the device.", "NetworkError"));
                     return;
                 }
 
-                var session = task.Result;
-                if (_deviceState != HidDeviceState.Opening)
+                _opening = null;
+                if (session is null)
                 {
-                    _ = session.CloseAsync();
+                    _deviceState = HidDeviceState.Closed;
+                    _state.RemoveUsedDevice(this);
                     result.TrySetException(new DomException("Failed to open the device.", "NetworkError"));
                     return;
                 }
@@ -620,10 +636,7 @@ public sealed class HidDevice : EventTarget
                 session.InputReportReceived = (reportId, data) => Global.QueueGlobalTask(() => OnInputReportReceived(session, reportId, data));
                 _deviceState = HidDeviceState.Opened;
                 result.TrySetResult();
-            }),
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+            });
         return result.Task;
     }
 
@@ -665,14 +678,22 @@ public sealed class HidDevice : EventTarget
     [IdlMember("forget", "https://hid.spec.whatwg.org/#dom-hiddevice-forget")]
     public Task Forget()
     {
+        if (_forgetting is { } pending)
+        {
+            _state.Forget(HostDevice);
+            return pending.Task;
+        }
+
         _deviceState = HidDeviceState.Forgetting;
         AbortPendingReports();
         _state.Forget(HostDevice);
         var result = new TaskCompletionSource();
+        _forgetting = result;
         _ = CloseSession().ContinueWith(
             _ => Global.QueueGlobalTask(() =>
             {
                 _deviceState = HidDeviceState.Forgotten;
+                _forgetting = null;
                 result.TrySetResult();
             }),
             CancellationToken.None,
@@ -887,6 +908,9 @@ public sealed class HidDevice : EventTarget
 
     private Task CloseSession()
     {
+        _state.RemoveUsedDevice(this);
+        _opening?.Abandon();
+        _opening = null;
         _sessionCancellation?.Cancel();
         _sessionCancellation = null;
         var session = _session;
@@ -913,6 +937,10 @@ public sealed class HidDevice : EventTarget
 internal sealed class GlobalHid
 {
     private readonly Dictionary<HidHostDevice, HidDevice> _devices = [];
+
+    // The devices that are not closed. The page can keep the object of a device that was disconnected, which is not in
+    // _devices anymore, and open it when the device is connected again
+    private readonly HashSet<HidDevice> _usedDevices = [];
 
     public GlobalHid(GlobalScope global)
     {
@@ -954,7 +982,7 @@ internal sealed class GlobalHid
                 }
             }
 
-            result.TrySetResult(devices);
+            CompleteWhenForgotten(result, devices);
         });
         return result.Task;
     }
@@ -1014,12 +1042,35 @@ internal sealed class GlobalHid
                 }
 
                 provider.Allow(device, Origin);
-                result.TrySetResult([GetOrCreate(device)]);
+                CompleteWhenForgotten(result, [GetOrCreate(device)]);
             }),
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
         return result.Task;
+    }
+
+    /// <summary>Gives the devices to the page, once the sessions of the ones that are being forgotten are closed.</summary>
+    private void CompleteWhenForgotten(TaskCompletionSource<IReadOnlyList<HidDevice>> result, IReadOnlyList<HidDevice> devices)
+    {
+        foreach (var device in devices)
+        {
+            if (device.PendingForget is { } forgetting)
+            {
+                _ = forgetting.ContinueWith(_ => CompleteWhenForgotten(result, devices), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                return;
+            }
+        }
+
+        foreach (var device in devices)
+        {
+            if (IsAllowed(device.HostDevice))
+            {
+                device.OnAllowed();
+            }
+        }
+
+        result.TrySetResult(devices);
     }
 
     /// <summary>https://hid.spec.whatwg.org/#forget-method: the origin is not allowed to use the device anymore.</summary>
@@ -1031,11 +1082,23 @@ internal sealed class GlobalHid
     /// </summary>
     public void OnPermissionRevoked(HidHostDevice device) => Global.QueueGlobalTask(() =>
     {
-        if (_devices.TryGetValue(device, out var deviceObject) && !IsAllowed(device))
+        if (!IsAllowed(device))
+        {
+            CloseUsedDevices(device);
+        }
+    });
+
+    public void AddUsedDevice(HidDevice device) => _usedDevices.Add(device);
+
+    public void RemoveUsedDevice(HidDevice device) => _usedDevices.Remove(device);
+
+    private void CloseUsedDevices(HidHostDevice device)
+    {
+        foreach (var deviceObject in _usedDevices.Where(used => used.HostDevice == device).ToArray())
         {
             deviceObject.OnDisconnected();
         }
-    });
+    }
 
     /// <summary>A device was connected. Called from any thread.</summary>
     public void OnConnected(HidHostDevice device) => Global.QueueGlobalTask(() =>
@@ -1049,17 +1112,17 @@ internal sealed class GlobalHid
     /// <summary>A device was disconnected. Called from any thread.</summary>
     public void OnDisconnected(HidHostDevice device) => Global.QueueGlobalTask(() =>
     {
+        CloseUsedDevices(device);
         if (!_devices.Remove(device, out var deviceObject))
             return;
 
-        deviceObject.OnDisconnected();
         Hid.FireEvent(new HidConnectionEvent("disconnect", deviceObject));
     });
 
     /// <summary>The window or the worker is destroyed: the sessions of its devices end.</summary>
     public void OnDestroyed()
     {
-        foreach (var device in _devices.Values)
+        foreach (var device in _devices.Values.Concat(_usedDevices).ToArray())
         {
             device.OnContextDestroyed();
         }

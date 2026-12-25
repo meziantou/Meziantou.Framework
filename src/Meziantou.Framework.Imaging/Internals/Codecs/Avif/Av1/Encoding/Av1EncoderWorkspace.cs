@@ -40,8 +40,6 @@ internal sealed class Av1EncoderWorkspace : IDisposable
     private readonly Av1PooledArray<ushort> _pixels;
     private readonly Av1PooledArray<int> _coefficients;
     private Av1PooledArray<int>? _records;
-    private Av1PooledArray<int>? _tape;
-    private int _tapeLength;
     private Av1PooledArray<ushort>? _restored;
     private Av1PooledArray<long>? _statistics;
     private Av1PooledArray<int>? _filtered;
@@ -64,6 +62,7 @@ internal sealed class Av1EncoderWorkspace : IDisposable
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(shared);
         _scope = scope;
+        Tape = new Av1SymbolTape(scope);
         _ownsSource = false;
         shared._source.CopyTo(_source, 0);
         _weights = shared._weights;
@@ -93,6 +92,7 @@ internal sealed class Av1EncoderWorkspace : IDisposable
     {
         ArgumentNullException.ThrowIfNull(scope);
         _scope = scope;
+        Tape = new Av1SymbolTape(scope);
         try
         {
             // The same geometry as the planes of the frame being reconstructed
@@ -128,37 +128,8 @@ internal sealed class Av1EncoderWorkspace : IDisposable
     /// <summary>Gets the quantizer index of the frame after the block-level deltas of the tile being encoded (<c>CurrentQIndex</c>).</summary>
     public int CurrentQIndex { get; set; }
 
-    /// <summary>
-    /// Gets the number of values of the tape: the syntax elements of the frame being encoded, in coding order, when they
-    /// are written after the frame is filtered (a frame with loop restoration codes the parameters of its units with its
-    /// superblocks, and chooses them last).
-    /// </summary>
-    public int TapeLength => _tapeLength;
-
-    /// <summary>Gets the values of the tape.</summary>
-    public ReadOnlySpan<int> Tape => _tape is null ? default : _tape.Span[.._tapeLength];
-
-    /// <summary>Empties the tape.</summary>
-    public void ResetTape() => _tapeLength = 0;
-
-    /// <summary>Appends a value to the tape.</summary>
-    /// <exception cref="ImageResourceLimitException">The tape exceeds the live-allocation limit.</exception>
-    public void AppendTape(int value)
-    {
-        if (_tape is null || _tapeLength == _tape.Length)
-        {
-            var larger = Av1PooledArray<int>.Rent(_scope, Math.Max(InitialRecordCapacity, 2L * _tapeLength), clear: false, AllocationKind.Temporary);
-            if (_tape is not null)
-            {
-                _tape.Span[.._tapeLength].CopyTo(larger.Span);
-                _tape.Dispose();
-            }
-
-            _tape = larger;
-        }
-
-        _tape.Span[_tapeLength++] = value;
-    }
+    /// <summary>Gets the syntax elements of the frame being encoded, when they are written after the frame is filtered.</summary>
+    public Av1SymbolTape Tape { get; }
 
     /// <summary>Gets the samples of a block that a candidate filter restores: 64 rows of 64 samples at most.</summary>
     /// <exception cref="ImageResourceLimitException">The buffer exceeds the live-allocation limit.</exception>
@@ -352,8 +323,7 @@ internal sealed class Av1EncoderWorkspace : IDisposable
         _coefficients?.Dispose();
         _records?.Dispose();
         _records = null;
-        _tape?.Dispose();
-        _tape = null;
+        Tape.Dispose();
         _restored?.Dispose();
         _restored = null;
         _statistics?.Dispose();

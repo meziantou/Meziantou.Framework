@@ -912,15 +912,16 @@ public sealed class BloomFilterTests
         for (var value = 1; value <= 1_000; value++)
         {
             var hash = createHash(value);
-            var combined = hash.Hash1;
+            var position = hash.Hash1;
+            var step = hash.Hash2;
             for (var i = 0; i < 7; i++)
             {
-                if (BloomFilterHash.Reduce(combined, Range) % 256 != 0)
+                if (BloomFilterHash.Reduce(position, Range) % 256 != 0)
                 {
                     positionsOffLattice++;
                 }
 
-                combined += hash.Hash2;
+                BloomFilterHash.MoveToNextPosition(ref position, ref step);
             }
         }
 
@@ -1327,6 +1328,83 @@ public sealed class BloomFilterTests
             }
 
             Assert.InRange((double)falsePositiveCount / ProbeCount, 0, falsePositiveProbability * 1.1);
+        }
+    }
+
+    // With a constant step between the positions of a value, the rate is 2.2 times the target for 100 values at 1e-4, and
+    // 5.7 times for 1000 values at 1e-6. The values are fixed, so the measured rate is always the same.
+    [Theory]
+    [InlineData(nameof(BloomFilter.CreateXXHash128), false, 100, 0.0001, 200, 20_000)]
+    [InlineData(nameof(BloomFilter.CreateXXHash128), false, 1000, 0.000001, 100, 500_000)]
+    [InlineData(nameof(BloomFilter.CreateXXHash64), false, 100, 0.0001, 200, 20_000)]
+    [InlineData(nameof(BloomFilter.CreateXXHash64), false, 1000, 0.000001, 100, 500_000)]
+    [InlineData(nameof(CountingBloomFilter.CreateXXHash128), true, 100, 0.0001, 200, 20_000)]
+    [InlineData(nameof(CountingBloomFilter.CreateXXHash128), true, 1000, 0.000001, 100, 500_000)]
+    [InlineData(nameof(CountingBloomFilter.CreateXXHash64), true, 100, 0.0001, 200, 20_000)]
+    [InlineData(nameof(CountingBloomFilter.CreateXXHash64), true, 1000, 0.000001, 100, 500_000)]
+    public void CreateOptimalSize_SmallFilterWithLowProbability_MeasuredFalsePositiveRate_StaysNearTarget(string createMethodName, bool counting, int itemCount, double falsePositiveProbability, int filterCount, int probeCountPerFilter)
+    {
+        var falsePositiveCount = 0;
+        Parallel.For(0, filterCount, filterIndex =>
+        {
+            Action<long> add;
+            Func<long, bool> mayContain;
+            if (counting)
+            {
+                var filter = (ICountingBloomFilter)typeof(CountingBloomFilter).GetMethod(createMethodName, [typeof(CountingBloomFilterSize)])!.Invoke(null, [CountingBloomFilterSize.CreateOptimalSize(itemCount, falsePositiveProbability)])!;
+                add = filter.Add;
+                mayContain = filter.MayContain;
+            }
+            else
+            {
+                var filter = (IBloomFilter)typeof(BloomFilter).GetMethod(createMethodName, [typeof(BloomFilterSize)])!.Invoke(null, [BloomFilterSize.CreateOptimalSize(itemCount, falsePositiveProbability)])!;
+                add = filter.Add;
+                mayContain = filter.MayContain;
+            }
+
+            var start = filterIndex * 1_000_000_000L;
+            for (var value = start; value < start + itemCount; value++)
+            {
+                add(value);
+            }
+
+            var count = 0;
+            for (var value = start + itemCount; value < start + itemCount + probeCountPerFilter; value++)
+            {
+                if (mayContain(value))
+                {
+                    count++;
+                }
+            }
+
+            Interlocked.Add(ref falsePositiveCount, count);
+        });
+
+        Assert.InRange(falsePositiveCount / ((double)filterCount * probeCountPerFilter), falsePositiveProbability * 0.5, falsePositiveProbability * 1.5);
+    }
+
+    [Theory]
+    [InlineData(1, 5)]
+    [InlineData(64, 3)]
+    [InlineData(1000, 20)]
+    public void CountingBloomFilter_UsesTheSamePositionsAsBloomFilter(long positionCount, int hashCount)
+    {
+        const int HeaderSize = 32;
+        var filter = BloomFilter.CreateXXHash64(BloomFilterSize.CreateExact(positionCount, hashCount));
+        var countingFilter = CountingBloomFilter.CreateXXHash64(CountingBloomFilterSize.CreateExact(positionCount, hashCount));
+        for (var value = 0; value < 20; value++)
+        {
+            filter.Add(value);
+            countingFilter.Add(value);
+        }
+
+        using var stream = new MemoryStream();
+        countingFilter.Save(stream);
+        var counters = stream.ToArray().AsSpan(HeaderSize);
+        var bits = SaveSnapshot(filter).AsSpan(HeaderSize);
+        for (var position = 0; position < positionCount; position++)
+        {
+            Assert.Equal(counters[position] != 0, (bits[position / 8] & (1 << (position % 8))) != 0);
         }
     }
 
@@ -1853,7 +1931,8 @@ public sealed class BloomFilterTests
     [InlineData("UnknownKind", "unknown filter kind")]
     [InlineData("AlgorithmZero", "unknown hash algorithm")]
     [InlineData("AlgorithmTooLarge", "unknown hash algorithm")]
-    [InlineData("HashDerivationVersion", "hash derivation version 2")]
+    [InlineData("PreviousHashDerivationVersion", "hash derivation version 1")]
+    [InlineData("FutureHashDerivationVersion", "hash derivation version 3")]
     [InlineData("UnknownByteOrder", "unknown key byte order")]
     [InlineData("OtherByteOrder", "endian machine")]
     [InlineData("Reserved", "reserved byte")]
@@ -1895,8 +1974,11 @@ public sealed class BloomFilterTests
             case "AlgorithmTooLarge":
                 snapshot[7] = 8;
                 break;
-            case "HashDerivationVersion":
-                snapshot[8] = 2;
+            case "PreviousHashDerivationVersion":
+                snapshot[8] = 1;
+                break;
+            case "FutureHashDerivationVersion":
+                snapshot[8] = 3;
                 break;
             case "UnknownByteOrder":
                 snapshot[10] = 3;
@@ -1956,6 +2038,49 @@ public sealed class BloomFilterTests
             exception = await Assert.Throws<InvalidDataException>(async () => await BloomFilter.LoadAsync(CreateNonSeekableStream(snapshot)));
             Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void Snapshot_CountingBloomFilter_PreviousHashDerivationVersion_Throws()
+    {
+        var filter = CountingBloomFilter.CreateXXHash64(CountingBloomFilterSize.CreateExact(100, 3));
+        using var stream = new MemoryStream();
+        filter.Save(stream);
+        var snapshot = stream.ToArray();
+        snapshot[8] = 1;
+
+        var exception = Assert.Throws<InvalidDataException>(() => CountingBloomFilter.Load(new MemoryStream(snapshot)));
+        Assert.Contains("hash derivation version 1", exception.Message, StringComparison.Ordinal);
+    }
+
+    // The bytes of the snapshots must not change without a new version in BloomFilterSnapshot.GetHashDerivationVersion:
+    // a filter loaded from an older snapshot would report its values as absent.
+    [Fact]
+    public void Snapshot_PositionsMatchTheHashDerivationVersion()
+    {
+        const int VersionOffset = 8;
+        const int PayloadOffset = 32;
+        ReadOnlySpan<byte> value = "alice@example.com"u8;
+
+        var filter = BloomFilter.CreateXXHash64(BloomFilterSize.CreateExact(128, 10));
+        filter.Add(value);
+        var snapshot = SaveSnapshot(filter);
+        Assert.Equal(2, snapshot[VersionOffset]);
+        Assert.Equal("20000080000440020012200002000000", Convert.ToHexString(snapshot.AsSpan(PayloadOffset, 16)));
+
+        var countingFilter = CountingBloomFilter.CreateXXHash64(CountingBloomFilterSize.CreateExact(16, 10));
+        countingFilter.Add(value);
+        using var stream = new MemoryStream();
+        countingFilter.Save(stream);
+        snapshot = stream.ToArray();
+        Assert.Equal(2, snapshot[VersionOffset]);
+        Assert.Equal("01000002000101010002010001000000", Convert.ToHexString(snapshot.AsSpan(PayloadOffset, 16)));
+
+        var blockedFilter = BlockedBloomFilter.CreateXXHash64(BlockedBloomFilterSize.CreateExact(1, 10));
+        blockedFilter.Add(value);
+        snapshot = SaveSnapshot(blockedFilter);
+        Assert.Equal(1, snapshot[VersionOffset]);
+        Assert.Equal("00000000002000004000280100000000000000200000000000000000000000000080000000000000000000000800000000000000002000000000010000000000", Convert.ToHexString(snapshot.AsSpan(PayloadOffset, 64)));
     }
 
     [Fact]
@@ -2127,6 +2252,7 @@ public sealed class BloomFilterTests
     }
 
     [Theory]
+    [InlineData("HashDerivationVersion", "hash derivation version 2")]
     [InlineData("HashCountTooLarge", "invalid hash count")]
     [InlineData("ZeroSize", "invalid size")]
     [InlineData("SizeTooLarge", "invalid size")]
@@ -2145,6 +2271,9 @@ public sealed class BloomFilterTests
         var snapshot = SaveSnapshot(filter);
         switch (corruption)
         {
+            case "HashDerivationVersion":
+                snapshot[8] = 2; // The version of the other kinds
+                break;
             case "HashCountTooLarge":
                 System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(snapshot.AsSpan(12), 513);
                 break;

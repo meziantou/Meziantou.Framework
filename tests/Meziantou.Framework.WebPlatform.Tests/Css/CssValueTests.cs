@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
+using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
+using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css;
 
@@ -156,6 +158,77 @@ public sealed class CssValueTests
         var value = string.Join(' ', Enumerable.Range(0, count).Select(i => i.ToString(CultureInfo.InvariantCulture) + "px"));
         var values = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value));
         Assert.Equal(valid, ValueMatcher.Matches(grammar, values));
+    }
+
+    /// <summary>The comma-separated lists have no limit: polygon() with 1,000 vertices was invalid, while path() accepts more of them.</summary>
+    [Theory]
+    [InlineData("shape-outside", "polygon(", "{0}px {0}px", ")", true)]
+    [InlineData("clip-path", "polygon(evenodd round 2px, ", "{0}% calc({0}px + 1%)", ")", true)]
+    [InlineData("clip-path", "polygon(", "{0}px", ")", false)]
+    [InlineData("clip-path", "polygon(", "{0}px {0}px", ",)", false)]
+    [InlineData("clip-path", "polygon(", "{0}px {0}px", ", 1px)", false)]
+    [InlineData("clip-path", "polygon(", "{0}px {0}px", ", 1px 2px 3px)", false)]
+    [InlineData("clip-path", "polygon(", "{0}px {0}px", ", , 1px 2px)", false)]
+    [InlineData("clip-path", "shape(from 0px 0px, ", "line to {0}px {0}px", ")", true)]
+    [InlineData("box-shadow", "", "{0}px 0px red", "", true)]
+    [InlineData("box-shadow", "", "{0}px 0px red", ", none", false)]
+    [InlineData("background-size", "", "{0}px", ", cover", true)]
+    [InlineData("column-rule-width", "repeat(auto, 1px), ", "{0}px", "", true)]
+    [InlineData("column-rule-width", "", "{0}px", ", repeat(auto, 1px)", true)]
+    [InlineData("column-rule-width", "", "{0}px", ", repeat(auto, 1px), repeat(auto, 1px)", false)]
+    [InlineData("cursor", "", "url(a{0}.png) 1 2", " auto", false)]
+    [InlineData("cursor", "", "url(a{0}.png) 1 2", "", false)]
+    public void Validation_LongCommaSeparatedLists(string property, string prefix, string component, string suffix, bool valid)
+    {
+        CpuTimeBudget.Run(property, TimeSpan.FromSeconds(10), () =>
+        {
+            var grammar = CssPropertyRegistry.GetGrammar(CssPropertyRegistry.Get(property)!)!;
+            foreach (var count in new[] { 5, ValueMatcher.MaxRepetitions - 1, ValueMatcher.MaxRepetitions, ValueMatcher.MaxRepetitions + 1, 20_000 })
+            {
+                var value = prefix + string.Join(", ", Enumerable.Range(0, count).Select(i => component.Replace("{0}", i.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))) + suffix;
+                var values = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value));
+                Assert.Equal((count, valid), (count, ValueMatcher.Matches(grammar, values)));
+            }
+
+            return 0;
+        });
+    }
+
+    // cross-fade() has two syntaxes: the arguments of each function were matched with each of them, so the time was multiplied
+    // at each level (24 levels did not complete in 30 seconds)
+    [Theory]
+    [InlineData("cross-fade({0})", "foo", 0)]
+    [InlineData("cross-fade({0} 20%, red)", "foo", 0)]
+    [InlineData("cross-fade(url(a.png), {0}, 50%)", "foo", 0)]
+    [InlineData("cross-fade({0}, red)", "foo", 0)]
+    [InlineData("-webkit-cross-fade({0}, url(a.png), 0.5)", "red", 0)]
+    [InlineData("cross-fade({0})", "red", ValueMatcher.MaxFunctionDepth)]
+    [InlineData("cross-fade(20% {0}, red)", "url(b.png)", ValueMatcher.MaxFunctionDepth)]
+    [InlineData("cross-fade(url(a.png), {0}, 50%)", "url(b.png)", ValueMatcher.MaxFunctionDepth)]
+    [InlineData("light-dark({0}, none)", "url(b.png)", ValueMatcher.MaxFunctionDepth)]
+    [InlineData("image-set(cross-fade({0}) 1x)", "url(b.png)", ValueMatcher.MaxFunctionDepth / 2)]
+    [InlineData("image-set(cross-fade(url(a.png), {0}, 0.2) 1x)", "foo", 0)]
+    public void Validation_NestedImageFunctions_IsNotExponential(string format, string innermost, int validLevels)
+    {
+        CpuTimeBudget.Run(format, TimeSpan.FromSeconds(5), () =>
+        {
+            foreach (var levels in new[] { 1, 2, 12, 24, 32, 33, 64, 65, 100, 500, 100_000 })
+            {
+                var (before, after) = format.Split("{0}") is [var first, var last] ? (first, last) : default;
+                var value = string.Concat(Enumerable.Repeat(before, levels)) + innermost + string.Concat(Enumerable.Repeat(after, levels));
+                var valid = levels <= validLevels;
+                Assert.True(Meziantou.Framework.WebPlatform.Css.Om.Css.Supports("background-image", value) == valid, $"{levels} levels");
+
+                var document = HtmlDocumentParser.ParseDocument("<style>p { background-image: " + value + " }</style><p>");
+                Assert.True(((CssStyleRule)document.StyleSheets[0]!.CssRules[0]).Style.Length == (valid ? 1u : 0u), $"{levels} levels in a style sheet");
+
+                var element = (HtmlElement)document.QuerySelector("p")!;
+                element.Style.SetProperty("background-image", value);
+                Assert.True(element.Style.Length == (valid ? 1u : 0u), $"{levels} levels in the style attribute");
+            }
+
+            return true;
+        });
     }
 
     [Theory]

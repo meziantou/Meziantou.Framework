@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.DiffEngine.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.DiffEngine.Fuzz" />
   </ItemGroup>
 
   <ItemGroup>

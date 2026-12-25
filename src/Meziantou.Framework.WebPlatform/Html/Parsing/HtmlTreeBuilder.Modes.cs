@@ -459,7 +459,7 @@ internal sealed partial class HtmlTreeBuilder
                     return;
             }
 
-            if (!ContentPatching.Prepare(scope, template, removeContent: false))
+            if (!ContentPatching.Prepare(scope, template, _contentPatchingMarkers ??= new(), removeContent: false))
             {
                 PopCurrentNode();
                 ActiveTemplate.Current = (new ActiveTemplate(template), "abort");
@@ -517,6 +517,8 @@ internal sealed partial class HtmlTreeBuilder
 
         InsertHtmlElement(templateStartTag);
     }
+
+    private ContentPatchingMarkers? _contentPatchingMarkers;
 
     // The templates that patch content on the stack of open elements: the mutations of the parser are attributed to the innermost one
     private List<ActiveTemplate>? _activeTemplates;
@@ -688,18 +690,10 @@ internal sealed partial class HtmlTreeBuilder
             ParseError("end-tag-too-early");
         }
 
-        HtmlTemplateElement? template = null;
-        for (var i = _openElements.Count - 1; i >= 0; i--)
-        {
-            if (_openElements[i] is HtmlTemplateElement candidate)
-            {
-                template = candidate;
-                break;
-            }
-        }
+        var template = (HtmlTemplateElement)_openElements[_openElements.GetLast(TagId.Template)];
 
         // The tentative patch ends once the template is closed: the scripts of its buffered content run when it is inserted
-        var patch = template!.Patch;
+        var patch = template.Patch;
         template.Patch = null;
         RemovePatchMarkers(template, closed: true);
         PopUntil(TagId.Template);
@@ -908,27 +902,34 @@ internal sealed partial class HtmlTreeBuilder
                 return ProcessResult.Reprocess;
 
             case TokenKind.EndTag:
-                // https://html.spec.whatwg.org/multipage/parsing.html#scriptEndTag: the script is prepared, and run when the
-                // browsing context of the document has a script engine.
-                var element = CurrentNode;
-                if (element is HtmlScriptElement)
-                {
-                    PerformMicrotaskCheckpointBeforeScript();
-                }
-
-                PopCurrentNode();
-                _mode = _originalMode;
-                if (element is HtmlScriptElement script)
-                {
-                    // https://w3c.github.io/trusted-types/dist/spec/#setting-slot-values-from-parser
-                    script.ScriptText = TakeParsedScriptText(script);
-                    PrepareParsedScript(script.Core);
-                }
-
+                ProcessTextEndTag();
                 return ProcessResult.Done;
 
             default:
                 return ProcessResult.Done;
+        }
+    }
+
+    /// <summary>
+    /// The end tag of the "text" insertion mode. https://html.spec.whatwg.org/multipage/parsing.html#scriptEndTag: a script is
+    /// prepared, and run when the browsing context of the document has a script engine.
+    /// </summary>
+    private void ProcessTextEndTag()
+    {
+        var element = CurrentNode;
+        if (element is HtmlScriptElement && !TryPerformMicrotaskCheckpointBeforeScript())
+        {
+            IsInterrupted = true;
+            return;
+        }
+
+        PopCurrentNode();
+        _mode = _originalMode;
+        if (element is HtmlScriptElement script)
+        {
+            // https://w3c.github.io/trusted-types/dist/spec/#setting-slot-values-from-parser
+            script.ScriptText = TakeParsedScriptText(script);
+            PrepareParsedScript(script.Core);
         }
     }
 

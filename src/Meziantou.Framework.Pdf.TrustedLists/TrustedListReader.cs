@@ -120,7 +120,26 @@ internal static class TrustedListReader
         }
 
         var certificates = ReadCertificates(information.Elements(Tsl + "ServiceDigitalIdentity"));
-        return new TrustServiceState(type, status, Date(information.Element(Tsl + "StatusStartingTime")), Name(information.Element(Tsl + "ServiceName")), additionalInformation, qualifications, certificates);
+        var keyIdentifiers = ReadKeyIdentifiers(information.Elements(Tsl + "ServiceDigitalIdentity"));
+        return new TrustServiceState(type, status, Date(information.Element(Tsl + "StatusStartingTime")), Name(information.Element(Tsl + "ServiceName")), additionalInformation, qualifications, certificates, keyIdentifiers);
+    }
+
+    private static List<byte[]> ReadKeyIdentifiers(IEnumerable<XElement> identities)
+    {
+        var result = new List<byte[]>();
+        foreach (var value in identities.Elements(Tsl + "DigitalId").Select(item => Text(item.Element(Tsl + "X509SKI"))).OfType<string>())
+        {
+            try
+            {
+                result.Add(Convert.FromBase64String(value));
+            }
+            catch (FormatException)
+            {
+                // An identifier that cannot be read identifies nothing
+            }
+        }
+
+        return result;
     }
 
     private static List<X509Certificate2> ReadCertificates(IEnumerable<XElement> identities)
@@ -133,6 +152,9 @@ internal static class TrustedListReader
                 try
                 {
                     var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(value));
+
+                    // macOS decodes a certificate when its properties are first read: without this, a malformed one throws in the lookups
+                    _ = certificate.SubjectName;
                     if (!result.Exists(item => item.RawData.AsSpan().SequenceEqual(certificate.RawData)))
                     {
                         result.Add(certificate);
@@ -166,15 +188,20 @@ internal static class TrustedListReader
         {
             if (criterion.Name == Qualifications + "KeyUsage")
             {
-                var usages = certificate.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault()?.KeyUsages ?? X509KeyUsageFlags.None;
-                var bits = criterion.Elements(Qualifications + "KeyUsageBit").Select(bit => (Flag: GetKeyUsage((string?)bit.Attribute("name")), Expected: string.Equals(bit.Value.Trim(), "true", StringComparison.Ordinal))).ToList();
-                results.Add(bits.Exists(bit => bit.Flag is null) ? null : bits.TrueForAll(bit => usages.HasFlag(bit.Flag!.Value) == bit.Expected));
+                // The criterion needs the extension: a certificate without it does not match, even when the bits are expected to be false
+                var bits = criterion.Elements(Qualifications + "KeyUsageBit").Select(bit => (Flag: GetKeyUsage((string?)bit.Attribute("name")), Expected: bit.Value.Trim() is "true" or "1")).ToList();
+                results.Add(!CertificateHelpers.TryGetKeyUsages(certificate, out var usages) ? null
+                    : usages is not { } flags ? false
+                    : bits.Exists(bit => bit.Flag is null) ? null
+                    : bits.TrueForAll(bit => flags.HasFlag(bit.Flag!.Value) == bit.Expected));
             }
             else if (criterion.Name == Qualifications + "PolicySet")
             {
-                var policies = CertificateHelpers.GetPolicies(certificate);
                 var identifiers = criterion.Elements(Qualifications + "PolicyIdentifier").Select(item => Text(item.Element(Xades + "Identifier"))).ToList();
-                results.Add(identifiers.Contains(null) ? null : identifiers.TrueForAll(identifier => policies.Contains(identifier!.StartsWith("urn:oid:", StringComparison.Ordinal) ? identifier[8..] : identifier)));
+                results.Add(!CertificateHelpers.TryGetPolicies(certificate, out var policies) ? null
+                    : policies is null ? false
+                    : identifiers.Contains(null) ? null
+                    : identifiers.TrueForAll(identifier => policies.Contains(identifier!.StartsWith("urn:oid:", StringComparison.Ordinal) ? identifier[8..] : identifier)));
             }
             else if (criterion.Name == Qualifications + "CriteriaList")
             {

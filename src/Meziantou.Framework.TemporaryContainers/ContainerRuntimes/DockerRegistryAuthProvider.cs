@@ -17,10 +17,15 @@ internal sealed class DockerRegistryAuthProvider
     }
 
     internal DockerRegistryAuthProvider(DockerApiModels.AuthConfigFile? overrideConfiguration)
+        : this(() => overrideConfiguration ?? LoadConfiguration(GetConfigurationDirectory(Environment.GetEnvironmentVariable("DOCKER_CONFIG"))))
+    {
+    }
+
+    internal DockerRegistryAuthProvider(Func<DockerApiModels.AuthConfigFile?> loadConfiguration)
     {
         // A failure to read the configuration is not kept: 'docker login' rewriting the file while it is read must not
         // break every pull for the rest of the process.
-        _configuration = new Lazy<DockerApiModels.AuthConfigFile?>(() => overrideConfiguration ?? LoadConfiguration(), LazyThreadSafetyMode.PublicationOnly);
+        _configuration = new Lazy<DockerApiModels.AuthConfigFile?>(loadConfiguration, LazyThreadSafetyMode.PublicationOnly);
     }
 
     public async Task<string?> GetRegistryAuthHeaderValueAsync(string imageName, CancellationToken cancellationToken)
@@ -65,6 +70,42 @@ internal sealed class DockerRegistryAuthProvider
         return Encode(JsonSerializer.SerializeToUtf8Bytes(registries, DockerApiJsonContext.Default.DictionaryStringRegistryAuthHeader));
     }
 
+    /// <summary>Determines whether there are credentials for the registry of an image.</summary>
+    public async Task<bool> HasCredentialsAsync(string imageName, CancellationToken cancellationToken)
+    {
+        return _configuration.Value is { } configuration &&
+               await GetCredentialsAsync(configuration, GetRegistryFromImageName(imageName), cancellationToken).ConfigureAwait(false) is not null;
+    }
+
+    /// <summary>Gets the variables that the <c>proxies</c> section of the configuration adds to the containers and to the build arguments, like the docker CLI does.</summary>
+    /// <param name="daemonHost">The address of the daemon. A daemon can have a configuration of its own, which replaces the default one.</param>
+    public IReadOnlyList<KeyValuePair<string, string>> GetProxyVariables(string daemonHost)
+    {
+        if (_configuration.Value?.Proxies is not { } proxies)
+            return [];
+
+        if (!proxies.TryGetValue(daemonHost, out var proxy) && !proxies.TryGetValue("default", out proxy))
+            return [];
+
+        var result = new List<KeyValuePair<string, string>>();
+        Add("HTTP_PROXY", proxy?.HttpProxy);
+        Add("HTTPS_PROXY", proxy?.HttpsProxy);
+        Add("NO_PROXY", proxy?.NoProxy);
+        Add("FTP_PROXY", proxy?.FtpProxy);
+        Add("ALL_PROXY", proxy?.AllProxy);
+        return result;
+
+        void Add(string name, string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return;
+
+            // The programs do not agree on the case of these variables
+            result.Add(new(name, value));
+            result.Add(new(name.ToLowerInvariant(), value));
+        }
+    }
+
     private static async Task<DockerApiModels.RegistryAuthHeader?> GetCredentialsAsync(DockerApiModels.AuthConfigFile configuration, string registry, CancellationToken cancellationToken)
     {
         var helper = GetCredentialHelper(configuration, registry);
@@ -88,8 +129,11 @@ internal sealed class DockerRegistryAuthProvider
             return DockerHubRegistry;
 
         var firstSegment = imageName[..slashIndex];
+
+        // The name of a repository is lowercase, so a segment with an uppercase letter can only be a host
         if (firstSegment.Contains('.', StringComparison.Ordinal) ||
             firstSegment.Contains(':', StringComparison.Ordinal) ||
+            firstSegment.Any(char.IsUpper) ||
             string.Equals(firstSegment, "localhost", StringComparison.OrdinalIgnoreCase))
         {
             return NormalizeDockerHub(firstSegment);
@@ -98,14 +142,21 @@ internal sealed class DockerRegistryAuthProvider
         return DockerHubRegistry;
     }
 
-    private static DockerApiModels.AuthConfigFile? LoadConfiguration()
+    internal static DockerApiModels.AuthConfigFile? LoadConfiguration(FullPath directory)
     {
-        var configPath = GetConfigurationDirectory(Environment.GetEnvironmentVariable("DOCKER_CONFIG")) / "config.json";
+        var configPath = directory / "config.json";
         if (!File.Exists(configPath))
             return null;
 
-        using var stream = File.OpenRead(configPath);
-        return JsonSerializer.Deserialize(stream, DockerApiJsonContext.Default.AuthConfigFile);
+        try
+        {
+            using var stream = File.OpenRead(configPath);
+            return JsonSerializer.Deserialize(stream, DockerApiJsonContext.Default.AuthConfigFile);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            throw new ContainerRuntimeException($"The docker configuration file '{configPath}' cannot be read: {ex.Message}", ex);
+        }
     }
 
     /// <summary>The directory the credentials are read from: <c>DOCKER_CONFIG</c> when it is set, <c>~/.docker</c> otherwise. CI systems that isolate credentials into a per-job directory rely on the environment variable.</summary>
@@ -176,7 +227,10 @@ internal sealed class DockerRegistryAuthProvider
 
     private static async Task<DockerApiModels.RegistryAuthHeader?> ResolveCredentialsFromHelperAsync(string registry, string helperName, CancellationToken cancellationToken)
     {
-        var helperExecutable = "docker-credential-" + helperName;
+        // Starting a process by its name also runs a file of the current directory, which is not where a helper is installed
+        if (ExecutableFinder.GetFullExecutablePath("docker-credential-" + helperName) is not { } helperExecutable)
+            return null;
+
         try
         {
             var result = await ProcessWrapper.Create(helperExecutable)

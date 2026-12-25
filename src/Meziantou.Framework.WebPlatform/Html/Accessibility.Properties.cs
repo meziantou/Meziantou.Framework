@@ -227,6 +227,9 @@ internal static partial class Accessibility
 
         public AriaOwns Owns => _owns ??= AriaOwns.Compute(element);
 
+        /// <summary>The texts of the elements in the names of their ancestors, or null when only one name is computed.</summary>
+        public ContentNameCache? ContentNames { get; init; }
+
         public CssCounters Counters => _counters ??= CssCounters.Compute(element);
 
         /// <summary>The children of the element in the accessibility tree: its flat tree children, without the elements owned by another element, then the elements it owns (aria-owns).</summary>

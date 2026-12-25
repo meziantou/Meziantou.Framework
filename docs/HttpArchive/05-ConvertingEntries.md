@@ -63,7 +63,7 @@ Assert.Equal(14, request.Content.Headers.ContentLength);
 
 ### Bodies
 
-The body comes from `PostData.Text`, as UTF-8. When the archive stored a form as [Params](cref:Meziantou.Framework.HttpArchive.HarPostData.Params) instead, an `application/x-www-form-urlencoded` body is rebuilt from them:
+The body comes from `PostData.Text`, encoded with the charset of the content type (see [Text encoding](#text-encoding)). When the archive stored a form as [Params](cref:Meziantou.Framework.HttpArchive.HarPostData.Params) instead, an `application/x-www-form-urlencoded` body is rebuilt from them:
 
 <!-- ref:../../tests/Meziantou.Framework.HttpArchive.Tests/HarEntryExtensionsTests.cs;region=HarRequest_FormParams;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -130,7 +130,39 @@ Assert.Equal("image/png", response.Content.Headers.ContentType!.MediaType);
 
 - The status code, the reason phrase, the HTTP version and the headers are copied, with the same rules as for requests.
 - When the archive lists cookies but has no `Set-Cookie` header, one `Set-Cookie` header is built for each cookie, with its path, domain, expiration, [HttpOnly](cref:Meziantou.Framework.HttpArchive.HarCookie.HttpOnly) and [Secure](cref:Meziantou.Framework.HttpArchive.HarCookie.Secure) attributes.
-- The body comes from `Content.Text`. A body whose [Encoding](cref:Meziantou.Framework.HttpArchive.HarContent.Encoding) is `base64` is decoded; when the text is not valid base64, it is used as UTF-8 text instead. A response without text has an empty content.
+- The body comes from `Content.Text`. A body whose [Encoding](cref:Meziantou.Framework.HttpArchive.HarContent.Encoding) is `base64` is decoded; when the text is not valid base64, it is used as text instead. A response without text has an empty content.
+
+## Text encoding
+
+An archive holds decoded text, whatever the encoding of the original body. Both methods encode it again with the charset of the `Content-Type` header, or of the MIME type of the body when the archive has no such header, so the receiver of the message reads the same text:
+
+<!-- ref:../../tests/Meziantou.Framework.HttpArchive.Tests/HarEntryExtensionsTests.cs;region=HarResponse_Charset;format=md-fenced-code-block;dedent=true -->
+```csharp
+var harResponse = new HarResponse
+{
+    Status = 200,
+    Headers = [new HarHeader { Name = "Content-Type", Value = "text/html; charset=iso-8859-1" }],
+    Content = new HarContent { MimeType = "text/html", Text = "café" },
+};
+
+using var response = harResponse.ToHttpResponseMessage();
+Assert.Equal("iso-8859-1", response.Content.Headers.ContentType!.CharSet);
+Assert.Equal([0x63, 0x61, 0x66, 0xE9], await response.Content.ReadAsByteArrayAsync());
+Assert.Equal("café", await response.Content.ReadAsStringAsync());
+
+// ISO-8859-1 cannot represent this text: the message is in UTF-8, and says so
+harResponse.Content.Text = "日本語";
+
+using var utf8Response = harResponse.ToHttpResponseMessage();
+Assert.Equal("utf-8", utf8Response.Content.Headers.ContentType!.CharSet);
+Assert.Equal("日本語", await utf8Response.Content.ReadAsStringAsync());
+```
+<!-- endref -->
+
+- Without a charset, the text is encoded in UTF-8.
+- When .NET does not know the charset, or when the charset cannot represent the text, the text is encoded in UTF-8 and the charset of the `Content-Type` header is replaced with `utf-8`.
+- .NET knows the Unicode encodings, `us-ascii` and `iso-8859-1`. For the other ones, such as `windows-1252` or `shift_jis`, call `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)` first.
+- A body decoded from base64 is used as it is, with its recorded `Content-Type`.
 
 ## Get the bytes of a body
 
@@ -154,7 +186,7 @@ Assert.False(unknownEncoding.TryGetRawData(out _));
 ```
 <!-- endref -->
 
-- Text without an encoding is returned as UTF-8 bytes, and text whose encoding is `base64` is decoded.
+- Text without an encoding is returned as UTF-8 bytes, whatever the charset of its MIME type, and text whose encoding is `base64` is decoded.
 - It returns `false` when the archive has no text (many tools leave out the bodies they do not capture), when the base64 is invalid, and when the encoding is not `base64`. It never returns the undecoded text as the body.
 
 The HAR format has no encoding field for request bodies. `HarPostData.TryGetRawData` reads it from the `x-meziantou-encoding` custom field ([HarPostDataExtensions.DefaultEncodingExtensionName](cref:Meziantou.Framework.HttpArchive.HarPostDataExtensions.DefaultEncodingExtensionName)), and you can pass the name of another field:

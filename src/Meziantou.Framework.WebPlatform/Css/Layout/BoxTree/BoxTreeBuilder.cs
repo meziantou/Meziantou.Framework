@@ -1210,35 +1210,46 @@ internal sealed partial class BoxTreeBuilder
         return box;
     }
 
-    /// <summary>Returns the styles of the principal box and of the anonymous fieldset content box of a fieldset (see <see cref="StyleEngine.CreateFieldsetStyles"/>).</summary>
+    /// <summary>Returns the styles of the principal box and of the anonymous fieldset content box of a fieldset (see <see cref="StyleEngine.CreateFieldsetFrameStyle"/> and <see cref="StyleEngine.CreateFieldsetContentStyle"/>).</summary>
     private (ComputedStyle Frame, ComputedStyle Content) GetFieldsetStyles(ComputedStyle style)
     {
         if (!(_fieldsetStyles ??= new(ReferenceEqualityComparer.Instance)).TryGetValue(style, out var styles))
         {
-            // "If the computed value of 'display' on the fieldset element is 'grid' or 'inline-grid', then set the used value to
-            // 'grid'. If the computed value of 'display' on the fieldset element is 'flex' or 'inline-flex', then set the used
-            // value to 'flex'. Otherwise, set the used value to 'flow-root'."
-            var display = style.Layout.Display;
-            var contentDisplay = display.Internal != DisplayInternal.None ? "flow-root" : display.Inside switch
-            {
-                DisplayInside.Grid => "grid",
-                DisplayInside.Flex => "flex",
-                _ => "flow-root",
-            };
+            var contentDisplay = GetFieldsetContentDisplay(style);
 
             // (the styles are kept with the style of the fieldset: the frame style is derived from it, and the content style from the frame style)
             var frame = style.GetDerivedStyle((FieldsetFrameStyleKey, contentDisplay), (_engine, contentDisplay), static (style, state) =>
-            {
-                var (frame, content) = state._engine.CreateFieldsetStyles(style, state.contentDisplay);
-                frame.GetDerivedStyle(FieldsetContentStyleKey, content, static (_, content) => content);
-                return frame;
-            });
-            styles = (frame, frame.GetDerivedStyle(FieldsetContentStyleKey, (_engine, style, contentDisplay), static (_, state) => state._engine.CreateFieldsetStyles(state.style, state.contentDisplay).Content));
+                CreateFieldsetFrameStyle(style, state._engine.CreateFieldsetContentStyle(style, state.contentDisplay)));
+            styles = (frame, frame.GetDerivedStyle(FieldsetContentStyleKey, (_engine, style, contentDisplay), static (_, state) => state._engine.CreateFieldsetContentStyle(state.style, state.contentDisplay)));
             _fieldsetStyles[style] = styles;
             _fieldsetStyles[styles.Frame] = styles;
         }
 
         return styles;
+    }
+
+    /// <summary>
+    /// Returns the display of the anonymous fieldset content box: "If the computed value of 'display' on the fieldset element is 'grid'
+    /// or 'inline-grid', then set the used value to 'grid'. If the computed value of 'display' on the fieldset element is 'flex' or
+    /// 'inline-flex', then set the used value to 'flex'. Otherwise, set the used value to 'flow-root'."
+    /// </summary>
+    private static string GetFieldsetContentDisplay(ComputedStyle style)
+    {
+        var display = style.Layout.Display;
+        return display.Internal != DisplayInternal.None ? "flow-root" : display.Inside switch
+        {
+            DisplayInside.Grid => "grid",
+            DisplayInside.Flex => "flex",
+            _ => "flow-root",
+        };
+    }
+
+    /// <summary>Creates the style of the principal box of a fieldset, which keeps the style of its content box.</summary>
+    private static ComputedStyle CreateFieldsetFrameStyle(ComputedStyle style, ComputedStyle content)
+    {
+        var frame = StyleEngine.CreateFieldsetFrameStyle(style);
+        _ = frame.GetDerivedStyle(FieldsetContentStyleKey, content, static (_, content) => content);
+        return frame;
     }
 
     /// <summary>
@@ -1426,7 +1437,7 @@ internal sealed partial class BoxTreeBuilder
 
         for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
         {
-            if (!BoxGeneration.IsSvgElement(child) || BoxGeneration.IsNeverRenderedSvgElement(child))
+            if (!child.NodeDocument.ContainsForeignObject(child) || BoxGeneration.IsNeverRenderedSvgElement(child))
                 continue;
 
             var style = _engine.GetStyle(child);

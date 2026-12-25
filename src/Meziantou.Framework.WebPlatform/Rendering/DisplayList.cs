@@ -319,6 +319,10 @@ internal sealed class DisplayListBuilder
 {
     private readonly List<DisplayItem> _items = [];
 
+    // The region of the last scope of SaveClip, and the number of operations when it was restored
+    private ClipRegion? _lastClip;
+    private int _lastClipEnd;
+
     /// <summary>The number of saves (and save layers) that are not restored yet.</summary>
     public int SaveCount { get; private set; }
 
@@ -364,6 +368,54 @@ internal sealed class DisplayListBuilder
         Debug.Assert(SaveCount > 0, "Restore without save");
         _items.Add(RestoreItem.Instance);
         SaveCount--;
+    }
+
+    /// <summary>
+    /// Saves the state, then clips to a region. The scope of the last region continues when nothing was appended since it was restored
+    /// and the region is within it, so that drawings between successive clips do not repeat the paths of the first ones.
+    /// The operations until <see cref="RestoreClip"/> must restore the state they change.
+    /// </summary>
+    /// <param name="clip">The region, or null not to clip.</param>
+    public void SaveClip(ClipRegion? clip)
+    {
+        if (clip is null)
+        {
+            Save();
+            return;
+        }
+
+        var outer = _lastClip is { } last && _lastClipEnd == _items.Count && clip.IsWithin(last) ? last : null;
+        if (outer is null)
+        {
+            Save();
+        }
+        else
+        {
+            Debug.Assert(_items[^1] is RestoreItem, "The scope of the last region is restored");
+            _items.RemoveAt(_items.Count - 1);
+            SaveCount++;
+        }
+
+        var paths = new DisplayPath[clip.Depth - (outer?.Depth ?? 0)];
+        var region = clip;
+        for (var i = paths.Length - 1; i >= 0; i--)
+        {
+            paths[i] = region!.Path;
+            region = region.Parent;
+        }
+
+        foreach (var path in paths)
+        {
+            _items.Add(new ClipPathItem(path));
+        }
+    }
+
+    /// <summary>Restores the state saved by <see cref="SaveClip"/>, for the same region.</summary>
+    public void RestoreClip(ClipRegion? clip)
+    {
+        Restore();
+        _lastClip = clip;
+        _lastClipEnd = _items.Count;
     }
 
     /// <summary>Restores until <see cref="SaveCount"/> is <paramref name="count"/>.</summary>

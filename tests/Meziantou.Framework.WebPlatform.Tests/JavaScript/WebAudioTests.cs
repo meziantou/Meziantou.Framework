@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.WebPlatform.WebAudio;
@@ -558,6 +559,162 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Theory]
+    [InlineData(1, 65)]
+    [InlineData(1, 1100)]
+    [InlineData(3, 80)]
+    [InlineData(5, 3000)]
+    [InlineData(63, 20_000)]
+    [InlineData(64, 129)]
+    [InlineData(128, 65)]
+    [InlineData(128, 128)]
+    [InlineData(128, 129)]
+    [InlineData(128, 2047)]
+    [InlineData(128, 2048)]
+    [InlineData(128, 40_000)]
+    [InlineData(441, 30_000)]
+    [InlineData(5000, 70)]
+    [InlineData(5000, 4999)]
+    [InlineData(5000, 15_000)]
+    [InlineData(20_000, 45_000)]
+    public void Convolver_ComputesTheConvolution(int blockSize, int responseLength)
+    {
+        var random = new Random(responseLength);
+        var response = new float[responseLength];
+        for (var i = 0; i < response.Length; i++)
+        {
+            response[i] = random.NextSingle() - 0.5f;
+        }
+
+        // The input is made of a few samples, on the boundaries of the blocks and everywhere
+        var length = (int)(Math.Ceiling((responseLength + 40_000.0) / blockSize) * blockSize);
+        var input = new SortedDictionary<int, float> { [0] = 0.5f, [blockSize - 1] = -0.25f, [Math.Min(blockSize, length - 1)] = 0.75f, [length - 1] = 1 };
+        for (var i = 0; i < 40; i++)
+        {
+            input[random.Next(length)] = random.NextSingle() - 0.5f;
+        }
+
+        const double Scale = 0.5;
+        var expected = new double[length];
+        foreach (var (position, sample) in input)
+        {
+            for (var i = 0; i < responseLength && position + i < length; i++)
+            {
+                expected[position + i] += sample * Scale * response[i];
+            }
+        }
+
+        // The second pass checks that nothing remains of the first one
+        var convolver = new Convolver(response, Scale, blockSize);
+        AssertConvolution(convolver, "first pass");
+        convolver.Reset();
+        AssertConvolution(convolver, "after a reset");
+        AssertConvolution(convolver.CloneResponse(), "clone");
+
+        void AssertConvolution(Convolver convolver, string description)
+        {
+            var block = new float[blockSize];
+            var output = new float[blockSize];
+            for (var start = 0; start < length; start += blockSize)
+            {
+                Array.Clear(block);
+                var silent = true;
+                for (var i = 0; i < blockSize; i++)
+                {
+                    if (input.TryGetValue(start + i, out var sample))
+                    {
+                        block[i] = sample;
+                        silent = false;
+                    }
+                }
+
+                convolver.Process(silent ? [] : block, output, accumulate: false);
+                for (var i = 0; i < blockSize; i++)
+                {
+                    if (Math.Abs(output[i] - expected[start + i]) > 1e-6)
+                        Assert.Fail($"{description}, sample {start + i}: {output[i]} instead of {expected[start + i]}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Convolver_LongResponseWithASmallRenderQuantum_DoesNotMultiplyThePartsOfAQuantum()
+    {
+        // The parts of a response of 3 million samples would be as many transforms with a render quantum of 1 frame
+        var response = new float[3_000_000];
+        Array.Fill(response, 0.001f);
+        var sample = CpuTimeBudget.Run("The convolution of 40,000 samples with a response of 3 million samples", TimeSpan.FromSeconds(60), () =>
+        {
+            var convolver = new Convolver(response, 1, blockSize: 1);
+            var output = new float[1];
+            for (var i = 0; i < 40_000; i++)
+            {
+                convolver.Process([1f], output, accumulate: false);
+            }
+
+            return output[0];
+        });
+
+        Assert.True(Math.Abs(sample - 40) < 0.001, $"{sample}");
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(128)]
+    [InlineData(4096)]
+    public void RealFft_ComputesTheFirstHalfOfTheSpectrum(int size)
+    {
+        var random = new Random(size);
+        var values = new double[size];
+        for (var i = 0; i < size; i++)
+        {
+            values[i] = random.NextDouble() - 0.5;
+        }
+
+        var expectedReal = values.ToArray();
+        var expectedImaginary = new double[size];
+        Fft.Get(size).Transform(expectedReal, expectedImaginary, inverse: false);
+
+        var fft = RealFft.Get(size);
+        var real = new double[fft.BinCount];
+        var imaginary = new double[fft.BinCount];
+        fft.Forward(values, real, imaginary);
+        expectedImaginary[0] = expectedReal[size / 2];
+        for (var i = 0; i < fft.BinCount; i++)
+        {
+            Assert.True(Math.Abs(real[i] - expectedReal[i]) < 1e-11, $"Real part of the bin {i}");
+            Assert.True(Math.Abs(imaginary[i] - expectedImaginary[i]) < 1e-11, $"Imaginary part of the bin {i}");
+        }
+
+        var result = new double[size];
+        fft.Inverse(real, imaginary, result);
+        for (var i = 0; i < size; i++)
+        {
+            Assert.True(Math.Abs((result[i] / size) - values[i]) < 1e-14, $"Value {i}");
+        }
+    }
+
+    [Fact]
+    public void Fft_OnlyTheTablesOfTheSmallSizesAreKept()
+    {
+        var small = GetReference(1024);
+        var large = GetReference(1 << 18);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.True(small.IsAlive);
+        Assert.False(large.IsAlive);
+
+        // A large size is shared while it is used
+        var fft = Fft.Get(1 << 18);
+        Assert.Same(fft, Fft.Get(1 << 18));
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference GetReference(int size) => new(Fft.Get(size));
+    }
+
+    [Theory]
     [InlineData(2)]
     [InlineData(4)]
     [InlineData(8)]
@@ -802,6 +959,192 @@ public sealed class WebAudioTests : IDisposable
             """);
 
         Assert.Equal("0.5,0.5,0,0.032,0.032,true,state:running,statechange:running,ended", document.Title);
+    }
+
+    [Theory]
+    [InlineData("for (let i = 0; i < 20; i++) context.createChannelSplitter(32);")]
+    [InlineData("for (let i = 0; i < 100; i++) context.createGain();")]
+    [InlineData("const buffer = context.createBuffer(1, 1_000_000, 768000); const convolver = context.createConvolver(); convolver.buffer = buffer;")]
+    [InlineData("const source = context.createConstantSource(); const gain = context.createGain(); gain.channelCount = 32; gain.channelCountMode = 'explicit'; source.connect(gain).connect(context.destination); source.start(); context.startRendering();")]
+    public void Script_BuffersOfTheNodesAboveTheMemoryLimitOfTheScript_AreRefused(string script)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 32 * 1024 * 1024 });
+        var errors = new List<string>();
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = _clock, UnhandledScriptError = (_, error) => errors.Add(error.Message) });
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script>
+              const context = new OfflineAudioContext({ numberOfChannels: 1, length: 1, sampleRate: 768000, renderSizeHint: 460800 });
+              document.title = 'started';
+              {{script}}
+              document.title = 'continued';
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal("started", document.Title);
+        Assert.Single(errors);
+        Assert.True(allocated < 50_000_000, $"{allocated} bytes");
+    }
+
+    [Theory]
+    [InlineData("gain.connect(context.destination);")]
+    [InlineData("const target = context.createGain(); gain.connect(target.gain);")]
+    [InlineData("gain.channelCountMode = 'max'; gain.connect(context.destination); gain.channelCountMode = 'explicit';")]
+    [InlineData("gain.channelCount = 1; gain.connect(context.destination); gain.channelCount = 32;")]
+    [InlineData("const source = context.createBufferSource(); source.connect(context.destination); source.buffer = context.createBuffer(32, 1, 48000);")]
+    [InlineData("const source = context.createBufferSource(); source.buffer = context.createBuffer(32, 1, 48000); source.start();")]
+    [InlineData("gain.channelCount = 1; for (let i = 0; i < 20; i++) { const other = context.createGain(); other.channelCount = 8; other.channelCountMode = 'explicit'; gain.connect(other); }")]
+    public void Script_BuffersOfARunningContextAboveTheMemoryLimitOfTheScript_AreRefused(string script)
+    {
+        foreach (var createContext in (string[])["new AudioContext({ sampleRate: 48000, renderSizeHint: 288000 })", "new OfflineAudioContext({ numberOfChannels: 1, length: 2880000, sampleRate: 48000, renderSizeHint: 288000 }); context.suspend(0).then(steps); context.startRendering()"])
+        {
+            using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 32 * 1024 * 1024 });
+            var errors = new List<string>();
+            var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = _clock, UnhandledScriptError = (_, error) => errors.Add(error.Message) });
+            var document = context.Navigate("https://example.com/", _ => $$"""
+                <script>
+                  function steps() {
+                    document.title = 'started';
+                    const gain = context.createGain();
+                    gain.channelCount = 32;
+                    gain.channelCountMode = 'explicit';
+                    {{script}}
+                    document.title = 'continued';
+                  }
+
+                  const context = {{createContext}};
+                  if (context instanceof AudioContext) setTimeout(steps, 100);
+                </script>
+                """);
+
+            // The context renders after the script is stopped, without the buffers that the script asked for
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 20; i++)
+            {
+                _contexts.EventLoop.RunUntilIdle();
+                _clock.Advance(TimeSpan.FromSeconds(1));
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal("started", document.Title);
+            Assert.Single(errors);
+            Assert.True(allocated < 50_000_000, $"{createContext}: {allocated} bytes");
+        }
+    }
+
+    // The delay lines are allocated by the rendering, and their size does not depend on the render quantum. A worklet node refused
+    // by the limit is not rendered.
+    [Theory]
+    [InlineData("", "for (let i = 0; i < 4; i++) source.connect(context.createDelay(179)).connect(context.destination);", false)]
+    [InlineData("", "for (let i = 0; i < 20; i++) source.connect(context.createDelay(1)).connect(context.destination);", true)]
+    [InlineData("", "for (let i = 0; i < 60; i++) source.connect(context.createDelay(10)).connect(context.destination);", false)]
+    [InlineData("", "const merger = context.createChannelMerger(32); for (let i = 0; i < 32; i++) new OscillatorNode(context).connect(context.createDelay(1)).connect(merger, 0, i);", true)]
+    [InlineData("", "const merger = context.createChannelMerger(32); source.connect(merger); for (let i = 0; i < 32; i++) merger.connect(new GainNode(context)).connect(context.createDelay(1)).connect(context.destination);", false)]
+    [InlineData("", "const merger = context.createChannelMerger(32); const gain = context.createGain(); source.connect(gain); for (let i = 0; i < 32; i++) gain.connect(context.createDelay(1)).connect(context.destination); merger.connect(gain);", false)]
+    [InlineData("", "for (let i = 0; i < 32; i++) { const delay = context.createDelay(1); source.connect(delay).connect(context.destination); delay.channelCount = 32; delay.channelCountMode = 'explicit'; }", false)]
+    [InlineData(", renderSizeHint: 288000", "new AudioWorkletNode(context, 'p');", false)]
+    public async Task Script_BuffersAllocatedByTheRenderingAboveTheMemoryLimitOfTheScript_AreRefused(string options, string script, bool isAllowed)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 64 * 1024 * 1024 });
+        var errors = new List<string>();
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = _clock, UnhandledScriptError = (_, error) => errors.Add(error.Message) });
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script>
+              const code = `registerProcessor('p', class extends AudioWorkletProcessor {
+                static get parameterDescriptors() { return Array.from({ length: 200 }, (_, i) => ({ name: 'p' + i })); }
+                process() { return true; }
+              });`;
+              const context = new OfflineAudioContext({ numberOfChannels: 1, length: 1152000, sampleRate: 48000 {{options}} });
+              const source = context.createBufferSource();
+              source.buffer = context.createBuffer(2, 128, 48000);
+              source.loop = true;
+              source.start();
+              (async () => {
+                await context.audioWorklet.addModule('data:text/javascript,' + encodeURIComponent(code));
+                context.suspend(context.renderQuantumSize / 48000).then(() => {
+                  document.title = 'started';
+                  setTimeout(() => context.resume(), 100);
+                  {{script}}
+                  document.title = 'continued';
+                });
+                await context.startRendering();
+                document.title += ',rendered';
+              })();
+            </script>
+            """);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 500 && !document.Title.EndsWith("rendered", StringComparison.Ordinal); i++)
+        {
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            await _contexts.EventLoop.RunUntilIdleAsync(cancellation.Token);
+            _clock.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(isAllowed ? "continued,rendered" : "started,rendered", document.Title);
+        Assert.Equal(isAllowed ? 0 : 1, errors.Count);
+        Assert.True(allocated < 150_000_000, $"{allocated} bytes");
+    }
+
+    [Fact]
+    public void Script_ManyConnectionsInAGraphWithDelays_DoNotUseTheMemoryLimitOfTheScript()
+    {
+        // With the 32 channels of the merger, the delay lines would be larger than the limit, but their input is mono: the memory of
+        // the graph is not counted again for each connection, which would allocate more than the limit
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 64 * 1024 * 1024 });
+        var errors = new List<string>();
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = _clock, UnhandledScriptError = (_, error) => errors.Add(error.Message) });
+        var document = context.Navigate("https://example.com/", _ => """
+            <script>
+              const context = new OfflineAudioContext(1, 128, 48000);
+              const source = context.createConstantSource();
+              const merger = context.createChannelMerger(32);
+              for (let i = 0; i < 100; i++) source.connect(context.createDelay(1)).connect(merger, 0, i % 32);
+              for (let i = 0; i < 500; i++) source.connect(context.createGain()).connect(context.destination);
+              document.title = 'done';
+            </script>
+            """);
+        Assert.Empty(errors);
+        Assert.Equal("done", document.Title);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Script_ManyConnectionsWithALargeRenderQuantum_AreCountedInLinearTime()
+    {
+        var document = CpuTimeBudget.Run("Connecting the nodes", TimeSpan.FromSeconds(10), () => Load("""
+            <script>
+              const context = new OfflineAudioContext({ numberOfChannels: 1, length: 256, sampleRate: 8000, renderSizeHint: 129 });
+              const source = context.createConstantSource();
+              for (let i = 0; i < 50_000; i++) source.connect(context.createGain());
+              document.title = 'done';
+            </script>
+            """));
+
+        Assert.Equal("done", document.Title);
+    }
+
+    [Fact]
+    public void Script_TheTimersRunDuringALongRendering()
+    {
+        // The render quanta of a graph of many nodes are slow: the frames of a task are limited by their duration too
+        var document = Load("""
+            <script>
+              const context = new OfflineAudioContext({ numberOfChannels: 1, length: 16000, sampleRate: 48000, renderSizeHint: 1 });
+              const source = context.createConstantSource();
+              source.start();
+              for (let i = 0; i < 400; i++)
+                source.connect(context.createGain()).connect(context.destination);
+
+              let tasks = 0;
+              const channel = new MessageChannel();
+              channel.port1.onmessage = () => { tasks++; channel.port2.postMessage(''); };
+              channel.port2.postMessage('');
+              context.startRendering().then(buffer => { channel.port1.close(); document.title = `${buffer.getChannelData(0)[15999]} ${tasks > 2}`; });
+            </script>
+            """);
+
+        Assert.Equal("400 true", document.Title);
     }
 
     [Fact]
@@ -1190,6 +1533,155 @@ public sealed class WebAudioTests : IDisposable
 
         Assert.Equal("0,true,callback EncodingError,EncodingError,DataCloneError", document.Title);
     }
+
+    // createFlac(sampleRate, frameCount): a mono FLAC stream of unknown length, whose frames have 65536 samples of silence in 13 bytes
+    private const string CreateFlacScript = """
+        <script>
+          function createFlac(sampleRate, frameCount) {
+            const file = new Uint8Array(42 + frameCount * 13);
+            file.set([0x66, 0x4c, 0x61, 0x43, 0x80, 0, 0, 34, 0xff, 0xff, 0xff, 0xff]);
+            new DataView(file.buffer).setUint32(18, ((sampleRate << 12) | (15 << 4)) >>> 0);
+            for (let i = 0; i < frameCount; i++)
+              file.set([0xff, 0xf8, 0x70, 0, 0, 0xff, 0xff, 0, 0, 0x10, 0, 0, 0], 42 + i * 13);
+            return file.buffer;
+          }
+        </script>
+        """;
+
+    [Fact]
+    public void Script_DecodeAudioData_TheTasksRunDuringTheDecodingOfALongFile()
+    {
+        var document = Load(CreateFlacScript + """
+            <script>
+              const context = new OfflineAudioContext(1, 128, 3000);
+              const results = [];
+              let tasks = 0;
+              const channel = new MessageChannel();
+              channel.port1.onmessage = () => { tasks++; channel.port2.postMessage(''); };
+              channel.port2.postMessage('');
+              const long = context.decodeAudioData(createFlac(768000, 256)).then(buffer => results.push('long', buffer.length, tasks > 2));
+              const short = context.decodeAudioData(createFlac(3000, 1)).then(buffer => results.push('short', buffer.length));
+              Promise.all([long, short]).then(() => { channel.port1.close(); document.title = results.join(); });
+            </script>
+            """);
+
+        Assert.Equal("long,65536,true,short,65536", document.Title);
+    }
+
+    [Fact]
+    public void Script_DecodeAudioData_AFileLargerThanTheLimitIsRejected()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            TimeProvider = _clock,
+            MaxDecodedAudioSize = 1024 * 1024,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var document = context.Navigate("https://example.com/", _ => CreateFlacScript + """
+            <script>
+              const results = [];
+              const decode = (frameCount, sourceRate, targetRate) => new OfflineAudioContext(1, 128, targetRate).decodeAudioData(createFlac(sourceRate, frameCount))
+                .then(buffer => results.push(buffer.length), error => results.push(error.name));
+              (async () => {
+                await decode(4, 8000, 8000);
+                await decode(5, 8000, 8000);
+                await decode(1000, 8000, 8000);
+                await decode(1, 8000, 40000);
+                document.title = results.join();
+              })();
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal("262144,EncodingError,EncodingError,EncodingError", document.Title);
+        Assert.True(allocated < 32_000_000, $"{allocated} bytes");
+        Assert.Throws<ArgumentOutOfRangeException>(() => new BrowsingContextOptions { MaxDecodedAudioSize = 0 });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Script_DecodeAudioData_TheCodecIsDisposedOnce(bool destroysTheDocument)
+    {
+        var codecs = new SlowAudioCodecs();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            TimeProvider = _clock,
+            MediaCodecs = codecs,
+            BackForwardCacheSize = 0,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var file = Convert.ToBase64String(File.ReadAllBytes(MediaContainers.MediaDemuxerTests.FixturePath("opus.ogg")));
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script>
+              new OfflineAudioContext(2, 128, 48000).decodeAudioData(Uint8Array.fromBase64('{{file}}').buffer).then(() => document.title = 'decoded');
+            </script>
+            """);
+        while (codecs.DecodedPackets == 0)
+        {
+            Assert.True(_contexts.EventLoop.RunTask());
+        }
+
+        Assert.Equal(1, codecs.DecodedPackets);
+        Assert.Equal(0, codecs.DisposeCount);
+        if (destroysTheDocument)
+        {
+            context.Navigate("https://example.com/other", _ => "");
+        }
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(1, codecs.DisposeCount);
+        Assert.Equal(destroysTheDocument, codecs.DecodedPackets == 1);
+        Assert.Equal(destroysTheDocument ? "" : "decoded", document.Title);
+        Assert.Empty(_errors.Select(error => error.Message));
+    }
+
+    /// <summary>Codecs whose decoder takes more time for the first packet than a task of the decoding.</summary>
+    private sealed class SlowAudioCodecs : Media.MediaCodecBackend
+    {
+        public int DecodedPackets { get; private set; }
+
+        public int DisposeCount { get; private set; }
+
+        public override bool IsConfigSupported(WebCodecs.AudioDecoderConfig config) => true;
+
+        public override Media.MediaAudioDecoder CreateAudioDecoder(WebCodecs.AudioDecoderConfig config) => new Decoder(this);
+
+        private sealed class Decoder(SlowAudioCodecs codecs) : Media.MediaAudioDecoder
+        {
+            public override IReadOnlyList<WebCodecs.AudioData> Decode(WebCodecs.EncodedAudioChunk chunk)
+            {
+                if (codecs.DecodedPackets == 0)
+                {
+                    Thread.Sleep(100);
+                }
+
+                codecs.DecodedPackets++;
+                return [new WebCodecs.AudioData(new WebCodecs.AudioDataInit
+                {
+                    Format = WebCodecs.AudioSampleFormat.F32,
+                    SampleRate = 48000,
+                    NumberOfChannels = 2,
+                    NumberOfFrames = 960,
+                    Timestamp = chunk.Timestamp,
+                    Data = new byte[960 * 2 * sizeof(float)],
+                })];
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                codecs.DisposeCount++;
+                base.Dispose(disposing);
+            }
+        }
+    }
+
     private string Evaluate(Document document, string code) => TestScriptEngines.Evaluate(_engine, document.DefaultView!, code) ?? "";
 
     /// <summary>Advances the clock by steps of 5 ms, running the tasks that are due.</summary>
@@ -1469,5 +1961,284 @@ public sealed class WebAudioTests : IDisposable
             buffer.GetChannelData(c).Slice(30, 555).CopyTo(expected.AsSpan(200));
             Assert.Equal(expected, rendered.GetChannelData(c).ToArray());
         }
+    }
+
+    [Fact]
+    public void Script_TheSourcesThatEndedAreNoLongerRendered()
+    {
+        var document = Load("""
+            <script>
+              const context = new OfflineAudioContext(1, 128 * 100, 8000);
+              const master = context.createGain();
+              master.connect(context.destination);
+              let ended = 0;
+              for (let i = 0; i < 500; i++) {
+                const source = context.createConstantSource();
+                const gain = context.createGain();
+                source.connect(gain).connect(master);
+                source.onended = () => ended++;
+                source.start(i % 50 * 128 / 8000);
+                source.stop((i % 50 + 1) * 128 / 8000);
+              }
+              context.startRendering().then(buffer => setTimeout(() => {
+                const data = buffer.getChannelData(0);
+                document.title = [ended, data[0], data[50 * 128 - 1], data[50 * 128]].join();
+              }));
+              window.context = context;
+            </script>
+            """);
+
+        Assert.Equal("500,10,10,0", document.Title);
+    }
+
+    [Fact]
+    public void Sources_AreReleasedOnceTheyEnded()
+    {
+        var context = new OfflineAudioContext(1, 128, 8000);
+        var master = new GainNode(context);
+        master.Connect(context.Destination);
+        var sources = PlaySources(context, master, count: 1000);
+        Assert.Equal(2002, context.RenderedNodeCount);
+        for (var i = 0; i < 200; i++)
+        {
+            context.RenderQuantum();
+        }
+
+        Assert.Equal(1, context.RenderedNodeCount);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.True(sources.Count(source => source.IsAlive) < 100);
+
+        // The nodes are rendered again when a source is connected to them
+        var newSource = new ConstantSourceNode(context);
+        newSource.Connect(master);
+        newSource.Start();
+        Assert.Equal(1f, context.RenderQuantum().GetChannelSpan(0)[^1]);
+        Assert.Equal(3, context.RenderedNodeCount);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static List<WeakReference> PlaySources(BaseAudioContext context, AudioNode destination, int count)
+    {
+        var result = new List<WeakReference>();
+        for (var i = 0; i < count; i++)
+        {
+            var source = new ConstantSourceNode(context);
+            var gain = new GainNode(context);
+            source.Connect(gain);
+            gain.Connect(destination);
+            source.Start();
+            source.Stop(0.01);
+            result.Add(new WeakReference(source));
+        }
+
+        return result;
+    }
+
+    [Fact]
+    public void Sources_TheConnectionsCanChangeAfterTheEnd()
+    {
+        var context = new OfflineAudioContext(1, 128, 8000);
+        var source = new ConstantSourceNode(context);
+        var gain = new GainNode(context);
+        source.Connect(gain);
+        source.Connect(gain.Gain);
+        gain.Connect(context.Destination);
+        source.Start();
+        source.Stop(0.01);
+        for (var i = 0; i < 200; i++)
+        {
+            context.RenderQuantum();
+        }
+
+        Assert.True(source.IsSuspended);
+        Assert.True(gain.IsSuspended);
+
+        // The value of a parameter of a node that is not rendered is updated
+        gain.Gain.SetValueAtTime(3, context.CurrentTime);
+        context.RenderQuantum();
+        Assert.Equal(3f, gain.Gain.Value);
+
+        for (var i = 0; i < 200; i++)
+        {
+            context.RenderQuantum();
+        }
+
+        Assert.True(gain.IsSuspended);
+        source.Disconnect(gain.Gain);
+        source.Disconnect(gain);
+        Assert.Throws<DomException>(() => source.Disconnect(gain));
+        var newSource = new ConstantSourceNode(context);
+        newSource.Connect(gain);
+        newSource.Start();
+        Assert.Equal(3f, context.RenderQuantum().GetChannelSpan(0)[^1]);
+    }
+
+    [Fact]
+    public void Nodes_RenderedAgainInAnotherOrder_KeepTheOrderOfTheSum()
+    {
+        var context = new OfflineAudioContext(1, 128, 8000);
+        var gains = new List<GainNode>();
+        foreach (var value in new[] { 1e8f, -1e8f, 1f })
+        {
+            var gain = new GainNode(context);
+            gain.Gain.Value = value;
+            gain.Connect(context.Destination);
+            gains.Add(gain);
+        }
+
+        for (var i = 0; i < 200; i++)
+        {
+            context.RenderQuantum();
+        }
+
+        Assert.All(gains, gain => Assert.True(gain.IsSuspended));
+
+        // With another order, the last term is lost: (1 - 1e8) + 1e8 = 0
+        var source = new ConstantSourceNode(context);
+        source.Connect(gains[2]);
+        source.Connect(gains[1]);
+        source.Connect(gains[0]);
+        source.Start();
+        Assert.Equal(1f, context.RenderQuantum().GetChannelSpan(0)[^1]);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Nodes_ManySuspendedNodes_AreRenderedAgainInNearLinearTime()
+    {
+        // The render quanta of 1 frame make the nodes small
+        const int Fanout = 500;
+        var context = new OfflineAudioContext(new OfflineAudioContextOptions { Length = 1, SampleRate = 8000, RenderSizeHint = 1u });
+        var root = new GainNode(context);
+        for (var i = 0; i < Fanout; i++)
+        {
+            var child = new GainNode(context);
+            root.Connect(child);
+            for (var j = 0; j < Fanout; j++)
+            {
+                child.Connect(new GainNode(context));
+            }
+        }
+
+        for (var i = 0; i < 200 && !root.IsSuspended; i++)
+        {
+            context.RenderQuantum();
+        }
+
+        Assert.True(root.IsSuspended);
+        CpuTimeBudget.Run("Rendering the nodes again", TimeSpan.FromSeconds(10), () =>
+        {
+            root.Gain.SetValueAtTime(1, 0);
+            Assert.Equal(1 + 1 + Fanout + (Fanout * Fanout), context.RenderedNodeCount);
+            context.RenderQuantum();
+            return true;
+        });
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void ConnectionList_ManyConnectionsRestoredInAnyOrder_AreSortedInNearLinearTime()
+    {
+        const int Count = 500_000;
+        var orders = CpuTimeBudget.Run("Restoring the connections", TimeSpan.FromSeconds(10), () =>
+        {
+            var list = new AudioConnectionList();
+            for (var i = 0; i < Count; i++)
+            {
+                list.Add(new AudioConnection(null!, 0, Order: (Count - 1 - i) ^ 1));
+            }
+
+            return list.Active.Select(connection => (int)connection.Order).ToArray();
+        });
+
+        Assert.Equal(Enumerable.Range(0, Count).ToArray(), orders);
+    }
+
+    [Fact]
+    public void AudioParam_ThePastEventsAreRemoved()
+    {
+        // The parameter whose events are all scheduled before the rendering keeps them all: it is the reference
+        const int Quanta = 2000;
+        const float SampleRate = 8000;
+        var context = new OfflineAudioContext(1, 128, SampleRate);
+        var actual = CreateSource(context);
+        var expectedContext = new OfflineAudioContext(1, 128, SampleRate);
+        var expected = CreateSource(expectedContext);
+        for (var i = 0; i < Quanta; i++)
+        {
+            Schedule(expected.Offset, i);
+        }
+
+        var maxCount = 0;
+        for (var i = 0; i < Quanta; i++)
+        {
+            Schedule(actual.Offset, i);
+            maxCount = Math.Max(maxCount, actual.Offset.EventCount);
+            Assert.Equal(expectedContext.RenderQuantum().GetChannelSpan(0).ToArray(), context.RenderQuantum().GetChannelSpan(0).ToArray());
+            Assert.Equal(expected.Offset.Value, actual.Offset.Value);
+        }
+
+        Assert.True(expected.Offset.EventCount > Quanta);
+        Assert.True(maxCount < 30);
+
+        static ConstantSourceNode CreateSource(BaseAudioContext context)
+        {
+            var source = new ConstantSourceNode(context);
+            source.Connect(context.Destination);
+            source.Start();
+            return source;
+        }
+
+        // The events of a render quantum are after its end, so that both parameters have the same events when it is rendered
+        static void Schedule(AudioParam parameter, int index)
+        {
+            var start = (index + 1) * 128 / (double)SampleRate;
+            var value = 1 + (index % 7);
+            switch (index % 11)
+            {
+                case 0 or 4 or 7:
+                    parameter.SetValueAtTime(value, start);
+                    break;
+                case 1:
+                    parameter.LinearRampToValueAtTime(value, start + 0.0011);
+                    break;
+                case 2 or 8:
+                    parameter.SetTargetAtTime(value, start + 0.0003, 0.01f);
+                    break;
+                case 5:
+                    parameter.ExponentialRampToValueAtTime(value, start + 0.0101);
+                    break;
+                case 9:
+                    parameter.SetValueCurveAtTime([value, 3, 1, 2], start, 0.0151);
+                    break;
+            }
+
+            if (index % 3 == 0)
+            {
+                parameter.SetValueAtTime(value, start + 0.0159);
+            }
+        }
+    }
+
+    [Fact]
+    public void AudioParam_SettingTheValueManyTimesKeepsTheLastOne()
+    {
+        var context = new OfflineAudioContext(1, 128, 8000);
+        var source = new ConstantSourceNode(context);
+        source.Connect(context.Destination);
+        source.Start();
+        for (var i = 0; i < 1000; i++)
+        {
+            source.Offset.Value = i;
+        }
+
+        Assert.Equal(1, source.Offset.EventCount);
+
+        // The ramp starts from the last value
+        source.Offset.LinearRampToValueAtTime(0, 64 / 8000d);
+        var data = context.RenderQuantum().GetChannelSpan(0);
+        Assert.Equal(999f, data[0]);
+        Assert.Equal(499.5f, data[32]);
+        Assert.Equal(0f, data[64]);
     }
 }

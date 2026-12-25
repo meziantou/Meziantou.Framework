@@ -18,7 +18,9 @@ A URL is kept when it is:
 
 - a relative URL, such as `/about`, `page.html`, `#top` or `//example.com/a.png`;
 - an `http:`, `https:`, `mailto:`, `ftp:`, `tel:` or `file:` URL;
-- a base64 `data:` URL of an image (`bmp`, `gif`, `jpeg`, `jpg`, `png`, `tiff`, `webp`), a video (`mpeg`, `mp4`, `ogg`, `webm`) or an audio file (`mp3`, `oga`, `ogg`, `opus`).
+- a base64 `data:` URL of an image (`avif`, `bmp`, `gif`, `jpeg`, `jpg`, `png`, `tiff`, `webp`), a video (`mpeg`, `mp4`, `ogg`, `webm`) or an audio file (`mp3`, `mpeg`, `oga`, `ogg`, `opus`).
+
+The spaces, tabs, line breaks and form feeds around the URL are ignored, as a browser does: the value is validated without them, and kept with them. A URL that has a scheme is unsafe when it starts with any other control character, or when its scheme contains a tab or a line break, even though a browser ignores them too.
 
 Any other URL is replaced with an empty value: `javascript:` and `vbscript:` URLs, `data:` URLs of HTML or SVG, and any scheme that is not in the list.
 
@@ -29,6 +31,9 @@ var sanitizer = new HtmlSanitizer();
 // Relative URLs and the allowed schemes are kept
 Assert.Equal("""<a href="/account/settings" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='/account/settings'>x</a>"));
 Assert.Equal("""<a href="mailto:user@example.com" rel="noopener">x</a>""", sanitizer.SanitizeHtmlFragment("<a href='mailto:user@example.com'>x</a>"));
+
+// The whitespace around a URL is kept, and ignored as a browser does
+Assert.Equal("""<img src=" https://example.com/b.png ">""", sanitizer.SanitizeHtmlFragment("<img src=' https://example.com/b.png '>"));
 
 // data: URLs are kept only for base64-encoded images, videos and audio
 Assert.Equal("""<img src="data:image/png;base64,iVBORw0KGgo=">""", sanitizer.SanitizeHtmlFragment("<img src='data:image/png;base64,iVBORw0KGgo='>"));

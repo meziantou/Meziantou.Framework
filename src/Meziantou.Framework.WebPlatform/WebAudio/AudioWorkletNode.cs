@@ -103,6 +103,9 @@ public sealed class AudioWorkletNode : AudioNode
     private bool _callableProcess = true;
     private bool _activeSource = true;
 
+    // The processor is not constructed yet: the node stays in the nodes to render, whose buffers are counted
+    private bool _isConstructionPending;
+
     /// <summary>Creates a node of a processor registered in the audio worklet of the context.</summary>
     /// <exception cref="DomException">
     /// The processor is not registered (an <c>InvalidStateError</c>), the numbers of inputs and outputs are both 0 or an output
@@ -165,6 +168,11 @@ public sealed class AudioWorkletNode : AudioNode
         var hasProcessorOptions = options.ProcessorOptions is not null;
         var constructionOptions = options;
 
+        // (a node refused by the memory limit does not stay in the nodes to render)
+        context.AddToRendering(this);
+        context.EnsureCanAllocateRenderingBuffers(this);
+        _isConstructionPending = true;
+
         // https://webaudio.github.io/web-audio-api/#instantiation-of-AudioWorkletProcessor: the processor is constructed by a task
         context.QueueMediaElementTask(() => ConstructProcessor(globalScope, constructionOptions, hasProcessorOptions, serializedProcessorOptions));
     }
@@ -217,13 +225,21 @@ public sealed class AudioWorkletNode : AudioNode
     private protected override IEnumerable<AudioParam> NodeParameters => _parameters;
 
     // The active source flag keeps the node processing without connected inputs
-    internal override bool RequiresProcessing => _processorObject is not null && _callableProcess && _activeSource;
+    internal override bool RequiresProcessing => _isConstructionPending || (_processorObject is not null && _callableProcess && _activeSource);
+
+    private void OnProcessingRequirementChanged()
+    {
+        Context.AddToRendering(this);
+        Context.OnGraphChanged();
+    }
 
     private protected override bool IsSourceActive(long startFrame, int length) => _processorObject is not null && _callableProcess && _activeSource;
 
     /// <summary>Constructs the processor in the global scope of the worklet (https://webaudio.github.io/web-audio-api/#instantiation-of-AudioWorkletProcessor).</summary>
     private void ConstructProcessor(AudioWorkletGlobalScope globalScope, AudioWorkletNodeOptions options, bool hasProcessorOptions, object? serializedProcessorOptions)
     {
+        _isConstructionPending = false;
+        Context.OnGraphChanged();
         if (globalScope.IsTerminated || !globalScope.ProcessorConstructors.TryGetValue(_name, out var constructor))
             return;
 
@@ -252,7 +268,7 @@ public sealed class AudioWorkletNode : AudioNode
             // node (e.g. a constructor that returns a singleton)
             _processorObject = instance;
             _processCall = constructor.CreateProcessCall(instance);
-            Context.OnGraphChanged();
+            OnProcessingRequirementChanged();
         }
 #pragma warning disable CA1031 // An exception of the constructor of the processor is reported to the node
         catch (Exception ex)
@@ -332,6 +348,10 @@ public sealed class AudioWorkletNode : AudioNode
         return IsInputActive(0) ? Math.Max(GetInputBus(0).NumberOfChannels, 1) : 1;
     }
 
+    internal override int MaxIntrinsicOutputChannels => _outputChannelCounts is { Length: > 0 } counts ? counts.Max() : 1;
+
+    internal override bool PassesInputChannels => _outputChannelCounts is null;
+
     private protected override void Process(long startFrame, int length)
     {
         var globalScope = Context.AudioWorklet.GlobalScope;
@@ -408,7 +428,7 @@ public sealed class AudioWorkletNode : AudioNode
             _callableProcess = false;
             ReportProcessorError(globalScope, ex);
             SilenceOutputs();
-            Context.OnGraphChanged();
+            OnProcessingRequirementChanged();
             return;
         }
         finally
@@ -419,7 +439,7 @@ public sealed class AudioWorkletNode : AudioNode
         if (_activeSource != active)
         {
             _activeSource = active;
-            Context.OnGraphChanged();
+            OnProcessingRequirementChanged();
         }
 
         for (var i = 0; i < outputCount; i++)

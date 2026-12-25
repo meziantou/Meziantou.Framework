@@ -52,7 +52,7 @@ internal sealed partial class ShaderCompiler
         };
     }
 
-    private static WgslConst Concretize(WgslConst value) => value.Type.IsAbstract ? WgslConstEvaluator.Convert(value, WgslConversions.Concretize(value.Type)) : value;
+    private WgslConst Concretize(WgslConst value) => value.Type.IsAbstract ? WgslConstEvaluator.Convert(value, WgslConversions.Concretize(value.Type), _convertedConstants) : value;
 
     private ShaderValue CompileIdentifier(WgslValueDeclaration declaration) => declaration.Kind switch
     {
@@ -77,7 +77,7 @@ internal sealed partial class ShaderCompiler
     private ShaderValue Load(ShaderValue pointer, WgslType type)
     {
         var layout = GetLayout(type);
-        var register = _program.AddRegister(type.ComponentCount);
+        var register = AddResult(type.ComponentCount, work: 2);
         return new ShaderValue(register, type, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -198,7 +198,7 @@ internal sealed partial class ShaderCompiler
             return pointer with { Type = type };
 
         var sourceHasEnd = pointer.Type.ComponentCount == 3;
-        var register = _program.AddRegister(type.ComponentCount);
+        var register = AddResult(type.ComponentCount, work: 1);
         return new ShaderValue(register, type, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -253,7 +253,7 @@ internal sealed partial class ShaderCompiler
         }
 
         var hasEnd = pointer.Type.ComponentCount == 3;
-        var register = _program.AddRegister(2);
+        var register = AddResult(2, work: 2);
         return new ShaderValue(register, expression.Type!, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -298,7 +298,7 @@ internal sealed partial class ShaderCompiler
         var components = WgslChecker.GetSwizzleViewComponents(expression.Base);
         var stride = (uint)view.Vector.Element.ByteSize;
         var index = CompileValue(expression.Index);
-        var register = _program.AddRegister(2);
+        var register = AddResult(2, work: 2);
         return new ShaderValue(register, expression.Type!, (execution, mask) =>
         {
             pointer.Run(execution, mask);
@@ -332,11 +332,12 @@ internal sealed partial class ShaderCompiler
 
         var size = elementType.ComponentCount;
         var index = CompileValue(expression.Index);
-        var register = _program.AddRegister(size);
+        var register = AddResult(size, work: 1);
         return new ShaderValue(register, elementType, (execution, mask) =>
         {
             composite.Run(execution, mask);
             index.Run(execution, mask);
+            execution.ChargeComponents(mask, size);
             var lanes = execution.Lanes;
             var source = execution.Registers[composite.Register];
             var indices = execution.Registers[index.Register];
@@ -371,10 +372,11 @@ internal sealed partial class ShaderCompiler
     /// <summary>Selects components of a value (a member, a swizzle).</summary>
     private ShaderValue CompileSelect(ShaderValue source, WgslType type, int[] components)
     {
-        var register = _program.AddRegister(components.Length);
+        var register = AddResult(components.Length, work: 1);
         return new ShaderValue(register, type, (execution, mask) =>
         {
             source.Run(execution, mask);
+            execution.ChargeComponents(mask, components.Length);
             var lanes = execution.Lanes;
             var from = execution.Registers[source.Register];
             var to = execution.Registers[register];
@@ -414,7 +416,7 @@ internal sealed partial class ShaderCompiler
     private ShaderValue CompileMap(ShaderValue operand, WgslType type, Func<uint, uint> operation)
     {
         var count = type.ComponentCount;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 2);
         return new ShaderValue(register, type, (execution, mask) =>
         {
             operand.Run(execution, mask);
@@ -450,7 +452,7 @@ internal sealed partial class ShaderCompiler
         var count = resultType.ComponentCount;
         var leftScalar = left.Type.ComponentCount == 1;
         var rightScalar = right.Type.ComponentCount == 1;
-        var register = _program.AddRegister(count);
+        var register = AddResult(count, work: 2);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             left.Run(execution, mask);
@@ -475,7 +477,8 @@ internal sealed partial class ShaderCompiler
     /// <summary><c>&amp;&amp;</c> and <c>||</c>: the right operand is evaluated only by the lanes that need it.</summary>
     private ShaderValue CompileShortCircuit(bool isAnd, ShaderValue left, ShaderValue right)
     {
-        var register = _program.AddRegister(1);
+        var register = AddResult(1, work: 2);
+        var rightIndex = _program.AddMask();
         return new ShaderValue(register, WgslScalarType.Bool, (execution, mask) =>
         {
             left.Run(execution, mask);
@@ -486,7 +489,8 @@ internal sealed partial class ShaderCompiler
                 result[lane] = a[lane];
             }
 
-            var rightMask = ShaderMask.Where(mask, a, isAnd);
+            var rightMask = execution.Masks[rightIndex];
+            ShaderMask.Where(mask, a, isAnd, rightMask);
             if (ShaderMask.IsEmpty(rightMask))
                 return;
 
@@ -529,7 +533,7 @@ internal sealed partial class ShaderCompiler
                 throw new InvalidOperationException("Invalid matrix multiplication");
         }
 
-        var register = _program.AddRegister(resultType.ComponentCount);
+        var register = AddResult(resultType.ComponentCount, work: 2 * inner);
         return new ShaderValue(register, resultType, (execution, mask) =>
         {
             left.Run(execution, mask);
@@ -575,7 +579,8 @@ internal sealed partial class ShaderCompiler
         var bufferSizes = declaration.Parameters.ConvertAll(parameter => parameter.Type is WgslPointerType { StoreType: WgslBufferType { IsRuntimeSized: false } buffer } ? GetBufferSize(buffer) : (int?)null).ToArray();
         var returnType = declaration.ReturnType;
         var resultCount = returnType?.ComponentCount ?? 0;
-        var register = _program.AddRegister(resultCount);
+        var register = AddResult(resultCount, work: 1);
+        AddSmallCopies(counts);
         return new ShaderValue(register, returnType ?? WgslScalarType.Bool, (execution, mask) =>
         {
             foreach (var argument in arguments)
@@ -602,14 +607,15 @@ internal sealed partial class ShaderCompiler
                 }
             }
 
-            var outerFunction = execution.Function;
+            var outerReturned = execution.Returned;
             var outerControl = execution.Control;
-            var frame = new ShaderFunctionFrame(execution.Words);
-            execution.Function = frame;
+            var returned = execution.Masks[function.ReturnedMask];
+            Array.Clear(returned);
+            execution.Returned = returned;
             execution.Control = null;
             function.Body(execution, mask);
-            ShaderMask.AndNotInPlace(execution.Dead, frame.Returned);
-            execution.Function = outerFunction;
+            ShaderMask.AndNotInPlace(execution.Dead, returned);
+            execution.Returned = outerReturned;
             execution.Control = outerControl;
             if (resultCount > 0)
             {
@@ -647,7 +653,8 @@ internal sealed partial class ShaderCompiler
             {
                 // The components of the arguments, in order, are the components of the value
                 var arguments = call.Arguments.ConvertAll(CompileValue).ToArray();
-                var register = _program.AddRegister(type.ComponentCount);
+                var register = AddResult(type.ComponentCount, work: 1);
+                AddSmallCopies(arguments.Select(static argument => argument.Type.ComponentCount));
                 return new ShaderValue(register, type, (execution, mask) =>
                 {
                     var offset = 0;

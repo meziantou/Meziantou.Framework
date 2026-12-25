@@ -237,4 +237,89 @@ public sealed class BoundedResponseSizeTests
             return Task.FromResult(response);
         }
     }
+
+    [Theory]
+    [InlineData("text/event-stream", "no-cache")]
+    [InlineData("text/event-stream; charset=utf-8", "max-age=60")]
+    [InlineData("multipart/x-mixed-replace; boundary=x", null)]
+    [InlineData("application/x-ndjson", null)]
+    [InlineData("application/x-ndjson", "no-cache")]
+    [InlineData("application/x-ndjson", "no-store")]
+    public async Task WhenTheResponseIsAStreamThenItIsReturnedBeforeItsEnd(string contentType, string? cacheControl)
+    {
+        await using var events = new PipeContent();
+        using var origin = new CallbackHandler((_, _) =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = events };
+            response.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+            if (cacheControl is not null)
+            {
+                response.Headers.TryAddWithoutValidation("Cache-Control", cacheControl);
+            }
+
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore(), new HttpCachingOptions { MaximumResponseSize = null });
+        using var client = new HttpClient(handler);
+
+        using var response = await client.GetAsync("http://example.com/events", HttpCompletionOption.ResponseHeadersRead, XunitCancellationToken).WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+        await events.WriteAsync("event 1");
+        await using var stream = await response.Content.ReadAsStreamAsync(XunitCancellationToken);
+        var buffer = new byte[100];
+        var count = await stream.ReadAsync(buffer, XunitCancellationToken);
+        Assert.Equal("event 1", Encoding.UTF8.GetString(buffer, 0, count));
+    }
+
+    [Fact]
+    public async Task WhenRequestsAreCoalescedThenAStreamDoesNotBlockTheOtherRequests()
+    {
+        await using var events = new PipeContent();
+        using var origin = new CallbackHandler((_, count) =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = count is 1 ? events : new StringContent("second") };
+            response.Content.Headers.ContentType = new("text/event-stream");
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore(), new HttpCachingOptions { CoalesceRequests = true });
+        using var client = new HttpClient(handler);
+
+        using var response1 = await client.GetAsync("http://example.com/events", HttpCompletionOption.ResponseHeadersRead, XunitCancellationToken).WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+        Assert.Equal("second", await client.GetStringAsync("http://example.com/events", XunitCancellationToken).WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task WhenTheEntryIsStoredThenItsSizeIsCloseToTheOneOfTheResponse()
+    {
+        var store = new InMemoryHttpCacheStore();
+        using var innerHandler = new StubHandler(() => new UnknownLengthContent(100_000));
+        using var handler = new HttpCachingDelegateHandler(innerHandler, store, new HttpCachingOptions { MaximumResponseSize = 101_000 });
+        using var client = new HttpClient(handler);
+
+        using var response = await client.GetAsync("http://example.com/resource", XunitCancellationToken);
+        var entry = Assert.Single(await store.GetEntriesAsync("GET http://example.com/resource", XunitCancellationToken));
+        Assert.InRange(entry.SerializedResponse.Length, 100_000, 101_000);
+        using var cachedResponse = await client.GetAsync("http://example.com/resource", XunitCancellationToken);
+        Assert.NotNull(cachedResponse.Headers.Age);
+        Assert.Equal(await response.Content.ReadAsByteArrayAsync(XunitCancellationToken), await cachedResponse.Content.ReadAsByteArrayAsync(XunitCancellationToken));
+    }
+
+    /// <summary>A content whose bytes are written by the test, and that never ends.</summary>
+    private sealed class PipeContent : HttpContent, IAsyncDisposable
+    {
+        private readonly System.IO.Pipelines.Pipe _pipe = new();
+
+        public async Task WriteAsync(string text) => await _pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(text), XunitCancellationToken);
+
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult(_pipe.Reader.AsStream(leaveOpen: true));
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => _pipe.Reader.CopyToAsync(stream, XunitCancellationToken);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+
+        public ValueTask DisposeAsync() => _pipe.Writer.CompleteAsync();
+    }
 }

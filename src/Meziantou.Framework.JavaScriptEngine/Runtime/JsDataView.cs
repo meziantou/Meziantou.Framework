@@ -25,6 +25,9 @@ internal sealed class JsDataView : JsObject
     /// <summary>Gets the [[ByteLength]], or -1 when it is auto.</summary>
     public int FixedByteLength { get; }
 
+    /// <summary>Gets whether the [[ByteLength]] is auto (the DataView tracks the length of a resizable buffer).</summary>
+    public bool IsLengthTracking => FixedByteLength == Auto;
+
     /// <summary>Creates a DataView of the realm (the byte offset and the byte length must be valid; the byte length is null for a length-tracking view).</summary>
     public static JsDataView Create(JsRealm realm, JsArrayBuffer buffer, int byteOffset, int? byteLength) => new(realm.Intrinsics.DataViewPrototype, buffer, byteOffset, byteLength);
 

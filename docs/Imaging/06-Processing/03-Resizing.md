@@ -87,7 +87,7 @@ The target size is computed with exact arithmetic, rounded to the nearest pixel,
 
 | Filter | Kernel | Radius | Interpolating |
 | --- | --- | --- | --- |
-| [NearestNeighbor](cref:Meziantou.Framework.Imaging.ResamplingFilter.NearestNeighbor) | The pixel that contains the center: no new color is created | - | yes |
+| [NearestNeighbor](cref:Meziantou.Framework.Imaging.ResamplingFilter.NearestNeighbor) | The pixel that contains the center: no new color is created. Fully transparent pixels become transparent black, as with the other filters | - | yes |
 | [Box](cref:Meziantou.Framework.Imaging.ResamplingFilter.Box) | The average of the pixels in the footprint of the output pixel (exact for integer reductions) | 1/2 | yes |
 | [Bilinear](cref:Meziantou.Framework.Imaging.ResamplingFilter.Bilinear) | Triangle | 1 | yes |
 | [Hermite](cref:Meziantou.Framework.Imaging.ResamplingFilter.Hermite) | Cubic, B = 0, C = 0 | 1 | yes |
@@ -131,7 +131,7 @@ public static void ResizeToBanner(string inputPath, string outputPath, Rectangle
 - **Both directions.** The width changes first, then the height. An enlargement duplicates the seams a reduction would remove, at most half of the current size at a time: beyond about twice the size, the duplicated pixels show.
 - **Animations.** The seams are computed from every frame at once and removed from all of them, so the frames stay aligned. A cursor hotspot follows its pixel, and the operation fails when a seam removes that pixel.
 - **What a seam costs.** The seam removed is the one whose removal brings together the least different pixels (the forward energy), measured on the luma and the alpha. Thin lines and regular textures can be removed at no cost, since removing them makes no new edge: protect them when they matter.
-- **Cost.** The time grows with the number of seams times the number of pixels, so it suits images of a few megapixels; resize a large photo first. The working memory is charged to the image, and the operation leaves the image unchanged when it fails.
+- **Cost.** The time grows with the number of seams times the number of pixels, so resize a large photo first when many seams change. The working memory, a few bytes per pixel, is charged to the image, and the operation leaves the image unchanged when it fails.
 
 ## Cursors and metadata
 

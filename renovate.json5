@@ -20,6 +20,20 @@
       "datasourceTemplate": "docker"
     },
     {
+      // ContainerDefinitionTests.Documentation_ListsTheDefaultImages compares this table with the code, so a bump of
+      // the code alone fails the test. Anchored on the factory method of the row so it cannot match the images of the
+      // code snippets, which are generated from the samples.
+      "customType": "regex",
+      "description": "Default container images listed in the documentation of the ContainerDefinition factory methods",
+      "managerFilePatterns": [
+        "/^docs/TemporaryContainers/03-Databases\\.md$/"
+      ],
+      "matchStrings": [
+        "\\| `ContainerDefinition\\.Create\\w+\\(\\)` \\| `(?<depName>[^`]+):(?<currentValue>[^`@]+)` \\|"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
       // Only the 'references' of docgen.json: the 'packages' are the packages of src/, packed locally before
       // building the site.
       "customType": "regex",

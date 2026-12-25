@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gazette of the harbour</title>
+<style>
+  /* A gazette in two columns: two lists of figures float at each side of the column, and the signature is in a box of a fixed height after them. The lists are taller than the column: the signature, below them, continues in the next column with the end of the lists, it is not below the end of the page
+     (https://github.com/meziantou/Meziantou.Framework/pull/8984) */
+  @page { size: 520px 260px; margin: 20px }
+  @page :first { margin-right: 60px }
+  body { margin: 0; font-size: 12px; line-height: 20px; orphans: 1; widows: 1 }
+  p { margin: 0 }
+  .gazette { columns: 2; column-gap: 20px; width: 440px }
+  .boats { float: left; width: 100px }
+  .tides { float: right; width: 90px }
+  .signature { height: 20px }
+</style>
+</head>
+<body>
+<p>Harbour office</p>
+<div class="gazette">
+<p>Boats and tides</p>
+<div class="boats">Albatross<br>Bluebell<br>Cormorant<br>Dolphin<br>Endeavour<br>Fulmar<br>Gannet<br>Heron<br>Iris<br>Juno<br>Kestrel<br>Lapwing<br>Merlin<br>Nautilus</div>
+<div class="tides">High 01:10<br>Low 07:20<br>High 13:30<br>Low 19:40<br>High 02:00<br>Low 08:10<br>High 14:20<br>Low 20:30<br>High 02:50<br>Low 09:00<br>High 15:10<br>Low 21:20</div>
+<div class="signature"><p>The harbour master</p></div>
+</div>
+</body>
+</html>

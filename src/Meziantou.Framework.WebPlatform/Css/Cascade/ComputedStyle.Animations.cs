@@ -45,22 +45,68 @@ internal sealed partial class ComputedStyle
         if (transition is null && effects is null)
             return false;
 
-        var context = new CssInterpolationContext(this);
-        string? result = ComputeUnanimatedProperty(property);
-        foreach (var effect in (IEnumerable<KeyframeEffect>?)effects ?? [])
-        {
-            var underlying = result;
-            result = ComputeEffectValue(effect, name, underlying, context, (keyframe, declared) => ComputeKeyframeValue(property, keyframe, declared, underlying));
-        }
-
+        // (the values of the transitions replace the values of the animations)
         if (transition is not null)
         {
-            var underlying = result;
-            result = ComputeEffectValue(transition, name, underlying, context, (keyframe, declared) => ComputeKeyframeValue(property, keyframe, declared, underlying));
+            (effects ??= []).Add(transition);
         }
 
-        value = result ?? "";
+        value = ComputeEffectStackValue(property, effects!) ?? "";
         return true;
+    }
+
+    /// <summary>Returns the value of a longhand with a list of effects, in the composite order (https://drafts.csswg.org/web-animations-1/#the-effect-stack).</summary>
+    private string? ComputeEffectStackValue(CssPropertyDefinition property, List<KeyframeEffect> effects)
+    {
+        var context = new CssInterpolationContext(this);
+        string? result = ComputeUnanimatedProperty(property);
+        if (property.Name == "transform" && effects.Count > 1)
+            return ComputeTransformStackValue(property, effects, result, context);
+
+        foreach (var effect in effects)
+        {
+            var underlying = result;
+            result = ComputeEffectValue(effect, property.Name, underlying, context, (keyframe, declared) => ComputeKeyframeValue(property, keyframe, declared, underlying));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Returns the value of <c>transform</c> with several effects. An effect whose values are added to the underlying list appends
+    /// its functions to it (https://drafts.csswg.org/css-transforms-2/#combining-transform-lists), and interpolating two lists that
+    /// start with the same functions keeps these functions: the value of the effect is computed without the underlying list and
+    /// appended to it, so that the functions of the effects below are not parsed and serialized again for each effect.
+    /// </summary>
+    private string? ComputeTransformStackValue(CssPropertyDefinition property, List<KeyframeEffect> effects, string? unanimated, CssInterpolationContext context)
+    {
+        var stack = new CssTransformStack(context, unanimated);
+        foreach (var effect in effects)
+        {
+            if (effect.GetIterationProgress() is not { } progress)
+                continue;
+
+            if (FindInterval(effect, property.Name, progress) is not { } interval)
+                continue;
+
+            // (the final value of the accumulated iterations is the value of the last keyframe)
+            if (IsAdded(effect, interval.Start) && (interval.End is not { } end || IsAdded(effect, end))
+                && (effect.IterationCompositeValue != IterationCompositeOperation.Accumulate || (interval.Last.Keyframe is not null && !IsRevertKeyword(interval.Last.Declared.Value)))
+                && stack.CanAppend)
+            {
+                stack.Append(ComputeIntervalValue(effect, property.Name, progress, interval, CssTransformStack.None, context, (keyframe, declared) => ComputeKeyframeValue(property, keyframe, declared, CssTransformStack.None)));
+                continue;
+            }
+
+            var underlying = stack.Value;
+            stack.Value = ComputeIntervalValue(effect, property.Name, progress, interval, underlying, context, (keyframe, declared) => ComputeKeyframeValue(property, keyframe, declared, underlying));
+        }
+
+        return stack.Value;
+
+        // (the value of a neutral keyframe is the underlying value; the revert keywords refer to it)
+        bool IsAdded(KeyframeEffect effect, PropertyKeyframe keyframe) => keyframe.Keyframe is null
+            || (GetComposite(effect, keyframe.Keyframe.Composite) == CompositeOperation.Add && !IsRevertKeyword(keyframe.Declared.Value));
     }
 
     /// <summary>Returns the animated value of a custom property, or false when no effect in effect animates it.</summary>
@@ -235,14 +281,11 @@ internal sealed partial class ComputedStyle
             if (effect.Animation is not { ReplaceState: not AnimationReplaceState.Removed } || !effect.IsRelevant)
                 continue;
 
-            foreach (var keyframe in effect.Keyframes)
+            foreach (var property in effect.AnimatedProperties)
             {
-                foreach (var property in keyframe.Longhands.Keys)
+                if (!CssPropertyRegistry.IsCustomProperty(property))
                 {
-                    if (!CssPropertyRegistry.IsCustomProperty(property))
-                    {
-                        (result ??= new HashSet<string>(StringComparer.Ordinal)).Add(property);
-                    }
+                    (result ??= new HashSet<string>(StringComparer.Ordinal)).Add(property);
                 }
             }
         }
@@ -300,14 +343,7 @@ internal sealed partial class ComputedStyle
         if (CssPropertyRegistry.Get(property) is not { IsShorthand: false } definition)
             return null;
 
-        string? result = ComputeUnanimatedProperty(definition);
-        foreach (var effect in effects)
-        {
-            var underlying = result;
-            result = ComputeEffectValue(effect, property, underlying, context, (keyframe, declared) => ComputeKeyframeValue(definition, keyframe, declared, underlying));
-        }
-
-        return result;
+        return ComputeEffectStackValue(definition, effects);
     }
 
     /// <summary>Adds the names of the custom properties animated by the effects in effect.</summary>
@@ -321,14 +357,11 @@ internal sealed partial class ComputedStyle
             if (!effect.IsInEffect)
                 continue;
 
-            foreach (var keyframe in effect.Keyframes)
+            foreach (var property in effect.AnimatedProperties)
             {
-                foreach (var property in keyframe.Longhands.Keys)
+                if (CssPropertyRegistry.IsCustomProperty(property))
                 {
-                    if (CssPropertyRegistry.IsCustomProperty(property))
-                    {
-                        names.Add(property);
-                    }
+                    names.Add(property);
                 }
             }
         }
@@ -392,24 +425,209 @@ internal sealed partial class ComputedStyle
 
     /// <summary>
     /// Returns whether the style has the same after-change computed values as another style of the same element (e.g. its
-    /// before-change style): the elements of the inheritance chain are the same, with the same cascaded values and no
-    /// animation other than the CSS transitions.
+    /// before-change style): the elements of the inheritance chain are the same, with the same cascaded values, and neither the
+    /// element nor its ancestors have an animation other than the CSS transitions that may change the values of the element.
     /// </summary>
     internal bool HasSameComputedValuesAs(ComputedStyle other)
     {
+        var acrossStyleSheets = false;
         if (!Engine.BeforeChangeComparableByCascade)
-            return false;
-
-        for (ComputedStyle? a = this, b = other; ; a = a.Parent, b = b.Parent)
         {
-            if (a is null || b is null)
-                return a is null && b is null;
-
-            // (the overlay of an element depends on whether it is in the top layer, not on its cascaded values)
-            if (!ReferenceEquals(a.Element, b.Element) || a.PseudoElement != b.PseudoElement || a.HasEffectsInEffect() || b.HasEffectsInEffect() || !HaveSameCascadedValues(a._cascaded, b._cascaded)
-                || a._hasOverlayAutoRule != b._hasOverlayAutoRule)
+            acrossStyleSheets = Engine.BeforeChangeComparableByCascadeAcrossStyleSheets;
+            if (!acrossStyleSheets)
                 return false;
         }
+
+        if (HasEffectsInEffect() || other.HasEffectsInEffect() || !HasSameDeclarationsAs(other, acrossStyleSheets))
+            return false;
+
+        var (parent, otherParent) = (Parent, other.Parent);
+        if (parent is null || otherParent is null)
+            return parent is null && otherParent is null;
+
+        if (InheritsFromEffectsOf(parent) || InheritsFromEffectsOf(otherParent))
+            return false;
+
+        // (the last comparison is compared by reference: the styles do not change in a generation)
+        var last = Engine.LastParentComparison;
+        if (!ReferenceEquals(last.Style, parent) || !ReferenceEquals(last.Other, otherParent))
+        {
+            last = (parent, otherParent, parent.InheritsSameValuesAs(otherParent, acrossStyleSheets));
+            Engine.LastParentComparison = last;
+        }
+
+        return last.Result;
+    }
+
+    /// <summary>
+    /// Returns whether the descendants of an element inherit the same values from this style of the element as from another one
+    /// (see <see cref="HasSameComputedValuesAs"/>). The values of the properties that only affect the element itself may differ.
+    /// </summary>
+    private bool InheritsSameValuesAs(ComputedStyle other, bool acrossStyleSheets)
+    {
+        var (a, b) = (this, other);
+        while (true)
+        {
+            if (!a.HasOnlyEffectsNeutralToDescendants() || !b.HasOnlyEffectsNeutralToDescendants() || !a.HasSameDeclarationsAs(b, acrossStyleSheets))
+                return false;
+
+            if (a.Parent is not { } parent || b.Parent is not { } otherParent)
+                return a.Parent is null && b.Parent is null;
+
+            if (a.InheritsFromEffectsOf(parent) || b.InheritsFromEffectsOf(otherParent))
+                return false;
+
+            (a, b) = (parent, otherParent);
+        }
+    }
+
+    private bool HasSameDeclarationsAs(ComputedStyle other, bool acrossStyleSheets)
+    {
+        // (the overlay of an element depends on whether it is in the top layer, not on its cascaded values)
+        if (!ReferenceEquals(Element, other.Element) || PseudoElement != other.PseudoElement || _hasOverlayAutoRule != other._hasOverlayAutoRule)
+            return false;
+
+        // The values that depend on the element (attr(), the tree-counting functions) or on the size of a container are not the same
+        // values because their declarations are the same (the two styles often share their cascaded values)
+        var dependencies = CssValueDependencies.Element | CssValueDependencies.ContainerSize;
+        if (acrossStyleSheets)
+        {
+            dependencies |= CssValueDependencies.StyleSheets;
+        }
+
+        return (CascadeDependencies & dependencies) == CssValueDependencies.None && HaveSameCascadedValues(_cascaded, other._cascaded);
+    }
+
+    private CssValueDependencies? _cascadeDependencies;
+
+    /// <summary>
+    /// What the computed values depend on, other than the cascaded values: found once by style, so the comparison of the styles of
+    /// the descendants of an element (see <see cref="InheritsSameValuesAs"/>) does not enumerate its cascaded values each time.
+    /// </summary>
+    private CssValueDependencies CascadeDependencies
+    {
+        get
+        {
+            if (_cascadeDependencies is { } dependencies)
+                return dependencies;
+
+            dependencies = CssValueDependencies.None;
+            foreach (var value in _cascaded.Values)
+            {
+                // (the arguments of a mixin and its local variables may depend on the element, or on other rules)
+                dependencies |= value.Mixin is null ? value.Dependencies : CssValueDependencies.Element | CssValueDependencies.StyleSheets;
+            }
+
+            _cascadeDependencies = dependencies;
+            return dependencies;
+        }
+    }
+
+    /// <summary>
+    /// Whether the effects in effect of the element, other than the ones of its CSS transitions, only animate properties whose value
+    /// changes no computed value of the descendants, unless they explicitly inherit it (see <see cref="InheritsFromEffectsOf"/>).
+    /// The descendants inherited the values of the effects that were in effect when the style was computed: an animation canceled
+    /// since then, or whose keyframes changed, still counts.
+    /// </summary>
+    private bool HasOnlyEffectsNeutralToDescendants()
+    {
+        if (_rareData?.PropertiesInEffect is { } propertiesInEffect)
+        {
+            foreach (var properties in propertiesInEffect)
+            {
+                foreach (var property in properties)
+                {
+                    if (!CssPropertyDependencies.OnlyAffectsPaintingOfElement(property))
+                        return false;
+                }
+            }
+        }
+
+        if (_effects is not { Count: > 0 } effects)
+            return true;
+
+        foreach (var effect in effects)
+        {
+            if (effect.Animation is CssTransition || !effect.IsInEffect)
+                continue;
+
+            foreach (var property in effect.AnimatedProperties)
+            {
+                if (!CssPropertyDependencies.OnlyAffectsPaintingOfElement(property))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether a declaration of the style may inherit the value of a property animated by an effect of its parent.</summary>
+    private bool InheritsFromEffectsOf(ComputedStyle parent)
+    {
+        if (parent._rareData?.PropertiesInEffect is { } propertiesInEffect)
+        {
+            foreach (var properties in propertiesInEffect)
+            {
+                foreach (var property in properties)
+                {
+                    if (MayExplicitlyInherit(property))
+                        return true;
+                }
+            }
+        }
+
+        if (parent._effects is not { Count: > 0 } effects)
+            return false;
+
+        foreach (var effect in effects)
+        {
+            if (effect.Animation is CssTransition || !effect.IsInEffect)
+                continue;
+
+            foreach (var property in effect.AnimatedProperties)
+            {
+                if (MayExplicitlyInherit(property))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the value of a property that is not inherited may be the one of the parent: its declaration (or the one of
+    /// <c>all</c>) or a keyframe is <c>inherit</c>, or contains a substitution function that may result in it, or that may roll back
+    /// the cascade to another declaration, which may inherit.
+    /// </summary>
+    internal bool MayExplicitlyInherit(string property)
+    {
+        if ((TryGetCascadedValue(property, out var cascaded) || _cascaded.TryGetValue("all", out cascaded)) && (cascaded.RollBackSubstitution is not null || MayInherit(cascaded.Value)))
+            return true;
+
+        if (_effects is not { Count: > 0 } effects)
+            return false;
+
+        foreach (var effect in effects)
+        {
+            // (the keyframes of a transition are computed values)
+            if (effect.Animation is CssTransition || !Animates(effect, property))
+                continue;
+
+            foreach (var keyframe in effect.Keyframes)
+            {
+                foreach (var (_, value) in keyframe.Longhands)
+                {
+                    if (MayInherit(value))
+                        return true;
+                }
+            }
+        }
+
+        return false;
+
+        static bool MayInherit(CssLonghandValue value) => ContainsInherit(value.Value) || ContainsInherit(value.ShorthandValue);
+
+        static bool ContainsInherit(string? text) => text is not null && (text.Contains("inherit", StringComparison.OrdinalIgnoreCase) || text.Contains("--", StringComparison.Ordinal) || text.Contains("attr(", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Whether an effect other than a CSS transition is in effect (the transitions are not part of the after-change style).</summary>
@@ -438,10 +656,6 @@ internal sealed partial class ComputedStyle
         foreach (var (name, value) in a)
         {
             if (!b.TryGetValue(name, out var other) || !value.Value.Equals(other.Value) || !Equals(value.Source, other.Source) || value.IsImportant != other.IsImportant)
-                return false;
-
-            // The values of attr() and of the tree-counting functions depend on the element, not only on the cascaded value
-            if (value.Value.Value.Contains("attr(", StringComparison.OrdinalIgnoreCase) || value.Value.Value.Contains("sibling-", StringComparison.OrdinalIgnoreCase))
                 return false;
         }
 
@@ -490,6 +704,9 @@ internal sealed partial class ComputedStyle
             return false;
 
         var effects = _effects!;
+        if (effects is [var single])
+            return single.HasFlowRelativeLonghands || single.AnimatedProperties.Contains(property);
+
         var version = (Engine.Document.AnimationsOrNull?.Version ?? 0, effects.Count);
         if (_keyframeProperties is null || version != _keyframePropertiesVersion)
         {
@@ -497,11 +714,12 @@ internal sealed partial class ComputedStyle
             var flowRelative = false;
             foreach (var effect in effects)
             {
-                foreach (var keyframe in effect.Keyframes)
+                foreach (var name in effect.AnimatedProperties)
                 {
-                    properties.UnionWith(keyframe.Longhands.Keys);
-                    flowRelative |= keyframe.HasFlowRelativeLonghands;
+                    properties.Add(name);
                 }
+
+                flowRelative |= effect.HasFlowRelativeLonghands;
             }
 
             _keyframeProperties = properties;
@@ -514,6 +732,9 @@ internal sealed partial class ComputedStyle
 
     private bool Animates(KeyframeEffect effect, string property)
     {
+        if (!effect.HasFlowRelativeLonghands)
+            return effect.AnimatedProperties.Contains(property);
+
         foreach (var keyframe in effect.Keyframes)
         {
             if (GetKeyframeValue(keyframe, property) is not null)
@@ -700,114 +921,173 @@ internal sealed partial class ComputedStyle
     private string? ComputeEffectValue(KeyframeEffect effect, string property, string? underlying, CssInterpolationContext context, out bool usesUnderlying, Func<ProcessedKeyframe, CssLonghandValue, string?> computeValue)
     {
         usesUnderlying = true;
-        if (effect.GetIterationProgress() is not { } progress)
+        if (effect.GetIterationProgress() is not { } progress || FindInterval(effect, property, progress) is not { } interval)
             return underlying;
 
-        // The property-specific keyframes, with their computed values. The keyframes with a timeline offset are positioned by
-        // their computed offset, possibly outside [0, 1], and ignored when it is not resolved
-        // (https://drafts.csswg.org/scroll-animations-1/#named-range-keyframes)
-        var hasTimelineOffsets = effect.HasTimelineOffsets;
-        if (hasTimelineOffsets)
+        usesUnderlying = interval.UsesUnderlying;
+        return ComputeIntervalValue(effect, property, progress, interval, underlying, context, computeValue);
+    }
+
+    /// <summary>A property-specific keyframe: the value of a property in a keyframe, or a neutral keyframe (whose value is the underlying value) when <see cref="Keyframe"/> is null.</summary>
+    private readonly record struct PropertyKeyframe(double Offset, ProcessedKeyframe? Keyframe, CssLonghandValue Declared);
+
+    /// <summary>The property-specific keyframes that the effect value is interpolated from.</summary>
+    /// <param name="Start">The first interval endpoint.</param>
+    /// <param name="End">The second interval endpoint, or null when the effect value is the one of <paramref name="Start"/>.</param>
+    /// <param name="Last">The last property-specific keyframe, whose value is the final value of the iterations.</param>
+    /// <param name="UsesUnderlying">Whether a property-specific keyframe uses the underlying value.</param>
+    private readonly record struct KeyframeInterval(PropertyKeyframe Start, PropertyKeyframe? End, PropertyKeyframe Last, bool UsesUnderlying);
+
+    /// <summary>
+    /// Finds the interval endpoints of a property at an iteration progress, or null when no keyframe has a value of the property.
+    /// Only the values of the endpoints are computed (see <see cref="ComputeIntervalValue"/>): the effects may have many keyframes.
+    /// </summary>
+    private KeyframeInterval? FindInterval(KeyframeEffect effect, string property, double progress)
+    {
+        // The keyframes with a timeline offset are positioned by their computed offset, possibly outside [0, 1], and ignored when it
+        // is not resolved (https://drafts.csswg.org/scroll-animations-1/#named-range-keyframes)
+        IEnumerable<ProcessedKeyframe>? sorted = null;
+        if (effect.HasTimelineOffsets)
         {
             effect.ResolveTimelineOffsets();
+            sorted = effect.Keyframes.Where(static keyframe => !double.IsNaN(keyframe.ComputedOffset)).OrderBy(static keyframe => keyframe.ComputedOffset);
         }
 
-        var keyframes = new List<(double Offset, CssEasing Easing, CompositeOperationOrAuto Composite, string? Value, bool Neutral)>();
-        foreach (var keyframe in effect.Keyframes)
+        PropertyKeyframe? first = null;
+        PropertyKeyframe last = default;
+        var hasStart = false;
+        var hasEnd = false;
+        var zeroCount = 0;
+        var oneCount = 0;
+        var usesUnderlying = false;
+
+        // The candidates of the first endpoint, with the keyframe that follows each of them: the last keyframe at or before the
+        // progress (and before 1), the last keyframe at 0 and the first keyframe
+        IntervalCandidate atProgress = default;
+        IntervalCandidate atZero = default;
+        IntervalCandidate atFirst = default;
+        foreach (var keyframe in sorted ?? effect.Keyframes)
         {
-            if (!double.IsNaN(keyframe.ComputedOffset) && GetKeyframeValue(keyframe, property) is { } declared)
+            var offset = keyframe.ComputedOffset;
+            if (double.IsNaN(offset) || GetKeyframeValue(keyframe, property) is not { } declared)
+                continue;
+
+            var current = new PropertyKeyframe(offset, keyframe, declared);
+            atProgress.Next ??= current;
+            atZero.Next ??= current;
+            atFirst.Next ??= current;
+            if (first is null)
             {
-                keyframes.Add((keyframe.ComputedOffset, keyframe.EasingFunction, keyframe.Composite, computeValue(keyframe, declared), false));
+                first = current;
+                atFirst = new IntervalCandidate { Keyframe = current };
             }
+
+            if (offset <= progress && offset < 1)
+            {
+                atProgress = new IntervalCandidate { Keyframe = current };
+            }
+
+            if (offset == 0)
+            {
+                atZero = new IntervalCandidate { Keyframe = current };
+                zeroCount++;
+            }
+
+            oneCount += offset == 1 ? 1 : 0;
+            hasStart |= offset <= 0;
+            hasEnd |= offset >= 1;
+            usesUnderlying |= GetComposite(effect, keyframe.Composite) != CompositeOperation.Replace;
+            last = current;
         }
 
-        if (keyframes.Count == 0)
-            return underlying;
-
-        if (hasTimelineOffsets)
-        {
-            keyframes = [.. keyframes.OrderBy(k => k.Offset)];
-        }
+        if (first is not { } firstKeyframe)
+            return null;
 
         // The neutral keyframes are only added when no keyframe is at or before 0 (at or after 1)
-        if (!keyframes.Exists(k => k.Offset <= 0))
+        usesUnderlying |= !hasStart || !hasEnd;
+        var neutralEnd = new PropertyKeyframe(1, null, default);
+        if (!hasEnd)
         {
-            keyframes.Insert(0, (0, CssEasing.Linear, CompositeOperationOrAuto.Add, underlying, true));
+            last = neutralEnd;
         }
 
-        if (!keyframes.Exists(k => k.Offset >= 1))
-        {
-            keyframes.Add((1, CssEasing.Linear, CompositeOperationOrAuto.Add, underlying, true));
-        }
+        if (progress < 0 && zeroCount > 1)
+            return new KeyframeInterval(firstKeyframe, null, last, usesUnderlying);
 
-        usesUnderlying = keyframes.Exists(k => k.Neutral || GetComposite(effect, k.Composite) != CompositeOperation.Replace);
+        if (progress >= 1 && oneCount > 1)
+            return new KeyframeInterval(last, null, last, usesUnderlying);
 
-        // The interval endpoints
-        int startIndex;
-        int? endIndex;
-        if (progress < 0 && keyframes.Count(k => k.Offset == 0) > 1)
+        IntervalCandidate start;
+        if (atProgress.Keyframe is not null)
         {
-            startIndex = 0;
-            endIndex = null;
+            start = atProgress;
         }
-        else if (progress >= 1 && keyframes.Count(k => k.Offset == 1) > 1)
+        else if (!hasStart)
         {
-            startIndex = keyframes.Count - 1;
-            endIndex = null;
+            start = new IntervalCandidate { Keyframe = new PropertyKeyframe(0, null, default), Next = firstKeyframe };
         }
         else
         {
-            startIndex = keyframes.FindLastIndex(k => k.Offset <= progress && k.Offset < 1);
-            if (startIndex < 0)
-            {
-                startIndex = Math.Max(0, keyframes.FindLastIndex(k => k.Offset == 0));
-            }
-
-            endIndex = startIndex + 1 < keyframes.Count ? startIndex + 1 : null;
+            start = atZero.Keyframe is not null ? atZero : atFirst;
         }
 
-        var currentIteration = effect.GetComputedIteration();
-        var finalValue = keyframes[^1].Value;
-        var composited = false;
-        var startValue = ApplyComposite(effect, property, keyframes[startIndex], underlying, finalValue, currentIteration, context, ref composited);
-        if (endIndex is not { } end)
-            return (composited || IsInfinite(startValue)) && startValue is not null ? Canonicalize(property, startValue) : startValue;
-
-        var endValue = ApplyComposite(effect, property, keyframes[end], underlying, finalValue, currentIteration, context, ref composited);
-        var startOffset = keyframes[startIndex].Offset;
-        var endOffset = keyframes[end].Offset;
-        var intervalDistance = (progress - startOffset) / (endOffset - startOffset);
-        var transformedDistance = keyframes[startIndex].Easing.Evaluate(intervalDistance, effect.GetBeforeFlag());
-        return Interpolate(property, startValue, endValue, transformedDistance, context, composited);
+        return new KeyframeInterval(start.Keyframe!.Value, start.Next ?? (hasEnd ? null : neutralEnd), last, usesUnderlying);
     }
 
-    /// <summary>Applies the iteration composite operation and the composite operation of a keyframe to its value.</summary>
-    private string? ApplyComposite(KeyframeEffect effect, string property, (double Offset, CssEasing Easing, CompositeOperationOrAuto Composite, string? Value, bool Neutral) keyframe, string? underlying, string? finalValue, double currentIteration, CssInterpolationContext context, ref bool composited)
+    /// <summary>A candidate of the first interval endpoint, and the property-specific keyframe that follows it (see <see cref="FindInterval"/>).</summary>
+    private struct IntervalCandidate
     {
-        if (keyframe.Neutral)
-            return underlying;
+        public PropertyKeyframe? Keyframe;
+        public PropertyKeyframe? Next;
+    }
 
-        var value = keyframe.Value;
-        if (value is null)
-            return null;
+    /// <summary>Computes the effect value from the interval endpoints: their values are composited with the underlying value and interpolated.</summary>
+    private string? ComputeIntervalValue(KeyframeEffect effect, string property, double progress, KeyframeInterval interval, string? underlying, CssInterpolationContext context, Func<ProcessedKeyframe, CssLonghandValue, string?> computeValue)
+    {
+        var composited = false;
+        var startValue = ComputeEndpoint(interval.Start, ref composited);
+        if (interval.End is not { } end)
+            return (composited || IsInfinite(startValue)) && startValue is not null ? Canonicalize(property, startValue) : startValue;
 
-        if (effect.IterationCompositeValue == IterationCompositeOperation.Accumulate && currentIteration > 0 && finalValue is not null)
+        var endValue = ComputeEndpoint(end, ref composited);
+        var intervalDistance = (progress - interval.Start.Offset) / (end.Offset - interval.Start.Offset);
+        var easing = interval.Start.Keyframe?.EasingFunction ?? CssEasing.Linear;
+        var transformedDistance = easing.Evaluate(intervalDistance, effect.GetBeforeFlag());
+        return Interpolate(property, startValue, endValue, transformedDistance, context, composited);
+
+        // The value of a keyframe after the iteration composite operation and its composite operation
+        string? ComputeEndpoint(PropertyKeyframe endpoint, ref bool composited)
         {
-            // The accumulated value is not clamped to the range of the property until it is interpolated (e.g. an opacity of 1.2)
-            value = CssInterpolation.AccumulateIterations(context, property, finalValue, currentIteration, value);
+            if (endpoint.Keyframe is not { } keyframe)
+                return underlying;
+
+            var value = computeValue(keyframe, endpoint.Declared);
+            if (value is null)
+                return null;
+
+            var currentIteration = effect.GetComputedIteration();
+            if (effect.IterationCompositeValue == IterationCompositeOperation.Accumulate && currentIteration > 0)
+            {
+                var last = interval.Last;
+                var finalValue = ReferenceEquals(last.Keyframe, keyframe) ? value : last.Keyframe is null ? underlying : computeValue(last.Keyframe, last.Declared);
+                if (finalValue is not null)
+                {
+                    // The accumulated value is not clamped to the range of the property until it is interpolated (e.g. an opacity of 1.2)
+                    value = CssInterpolation.AccumulateIterations(context, property, finalValue, currentIteration, value);
+                    composited = true;
+                }
+            }
+
+            var composite = GetComposite(effect, keyframe.Composite);
+            if (composite == CompositeOperation.Replace || underlying is null)
+                return value;
+
+            // The values out of the range of the property (e.g. the channels of the colors) are kept until they are interpolated
             composited = true;
+            return composite == CompositeOperation.Add
+                ? CssInterpolation.Add(context, property, underlying, value)
+                : CssInterpolation.Accumulate(context, property, underlying, value);
         }
-
-        var composite = GetComposite(effect, keyframe.Composite);
-
-        if (composite == CompositeOperation.Replace || underlying is null)
-            return value;
-
-        // The values out of the range of the property (e.g. the channels of the colors) are kept until they are interpolated
-        composited = true;
-        return composite == CompositeOperation.Add
-            ? CssInterpolation.Add(context, property, underlying, value)
-            : CssInterpolation.Accumulate(context, property, underlying, value);
     }
 
     /// <summary>The composite operation of a keyframe: its own one, or the one of the effect.</summary>

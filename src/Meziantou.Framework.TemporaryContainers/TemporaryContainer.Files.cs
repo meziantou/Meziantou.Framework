@@ -1,3 +1,5 @@
+using Meziantou.Framework.TemporaryContainers.Internals;
+
 namespace Meziantou.Framework.TemporaryContainers;
 
 public partial class TemporaryContainer
@@ -11,6 +13,9 @@ public partial class TemporaryContainer
     {
         ArgumentNullException.ThrowIfNull(path);
         var id = RequireId();
+        if (ContainerFileCommands.IsRequired(_definition, path))
+            return await ContainerFileCommands.OpenReadAsync(Runtime, id, path, cancellationToken).ConfigureAwait(false);
+
         return await Runtime.OpenReadAsync(id, path, cancellationToken).ConfigureAwait(false);
     }
 
@@ -25,6 +30,12 @@ public partial class TemporaryContainer
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(content);
         var id = RequireId();
+        if (ContainerFileCommands.IsRequired(_definition, path))
+        {
+            await ContainerFileCommands.WriteFileAsync(Runtime, id, path, fileName: null, content, DockerApiTarArchive.RegularFileMode, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         await Runtime.WriteFileAsync(id, path, content, cancellationToken).ConfigureAwait(false);
     }
 
@@ -39,6 +50,16 @@ public partial class TemporaryContainer
         ArgumentNullException.ThrowIfNull(destination);
         var id = RequireId();
 
+        if (ContainerFileCommands.IsRequired(_definition, destination))
+        {
+            if (Directory.Exists(source))
+                throw new NotSupportedException($"The directory '{source}' cannot be copied to '{destination}': the path is on a mount that only exists in the running container, such as a tmpfs, where only files can be copied.");
+
+            await using var content = File.OpenRead(source);
+            await ContainerFileCommands.WriteFileAsync(Runtime, id, destination, Path.GetFileName(source), content, DockerApiTarArchive.GetFileMode(source), cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         await Runtime.CopyToContainerAsync(id, source, destination, cancellationToken).ConfigureAwait(false);
     }
 
@@ -52,6 +73,21 @@ public partial class TemporaryContainer
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(destination);
         var id = RequireId();
+
+        if (ContainerFileCommands.IsRequired(_definition, source))
+        {
+            if (await ContainerFileCommands.IsDirectoryAsync(Runtime, id, source, cancellationToken).ConfigureAwait(false))
+                throw new NotSupportedException($"The directory '{source}' cannot be copied from the container: it is on a mount that only exists in the running container, such as a tmpfs, where only files can be copied.");
+
+            await using var content = await ContainerFileCommands.OpenReadAsync(Runtime, id, source, cancellationToken).ConfigureAwait(false);
+            var targetFile = Directory.Exists(destination) ? Path.Combine(destination, source[(source.LastIndexOf('/', StringComparison.Ordinal) + 1)..]) : destination;
+            if (Path.GetDirectoryName(Path.GetFullPath(targetFile)) is { } parent)
+                Directory.CreateDirectory(parent);
+
+            var mode = await ContainerFileCommands.GetFileModeAsync(Runtime, id, source, cancellationToken).ConfigureAwait(false);
+            await DockerApiTarArchive.WriteHostFileAsync(targetFile, content, mode, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
         await Runtime.CopyFromContainerAsync(id, source, destination, cancellationToken).ConfigureAwait(false);
     }

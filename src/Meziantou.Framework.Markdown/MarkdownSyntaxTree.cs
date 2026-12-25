@@ -67,7 +67,7 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
         string[] Ids,
         Dictionary<string, string>? ByLabel);
 
-    private sealed record CellLabels(string[] References, string[] Footnotes);
+    private sealed record CellLabels(SharedLabels References, SharedLabels Footnotes);
 
     private CellLabels GetCellLabels()
     {
@@ -78,9 +78,9 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
 
         var outer = Container?.GetCellLabels();
         var root = GetRoot();
-        string[] references = [.. root.LinkReferenceDefinitions.Select(definition => Scanners.NormalizeLabel(definition.Label)), .. outer?.References ?? []];
-        string[] footnotes = Options.Extensions.HasFlag(MarkdownExtensions.Footnotes) ? [.. root.Blocks.OfType<MarkdownFootnoteDefinitionSyntax>().Select(definition => Scanners.NormalizeLabel(definition.Label)), .. outer?.Footnotes ?? []] : [];
-        labels = new CellLabels(references, footnotes);
+        var references = root.LinkReferenceDefinitions.Select(definition => Scanners.NormalizeLabel(definition.Label)).ToHashSet(StringComparer.Ordinal);
+        var footnotes = Options.Extensions.HasFlag(MarkdownExtensions.Footnotes) ? root.Blocks.OfType<MarkdownFootnoteDefinitionSyntax>().Select(definition => Scanners.NormalizeLabel(definition.Label)).ToHashSet(StringComparer.Ordinal) : [];
+        labels = new CellLabels(new SharedLabels(references, outer?.References), new SharedLabels(footnotes, outer?.Footnotes));
         _cellLabels = labels;
         return labels;
     }
@@ -89,7 +89,7 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
     {
         var options = container?.Options ?? MarkdownParseOptions.Default;
         var labels = container?.GetCellLabels();
-        var cell = new CellContext(labels?.References ?? [], labels?.Footnotes ?? [], KeepsGridTable: !isClosed, depth);
+        var cell = new CellContext(labels?.References, labels?.Footnotes, KeepsGridTable: !isClosed, depth);
         var green = MarkdownParser.Parse(text, options, cell);
         return new MarkdownSyntaxTree(SourceText.From(text), options, (MarkdownDocumentSyntax)green.CreateRed(parent: null, position: 0), container?.FilePath, container, cell);
     }
@@ -102,6 +102,14 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
         return new MarkdownSyntaxTree(SourceText.From(text), Options, (MarkdownDocumentSyntax)green.CreateRed(parent: null, position: 0), FilePath, Container, _cell).GetRoot();
     }
 
+    // Parses a text that is not a part of the document with the definitions of the document, and other options. The blocks are at the
+    // level of a document.
+    internal MarkdownDocumentSyntax ParseWithDefinitions(string text, MarkdownParseOptions options)
+    {
+        var green = MarkdownParser.Parse(text, options, cell: null, GetDefinitions());
+        return new MarkdownSyntaxTree(SourceText.From(text), options, (MarkdownDocumentSyntax)green.CreateRed(parent: null, position: 0), path: null).GetRoot();
+    }
+
     private DocumentDefinitions GetDefinitions()
     {
         if (_definitions is { } definitions)
@@ -111,11 +119,20 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
 
         var root = GetRoot();
         var labels = GetCellLabels();
-        KeyValuePair<string, int>[] abbreviations = Options.Extensions.HasFlag(MarkdownExtensions.Abbreviations) ? [.. root.GetBlocks<MarkdownAbbreviationDefinitionSyntax>().Select(definition => KeyValuePair.Create(definition.Label, definition.Title.Length))] : [];
-        string[] headingLabels = Options.Extensions.HasFlag(MarkdownExtensions.AutoIdentifiers) && Options.AutoIdentifierOptions.HasFlag(MarkdownAutoIdentifierOptions.AutoLink)
-            ? [.. root.GetBlocks<MarkdownHeadingSyntax>().Select(heading => Scanners.NormalizeLabel(heading.GetFirstLineLabel(Options))).Where(label => label.Length > 0)]
+        var abbreviations = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (Options.Extensions.HasFlag(MarkdownExtensions.Abbreviations))
+        {
+            // The last definition of a label is the one of the abbreviation
+            foreach (var definition in root.GetBlocks<MarkdownAbbreviationDefinitionSyntax>())
+            {
+                abbreviations[definition.Label] = definition.Title.Length;
+            }
+        }
+
+        var headingLabels = Options.Extensions.HasFlag(MarkdownExtensions.AutoIdentifiers) && Options.AutoIdentifierOptions.HasFlag(MarkdownAutoIdentifierOptions.AutoLink)
+            ? root.GetBlocks<MarkdownHeadingSyntax>().Select(heading => Scanners.NormalizeLabel(heading.GetFirstLineLabel(Options))).Where(label => label.Length > 0).ToHashSet(StringComparer.Ordinal)
             : [];
-        definitions = new DocumentDefinitions(labels.References, labels.Footnotes, abbreviations, headingLabels);
+        definitions = new DocumentDefinitions(labels.References, labels.Footnotes, abbreviations, new SharedLabels(headingLabels, outer: null));
         _definitions = definitions;
         return definitions;
     }

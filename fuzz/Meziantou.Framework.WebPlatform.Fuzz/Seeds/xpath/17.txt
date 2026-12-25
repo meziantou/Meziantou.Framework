@@ -1,0 +1,1 @@
+//p[contains(concat(' ', @id, ' '), ' b1 ')] | //b[preceding-sibling::node()[1]]

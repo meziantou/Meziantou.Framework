@@ -6,6 +6,7 @@ using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Metadata;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf.Conformance;
 
@@ -311,7 +312,7 @@ internal static partial class ConformanceWriter
     /// <summary>
     /// Checks the annotations (ISO 19005-1, 6.5.3; ISO 19005-2, 6.3.3; ISO 19005-4, 6.3.3): an appearance for every
     /// annotation from PDF/A-2 (except the popups, the links, the projections of PDF/A-4 and the annotations without
-    /// size), only the normal appearance, a stream (a dictionary of states for the buttons), and, for PDF/A-1, colors
+    /// size), no hidden annotation, only the normal appearance, a stream (a dictionary of states for the buttons), and, for PDF/A-1, colors
     /// only with an RGB output intent. The annotations are of the types the part allows (ISO 19005-1, 6.5.2;
     /// ISO 19005-2, 6.3.1; ISO 19005-4, 6.3.1).
     /// </summary>
@@ -330,6 +331,12 @@ internal static partial class ConformanceWriter
                 {
                     errors.Add($"PDF/A-{part} does not allow the {subtype} annotations (ISO 19005-{part}, {(part == 1 ? "6.5.2" : "6.3.1")})");
                     continue;
+                }
+
+                // An annotation without size shows nothing, such as the widget of an invisible signature: the save clears its flags
+                if (IsHidden(dictionary) && !HasNoSize(dictionary))
+                {
+                    errors.Add($"PDF/A-{part} does not allow the hidden annotations (the Hidden and NoView flags, ISO 19005-{part}, {(part == 1 ? "6.5.3" : "6.3.2")}): the {subtype} annotation of page {pageNumber} is hidden (remove it or show it)");
                 }
 
                 if (part == 1 && outputColorSpace != "RGB " && (dictionary.ContainsKey(PdfNames.C) || dictionary.ContainsKey(InteriorColorName)))
@@ -481,54 +488,6 @@ internal static partial class ConformanceWriter
                 return dictionary.GetName(Subtype2Name) == PSName ? keys.Append(Subtype2Name) : keys;
             default:
                 return [];
-        }
-    }
-
-    /// <summary>Checks the inline images of the content streams: they are not encoded with <c>LZWDecode</c>, nor interpolated.</summary>
-    private static void CheckInlineImages(PdfDocument document, int part, List<string> errors)
-    {
-        foreach (var page in document.Pages)
-        {
-            CheckContent(page.GetContentData);
-        }
-
-        foreach (var stream in GetContentStreams(document))
-        {
-            CheckContent(stream.GetDecodedData);
-        }
-
-        void CheckContent(Func<byte[]> getData)
-        {
-            byte[] data;
-            try
-            {
-                data = getData();
-            }
-            catch (PdfException)
-            {
-                return;
-            }
-
-            if (!MayHaveForbiddenInlineImages(data))
-                return;
-
-            var reader = new ContentStreamReader(data);
-            while (reader.TryRead(out var name))
-            {
-                if (name != "BI" || reader.Operands is not [{ Object: PdfDictionary inline }, ..])
-                    continue;
-
-                var (lzw, interpolate) = GetForbiddenInlineImageEntries(inline);
-                if (lzw)
-                {
-                    errors.Add($"PDF/A-{part} does not allow the LZWDecode filter (an inline image)");
-                }
-
-                if (interpolate)
-                {
-                    errors.Add($"PDF/A-{part} does not allow the interpolation of images (Interpolate)");
-                }
-            }
         }
     }
 
@@ -811,214 +770,8 @@ internal static partial class ConformanceWriter
         return result;
     }
 
-    /// <summary>
-    /// Checks the use of the device color spaces (ISO 19005-1, 6.2.3.3; ISO 19005-2 and ISO 19005-4, 6.2.4.3):
-    /// DeviceRGB needs an RGB output intent, DeviceCMYK a CMYK one, unless a <c>DefaultRGB</c> or <c>DefaultCMYK</c>
-    /// color space replaces them; DeviceGray goes with any output intent. The content streams of the pages, forms,
-    /// patterns, Type 3 glyphs and annotation appearances are read for the operators that select a color space.
-    /// </summary>
-    internal static void CheckDeviceColorSpaces(PdfDocument document, int part, string outputColorSpace, List<string> errors)
-    {
-        var clause = part == 1 ? "6.2.3.3" : "6.2.4.3";
-        var reported = new HashSet<string>(StringComparer.Ordinal);
-
-        // The resources a content uses give the default color spaces: a form without resources is read with those of each
-        // content that paints it
-        var visitedStreams = new HashSet<(PdfStream Stream, PdfDictionary? Resources)>();
-
-        void Use(string family, ColorScope scope)
-        {
-            var allowed = family switch
-            {
-                "DeviceRGB" => outputColorSpace == "RGB " || scope.HasDefaultRgb,
-                "DeviceCMYK" => outputColorSpace == "CMYK" || scope.HasDefaultCmyk,
-                _ => true,
-            };
-            if (!allowed && reported.Add(family + "\n" + scope.Where))
-            {
-                errors.Add($"PDF/A-{part} allows {family} only with an output intent of the same color space or a Default{family[6..]} color space (ISO 19005-{part}, {clause}): {scope.Where} uses {family} and the output intent is in {outputColorSpace.TrimEnd()} (use an ICC-based color space)");
-            }
-        }
-
-        void UseColorSpace(PdfObject? value, ColorScope scope, int depth)
-        {
-            if (depth > 8)
-                return;
-
-            switch (Resolve(value))
-            {
-                case PdfName { Value: "DeviceRGB" or "RGB" }:
-                    Use("DeviceRGB", scope);
-                    break;
-                case PdfName { Value: "DeviceCMYK" or "CMYK" }:
-                    Use("DeviceCMYK", scope);
-                    break;
-                case PdfName name when scope.Resources?.Get<PdfDictionary>(PdfNames.ColorSpace)?.GetResolved(name) is { } named:
-                    UseColorSpace(named, scope, depth + 1);
-                    break;
-                case PdfArray { Count: > 1 } array:
-                    switch ((array.GetResolved(0) as PdfName)?.Value)
-                    {
-                        case "Indexed" or "I" or "Pattern":
-                            UseColorSpace(array[1], scope, depth + 1);
-                            break;
-                        case "Separation" or "DeviceN" when array.Count > 2:
-                            UseColorSpace(array[2], scope, depth + 1);
-                            break;
-                    }
-
-                    break;
-            }
-        }
-
-        void UseShading(PdfObject? value, ColorScope scope)
-        {
-            var shading = Resolve(value) switch
-            {
-                PdfStream stream => stream.Dictionary,
-                PdfDictionary dictionary => dictionary,
-                _ => null,
-            };
-            UseColorSpace(shading?[PdfNames.ColorSpace], scope, depth: 0);
-        }
-
-        void UseForm(PdfStream form, ColorScope parent, string? where, int depth)
-        {
-            var dictionary = form.Dictionary;
-            var scope = parent.Enter(dictionary.GetResolved(PdfNames.Resources) as PdfDictionary, where);
-            if (dictionary.Get<PdfDictionary>(PdfNames.Group) is { } group)
-            {
-                UseColorSpace(group[PdfNames.CS], scope, depth: 0);
-            }
-
-            ReadContent(form, scope, depth + 1);
-        }
-
-        void UseXObject(PdfObject? value, ColorScope scope, int depth)
-        {
-            if (Resolve(value) is not PdfStream xobject)
-                return;
-
-            var dictionary = xobject.Dictionary;
-            if (dictionary.GetName(PdfNames.Subtype) == PdfNames.Form)
-            {
-                UseForm(xobject, scope, where: null, depth);
-            }
-            else if (dictionary.Get<PdfBoolean>(PdfNames.ImageMask)?.Value is not true)
-            {
-                UseColorSpace(dictionary[PdfNames.ColorSpace], scope, depth: 0);
-            }
-        }
-
-        void UsePattern(PdfObject? value, ColorScope scope, int depth)
-        {
-            switch (Resolve(value))
-            {
-                case PdfStream tiling:
-                    UseForm(tiling, scope, where: null, depth);
-                    break;
-                case PdfDictionary pattern when pattern.GetInteger(PatternTypeName) == 2:
-                    UseShading(pattern[PdfNames.Shading], scope);
-                    break;
-            }
-        }
-
-        void ReadContent(PdfStream stream, ColorScope scope, int depth)
-        {
-            if (depth > MaxDepth || !visitedStreams.Add((stream, scope.Resources)))
-                return;
-
-            byte[] data;
-            try
-            {
-                data = stream.GetDecodedData();
-            }
-            catch (PdfException)
-            {
-                return;
-            }
-
-            var resources = scope.Resources;
-            var reader = new ContentStreamReader(data);
-            while (reader.TryRead(out var name))
-            {
-                var operands = reader.Operands;
-                switch (name)
-                {
-                    case "rg" or "RG":
-                        Use("DeviceRGB", scope);
-                        break;
-                    case "k" or "K":
-                        Use("DeviceCMYK", scope);
-                        break;
-                    case "cs" or "CS" when operands.Length == 1 && reader.TryGetName(operands[0], out var colorSpace):
-                        UseColorSpace(colorSpace, scope, depth: 0);
-                        break;
-                    case "sh" when operands.Length == 1 && reader.TryGetName(operands[0], out var shading):
-                        UseShading(resources?.Get<PdfDictionary>(PdfNames.Shading)?[shading], scope);
-                        break;
-                    case "scn" or "SCN" when operands.Length > 0 && reader.TryGetName(operands[^1], out var pattern):
-                        UsePattern(resources?.Get<PdfDictionary>(PdfNames.Pattern)?[pattern], scope, depth);
-                        break;
-                    case "Do" when operands.Length == 1 && reader.TryGetName(operands[0], out var xobject):
-                        UseXObject(resources?.Get<PdfDictionary>(PdfNames.XObject)?[xobject], scope, depth);
-                        break;
-                    case "BI" when operands.Length > 0 && operands[0].Object is PdfDictionary image:
-                        if (image.GetResolved(PdfNames.ImageMask) is not PdfBoolean { Value: true } && image.GetResolved(InlineImageMaskName) is not PdfBoolean { Value: true })
-                        {
-                            UseColorSpace(image[PdfNames.ColorSpace] ?? image[PdfNames.CS], scope, depth: 0);
-                        }
-
-                        break;
-                    case "Tf" when operands.Length > 0 && reader.TryGetName(operands[0], out var fontName):
-                        if (resources?.Get<PdfDictionary>(PdfNames.Font)?.GetResolved(fontName) is PdfDictionary font && font.GetName(PdfNames.Subtype) == PdfNames.Type3 && font.Get<PdfDictionary>(PdfNames.CharProcs) is { } glyphs)
-                        {
-                            var glyphScope = scope.Enter(font.GetResolved(PdfNames.Resources) as PdfDictionary, where: null);
-                            foreach (var (_, glyph) in glyphs)
-                            {
-                                if (PdfReference.ResolveIfReference(glyph) is PdfStream procedure)
-                                {
-                                    ReadContent(procedure, glyphScope, depth + 1);
-                                }
-                            }
-                        }
-
-                        break;
-                }
-            }
-        }
-
-        var pageNumber = 0;
-        foreach (var page in document.Pages)
-        {
-            pageNumber++;
-            var scope = ColorScope.Root(page.Resources, $"page {pageNumber}");
-            if (page.Dictionary.Get<PdfDictionary>(PdfNames.Group) is { } group)
-            {
-                UseColorSpace(group[PdfNames.CS], scope, depth: 0);
-            }
-
-            foreach (var content in page.Dictionary.GetResolved(PdfNames.Contents) switch
-            {
-                PdfStream stream => [stream],
-                PdfArray array => array.Select(PdfReference.ResolveIfReference).OfType<PdfStream>().ToArray(),
-                _ => [],
-            })
-            {
-                ReadContent(content, scope, depth: 0);
-            }
-
-            foreach (var annotation in page.Annotations)
-            {
-                // The appearances do not use the resources of the page
-                var annotationScope = ColorScope.Root(resources: null, $"the {annotation.Subtype} annotation of page {pageNumber}");
-                foreach (var appearance in GetAppearanceStreams(annotation))
-                {
-                    UseForm(appearance, annotationScope, where: null, depth: 0);
-                }
-            }
-        }
-    }
+    /// <summary>Checks the use of the device color spaces: see <see cref="ContentUsage.CheckDeviceColorSpaces"/>.</summary>
+    internal static void CheckDeviceColorSpaces(PdfDocument document, int part, string outputColorSpace, List<string> errors) => ContentUsage.Read(document).CheckDeviceColorSpaces(part, outputColorSpace, errors);
 
     /// <summary>
     /// Checks that the document information can be written to the XMP metadata, which PDF/A-1, PDF/A-2 and PDF/A-3
@@ -1034,33 +787,5 @@ internal static partial class ConformanceWriter
                 errors.Add($"PDF/A-{part} needs the document information and the XMP metadata to agree: the {key} has a character that XML does not allow (a control character or a lone surrogate)");
             }
         }
-    }
-
-    /// <summary>The resources a content stream uses, and the default color spaces that apply to it.</summary>
-    private sealed class ColorScope
-    {
-        private ColorScope(PdfDictionary? resources, bool hasDefaultRgb, bool hasDefaultCmyk, string where)
-        {
-            Resources = resources;
-            HasDefaultRgb = hasDefaultRgb;
-            HasDefaultCmyk = hasDefaultCmyk;
-            Where = where;
-        }
-
-        public PdfDictionary? Resources { get; }
-
-        public bool HasDefaultRgb { get; }
-
-        public bool HasDefaultCmyk { get; }
-
-        /// <summary>What uses the color spaces, for the messages.</summary>
-        public string Where { get; }
-
-        public static ColorScope Root(PdfDictionary? resources, string where) => new(resources, HasDefault(resources, DefaultRgbName), HasDefault(resources, DefaultCmykName), where);
-
-        /// <summary>The scope of a form, a pattern or a glyph: its resources and their default color spaces, or the current ones when it has none.</summary>
-        public ColorScope Enter(PdfDictionary? resources, string? where) => Root(resources ?? Resources, where ?? Where);
-
-        private static bool HasDefault(PdfDictionary? resources, PdfName name) => resources?.Get<PdfDictionary>(PdfNames.ColorSpace)?.ContainsKey(name) is true;
     }
 }

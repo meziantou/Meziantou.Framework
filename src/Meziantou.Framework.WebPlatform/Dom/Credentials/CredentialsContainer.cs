@@ -387,13 +387,13 @@ public sealed class CredentialsContainer
             result.TrySetException(WebAuthenticationClient.ToException(signal.Reason));
         }
 
-        signal.AddAbortAlgorithm(OnAbort);
+        var abortAlgorithm = signal.AddAbortAlgorithm(OnAbort);
         _ = result.Task.ContinueWith(_ =>
         {
             // The abort steps of the signal are running when the promise is rejected by the signal
             if (!signal.Aborted)
             {
-                signal.RemoveAbortAlgorithm(OnAbort);
+                abortAlgorithm?.Remove();
             }
 
             source.Dispose();

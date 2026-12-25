@@ -109,6 +109,10 @@ internal sealed partial class BoxTreeBuilder
     /// fails when the subtrees contain quotes, or contained some (see <see cref="MayChangeQuotes"/>). The trees that use run-in boxes,
     /// <c>::first-letter</c> boxes, scroll navigation controls, the top layer or view transitions are built again.
     /// </para>
+    /// <para>
+    /// The SVG elements do not generate boxes, except the outermost svg elements and the <c>foreignObject</c> elements: no box is
+    /// built for the changes of the other ones (see <see cref="IsSvgContentWithoutBox"/>).
+    /// </para>
     /// </remarks>
     public static bool TryPatch(BoxTree tree, Document document, BoxTreeChanges changes)
     {
@@ -121,12 +125,32 @@ internal sealed partial class BoxTreeBuilder
         var engine = document.GetStyleEngine();
         var roots = new HashSet<Element>(ReferenceEqualityComparer.Instance);
 
+        // The outermost svg elements whose SVG content changed, and whether their boxes are kept
+        Dictionary<Element, bool>? svgRoots = null;
+
         // The changed elements and their ancestors: the boxes of the other elements can be kept
         var changed = new HashSet<Element>(ReferenceEqualityComparer.Instance);
-        foreach (var element in changes.Elements)
+        foreach (var svg in changes.SvgContents)
+        {
+            if (document.ContainsForeignObject(svg) || tree.GetPrincipalBox(svg) is not { Kind: ContainerBoxKind.Replaced, FirstChild: null })
+            {
+                changes.Elements.Add(svg);
+            }
+        }
+
+        IEnumerable<Element> elements = changes.Elements;
+        if (changes.RestyledElements.Count > 0)
+        {
+            elements = [.. changes.Elements, .. changes.RestyledElements.Where(element => !changes.Elements.Contains(element) && !TryRestyle(tree, document, changes, element))];
+        }
+
+        foreach (var element in elements)
         {
             // (the boxes of a removed element are removed with the boxes of its parent, whose children changed)
             if (!element.IsConnected || !ReferenceEquals(element.NodeDocument, document) || IsInUnrenderedSubtree(engine, element))
+                continue;
+
+            if (IsSvgContentWithoutBox(tree, element, ref svgRoots))
                 continue;
 
             if (FindPatchRoot(tree, engine, element, documentElement) is not { } root)
@@ -199,6 +223,21 @@ internal sealed partial class BoxTreeBuilder
             tree.Counters ??= builder._counters;
         }
 
+        // The sizes of the kept orthogonal flows depend on the nearest scroll container, which can be one of the new boxes
+        if (tree.Viewport is { } viewportBox)
+        {
+            tree.ScrollportFallbackSizes.Invalidate(viewportBox);
+        }
+
+        // The places of the foreignObject elements depend on the bounding boxes of the other SVG elements (transform-box: fill-box)
+        foreach (var svg in svgRoots?.Keys ?? Enumerable.Empty<Element>())
+        {
+            if (tree.GetPrincipalBox(svg) is { FirstChild: not null } svgBox)
+            {
+                LayoutResultCache.Invalidate(svgBox);
+            }
+        }
+
         // The boxes of the collapsible white space removed by the fixups stay in the boxes by node (as in a build): the ones of the
         // removed text nodes are pruned when they may be many
         if (tree.Boxes.Count > (2 * tree.PrunedBoxCount) + 256)
@@ -213,6 +252,141 @@ internal sealed partial class BoxTreeBuilder
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Gives its new style to the box of an element whose own style only was computed again, when the new style only places the box
+    /// (see <see cref="CssPropertyDependencies.OnlyPlacesElement"/>, e.g. an animation of <c>left</c> or <c>transform</c>): the box, its
+    /// descendants and their layouts are kept. Returns false when the boxes of the element must be built again.
+    /// </summary>
+    private static bool TryRestyle(BoxTree tree, Document document, BoxTreeChanges changes, Element element)
+    {
+        if (tree.GetPrincipalBox(element) is not { Kind: ContainerBoxKind.Normal or ContainerBoxKind.TableWrapper } box || !element.IsConnected || !ReferenceEquals(element.NodeDocument, document) || HasAncestorIn(changes.Elements, element))
+            return false;
+
+        // (the layout replaces the style of an anchor-positioned box, see AnchorPositioning)
+        var engine = document.GetStyleEngine();
+        if (!(box.IsInlineBox ? CanRestyleInlineBox(box, element) : CanBePatchRoot(tree, engine, element)) || AnchorPositioning.IsAnchorPositioned(box))
+            return false;
+
+        // (the principal box of a fieldset has a style derived from the one of the element, see GetFieldsetStyles)
+        var fieldsetContent = element.TagId == TagId.Fieldset ? BlockFormattingContext.FindFieldsetContent(box) : null;
+        var previous = fieldsetContent is null ? box.Style : fieldsetContent.Style.Parent!;
+        var style = engine.GetStyle(element);
+        if (ReferenceEquals(previous, style))
+            return true;
+
+        if (style.Layout.Anchor.UsesAnchorFunctions || !StyleEngine.OnlyPlacesElement(previous, style))
+            return false;
+
+        var boxStyle = style;
+        if (fieldsetContent is not null)
+        {
+            if (MoveFieldsetStyles(previous, style, box.Style, fieldsetContent.Style) is not { } frameStyle)
+                return false;
+
+            boxStyle = frameStyle;
+        }
+        else if (!previous.TryMoveDerivedStyles(style, AnonymousStyleKey))
+        {
+            return false;
+        }
+
+        // The text runs of the element have its style, also the ones in the anonymous boxes, and the grid box of a table
+        for (ContainerBox? container = box; container is not null; container = ContainerBox.GetNextContainerInTreeOrder(container, box, skipDescendants: !ReferenceEquals(container, box) && !ReferenceEquals(container.Style, style) && !container.IsAnonymous))
+        {
+            foreach (var child in container.Children)
+            {
+                if (child is TextRun or ContainerBox { Kind: ContainerBoxKind.TableGrid } && ReferenceEquals(child.Style, previous))
+                {
+                    child.Style = style;
+                }
+            }
+        }
+
+        if (box.IsInlineBox)
+        {
+            LayoutResultCache.SetPlacedInlineBoxStyle(box, boxStyle);
+        }
+        else
+        {
+            LayoutResultCache.SetPlacedBoxStyle(box, boxStyle);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns whether the inline box of an element can keep its descendants with a new style that only places it: it is the only box
+    /// of the element (it is not split around block-level boxes, which move with it but are in other boxes).
+    /// </summary>
+    private static bool CanRestyleInlineBox(ContainerBox box, Element element)
+        => element.IsHtmlNamespace && element.TagId is not (TagId.Html or TagId.Head or TagId.Body)
+            && box is { PseudoElement: null, Continuation: null, PreviousContinuation: null, IsInTopLayer: false, LayoutApi: null, Parent.LayoutApi: null }
+            && ReferenceEquals(box.Element, element) && box.Display.Outside != DisplayOutside.RunIn;
+
+    /// <summary>
+    /// Gives the style of the content box of a fieldset (see <see cref="GetFieldsetStyles"/>) to a new style of the fieldset that only
+    /// places it, and returns the new style of its principal box. Returns null, without moving it, when the content box has another style.
+    /// </summary>
+    private static ComputedStyle? MoveFieldsetStyles(ComputedStyle previous, ComputedStyle style, ComputedStyle frame, ComputedStyle content)
+    {
+        // (the content box is the containing block of the positioned descendants when the fieldset is one)
+        if (previous.Layout.EstablishesFixedPositionContainingBlock != style.Layout.EstablishesFixedPositionContainingBlock)
+            return null;
+
+        // (the content style inherits from the style of the fieldset, the frame style has its declarations)
+        var key = (FieldsetFrameStyleKey, GetFieldsetContentDisplay(style));
+        if (style.HasDerivedStyles || !previous.HasOnlyDerivedStyle(key, frame) || !frame.HasOnlyDerivedStyle(FieldsetContentStyleKey, content))
+            return null;
+
+        content.ReplaceParent(style);
+        return style.GetDerivedStyle(key, content, static (style, content) => CreateFieldsetFrameStyle(style, content));
+    }
+
+    /// <summary>
+    /// Returns whether an element is in the SVG content of an outermost svg element whose boxes do not depend on it: neither the
+    /// element nor its descendants have a <c>foreignObject</c> element, and the <c>foreignObject</c> elements that have a box are
+    /// still in the svg element.
+    /// </summary>
+    private static bool IsSvgContentWithoutBox(BoxTree tree, Element element, ref Dictionary<Element, bool>? svgRoots)
+    {
+        if (element is not SvgElement || element.NodeDocument.ContainsForeignObject(element))
+            return false;
+
+        var svg = GetTopmostSvgElement(element);
+        if (ReferenceEquals(svg, element))
+            return false;
+
+        svgRoots ??= new(ReferenceEqualityComparer.Instance);
+        if (!svgRoots.TryGetValue(svg, out var isKept))
+        {
+            isKept = BoxGeneration.IsSvgRoot(svg) && tree.GetPrincipalBox(svg) is { Kind: ContainerBoxKind.Replaced } box && ReferenceEquals(box.Element, svg) && ContainsForeignObjects(box, svg);
+            svgRoots.Add(svg, isKept);
+        }
+
+        return isKept;
+
+        static bool ContainsForeignObjects(ContainerBox box, Element svg)
+        {
+            for (var child = box.FirstChild; child is not null; child = child.NextSibling)
+            {
+                if (child.Element is not SvgForeignObjectElement { IsConnected: true } foreignObject || !ReferenceEquals(GetTopmostSvgElement(foreignObject), svg))
+                    return false;
+            }
+
+            return true;
+        }
+
+        static Element GetTopmostSvgElement(Element element)
+        {
+            while (element.ParentNode is SvgElement parent and not SvgForeignObjectElement)
+            {
+                element = parent;
+            }
+
+            return element;
+        }
     }
 
     /// <summary>Returns whether an ancestor of an element is not rendered (display: none): the element has no box, and the changes of its ancestors are recorded with them.</summary>
@@ -361,16 +535,48 @@ internal sealed partial class BoxTreeBuilder
     {
         var (root, previous, box, temporaryParent, builder, kept) = subtree;
         var boxes = tree.Boxes;
+
+        // The ::first-line styles of the ancestors apply to the first formatted line of the kept boxes: their layout results depend on
+        // them, on their display and on the boxes before the kept boxes
+        var keptBoxes = builder._patch!.Kept;
+        var firstLineStyles = new List<ComputedStyle>?[keptBoxes.Count];
+        for (var i = 0; i < firstLineStyles.Length; i++)
+        {
+            firstLineStyles[i] = InlineLayoutAlgorithm.GetFirstLineStyles(keptBoxes[i].Box);
+        }
+
+        // The first and the last formatted lines of the kept boxes are trimmed by the text-box-trim of the ancestors whose first or
+        // last formatted line they are: it depends on the ancestors, and on the boxes before and after the kept boxes
+        var trimmedLines = new (bool Start, bool End)[keptBoxes.Count];
+        for (var i = 0; i < trimmedLines.Length; i++)
+        {
+            trimmedLines[i] = GetTrimmedLines(keptBoxes[i].Box);
+        }
+
         List<Element>? firstLetterAncestors = null;
         RemoveBoxes(boxes, previous, root, ref firstLetterAncestors, kept);
         boxes.Remove((root, null));
 
         // The kept boxes replace their placeholders (they are moved from the previous boxes)
-        foreach (var (placeholder, keptBox) in builder._patch!.Kept)
+        foreach (var (placeholder, keptBox) in keptBoxes)
         {
+            // The inline box that contains a kept block-level box may be a new one, or not contain it anymore: it moves the box (see
+            // PositionedLayout.SetRelativeOffset) and changes its alignment, which are in the layout result of the box
+            if (placeholder.SplitInlineParent is not null || keptBox.SplitInlineParent is not null)
+            {
+                keptBox.SplitInlineParent = placeholder.SplitInlineParent;
+                LayoutResultCache.Invalidate(keptBox);
+            }
+
             var placeholderParent = placeholder.Parent!;
             placeholderParent.InsertBefore(keptBox, placeholder);
             placeholderParent.RemoveChild(placeholder);
+        }
+
+        // The new box is in the same inline box as the box it replaces, when it is a block-level box in an inline box
+        if (previous.SplitInlineParent is { } splitInlineParent)
+        {
+            box.SplitInlineParent = splitInlineParent;
         }
 
         var parent = previous.Parent!;
@@ -380,9 +586,39 @@ internal sealed partial class BoxTreeBuilder
 
         // The boxes that contain the new boxes are laid out again
         LayoutResultCache.Invalidate(parent);
+        for (var i = 0; i < firstLineStyles.Length; i++)
+        {
+            var keptBox = keptBoxes[i].Box;
+            if (!HaveSameStyles(firstLineStyles[i], InlineLayoutAlgorithm.GetFirstLineStyles(keptBox)))
+            {
+                LayoutResultCache.Invalidate(InlineLayoutAlgorithm.GetFirstLineContainer(keptBox));
+            }
+
+            var (trimsStart, trimsEnd) = GetTrimmedLines(keptBox);
+            if (trimsStart != trimmedLines[i].Start)
+            {
+                LayoutResultCache.Invalidate(InlineLayoutAlgorithm.GetTextBoxTrimContainer(keptBox, start: true));
+            }
+
+            if (trimsEnd != trimmedLines[i].End)
+            {
+                LayoutResultCache.Invalidate(InlineLayoutAlgorithm.GetTextBoxTrimContainer(keptBox, start: false));
+            }
+        }
+
         foreach (var (key, value) in builder._boxes)
         {
             boxes[key] = value;
+        }
+
+        static (bool Start, bool End) GetTrimmedLines(ContainerBox box) => (InlineLayoutAlgorithm.IsTextBoxTrimmed(box, start: true), InlineLayoutAlgorithm.IsTextBoxTrimmed(box, start: false));
+
+        static bool HaveSameStyles(List<ComputedStyle>? previous, List<ComputedStyle>? current)
+        {
+            if (previous is null || current is null)
+                return previous is null && current is null;
+
+            return previous.Count == current.Count && previous.Zip(current).All(pair => ReferenceEquals(pair.First, pair.Second));
         }
     }
 
@@ -546,6 +782,9 @@ internal sealed partial class BoxTreeBuilder
             if (DescribeBoxDifference(patched, built) is { } difference)
                 return difference;
 
+            if (DescribeSplitInlineDifference(patched, built, map) is { } splitInlineDifference)
+                return splitInlineDifference;
+
             var patchedNext = (patched as ContainerBox)?.FirstChild;
             var builtNext = (built as ContainerBox)?.FirstChild;
             while (patchedNext is null && builtNext is null)
@@ -569,6 +808,22 @@ internal sealed partial class BoxTreeBuilder
             patched = patchedNext;
             built = builtNext;
         }
+    }
+
+    /// <summary>
+    /// Returns a description of the difference between the inline boxes that two boxes were split out of (see
+    /// <see cref="ContainerBox.SplitInlineParent"/>), or null. The inline box is the part before the box: it was already mapped.
+    /// </summary>
+    private static string? DescribeSplitInlineDifference(LayoutBox patched, LayoutBox built, Dictionary<LayoutBox, LayoutBox> map)
+    {
+        var patchedInline = (patched as ContainerBox)?.SplitInlineParent;
+        var builtInline = (built as ContainerBox)?.SplitInlineParent;
+        if (patchedInline is null && builtInline is null)
+            return null;
+
+        return patchedInline is not null && builtInline is not null && map.TryGetValue(patchedInline, out var mapped) && ReferenceEquals(mapped, builtInline)
+            ? null
+            : $"{BoxTree.Describe(built)}: the inline box that contains it is {(patchedInline is null ? "null" : BoxTree.Describe(patchedInline))}";
     }
 
     /// <summary>Returns a description of the first difference between two boxes, without their descendants (see <see cref="DescribeDifference(BoxTree, BoxTree)"/>).</summary>

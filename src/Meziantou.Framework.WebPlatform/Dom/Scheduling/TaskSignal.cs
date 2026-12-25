@@ -183,6 +183,7 @@ public sealed class TaskSignal : AbortSignal
     // signal that is collected can no longer change its priority
     private WeakReference<TaskSignal>? _sourceSignal;
     private List<WeakReference<TaskSignal>>? _dependentSignals;
+    private int _dependentSignalsPruneThreshold = MinDependentSignalsPruneThreshold;
 
     // The dependent signals that must not be garbage collected (https://wicg.github.io/scheduling-apis/#sec-task-signal-garbage-collection)
     private HashSet<TaskSignal>? _retainedDependentSignals;
@@ -193,6 +194,10 @@ public sealed class TaskSignal : AbortSignal
 
     /// <summary>https://wicg.github.io/scheduling-apis/#tasksignal-dependent</summary>
     private bool _priorityDependent;
+
+    // https://wicg.github.io/scheduling-apis/#tasksignal-priority-change-algorithms: the ones of the task queues of the schedulers
+    // that follow the priority of the signal
+    private List<Action>? _priorityChangeAlgorithms;
 
     internal TaskSignal(TaskPriority priority)
     {
@@ -261,12 +266,22 @@ public sealed class TaskSignal : AbortSignal
 
             resultSignal._sourceSignal = new WeakReference<TaskSignal>(sourceSignal);
             var dependentSignals = sourceSignal._dependentSignals ??= [];
-            dependentSignals.RemoveAll(static reference => !reference.TryGetTarget(out _));
+            if (dependentSignals.Count >= sourceSignal._dependentSignalsPruneThreshold)
+            {
+                dependentSignals.RemoveAll(static reference => !reference.TryGetTarget(out _));
+                sourceSignal._dependentSignalsPruneThreshold = Math.Max(MinDependentSignalsPruneThreshold, dependentSignals.Count * 2);
+            }
+
             dependentSignals.Add(new WeakReference<TaskSignal>(resultSignal));
         }
 
         return resultSignal;
     }
+
+    /// <summary>https://wicg.github.io/scheduling-apis/#tasksignal-add-a-priority-change-algorithm. The algorithm does not run script.</summary>
+    internal void AddPriorityChangeAlgorithm(Action algorithm) => (_priorityChangeAlgorithms ??= []).Add(algorithm);
+
+    internal void RemovePriorityChangeAlgorithm(Action algorithm) => _priorityChangeAlgorithms?.Remove(algorithm);
 
     /// <summary>https://wicg.github.io/scheduling-apis/#tasksignal-signal-priority-change</summary>
     internal void SignalPriorityChange(TaskPriority priority)
@@ -280,9 +295,16 @@ public sealed class TaskSignal : AbortSignal
         _priorityChanging = true;
         try
         {
-            // The priority change algorithms are the ones of the task queues of the schedulers, which read the priority of the signal
             var previousPriority = Priority;
             Priority = priority;
+            if (_priorityChangeAlgorithms is { } algorithms)
+            {
+                foreach (var algorithm in algorithms)
+                {
+                    algorithm();
+                }
+            }
+
             FireEvent(new TaskPriorityChangeEvent("prioritychange", new TaskPriorityChangeEventInit { PreviousPriority = previousPriority }));
             if (_dependentSignals is { Count: > 0 } dependentSignals)
             {

@@ -812,6 +812,12 @@ public sealed class KeyboardEvent : UIEvent
 
     internal static KeyboardEvent CreateUninitializedKeyboardEvent() => new();
 
+    /// <summary>Whether a <c>keypress</c> event follows this <c>keydown</c> event: the default action of the Enter key is the one of the <c>keypress</c> event, as in the browsers.</summary>
+    internal bool DefersEnterAction { get; set; }
+
+    /// <summary>Whether the default action of this <c>keydown</c> event of the Enter key was left to the <c>keypress</c> event (see <see cref="DefersEnterAction"/>).</summary>
+    internal bool IsEnterActionDeferred { get; set; }
+
     /// <summary>Gets the value of the key, such as <c>a</c> or <c>Enter</c>.</summary>
     /// <seealso href="https://w3c.github.io/uievents/#dom-keyboardevent-key"/>
     [IdlMember("key", "https://w3c.github.io/uievents/#dom-keyboardevent-key")]

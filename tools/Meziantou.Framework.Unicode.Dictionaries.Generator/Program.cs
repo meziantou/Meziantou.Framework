@@ -3,12 +3,11 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Meziantou.Framework;
 using UnicodeDictionariesGenerator;
 
 // Generates the word lists embedded in Meziantou.Framework.Unicode.Dictionaries (Data/*.dict) from the ICU data release
-// pinned in data-versions.json, and IcuWordDictionary.g.cs (the version of ICU).
+// pinned in data-versions.json, IcuWordDictionary.g.cs (the version of ICU), and the licenses of THIRD-PARTY-NOTICES.md.
 // Exit code: 0 when the files are up to date, 1 when they were updated, any other value on failure.
 var update = false;
 foreach (var arg in args)
@@ -43,6 +42,7 @@ if (update)
         var content = await Downloads.DownloadAsync(GetIcuDataUrl(latestVersion), expectedSha256: null);
         pin["version"] = latestVersion;
         pin["sha256"] = Convert.ToHexStringLower(SHA256.HashData(content));
+        pin["licenseSha256"] = Convert.ToHexStringLower(SHA256.HashData(await Downloads.DownloadAsync(GetIcuLicenseUrl(latestVersion), expectedSha256: null)));
         await File.WriteAllTextAsync(pinsPath, pins.ToJsonString(new JsonSerializerOptions { WriteIndented = true, RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true }).ReplaceLineEndings("\n") + "\n");
         updated = true;
     }
@@ -124,11 +124,14 @@ var versionFile = $$"""
     """;
 updated |= await WriteIfChangedAsync(projectPath / "IcuWordDictionary.g.cs", versionFile);
 
-// The version of the data in the third-party notices
+// The third-party notices: the version of the data, and the sections of the LICENSE file of the same release
+var license = Encoding.UTF8.GetString(await Downloads.DownloadCachedAsync(GetIcuLicenseUrl(version), (string)pins["icu"]!["licenseSha256"]!, downloadCache));
 var noticesPath = projectPath / "THIRD-PARTY-NOTICES.md";
-var notices = await File.ReadAllTextAsync(noticesPath);
-updated |= await WriteIfChangedAsync(noticesPath, VersionLineRegex().Replace(notices, $"- Version: {version} (the data release `icu4c-{version}-data.zip`)"));
+var notices = (await File.ReadAllTextAsync(noticesPath)).ReplaceLineEndings("\n");
+updated |= await WriteIfChangedAsync(noticesPath, IcuLicense.UpdateNotices(notices, version, license));
 return updated ? 1 : 0;
+
+static string GetIcuLicenseUrl(string version) => $"https://raw.githubusercontent.com/unicode-org/icu/release-{version}/LICENSE";
 
 static string GetIcuDataUrl(string version) => $"https://github.com/unicode-org/icu/releases/download/release-{version}/icu4c-{version}-data.zip";
 
@@ -162,10 +165,4 @@ static async Task<bool> WriteIfChangedAsync(FullPath path, string content)
     await File.WriteAllTextAsync(path, content);
     Console.WriteLine($"Updated {path}");
     return true;
-}
-
-internal static partial class Program
-{
-    [GeneratedRegex(@"^- Version: .*$", RegexOptions.Multiline | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10000)]
-    private static partial Regex VersionLineRegex();
 }

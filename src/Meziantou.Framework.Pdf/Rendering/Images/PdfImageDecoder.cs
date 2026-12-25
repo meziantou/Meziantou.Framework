@@ -34,20 +34,11 @@ internal static class PdfImageDecoder
     /// <returns>The image, or <see langword="null"/> when it has no pixels or lacks data.</returns>
     public static DecodedImage? Decode(PdfStream stream, PdfDictionary? resources, RenderCache cache, bool checkData, out bool lacksData)
     {
-        lacksData = false;
         var dictionary = stream.Dictionary;
         var filters = PdfFilterPipeline.GetFilterNames(dictionary);
         var last = filters.Count > 0 ? filters[^1].Value : null;
-        byte[] data;
-        if (last is "DCTDecode" or "JPXDecode")
-        {
-            // The compressed image: decoded by Imaging, with its own color management
-            data = PdfFilterPipeline.Decode(stream, stopBeforeImageFilters: true, out _);
-            return DecodeCompressed(data, dictionary, resources, cache, isJpx: last == "JPXDecode");
-        }
-
-        data = stream.GetDecodedData();
-        return DecodeSamples(data, dictionary, resources, cache, checkData, out lacksData);
+        var data = last is "DCTDecode" or "JPXDecode" ? PdfFilterPipeline.Decode(stream, stopBeforeImageFilters: true, out _) : stream.GetDecodedData();
+        return DecodeData(data, last, dictionary, resources, cache, checkData, out lacksData);
     }
 
     public static DecodedImage? DecodeInline(PdfDictionary inline, ReadOnlyMemory<byte> encoded, PdfDictionary? resources, PdfDecodeLimits limits, RenderCache cache) => DecodeInline(inline, encoded, resources, limits, cache, checkData: false, out _);
@@ -55,8 +46,6 @@ internal static class PdfImageDecoder
     /// <summary>Decodes an inline image, as <see cref="Decode(PdfStream, PdfDictionary?, RenderCache, bool, out bool)"/>.</summary>
     public static DecodedImage? DecodeInline(PdfDictionary inline, ReadOnlyMemory<byte> encoded, PdfDictionary? resources, PdfDecodeLimits limits, RenderCache cache, bool checkData, out bool lacksData)
     {
-        lacksData = false;
-
         // The abbreviations of inline images (8.9.7)
         var dictionary = new PdfDictionary();
         foreach (var (key, value) in inline)
@@ -82,10 +71,7 @@ internal static class PdfImageDecoder
         var last = filters.Count > 0 ? filters[^1].Value : null;
         var stopBeforeImage = last is "DCTDecode" or "JPXDecode";
         var data = PdfFilterPipeline.Decode(encoded, dictionary, limits, stopBeforeImage, out _);
-        if (stopBeforeImage)
-            return DecodeCompressed(data, dictionary, resources, cache, isJpx: last == "JPXDecode");
-
-        return DecodeSamples(data, dictionary, resources, cache, checkData, out lacksData);
+        return DecodeData(data, last, dictionary, resources, cache, checkData, out lacksData);
     }
 
     /// <summary>
@@ -100,32 +86,38 @@ internal static class PdfImageDecoder
     }
 
     /// <summary>
-    /// Decodes a JPEG or JPEG 2000 image with Imaging: the errors of Imaging are those of the content of the document, so
-    /// that the callers (the redaction, the color conversion, <see cref="PdfImageOccurrence.Decode"/>) get the exceptions of
-    /// the library (fuzz regression: the 3 bytes of a JPXDecode inline image escaped the redaction).
+    /// Decodes the data of an image, still compressed when its last filter is an image filter. The errors of Imaging, which
+    /// decodes the compressed images and masks and holds the pixels of all the images, are those of the content of the
+    /// document, so that the callers (the redaction, the color conversion, <see cref="PdfImageOccurrence.Decode"/>) get the
+    /// exceptions of the library (fuzz regression: the 3 bytes of a JPXDecode inline image escaped the redaction).
     /// </summary>
-    private static DecodedImage? DecodeCompressed(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, bool isJpx)
+    private static DecodedImage? DecodeData(byte[] data, string? filter, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, bool checkData, out bool lacksData)
     {
-        var filter = isJpx ? "JPXDecode" : "DCTDecode";
         try
         {
-            return DecodeCompressedCore(data, dictionary, resources, cache, isJpx);
+            if (filter is "DCTDecode" or "JPXDecode")
+            {
+                lacksData = false;
+                return DecodeCompressed(data, dictionary, resources, cache, isJpx: filter == "JPXDecode");
+            }
+
+            return DecodeSamples(data, dictionary, resources, cache, checkData, out lacksData);
         }
         catch (UnsupportedImageFeatureException ex)
         {
-            throw new UnsupportedPdfFeatureException($"The {filter} image uses a feature the library does not support: {ex.Message}", ex);
+            throw new UnsupportedPdfFeatureException($"The image or its mask uses a feature the library does not support: {ex.Message}", ex);
         }
         catch (ImageResourceLimitException ex)
         {
-            throw new PdfResourceLimitException($"The {filter} image exceeds a limit: {ex.Message}", ex);
+            throw new PdfResourceLimitException($"The image or its mask exceeds a limit: {ex.Message}", ex);
         }
         catch (ImageException ex)
         {
-            throw new InvalidPdfContentException($"The {filter} data is not a valid image: {ex.Message}", ex);
+            throw new InvalidPdfContentException($"The data of the image or of its mask is not valid: {ex.Message}", ex);
         }
     }
 
-    private static DecodedImage? DecodeCompressedCore(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, bool isJpx)
+    private static DecodedImage? DecodeCompressed(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, bool isJpx)
     {
         var options = new ImageDecodeOptions
         {
@@ -133,8 +125,8 @@ internal static class PdfImageDecoder
             CmykConversion = GetCmykConversion(dictionary),
         };
 
-        if (!isJpx && DecodeMappedSamples(data, dictionary, resources, cache, options) is { } mapped)
-            return mapped;
+        if (DecodeCompressedSamples(data, dictionary, resources, cache, options, isJpx) is { } converted)
+            return converted;
 
         // The image Imaging decodes is the image drawn: its pixels are not copied
         var image = Image.Load<Rgba32>(data, options);
@@ -154,26 +146,37 @@ internal static class PdfImageDecoder
     }
 
     /// <summary>
-    /// Decodes a gray or RGB JPEG image whose decode array is not the default one (8.9.5.2): the array maps its samples,
-    /// which are then converted from its color space. The array is ignored for a JPEG 2000 image (7.4.9), and the array of a
-    /// CMYK image tells how its inks are stored (<see cref="GetCmykConversion"/>).
+    /// Decodes a compressed image as the same samples without compression (7.4.8, 7.4.9): the color space, the decode array
+    /// and the color key mask of the image apply to them. The decode array is ignored for a JPEG 2000 image, whose colors
+    /// are those of its data when it has no color space. The profile embedded in a JPEG file is not used: the color space of
+    /// the image is the one of its dictionary.
     /// </summary>
-    /// <returns>The image, or <see langword="null"/> when its samples are not mapped.</returns>
-    private static DecodedImage? DecodeMappedSamples(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, ImageDecodeOptions options)
+    /// <remarks>
+    /// The four components of a CMYK or YCCK JPEG file are the samples as they are stored, whatever the file says of them:
+    /// Adobe applications store the inks inverted, and write a decode array that inverts them in the PDF files.
+    /// </remarks>
+    /// <returns>The image, or <see langword="null"/> when its samples are the gray or RGB colors to draw, or when they are inks that the decoder converts to the same colors (<see cref="GetCmykConversion"/>).</returns>
+    private static DecodedImage? DecodeCompressedSamples(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, ImageDecodeOptions options, bool isJpx)
     {
-        if (RenderFunction.ReadNumbers(dictionary.Get<PdfArray>(PdfNames.Decode)) is not { } decode || dictionary.GetBoolean(PdfNames.ImageMask) || !decode.All(double.IsFinite))
-            return null;
-
+        // Imaging also reads the files of other formats that have a wrong filter: they are drawn as they are
         var info = Image.Identify(data);
-        if (info.ColorModel is ImageColorModel.Cmyk or ImageColorModel.Ycck)
+        if (info.Format != (isJpx ? ImageFormat.Jpeg2000 : ImageFormat.Jpeg))
             return null;
 
-        var isGray = info.ColorModel is ImageColorModel.Grayscale;
-        var colorSpace = isGray ? RenderColorSpace.Gray : RenderColorSpace.Rgb;
+        var isCmyk = info.ColorModel is ImageColorModel.Cmyk or ImageColorModel.Ycck;
+        if (isCmyk && isJpx)
+            return null;
+
+        var isStencil = dictionary.GetBoolean(PdfNames.ImageMask);
+        if (isStencil && !isCmyk)
+            return null;
+
+        var isGray = info.ColorModel is ImageColorModel.Grayscale or ImageColorModel.GrayscaleAlpha;
+        var colorSpace = isCmyk ? RenderColorSpace.Cmyk : isGray ? RenderColorSpace.Gray : RenderColorSpace.Rgb;
         try
         {
             // The device color space of the samples when the color space is not one of theirs, or cannot be read
-            if (dictionary.GetResolved(PdfNames.ColorSpace) is { } value && RenderColorSpace.Read(value, resources, cache) is var read && read.ComponentCount == colorSpace.ComponentCount)
+            if (!isStencil && dictionary.GetResolved(PdfNames.ColorSpace) is { } value && RenderColorSpace.Read(value, resources, cache) is var read && read.ComponentCount == colorSpace.ComponentCount)
             {
                 colorSpace = read;
             }
@@ -182,17 +185,113 @@ internal static class PdfImageDecoder
         {
         }
 
+        // The samples are decoded to 8 bits, whatever their depth: the ones of fewer bits are scaled, and are still the
+        // indexes of an indexed color space
         var components = colorSpace.ComponentCount;
-        if (decode.Length < components * 2 || decode.AsSpan(0, components * 2).SequenceEqual(colorSpace.GetDefaultDecode(8)))
+        var decode = colorSpace.GetDefaultDecode(Math.Min(8, info.BitsPerComponent));
+        var isMapped = false;
+        if (!isJpx && !isStencil && RenderFunction.ReadNumbers(dictionary.Get<PdfArray>(PdfNames.Decode)) is { } array && array.Length >= components * 2 && array.All(double.IsFinite))
+        {
+            isMapped = !array.AsSpan(0, components * 2).SequenceEqual(decode);
+            decode = array;
+        }
+
+        var colorKey = ReadColorKey(dictionary, components);
+        if (!isCmyk && !isMapped && colorKey is null && colorSpace.KeepsSamples)
             return null;
 
-        if ((long)info.Width * info.Height > MaxPixels)
+        if (isCmyk && colorKey is null && decode is [1, 0, 1, 0, 1, 0, 1, 0] && GetMatte(dictionary, out _) is null && ConvertsInks(colorSpace, options.CmykConversion!, info.Metadata.IccProfile))
+            return null;
+
+        if ((long)info.Width * info.Height > Math.Min(MaxPixels, MaxSamples / components))
             throw new PdfResourceLimitException($"The image is {info.Width} x {info.Height} pixels");
 
-        using Image image = isGray ? Image.Load<Gray8>(data, options) : Image.Load<Rgb24>(data, options);
-        var samples = new byte[image.Width * image.Height * components];
-        image.Frames[0].CopyPixelBytesTo(samples);
-        return DecodeSamples(samples, dictionary, colorSpace, decode, image.Width, image.Height, bitsPerComponent: 8, cache);
+        if (colorKey is not null && info.BitsPerComponent != 8)
+        {
+            // The ranges are those of the samples of the file
+            var scale = 255 / (Math.Pow(2, info.BitsPerComponent) - 1);
+            for (var i = 0; i < colorKey.Length; i++)
+            {
+                colorKey[i] = Math.Round(colorKey[i] * scale, MidpointRounding.AwayFromZero);
+            }
+        }
+
+        var samples = LoadSamples(data, dictionary, options, components, isJpx, out var width, out var height, out var opacity);
+        return DecodeSamples(samples, dictionary, colorSpace, decode, width, height, bitsPerComponent: 8, cache, colorKey, opacity);
+    }
+
+    /// <summary>
+    /// Gets whether Imaging converts the inks of a JPEG file whose decode array inverts them, as Adobe applications write it,
+    /// to the colors of a color space: it reads the inks inverted, and converts them faster, while it decodes them.
+    /// </summary>
+    private static bool ConvertsInks(RenderColorSpace colorSpace, CmykConversionOptions conversion, IccProfile? embeddedProfile)
+    {
+        if (colorSpace.SampleTransform is null || (colorSpace == RenderColorSpace.Cmyk) != (conversion == CmykConversionOptions.Default))
+            return false;
+
+        // Imaging uses the profile of the file first
+        return embeddedProfile is null || embeddedProfile.Data.Equals(conversion.AssumedSourceProfile!.Data);
+    }
+
+    /// <summary>Loads the samples of a compressed image, with the opacity of its pixels when they are not opaque (a JPEG 2000 image, <see cref="ApplyEmbeddedOpacity"/>).</summary>
+    private static byte[] LoadSamples(byte[] data, PdfDictionary dictionary, ImageDecodeOptions options, int components, bool isJpx, out int width, out int height, out byte[]? opacity)
+    {
+        opacity = null;
+        if (!isJpx)
+        {
+            using Image jpeg = components switch
+            {
+                1 => Image.Load<Gray8>(data, options),
+                4 => Image.Load<Cmyk32>(data, options),
+                _ => Image.Load<Rgb24>(data, options),
+            };
+            (width, height) = (jpeg.Width, jpeg.Height);
+            var result = new byte[width * height * components];
+            jpeg.Frames[0].CopyPixelBytesTo(result);
+            if (components == 4)
+            {
+                // Imaging gives amounts of ink, and reads the samples of all the files as Adobe applications store them
+                CcittFaxFilter.Invert(result);
+            }
+
+            return result;
+        }
+
+        using var image = Image.Load<Rgba32>(data, options);
+        ApplyEmbeddedOpacity(image, dictionary, isJpx);
+        (width, height) = (image.Width, image.Height);
+        var samples = new byte[width * height * components];
+        var alpha = new byte[width * height];
+        image.Frames[0].ProcessPixelRows(rows =>
+        {
+            for (var y = 0; y < rows.Height; y++)
+            {
+                var row = rows.GetRowSpan(y);
+                var offset = y * rows.Width;
+                for (var x = 0; x < row.Length; x++)
+                {
+                    var pixel = row[x];
+                    alpha[offset + x] = pixel.A;
+                    if (components == 1)
+                    {
+                        samples[offset + x] = pixel.R;
+                    }
+                    else
+                    {
+                        var sample = 3 * (offset + x);
+                        samples[sample] = pixel.R;
+                        samples[sample + 1] = pixel.G;
+                        samples[sample + 2] = pixel.B;
+                    }
+                }
+            }
+        });
+        if (alpha.AsSpan().ContainsAnyExcept((byte)255))
+        {
+            opacity = alpha;
+        }
+
+        return samples;
     }
 
     /// <summary>
@@ -354,6 +453,9 @@ internal static class PdfImageDecoder
     }
 
     public static DecodedImage DecodeSamples(byte[] data, PdfDictionary dictionary, RenderColorSpace colorSpace, double[] decodeArray, int width, int height, int bitsPerComponent, RenderCache cache)
+        => DecodeSamples(data, dictionary, colorSpace, decodeArray, width, height, bitsPerComponent, cache, ReadColorKey(dictionary, colorSpace.ComponentCount), opacity: null);
+
+    private static DecodedImage DecodeSamples(byte[] data, PdfDictionary dictionary, RenderColorSpace colorSpace, double[] decodeArray, int width, int height, int bitsPerComponent, RenderCache cache, double[]? colorKey, byte[]? opacity)
     {
         // The samples are decoded row by row to the pixels of the image: an image of 8-bit samples does not need more
         // memory than its pixels
@@ -365,7 +467,6 @@ internal static class PdfImageDecoder
         cache.Charge(sampleCount / 256);
         var rowBytes = (((long)width * components * bitsPerComponent) + 7) / 8;
         var maxValue = (1 << bitsPerComponent) - 1;
-        var colorKey = ReadColorKey(dictionary, components);
 
         // The matte color of the soft mask: the samples were mixed with it, c' = m + alpha (c - m), and are restored
         // before they are converted (11.6.5.3)
@@ -374,17 +475,7 @@ internal static class PdfImageDecoder
         // A soft mask of a higher resolution keeps it: the matte is removed from the colors scaled to the mask
         var matteAtMaskSize = matte is not null && (softMask!.Dictionary.GetInteger(PdfNames.Width, 0) > width || softMask.Dictionary.GetInteger(PdfNames.Height, 0) > height);
         var alpha = matte is not null && matte.Length == components && !matteAtMaskSize ? DecodeMaskSamples(softMask!, cache, width, height, stencil: false) : null;
-        Image<Rgba32> image;
-        try
-        {
-            image = new Image<Rgba32>(width, height, cache.Options.Configuration);
-        }
-        catch (ImageResourceLimitException ex)
-        {
-            // The limits of the image configuration (a side of at most 32768 pixels by default) are lower than the number of samples
-            throw new PdfResourceLimitException($"The image is {width} x {height} pixels: {ex.Message}", ex);
-        }
-
+        var image = new Image<Rgba32>(width, height, cache.Options.Configuration);
         try
         {
             image.Frames[0].ProcessPixelRows(rows =>
@@ -419,6 +510,12 @@ internal static class PdfImageDecoder
                 if (bitsPerComponent <= 8 && alpha is null && colorSpace == RenderColorSpace.Rgb)
                 {
                     DecodeRgbSamples(rows, data, decodeArray, colorKey, rowBytes, bitsPerComponent, cache);
+                    return;
+                }
+
+                if (bitsPerComponent <= 8 && alpha is null && components <= sizeof(ulong))
+                {
+                    DecodeColors(rows, data, colorSpace, decodeArray, colorKey, rowBytes, bitsPerComponent, cache);
                     return;
                 }
 
@@ -470,6 +567,11 @@ internal static class PdfImageDecoder
                     cache.Charge(count / 1024);
                 }
             });
+
+            if (opacity is not null)
+            {
+                ApplyAlpha(image, opacity);
+            }
 
             ApplyMasks(image, dictionary, cache, matteAtMaskSize && matte!.Length == components ? RemoveMatte(image, softMask!, colorSpace.ToRgb(matte), cache) : alpha);
         }
@@ -568,6 +670,159 @@ internal static class PdfImageDecoder
     }
 
     /// <summary>
+    /// Decodes the samples of an image of several components and of up to 8 bits per component, whatever its color space.
+    /// Most images repeat their colors: each one gets a number, found again with a small table of the last colors, and is
+    /// converted once for the pixels that have it.
+    /// </summary>
+    private static void DecodeColors(PixelAccessor<Rgba32> rows, byte[] data, RenderColorSpace colorSpace, double[] decodeArray, double[]? colorKey, long rowBytes, int bitsPerComponent, RenderCache cache)
+    {
+        const int RowsPerBatch = 16;
+        const int TableBits = 12;
+        const int TableLength = 1 << TableBits;
+        var width = rows.Width;
+        var height = rows.Height;
+        var components = colorSpace.ComponentCount;
+        var maxValue = (1 << bitsPerComponent) - 1;
+        var transform = colorSpace.SampleTransform;
+
+        // The decoded value of each sample of each component: a number, or a byte for the transform of an ICC profile
+        var decoded = new double[components << 8];
+        var decodedBytes = new byte[components << 8];
+        for (var component = 0; component < components; component++)
+        {
+            for (var sample = 0; sample <= maxValue; sample++)
+            {
+                var value = Decode(sample, maxValue, decodeArray[2 * component], decodeArray[(2 * component) + 1]);
+                decoded[(component << 8) + sample] = value;
+                decodedBytes[(component << 8) + sample] = RenderColorSpace.ToByte(value);
+            }
+        }
+
+        // The colors: their components until they are converted, then their pixels. A batch of rows whose colors could
+        // exceed the capacity starts again without color
+        var pixelsPerBatch = width * Math.Min(RowsPerBatch, height);
+        var capacity = pixelsPerBatch + (int)Math.Min(pixelsPerBatch, ((long)width * height) - pixelsPerBatch);
+        var colors = new Rgba32[capacity];
+        var colorCount = 0;
+        var pending = transform is null ? new double[pixelsPerBatch * components] : [];
+        var pendingBytes = transform is null ? [] : new byte[pixelsPerBatch * components];
+        var pendingRgb = new byte[pixelsPerBatch * 3];
+
+        // The number of a color is stored with 1 added: 0 is an empty entry
+        var tableKeys = new ulong[TableLength];
+        var tableColors = new int[TableLength];
+        var pixels = new int[pixelsPerBatch];
+        var samples = new byte[width * components];
+        for (var y = 0; y < height; y += RowsPerBatch)
+        {
+            var rowCount = Math.Min(RowsPerBatch, height - y);
+            if (colorCount + (width * rowCount) > capacity)
+            {
+                colorCount = 0;
+                Array.Clear(tableColors);
+            }
+
+            var firstColor = colorCount;
+            var lastKey = 0UL;
+            var lastColor = -1;
+            for (var r = 0; r < rowCount; r++)
+            {
+                var row = ReadRow(data, (y + r) * rowBytes, samples, bitsPerComponent);
+                var rowPixels = pixels.AsSpan(r * width, width);
+                for (int x = 0, position = 0; x < rowPixels.Length; x++, position += components)
+                {
+                    var pixelSamples = row.Slice(position, components);
+                    var key = 0UL;
+                    foreach (var sample in pixelSamples)
+                    {
+                        key = (key << 8) | sample;
+                    }
+
+                    if (key != lastKey || lastColor < 0)
+                    {
+                        var index = (int)((key * 0x9E3779B97F4A7C15UL) >> (64 - TableBits));
+                        lastKey = key;
+                        lastColor = tableColors[index] - 1;
+                        if (lastColor < 0 || tableKeys[index] != key)
+                        {
+                            lastColor = colorCount++;
+                            tableKeys[index] = key;
+                            tableColors[index] = lastColor + 1;
+                            AddColor(pixelSamples, lastColor, (lastColor - firstColor) * components);
+                        }
+                    }
+
+                    rowPixels[x] = lastColor;
+                }
+            }
+
+            var newColors = colors.AsSpan(firstColor, colorCount - firstColor);
+            var rgb = pendingRgb.AsSpan(0, newColors.Length * 3);
+            if (transform is null)
+            {
+                colorSpace.ToRgb(pending.AsSpan(0, newColors.Length * components), rgb);
+            }
+            else if (newColors.Length > 0)
+            {
+                transform.Convert(pendingBytes.AsSpan(0, newColors.Length * components), rgb);
+            }
+
+            for (var i = 0; i < newColors.Length; i++)
+            {
+                newColors[i] = new Rgba32(rgb[3 * i], rgb[(3 * i) + 1], rgb[(3 * i) + 2], newColors[i].A);
+            }
+
+            for (var r = 0; r < rowCount; r++)
+            {
+                var row = rows.GetRowSpan(y + r);
+                var rowPixels = pixels.AsSpan(r * width, row.Length);
+                for (var x = 0; x < row.Length; x++)
+                {
+                    row[x] = colors[rowPixels[x]];
+                }
+            }
+
+            cache.Charge(width * rowCount / 1024);
+        }
+
+        void AddColor(ReadOnlySpan<byte> pixelSamples, int color, int position)
+        {
+            // A color key mask: the pixels whose samples are all in the ranges are not painted (8.9.6.4)
+            var isKeyed = colorKey is not null;
+            for (var component = 0; component < pixelSamples.Length; component++)
+            {
+                var sample = pixelSamples[component];
+                if (transform is null)
+                {
+                    pending[position + component] = decoded[(component << 8) + sample];
+                }
+                else
+                {
+                    pendingBytes[position + component] = decodedBytes[(component << 8) + sample];
+                }
+
+                isKeyed = isKeyed && sample >= colorKey![2 * component] && sample <= colorKey[(2 * component) + 1];
+            }
+
+            colors[color].A = isKeyed ? (byte)0 : (byte)255;
+        }
+    }
+
+    /// <summary>Gets the samples of a row, one per byte: the bytes of the data when they are those, else the samples unpacked in a buffer.</summary>
+    private static ReadOnlySpan<byte> ReadRow(byte[] data, long rowStart, byte[] buffer, int bitsPerComponent)
+    {
+        if (bitsPerComponent == 8 && rowStart + buffer.Length <= data.Length)
+            return data.AsSpan((int)rowStart, buffer.Length);
+
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            buffer[i] = (byte)ReadSample(data, rowStart, i, bitsPerComponent);
+        }
+
+        return buffer;
+    }
+
+    /// <summary>
     /// Reads the ranges of a color key mask (8.9.6.4), once for the pixels of the image; <see langword="null"/> when the
     /// image has none, or a soft mask or an explicit mask, which replace it.
     /// </summary>
@@ -589,10 +844,10 @@ internal static class PdfImageDecoder
     }
 
     /// <summary>
-    /// The conversion of the inks of a CMYK or YCCK image to sRGB: Imaging loads them only with one. Imaging reads the
-    /// samples as Adobe applications write them (255 is no ink), which is what the inverted decode array of these images
-    /// says (Adobe Technical Note #5116). The profile embedded in the file is used first; the CMYK profile of an ICCBased
-    /// color space of the image (8.6.5.5) is used when the file has none, and the CMYK profile of DeviceCMYK otherwise.
+    /// The conversion of the inks of a CMYK image to sRGB by Imaging: a JPEG 2000 image, which it loads only with one, or a
+    /// JPEG image with inverted inks (<see cref="ConvertsInks"/>). The profile embedded in the file is used first; the CMYK
+    /// profile of an ICCBased color space of the image (8.6.5.5) is used when the file has none, and the CMYK profile of
+    /// DeviceCMYK otherwise.
     /// </summary>
     private static CmykConversionOptions GetCmykConversion(PdfDictionary dictionary)
     {
@@ -654,9 +909,14 @@ internal static class PdfImageDecoder
             alpha = DecodeMaskSamples(mask, cache, image.Width, image.Height, stencil);
         }
 
-        if (alpha is null)
-            return;
+        if (alpha is not null)
+        {
+            ApplyAlpha(image, alpha);
+        }
+    }
 
+    private static void ApplyAlpha(Image<Rgba32> image, byte[] alpha)
+    {
         image.Frames[0].ProcessPixelRows(rows =>
         {
             for (var y = 0; y < rows.Height; y++)

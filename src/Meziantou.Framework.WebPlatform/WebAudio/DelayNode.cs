@@ -92,6 +92,13 @@ public sealed class DelayNode : AudioNode
         }
     }
 
+    // (the channels of the delay line are not released when the input has fewer channels)
+    internal override int MinInputChannels => Math.Max(base.MinInputChannels, _buffers.Length);
+
+    internal override int DelayLineLength => _bufferLength;
+
+    private protected override bool CanBeSuspended => true;
+
     private protected override void Process(long startFrame, int length)
     {
         var input = GetInputBus(0);

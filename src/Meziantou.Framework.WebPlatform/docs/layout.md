@@ -378,6 +378,21 @@ with their kind, style and display (the fixups of their parent give the same box
   legends and the summaries, and the contents of the `select`, `datalist`, `option` and `optgroup` elements, are built with
   their ancestors; a change of the root element, or of the styles of the body element (propagated to the viewport), builds
   the whole tree. The changes inside a subtree that is not rendered (`display: none`) are ignored.
+- An element whose own style only was computed again (`BoxTreeChanges.RestyledElements`), by a change of the properties that
+  place a box without changing its contents (`CssPropertyDependencies.OnlyPlacesElement`: `left`, `top`, `right`, `bottom`,
+  `z-index`, `opacity` and the transform properties), keeps its box: `TryRestyle` gives the new style to the box, to its text
+  runs and to its anonymous boxes, and `LayoutResultCache.SetPlacedBoxStyle` marks its layout results. The cost of moving a
+  container (a drag, an animation) does not depend on the number of its descendants. The principal box of a fieldset gets a new
+  style derived from the one of the element, and its content box keeps its style, which inherits the same values
+  (`MoveFieldsetStyles`), unless the fieldset starts or stops being the containing block of fixed positioned descendants. The boxes of
+  the inline elements split around block-level boxes and of the anchor-positioned elements are built again.
+- The SVG elements generate no box, except the outermost `svg` elements and the `foreignObject` elements: a change of the
+  content of an outermost `svg` that contains no `foreignObject` (`Document.ContainsForeignObject`) keeps the boxes, whatever
+  the number of SVG elements.
+- The layout results of the kept boxes that depend on the boxes around them are dropped: the box of the first formatted line of
+  an ancestor whose `::first-line` style changed (`InlineLayoutAlgorithm.GetFirstLineStyles`, compared before and after the
+  patch), and a block-level box in an inline box, whose `SplitInlineParent` is the new inline box. A rebuilt block-level box in
+  an inline box keeps the `SplitInlineParent` of the box that it replaces.
 - The counters of the previous build are kept (`BoxTree.Counters`): the patch fails when the counter operations of the
   rebuilt boxes (`counter-reset`, `counter-increment`, `counter-set`, the list items, the style containment) differ from
   the ones of the previous boxes, or when a new element or pseudo-element reads the counters (its marker, `counter()`).
@@ -425,6 +440,9 @@ the output that the geometry APIs, the observers and the painting read.
   being rendered as its alternative text, an `object` starts or stops showing its fallback content); the results of the
   previous passes are not used by the next pass. `NeedsLayout` tells whether the next read recomputes the layout,
   `LayoutCount` counts the passes (tests).
+- When only states of elements changed (e.g. the pointer moves to another element) and no box is recorded in the changes of the
+  styles, the last layout is kept (`LayoutEngine.TryKeepLayout`), unless the layout depends on something else than the styles
+  (`content-visibility: auto`, scroll markers, scroll-state queries, last remembered sizes, anchor-positioned boxes).
 - The first `EnsureLayout()` registers the document with its event loop (`DomEventLoop.AddDocumentWithLayout`): the
   rendering steps ([update the rendering](https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering)) then
   update its layout after the styles (after the animation frame callbacks, the CSS animations and the CSS resources, before
@@ -475,19 +493,43 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   spanners, nor margins separated by clearance. When the context has no float, the layout does not depend on the position: the
   changes of the state made by the layout are recorded (`BlockFormattingContextState.Operation`: the advances, the adjoined,
   collapsed, discarded and restored margins) and made again when the result is used. When the context has floats, or when the
-  layout restored a saved state (the look-ahead of the margins of the first children), the result is used only at the same
+  layout restored a saved state (the look-ahead of the margins of the first children), the result is used at the same
   position after the same floats (`BlockFormattingContextState.AbsoluteState`), and the state is set to the one after the
   layout, with the floats that the box placed. The floats are compared once per pass (`ExclusionNode`); the ones with a
-  `shape-outside` area, the initial letter boxes and the floats of a fragmented flow are never the same.
+  `shape-outside` area, the initial letter boxes and the floats of a fragmented flow are never the same. The result is also
+  used at another position when neither the previous layout nor the new one reaches the floats placed before the box
+  (`LayoutResultCache.CanMove`): the exclusion space records the first position that a layout reads
+  (`ExclusionSpace.RecordRead`, called by every method that reads the floats), which must be below the end of these floats
+  in the two cases; the floats that the box placed move with it. The articles of a page that each contain a float are then
+  not laid out again when a box above them grows.
 - **Not kept.** The results of the layouts that have effects outside of their fragments needed by the next passes
   (`LayoutContext.PreventLayoutCaching`, for the box and its ancestors): the size containers (their sizes are recorded for
   the container queries), the subgrids (their parent grid gives them their tracks) and the grid lanes containers, the boxes laid out by a layout API class, the
   multi-column containers and the fragmentation, the videos with cues, the scroll containers whose classic scrollbars size
   their intrinsic sizes; the fragments with absolutely positioned descendants whose containing block is an ancestor (laid
-  out by it); the boxes that receive the outside marker of their list item or whose margins are trimmed. No result is used
-  by the printing, nor in a document with anchor-positioned boxes (the anchor queries find the fragments laid out by the
-  pass: the pass that lays out the first one is computed again without the cache), scroll navigation controls,
-  `contain-intrinsic-size: auto` boxes or an active view transition (`LayoutEngine.CanUseLayoutCache`).
+  out by it); the boxes that receive the outside marker of their list item or whose margins are trimmed; the anchor-positioned
+  boxes (their layout depends on the position of their anchors). No result is used by the printing, nor in a document with
+  scroll navigation controls or an active view transition (`LayoutEngine.CanUseLayoutCache`).
+- **Anchor-positioned boxes.** An anchor query finds the fragment of the anchor in the result of its last layout, in this pass
+  or in a previous one (`AnchorQuery.FindLayoutFragment`); when this fragment is not in the fragment tree of the host yet, it
+  is searched in it. The sticky offsets of the previous layout are removed before a pass (`StickyPosition.Reset`), so the
+  fragments used again are at their position in the flow. The style of an anchor-positioned box changes during the layout
+  (its position option, its resolved anchor functions): it must be set with `LayoutResultCache.SetPositionedBoxStyle`, which
+  drops the results of the box.
+- **Boxes that only move.** The results of a box whose new style only places it (`LayoutResultCache.SetPlacedBoxStyle`) are used
+  again: the state of its fragment that depends on these properties (whether it is transformed, its relative offset) is
+  computed from the new style. The size of an absolutely positioned box whose width is not limited by the available width does not
+  depend on its insets: its result is used again when `left` changes the available width. A shrink-to-fit box that the available width
+  limits is laid out again, as its width changes.
+- **Inline boxes that only move.** The relative offset of an inline box does not change the line boxes. `SetPlacedInlineBoxStyle`
+  keeps the results of the block container of the inline box, and moves the fragments of the inline box in their lines, from their
+  position without relative offset (`BoxFragment.InlineFlowOffset`: the rounding errors of the moves do not add up). The boxes that
+  contain the block container place it again. The results of the block container are dropped, and its lines laid out again, when they
+  depend on the inline box in another way: it contains floats, initial letters or absolutely positioned boxes placed by the block
+  container, an inset is a percentage, the inline box is sticky, the block container may display scrollbars, has a `::first-line` style
+  on its first line or a block ellipsis.
+- **Floats.** `ExclusionSpace` links the floats of a child after the ones of its container (`AddFrom`) and makes the list of the
+  exclusions when a layout reads it: a formatting context whose contents are kept does not copy its floats.
 - **Fragments used again.** The parents set the offsets of their child fragments and change some of their properties (the
   used margins of the flex and grid items and of the absolutely positioned boxes, `IsHiddenForPaint`, the alignment of the
   contents of a table cell, the sticky offsets): the state of a fragment when it was laid out is restored when it is used
@@ -502,13 +544,30 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   in the pass since then (an ancestor returned again by the cache is the parent of its children again). A pass that builds
   boxes again (`BoxTree.ContentsVersion`: the contents of a size container styled with its size, the cues of a video)
   returns no fragment twice: a container laid out in several sizes builds its contents again for each one. A fragment whose
-  subtree lost a fragment to another parent in the pass is not returned either (`BoxFragment.LostDescendantInPass`).
+  subtree lost a fragment to another parent in the pass is not returned either (`BoxFragment.LostDescendantInPass`), nor is one that
+  lost it in a previous pass when it may be placed in the tree (`LostDescendant`: the fragments of the measures are discarded,
+  except the ones of the table cells whose rows have the measured height).
+  The passes that do not use the results of the previous ones (the printing, the documents with scroll markers, the layout of
+  the columns and of the pages) use the results of their own discarded layouts again (`LayoutContext.ReusesLayoutsOfPass`):
+  without them, each level of nested containers that measure their items multiplies the layouts of the next one. In the strip of a
+  fragmentation context (`LayoutContext.Strip`), a result is only used by the layout of the same strip, and the
+  fragmentation reads what the layout of a box records outside of its fragment (the lines and tracks of the containers in `LayoutBox.LayoutState`,
+  the positions of the floats and of the boxes beside them, the collapsed margins): these records are kept with
+  the result, and made again when it is used (`StripRecords`). `BeginStrip` tells whether the strip depends on its previous
+  fragmentation: the measures made outside of it are not used in it then (`LayoutContext.StripLayoutCount`).
 - **Measured sizes.** A stretched flex or grid item is laid out with an indefinite block size, of which only the size is used,
   then in the size of its line or grid area. The first layout would replace the result of the second one, so its size is kept
   apart (`ContributionCache`, `LayoutContext.TryGetContribution`): the next pass does not lay out the item to measure it, and
   uses the result of its final layout. The measured sizes, unlike the fragments, are also valid in the pass that computed
   them, but only for the same initial containing block: a pass lays out the viewport again when its scrollbars change, and
   the orthogonal flows use the size of the initial containing block, which is not in the constraint space.
+- **Orthogonal flows.** An orthogonal flow in a containing block without definite block size uses the size of the nearest
+  scroll container (`FormattingContext.GetScrollportFallbackSize`), which is not in its constraint space either. The size that
+  each one used is recorded in the box tree (`ScrollportFallbackSizes`): when a patch of the tree or a position option changes the
+  size that a scroll container gives, the results of the orthogonal flows that used it, and the ones of their ancestors, are dropped.
+- **Trimmed lines.** The `text-box-trim` of an ancestor applies to its first and last formatted lines, which may be in a box that a
+  patch of the box tree keeps: when a kept box starts or stops to have these lines, the results of the block container of
+  the line are dropped (`InlineLayoutAlgorithm.GetTextBoxTrimContainer`).
   A grid container, and an item that contains a subgrid (its layouts are not kept), keep their last measures
   (`SubgridInput.MaxCachedMeasures`), each one with a snapshot of the `SubgridInput` it was computed with: their parent measures
   them with a few spaces and inputs that come back in turn (the axes sized before and after the other one, the baselines), so a
@@ -517,12 +576,15 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
 - **Verification.** With `WEBPLATFORM_VERIFY_INCREMENTAL_LAYOUT=1`, each pass that used results of the previous passes is
   computed again without them (`LayoutContext.UsesLayoutCache` false) and an `InvalidOperationException` is thrown when the
   fragment trees differ (`LayoutResultCache.DescribeDifference`: the kinds, boxes, offsets and sizes of the fragments, the
-  edges, baselines, scrollbars and grid tracks of the box fragments, the ranges of the text fragments). When the
+  edges, baselines, scrollbars, grid tracks and used insets of the box fragments (the insets of a sticky box are set after the pass), the ranges of the text fragments). When the
   verification builds the contents of a size container again, the boxes are compared by what they are generated for, and its
   fragments replace the ones of the pass. A layout without the cache reaches the limits of the number of layouts of nested
-  containers (`LayoutContext.ReachedRelayoutLimit`: the line clamps, the scrollbars, the anchor fallbacks, the allowed wraps)
+  containers (`LayoutContext.ReachedRelayoutLimit`: the line clamps, the scrollbars, the anchor fallbacks, the allowed wraps,
+  the measures of automatic block sizes, the steps along the float areas and the vertices they read)
   in documents where the layout with the cache does not, and is not a reference then: the document is compared to a layout
-  that uses the cache but no result of a previous pass, the first layout of a new document. `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1` disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used (tests).
+  that uses the cache but no result of a previous pass, the first layout of a new document. `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1` disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used, and
+  `LayoutEngine.BoxLayoutCount` the boxes laid out (tests: the number of boxes laid out by a change does not depend on the
+  size of the document).
 - **Algorithms.** The cache is outside of the formatting contexts: a new input of a layout algorithm must be in the
   constraint space (or make the layout not kept with `PreventLayoutCaching`), and a new change of the state of the block
   formatting context must be recorded as an operation.
@@ -539,6 +601,12 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   new fragments, the direct children of the new fragments and the replaced ones, instead of the whole tree. The verification
   of the incremental layout also indexes the tree again and compares the links and the collected fragments
   (`LayoutEngine.VerifyFragmentIndex`).
+- **Hit testing index.** The hit testing walks the painting order from the topmost item. From `HitTestIndex.MinItemCount` items,
+  the second hit test of a layout creates a `HitTestIndex`: the bounds of each block of 16 items (then of 16 blocks, and so on),
+  so that the blocks that do not contain the point are skipped. The bounds are in the coordinates of a space: the contents of a
+  scroll container, or a box that moves without a new layout (transformed, fixed, sticky...), so the index is still valid after a
+  scroll. The items whose area is not their border box (`border-shape`, the band of a block split out of an inline box) are always
+  tested. The fuzz target `webplatform-viewport-painting` compares the results with the ones found without the index.
 
 ### Formatting contexts
 
@@ -722,12 +790,15 @@ the box of `box-sizing` (`<ratio>`), so the paddings and borders outside of that
   such a box are the size given by the ratio, not the block size of its contents (`min-height: min-content` does not make it
   grow, [csswg-drafts#5032](https://github.com/w3c/csswg-drafts/issues/5032)).
 - A definite block size limited by an intrinsic size keyword of the minimum or maximum block size (`height: 200px;
-  max-height: max-content`) is only known once the contents are laid out: the box is laid out first in the specified size,
-  apart from the block formatting context of its parent (`ConstraintSpace.MeasuresAutomaticBlockSize`: its children resolve
-  their percentages and break their lines in it, the line of a single-line flex container and its stretched items keep the
-  cross size of the items), which gives its automatic block size, then its contents are laid out in the limited size (the
-  lines of a flex container are not stretched to the specified size,
-  [csswg-drafts#12123](https://github.com/w3c/csswg-drafts/issues/12123)).
+  max-height: max-content`) is only known once the contents are laid out. As in Blink, the percentages of the children resolve
+  against the size that these keywords do not limit (`ContentArea.LimitedPercentageBlockSize`). The contents of a block
+  container do not depend on its block size otherwise: they are laid out once, then the used block size is limited. The other
+  boxes (flex, grid, multi-column and line-clamp containers, size containers) are laid out first in the specified size,
+  apart from the block formatting context of their parent (`ConstraintSpace.MeasuresAutomaticBlockSize`: the children break
+  their lines in it, the line of a single-line flex container and its stretched items keep the cross size of the items), which
+  gives their automatic block size, then their contents are laid out in the limited size (the lines of a flex container are not
+  stretched to the specified size, [csswg-drafts#12123](https://github.com/w3c/csswg-drafts/issues/12123)). The measures of
+  the boxes nested in a measured one are limited in a pass (`LayoutContext.TryMeasureAutomaticBlockSize`).
 - The intrinsic block sizes of a replaced element with an aspect ratio are its used inline size transferred through the
   ratio (`width: 100px; height: 1000px; max-height: min-content` on a square image is 100px tall,
   [csswg-drafts#3973](https://github.com/w3c/csswg-drafts/issues/3973)). When the block size is the ratio-determining one
@@ -755,7 +826,9 @@ browsers ship): the intrinsic sizes of the boxes, their contributions, and the r
   depend on the available space; the input is the definite block size of the content box (the basis of the percentage block
   sizes of the children, the available space of the orthogonal flows), which is also the key of the cache:
   `ContainerBox.IntrinsicSizesCache` holds the sizes for one `LayoutContext.Pass` and one input, so a box is measured once
-  per pass however many ancestors ask for it (no exponential cost for nested inline-blocks or floats). A box that skips its
+  per pass however many ancestors ask for it (no exponential cost for nested inline-blocks or floats). The sizes without
+  definite block size are kept beside the last ones with a block size: a grid container with percentage rows measures its items with
+  several block sizes. A box that skips its
   contents has intrinsic sizes of 0.
 - **Size containment** ([CSS Contain 2](https://drafts.csswg.org/css-contain-2/#containment-size), `IntrinsicSizing.HasSizeContainment`:
   `contain: size | inline-size`, the size container types, a box that skips its contents; not the inline boxes, the internal
@@ -1382,7 +1455,7 @@ not implemented yet (the grid lanes): their children are stacked without collaps
   a `legend` element that is in flow and block-level: not a floating nor an absolutely positioned legend), and its
   **anonymous fieldset content box** (`ContainerBox.IsFieldsetContent`), which holds its other contents, `::before` and
   `::after` included.
-  - Styles (`StyleEngine.CreateFieldsetStyles`): the content box inherits from the fieldset the properties of the list of
+  - Styles (`StyleEngine.CreateFieldsetFrameStyle`, `StyleEngine.CreateFieldsetContentStyle`): the content box inherits from the fieldset the properties of the list of
     the specification (the paddings, `overflow`, the columns, the flex and grid container properties, the content and item
     alignment, `border-radius`, `text-overflow`, `unicode-bidi`) and, as in Blink, the properties of the scroll containers
     and of the gap decorations that were added to CSS since; its `display` is `grid`, `flex` or `flow-root` after the one of
@@ -1472,12 +1545,18 @@ formatting context (`ExclusionSpace`, owned by `BlockFormattingContextState`).
   makes an `auto` inline size wider than the space: the available inline size is not negative, a border box wider than the
   space), it is moved down below the first float that ends. The floats that do not narrow the containing block (their margin
   box has no inline size, `ExclusionSpace.GetFloatEdges`, or is outside of it) do not change its layout: its negative margins
-  make it wider than the containing block. A box moved down has clearance.
+  make it wider than the containing block. A box moved down has clearance. A box whose inline size does not depend on the
+  space (a length or a percentage) skips the opportunities that are too narrow for it without being laid out in them.
+- **Index of the floats** (`ExclusionIndex`): once an exclusion space with at least 16 floats was searched a few times, the
+  floats are indexed by their block position, so finding the floats of a band does not read all of them. The floats read one
+  by one give the same result (the fuzz target `webplatform-exclusion-index` compares them).
 - **Line boxes** ([§9.5](https://drafts.csswg.org/css2/#floats), `InlineLayoutAlgorithm.LayoutLine`): a line is broken in the
   space at its position; once its height is known, the floats that intrude into the band of the line shorten it too (it is
   laid out again in the narrower space). "If a shortened line box is too small to contain any content, then the line box is
   shifted downward": a line whose first unbreakable content does not fit next to the floats is moved down below the first
-  float that ends. The floats in the inline content are met by the line breaking (`LineEnd.StopsAtFloat`): a float that fits
+  float that ends. Only the floats that narrow the content box shorten the line: a line whose content is wider than its
+  container stays beside a float that is outside of the container or that has no inline size (as in the browsers), while a
+  float or a box that avoids the floats must not overlap them. The floats in the inline content are met by the line breaking (`LineEnd.StopsAtFloat`): a float that fits
   next to the content before it on the line is placed at the top of the line (the line is then broken again in the space that
   remains), else below the line (`_deferredFloats`), with the floats after it on the line (rule 5: a float is not higher than
   the floats before it). A float deferred below a line that is then broken before it is a float of the next line (rule 6:
@@ -1513,7 +1592,9 @@ formatting context (`ExclusionSpace`, owned by `BlockFormattingContextState`).
   which delays the load event), the float area is the margin box. A line is shortened by the extent of the shape in its band:
   the parts of a shape that only touch the block-start or the block-end of the band are not in it, and a shape without area
   (`inset(50%)`) has no effect (as in Blink and WebKit). A line that does not fit next to a float area is moved down by 1px
-  steps (`ExclusionSpace.ShapeStep`, as in Blink: the space changes along the shape), and a line that was broken in the band
+  steps (`ExclusionSpace.ShapeStep`, as in Blink: the space changes along the shape). Each step reads the vertices or the rows of
+  the shape: once the lines of the pass read `LayoutContext.MaxShapeWork` of them, the next lines use the margin boxes of the floats.
+  A line that was broken in the band
   of a taller line is laid out again in its own band, once. The float area of a box value of a box whose corners are shaped
   by `corner-shape` is the polygon of its flattened contour (`CornerContour.GetShape` for the reference box; the margin box is
   shaped as a box of its own with the outset-adjusted radii, not as the border contour offset by the margin; the corners
@@ -2393,9 +2474,14 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   lines in the search direction, the conflict handling of [§8.3.1](https://drafts.csswg.org/css-grid-2/#grid-placement-errors)),
   then the [grid item placement algorithm](https://drafts.csswg.org/css-grid-2/#auto-placement-algo) on the items in
   order-modified document order (`row`/`column`, `sparse`/`dense`, the occupied cells as intervals per row, the implicit tracks
-  created before and after the explicit grid). The empty repetitions of `auto-fit` are collapsed (fixed size 0; their gutters
+  created before and after the explicit grid). When an area is not free, the search continues after the items that block it, and
+  the dense packing starts the search of an item at the position found for the last item with the same spans: the cells before it
+  cannot be free for the next one. The empty repetitions of `auto-fit` are collapsed (fixed size 0; their gutters
   collapse: a gutter precedes a track that is not collapsed when another one precedes it, so a collapsed track is at the end of
   the previous track).
+- **Line names** (`GridExplicitAxis.GetLines`): the names are indexed by the first item that uses one (`GridLineNames`). A
+  subgrid refers to the names of its parent (`SubgridLineNames`) instead of copying them: the lines of a name are searched in the
+  ancestors when an item of the subgrid uses it.
 - **Items** (`GridItem`): the margins in the axes of the grid (`auto` = 0, distributed by the alignment), the self-alignment
   (`justify-self`/`align-self`, `auto` = the `justify-items`/`align-items` of the container without `legacy`; `start`/`end`/
   `center`/`left`/`right`/`self-start`/`self-end`/`flex-*`/baselines in the writing mode of the container), and the
@@ -2407,7 +2493,10 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   aspect ratio is transferred through the ratio to its contributions, as in Blink: `GridItem.TransfersStretchedBlockSize`),
   the other values size an `auto` inline size as `fit-content`. An item is laid out by its formatting context in a
   `ConstraintSpace` whose containing block is its grid area (definite in both axes once the tracks are sized); a stretched size is
-  a `FixedInlineSize`/`FixedBlockSize` clamped by the min/max sizes; the last layout of an item is reused for the same space.
+  a `FixedInlineSize`/`FixedBlockSize` clamped by the min/max sizes (`ClampStretchedSize`: `min-content`, `max-content` and `fit-content`
+  are the automatic block size of the item in its area, the percentages of its children resolving against the size that they do
+  not limit (`ConstraintSpace.UnlimitedFixedBlockSize`), as for a definite block size; they do not limit a table, whose rows fill
+  the size, as in the browsers); the last layout of an item is reused for the same space.
 - **Contributions** (`GetContributions`, cached per item and axis for the size of its area in the other axis): in the inline
   axis of the item, `IntrinsicSizing.GetContribution` (the containing block is the grid; for an orthogonal item measured in
   the rows, its own writing mode, its block size being the size of its column area); in its block axis, the item laid out with
@@ -2688,7 +2777,8 @@ own (`TableFormattingContext` gives them an empty fragment); the cells are block
 - **Collapsed borders** (`TableCollapsedBorders`, [CSS 2.1 §17.6.2.1](https://drafts.csswg.org/css2/#border-conflict-resolution)):
   each segment of the grid (a side of a slot) keeps the winning border of the table, the column groups, the columns, the row
   groups, the rows and the cells applied in that order (`hidden` wins, `none` loses, then the width, the style, the box type,
-  and the box nearer to the start). A cell uses the half of the widest segment of each side (`ConstraintSpace.TableCellBorder`
+  and the box nearer to the start). The segments of a grid line are kept as runs of equal borders (`GridLine`): the memory depends on
+  the number of boxes with a border, not on the number of slots. A cell uses the half of the widest segment of each side (`ConstraintSpace.TableCellBorder`
   replaces its borders), the table the half of the widest segment of each of its sides (0 without slot); its paddings and the
   border spacing are 0. The segments are painted by increasing precedence; between the borders that only differ in color, the
   segment that starts nearer to the block-start, then to the inline-start, of the table covers the corner (as in Blink and
@@ -2874,7 +2964,7 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   `orphans` line boxes before it and `widows` after it, the first break with enough line boxes before it is taken); the
   line boxes and the monolithic boxes (replaced, scroll containers, size containment in the block axis, another writing
   mode, nested multi-column containers) are unbreakable intervals: a break inside one of them is not valid (e.g. between the lines
-  beside a float), and the content before a break ends after the unbreakable intervals that start before it. The content that
+  beside a float, which is then fragmented apart, see *Floats*), and the content before a break ends after the unbreakable intervals that start before it. The content that
   overflows a box that clips it (`overflow: clip`) has no possible break (it stays in the last fragment of the box).
 - **Breaker** (`ColumnBreaker.FindBreaks`, [§4.4](https://drafts.csswg.org/css-break-3/#best-breaks)): each column ends at a forced
   break (also when the rest of the content fits in the column), else at the latest possible break whose content fits (the
@@ -3080,6 +3170,23 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     float is after the float. The fragmentation is done again, and the floats of the next fragmentainers are pushed in the
     next passes (the floats of one fragmentainer per pass, 12 passes at most; a pushed float follows the start of its
     fragmentainer when the breaks before it change). A strip whose floats all fit is laid out once.
+  - The floats of a nested multi-column container are pushed the same way to its next column (or to its first column in the next
+    outer fragmentainer): its strip is laid out again with the one of the outermost context (`SeparatedFloats.NestedPushes`). A
+    float that fits in what remains of the outer fragmentainer, but not in the shorter columns that the balancing gives, is not pushed.
+  - The lines of a float and the ones of the content beside it may not be aligned (another line height, a border, a margin): a
+    break between two lines of the content is inside a line of the float. When such a break is the one that the
+    fragmentainer would take, when nothing else fits, or when the break truncates a gap of the content beside a line of the float, the
+    float is fragmented apart, with the other floats that are not aligned
+    with the content beside them, and the strip is laid out again (`SeparatedFloats`, 8 times at most). The float is then
+    a box of the flow without block size whose contents, the float, are a parallel flow that breaks between its own lines
+    (`FragmentationFlow.AddSeparatedFloat`), in the pages, in the columns, and in the columns of the nested multi-column
+    containers. Its breaks and the ones of the content are at other positions of the strip, so the float ends beside another
+    position of the content than in the strip: its exclusion ends there (`SeparatedFloats.GetEndShift`, not after the content of its
+    last fragmentainer), and the strip is laid out again until these ends are stable (16 times at most). As in Blink, a float
+    fragmented apart whose first break violates `orphans`, `widows` or an `avoid` value is pushed. The floats whose lines are
+    aligned with the content, or that no break of the content crosses, stay in the flow of their containing block. A float
+    with `box-decoration-break: clone`, a multi-column float, and a float that the flow is shifted below (see the next item)
+    are not fragmented apart by this rule.
   - A box that avoids the floats (it establishes a formatting context) and starts before a pushed float is laid out
     without it in its first fragment; its part in the fragmentainer of the float is laid out beside the float when it fits
     there (see *One strip, then fragmentation*), else it starts below the float: the breaker shifts the content of the
@@ -3214,6 +3321,16 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     fragmentainers broke it into more columns, so more of it may remain than its size in the outer strip tells. The balancing
     starts from the rest of the inner row balanced in its columns, and a row of outer columns after the end of the content of
     the outer strip, where the inner container continues, is as tall as the block size that remains (not empty).
+    The rest of the inner content (and of the other items that continue in the row, e.g. the lines of a grid item pushed by the end
+    of the page) is content of the row before its first forced break (`FragmentationFlow.BalanceContinuedExtent`); a forced break at the
+    start of the row is taken after it, as in the placement (`BalanceStartBreaks`).
+  - The inner strip that the balancing breaks and what the balancing of a part of it found are kept for the other trials of the
+    outer balancing and for the other strips that lay out the container in the same space (`NestedColumnTrials`,
+    `LayoutContext.GetNestedColumnTrials`): the balancing of a part of the inner container continues from the block sizes that it
+    already tried when a taller maximum is possible (`BalanceProgress`), instead of trying them again. A part that starts at a
+    break starts with the space that the break adds before the content (the header that a table repeats, the block-start edges of a box with
+    `box-decoration-break: clone`): it is balanced with this space (the `startOffset` of `ColumnBreaker.Balance`), and what is kept for a
+    part also depends on it and on the sections that the table repeats (`NestedColumnPortion`).
   - The slicer creates one fragment of the inner container per outer fragmentainer (`FragmentSlicer.SliceNestedColumns`), with
     the columns of its rows (the inner strip is sliced by a slicer of its own), the parts of its spanners and its gap
     decorations (the row gaps before a fragment, also the ones that disappear at the outer breaks, consume the values of the row
@@ -3296,11 +3413,9 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   fragment is the one of its layout in that inline size from the position of the break in the strip: a text that reflows may
   repeat or skip words at the break), the inline sizes of the fragments of a box that avoids the floats in a nested
   multi-column container, in a parallel flow of another flow than the one of its container, or whose writing mode differs
-  from the one of its containing block (it keeps the inline size of its first fragment), the floats that are
-  broken apart from the flow of their containing block when no box avoids them (a float that is broken is broken where
-  the content beside it is), the floats of the nested multi-column containers (they are not pushed when the container is
-  fragmented by the outer columns), the rows that the absolutely positioned boxes of a nested multi-column container add in the next outer
-  fragmentainers (one row per outer fragmentainer, also for the rows of a fixed block size that wrap; they are not counted
+  from the one of its containing block (it keeps the inline size of its first fragment), the floats
+  whose lines are aligned with the content beside them (they are broken where that content is), the rows that the absolutely
+  positioned boxes of a nested multi-column container add in the next outer fragmentainers (one row per outer fragmentainer, also for the rows of a fixed block size that wrap; they are not counted
   when the outer columns are balanced; the last row of a nested container whose strip has parallel flows is balanced
   without the boxes), the repeated edges of a box with `box-decoration-break: clone` and a specified block size that a
   column spanner interrupts, the
@@ -3385,11 +3500,38 @@ page box and the fragment of its page area) and `Paint()` their display lists (s
   break at the block-start edge of such a block container, before its first line box (e.g. pushed to the next page by
   `orphans`), starts the next segment at the same position of its inline content (`GetResumedStart`): the lines before it
   are printed in the previous pages, they are not laid out again.
-  The floats that precede that box in the tree order and are printed in the pages before the segment, none of them after it
-  (`GetFinishedFloats`), are not placed in its strip (`LayoutContext.FinishedFloats`): as in Blink, they are not printed
-  again, and the content after the break is not beside them. A page that has a float that precedes the box, pushed to it
-  or broken by its break (`HasFloatBeforeAnchor`), does not start a segment there: it is split after its content as the
-  other breaks whose anchor is not the content of the page.
+  The floats that are printed in the pages before the segment, none of them after it
+  (`GetFinishedBoxes`), are not placed in its strip (`LayoutContext.FinishedBoxes`): as in Blink, they are not printed
+  again, and the content after the break is not beside them. They precede that box in the tree order, or follow it when its
+  content overflows a box before them. A page that has a float that precedes the box, pushed to it
+  or broken by its break, or a float that starts in a previous page (`HasFloatBeforeAnchor`), does not start a segment there: it
+  is split after its content as the other breaks whose anchor is not the content of the page. A segment is rejected when a float
+  that is not printed yet is before its start in the strip (`HasFloatBefore`): it would be lost.
+  When the segment continues the inline content of a block container, its floats follow the same rules, before or after the
+  position where the line boxes start again: the ones printed before the segment are finished, and a page where one of them
+  continues does not start a segment. The floats and the absolutely positioned boxes before that position that are not printed
+  yet (a float pushed to the page, a box placed in it by its insets) are placed at the first line box of the segment
+  (`InlineLayoutAlgorithm.AddOutOfFlowBoxesBeforeResume`): the inline layout does not visit the content before it.
+  The absolutely positioned boxes are printed once too, wherever the content before the break ends in the new strip: the ones
+  printed in the pages before the segment, none of them after it, are in `LayoutContext.FinishedBoxes` (they have no fragment
+  in the strip), and the ones that are not printed yet start in the pages of the segment (`ResumedOutOfFlow`), e.g. a box at its
+  static position before the block-start margin that the break truncates. The boxes placed by their insets from the block-start
+  edge of a containing block that starts before the segment, or in the initial containing block, are at their distance from the
+  start of the segment in the pages (`PageSegmentStart.OutOfFlowOffsets`, `PrecedingBlockSize`). A box that continues in the
+  segment must have the same content before it in the new strip (`ContinueFromSamePosition`), else the segment is rejected.
+  A break may be after the end of a box whose content overflows it (a box of a definite block size): the page starts with that
+  content, not with the boxes after the box. When these boxes end before the break, they are printed in the previous pages
+  (`BreakAnchor.FinishedAfter`): they are removed from the strip of the segment, as the content of the boxes before the anchor
+  that overflows them into the segment (`RemovePrintedContent`; the other boxes before the anchor are in the virtual first
+  fragmentainer). When one of them is in the page too, the page has several contents side by side, which break at their own
+  positions: it does not start a segment. A segment is also rejected when the strip does not have its anchor, or when a box
+  after the content of the anchor is before its start in the strip: it would be lost with the content of the previous pages.
+  The same rules apply to the items of a row (a flex item, a grid item, a table cell), whose anchors have their own finished
+  boxes (`BreakAnchor.GetAllFinishedAfter`), and the content of the rows before the break that overflows them into the segment is
+  removed too. In the columns of a multi-column container, whose flow is collected before the start of the segment is known,
+  such content cannot be removed: the break does not start a segment (`ResolveColumnAnchor`, `HasOverflowBeforeAnchor`). An
+  item that ends before the start of the segment continues in it when a box of a definite block size nested in it has content
+  after the start (`ParallelItem.HasContentAfter`), as the box itself does.
   A segment also starts at a break between the rows of a container whose rows are the same in any inline size
   (`IsRowContainer`: a table wrapper box, a table grid box and its row groups, a single-line column flex container, a grid
   whose columns have no `auto-fill`/`auto-fit` repetition and that is not a subgrid of both axes (a subgrid of the columns has
@@ -3543,7 +3685,7 @@ page box and the fragment of its page area) and `Paint()` their display lists (s
   fragmented and the broken boxes laid out again are found again from the start) when the breaker does not end the page there,
   or when the rest of the page has content before the anchor in the tree order, other than its ancestors
   (`HasContentBeforeAnchor`: a float or an absolutely positioned box that continues after the break, lines of no height at
-  the end of the content), at most `MaxPageSplitAttempts` times. A page whose content after its break does not end in it is laid
+  the end of the content), at most `MaxPageSplitAttempts` times. A page is not split beside a float fragmented apart (`CrossesParallelFlow`). A page whose content after its break does not end in it is laid
   out in the inline size of the strip (the next page is tried). The floats and the absolutely positioned boxes of the inline
   content before the position of a block container laid out from a position are not in the next segment (a float that
   starts before the break and continues after it is not continued). Nothing changes (nothing is laid out again) when all the
@@ -3793,7 +3935,7 @@ AccentBaseHeight above the baseline; the OverbarExtraAscender/UnderbarExtraDesce
 
 **Painting.** `MathFragmentData.PaintItems` are the fraction bars, the radical overbars (rules) and the shaped glyphs
 (stretched operators, radical symbols: `MathShapedGlyph.Glyphs` are origins relative to the inline-start/baseline of the
-item, y down), in the coordinates of the border box; the painter (`Painter.PaintMath`) paints them with the background and
+item, y down; the repetitions of an extender are one run of `MathPlacedGlyphs`), in the coordinates of the border box; the painter (`Painter.PaintMath`) paints them with the background and
 the borders of the box, in its `color` or with the layers of its color glyphs. The outermost MathML element is a stacking context
 (https://w3c.github.io/mathml-core/#stacking-contexts) and its descendants are painted in it as blocks (the texts above all
 the backgrounds, WPT `mrow-painting-order.html`): the paint items are a separate item of the painting order
@@ -4210,8 +4352,9 @@ positioning), `StickyPosition` the sticky positioning and `StackingContexts` the
   the root at the scroll positions 0 (the containing block of a box whose containing block is a scroll container is its
   scrollable contents, as in Blink; the anonymous block boxes around the inline content of a block container are skipped: the
   containing block of a sticky inline box is the block container). A box in a fixed positioned box of the viewport is
-  constrained by the viewport without its scroll position (it does not move when the viewport scrolls). `ComputeOffset(scrollPositions)` gives the offset (the end edges first, then the start edges computed on
-  the box shifted by them, so that the start edges win, limited by the containing block, as in Blink) for the current scroll positions of the scroll containers; it is added to the `Offset` of
+  constrained by the viewport without its scroll position (it does not move when the viewport scrolls). `ComputeOffset(scrollPositions)` gives the offset (when the box is larger than the
+  sticky view rectangle, the inset of the end edge is first reduced until the box fits, `GetEffectiveInsets`; then the box is
+  moved by its end edges and its start edges, limited by the containing block) for the current scroll positions of the scroll containers; it is added to the `Offset` of
   the fragment (`StickyOffset`). `Apply` runs again after each scroll (the previous offsets are removed first). Nested sticky
   boxes are constrained at the shifted position of their ancestors. The absolutely positioned boxes whose containing block is
   a sticky inline box move with its first fragment (their fragments are children of its block container). The sticky offset
@@ -5045,20 +5188,29 @@ read the fragment tree (a forced layout):
   `SvgBoundingBox.GetBoundingQuad` (the bounding box transformed to the content box of the outermost `svg`); `Range` adds the
   `TextFragment.GetRangeRect` of the selected characters (the glyph cells of the SVG text layout for a text of an SVG text). `offsetTop`/`offsetLeft` use the positions in the initial containing
   block without transforms and scroll positions (`CssomViewGeometry.GetPositionInInitialContainingBlock`).
+- **Hit testing** (`HitTesting`): a hit test keeps the points that it maps to the coordinates of each fragment, and the boxes that
+  clip it, in collections that the engine reuses (`HitTestPoints`), so a pointer that moves over a page allocates nothing for the
+  boxes of the page.
 - **Painting order** (`PaintOrder.Collect(root, items)`, cached per pass by `LayoutEngine.GetPaintOrder()`): the fragments in
   the painting order of [CSS 2 Appendix E](https://drafts.csswg.org/css2/#elaborate-stacking-contexts) from
   `BoxFragment.ZIndex`/`EstablishesStackingContext`: the negative z-index layers, the in-flow blocks, the floats, the inline
   content, the positioned boxes and z-index 0 layers, the positive layers; the positioned descendants and the floats that do
   not establish a stacking context are painted atomically as pseudo stacking contexts; the top layer is painted last (with
   the fixed boxes it contains, which are children of the root fragment). A `PaintItem` is a fragment, or the band of an
-  inline box split around blocks (`IsSplitInlineBand`: the anonymous block area belongs to the inline box). A block split out
-  of an inline box that is a layer (a stacking context or a positioned box) is painted in the layer of the inline box, with
-  its floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the `z-index`, the opacity and the filters
-  of the inline box apply to it. A block-level replaced box has two items (`PaintItem.Part`): its background and borders with
-  the in-flow blocks, its replaced content with the inline content (a block after it covers its background, not its content).
-  The background and the borders of a table grid box are painted before its captions. The `z-index` values outside of the
-  range of the 32-bit integers are clamped. The painting
-  collects it with the bounds of the stacking contexts (`PaintItem.Marker`, see [Painting](#painting-csslayoutpainting)).
+  inline box split around blocks (`IsSplitInlineBand`: the area of the anonymous block belongs to the inline box: the border
+  box of the block in the block axis, with its margins next to an adjacent block of the same inline box and the area skipped by
+  its clearance (`BoxFragment.ClearanceExtents`, kept by the block container, which places the block), across the block
+  container, moved by the relative positioning of the inline boxes but not by the one of the block). A block split out of an
+  inline box that is a layer (a stacking context or a positioned box) is painted in the layer of the inline box, with its
+  floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the `z-index`, the opacity and the filters of
+  the inline box apply to it. The floats inside such an inline box, whose fragments are children of the fragment of the block
+  container, are painted in its layer too (`PaintFloatsOfInlineLayer`), between the backgrounds and the inline content of its
+  blocks. The box of an inline box that establishes a stacking context is painted above its negative z-index layers, its
+  blocks and its floats (step 6 of Appendix E, as in Chromium; Firefox paints it below). A block-level replaced box has two
+  items (`PaintItem.Part`): its background and borders with the in-flow blocks, its replaced content with the inline content
+  (a block after it covers its background, not its content). The background and the borders of a table grid box are painted
+  before its captions. The `z-index` values outside of the range of the 32-bit integers are clamped. The painting collects it
+  with the bounds of the stacking contexts (`PaintItem.Marker`, see [Painting](#painting-csslayoutpainting)).
 - **Hit testing** (`HitTesting.HitTest(engine, point, results, all)`): walks the paint order backwards; for each fragment,
   maps the point (memoized per fragment for the query), skips it when an ancestor clips the point (`OverflowClipRect`, the
   root excepted, with the rounded corners of the overflow clip edge of a box that has a `border-radius` and clips both axes: the
@@ -5358,24 +5510,23 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
 
 - **Order.** `PaintOrder.Collect(root, items, markers: true)`: the painting order of the hit testing with the bounds of the
   stacking contexts (`PaintItem.Marker` = `BeginStackingContext` / `EndStackingContext`, the root item follows the begin
-  marker; without `markers` the list is unchanged for the hit testing). The top layer is painted after the viewport group.
-  The outlines are collected per stacking context and painted at the `Outlines` markers, which follow the in-flow content of
-  each stacking context and of each positioned box (as in Blink and WebKit, rather than at the end of the stacking context,
-  CSS 2 Appendix E step 10: an outline is below the positioned boxes that follow its box). A box painted atomically (an
-  atomic inline, a flex or grid item, a float) is followed by an `AtomicOutlines` marker that paints the pending outlines of
-  its subtree only (as in Blink, its outline is below the outline of a block that follows it). The layers with the
-  same `z-index` are sorted in tree order of their boxes (`TreeOrder`: a preorder index of the box tree; the flex and grid
-  items keep their order-modified document order, the absolutely positioned children of the container being ordered as
-  `order: 0`), and a layer whose containing block chain skips its nearest ancestor
-  stacking context in the DOM (an absolutely positioned box whose containing block is outside of an element with `opacity`,
-  or the initial containing block: the root element is the root stacking context) is collected by that stacking context
-  (`ComputeAdoptions`: `Moved` / `Adopted`). The non-replaced inline boxes are stacking contexts only for their filters
-  (not for the transforms and the containment, which do not apply to them). The stacking contexts of the fragments of an
-  inline box split over several lines are nested in the one of its first fragment when the effects of the box only
-  composite it (`PaintOrder.IsCompositedAsOneGroup`: opacity, blend mode, isolation; `Painter.ApplyEffects` then applies
-  them once, to the group of the first fragment), and the floats of an inline box that establishes a stacking context,
-  whose fragments are children of the fragment of the block container, are painted in that stacking context
-  (`PaintFloatsOfInlineStackingContext`), not with the floats of the block container.
+  marker, except the one of an inline box, painted with its inline content; without `markers` the list is unchanged for the
+  hit testing). The top layer is painted after the viewport group. The outlines are collected per stacking context and
+  painted at the `Outlines` markers, which follow the in-flow content of each stacking context and of each positioned box (as
+  in Blink and WebKit, rather than at the end of the stacking context, CSS 2 Appendix E step 10: an outline is below the
+  positioned boxes that follow its box). A box painted atomically (an atomic inline, a flex or grid item, a float) is
+  followed by an `AtomicOutlines` marker that paints the pending outlines of its subtree only (as in Blink, its outline is
+  below the outline of a block that follows it). The layers with the same `z-index` are sorted in tree order of their boxes
+  (`TreeOrder`: a preorder index of the box tree; the flex and grid items keep their order-modified document order, the
+  absolutely positioned children of the container being ordered as `order: 0`), and a layer whose containing block chain
+  skips its nearest ancestor stacking context in the DOM (an absolutely positioned box whose containing block is outside of
+  an element with `opacity`, or the initial containing block: the root element is the root stacking context) is collected by
+  that stacking context (`ComputeAdoptions`: `Moved` / `Adopted`). The non-replaced inline boxes are stacking contexts only
+  for their filters (not for the transforms and the containment, which do not apply to them). The stacking contexts of the
+  fragments of an inline box split over several lines are nested in the one of its first fragment when the effects of the box
+  only composite it (`PaintOrder.IsCompositedAsOneGroup`: opacity, blend mode, isolation; `Painter.ApplyEffects` then applies
+  them once, to the group of the first fragment), and the floats of an inline box that is a stacking context or a positioned
+  box are painted in its layer (`PaintFloatsOfInlineLayer`), not with the floats of the block container.
 - **Groups.** A stacking context saves the state, applies its `clip` rectangle and its transform
   (`LayoutTransforms.GetMatrixWithPerspective`: with the `perspective` of its parent, translated to its position: the
   coordinates of its contents become its border box; a 3D transform outside of a 3D rendering context is flattened with a
@@ -5808,7 +5959,9 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   is painted whatever the display of its ancestors (e.g. `defs`); the depth of the references is limited (`MaxSvgDepth`),
   and so is the number of elements a paint paints as the content of the `use` elements, the markers and the patterns
   (`MaxSvgElementInstances`, 100,000, as librsvg limits the instantiated elements): k references per level would otherwise
-  paint k^depth instances. The elements over the limit are not painted.
+  paint k^depth instances. The elements over the limit are not painted. The tile of a `pattern` is painted once for the
+  elements that it fills with the same size and transform (`Painter.SvgPatternTiles.cs`): its elements count once for all of
+  them, but the tiles nested in it count for each one.
   The URL references of the `href` attributes (`SvgLinking`: `use`, the paint server templates, `textPath`, `mpath`,
   `filter`) are [processed as URLs](https://svgwg.org/svg2-draft/linking.html#processingURL): the leading and trailing white
   space is stripped, a URL that only differs from the URL of the document by its fragment is a same-document reference, and
@@ -6521,7 +6674,7 @@ hyphenator of Android `hyphenator_aosp.cc`):
 - **Words** (`FindOpportunities`): the leading spaces, opening punctuation and quotes (Line_Break OP and QU) and the trailing
   spaces, punctuation and controls are not part of the word (`hyphens-punctuation-001`); the uppercase letters are matched with
   their lowercase letters (the alphabet of a dictionary maps the characters whose simple lowercase mapping is a letter); a word
-  with a character that is not a letter of the dictionary is not hyphenated, nor, in English, a word that starts with an
+  with a character that is not a letter of the dictionary is not hyphenated (a break is never before a combining mark or a joiner), nor, in English, a word that starts with an
   uppercase letter (Chrome, w3c/csswg-drafts#5157). The limits are Chrome's: `hyphenate-limit-chars: auto` is a word of 5
   characters, 2 before the hyphen and 2 after (an explicit value before the hyphen is also the value after the hyphen when it
   is `auto`), and the patterns never hyphenate in the first 2 or the last 3 characters of a word, nor a word longer than 62

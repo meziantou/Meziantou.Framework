@@ -43,10 +43,17 @@ internal sealed class JsBoundFunction : JsObject, IBoundFunction
 
     internal override JsValue Call(JsValue thisValue, ReadOnlySpan<JsValue> arguments)
     {
+        var result = CallCompletion(thisValue, arguments);
+        ThrowCompletion.ThrowIfError(result);
+        return result;
+    }
+
+    internal override JsValue CallCompletion(JsValue thisValue, ReadOnlySpan<JsValue> arguments)
+    {
         _engine.EnterRecursion();
         try
         {
-            return BoundTargetFunction.Call(BoundThis, GetTargetArguments(arguments));
+            return BoundTargetFunction.CallCompletion(BoundThis, GetTargetArguments(arguments));
         }
         finally
         {

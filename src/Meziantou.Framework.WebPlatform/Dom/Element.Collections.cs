@@ -36,7 +36,7 @@ public partial class Element
 
         // A single class (the most common case) is the value of the attribute: it is neither parsed nor cached
         ref var slot = ref _attributes![index];
-        var value = slot.Value;
+        var value = GetSlotValue(ref slot);
         if (value.Length > 0 && value.AsSpan().IndexOfAny(" \t\n\f\r") < 0)
             return new ClassNames(value);
 

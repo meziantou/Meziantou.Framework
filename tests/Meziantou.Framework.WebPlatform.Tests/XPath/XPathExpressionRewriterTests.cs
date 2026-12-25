@@ -5,7 +5,8 @@ namespace Meziantou.Framework.WebPlatform.Tests.XPath;
 public sealed class XPathExpressionRewriterTests
 {
     private const string H = XPathExpressionRewriter.HtmlPrefix + ":";
-    private const string AttributeMatch = XPathExpressionRewriter.AttributeFunctionPrefix + ":" + XPathExpressionRewriter.AttributeFunctionName;
+    private const string F = XPathExpressionRewriter.FunctionPrefix + ":";
+    private const string AttributeMatch = XPathExpressionRewriter.FunctionPrefix + ":" + XPathExpressionRewriter.AttributeFunctionName;
 
     [Theory]
     // Element name tests use the HTML namespace and are lowercased
@@ -20,7 +21,8 @@ public sealed class XPathExpressionRewriterTests
     [InlineData("self::div", "self::" + H + "div")]
     [InlineData("a|b", H + "a|" + H + "b")]
     [InlineData("count(//li)", "count(//" + H + "li)")]
-    [InlineData("concat(a, b)", "concat(" + H + "a, " + H + "b)")]
+    [InlineData("string-length(a)", "string-length(" + H + "a)")]
+    [InlineData("concat(a, b)", F + "concat(" + H + "a, " + H + "b)")]
     [InlineData("//ul[li]", "//" + H + "ul[" + H + "li]")]
     [InlineData("//x-foo", "//" + H + "x-foo")]
     [InlineData("//a.b", "//" + H + "a.b")]
@@ -65,7 +67,7 @@ public sealed class XPathExpressionRewriterTests
     // Literals are not rewritten
     [InlineData("'div'")]
     [InlineData("\"DIV\"")]
-    [InlineData("concat('a b', \"c'd\")")]
+    [InlineData("starts-with('a b', \"c'd\")")]
     [InlineData("'unterminated")]
     public void Literals(string expression) => Assert.Equal(expression, XPathExpressionRewriter.Rewrite(expression));
 
@@ -98,9 +100,59 @@ public sealed class XPathExpressionRewriterTests
     [Fact]
     public void MultiplyFollowedByNameTest() => Assert.Equal("2 * " + H + "a", XPathExpressionRewriter.Rewrite("2 * a"));
 
+    [Theory]
+    [InlineData("concat ('a', translate(b, 'c', 'd'))", F + "concat ('a', " + F + "translate(b, 'c', 'd'))")]
+    [InlineData("//a[contains(@b, 'c')]", "//a[boolean(" + F + "contains(@b, 'c'))]")]
+    [InlineData("//a[ substring-before(@b, '(]') ][1]", "//a[ string(" + F + "substring-before(@b, '(]')) ][1]")]
+    [InlineData("a[1 = 1 and contains(@b, 'c')]", "a[1 = 1 and " + F + "contains(@b, 'c')]")]
+    [InlineData("concat | contains/translate", "concat | contains/translate")]
+    [InlineData("starts-with(a, normalize-space(b))", "starts-with(a, normalize-space(b))")]
+    public void StringFunctions(string expression, string expected) => Assert.Equal(expected, XPathExpressionRewriter.Rewrite(expression, isHtml: false));
+
+    [Theory]
+    [InlineData("following-sibling::p[1]", F + "following-sibling-at(.,1,'p')/self::node()")]
+    [InlineData("//h2 / following-sibling :: * [ 2 ] [self::p]/a", F + "following-sibling-at(//h2 ,2,'*')/self::node() [self::p]/a")]
+    [InlineData("//h2//preceding-sibling::text()[1]", F + "preceding-sibling-at(//h2//.,1,'text()')/self::node()")]
+    [InlineData("1 + count(a[b]/following-sibling::p[1]) + b", "1 + count(" + F + "following-sibling-at(a[b],1,'p')/self::node()) + b")]
+    [InlineData("a | (b)[1]/following-sibling::p[1]/following-sibling::node ( ) [1]", "a | " + F + "following-sibling-at(" + F + "following-sibling-at((b)[1],1,'p')/self::node(),1,'node()')/self::node()")]
+    [InlineData("a[following-sibling::p[1]/b]/following-sibling::c[1]", F + "following-sibling-at(a[" + F + "following-sibling-at(.,1,'p')/self::node()/b],1,'c')/self::node()")]
+    [InlineData("/following-sibling::p[1]", "/following-sibling::p[1]")]
+    [InlineData("//following-sibling::p[1]", F + "following-sibling-at(//.,1,'p')/self::node()")]
+    [InlineData("1 div/a/following-sibling::p[1]", "1 div " + F + "following-sibling-at(/a,1,'p')/self::node()")]
+    [InlineData("a/following-sibling::p", "a/following-sibling::p")]
+    [InlineData("a/following-sibling::p[b]", "a/following-sibling::p[b]")]
+    [InlineData("a/following-sibling::p[1 + 1]", "a/following-sibling::p[1 + 1]")]
+    [InlineData("a/following-sibling::p[1.5]", "a/following-sibling::p[1.5]")]
+    [InlineData("a/following-sibling::x:p[1]", "a/following-sibling::x:p[1]")]
+    [InlineData("a/following-sibling::x:*[1]", "a/following-sibling::x:*[1]")]
+    [InlineData("a/following::p[1]", "a/following::p[1]")]
+    public void SiblingPositions(string expression, string expected) => Assert.Equal(expected, XPathExpressionRewriter.Rewrite(expression, isHtml: false));
+
+    [Fact]
+    public void SiblingPosition_OfAnHtmlElementName() => Assert.Equal(F + "preceding-html-sibling-at(" + H + "a,1,'p')/self::node()", XPathExpressionRewriter.Rewrite("A/preceding-sibling::P[1]"));
+
     [Fact]
     public void WhitespaceIsPreserved() => Assert.Equal("\t//" + H + "a\r\n[ @b ]", XPathExpressionRewriter.Rewrite("\t//a\r\n[ @b ]"));
 
     [Fact]
     public void FunctionNameFollowedByWhitespace() => Assert.Equal("count (//" + H + "a)", XPathExpressionRewriter.Rewrite("count (//a)"));
+
+    [Theory]
+    [InlineData("//a[//b]", "//a[boolean(" + F + "constant(0))]", "boolean(//b)")]
+    [InlineData("//a[@x and//b or c]", "//a[@x and boolean(" + F + "constant(0))or c]", "boolean(//b)")]
+    [InlineData("//a[count( //b )=1]", "//a[" + F + "constant(0)=1]", "count( //b )")]
+    [InlineData("//a[not(//b)]", "//a[boolean(" + F + "constant(0))]", "not(//b)")]
+    [InlineData("//a[starts-with(., //b)]", "//a[starts-with(., " + F + "constant(0))]", "string(//b)")]
+    [InlineData("//a[. = //b[last()]]", "//a[. = " + F + "constant(0)]", "//b[last()]")]
+    [InlineData("//a[//b[//c]]", "//a[boolean(" + F + "constant(1))]", "boolean(//c)", "boolean(//b[boolean(" + F + "constant(0))])")]
+    [InlineData("//a[. = //b]", "//a[. = //b]")]
+    [InlineData("//a[count(b | //b) = 1]", "//a[count(b | //b) = 1]")]
+    [InlineData("count(//a)", "count(//a)")]
+    [InlineData("//a/b[c/d]", "//a/b[c/d]")]
+    public void Constants(string expression, string expected, params string[] constants)
+    {
+        var rewritten = XPathExpressionRewriter.RewriteWithNamespaces(expression, isHtml: false, replaceConstants: true);
+        Assert.Equal(expected, rewritten.Expression);
+        Assert.Equal(constants, rewritten.Constants);
+    }
 }

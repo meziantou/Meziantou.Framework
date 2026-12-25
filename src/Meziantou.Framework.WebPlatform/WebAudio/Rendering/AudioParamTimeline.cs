@@ -67,13 +67,16 @@ internal sealed class AudioParamTimeline
     // frames in increasing order without searching the list
     private int _cursor = -1;
 
+    // Whether the list may have a SetValueCurve event
+    private bool _mayHaveCurves;
+
     public AudioParamTimeline(double sampleRate, double initialValue)
     {
         _sampleRate = sampleRate;
         Baseline = initialValue;
     }
 
-    /// <summary>The value of the parameter before its first event.</summary>
+    /// <summary>The value of the parameter before the first event of the list.</summary>
     public double Baseline { get; set; }
 
     public bool HasEvents => _events.Count > 0;
@@ -83,14 +86,19 @@ internal sealed class AudioParamTimeline
     /// <summary>Validates and inserts an event (https://webaudio.github.io/web-audio-api/#dom-audioparam-setvalueattime and the other automation methods).</summary>
     public void Insert(AutomationEvent automationEvent, double currentTime, double currentValue)
     {
-        // A curve cannot overlap another event, and no event can be inside the interval of a curve
-        foreach (var existing in _events)
-        {
-            if (existing.Type == AutomationEventType.SetValueCurve && automationEvent.Time >= existing.Time && automationEvent.Time < existing.Time + existing.Duration)
-                throw new DomException($"The automation event at time {automationEvent.Time} overlaps the value curve at time {existing.Time} (duration {existing.Duration})", "NotSupportedError");
+        RemovePastEvents(currentTime);
 
-            if (automationEvent.Type == AutomationEventType.SetValueCurve && existing.Time > automationEvent.Time && existing.Time < automationEvent.Time + automationEvent.Duration)
-                throw new DomException($"The value curve at time {automationEvent.Time} (duration {automationEvent.Duration}) overlaps the automation event at time {existing.Time}", "NotSupportedError");
+        // A curve cannot overlap another event, and no event can be inside the interval of a curve
+        if (_mayHaveCurves || automationEvent.Type == AutomationEventType.SetValueCurve)
+        {
+            foreach (var existing in _events)
+            {
+                if (existing.Type == AutomationEventType.SetValueCurve && automationEvent.Time >= existing.Time && automationEvent.Time < existing.Time + existing.Duration)
+                    throw new DomException($"The automation event at time {automationEvent.Time} overlaps the value curve at time {existing.Time} (duration {existing.Duration})", "NotSupportedError");
+
+                if (automationEvent.Type == AutomationEventType.SetValueCurve && existing.Time > automationEvent.Time && existing.Time < automationEvent.Time + automationEvent.Duration)
+                    throw new DomException($"The value curve at time {automationEvent.Time} (duration {automationEvent.Duration}) overlaps the automation event at time {existing.Time}", "NotSupportedError");
+            }
         }
 
         // After the events of the same time
@@ -98,6 +106,14 @@ internal sealed class AudioParamTimeline
         while (index > 0 && _events[index - 1].Time > automationEvent.Time)
         {
             index--;
+        }
+
+        if (automationEvent.Type == AutomationEventType.SetValue && index > 0 && _events[index - 1] is { Type: AutomationEventType.SetValue } previous && previous.Time == automationEvent.Time)
+        {
+            // Only the last value set at a time has an effect (e.g. a value set many times during a render quantum)
+            _events[index - 1] = automationEvent;
+            Invalidate(index - 1);
+            return;
         }
 
         if (automationEvent.IsRamp)
@@ -130,10 +146,88 @@ internal sealed class AudioParamTimeline
         if (automationEvent.Type == AutomationEventType.SetValueCurve)
         {
             automationEvent.CurveHoldTime = automationEvent.Time + automationEvent.Duration;
+            _mayHaveCurves = true;
         }
 
         _events.Insert(index, automationEvent);
         Invalidate(index - 1);
+    }
+
+    /// <summary>
+    /// Removes the events that have no effect on the values from <paramref name="currentTime"/>: no event is inserted, canceled
+    /// or evaluated before this time anymore.
+    /// </summary>
+    private void RemovePastEvents(double currentTime)
+    {
+        const int MinCount = 8;
+        if (_events.Count < MinCount)
+            return;
+
+        // The last event that started before the current time gives the current value, and the start of a ramp or of a SetTarget
+        // event that follows it. The margin of a frame covers the rounding of the time of the frames.
+        var first = FindLastEvent(e => e.Time <= currentTime - (1 / _sampleRate));
+        if (_mayHaveCurves)
+        {
+            // A curve that is not finished prevents the insertion of events. When it is canceled, the previous event applies again.
+            for (var i = 0; i <= first; i++)
+            {
+                if (_events[i].Type == AutomationEventType.SetValueCurve && _events[i].Time + _events[i].Duration >= currentTime)
+                {
+                    first = i - 1;
+                }
+            }
+        }
+
+        // The events are moved: the cost of a removal is the one of the insertions since the previous one
+        if (first < MinCount / 2 || first < _events.Count / 2)
+            return;
+
+        Baseline = GetStartValue(first);
+        _events.RemoveRange(0, first);
+        _mayHaveCurves = _mayHaveCurves && _events.Exists(e => e.Type == AutomationEventType.SetValueCurve);
+        _cursor = -1;
+    }
+
+    /// <summary>Gets the index of the last event that matches a condition, which is true for the first events in the order of the times; or -1.</summary>
+    private int FindLastEvent(Func<AutomationEvent, bool> condition)
+    {
+        var low = 0;
+        var high = _events.Count;
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (condition(_events[middle]))
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low - 1;
+    }
+
+    /// <summary>Whether the value does not change from a time, unless events are added or canceled. Gets this value.</summary>
+    public bool TryGetFinalValue(double currentTime, out float value)
+    {
+        value = (float)Baseline;
+        if (_events.Count == 0)
+            return true;
+
+        var last = _events[^1];
+        if (last.Time > currentTime)
+            return false;
+
+        value = (float)EvaluateInterval(_events.Count - 1, currentTime);
+        return last.Type switch
+        {
+            // The value approaches the target, and is equal to it from the time when the difference is rounded
+            AutomationEventType.SetTarget => value == (float)last.Value,
+            AutomationEventType.SetValueCurve => currentTime >= last.CurveHoldTime,
+            _ => true,
+        };
     }
 
     /// <summary>https://webaudio.github.io/web-audio-api/#dom-audioparam-cancelscheduledvalues</summary>
@@ -254,9 +348,9 @@ internal sealed class AudioParamTimeline
         }
 
         // The cursor only moves forward: a frame before the frame of the cursor event restarts the search
-        if (_cursor >= 0 && GetFrame(_events[_cursor].Time) > startFrame)
+        if (_cursor < 0 || GetFrame(_events[_cursor].Time) > startFrame)
         {
-            _cursor = -1;
+            _cursor = FindLastEvent(e => GetFrame(e.Time) <= startFrame);
         }
 
         var constant = true;

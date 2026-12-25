@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css;
 
@@ -127,8 +128,17 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("stroke-dashoffset: calc(2 + 3)", "stroke-dashoffset", "5px")]
     [InlineData("stroke-dasharray: calc(-5%)", "stroke-dasharray", "0%")]
     [InlineData("grid-auto-rows: calc(-5%) calc(-5px) 10%", "grid-auto-rows", "0% 0px 10%")]
+    [InlineData("margin-left: -webkit-calc(2em + 1px)", "margin-left", "33px")]
+    [InlineData("margin: 0 -WEBKIT-CALC(2em)", "margin-left", "32px")]
     [InlineData("image-resolution: calc(100dpi - 20dpi * sign(1px))", "image-resolution", "0.833333dppx")]
+    [InlineData("margin: 0 calc(1px * sin(6000deg * (1em / 1px / (731deg * (1em / 1px / 74)))))", "margin-left", "-0.872238px")]
+    [InlineData("margin-left: calc(1px * sin(6000deg * (1em / 1px / (731deg * (1em / 1px / 74)))))", "margin-left", "-0.872238px")]
     [InlineData("aspect-ratio: 16 auto", "aspect-ratio", "auto 16 / 1")]
+    [InlineData("aspect-ratio: calc(16 / 9)", "aspect-ratio", "1.777778 / 1")]
+    [InlineData("stroke-dasharray: 0 calc(10px / 3)", "stroke-dasharray", "0px, 3.333333px")]
+    [InlineData("text-indent: hanging calc(1in / 7)", "text-indent", "13.714286px hanging")]
+    [InlineData("offset-rotate: calc(1turn / 7) auto", "offset-rotate", "auto 51.428571deg")]
+    [InlineData("clip: rect(calc(1in / 7) 1px 2px 3px)", "clip", "rect(13.714286px, 1px, 2px, 3px)")]
     [InlineData("stroke-dasharray: 10px 20% 30px", "stroke-dasharray", "10px, 20%, 30px")]
     [InlineData("flex-basis: calc(10% + 0px)", "flex-basis", "10%")]
     [InlineData("text-shadow: 1px 1px calc(-5px)", "text-shadow", "rgb(0, 0, 0) 1px 1px 0px")]
@@ -876,20 +886,20 @@ public sealed class ComputedStyleTests : IDisposable
         }
     }
 
-    // A long chain of var() references: the custom properties that cannot be resolved without exhausting the stack are invalid.
-    // The values are computed on a thread whose stack is 256 KB: the depth that fits in the stack of a test thread depends on
-    // its size and on the frames that the JIT generates (the whole chain fits on Linux arm64).
-    [Fact]
-    public void CustomProperties_LongChainOfReferences()
+    // A long chain of var() references: when the stack of the thread (256 KB) is nearly exhausted, the computation continues on a
+    // new one (16 MB). The custom properties that cannot be resolved without exhausting it too are invalid.
+    [Theory]
+    [InlineData(1_000, "end")]
+    [InlineData(100_000, "")]
+    public void CustomProperties_LongChainOfReferences(int count, string expected)
     {
-        const int Count = 10_000;
         var css = new StringBuilder("#target { ");
-        for (var i = 0; i < Count; i++)
+        for (var i = 0; i < count; i++)
         {
             css.Append(CultureInfo.InvariantCulture, $"--a{i}: var(--a{i + 1}); ");
         }
 
-        css.Append(CultureInfo.InvariantCulture, $"--a{Count}: end; }}");
+        css.Append(CultureInfo.InvariantCulture, $"--a{count}: end; }}");
         var document = Parse("<style>" + css + "</style><div id=target></div>");
 
         string? first = null;
@@ -899,14 +909,125 @@ public sealed class ComputedStyleTests : IDisposable
         {
             var style = GetStyle(document, "#target");
             first = style.GetPropertyValue("--a0");
-            last = style.GetPropertyValue($"--a{Count - 10}");
+            last = style.GetPropertyValue($"--a{count - 10}");
         }), 256 * 1024);
         thread.Start();
         thread.Join();
 
         Assert.Null(exception);
-        Assert.Equal("", first);
+        Assert.Equal(expected, first);
         Assert.Equal("end", last);
+    }
+
+    // A browser application cannot start a thread: a value computed when the stack is nearly exhausted is invalid, but it is only
+    // kept until the next read of the styles
+    [Theory]
+    [InlineData("#target { padding-left: var(--p) }", "padding-left", "4px")]
+    [InlineData("#target { padding: var(--p) }", "padding-left", "4px")]
+    [InlineData("#target { --q: var(--p); padding-left: var(--q) }", "padding-left", "4px")]
+    [InlineData("div { text-indent: var(--p) }", "text-indent", "4px")]
+    public void Substitution_NearTheEndOfTheStackInABrowser_IsNotKept(string css, string property, string expected)
+    {
+        var document = Parse("<style>:root { --p: 4px } " + css + "</style><div><div id=target></div></div>");
+        string? interrupted = null;
+        string? value = null;
+        Exception? exception = null;
+        var thread = new Thread(() => exception = Record.Exception(() =>
+        {
+            StackGuard.SimulatesBrowser = true;
+
+            // (the rules are parsed and the cascade is computed with enough stack)
+            _ = document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!).GetComputedValue("z-index");
+            interrupted = GetNearTheEndOfTheStack();
+            value = document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!).GetComputedValue(property);
+        }), 512 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(exception);
+        Assert.Equal("0px", interrupted);
+        Assert.Equal(expected, value);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        string GetNearTheEndOfTheStack()
+        {
+            Span<byte> buffer = stackalloc byte[256];
+            buffer.Fill(1);
+            var result = StackGuard.HasSufficientStack ? GetNearTheEndOfTheStack() : document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!).GetComputedValue(property);
+            GC.KeepAlive(buffer[^1]);
+            return result;
+        }
+    }
+
+    // A chain of custom functions, local variables, parameters...: the value is computed by recursion, and it is invalid when the
+    // chain is too long. Each level can also nest many functions, which the parser and the substitution process by recursion.
+    [Theory]
+    [InlineData("@function --f0() { result: 7px }", "@function --f{0}() { result: --f{1}() }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0() { result: 7px }", "@function --f{0}(--x: --f{1}()) { result: var(--x) }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0() { result: 7px }", "@function --f{0}() { --x: --f{1}(); result: var(--x) }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0() { result: 7px }", "@function --f{0}() { result: if(media(width > 0px): --f{1}(); else: 1px) }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0() { result: 7px }", "@function --f{0}() { result: var(--unknown, --f{1}()) }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0() returns <length> { result: 7px }", "@function --f{0}() returns <length> { result: calc(--f{1}() * 1) }", "p { width: --f{0}() }")]
+    [InlineData("@function --f0(--x) { result: var(--x) }", "@function --f{0}(--x) { result: --f{1}(var(--x)) }", "p { width: --f{0}(7px) }")]
+    [InlineData("@function --f() { --x0: 7px;", "--x{0}: var(--x{1});", "result: var(--x{0}) } p { width: --f() }")]
+    [InlineData("@function --f() { result: var(--last); --x0: 7px;", "--x{0}: var(--x{1});", "--last: var(--x{0}) } p { width: --f() }")]
+    [InlineData("@function --f(--x0: 7px", ", --x{0}: var(--x{1})", ") { result: var(--x{0}) } p { width: --f() }")]
+    [InlineData("@mixin --m(--x0: 7px", ", --x{0}: var(--x{1})", ") { width: var(--x{0}) } p { @apply --m() }")]
+    [InlineData("p { --x0: 7px;", "--x{0}: var(--unknown,((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((var(--x{1})))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));", "width: var(--x{0}) }")]
+    [InlineData("p { --x0: 7px;", "--x{0}: var(--x{1});", "width: var(--x{0}) }")]
+    public void LongChainOfSubstitutions(string start, string level, string end)
+    {
+        foreach (var count in new[] { 1, 20, 100, 6_000, 10_000 })
+        {
+            var css = new StringBuilder(start);
+            for (var i = 1; i <= count; i++)
+            {
+                css.Append(Format(level, i));
+            }
+
+            css.Append(Format(end, count));
+            var width = Compute(css.ToString(), 1024 * 1024);
+            if (count <= 100 && !level.Contains("((((", StringComparison.Ordinal))
+            {
+                Assert.Equal("7px", width);
+                continue;
+            }
+
+            // Whether the longest chains have a value depends on the size of the stack
+            Assert.True(width is "7px" or "auto", width);
+            Assert.True(Compute(css.ToString(), 256 * 1024) is "7px" or "auto");
+        }
+
+        // The numbers are not formatted with string.Format, because of the braces
+        static string Format(string text, int index) => text.Replace("{0}", index.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{1}", (index - 1).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
+        string? Compute(string css, int stackSize)
+        {
+            string? width = null;
+            Exception? exception = null;
+            var thread = new Thread(() => exception = Record.Exception(() =>
+            {
+                var document = Parse("<style>" + css + "</style><p>");
+                width = document.GetStyleEngine().GetStyle(document.QuerySelector("p")!).GetComputedValue("width");
+            }), stackSize);
+            thread.Start();
+            thread.Join();
+            Assert.Null(exception);
+            return width;
+        }
+    }
+
+    [Theory]
+    [InlineData(Meziantou.Framework.WebPlatform.Css.Cascade.CssFunctionFrame.MaxDepth, "7px")]
+    [InlineData(Meziantou.Framework.WebPlatform.Css.Cascade.CssFunctionFrame.MaxDepth + 1, "784px")]
+    public void CustomFunctions_TheDepthOfTheCallsIsLimited(int count, string expected)
+    {
+        var css = string.Concat(Enumerable.Range(2, count - 1).Select(i => string.Create(CultureInfo.InvariantCulture, $"@function --f{i}() {{ result: --f{i - 1}() }}")));
+        string? width = null;
+        var thread = new Thread(() => width = Get("<style>@function --f1() { result: 7px }" + css + string.Create(CultureInfo.InvariantCulture, $"#target {{ width: --f{count}() }}") + "</style><div id=target>", "width"), 16 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Equal(expected, width);
     }
 
     // A chain of attributes whose values reference the next attribute: at most 32 attr() functions are substituted in each other
@@ -2261,6 +2382,9 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("link-parameters: param(COLOR), param(--b), param(--c <length>)", "link-parameters", "param(color), param(--b), param(--c <length>)", "param(color), param(--b), param(--c <length>)")]
     [InlineData("--x: blue; link-parameters: param(--a: var(--x))", "link-parameters", "param(--a: var(--x))", "param(--a: blue)")]
     [InlineData("link-parameters: param(--a: a\\ )", "link-parameters", "param(--a: a\\ )", "param(--a: a\\ )")]
+    [InlineData("link-parameters: param(--a: a/**/b)", "link-parameters", "param(--a: a/**/b)", "param(--a: a/**/b)")]
+    [InlineData("link-parameters: param(--a: a/**/- -/**/b #/**/c 1px/**/d)", "link-parameters", "param(--a: a/**/- -/**/b #/**/c 1px/**/d)", "param(--a: a/**/- -/**/b #/**/c 1px/**/d)")]
+    [InlineData("link-parameters: param(--a: a/**/(b) 1px/**/(c) d/**/e() \\+/**/f)", "link-parameters", "param(--a: a/**/(b) 1px(c) d/**/e() \\+/**/f)", "param(--a: a/**/(b) 1px(c) d/**/e() \\+/**/f)")]
     [InlineData("link-parameters: param(--a: var(--m, a\\ ))", "link-parameters", "param(--a: var(--m, a\\ ))", "param(--a: a\\ )")]
     [InlineData("link-parameters: param(--a <notatype>: red)", "link-parameters", "", "none")]
     [InlineData("link-parameters: param(color <color>: red)", "link-parameters", "", "none")]

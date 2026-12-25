@@ -10,6 +10,28 @@ internal sealed partial class LayoutEngine
 {
     private List<PaintItem>? _paintOrder;
     private int _paintOrderVersion = -1;
+    private HitTestIndex? _hitTestIndex;
+    private (int Layout, int Paint, int Dom)? _hitTestIndexVersion;
+    private BoxTreeIndex? _boxTreeIndex;
+    private int _boxTreeIndexVersion = -1;
+
+    /// <summary>The tree order of the boxes of the last layout pass, computed by the first painting order that needs it.</summary>
+    internal BoxTreeIndex BoxTreeIndex
+    {
+        get
+        {
+            if (_boxTreeIndex is null || _boxTreeIndexVersion != _fragmentIndexVersion)
+            {
+                _boxTreeIndex = new BoxTreeIndex();
+                _boxTreeIndexVersion = _fragmentIndexVersion;
+            }
+
+            return _boxTreeIndex;
+        }
+    }
+
+    /// <summary>The collections of the last hit testing, empty (see <see cref="HitTesting"/>), or null while a hit testing uses them.</summary>
+    internal HitTesting.HitTestPoints? HitTestPoints { get; set; }
 
     /// <summary>Returns the fragments of the last layout in painting order (see <see cref="PaintOrder"/>), computed once per layout pass.</summary>
     internal List<PaintItem> GetPaintOrder()
@@ -20,13 +42,36 @@ internal sealed partial class LayoutEngine
             _paintOrder.Clear();
             if (_root is not null)
             {
-                PaintOrder.Collect(_root, _paintOrder);
+                PaintOrder.Collect(_root, _paintOrder, treeIndex: BoxTreeIndex);
             }
 
             _paintOrderVersion = _fragmentIndexVersion;
         }
 
         return _paintOrder;
+    }
+
+    /// <summary>
+    /// Returns the index of <see cref="GetPaintOrder"/> for the hit testing, or null when it is short. The creation of the index
+    /// visits all the fragments, as a hit testing without index: it is created by the second hit testing of a layout.
+    /// </summary>
+    /// <param name="minItemCount">The number of items from which a painting order is indexed (for the tests).</param>
+    internal HitTestIndex? GetHitTestIndex(int minItemCount = HitTestIndex.MinItemCount)
+    {
+        var paintOrder = GetPaintOrder();
+        if (paintOrder.Count < minItemCount)
+            return null;
+
+        // (the transforms can change without a layout)
+        var version = (_fragmentIndexVersion, _contentPaintVersion, _document.DomVersion);
+        if (_hitTestIndexVersion != version)
+        {
+            _hitTestIndexVersion = version;
+            _hitTestIndex = null;
+            return null;
+        }
+
+        return _hitTestIndex ??= new HitTestIndex(paintOrder);
     }
 
     /// <summary>
@@ -159,23 +204,27 @@ internal sealed partial class LayoutEngine
     /// (https://drafts.csswg.org/css-transforms-2/#accumulated-3d-transformation-matrix-computation: the transforms of the elements
     /// whose parent has <c>transform-style: preserve-3d</c> accumulate in 3D).
     /// </summary>
-    public static PhysicalQuad MapToRoot(Fragment fragment, PhysicalRect rect)
+    /// <param name="drawableBounds">
+    /// The bounds of the drawable elements of the canvases already computed, when the fragments of a box are mapped one after the
+    /// other, or null: a drawable element can have thousands of fragments, and its bounds are the union of all of them.
+    /// </param>
+    public static PhysicalQuad MapToRoot(Fragment fragment, PhysicalRect rect, CanvasDrawableBounds? drawableBounds = null)
     {
         Span<double> points = [rect.Left, rect.Top, 0, 1, rect.Right, rect.Top, 0, 1, rect.Right, rect.Bottom, 0, 1, rect.Left, rect.Bottom, 0, 1];
-        MapToRoot(fragment, points);
+        MapToRoot(fragment, points, drawableBounds);
         return new PhysicalQuad(new PhysicalOffset(points[0], points[1]), new PhysicalOffset(points[4], points[5]), new PhysicalOffset(points[8], points[9]), new PhysicalOffset(points[12], points[13]));
     }
 
-    /// <summary>Maps a point in the coordinates of a fragment to the coordinates of the root of the fragment tree (see <see cref="MapToRoot(Fragment, PhysicalRect)"/>).</summary>
+    /// <summary>Maps a point in the coordinates of a fragment to the coordinates of the root of the fragment tree (see <see cref="MapToRoot(Fragment, PhysicalRect, CanvasDrawableBounds?)"/>).</summary>
     public static PhysicalOffset MapToRoot(Fragment fragment, PhysicalOffset point)
     {
         Span<double> points = [point.X, point.Y, 0, 1];
-        MapToRoot(fragment, points);
+        MapToRoot(fragment, points, drawableBounds: null);
         return new PhysicalOffset(points[0], points[1]);
     }
 
     /// <summary>Maps points (x, y, z, w) in the coordinates of a fragment to the coordinates of the root of the fragment tree; the results are projected (w = 1).</summary>
-    private static void MapToRoot(Fragment fragment, Span<double> points)
+    private static void MapToRoot(Fragment fragment, Span<double> points, CanvasDrawableBounds? drawableBounds)
     {
         // The points are homogeneous: z and w only change in a 3D rendering context
         var in3D = false;
@@ -211,7 +260,7 @@ internal sealed partial class LayoutEngine
 
             // https://github.com/WICG/html-in-canvas: a drawable element of a canvas is placed by its canvas transform in the contents
             // box of the canvas (after its CSS transforms, flattened), whatever its position in the layout of the contents
-            if (CanvasDrawables.TryGetCanvasTransform(current, out var canvasTransform, out var contents))
+            if (CanvasDrawables.TryGetCanvasTransform(current, drawableBounds, out var canvasTransform, out var contents))
             {
                 transformed = true;
                 in3D = false;

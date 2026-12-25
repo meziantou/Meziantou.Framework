@@ -218,6 +218,42 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Fact]
+    public void Element_OutsideOfTheViewport()
+    {
+        var context = _pages.Load("<style>html { scrollbar-width: none }</style><div style='height: 5000px'></div><div id=target style='width: 40px; height: 20px; background: blue'></div>");
+        using var viewport = context.TakeScreenshot();
+        using var screenshot = context.Document.GetElementById("target")!.TakeScreenshot();
+        Assert.Equal((40, 20), (screenshot.Width, screenshot.Height));
+        Assert.Equal(Colors.Blue, screenshot.GetPixel(20, 10));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("html { scrollbar-gutter: stable both-edges }")]
+    [InlineData("html { overflow: scroll }")]
+    public void Element_OutsideOfAViewportWithScrollbars(string style)
+    {
+        var context = _pages.Load($$"""
+            <style>{{style}} body { margin: 0; height: 9000px } div { position: absolute; width: 40px; height: 20px; background: blue }</style>
+            <div id=below style='top: 5000px; left: 0'></div>
+            <div id=right style='top: 0; left: 3000px'></div>
+            <div id=corner style='top: 5000px; left: 3000px'></div>
+            """);
+        foreach (var id in (string[])["below", "right", "corner"])
+        {
+            using var screenshot = context.Document.GetElementById(id)!.TakeScreenshot();
+            Assert.Equal((40, 20), (screenshot.Width, screenshot.Height));
+            for (var y = 0; y < screenshot.Height; y++)
+            {
+                for (var x = 0; x < screenshot.Width; x++)
+                {
+                    Assert.Equal(Colors.Blue, screenshot.GetPixel(x, y));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void Element_AfterALargerScreenshot()
     {
         // The pixels of each screenshot are only those of its area, whatever the size of the previous screenshots
@@ -756,6 +792,159 @@ public sealed class ScreenshotTests : IDisposable
         Assert.Equal(Colors.Cyan, screenshot.GetPixel(20, 20));
     }
 
+    // The clip of a container applies to the result of the filters of an inline box, not to each of the parts that they read, and
+    // the clip of a box does not apply to the next one
+    [Theory]
+    [InlineData("<span class=filtered>a a <b></b> a</span>")]
+    [InlineData("<span class=filtered>aa aa aaa aa aaaa a aa</span>")]
+    [InlineData("<i>aa <span class=filtered>aa <u></u>aaa aa <b></b> aaaa a aa</span></i>")]
+    [InlineData("aa</div><p>first line of the text and second line</p><div>")]
+    public void Clip_OfAContainerAppliesOnceToTheGroupsInIt(string content)
+    {
+        using var expectedPage = Load("clip-path: inset(0)");
+        using var actualPage = Load("overflow: hidden");
+        using var expected = expectedPage.TakeScreenshot();
+        using var actual = actualPage.TakeScreenshot();
+        for (var y = 0; y < expected.Height; y++)
+        {
+            for (var x = 0; x < expected.Width; x++)
+            {
+                Assert.True(expected.Frames[0][x, y] == actual.Frames[0][x, y], $"The pixel ({x}, {y}) is {actual.Frames[0][x, y]} instead of {expected.Frames[0][x, y]}");
+            }
+        }
+
+        BrowsingContext Load(string clip) => _pages.Load($$"""
+            <style>
+              body { margin: 80px 0 0; font: 10px/1 Ahem }
+              div { display: flow-root; width: 80px; background: #ccf; {{clip}} }
+              .filtered { position: relative; top: -70px; background: yellow; filter: drop-shadow(0 70px 0 red) }
+              b { display: block; height: 10px; background: pink }
+              u { float: left; width: 10px; height: 15px; background: lime }
+              p { margin: 0; width: 200px }
+              p::first-line { opacity: 0.5 }
+            </style>
+            <div>{{content}}</div>
+            """, height: 200);
+    }
+
+    [Theory]
+    [InlineData("opacity: 0.4")]
+    [InlineData("opacity: 0.4; position: relative; z-index: -1")]
+    [InlineData("position: relative; z-index: -1")]
+    [InlineData("position: relative; z-index: 1")]
+    [InlineData("filter: invert(1)")]
+    [InlineData("filter: opacity(0.5) drop-shadow(10px 10px 0 red)")]
+    [InlineData("mix-blend-mode: multiply")]
+    [InlineData("isolation: isolate")]
+    [InlineData("will-change: opacity")]
+    public void Effects_OfAnInlineBoxApplyToTheLayersOfTheBlocksInIt(string style)
+    {
+        // The stacking context of an inline box that contains blocks is the one of the same box with display: block
+        string[] contents =
+        [
+            "<div class=card style='position: relative'></div>",
+            "<div class=card style='opacity: 0.5'></div>",
+            "<div class=card style='transform: translate(20px, 5px)'></div>",
+            "<div class=card><div class=badge></div></div>",
+            "<div class=card><div class=badge style='z-index: -1'></div></div>",
+            "<div class=card style='position: relative'><div class=badge style='z-index: 1'></div></div>",
+            "<div class=card style='position: relative; z-index: -1'></div><div class=card style='width: 50px'></div><div class=badge style='z-index: -1'></div>",
+            "<div class=card></div><div style='float: left'><div class=badge style='position: relative; z-index: 1'></div></div><div class=card style='position: relative; z-index: 0; top: -20px; background: olive'></div>",
+            "<div class=card></div><b style='isolation: isolate'><div class=card style='position: relative; top: -20px; background: olive'></div><div class=badge></div></b>",
+        ];
+        foreach (var content in contents)
+        {
+            using var expectedPage = Load("display: block");
+            using var actualPage = Load("display: inline");
+            using var expected = expectedPage.TakeScreenshot();
+            using var actual = actualPage.TakeScreenshot();
+            for (var y = 0; y < expected.Height; y++)
+            {
+                for (var x = 0; x < expected.Width; x++)
+                {
+                    Assert.True(expected.Frames[0][x, y] == actual.Frames[0][x, y], $"The pixel ({x}, {y}) is {actual.Frames[0][x, y]} instead of {expected.Frames[0][x, y]}: {content}");
+                }
+            }
+
+            for (var y = 5; y < 200; y += 10)
+            {
+                Assert.True(GetElementIndex(expectedPage.Document!, y) == GetElementIndex(actualPage.Document!, y), $"The element at {y} is {GetElementIndex(actualPage.Document!, y)} instead of {GetElementIndex(expectedPage.Document!, y)}: {content}");
+            }
+
+            static int GetElementIndex(Document document, double y) => document.ElementFromPoint(15, y) is { } element ? document.QuerySelectorAll("*").ToList().IndexOf(element) : -1;
+
+            BrowsingContext Load(string display) => _pages.Load($$"""
+                <style>
+                  body { margin: 0 }
+                  .card { height: 60px; background: teal }
+                  .badge { position: absolute; top: 40px; left: 10px; width: 50px; height: 60px; background: gold }
+                </style>
+                <p style="margin: 0; height: 30px; background: #ccf"></p>
+                <a style="{{display}}; {{style}}">{{content}}</a>
+                <p style="margin: -10px 0 0 5px; height: 30px; background: #fcc"></p>
+                """, height: 200);
+        }
+    }
+
+    [Theory]
+    // The badge is at (170, 10) in the track, whose transform is around the point (150, 50)
+    [InlineData("translateX(-150px)", 20, 10, 80, 70)]
+    [InlineData("translateX(-60px)", 110, 10, 150, 70)]
+    [InlineData("rotate(180deg)", 70, 30, 130, 90)]
+    [InlineData("translateX(-100px) scale(0.5)", 60, 30, 90, 60)]
+    public void OverflowClip_OutsideOfATransformedStackingContext(string transform, int left, int top, int right, int bottom)
+    {
+        // The containing block of the badge is the track: the slide, a stacking context, does not contain it in the fragment tree. The
+        // viewport clips the badge in its own coordinates, not in the ones of the track
+        foreach (var slideStyle in (string[])["", "opacity: 0.999", "isolation: isolate", "will-change: opacity", "filter: brightness(1)", "clip-path: inset(-1000px)", "mix-blend-mode: normal; z-index: 0"])
+        {
+            using var image = _pages.Load($$"""
+                <style>
+                  .viewport { overflow: hidden; width: 150px; height: 100px }
+                  .track { width: 600px; height: 100px; transform-origin: 150px 50px; transform: {{transform}} }
+                  .badge { position: absolute; top: 10px; left: 170px; width: 60px; height: 60px; background: rgb(0, 128, 0) }
+                </style>
+                <div class=viewport><div class=track><div style='{{slideStyle}}'><div class=badge></div></div></div></div>
+                """).TakeScreenshot();
+            AssertGreenRectangle(image, new Rectangle(left, top, right - left, bottom - top));
+        }
+    }
+
+    [Theory]
+    [InlineData("opacity: 0.999")]
+    [InlineData("isolation: isolate")]
+    [InlineData("will-change: opacity")]
+    public void OverflowClip_DoesNotClipABoxWhoseContainingBlockIsOutsideOfTheClippingBox(string slideStyle)
+    {
+        // The containing block of the badge is the outer viewport, which clips it: neither the inner one nor the clip of the slide do
+        using var image = _pages.Load($$"""
+            <style>
+              .outer { position: relative; overflow: hidden; width: 120px; height: 90px; transform: translateX(20px) }
+              .inner, .slide { overflow: hidden; width: 30px; height: 30px }
+              .badge { position: absolute; top: 40px; left: 70px; width: 60px; height: 60px; background: rgb(0, 128, 0) }
+            </style>
+            <div class=outer><div class=inner><div class=slide style='{{slideStyle}}'><div class=badge></div></div></div></div>
+            """).TakeScreenshot();
+        AssertGreenRectangle(image, new Rectangle(90, 40, 50, 50));
+    }
+
+    /// <summary>Asserts that a rectangle is painted in rgb(0, 128, 0), and the other pixels in white.</summary>
+    private static void AssertGreenRectangle(Image<Rgba32> image, Rectangle expected)
+    {
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                var color = image.Frames[0][x, y];
+                var isInside = x >= expected.Left && x < expected.Right && y >= expected.Top && y < expected.Bottom;
+                if (isInside ? color.R > 1 || color.G is < 127 or > 129 : color.R < 255)
+                {
+                    Assert.Fail($"The color of the pixel ({x}, {y}) is {color}");
+                }
+            }
+        }
+    }
+
     [Fact]
     public void Svg()
     {
@@ -1084,6 +1273,177 @@ public sealed class ScreenshotTests : IDisposable
     [InlineData(1.5)]
     public void Viewport_DrawingsOutsideOfTheViewportAreCulledWithoutChangingThePixels(double devicePixelRatio)
     {
+        var context = _pages.Load(CreateDocumentOfOverflowingDrawings(), width: 400, height: 300, devicePixelRatio: devicePixelRatio);
+        var document = context.Document;
+        var backend = (ImagingRenderingBackend)context.Options.RenderingBackend!;
+        var width = (int)Math.Round(400 * devicePixelRatio, MidpointRounding.AwayFromZero);
+        var height = (int)Math.Round(300 * devicePixelRatio, MidpointRounding.AwayFromZero);
+        var culled = 0;
+        foreach (var (scrollLeft, scrollTop) in new[] { (0, 0), (0, 133), (37, 290), (400, 555), (650, 1010), (1000, 1777), (220, 2600), (1000, 3340) })
+        {
+            document.DocumentElement!.ScrollLeft = scrollLeft;
+            document.DocumentElement.ScrollTop = scrollTop;
+            var displayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false, wholeDocument: true)!.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
+
+            using var expected = new Image<Rgba64>(width, height);
+            using var actual = new Image<Rgba64>(width, height);
+            Assert.Equal(0, DisplayListRasterizer.Rasterize(backend, expected.Frames[0], displayList, RenderingColorSpace.Srgb, cull: false));
+            culled += DisplayListRasterizer.Rasterize(backend, actual.Frames[0], displayList, RenderingColorSpace.Srgb);
+
+            var expectedPixels = new Rgba64[width * height];
+            var actualPixels = new Rgba64[width * height];
+            expected.Frames[0].CopyPixelDataTo(expectedPixels);
+            actual.Frames[0].CopyPixelDataTo(actualPixels);
+            var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
+            Assert.True(index == expectedPixels.Length, $"Scrolled to ({scrollLeft}, {scrollTop}): the pixel ({index % width}, {index / width}) differs");
+        }
+
+        // The culling did skip drawings
+        Assert.True(culled > 1000, $"{culled} drawings culled");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void Viewport_ContentOutsideOfTheViewportIsNotPaintedWithoutChangingThePixels(double devicePixelRatio)
+    {
+        // The overflowing drawings, then what moves when something is scrolled and the tables, whose rows are painted together
+        var html = CreateDocumentOfOverflowingDrawings() + """
+            <div style="position: fixed; left: 20px; top: 250px; box-shadow: 0 -200px 5px red">Fixed</div>
+            <div style="position: sticky; left: 0; top: 10px; width: 200px; background: yellow">Sticky</div>
+            <div id=scroller style="overflow: scroll; width: 300px; height: 200px">
+              <div style="position: sticky; top: 0; background: silver">Title</div>
+              <div style="height: 500px; background: linear-gradient(red, blue)"></div>
+              <div style="transform: translate(20px, -100px) rotate(20deg); width: 100px; height: 60px; background: green">Moved</div>
+              <div style="height: 500px"></div>
+            </div>
+            <table style="border-collapse: collapse; width: 1300px">
+              <thead style="background: silver"><tr><th style="position: sticky; top: 0">x<th>y<th>z
+              <tbody>
+            """ + string.Concat(Enumerable.Range(0, 60).Select(i => $"<tr style='background: hsl({i * 20} 80% 80%); {(i % 7 == 0 ? "position: relative; top: 9px" : "")}'><td style='border: {i % 4}px solid red'>{i}<td {(i % 5 == 0 ? "rowspan=3" : "")} style='border: 2px dashed blue'>b<td style='border: 1px solid'>c")) + "</table><div style='height: 500px'></div>";
+        var context = _pages.Load(html, width: 400, height: 300, devicePixelRatio: devicePixelRatio);
+        var document = context.Document;
+        var scroller = document.GetElementById("scroller")!;
+        var (items, wholeItems) = (0, 0);
+        for (var i = 0; i < 24; i++)
+        {
+            document.DocumentElement!.ScrollTop = i * 230;
+            document.DocumentElement.ScrollLeft = i % 5 * 170;
+            scroller.ScrollTop = i % 4 * 160;
+
+            // (the display list of the whole document replaces the one of the viewport)
+            var displayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false)!;
+            var actual = Render(displayList);
+            var wholeDisplayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false, wholeDocument: true)!;
+            var index = Render(wholeDisplayList).AsSpan().CommonPrefixLength(actual) / 4;
+            Assert.True(index == actual.Length / 4, $"Scrolled to {document.DocumentElement.ScrollTop}: the pixel {index} differs");
+            items += displayList.Items.Length;
+            wholeItems += wholeDisplayList.Items.Length;
+        }
+
+        Assert.True(items * 5 < wholeItems, $"{items} items instead of {wholeItems}");
+
+        byte[] Render(Meziantou.Framework.WebPlatform.Rendering.DisplayList displayList)
+            => ImagingScreenshotExtensions.Render(document, displayList, new Meziantou.Framework.WebPlatform.Css.Layout.PhysicalRect(0, 0, 400, 300), options: null).Pixels;
+    }
+
+    [Theory]
+    [InlineData("overflow: clip", "left: -60px; filter: blur(20px)")]
+    [InlineData("overflow: clip", "top: -70px; filter: drop-shadow(0 70px red)")]
+    [InlineData("contain: paint", "left: 230px; filter: blur(15px)")]
+    [InlineData("overflow: hidden", "left: 60px; top: 110px; filter: blur(12px)")]
+    [InlineData("overflow: clip; transform: rotate(10deg)", "left: -80px; filter: drop-shadow(90px 0 2px red)")]
+    public void Viewport_FilterThatMovesPixelsIntoTheClipOfAnAncestor(string container, string content)
+    {
+        var context = _pages.Load($"<div style='margin: 20px; width: 200px; height: 100px; {container}'><div style='position: relative; width: 50px; height: 60px; background: red; {content}'></div></div>", width: 300, height: 200);
+        var document = context.Document;
+        var actual = Render(document.PaintScreenshot(transparentCanvas: false, fullPage: false)!);
+        var expected = Render(document.PaintScreenshot(transparentCanvas: false, fullPage: false, wholeDocument: true)!);
+        Assert.True(expected.AsSpan().ContainsAnyExcept(byte.MaxValue));
+        Assert.Equal(expected.Length, expected.AsSpan().CommonPrefixLength(actual));
+
+        byte[] Render(Meziantou.Framework.WebPlatform.Rendering.DisplayList displayList)
+            => ImagingScreenshotExtensions.Render(document, displayList, new Meziantou.Framework.WebPlatform.Css.Layout.PhysicalRect(0, 0, 300, 200), options: null).Pixels;
+    }
+
+    [Theory]
+    [InlineData(1, 97)]
+    [InlineData(1.5, 301)]
+    [InlineData(1, 1000)]
+    public void FullPage_BandsHaveThePixelsOfTheWholeBitmap(double devicePixelRatio, int bandHeight)
+    {
+        var context = _pages.Load(CreateDocumentOfOverflowingDrawings(), width: 400, height: 300, devicePixelRatio: devicePixelRatio);
+        var backend = (ImagingRenderingBackend)context.Options.RenderingBackend!;
+        var width = (int)(400 * devicePixelRatio);
+        var height = (int)(2000 * devicePixelRatio);
+        var displayList = context.Document.PaintScreenshot(transparentCanvas: false, fullPage: true)!.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
+        using var initial = new Image<Rgba64>(width, height, new Rgba64(10_000, 20_000, 30_000, 40_000));
+        using var expected = initial.Clone();
+        DisplayListRasterizer.Rasterize(backend, expected.Frames[0], displayList, RenderingColorSpace.Srgb);
+        using var actual = new Image<Rgba64>(width, height);
+        var nextRow = 0;
+        DisplayListRasterizer.RasterizeInBands(backend, (ImageFrame<Rgba64>)initial.Frames[0], width, height, displayList, RenderingColorSpace.Srgb, (frame, frameRow, row, count) =>
+        {
+            Assert.Equal(nextRow, row);
+            Assert.InRange(count, 1, bandHeight);
+            nextRow += count;
+            DisplayListRasterizer.CopyRows(frame, frameRow, (ImageFrame<Rgba64>)actual.Frames[0], row, count);
+        }, bandHeight);
+
+        Assert.Equal(height, nextRow);
+        var expectedPixels = new Rgba64[width * height];
+        var actualPixels = new Rgba64[width * height];
+        expected.Frames[0].CopyPixelDataTo(expectedPixels);
+        actual.Frames[0].CopyPixelDataTo(actualPixels);
+        var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
+        Assert.True(index == expectedPixels.Length, index == expectedPixels.Length ? "" : $"The pixel ({index % width}, {index / width}) differs: {expectedPixels[index]}, {actualPixels[index]}");
+    }
+
+    [Fact]
+    public void FullPage_HigherThanTheDefaultLimitOfTheImages()
+    {
+        var context = _pages.Load("<body style='margin: 0'><div style='height: 39990px; background: lime'></div><div style='height: 10px; background: blue'></div>", width: 40, height: 100);
+        var options = new ScreenshotOptions { FullPage = true };
+
+        using var screenshot = context.TakeScreenshot(options);
+        Assert.Equal((40, 40_000), (screenshot.Width, screenshot.Height));
+        Assert.Equal(Colors.Lime, screenshot.GetPixel(10, 39_989));
+        Assert.Equal(Colors.Blue, screenshot.GetPixel(10, 39_990));
+        using var copy = screenshot.Clone();
+        Assert.Equal(Colors.Blue, copy.GetPixel(10, 39_999));
+
+        using var png = Image.Load<Rgba32>(context.TakeScreenshotAsPng(options), new ImageDecodeOptions { Configuration = screenshot.Configuration });
+        Assert.Equal((40, 40_000), (png.Width, png.Height));
+        Assert.Equal(Colors.Blue, png.GetPixel(10, 39_995));
+        Assert.NotEmpty(context.TakeScreenshotAsJpeg(options));
+    }
+
+    [Fact]
+    public void FullPage_MorePixelsThanTheLimit()
+    {
+        var context = _pages.Load("<div style='height: 1400000px'></div>");
+
+        var exception = Assert.Throws<ImageResourceLimitException>(() => context.TakeScreenshot(new ScreenshotOptions { FullPage = true }));
+        Assert.Equal(ImageResourceLimitKind.FramePixels, exception.Kind);
+    }
+
+    [Theory]
+    [InlineData("opacity: 0.99999", 10_000)]
+    [InlineData("overflow: hidden; transform: translate(0)", 10_000)]
+    [InlineData("filter: opacity(1)", 1000)]
+    public void FullPage_NestedScopesThatNeedMoreMemoryThanTheLimit(string style, int depth)
+    {
+        var context = _pages.Load("<body style='margin: 0'>" + string.Concat(Enumerable.Repeat($"<div style='{style}'>", depth)) + "<div style='width: 30px; height: 100px; background: linear-gradient(blue 50px, red 50px)'></div>", width: 100, height: 100);
+
+        using var screenshot = context.TakeScreenshot(new ScreenshotOptions { FullPage = true });
+        Assert.Equal((100, 100), (screenshot.Width, screenshot.Height));
+        Assert.Equal(Colors.White, screenshot.GetPixel(35, 10));
+        var (top, bottom) = (screenshot.GetPixel(10, 10), screenshot.GetPixel(10, 90));
+        Assert.True(top.B > top.R && bottom.R > bottom.B, $"{top}, {bottom}");
+    }
+
+    private static string CreateDocumentOfOverflowingDrawings()
+    {
         // A long and wide document whose drawings reach beyond their boxes: text overflowing its box (large, slanted, emboldened,
         // stroked, compressed, vertical), shadows, blurs, transforms, 3D transforms, filters that move the pixels (a drop shadow
         // cast from outside of the viewport), backdrop filters, blend modes, rounded clips and dashed rounded borders
@@ -1129,33 +1489,7 @@ public sealed class ScreenshotTests : IDisposable
                 """);
         }
 
-        var context = _pages.Load(html.ToString(), width: 400, height: 300, devicePixelRatio: devicePixelRatio);
-        var document = context.Document;
-        var backend = (ImagingRenderingBackend)context.Options.RenderingBackend!;
-        var width = (int)Math.Round(400 * devicePixelRatio, MidpointRounding.AwayFromZero);
-        var height = (int)Math.Round(300 * devicePixelRatio, MidpointRounding.AwayFromZero);
-        var culled = 0;
-        foreach (var (scrollLeft, scrollTop) in new[] { (0, 0), (0, 133), (37, 290), (400, 555), (650, 1010), (1000, 1777), (220, 2600), (1000, 3340) })
-        {
-            document.DocumentElement!.ScrollLeft = scrollLeft;
-            document.DocumentElement.ScrollTop = scrollTop;
-            var displayList = document.PaintScreenshot(transparentCanvas: false, fullPage: false)!.WithTransform(DisplayMatrix.Scale(devicePixelRatio, devicePixelRatio));
-
-            using var expected = new Image<Rgba64>(width, height);
-            using var actual = new Image<Rgba64>(width, height);
-            Assert.Equal(0, DisplayListRasterizer.Rasterize(backend, expected.Frames[0], displayList, RenderingColorSpace.Srgb, cull: false));
-            culled += DisplayListRasterizer.Rasterize(backend, actual.Frames[0], displayList, RenderingColorSpace.Srgb);
-
-            var expectedPixels = new Rgba64[width * height];
-            var actualPixels = new Rgba64[width * height];
-            expected.Frames[0].CopyPixelDataTo(expectedPixels);
-            actual.Frames[0].CopyPixelDataTo(actualPixels);
-            var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
-            Assert.True(index == expectedPixels.Length, $"Scrolled to ({scrollLeft}, {scrollTop}): the pixel ({index % width}, {index / width}) differs");
-        }
-
-        // The culling did skip drawings
-        Assert.True(culled > 1000, $"{culled} drawings culled");
+        return html.ToString();
     }
 
     [Fact]

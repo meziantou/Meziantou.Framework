@@ -163,7 +163,7 @@ internal static class ElectronicInvoiceMetadata
         {
             using var stream = new MemoryStream(packet, writable: false);
             using var reader = XmlReader.Create(stream, CreateReaderSettings());
-            document = XDocument.Load(reader);
+            document = DepthLimitedXmlReader.Load(reader, XmpIdentification.MaxDepth);
         }
         catch (XmlException)
         {
@@ -188,10 +188,11 @@ internal static class ElectronicInvoiceMetadata
 
         foreach (var element in document.Descendants())
         {
-            // The value of an element is computed only for the elements of the schemas: it is the text of all its descendants
+            // The properties are simple: their value is their own text. The text of their descendants would be read again for
+            // each level of nested elements
             if (element.Name.Namespace != XNamespace.None && GetStandard(element.Name.NamespaceName) is { } elementStandard)
             {
-                Add(elementStandard, element.Name.LocalName, element.Value);
+                Add(elementStandard, element.Name.LocalName, string.Concat(element.Nodes().OfType<XText>().Select(text => text.Value)));
             }
 
             foreach (var attribute in element.Attributes())

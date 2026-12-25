@@ -9,6 +9,7 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
     private readonly GpuCommandEncoder _encoder;
     private readonly GpuRenderPassDescriptor _descriptor;
     private readonly HashSet<uint> _usedOcclusionQueries = [];
+    private readonly HashSet<GpuRenderBundle> _executedBundles = [];
     private uint? _activeOcclusionQuery;
     private GpuColorAttachment?[] _colorAttachments = [];
     private GpuDepthStencilAttachment? _depthStencilAttachment;
@@ -138,6 +139,9 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
                 var attachmentSize = view.GetBaseSize();
                 if (resolveSize.Width != attachmentSize.Width || resolveSize.Height != attachmentSize.Height)
                     return $"The size of the resolveTarget of the color attachment {i} does not match the attachment.";
+
+                if (!renderedSubresources.Add((resolveTarget.Texture, resolveTarget.BaseMipLevel, resolveTarget.BaseArrayLayer, 0)))
+                    return $"The resolveTarget of the color attachment {i} is the same subresource as another resolveTarget.";
             }
 
             // The content of a transient attachment is never loaded nor stored
@@ -477,10 +481,14 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
 
         foreach (var bundle in bundles)
         {
-            RenderCommands.AddRange(bundle.Commands);
-            UsageScope.Merge(bundle.UsageScope);
-            Resources.Merge(bundle.Resources);
-            AddDrawCount((ulong)bundle.Commands.Count(static command => command is GpuDrawCommand));
+            RenderCommands.Add(new GpuExecuteBundleCommand(bundle));
+            if (_executedBundles.Add(bundle))
+            {
+                UsageScope.Merge(bundle.UsageScope);
+                Resources.Merge(bundle.Resources);
+            }
+
+            AddDrawCount(bundle.DrawCount);
         }
 
         ResetState();
@@ -501,6 +509,7 @@ public sealed class GpuRenderPassEncoder : GpuRenderCommandsMixin
             InvalidateWith("The number of draws exceeds the maxDrawCount of the render pass.");
         }
     }
+
     // The read-only flags of the descriptor are compared, even for an aspect that the format does not have
     // (https://gpuweb.github.io/gpuweb/#dom-gpurenderpassencoder-executebundles)
     private bool WritesReadOnlyAspect(GpuRenderBundle bundle)
@@ -621,7 +630,7 @@ public sealed class GpuRenderBundleEncoder : GpuRenderCommandsMixin
     [IdlMember("finish", "https://gpuweb.github.io/gpuweb/#dom-gpurenderbundleencoder-finish")]
     public GpuRenderBundle Finish(GpuRenderBundleDescriptor? descriptor = null)
     {
-        var bundle = new GpuRenderBundle(Device, descriptor?.Label, TargetsLayout, DepthReadOnly, StencilReadOnly, RenderCommands, UsageScope, Resources);
+        var bundle = new GpuRenderBundle(Device, descriptor?.Label, TargetsLayout, DepthReadOnly, StencilReadOnly, RenderCommands, DrawCount, UsageScope, Resources);
         string? error = null;
         if (State == GpuEncoderState.Ended)
         {
@@ -660,13 +669,14 @@ public sealed class GpuRenderBundleEncoder : GpuRenderCommandsMixin
 [IdlInterface("GPURenderBundle", "https://gpuweb.github.io/gpuweb/#gpurenderbundle")]
 public sealed class GpuRenderBundle : GpuObjectBase
 {
-    internal GpuRenderBundle(GpuDevice device, string? label, GpuRenderTargetsLayout layout, bool depthReadOnly, bool stencilReadOnly, IReadOnlyList<GpuRenderCommand> commands, GpuUsageScope usageScope, GpuResourceSet resources)
+    internal GpuRenderBundle(GpuDevice device, string? label, GpuRenderTargetsLayout layout, bool depthReadOnly, bool stencilReadOnly, IReadOnlyList<GpuRenderCommand> commands, ulong drawCount, GpuUsageScope usageScope, GpuResourceSet resources)
         : base(device, label)
     {
         TargetsLayout = layout;
         DepthReadOnly = depthReadOnly;
         StencilReadOnly = stencilReadOnly;
         Commands = commands;
+        DrawCount = drawCount;
         UsageScope = usageScope;
         Resources = resources;
     }
@@ -678,6 +688,9 @@ public sealed class GpuRenderBundle : GpuObjectBase
     internal bool StencilReadOnly { get; }
 
     internal IReadOnlyList<GpuRenderCommand> Commands { get; }
+
+    /// <summary>The number of draws of <see cref="Commands"/>.</summary>
+    internal ulong DrawCount { get; }
 
     internal GpuUsageScope UsageScope { get; }
 

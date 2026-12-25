@@ -9,13 +9,14 @@ namespace Meziantou.Framework.Http.Htpasswd.Fuzz;
 /// An htpasswd file is parsed with every overload of <see cref="HtpasswdFile"/>, and the entries are compared with a
 /// reference parser of the format. Verifying a password against any entry never throws, whatever its hash looks like,
 /// and agrees with an oracle for the schemes that have one (bcrypt through <see cref="Bcrypt.Verify(string, string)"/>,
-/// <c>{SHA}</c> through the BCL, plaintext). Files written from a username and a password verify, unless the password is
+/// <c>{SHA}</c> through the BCL, plaintext). A bcrypt hash above the maximum work factor is rejected without being computed. Files written from a username and a password verify, unless the password is
 /// longer than 255 bytes, and an unknown user is rejected whatever its password.
 /// </summary>
 public static partial class HtpasswdFuzzTargets
 {
-    // Verifying a bcrypt hash costs 2^cost rounds of the key schedule, and the cost comes from the hash: HtpasswdFile has
-    // no cap, so "$2y$31$..." takes days to verify. The targets only verify hashes they can verify quickly.
+    // Verifying a bcrypt hash costs 2^cost rounds of the key schedule, and the cost comes from the hash. The default limit
+    // of HtpasswdFile still takes seconds, so the targets only verify hashes they can verify quickly. The files parsed with
+    // this limit reject the others: a hash they compute anyway makes the target time out.
     private const int MaxBcryptWorkFactor = 5;
 
     // The library rejects more than 10,000,000 rounds, which still takes seconds per verification
@@ -32,7 +33,7 @@ public static partial class HtpasswdFuzzTargets
         ":", "\n", "\r\n", "\r", "#", " ", "\t", "alice", "bob", "password",
         "$2a$", "$2b$", "$2y$", "$2x$", "$2$", "$04$", "$05$", "$31$", "$99$",
         "{SHA}", "=", "$apr1$", "$1$", "$5$", "$6$", "rounds=", "rounds=1000$", "rounds=5000$", "rounds=10000000$", "rounds=999999999$",
-        "salt1234$", "toolongsaltstrin$", "./", "W6ph5Mm5Pz8GgiULbPgzG37mj9g=", "é", "€", "🔒",
+        ":comment", "::", "salt1234$", "ab-c+d$", "sél$", "toolongsaltstrin$", "./", "W6ph5Mm5Pz8GgiULbPgzG37mj9g=", "é", "€", "🔒",
     ];
 
     /// <summary>
@@ -55,7 +56,16 @@ public static partial class HtpasswdFuzzTargets
         [
             HtpasswdFile.Parse(content.AsSpan(), allowPlaintextPasswords),
             HtpasswdFile.LoadAsync(new StringReader(content), allowPlaintextPasswords, CancellationToken.None).GetAwaiter().GetResult(),
+            HtpasswdFile.Parse(content, new HtpasswdFileOptions { AllowPlaintextPasswords = allowPlaintextPasswords }),
             .. allowPlaintextPasswords ? Array.Empty<HtpasswdFile>() : [HtpasswdFile.Parse(content), HtpasswdFile.Parse(content.AsSpan())],
+        ];
+
+        var limitedOptions = new HtpasswdFileOptions { AllowPlaintextPasswords = allowPlaintextPasswords, MaxBcryptWorkFactor = MaxBcryptWorkFactor };
+        var limitedFile = HtpasswdFile.Parse(content, limitedOptions);
+        HtpasswdFile[] otherLimitedFiles =
+        [
+            HtpasswdFile.Parse(content.AsSpan(), limitedOptions),
+            HtpasswdFile.LoadAsync(new StringReader(content), limitedOptions, CancellationToken.None).GetAwaiter().GetResult(),
         ];
 
         var expectedEntries = ReferenceParse(content);
@@ -73,12 +83,21 @@ public static partial class HtpasswdFuzzTargets
         var unknownUserPasswordHash = file.UnknownUserPasswordHash;
         FuzzAssert.True(unknownUserPasswordHash is null || expectedEntries.Exists(entry => string.Equals(entry.Hash, unknownUserPasswordHash, StringComparison.Ordinal)), $"The password of an unknown user is verified against {FuzzAssert.Format(unknownUserPasswordHash)}, which is not the hash of an entry");
 
+        foreach (var parsed in (HtpasswdFile[])[limitedFile, .. otherLimitedFiles])
+        {
+            FuzzAssert.Equal(MaxBcryptWorkFactor, parsed.MaxBcryptWorkFactor, "MaxBcryptWorkFactor is not the parsed option");
+            FuzzAssert.Equal(limitedFile.UnknownUserPasswordHash, parsed.UnknownUserPasswordHash, "The overloads of Parse verify the password of an unknown user against different hashes");
+            FuzzAssert.True(parsed.UnknownUserPasswordHash is not { } hash || !IsBcryptHash(hash) || GetBcryptWorkFactor(hash) <= MaxBcryptWorkFactor, "The password of an unknown user is verified against a hash above the maximum work factor");
+        }
+
         // The password of an unknown user is verified against the hash of an entry, which may be any of them
-        var canVerifyUnknownUsers = expectedEntries.TrueForAll(entry => CanVerifyQuickly(entry.Hash));
+        var canVerifyUnknownUsers = expectedEntries.TrueForAll(entry => CanVerifyQuickly(entry.Hash, file.MaxBcryptWorkFactor));
         foreach (var (username, hash) in expectedEntries.Take(MaxVerifiedEntries))
         {
             CheckVerify(file, others, username, hash, candidate);
             CheckVerify(file, others, username, hash, hash);
+            CheckVerify(limitedFile, otherLimitedFiles, username, hash, candidate);
+            CheckVerify(limitedFile, otherLimitedFiles, username, hash, hash);
 
             // A username cannot contain ':', so this one is never in the file
             if (canVerifyUnknownUsers)
@@ -154,7 +173,7 @@ public static partial class HtpasswdFuzzTargets
         FuzzAssert.Equal(isShortEnough, file.VerifyCredentials(username.AsSpan(), password.AsSpan()), $"Verifying the password of {FuzzAssert.Format(username)} as spans");
 
         // The password of an unknown user may be verified against the hash of the written entry, which it matches
-        if (ReferenceParse(content).TrueForAll(entry => CanVerifyQuickly(entry.Hash)))
+        if (ReferenceParse(content).TrueForAll(entry => CanVerifyQuickly(entry.Hash, file.MaxBcryptWorkFactor)))
         {
             FuzzAssert.False(file.VerifyCredentials(username + ":", password), $"The unknown user {FuzzAssert.Format(username + ":")} is accepted with the password of {FuzzAssert.Format(username)}");
         }
@@ -169,7 +188,7 @@ public static partial class HtpasswdFuzzTargets
 
     private static void CheckVerify(HtpasswdFile file, HtpasswdFile[] others, string username, string hash, string password)
     {
-        if (!CanVerifyQuickly(hash))
+        if (!CanVerifyQuickly(hash, file.MaxBcryptWorkFactor))
             return;
 
         var result = file.VerifyCredentials(username, password);
@@ -179,7 +198,7 @@ public static partial class HtpasswdFuzzTargets
             FuzzAssert.Equal(result, other.VerifyCredentials(username, password), "The overloads of Parse give files that verify differently");
         }
 
-        var expected = GetExpectedResult(hash, password, file.AllowPlaintextPasswords);
+        var expected = GetExpectedResult(hash, password, file);
         if (expected is not null)
         {
             FuzzAssert.Equal(expected.Value, result, $"Verifying {FuzzAssert.Format(password)} against {FuzzAssert.Format(hash)}");
@@ -187,14 +206,14 @@ public static partial class HtpasswdFuzzTargets
     }
 
     /// <summary>Gets the result of the verification from an oracle, or <see langword="null"/> when the scheme has none.</summary>
-    private static bool? GetExpectedResult(string hash, string password, bool allowPlaintextPasswords)
+    private static bool? GetExpectedResult(string hash, string password, HtpasswdFile file)
     {
         if (Encoding.UTF8.GetByteCount(password) > MaxPasswordLengthInBytes)
             return false;
 
         // Bcrypt.Verify returns false for a malformed hash
-        if (StartsWithAny(hash, BcryptPrefixes))
-            return Bcrypt.Verify(password, hash);
+        if (IsBcryptHash(hash))
+            return !(GetBcryptWorkFactor(hash) > file.MaxBcryptWorkFactor) && Bcrypt.Verify(password, hash);
 
         if (hash.StartsWith("{SHA}", StringComparison.Ordinal))
             return string.Equals(hash[5..], ComputeSha1(password), StringComparison.Ordinal);
@@ -202,21 +221,23 @@ public static partial class HtpasswdFuzzTargets
         if (StartsWithAny(hash, CryptPrefixes))
             return null;
 
-        return allowPlaintextPasswords && string.Equals(hash, password, StringComparison.Ordinal);
+        return file.AllowPlaintextPasswords && string.Equals(hash, password, StringComparison.Ordinal);
     }
 
-    private static bool CanVerifyQuickly(string hash)
-    {
-        if (StartsWithAny(hash, BcryptPrefixes))
-        {
-            // "$2y$NN$": the work factor follows the prefix. A work factor outside the range of bcrypt is rejected before
-            // any round runs.
-            if (hash.Length < 6 || !char.IsAsciiDigit(hash[4]) || !char.IsAsciiDigit(hash[5]))
-                return true;
+    private static bool IsBcryptHash(string hash) => StartsWithAny(hash, BcryptPrefixes);
 
-            var workFactor = ((hash[4] - '0') * 10) + (hash[5] - '0');
-            return workFactor is <= MaxBcryptWorkFactor or > Bcrypt.MaxWorkFactor;
-        }
+    /// <summary>Gets the work factor of a bcrypt hash, or <see langword="null"/> when it does not have one.</summary>
+    private static int? GetBcryptWorkFactor(string hash)
+    {
+        // "$2y$NN$": the work factor follows the prefix
+        return hash.Length >= 6 && char.IsAsciiDigit(hash[4]) && char.IsAsciiDigit(hash[5]) ? ((hash[4] - '0') * 10) + (hash[5] - '0') : null;
+    }
+
+    private static bool CanVerifyQuickly(string hash, int maxBcryptWorkFactor)
+    {
+        // A work factor above the limit is rejected before any round runs
+        if (IsBcryptHash(hash))
+            return GetBcryptWorkFactor(hash) is not { } workFactor || workFactor <= MaxBcryptWorkFactor || workFactor > maxBcryptWorkFactor;
 
         if (hash.StartsWith("$5$", StringComparison.Ordinal) || hash.StartsWith("$6$", StringComparison.Ordinal))
         {
@@ -233,7 +254,7 @@ public static partial class HtpasswdFuzzTargets
         return true;
     }
 
-    /// <summary>The format: lines end with CR, LF or CRLF, are trimmed, and are "username:hash"; the first entry of a username wins.</summary>
+    /// <summary>The format: lines end with CR, LF or CRLF, are trimmed, and are "username:hash"; the first entry of a username wins. A ':' ends the hash.</summary>
     private static List<(string Username, string Hash)> ReferenceParse(string content)
     {
         var entries = new List<(string Username, string Hash)>();
@@ -245,13 +266,13 @@ public static partial class HtpasswdFuzzTargets
                 continue;
 
             var separator = line.IndexOf(':', StringComparison.Ordinal);
-            if (separator <= 0 || separator == line.Length - 1)
+            if (separator <= 0)
                 continue;
 
-            var username = line[..separator];
-            if (usernames.Add(username))
+            var fields = line.Split(':');
+            if (fields[1].Length > 0 && usernames.Add(fields[0]))
             {
-                entries.Add((username, line[(separator + 1)..]));
+                entries.Add((fields[0], fields[1]));
             }
         }
 
@@ -270,7 +291,7 @@ public static partial class HtpasswdFuzzTargets
     private static bool CanBePlaintextHash(string password)
     {
         return password.Length > 0
-            && password.AsSpan().IndexOfAny('\r', '\n') < 0
+            && password.AsSpan().IndexOfAny('\r', '\n', ':') < 0
             && string.Equals(password, password.Trim(), StringComparison.Ordinal)
             && !StartsWithAny(password, BcryptPrefixes)
             && !StartsWithAny(password, CryptPrefixes)
@@ -339,6 +360,9 @@ public static partial class HtpasswdFuzzTargets
             erin:$6$rounds=5000$toolongsaltstrin$lQ8jolhgVRVhY4b5pZKaysCLi0QBxGoNeKQzQ3glMhwllF7oGDZxUhx1yxdYcz/e1JSbq3y6JMxxl8audkUEm0
             frank:password
             """);
+        yield return FuzzSeed.FromText("bcrypt-above-the-limit", [0], "password\0alice:$2y$31$" + bcrypt[7..]);
+        yield return FuzzSeed.FromText("comments", [1], "password\0alice:password:comment\nbob::comment\ncarol:{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=:a:b\n");
+        yield return FuzzSeed.FromText("salts", [0], "password\0alice:$1$ab-c+d$KUnII/EdxQjI9IwvqSofQ.\nbob:$5$sél$VCLJh5wO1fTji5o7DKKxNia4vP0vd2ILQZ1XK85aKQ9\ncarol:$apr1$ab-c+d$sUlh95J0UU1m9NJMMGU0V0\n");
         yield return FuzzSeed.FromText("crlf", [0], "secret\0alice:password\r\nbob:{SHA}5en6G6MezRroT3XKqkdPOmY/BfQ=\r\n");
     }
 

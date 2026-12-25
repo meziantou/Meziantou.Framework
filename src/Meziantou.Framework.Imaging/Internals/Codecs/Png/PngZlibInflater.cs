@@ -35,12 +35,16 @@ internal sealed class PngZlibInflater : IDisposable
     /// </summary>
     public const int MinimumBufferLength = 1024;
 
+    /// <summary>The longest useful window: the history, and room for the bytes decoded after it.</summary>
+    private const int MaximumWindowLength = HistoryLength + (64 * 1024);
+
     /// <summary>The most bytes decoded ahead of those returned (errors are reported that far ahead at most).</summary>
     private const int ReadAhead = 32 * 1024;
 
     private readonly bool _rawDeflate;
     private readonly byte[] _buffer;
-    private readonly byte[] _window;
+    private readonly Func<int, byte[]>? _rentWindow;
+    private byte[] _window;
     private readonly long _outputLimit;
     private readonly ImageFormat _format;
     private DeflateInflater? _inflater = DeflateInflater.Rent();
@@ -64,7 +68,7 @@ internal sealed class PngZlibInflater : IDisposable
     /// <param name="buffer">The storage of one pushed piece (its capacity bounds each push), of <see cref="MinimumBufferLength"/> bytes at least.</param>
     /// <param name="window">
     /// The storage of the decoded bytes: at least <see cref="GetWindowLength"/> bytes for the length of the data of the
-    /// image (a longer window slides less often).
+    /// image (a longer window slides less often). With <paramref name="rentWindow"/>, the output limit does not matter.
     /// </param>
     /// <param name="outputLimit">
     /// The most bytes to decode: the data of the image, and one byte more that shows that the data is longer (none when the
@@ -72,18 +76,23 @@ internal sealed class PngZlibInflater : IDisposable
     /// </param>
     /// <param name="rawDeflate">Whether the datastream is raw deflate data (Apple CgBI) instead of a zlib datastream.</param>
     /// <param name="format">The format of the file, for the messages of the exceptions.</param>
-    public PngZlibInflater(byte[] buffer, byte[] window, long outputLimit, bool rawDeflate, ImageFormat format = ImageFormat.Png)
+    /// <param name="rentWindow">
+    /// Gives a longer window, of the given length at least, to a datastream that is longer than the data of the image, which
+    /// is an error without it. The previous window must stay valid as long as the inflater.
+    /// </param>
+    public PngZlibInflater(byte[] buffer, byte[] window, long outputLimit, bool rawDeflate, ImageFormat format = ImageFormat.Png, Func<int, byte[]>? rentWindow = null)
     {
         ArgumentNullException.ThrowIfNull(buffer);
         ArgumentNullException.ThrowIfNull(window);
         ArgumentOutOfRangeException.ThrowIfNegative(outputLimit);
         ArgumentOutOfRangeException.ThrowIfLessThan(buffer.Length, MinimumBufferLength, nameof(buffer));
-        ArgumentOutOfRangeException.ThrowIfLessThan(window.Length, GetWindowLength(outputLimit), nameof(window));
+        ArgumentOutOfRangeException.ThrowIfLessThan(window.Length, rentWindow is null ? GetWindowLength(outputLimit) : 1024, nameof(window));
         _buffer = buffer;
         _window = window;
         _outputLimit = outputLimit;
         _rawDeflate = rawDeflate;
         _format = format;
+        _rentWindow = rentWindow;
         _stage = rawDeflate ? Stage.Deflate : Stage.Header;
         _inflater.Reset();
     }
@@ -112,7 +121,7 @@ internal sealed class PngZlibInflater : IDisposable
     /// the data never slides, the bytes the decoder does not take before more data are decoded show that the data is
     /// longer than the image, and the decoder always has 258 bytes (a match) of room once the window returned its bytes.
     /// </remarks>
-    public static int GetWindowLength(long dataLength) => (int)Math.Min(HistoryLength + (64 * 1024), dataLength + 1024);
+    public static int GetWindowLength(long dataLength) => (int)Math.Min(MaximumWindowLength, dataLength + 1024);
 
     /// <summary>Copies the next piece of compressed data; the previous piece must have been read completely.</summary>
     /// <returns>The number of bytes copied (at most the buffer capacity, less the bytes kept from the previous piece).</returns>
@@ -211,6 +220,14 @@ internal sealed class PngZlibInflater : IDisposable
                             // longer than the image, which the bytes not returned yet show
                             if (start == _windowPosition)
                             {
+                                if (_rentWindow is not null && _window.Length < MaximumWindowLength)
+                                {
+                                    var window = _rentWindow(MaximumWindowLength);
+                                    _window.AsSpan(0, _windowPosition).CopyTo(window);
+                                    _window = window;
+                                    break;
+                                }
+
                                 if (_windowPosition < HistoryLength)
                                     throw Invalid($"The {FormatName} image data decompresses to more bytes than the image needs.");
 

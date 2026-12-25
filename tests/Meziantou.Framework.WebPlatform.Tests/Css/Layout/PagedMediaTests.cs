@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Rendering;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
@@ -1327,6 +1329,206 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("display: grid; grid-template-columns: 1fr 1fr", "")]
+    [InlineData("display: flex; flex-wrap: wrap", "flex: none; width: 100px; box-sizing: border-box")]
+    [InlineData("display: table; width: 100%; table-layout: fixed", "")]
+    [InlineData("display: grid; grid-template-columns: 1fr 1fr", "nested")]
+    public void Pages_RowBrokenInBalancedColumns_HasTheBlockSizeOfItsRestOnTheNextPage(string container, string itemStyle)
+    {
+        // Each column of the first page ends with 10px without a line: the rows (40px and 4 lines of 30px) have more content on the second
+        // page than the strip after 600px. The second page has 2 lines of the fourth row, and the fifth row: columns of 130px (2 lines,
+        // 40px and a line; 3 lines), as in Chromium for the table and the flex container
+        var text = string.Join(' ', Enumerable.Repeat("XXXX", 8));
+        var isTable = container.StartsWith("display: table", StringComparison.Ordinal);
+        var row = itemStyle == "nested"
+            ? $"<div style='display: grid'><div class=item>{text}</div></div><div></div>"
+            : $"<div class=item style='{itemStyle}'>{text}</div><div style='{itemStyle}'></div>";
+        if (isTable)
+        {
+            row = $"<div style='display: table-row'><div class=item style='display: table-cell'>{text}</div><div style='display: table-cell'></div></div>";
+        }
+
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } body { orphans: 1; widows: 1 } .item { padding-top: 40px; line-height: 30px }</style>
+            <div style="columns: 2; column-gap: 0"><div style="{{container}}">{{string.Concat(Enumerable.Repeat(row, 5))}}</div></div>
+            <p id=after style="margin: 0">XXXX</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal(41, pages.Sum(page => CountWords(page.Content)));
+        Assert.Equal([(1, new PhysicalRect(0, 130, 400, 10))], GetPageRects(pages, document.GetElementById("after")!));
+    }
+
+    [Theory]
+    [InlineData(300, 3, 14, 1)]
+    [InlineData(310, 1, 82, 2)]
+    public void Pages_LastLinesOfAnItemInBalancedColumns_AreKeptTogetherOnTheNextPage(int pageHeight, int rows, int words, int lastPage)
+    {
+        // Two lines of 30px remain for the last page: they are not in two columns (the orphans), and the paragraph follows them. In the
+        // second case, each column has 10 lines and 10px without a line: the lines that remain are after the end of the strip
+        var row = $"<div class=item>{string.Join(' ', Enumerable.Repeat("XXXX", words))}</div><div></div>";
+        var document = Parse($$"""
+            <style>@page { size: 400px {{pageHeight}}px; margin: 0 } .item { line-height: 30px }</style>
+            <div style="columns: 2; column-gap: 0"><div style="display: grid; grid-template-columns: 1fr 1fr">{{string.Concat(Enumerable.Repeat(row, rows))}}</div></div>
+            <p id=after style="margin: 0">XXXX</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(lastPage + 1, pages.Count);
+        Assert.Equal((rows * words) + 1, pages.Sum(page => CountWords(page.Content)));
+        Assert.Equal([(lastPage, new PhysicalRect(0, 60, 400, 10))], GetPageRects(pages, document.GetElementById("after")!));
+    }
+
+    // The lines of the item that remain for the second page (the line that is broken by the end of the page, and the widows) are in its
+    // first column. The forced break after them is in the content of the page (18 and 20 lines), or at its start (17 and 22 lines)
+    [Theory]
+    [InlineData(18, 7, 140)]
+    [InlineData(20, 6, 120)]
+    [InlineData(17, 7, 140)]
+    [InlineData(22, 4, 120)]
+    public void Pages_ForcedBreakAfterAnItemContinuedInBalancedColumns_StartsAColumnAsTallAsItsContent(int itemLines, int nextLines, int after)
+    {
+        static string Lines(int count) => string.Join("<br>", Enumerable.Repeat("XXXX", count));
+        foreach (var style in new[] { "display: block", "display: grid", "display: flex", "display: table" })
+        {
+            var document = Parse($$"""
+                <style>@page { size: 300px 179px; margin: 0 } .columns { columns: 2; column-gap: 0; line-height: 20px }</style>
+                <div class=columns><div style="{{style}}"><div>{{Lines(itemLines)}}</div></div><div style="break-before: column">{{Lines(nextLines)}}</div></div>
+                <p id=after style="margin: 0">XXXX</p>
+                """);
+            using var session = document.BeginPrint(Options);
+            var pages = session.GetPages();
+            Assert.Equal(2, pages.Count);
+
+            // (the line breaks between the lines are counted too)
+            Assert.Equal((2 * (itemLines + nextLines)) - 1, pages.Sum(page => CountWords(page.Content)));
+            Assert.Equal([(1, new PhysicalRect(0, after, 300, 10))], GetPageRects(pages, document.GetElementById("after")!));
+        }
+    }
+
+    [Theory]
+    // A block that does not fit in the last columns of the box overflows them beside the lines before it, as on the screen
+    [InlineData("columns: 2; height: 100px", "XXXX<div class=whole>#6</div>", 1, 600)]
+    // An item taller than the columns of the next page starts in the first one after the previous item
+    [InlineData("columns: 3; height: 300px", "<div style='display: flex; flex-direction: column'><div>#27</div><div class=whole>#8</div></div>", 2, 500)]
+    [InlineData("columns: 2; max-height: 240px", "<div style='display: flex; flex-direction: column'><div class=whole>#19</div><div class=whole>#6</div></div>", 3, 900)]
+    // The box is not moved to the next page, where its columns would not be taller
+    [InlineData("columns: 3; height: 100px; margin-bottom: 100px", "<div>#4</div><div class=whole>#6</div>", 1, 600)]
+    public void Pages_UnbreakableContentInTheLastColumnsOfADefiniteHeight_StaysNearThePage(string columns, string content, int pageCount, int maxRight)
+    {
+        content = Regex.Replace(content, "#(?<count>[0-9]+)", match => string.Join("<br>", Enumerable.Repeat("XXXX", int.Parse(match.Groups["count"].Value, CultureInfo.InvariantCulture))), RegexOptions.None, TimeSpan.FromSeconds(10));
+        var document = Parse($$"""
+            <style>@page { size: 300px 179px; margin: 0 } .columns { column-gap: 0; line-height: 20px; {{columns}} } .whole { break-inside: avoid }</style>
+            <div style="line-height: 20px">XXXX</div><div class=columns>{{content}}</div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(pageCount, pages.Count);
+        Assert.True(pages.SelectMany(page => GetLineRects(page.Content)).Max(rect => rect.X + rect.Width) <= maxRight);
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(205)]
+    public void Pages_ContentAfterANestedGridInBalancedColumns_FollowsTheEndOfItsRowInThePage(int width)
+    {
+        // The last page starts with 22 lines of 20px of the nested grid: columns of 220px, although 190px of the strip remain. When the
+        // pages have another inline size than the first one, the last one is split after the columns
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+        var row = $"<div style='padding-top: 40px; line-height: 30px'>{Words(8)}</div><div style='display: grid'><div style='line-height: 20px'>{Words(39)}</div></div>";
+        var document = Parse($$"""
+            <style>@page { size: {{width}}px 295px; margin: 0 } @page :first { size: 200px 295px }</style>
+            <div style="columns: 2; column-gap: 0"><div style="display: grid; grid-template-columns: 50px 50px">{{row}}{{row}}</div></div>
+            <p id=after style="margin: 0">XXXX</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(3, pages.Count);
+        Assert.Equal(95, pages.Sum(page => CountWords(page.Content)));
+        Assert.Equal([(2, new PhysicalRect(0, 220, width, 10))], GetPageRects(pages, document.GetElementById("after")!));
+    }
+
+    [Theory]
+    [InlineData("display: flex; flex-wrap: wrap", "flex: none; width: 50%")]
+    [InlineData("display: grid; grid-template-columns: 1fr 1fr", "")]
+    [InlineData("display: table; width: 100%; table-layout: fixed", "display: table-cell")]
+    public void Pages_RowThatAvoidsBreaksTallerThanAColumn_EndsInTheNextPages(string container, string cellStyle)
+    {
+        // The second row (300px) does not fit in a column: it is pushed alone from the start of the second column, whose block size is
+        // taken from its track. The end of its box is after the end of the track, in a next page: the rows after it are placed there
+        // (the pages did not end)
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+        string Row(string style, int words)
+        {
+            var cells = $"<div style='{cellStyle}; {style}'>{Words(words)}</div><div style='{cellStyle}'></div>";
+            return cellStyle.StartsWith("display: table-cell", StringComparison.Ordinal) ? $"<div style='display: table-row'>{cells}</div>" : cells;
+        }
+
+        var document = Parse($$"""
+            <style>@page { size: 400px 275px; margin: 0 }</style>
+            <div style="columns: 2; column-gap: 0; line-height: 30px"><div style="{{container}}">{{Row("height: 114px", 0)}}{{Row("break-inside: avoid", 19)}}{{Row("", 5)}}{{Row("", 9)}}</div></div>
+            <p id=after style="margin: 0">XXXX</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.InRange(pages.Count, 2, 4);
+        Assert.Equal(34, pages.Sum(page => CountWords(page.Content)));
+        Assert.Equal(pages.Count - 1, Assert.Single(GetPageRects(pages, document.GetElementById("after")!)).Page);
+    }
+
+    [Theory]
+    [InlineData("<table style='border-spacing: 0; width: 100%'><thead><tr><td style='padding: 0; height: 40px'></thead><tr><td style='padding: 0'>", "</table>", "", 40, 0)]
+    [InlineData("<table style='border-spacing: 0; width: 100%'><thead><tr><td style='padding: 0; height: 40px'></thead><tfoot><tr><td style='padding: 0; height: 20px'></tfoot><tr><td style='padding: 0'>", "</table>", "", 40, 20)]
+    [InlineData("<div style='box-decoration-break: clone; padding: 40px 0 20px'>", "</div>", "", 40, 20)]
+    [InlineData("<table style='border-spacing: 0; width: 100%'><thead><tr><td style='padding: 0; height: 40px'></thead><tr><td style='padding: 0'>", "</table>", "; box-decoration-break: clone; padding: 10px 0 30px", 50, 30)]
+    public void Pages_ColumnsInABoxThatRepeatsItsEdges_ContinueAfterThem(string start, string end, string style, double startEdges, double endEdges)
+    {
+        // The columns of the next pages start after the header of the table (or the edges of the box) that is repeated in them, and end
+        // before the footer. The lines before a column spanner, and the ones of a column spanner, too
+        static string Lines(int start, int count) => string.Concat(Enumerable.Range(start, count).Select(i => $"<div>w{i}</div>"));
+        foreach (var content in new[] { Lines(0, 60), Lines(0, 30) + "<div style='column-span: all'>" + Lines(30, 30) + "</div>" })
+        {
+            var document = Parse($$"""
+                <style>@page { size: 400px 300px; margin: 0 }</style>
+                {{start}}<div style="columns: 2; line-height: 20px{{style}}">{{content}}</div>{{end}}
+                """);
+            using var session = document.BeginPrint(Options);
+            var pages = session.GetPages();
+            Assert.True(pages.Count > 1);
+            Assert.Equal(60, pages.Sum(page => CountWords(page.Content)));
+            foreach (var page in pages)
+            {
+                var lines = GetLineRects(page.Content);
+                Assert.NotEmpty(lines);
+                Assert.Equal(startEdges, lines.Min(line => line.Y), 0.5);
+                Assert.InRange(lines.Max(line => line.Bottom), 0, 300 - endEdges + 0.5);
+            }
+        }
+    }
+
+    [Fact]
+    public void Pages_NestedGridBrokenInAMultiColumnContainerContinuedOnAPageOfAnotherInlineSize_HasTheBlockSizeOfItsRest()
+    {
+        // The strip of the columns is laid out twice for the second page: the padding of the first item is before its content after the
+        // break, so the content of the nested grid is moved down to the same position. The nested grid is measured again with the
+        // space added before its content. On the first page, the second item has 15 words (lines of 20px); on the second page, two
+        // words per line: 23 lines remain
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } @page :first { size: 200px 300px }</style>
+            <div style="columns: 2; column-gap: 0"><div style="height: 300px"></div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr"><div style="padding-top: 40px; line-height: 30px">{{Words(20)}}</div><div style="display: grid"><div id=b style="line-height: 20px">{{Words(60)}}</div></div></div>
+            <div id=after style="height: 10px"></div></div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal([(0, new PhysicalRect(150, 0, 50, 300)), (1, new PhysicalRect(100, 0, 100, 240)), (1, new PhysicalRect(300, 0, 100, 220))], GetPageRects(pages, document.GetElementById("b")!));
+        Assert.Equal([(1, new PhysicalRect(200, 220, 200, 10))], GetPageRects(pages, document.GetElementById("after")!));
+    }
+
+    [Theory]
     [InlineData("height: 400px")]
     [InlineData("max-height: 400px")]
     public void Pages_MultiColumnContainerWithABlockSizeContinuedOnAPageOfAnotherInlineSizeIsLaidOutInIt(string style)
@@ -1416,6 +1618,39 @@ public sealed class PagedMediaTests : IDisposable
             Assert.Equal(new PhysicalSize(100, 50), Assert.Single(rects).Rect.Size);
             Assert.True(rects[0].Rect.X + rects[0].Rect.Width <= 400, $"r{i} is in the page: {rects[0]}");
         }
+    }
+
+    // An item that ends after the end of its row or of its container continues in the next pages: each page takes its block size
+    // from the item, and the last page is the one where its content ends, as in Blink
+    [Theory]
+    [InlineData("<div style='height: 100px; display: flex; align-items: flex-start'><div>{0}</div></div>", 14, 2)]
+    [InlineData("<div style='height: 100px; display: flex; align-items: flex-start'><div>{0}</div></div>after", 40, 4)]
+    [InlineData("<div style='height: 100px; display: flex; align-items: flex-start'><div>{0}</div><div>{0}</div></div>after", 40, 4)]
+    [InlineData("<div style='height: 100vh; display: flex; align-items: center'><main>{0}</main></div>", 30, 2)]
+    [InlineData("<div style='max-height: 50px; display: flex; align-items: start'><div style='border: 3px solid'>{0}</div></div>after<p>end", 30, 3)]
+    [InlineData("<div style='display: grid; grid-template-rows: 60px; align-items: start'><div>{0}</div></div>after<p>end", 30, 3)]
+    [InlineData("<div style='display: flex; height: 100px'><table><tr><td>{0}</table></div>after", 30, 3)]
+    [InlineData("<div style='display: grid; grid-auto-rows: 40px'><table><tr><td>{0}</table></div>after", 30, 3)]
+    [InlineData("<div style='display: grid; grid-template-rows: 200px'><table><tr><td>{0}</table></div>", 40, 4)]
+    [InlineData("<div style='float: left'>a<br>a<br>a<br>a</div><div style='display: grid; grid-template-rows: 70px'><table><tr><td>{0}</table></div>", 20, 3)]
+    public void Pages_ItemThatEndsAfterItsRowEndsWithItsContent(string format, int lineCount, int pageCount)
+    {
+        var lines = string.Join("<br>", Enumerable.Repeat("XXXX", lineCount));
+        var document = Parse($"<style>@page {{ size: 400px 275px; margin: 0 }} body {{ line-height: 20px }}</style>{string.Format(CultureInfo.InvariantCulture, format, lines)}");
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(pageCount, pages.Count);
+        Assert.NotEmpty(GetLineRects(pages[^1].Content));
+    }
+
+    [Fact]
+    public void Pages_PaddingAfterAnItemThatEndsAfterItsRowIsNotCut()
+    {
+        // The content of the item ends on the third page, and the 800px of padding after its row of 60px need the next ones
+        var lines = string.Join("<br>", Enumerable.Repeat("XXXX", 30));
+        var document = Parse($"<style>@page {{ size: 400px 275px; margin: 0 }} body {{ line-height: 20px }}</style><div style='padding-bottom: 800px; background: red'><div style='display: grid; grid-template-rows: 60px; align-items: start'><div>{lines}</div></div></div>");
+        using var session = document.BeginPrint(Options);
+        Assert.InRange(session.GetPages().Count, 5, 6);
     }
 
     [Fact]
@@ -1740,6 +1975,28 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     /// <summary>Returns the number of words of the text fragments of a fragment and of its descendants.</summary>
+    /// <summary>Returns the rectangles of the line boxes that have text, in the page area.</summary>
+    private static List<PhysicalRect> GetLineRects(Fragment content)
+    {
+        var result = new List<PhysicalRect>();
+        Collect(content, PhysicalOffset.Zero);
+        return result;
+
+        void Collect(Fragment fragment, PhysicalOffset origin)
+        {
+            var offset = origin + fragment.Offset;
+            if (fragment is LineBoxFragment && CountWords(fragment) > 0)
+            {
+                result.Add(new PhysicalRect(offset, fragment.Size));
+            }
+
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                Collect(child, offset);
+            }
+        }
+    }
+
     private static int CountWords(Fragment fragment)
     {
         var count = fragment is TextFragment text ? text.Run.Data[text.Start..text.End].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length : 0;
@@ -1913,8 +2170,8 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
-    [InlineData("<table style='width: 100%; border-spacing: 0; table-layout: fixed'><tr>", "<td id={0} style='padding: 0'>{1}</td>", "</tr></table>", 114)]
-    [InlineData("<table style='width: 100%; border-spacing: 0; table-layout: fixed'><tr>", "<td id={0} style='padding: 0; vertical-align: bottom'>{1}</td>", "</tr></table>", 110)]
+    [InlineData("<table style='width: 100%; border-spacing: 0; table-layout: fixed'><tr>", "<td id={0} style='padding: 0'>{1}</td>", "</tr></table>", 120)]
+    [InlineData("<table style='width: 100%; border-spacing: 0; table-layout: fixed'><tr>", "<td id={0} style='padding: 0; vertical-align: bottom'>{1}</td>", "</tr></table>", 120)]
     [InlineData("<div style='display: grid; grid-template-columns: 1fr 1fr'>", "<div id={0}>{1}</div>", "</div>", 120)]
     [InlineData("<div style='display: flex'>", "<div id={0} style='flex: 1 1 0'>{1}</div>", "</div>", 120)]
     [InlineData("<div style='display: flex; flex-wrap: wrap'>", "<div id={0} style='width: 50%'>{1}</div>", "</div>", 120)]
@@ -1923,9 +2180,8 @@ public sealed class PagedMediaTests : IDisposable
         // The first page is 200px wide (2 words of 40px per line in each item), the next ones 400px wide (4 words per line): the
         // break crosses the row, and the line boxes of each item after the break start again from the first word that is not on
         // the first page, at the same position. The first item has 80 words (60 on the first page, 5 lines of 4 words after
-        // it), the second one 70 (10 words after it, in 3 lines). The cells of a table are aligned in the first page (the
-        // second cell, 50px shorter than the row, starts 25px lower with vertical-align: middle, 50px lower with bottom, and its
-        // own break is before its line that crosses the break), not in the second one
+        // it), the second one 70 (10 words after it, in 3 lines). The cells of a table are broken: they are not aligned
+        // (vertical-align: middle or bottom), in the first page nor in the second one
         var document = Parse($$"""
             <style>@page { size: 400px 300px; margin: 0 } @page :first { size: 200px 300px }</style>
             {{start}}{{string.Format(CultureInfo.InvariantCulture, item, "a", Words(80))}}{{string.Format(CultureInfo.InvariantCulture, item, "b", Words(70))}}{{end}}
@@ -2738,7 +2994,7 @@ public sealed class PagedMediaTests : IDisposable
     [Theory]
     [InlineData("columns: 2; column-gap: 0", "height: 100px; break-inside: avoid", "<div id=p style='position: absolute; width: 20px; height: 150px'></div>", 10, "(1, (100, 100, 100x100))", "(1, (0, 200, 200x10))")]
     [InlineData("columns: 2; column-gap: 0; position: relative", "height: 100px; break-inside: avoid", "<div style='anchor-name: --k'></div><div id=p style='position: absolute; position-anchor: --k; top: anchor(bottom); width: 20px; height: 10px'></div>", 10, "(1, (100, 100, 100x100))", "(1, (0, 200, 200x10))")]
-    [InlineData("columns: 2; column-gap: 0", "height: 100px; break-inside: avoid", "<div style='columns: 2; column-gap: 0'><div style='height: 1000px'></div></div>", 4, "(1, (100, 0, 100x100))", "(1, (0, 150, 200x10))")]
+    [InlineData("columns: 2; column-gap: 0", "height: 100px; break-inside: avoid", "<div style='columns: 2; column-gap: 0'><div style='height: 1000px'></div></div>", 4, "(1, (100, 0, 100x100))", "(1, (0, 200, 200x10))")]
     [InlineData("display: grid; grid-template-columns: repeat(auto-fill, 100px); grid-auto-rows: 100px", "", "<div style='grid-column: 1'></div>", 10, "(1, (0, 100, 100x100))", "(1, (0, 200, 200x10))")]
     [InlineData("display: grid; grid-template-columns: repeat(auto-fill, 100px); grid-template-rows: repeat(5, 100px); grid-auto-flow: column", "", "", 10, "(1, (100, 100, 100x100))", "(1, (0, 200, 200x10))")]
     [InlineData("display: flex; flex-wrap: wrap", "flex: 0 0 100px; height: 200px", "", 4, "(0, (100, 200, 100x100)) (1, (100, 0, 100x100))", "(1, (0, 100, 200x10))")]
@@ -2853,6 +3109,203 @@ public sealed class PagedMediaTests : IDisposable
         var pages = session.GetPages();
         Assert.Equal(2, pages.Count);
         Assert.Equal([(0, new PhysicalRect(0, 20, 100, 160)), (1, new PhysicalRect(0, 20, 100, 160))], GetPageRects(pages, document.GetElementById("cell")!));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("border-collapse: collapse")]
+    public void Paint_AllocationsAreProportionalToTheRowsOfATable(string tableStyle)
+    {
+        Measure(100);
+        var allocated = Measure(1000);
+        Assert.InRange(Measure(4000), allocated, allocated * 5);
+
+        long Measure(int rows)
+        {
+            var document = Parse($$"""
+                <style>td { border: 1px solid; padding: 0 }</style>
+                <table style='{{tableStyle}}'><col style='background: silver'><thead><tr><td>A</thead>{{string.Concat(Enumerable.Repeat("<tr><td>X<td>Y<td>Z", rows))}}</table>
+                """);
+            using var session = document.BeginPrint(Options);
+            Assert.True(session.GetPages().Count > rows / 20);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            session.Paint();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
+    public void Paint_CollapsedBordersOfAPageAreTheOnesOfItsRows()
+    {
+        // 18 rows of 11px in each page of 200px, some cells span 3 rows, and a row is not rendered
+        var rows = string.Concat(Enumerable.Range(0, 60).Select(i => $"<tr{(i == 21 ? " style='visibility: collapse'" : "")}>{(i % 3 == 0 ? "<td rowspan=3>X" : "")}<td>Y"));
+        var document = Parse($"<style>table {{ border-collapse: collapse }} td {{ border: 1px solid; padding: 0 }}</style><table>{rows}</table>");
+        using var session = document.BeginPrint(Options);
+        var pages = session.Paint();
+        Assert.Equal(4, pages.Count);
+
+        // The row lines of each page, 11px apart
+        Assert.Equal([19, 19, 19, 6], pages.Select(page => GetRowLines(page).Count));
+        foreach (var page in pages)
+        {
+            var lines = GetRowLines(page);
+            Assert.Equal(Enumerable.Range(0, lines.Count).Select(i => 50d + (i * 11)), lines);
+        }
+
+        static List<double> GetRowLines(PrintedPage page)
+            => [.. page.DisplayList.Items.ToArray().OfType<DrawRectItem>().Where(item => item.Rect is { Width: > 1, Height: <= 1 }).Select(item => item.Rect.Top).Distinct().Order()];
+    }
+
+    // The effects of an inline box apply to its blocks and to its floats on the pages that have no fragment of the inline box
+    [Theory]
+    [InlineData("opacity: 0.4", "<div>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>", 3)]
+    [InlineData("opacity: 0.4", "text<div style='break-before: page'>a<br>a</div><div style='break-before: page'>a</div>text", 3)]
+    [InlineData("opacity: 0.4", "text<b style='float: right'>a<br>a<br>a<br>a<br>a</b>", 2)]
+    [InlineData("opacity: 0.4", "<i>text<div>a<br>a<br>a<br>a<br>a<br>a<br>a<b style='position: relative'>a</b></div></i>", 2)]
+    [InlineData("filter: blur(1px)", "<div>a<br>a<br>a<br>a<br>a<br>a</div>", 2)]
+    public void Paint_EffectsOfAnInlineBoxApplyOnEveryPage(string style, string content, int pageCount)
+    {
+        var document = Parse($$"""
+            <style>@page { size: 200px 200px; margin: 0 } body { margin: 0; font: 20px/50px Ahem } a { {{style}} }</style>
+            <a>{{content}}</a>
+            """);
+        using var session = document.BeginPrint(new PrintOptions());
+
+        // (each page can be painted several times)
+        for (var painting = 0; painting < 2; painting++)
+        {
+            var pages = session.Paint();
+            Assert.Equal(pageCount, pages.Count);
+            foreach (var page in pages)
+            {
+                var saves = new Stack<bool>();
+                var texts = 0;
+                foreach (var item in page.DisplayList.Items)
+                {
+                    switch (item)
+                    {
+                        case SaveItem:
+                            saves.Push(false);
+                            break;
+
+                        case SaveLayerItem layer:
+                            Assert.Equal("a", (layer.Source as Element)?.LocalName);
+                            saves.Push(true);
+                            break;
+
+                        case RestoreItem:
+                            saves.Pop();
+                            break;
+
+                        case DrawGlyphsItem:
+                            texts++;
+                            Assert.Equal(1, saves.Count(isLayer => isLayer));
+                            break;
+                    }
+                }
+
+                Assert.True(texts > 0);
+            }
+        }
+    }
+
+    [Fact]
+    public void Paint_BlocksOfAnInlineStackingContextArePaintedOnTheirPages()
+    {
+        // The first fragment of the inline box is on the first page: its blocks on the next pages, layers or not, are painted there
+        // with the opacity of the inline box
+        var document = Parse("""
+            <style>body { margin: 0 } a { opacity: 0.4 } div { height: 150px }</style>
+            <a href="#">text<div id=a style="background: red"></div><div id=b style="background: lime"></div><div id=c style="background: blue; position: relative"></div>after</a>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.Paint();
+        Assert.Equal(["a b", "b c", "c"], pages.Select(GetTranslucentBoxes));
+
+        static string GetTranslucentBoxes(PrintedPage page)
+        {
+            var layers = 0;
+            var result = new List<string>();
+            foreach (var item in page.DisplayList.Items)
+            {
+                layers += item is SaveLayerItem or SaveItem ? 1 : item is RestoreItem ? -1 : 0;
+                if (item is DrawRectItem { Source: Element { LocalName: "div" } source })
+                {
+                    Assert.True(layers > 0);
+                    result.Add(source.Id);
+                }
+            }
+
+            return string.Join(' ', result);
+        }
+    }
+
+    [Theory]
+    [InlineData("position: fixed; bottom: 0")]
+    [InlineData("position: absolute; top: 0")]
+    [InlineData("position: absolute; top: 250px")]
+    [InlineData("position: absolute; top: 450px")]
+    public void Paint_PositionedBoxInAnInlineStackingContextIsPaintedOnThePagesWithoutTheInlineBox(string style)
+    {
+        // The inline box is on the first page, and the fragments of the box positioned in the page are on others: the pages without
+        // fragment of the inline box paint them in the stacking context of the page
+        var document = Parse($"<span style='opacity: 0.9'>x<div>Title<div id=box style='{style}; width: 20px; height: 10px; background: red'></div></div></span><div style='height: 500px'></div>");
+        using var session = document.BeginPrint(Options);
+        var expected = GetPageRects(session.GetPages(), document.GetElementById("box")!).ConvertAll(rect => rect.Page);
+        Assert.NotEmpty(expected);
+
+        var first = session.Paint();
+        Assert.Equal(expected, GetPages(first));
+
+        // A second painting is the same
+        Assert.Equal(first.Select(page => page.DisplayList.Dump()), session.Paint().Select(page => page.DisplayList.Dump()));
+
+        static List<int> GetPages(IReadOnlyList<PrintedPage> pages)
+            => [.. Enumerable.Range(0, pages.Count).Where(i => pages[i].DisplayList.Items.ToArray().Any(item => item is DrawRectItem { Source: Element { Id: "box" } }))];
+    }
+
+    [Fact]
+    public void Paint_TreeOrderOfTheBoxesIsComputedOnceForAllThePages()
+    {
+        // The fixed positioned boxes are repeated in each page, whose painting order sorts them in tree order
+        var document = Parse($"<div style='position: fixed'>A</div><div style='position: fixed; opacity: 0.5'>B</div>{string.Concat(Enumerable.Repeat("<p style='break-after: page'>X</p>", 20))}");
+        using var session = document.BeginPrint(Options);
+        var pages = session.Paint();
+        Assert.True(pages.Count >= 20);
+        Assert.Equal(1, document.GetLayoutEngine().BoxTreeIndex.ComputeCount);
+    }
+
+    [Theory]
+    [InlineData(91, "", 1, false)]
+    [InlineData(91, "columns: 2; column-gap: 0", 1, false)]
+    [InlineData(100, "columns: 2; column-gap: 0", 13, true)]
+    public void Pages_RowAfterARowThatEndsWithThePageStartsAfterTheRepeatedHeader(int pageHeight, string style, int padding, bool hasFooter)
+    {
+        // The page ends in the border spacing between the two rows, or in the padding of the first row, before the repeated footer:
+        // the spacing disappears, and the second row starts after the header of the next page
+        for (var lines = 4; lines < 40; lines++)
+        {
+            var document = Parse($$"""
+                <style>@page { size: 320px {{pageHeight}}px; margin: 0 } td { padding: 1px 0; line-height: 18px } .long { padding: {{padding}}px 0 }</style>
+                <table style='border-spacing: 2px'>
+                  <thead id=header><tr style='height: 15px'><td></td></tr></thead>
+                  {{(hasFooter ? "<tfoot id=footer><tr style='height: 15px'><td></td></tr></tfoot>" : "")}}
+                  <tbody><tr id=r0><td class=long><div style='{{style}}'>{{string.Join("<br>", Enumerable.Repeat("XX", lines))}}</div></td></tr><tr id=r1><td>XX</td></tr></tbody>
+                </table>
+                """);
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 320, PageHeight = pageHeight });
+            var pages = session.GetPages();
+            var rows = GetPageRects(pages, document.GetElementById("r1")!);
+            Assert.True(rows.Count == 1, $"{lines} lines: the row is in {rows.Count} pages");
+            var (page, row) = rows[0];
+            var headerBottom = GetPageRects(pages, document.GetElementById("header")!).Single(rect => rect.Page == page).Rect.Bottom;
+            Assert.True(row.Top >= headerBottom - 0.01, $"{lines} lines: the row starts at {row.Top}, before the end of the header at {headerBottom}");
+            if (hasFooter)
+            {
+                var footerTop = GetPageRects(pages, document.GetElementById("footer")!).Single(rect => rect.Page == page).Rect.Top;
+                Assert.True(row.Bottom <= footerTop + 0.01, $"{lines} lines: the row ends at {row.Bottom}, after the start of the footer at {footerTop}");
+            }
+        }
     }
 
     [Fact]
@@ -3021,6 +3474,506 @@ public sealed class PagedMediaTests : IDisposable
             foreach (var child in fragment.ChildrenSpan)
             {
                 Count(child);
+            }
+        }
+    }
+
+    /// <summary>Returns the words of each page, sorted, separated by spaces (the pages are separated by <c> | </c>).</summary>
+    private static string GetPageWords(IReadOnlyList<LayoutPage> pages)
+    {
+        return string.Join(" | ", pages.Select(page =>
+        {
+            var words = new List<string>();
+            Collect(page.Content, words);
+            words.Sort(StringComparer.Ordinal);
+            return string.Join(' ', words);
+        }));
+
+        static void Collect(Fragment fragment, List<string> words)
+        {
+            if (fragment is TextFragment text)
+            {
+                words.AddRange(text.Run.Data[text.Start..text.End].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            }
+
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                Collect(child, words);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("<div class=h>a</div><div class=abs>NOTE</div><h1>b</h1>", "NOTE a | b")]
+    [InlineData("<div class=page>a</div><div class=abs>NOTE</div><p class=m>b</p>", "a | NOTE b")]
+    [InlineData("<div class=page>a</div><div class=abs style='bottom: -10px'>NOTE</div><p class=m>b</p>", "a | NOTE b")]
+    [InlineData("<p>LINES</p><div class=abs style='top: 10px'>NOTE</div>", "0 1 2 3 4 NOTE | 5 6 7 8 9 | 10 11")]
+    [InlineData("<p>LINES</p><div class=abs style='top: 80px'>NOTE</div>", "0 1 2 3 4 | 5 6 7 8 9 NOTE | 10 11")]
+    [InlineData("<p>LINES</p><div class=abs style='top: 30px'>A<br>B<br>C<br>D</div>", "0 1 2 3 4 A B | 5 6 7 8 9 C D | 10 11")]
+    [InlineData("<div class=page>a</div><p class=m>LINES</p><div class=abs style='top: 30px'>A<br>B<br>C<br>D</div>", "A B a | 0 1 2 3 4 C D | 5 6 7 8 9 | 10 11")]
+    [InlineData("<div class=h>a<div class=abs>NOTE<div class=abs style='top: 110px'>IN</div></div></div><p>LINES</p>", "0 1 NOTE a | 2 3 4 5 6 | 10 11 7 8 9 IN")]
+    public void Pages_AbsolutelyPositionedBoxIsPrintedOnceAroundABreakToAnotherInlineSize(string body, string expected)
+    {
+        // The document is laid out again from the start of the second page, which is wider: an absolutely positioned box is in the
+        // page of its position, whatever the position in the new layout of the content that was before the break. In the initial
+        // containing block, then in a relatively positioned one
+        body = body.Replace("LINES", string.Join("<br>", Enumerable.Range(0, 12)), StringComparison.Ordinal);
+        foreach (var container in (ReadOnlySpan<string>)["static", "relative"])
+        {
+            var document = Parse($$"""
+                <style>
+                  @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+                  p, h1 { margin: 0; font: inherit } h1 { break-before: page } .m { margin-top: 8px } .h { height: 30px } .page { height: 50px } .abs { position: absolute; left: 50px }
+                </style>
+                <div style='position: {{container}}'>{{body}}</div>
+                """);
+            using var session = document.BeginPrint(Options);
+            var words = GetPageWords(session.GetPages());
+
+            // (a box placed from the block-end edge of a relatively positioned container is not in the same page)
+            if (container == "static" || !body.Contains("bottom", StringComparison.Ordinal))
+            {
+                Assert.Equal(expected, words);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("<p><span class=f>A<br>B<br>C<br>D<br>E<br>F<br>G</span>LINES</p>", "A B C D E a b c d e | F G f g h i j | k l")]
+    [InlineData("<p>a<br>b<br>c<br>d<br><span class=f>A<br>B<br>C</span>REST</p>", "A a b c d e | B C f g h i j | k l")]
+    [InlineData("<p><span class=f>A<br>B</span>LINES</p>", "A B a b c d e | f g h i j | k l")]
+    [InlineData("<p>a<br>b<br>c<br>d<br><span class='f u'>A<br>B<br>C</span>REST</p>", "a b c d e | A B C f g h i j | k l")]
+    [InlineData("<div>a<br>b<br>c<br>d<br><b><div class='f u'>A<br>B<br>C</div></b>REST</div>", "a b c d e | A B C f g h i j | k l")]
+    [InlineData("<p>LINES<br><span class=f>A<br>B</span>m<br>n</p>", "a b c d e | f g h i j | A B k l m n")]
+    [InlineData("<div style='height: 20px'><p>LINES</p></div><div class=f>A<br>B</div>", "A B a b c d e | f g h i j | k l")]
+    [InlineData("<div style='height: 20px'><p>LINES</p></div><p>N<span class=f>A<br>B</span></p>", "A B N a b c d e | f g h i j | k l")]
+    [InlineData("<div style='height: 20px'><p>LINES</p></div><div class=f>A<br>B<br>C<br>D<br>E</div>", "A B C a b c d e | D E f g h i j | k l")]
+    [InlineData("<p>M<br>N<br>O<br>P</p><div class=f>A<br>B<br>C</div><div style='height: 20px; orphans: 1'>LINES</div><div class=f style='clear: both'>D<br>E</div>", "A M N O P a | B C D E b c d e f | g h i j | k l")]
+    public void Pages_FloatOfAParagraphBrokenBetweenPagesOfOtherInlineSizesIsPrintedOnce(string body, string expected)
+    {
+        // The lines after the break are laid out again in the width of the second page, from the line that starts it: the floats
+        // before that line that continue in the page, or that are pushed to it, are printed too, and the ones printed before are not
+        // printed again (also a float after the box that the lines overflow)
+        body = body.Replace("LINES", "a<br>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l", StringComparison.Ordinal)
+            .Replace("REST", "e<br>f<br>g<br>h<br>i<br>j<br>k<br>l", StringComparison.Ordinal);
+        var document = Parse($$"""
+            <style>
+              @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+              p { margin: 0 } b { font: inherit } .f { float: left; width: 50px } .u { break-inside: avoid }
+            </style>
+            {{body}}
+            """);
+        using var session = document.BeginPrint(Options);
+        Assert.Equal(expected, GetPageWords(session.GetPages()));
+    }
+
+    [Fact]
+    public void Pages_FloatAfterABoxWhoseContentIsLongerInTheNextPageIsPrinted()
+    {
+        // In the width of the second page, the first paragraph is taller than its box: the float after the box would be before the
+        // start of that page, and would be lost. The page keeps the width of the first page
+        var document = Parse($$"""
+            <style>
+              @page { size: 100px 50px; margin: 0 } @page :first { size: 400px 50px }
+              p { margin: 0; orphans: 1; widows: 1 }
+            </style>
+            <div style='height: 60px'>
+              <p>{{string.Join(' ', Enumerable.Repeat("mmmmmmmm", 12))}}</p>
+              <p style='break-before: page'>a<br>b<br>c<br>d<br>e<br>f</p>
+            </div>
+            <div style='float: left; width: 50px'>N</div>
+            """);
+        using var session = document.BeginPrint(Options);
+        Assert.EndsWith("mmmmmmmm | N a b c d e | f", GetPageWords(session.GetPages()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pages_AbsolutelyPositionedBoxOfAParagraphBrokenBetweenPagesOfOtherInlineSizesIsPrintedOnce()
+    {
+        // The box is in the first lines of the paragraph, and its inset places it in the second page, where the lines start after it
+        var document = Parse("""
+            <style>
+              @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+              p { margin: 0 } span { position: absolute; left: 50px; top: 70px }
+            </style>
+            <p>a<br>b<span>NOTE</span><br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        Assert.Equal("a b c d e | NOTE f g h i j | k l", GetPageWords(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("<div style='height: 0'>LINES</div>", "a b c d e | f g h i j | k l")]
+    [InlineData("<div style='height: 30px'><p id=t>LINES</p></div><p>N</p>", "N a b c d e | f g h i j | k l", 400)]
+    [InlineData("<section><div style='height: 30px'><p id=t>LINES</p></div><p>N</p></section><p>M</p>", "M N a b c d e | f g h i j | k l", 400)]
+    [InlineData("<div style='height: 30px'><p id=t>LINES</p></div><p style='break-before: page'>N</p>", "a b c d e | N f g h i j | k l")]
+    [InlineData("<div style='height: 20px'><p>LINES</p></div><div style='height: 20px'><p>A<br>B<br>C<br>D<br>E<br>F</p></div>", "A B C a b c d e | D E F f g h i j | k l")]
+    [InlineData("<div style='height: 20px'><p>LINES</p></div><p>A<br>B<br>C<br>D<br>E<br>F</p>", "A B C a b c d e | D E F f g h i j | k l")]
+    [InlineData("<div style='height: 30px'><p>LINES</p></div><p style='position: relative'>N<span style='position: absolute; top: 40px'>O</span></p>", "N a b c d e | O f g h i j | k l")]
+    [InlineData("<div style='height: 60px'><div style='width: 50%; aspect-ratio: 2'></div><p style='break-before: page'>b</p></div><p>N</p>", " | N b")]
+    [InlineData("<div style='display: grid; grid-auto-rows: 20px'><div style='height: 40px'>a<br>b<p style='break-before: page'>c<br>d</p></div><p>N</p></div>", "N a b | c d")]
+    [InlineData("<div style='display: flex'><div><div style='height: 20px'><p>LINES</p></div><p>N</p></div></div>", "N a b c d e | f g h i j | k l")]
+    [InlineData("<div style='display: flex'><div style='width: 50%'><div style='height: 20px'><p>LINES</p></div><p>N</p></div><div style='width: 50%'><p>A<br>B<br>C<br>D<br>E<br>F</p></div></div>", "A B C D E N a b c d e | F f g h i j | k l")]
+    [InlineData("<div style='display: flex'><div><div style='display: grid'><div><div style='height: 20px'><p>LINES</p></div><p>N</p></div></div><p>M</p></div></div>", "M N a b c d e | f g h i j | k l")]
+    [InlineData("<div style='display: grid'><div><div style='height: 20px'><p>LINES</p></div><p>N</p></div></div><p>M</p>", "M N a b c d e | f g h i j | k l")]
+    [InlineData("<table style='border-spacing: 0'><td style='padding: 0'><div style='height: 20px'><p>LINES</p></div><p>N</p></table>", "N a b c d e | f g h i j | k l")]
+    [InlineData("<div style='columns: 2'><div style='height: 20px'><p>LINES</p></div><p>N</p></div>", "N a b c d e f g h i j | k l")]
+    [InlineData("<p>A<br>B</p><div style='display: flex'><div><div style='height: 10px'><p>a</p><p>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l</p></div></div></div>", "A B a b c | d e f g h | i j k l")]
+    [InlineData("<p>A<br>B<br>C<br>D</p><div style='display: flex'><div><div style='height: 10px'><p>a</p><p>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l</p></div></div></div>", "A B C D a | b c d e f | g h i j k | l")]
+    [InlineData("<p>A<br>B<br>C<br>D</p><div style='display: flex'><div style='height: 10px'><p>a</p><p>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l</p></div></div>", "A B C D a | b c d e f | g h i j k | l")]
+    [InlineData("<p>A<br>B<br>C<br>D</p><div style='display: grid'><div style='height: 10px'><p>a</p><p>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l</p></div></div>", "A B C D a | b c d e f | g h i j k | l")]
+    [InlineData("<p>A</p><div style='display: flex'><div><div style='height: 0'><p>LINES</p></div></div></div>", "A a b c d | e f g h i | j k l")]
+    [InlineData("<p>A</p><div style='display: grid'><div style='height: 0'><p>LINES</p></div></div>", "A a b c d | e f g h i | j k l")]
+    [InlineData("<div style='height: 10px'><p>X<br>Y<br>Z</p></div><div style='height: 10px'><p>a<br>b</p><div style='height: 20px'><p>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l<br>m<br>n<br>o</p></div></div>", "X Y Z a b c d | e f g h i | j k l m n | o")]
+    [InlineData("<p>A</p><div><div style='height: 0'><p>LINES<br>LINES</p></div><p>M<br>N</p></div><p>X<br>Y<br>Z</p>", "A M N X Y a b c d | Z e f g h i | a b j k l | c d e f g | h i j k l")]
+    [InlineData("<div style='columns: 2'><div style='height: 20px'><p>LINES</p></div></div>", "a b c d e f g h i j | k l")]
+    public void Pages_ContentThatOverflowsABoxAcrossABreakToAnotherInlineSizeIsPrintedOnce(string body, string expected, double width = 0)
+    {
+        // The box ends before the break, its content continues after it: the second page starts with that content, and the boxes after
+        // the box, printed in the first page, are not printed again. When these boxes continue in the page too, or start in it, the
+        // page has several contents side by side, which keep the layout of the first page (also when the content of the box before the
+        // break is taller in the second page than the box: the box after it would be before the start of the page)
+        body = body.Replace("LINES", "a<br>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l", StringComparison.Ordinal);
+        var document = Parse($$"""
+            <style>
+              @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+              p { margin: 0; orphans: 1; widows: 1 }
+            </style>
+            {{body}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(expected, GetPageWords(pages));
+        if (width != 0)
+        {
+            var rects = GetPageRects(pages, document.GetElementById("t")!);
+            Assert.Equal([(0, 200d), (1, width), (2, width)], rects.Select(rect => (rect.Page, rect.Rect.Width)));
+        }
+    }
+
+    [Theory]
+    [InlineData("<div style='display: grid'><div style='height: 30px'>WORDS</div><div style='height: 20px'>N</div><div>LINES</div></div>")]
+    [InlineData("<div style='display: flex; flex-direction: column'><div style='height: 30px; flex: none'>WORDS</div><div style='height: 20px; flex: none'>N</div><div>LINES</div></div>")]
+    [InlineData("<table style='border-spacing: 0'><tr><td style='padding: 0'><div style='height: 30px'>WORDS</div><tr><td style='padding: 0'><div style='height: 20px'>N</div><tr><td style='padding: 0'>LINES</table>")]
+    [InlineData("<div style='display: flex'><div style='width: 100%'><div style='height: 30px'>WORDS</div><div style='height: 20px'>N</div><p>LINES</p></div></div>")]
+    public void Pages_ContentLongerInTheNextPagesThanItsBoxBeforeTheBreakIsNotPrintedAgain(string body)
+    {
+        // The words fill their box in the first page, and overflow it past the break in the width of the second page: the row is
+        // printed in the first page
+        body = body.Replace("LINES", "a<br>b<br>c<br>d<br>e<br>f<br>g", StringComparison.Ordinal)
+            .Replace("WORDS", string.Join(' ', Enumerable.Repeat("mmmmmmmm", 12)), StringComparison.Ordinal);
+        var document = Parse($$"""
+            <style>
+              @page { size: 100px 50px; margin: 0 } @page :first { size: 400px 50px }
+              p { margin: 0; orphans: 1; widows: 1 }
+            </style>
+            {{body}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = GetPageWords(session.GetPages()).Split(" | ");
+        Assert.Contains("mmmmmmmm", pages[0], StringComparison.Ordinal);
+        Assert.Equal(["a b c d e", "f g"], pages[1..]);
+    }
+
+    [Fact]
+    public void Pages_ContentThatOverflowsABoxBeforeTheColumnsOfAPageOfAnotherInlineSizeIsNotPrintedAgain()
+    {
+        // The columns of the third page start after the end of the content that overflows the first box, printed in the previous pages
+        var document = Parse($$"""
+            <style>
+              @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+              p { margin: 0; orphans: 1; widows: 1 }
+            </style>
+            <p>{{Lines(0, 2)}}</p>
+            <div style='columns: 2; column-gap: 0'>
+              <div style='height: 10px'><p>{{Lines(2, 10)}}</p></div>
+              <div style='height: 60px'><p>{{Lines(12, 9)}}</p><p>{{Lines(21, 31)}}</p></div>
+            </div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var words = GetPageWords(session.GetPages()).Split([' ', '|'], StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(Enumerable.Range(0, 52).Select(GetLine), words.Order(StringComparer.Ordinal));
+
+        static string GetLine(int index) => string.Create(CultureInfo.InvariantCulture, $"L{index:00}");
+        static string Lines(int start, int count) => string.Join("<br>", Enumerable.Range(start, count).Select(GetLine));
+    }
+
+    [Fact]
+    public void Pages_FragmentedBoxAtItsStaticPositionFollowsTheBreaksOfTheContent()
+    {
+        // The absolutely positioned box overflows its page (its descendant is in the next one): it is fragmented apart, from its
+        // static position after the forced break, which is not at its distance from the start of the first page
+        var document = Parse("""
+            <div style='height: 100px'></div>
+            <div style='break-before: page; height: 20px'></div>
+            <div id=box style='position: absolute; width: 10px; height: 10px'><div id=in style='position: absolute; top: 210px; width: 10px; height: 10px'></div></div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal((1, new PhysicalRect(0, 20, 10, 10)), GetPageRects(pages, document.GetElementById("box")!)[0]);
+        Assert.Equal([(2, new PhysicalRect(0, 30, 10, 10))], GetPageRects(pages, document.GetElementById("in")!));
+    }
+
+    [Theory]
+    [InlineData("columns: 2; column-fill: auto", "<div class=l>f0-11</div>t0-39", "f0-8@0:0,5 f9-11@0:150,0 t0-9@0:50,0 t10-12@0:200,0 t13-19@0:150,30 t20-29@1:0,0 t30-39@1:150,0")]
+    [InlineData("columns: 2", "<div class=l>f0-11</div>t0-69", "f0-8@0:0,5 f9-11@0:150,0 t0-9@0:50,0 t10-12@0:200,0 t13-19@0:150,30 t20-29@1:0,0 t30-39@1:150,0 t40-49@2:0,0 t50-59@2:150,0 t60-64@3:0,0 t65-69@3:150,0")]
+    [InlineData("columns: 2; column-fill: auto", "<div class=l>f0-11</div><div class=r>g0-24</div>t0-39", "f0-8@0:0,5 f9-11@0:150,0 g0-8@0:100,3 g9-18@0:250,0 g19-24@1:100,0 t0-9@0:50,0 t10-12@0:200,0 t13-19@0:150,30 t20-29@1:0,0 t30-39@1:150,0")]
+    [InlineData("columns: 2; column-fill: auto", "<div style='padding-top: 2px'><div class=l>f0-29</div>t0-39</div>", "f0-8@0:0,7 f9-18@0:150,0 f19-28@1:0,0 f29-29@1:150,0 t0-8@0:50,2 t9-18@0:200,0 t19-28@1:50,0 t29-29@1:200,0 t30-38@1:150,10 t39-39@2:0,0")]
+    [InlineData("columns: 2; column-fill: auto; height: 250px", "<div class=l>f0-29</div>t0-49", "f0-8@0:0,5 f9-18@0:150,0 f19-28@1:0,0 f29-29@1:150,0 t0-9@0:50,0 t10-19@0:200,0 t20-29@1:50,0 t30-30@1:200,0 t31-39@1:150,10 t40-44@2:0,0 t45-49@2:150,0")]
+    [InlineData("", "<div class=l>f0-29</div>t0-44", "f0-8@0:0,5 f9-18@1:0,0 f19-28@2:0,0 f29-29@3:0,0 t0-9@0:50,0 t10-19@1:50,0 t20-29@2:50,0 t30-30@3:50,0 t31-39@3:0,10 t40-44@4:0,0")]
+    public void Pages_LinesNotAlignedWithTheLinesOfAFloatArePrintedOnce(string style, string html, string expected)
+    {
+        // No position is between two lines of both the float and the text beside it: each of them breaks between its own lines (the
+        // float is a parallel flow), as in Blink, instead of overflowing the column, whose overflow is not printed. Each range of
+        // lines is at the page, the inline position and the block position of its first line
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 50px; padding-top: 5px } .r { float: right; width: 50px; padding-top: 3px }</style>
+            <div style='column-gap: 0; {{style}}'>{{ExpandLineRanges(html)}}</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 300, PageHeight = 100, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("<p style='margin: 4px 0'>t0-9</p><div class=l>f0-0</div><p style='margin: 3px 0'></p>", "f0-0@1:0,0 t0-4@0:0,44 t5-9@0:150,40")]
+    [InlineData("<p style='margin: 4px 0'>t0-9</p><div class=l>f0-0</div>", "f0-0@1:0,0 t0-4@0:0,44 t5-9@0:150,40")]
+    [InlineData("<p style='margin: 4px 0'>t0-9</p><div class=l>f0-0</div><div class=l>g0-0</div><p style='margin: 3px 0'>u0-3</p>", "f0-0@1:0,0 g0-0@1:50,0 t0-4@0:0,44 t5-9@0:150,40 u0-0@1:100,0 u1-3@1:0,10")]
+    public void Pages_FloatThatDoesNotFitAtTheEndOfTheColumnsIsPushedToTheNextPage(string html, string expected)
+    {
+        // The columns start at 40px and the second one ends at 90px: the first line of the float does not fit in the 10px less its
+        // margin that remain. It starts the next column, on the next page, instead of being cut by the end of the page
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 50px }</style>
+            <div style='height: 40px'></div>
+            <div style='columns: 2; column-gap: 0; column-fill: auto; height: 300px'>{{ExpandLineRanges(html)}}</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 300, PageHeight = 98, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Fact]
+    public void Pages_FloatNotAlignedWithTheTextIsNotRepeatedInAPageOfAnotherWidth()
+    {
+        // The float and the text beside it continue in the second page, which is narrower: the content of the page keeps the layout
+        // of the first one, and the content after the float, in the third page, is laid out in its own width
+        var document = Parse($$"""
+            <style>@page { size: 300px 100px; margin: 0 } @page :left { size: 200px 100px } body { orphans: 1; widows: 1 }</style>
+            <div style='float: left; width: 50px; padding-top: 5px'>{{Lines("f", 15)}}</div>{{Lines("t", 32)}}
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 300, PageHeight = 100, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal("f0-8@0:0,5 f9-14@1:0,0 t0-9@0:50,0 t10-15@1:50,0 t16-19@1:0,60 t20-29@2:0,0 t30-31@3:0,0", GetLineRanges(session.GetPages()));
+
+        static string Lines(string prefix, int count) => string.Join("<br>", Enumerable.Range(0, count).Select(i => prefix + i.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public void Pages_BottomAlignedCellsThatSpanTwoRowsAreInTheirPage()
+    {
+        // The first row of each pair has no block size, as its only cell spans the next row: it is at the position of the next row,
+        // which must stay after it (more than 16 rows: a sort that is not stable moves them, and the rows after it are placed late)
+        var rows = string.Concat(Enumerable.Range(0, 15).Select(row => string.Create(CultureInfo.InvariantCulture, $"<tr><td rowspan=2>t{row * 2}<br>t{(row * 2) + 1}</td></tr>")));
+        var document = Parse($$"""
+            <style>table { border-spacing: 0 } td { padding: 5px 0; vertical-align: bottom; width: 60px } thead td, tfoot td { padding: 0; height: 10px }</style>
+            <table><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody>{{rows}}<tr><td>u0</td></tr></tbody></table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 300, PageHeight = 130, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal("t0-1@0:0,15 t2-3@0:60,15 t4-5@0:0,45 t6-7@0:60,45 t8-9@0:0,75 t10-11@0:60,75 t12-12@0:0,105 t13-13@1:0,10 t14-14@0:60,105 t15-15@1:60,10 t16-17@1:0,30 t18-19@1:60,30 t20-21@1:0,60 t22-23@1:60,60 t24-25@1:0,90 t26-27@1:60,90 t28-29@2:0,15 u0-0@2:60,25", GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData(305)]
+    [InlineData(365)]
+    public void Pages_EmptyItemAfterARowThatGrowsIsPrinted(int firstWidth)
+    {
+        // The block size is ignored in the axis of the subgrid: the last item has none. The row before it grows in the pages where its
+        // text continues, and the item is at the end of the page where the row ends, whatever the width of the first page
+        var document = Parse($$"""
+            <style>@page { size: 305px 25px; margin: 0 } @page :first { size: {{firstWidth}}px 25px } #grid > :nth-child(3n) { grid-row: span 2; display: grid; grid-template-rows: subgrid }</style>
+            <div id=grid style='display: grid; grid-template-columns: 1fr 1fr; align-items: start'>
+                <div style='break-inside: avoid'>XXXX</div><div style='height: 3px'></div><div>{{string.Concat(Enumerable.Repeat("XXXX ", 31))}}</div>
+                <div></div><div style='height: 5px'></div><div id=item style='height: 2px'></div>
+            </div>
+            <div>XXXX</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 305, PageHeight = 25, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        var (_, rect) = Assert.Single(GetPageRects(session.GetPages(), document.GetElementById("item")!));
+        Assert.Equal(0, rect.Height);
+    }
+
+    [Theory]
+    [InlineData("<div class=l>f0-4</div><div class=r>g0-4</div><div style='height: 10px'><p>t0-0</p></div>", "f0-2@0:0,0 f3-4@0:100,0 g0-2@0:50,0 g3-4@0:150,0 t0-0@0:100,20")]
+    [InlineData("<div class=l>f0-4</div><div class=r>g0-4</div><div style='height: 10px'><p>t0-2</p></div>", "f0-3@0:0,0 f4-4@0:100,0 g0-3@0:50,0 g4-4@0:150,0 t0-2@0:100,10")]
+    [InlineData("<div class=l>f0-4</div><div class=r>g0-4</div><div style='height: 10px; padding-top: 5px'><div><p>t0-0</p></div></div>", "f0-2@0:0,0 f3-4@0:100,0 g0-2@0:50,0 g3-4@0:150,0 t0-0@0:100,20")]
+    [InlineData("<div class=l>f0-14</div><div class=r>g0-14</div><div style='height: 10px'><p>t0-0</p></div><p>u0-0</p>", "f0-4@0:0,0 f5-9@0:100,0 f10-12@1:0,0 f13-14@1:100,0 g0-4@0:50,0 g5-9@0:150,0 g10-12@1:50,0 g13-14@1:150,0 t0-0@1:100,20 u0-0@1:100,20")]
+    public void Pages_BoxAfterTwoFloatsInColumnsContinuesInTheNextColumn(string html, string expected)
+    {
+        // The floats fill the inline size of the column: the first line of the box is below them, after the end of the box. The gap
+        // before the line is a possible break, the line does not have to be in the column of the box
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } p { margin: 0 } .l { float: left; width: 50px } .r { float: right; width: 50px }</style>
+            <div style='columns: 2; column-gap: 0'>{{ExpandLineRanges(html)}}</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("<div><div class=h0>t0-7</div></div>", "f0-1@0:0,0 t0-2@0:0,20 t3-7@1:0,0", "f0-4@0:0,0 t0-4@1:0,0 t5-7@2:0,0")]
+    [InlineData("<div style='display: flex'><div><div class=h0>t0-7</div></div></div>", "f0-1@0:0,0 t0-2@0:0,20 t3-7@1:0,0", "f0-4@0:0,0 t0-4@1:0,0 t5-7@2:0,0")]
+    [InlineData("<div style='display: flex'><div><div class=h0><p>u0-0</p><p>t0-27</p></div></div></div>", "f0-1@0:0,0 t0-1@0:0,30 t2-6@1:0,0 t7-11@2:0,0 t12-16@3:0,0 t17-21@4:0,0 t22-26@5:0,0 t27-27@6:0,0 u0-0@0:0,20", "f0-4@0:0,0 t0-3@1:0,10 t4-8@2:0,0 t9-13@3:0,0 t14-18@4:0,0 t19-23@5:0,0 t24-27@6:0,0 u0-0@1:0,0")]
+    [InlineData("<div style='display: flex'><div class=item>u0-0</div><div class=item><div class=h0>t0-7</div></div></div>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0 u0-0@0:0,20", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0 u0-0@1:0,0")]
+    [InlineData("<div style='display: flex'><div class=item></div><div class=item><div class=h0>t0-7</div></div></div>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0")]
+    [InlineData("<div style='display: grid; grid-template-columns: 50px 50px'><div><div class=h0>u0-0</div></div><div><div class=h0>t0-7</div></div></div>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0 u0-0@0:0,20", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0 u0-0@1:0,0")]
+    [InlineData("<table><tr><td>u0-0</td><td><div class=h0>t0-7</div></td></tr></table>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0 u0-0@0:0,20", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0 u0-0@1:0,0")]
+    [InlineData("<table><tr><td></td><td><div class=h0>t0-7</div></td></tr></table>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0")]
+    [InlineData("<table><tr><td></td><td><div class=h0><p>t0-7</p><p>u0-7</p></div></td></tr></table>", "f0-1@0:0,0 t0-2@0:50,20 t3-7@1:50,0 u0-4@2:50,0 u5-7@3:50,0", "f0-4@0:0,0 t0-4@1:50,0 t5-7@2:50,0 u0-1@2:50,30 u2-6@3:50,0 u7-7@4:50,0")]
+    public void Pages_LinesThatOverflowABoxWithoutHeightArePrintedOnce(string html, string afterTwoLines, string afterFiveLines)
+    {
+        // The box, and its row, have no block size: the lines that overflow it start with it, and continue in the next pages, whatever
+        // the width of the pages. After five lines, the box is at the end of the first page, which has no room for its lines
+        foreach (var (lineCount, firstWidth) in new[] { (2, 200), (2, 300), (5, 200), (5, 300) })
+        {
+            var document = Parse($$"""
+                <style>
+                    @page { size: 200px 50px; margin: 0 } @page :first { size: {{firstWidth}}px 50px } body { orphans: 1; widows: 1 } p { margin: 0 }
+                    .h0 { height: 0 } .item { width: 50px } table { border-spacing: 0 } td { padding: 0; width: 50px; vertical-align: top }
+                </style>
+                <p>{{ExpandLineRanges(string.Create(CultureInfo.InvariantCulture, $"f0-{lineCount - 1}"))}}</p>
+                {{ExpandLineRanges(html)}}
+                """);
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+            Assert.Equal(lineCount == 2 ? afterTwoLines : afterFiveLines, GetLineRanges(session.GetPages()));
+        }
+    }
+
+    [Theory]
+    [InlineData("<tr><td>f0-7</td><td>t0-1</td><td>u0-0</td></tr>", "f0-2@0:0,20 f3-7@1:0,0 t0-1@0:50,20 u0-0@0:100,20")]
+    [InlineData("<tr class=b><td>f0-7</td><td>t0-1</td><td>u0-0</td></tr>", "f0-2@0:0,20 f3-7@1:0,0 t0-1@0:50,20 u0-0@0:100,20")]
+    [InlineData("<tr><td>f0-7</td><td style='align-content: end'>t0-1</td><td style='align-content: center'>u0-0</td></tr>", "f0-2@0:0,20 f3-7@1:0,0 t0-1@0:50,20 u0-0@0:100,20")]
+    [InlineData("<tr class=l><td><div style='padding-top: 10px'>f0-5</div></td><td>t0-1</td></tr>", "f0-1@0:0,30 f2-5@1:0,0 t0-1@0:50,20")]
+    [InlineData("<tr class=b><td>f0-2</td><td rowspan=2>t0-1</td></tr><tr><td>u0-1</td></tr>", "f0-2@0:0,20 t0-1@0:50,20 u0-1@1:0,0")]
+    [InlineData("<tr><td rowspan=3></td><td>u0-0</td><td rowspan=2></td></tr><tr><td rowspan=2>t0-0</td></tr><tr style='break-inside: avoid'><td>f0-3</td></tr>", "f0-3@1:100,0 t0-0@0:50,30 u0-0@0:50,20")]
+    [InlineData("<tr><td><div style='height: 5px'></div></td></tr></table><table style='border-spacing: 0 4px'><tr><td rowspan=2>t0-1</td><td><div style='height: 19px'></div></td></tr><tr></tr>", "t0-1@0:0,29")]
+    [InlineData("<tr class=b><td>f0-2</td><td>t0-0</td></tr>", "f0-2@0:0,20 t0-0@0:50,40")]
+    [InlineData("<tr class=b><td><div style='height: 40px'></div></td><td>t0-0</td></tr>", "t0-0@0:50,20")]
+    public void Pages_BrokenCellsAreNotAligned(string rows, string expected)
+    {
+        // The table starts at 20px in a page of 50px: the contents of the cells that the end of the page breaks fill their first
+        // fragment, as in Chromium, whatever their alignment (middle by default). The cells that fit in the page are aligned
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } table { border-spacing: 0 } td { padding: 0; width: 50px } .b { vertical-align: bottom } .l { vertical-align: baseline }</style>
+            <div style='height: 20px'></div><table>{{ExpandLineRanges(rows)}}</table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("<div style='columns: 2; column-gap: 0'>f0-5</div>", "f0-2@0:0,10 f3-5@0:50,10")]
+    [InlineData("<div style='columns: 2; column-gap: 0; height: 30px'>f0-2</div>", "f0-1@0:0,10 f2-2@0:50,10")]
+    [InlineData("<div style='contain: size; height: 30px'>f0-0</div>", "f0-0@0:0,10")]
+    [InlineData("<div style='line-height: 30px'>f0-0</div>", "f0-0@0:0,20")]
+    public void Pages_RepeatedFooterFollowsARowWhoseEndEdgesDoNotFit(string content, string expected)
+    {
+        // The content of the cell (30px) fits between the header and the footer, not its block-end padding: the row is broken before the
+        // padding, and is not covered by the footer. The next page has the rest of the row between the header and the footer
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } table { border-spacing: 0 } td { padding: 0 0 20px; width: 100px } thead td, tfoot td { padding: 0; height: 10px }</style>
+            <table><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr id=row><td>{{ExpandLineRanges(content)}}</td></tr></tbody></table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 60, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        var pages = session.GetPages();
+        Assert.Equal(expected, GetLineRanges(pages));
+        var rows = GetPageRects(pages, document.GetElementById("row")!);
+        var headers = GetPageRects(pages, document.QuerySelector("thead")!);
+        var footers = GetPageRects(pages, document.QuerySelector("tfoot")!);
+        Assert.Equal([0, 1], rows.Select(row => row.Page));
+        Assert.Equal([(0, 0d, 10d), (1, 0d, 10d)], headers.Select(header => (header.Page, header.Rect.Top, header.Rect.Height)));
+        Assert.Equal((10d, 50d), (rows[0].Rect.Top, rows[0].Rect.Bottom));
+        Assert.Equal(10d, rows[1].Rect.Top);
+        Assert.True(rows[1].Rect.Height >= 20);
+        Assert.Equal(rows.Select(row => (row.Page, row.Rect.Bottom, 10d)), footers.Select(footer => (footer.Page, footer.Rect.Top, footer.Rect.Height)));
+    }
+
+    [Theory]
+    [InlineData("<table><tr><td rowspan=3>f0-7</td><td rowspan=2></td></tr><tr class=a></tr><tr class=a><td>t0-0</td></tr></table>", "f0-2@0:0,20 f3-7@1:0,0 t0-0@1:50,0")]
+    [InlineData("<table><tbody><tr><td rowspan=3>f0-7</td><td rowspan=3>u0-1</td></tr><tr class=a></tr><tr class=a><td>t0-3</td></tr></tbody></table>", "f0-2@0:0,20 f3-7@1:0,0 t0-3@1:100,0 u0-1@0:50,20")]
+    [InlineData("<div><div><table><tr><td rowspan=2>f0-7</td></tr><tr class=a><td>t0-0</td></tr></table></div></div>", "f0-2@0:0,20 f3-7@1:0,0 t0-0@1:50,0")]
+    [InlineData("<table><tr><td rowspan=2>f0-2</td></tr><tr style='break-before: page'><td>t0-0</td></tr></table>", "f0-2@0:0,20 t0-0@1:50,0")]
+    [InlineData("<table style='border-spacing: 0 4px'><tr><td><div style='height: 22px'></div></td></tr><tr><td rowspan=2>f0-1</td></tr><tr><td>t0-0</td></tr></table>", "f0-1@1:0,0 t0-0@1:50,0")]
+    public void Pages_CellsOfAnEmptyRowAreInsideThePages(string html, string expected)
+    {
+        // The table starts at 20px in a page of 50px. A row whose cells all span the next rows has no height: the page breaks after it, and
+        // its cells, which start in the page when there is room for them, start at the same position in the page as the row and the row group
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } table { border-spacing: 0 } td { padding: 0; width: 50px; vertical-align: top } .a { break-inside: avoid }</style>
+            <div style='height: 20px'></div>{{ExpandLineRanges(html)}}
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData(20, "f0-0@0:50,10 t0-0@1:0,30 u0-1@0:0,10")]
+    [InlineData(25, "f0-0@0:50,10 t0-0@1:0,35 u0-1@0:0,10")]
+    [InlineData(30, "f0-0@0:50,10 t0-0@1:0,40 u0-1@0:0,10")]
+    public void Pages_RowThatDoesNotFitBesideASpanningCellFollowsTheRepeatedHeader(int padding, string expected)
+    {
+        // The second row starts in the first page (60px), and its line after its padding, across the end of the page or after it. The cell beside it
+        // has no better break than before its padding: the page breaks before the row, instead of slicing its line under the repeated header
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } table { border-spacing: 0 } td { padding: 0; width: 50px; vertical-align: top } thead td { height: 10px }</style>
+            <table><thead><tr><td></td></tr></thead><tbody>
+            <tr><td>{{ExpandLineRanges("u0-1")}}</td><td rowspan=2 style='padding-bottom: 40px'><div style='contain: size; height: 30px'>f0</div></td></tr>
+            <tr><td style='padding-top: {{padding.ToString(CultureInfo.InvariantCulture)}}px'>t0</td></tr>
+            </tbody></table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 60, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    /// <summary>Replaces the ranges of lines of an HTML fragment with the lines: <c>f0-2</c> with the lines <c>f0</c>, <c>f1</c> and <c>f2</c> (see <see cref="GetLineRanges"/>).</summary>
+    private static string ExpandLineRanges(string html)
+        => Regex.Replace(html, "(?<prefix>[fgtu])[0-9]+-(?<last>[0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups["last"].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups["prefix"].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
+
+    /// <summary>
+    /// Returns the ranges of consecutive 10px lines of the pages, whose text is a letter and a number: <c>f0-8@1:50,5</c> is
+    /// for the lines <c>f0</c> to <c>f8</c> in the second page, the first one at 50px,5px.
+    /// </summary>
+    private static string GetLineRanges(IReadOnlyList<LayoutPage> pages)
+    {
+        var lines = new List<(char Prefix, int Number, int Page, PhysicalOffset Offset)>();
+        foreach (var page in pages)
+        {
+            Collect(page.Content, PhysicalOffset.Zero, page.Index);
+        }
+
+        var ranges = new List<(char Prefix, int First, int Last, int Page, PhysicalOffset Offset)>();
+        foreach (var (prefix, number, page, offset) in lines.OrderBy(line => line.Prefix).ThenBy(line => line.Number).ThenBy(line => line.Page))
+        {
+            if (ranges is [.., var last] && last.Prefix == prefix && last.Last == number - 1 && last.Page == page && last.Offset.X == offset.X && Math.Abs(last.Offset.Y + ((number - last.First) * 10) - offset.Y) < 0.01)
+            {
+                ranges[^1] = last with { Last = number };
+            }
+            else
+            {
+                ranges.Add((prefix, number, number, page, offset));
+            }
+        }
+
+        return string.Join(' ', ranges.Select(range => string.Create(CultureInfo.InvariantCulture, $"{range.Prefix}{range.First}-{range.Last}@{range.Page}:{range.Offset.X},{range.Offset.Y}")));
+
+        void Collect(Fragment fragment, PhysicalOffset origin, int index)
+        {
+            var offset = origin + fragment.Offset;
+            if (fragment is TextFragment text && text.Run.Data[text.Start..text.End].Trim() is [var prefix, .. var number])
+            {
+                lines.Add((prefix, int.Parse(number, CultureInfo.InvariantCulture), index, offset));
+            }
+
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                Collect(child, offset, index);
             }
         }
     }

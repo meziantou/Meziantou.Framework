@@ -780,6 +780,42 @@ public sealed class PositionedLayoutTests : IDisposable
     }
 
     [Fact]
+    public void BlockInInline_BandMovesWithTheRelativePositioningOfTheInlineBoxes()
+    {
+        // https://drafts.csswg.org/css2/#anonymous-block-level: the area of the inline box beside the block moves with the inline
+        // box, not with the relative positioning of the block
+        var document = Parse("""
+            <div id=a><span id=outer style='position: relative; left: 100px'><span id=inner style='position: relative; top: 30px'><div id=block style='position: relative; top: 50px; width: 50px; height: 20px'></div></span></span></div>
+            """);
+        Assert.Equal("a", document.ElementFromPoint(50, 10)!.Id);
+        Assert.Equal("outer", document.ElementFromPoint(150, 10)!.Id);
+        Assert.Equal("inner", document.ElementFromPoint(110, 40)!.Id);
+        Assert.Equal("inner", document.ElementFromPoint(300, 40)!.Id);
+        Assert.Equal("block", document.ElementFromPoint(110, 90)!.Id);
+        Assert.DoesNotContain(document.ElementsFromPoint(50, 40), element => element.Id is "inner" or "outer");
+    }
+
+    [Fact]
+    public void BlockInInline_BandDoesNotContainTheMarginsAroundTheBlocks()
+    {
+        // The area is the border box of the anonymous block box around the adjacent blocks: the margins that collapse through it
+        // belong to the block container, the ones between the blocks to the inline box
+        var document = Parse("""
+            <div id=a style='height: 200px; padding-top: 1px'><span id=s><div style='width: 50px; height: 20px; margin: 19px 0 -5px'></div></span></div>
+            <div id=b style='height: 200px; padding-top: 1px'><span id=t><div style='width: 50px; height: 20px; margin: 19px 0'></div><div style='width: 50px; height: 20px; margin: 19px 0'></div></span></div>
+            """);
+        Assert.Equal("a", document.ElementFromPoint(100, 10)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(100, 25)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(100, 38)!.Id);
+        Assert.Equal("a", document.ElementFromPoint(100, 45)!.Id);
+        Assert.Equal("b", document.ElementFromPoint(100, 211)!.Id);
+        Assert.Equal("t", document.ElementFromPoint(100, 230)!.Id);
+        Assert.Equal("t", document.ElementFromPoint(100, 250)!.Id);
+        Assert.Equal("t", document.ElementFromPoint(100, 270)!.Id);
+        Assert.Equal("b", document.ElementFromPoint(100, 290)!.Id);
+    }
+
+    [Fact]
     public void AspectRatio_TheAxisWithAnAutomaticSizeIsRatioDependent()
     {
         // https://drafts.csswg.org/css-position-3/#abspos-auto-size: the automatic size of the ratio-dependent axis is not the stretch-fit size

@@ -5177,7 +5177,9 @@ read the fragment tree (a forced layout):
   content, the positioned boxes and z-index 0 layers, the positive layers; the positioned descendants and the floats that do
   not establish a stacking context are painted atomically as pseudo stacking contexts; the top layer is painted last (with
   the fixed boxes it contains, which are children of the root fragment). A `PaintItem` is a fragment, or the band of an
-  inline box split around blocks (`IsSplitInlineBand`: the anonymous block area belongs to the inline box). A block split out of an inline box that is a layer (a stacking context or a positioned box) is painted
+  inline box split around blocks (`IsSplitInlineBand`: the area of the anonymous block belongs to the inline box: the border box
+  of the block in the block axis, with its margins next to an adjacent block of the same inline box, across the block container,
+  moved by the relative positioning of the inline boxes but not by the one of the block). A block split out of an inline box that is a layer (a stacking context or a positioned box) is painted
   in the layer of the inline box, with its floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the
   `z-index`, the opacity and the filters of the inline box apply to it. The floats inside such an inline box, whose fragments are
   children of the fragment of the block container, are painted in its layer too (`PaintFloatsOfInlineLayer`), between the

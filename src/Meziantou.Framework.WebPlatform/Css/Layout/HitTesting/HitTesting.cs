@@ -381,9 +381,11 @@ internal static class HitTesting
     }
 
     /// <summary>
-    /// Hit tests the band of a block split out of inline boxes (see <see cref="PaintItem.IsSplitInlineBand"/>): the margin box
-    /// of the block in the block axis, across the content box of the block container in the inline axis. The inline boxes are
-    /// hit from the innermost. Returns whether one was hit.
+    /// Hit tests the band of a block split out of inline boxes (see <see cref="PaintItem.IsSplitInlineBand"/>): the border box
+    /// of the block in the block axis, with its margins next to an adjacent block of the same inline box (the border box of the
+    /// anonymous block box that contains the blocks: as in the browsers, the margins that collapse through it belong to the block
+    /// container), across the content box of the block container in the inline axis. The relative positioning of the block does not move the band, the one of the inline boxes does (https://drafts.csswg.org/css2/#anonymous-block-level). The
+    /// inline boxes are hit from the innermost. Returns whether one was hit.
     /// </summary>
     private static bool HitTestSplitInlineBand(HitTestContext context, BoxFragment fragment)
     {
@@ -393,16 +395,27 @@ internal static class HitTesting
             return false;
 
         var content = container.ContentBoxRect;
-        var margin = fragment.MarginBoxRect.Translate(fragment.Offset - fragment.RelativeOffset);
-        var inBand = container.WritingDirection.IsHorizontal
-            ? point.X >= content.Left && point.X < content.Right && point.Y >= margin.Top && point.Y < margin.Bottom
-            : point.Y >= content.Top && point.Y < content.Bottom && point.X >= margin.Left && point.X < margin.Right;
-        if (!inBand)
-            return false;
+        var isAfterBlock = IsInSameAnonymousBlock(fragment.Box.PreviousSibling);
+        var isBeforeBlock = IsInSameAnonymousBlock(fragment.Box.NextSibling);
+        var margin = fragment.Margin;
+        var (blockStart, blockEnd) = (container.WritingDirection.BlockStart, container.WritingDirection.BlockEnd);
+        var area = fragment.BorderBoxRect
+            .Expand(new Sides<double>(GetMargin(PhysicalSide.Top, margin.Top), GetMargin(PhysicalSide.Right, margin.Right), GetMargin(PhysicalSide.Bottom, margin.Bottom), GetMargin(PhysicalSide.Left, margin.Left)))
+            .Translate(fragment.Offset - fragment.RelativeOffset);
+        var band = container.WritingDirection.IsHorizontal
+            ? new PhysicalRect(content.Left, area.Top, content.Width, area.Height)
+            : new PhysicalRect(area.Left, content.Top, area.Width, content.Height);
 
+        // The relative offset of the innermost inline box and of its ancestors (the one of the fragment includes its own offset)
+        var inlineOffset = fragment.RelativeOffset - GetRelativeOffset(fragment.Box);
         var hit = false;
         for (var inline = fragment.Box.SplitInlineParent; inline is { IsInlineBox: true, Element: { } element } && !ReferenceEquals(inline, container.Box); inline = inline.Parent)
         {
+            var inBand = band.Translate(inlineOffset).Contains(point.X, point.Y);
+            inlineOffset -= GetRelativeOffset(inline);
+            if (!inBand)
+                continue;
+
             if (inline.PseudoElement is not null || !IsHitTestTarget(inline.Style, element))
                 continue;
 
@@ -413,6 +426,17 @@ internal static class HitTesting
         }
 
         return hit;
+
+        bool IsInSameAnonymousBlock(LayoutBox? sibling)
+            => sibling is ContainerBox { SplitInlineParent: { } parent, IsBlockLevel: true, IsInFlow: true } && ReferenceEquals(parent.FirstContinuation, fragment.Box.SplitInlineParent!.FirstContinuation);
+
+        double GetMargin(PhysicalSide side, double value)
+            => (side == blockStart && isAfterBlock) || (side == blockEnd && isBeforeBlock) ? Math.Max(0, value) : 0;
+
+        PhysicalOffset GetRelativeOffset(ContainerBox box)
+            => box is { IsAnonymous: false, Style.Layout: { Position: PositionKind.Relative } layout }
+                ? PositionedLayout.GetRelativeOffset(layout, container.WritingDirection, content.Width, content.Height, out _)
+                : PhysicalOffset.Zero;
     }
 
     /// <summary>

@@ -101,6 +101,7 @@ on:
           - type-converter
           - undo-redo
           - unicode
+          - unix-control-groups
           - uri
           - value-string-builder
           - vector-graphics

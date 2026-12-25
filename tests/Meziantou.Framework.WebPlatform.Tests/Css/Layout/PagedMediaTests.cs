@@ -3769,6 +3769,25 @@ public sealed class PagedMediaTests : IDisposable
         Assert.EndsWith(" u0-12@0:340,56 u13-20@1:140,0", GetLineRanges(session.GetPages()), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("<div style='height: 20px'><div style='height: 40px'></div><div style='height: 10px'>t0-6</div></div><div style='height: 30px'></div><div class=l>f0-12</div>", "f0-4@1:0,0 f5-9@2:0,0 f10-12@3:0,0 t0-0@0:0,40 t1-5@1:0,0 t6-6@2:0,0")]
+    [InlineData("<div style='height: 20px'><div style='height: 40px'></div><div style='height: 10px'>t0-6</div></div><div style='height: 30px'></div><div class=l>f0-12</div><p>u0-7</p>", "f0-4@1:0,0 f5-9@2:0,0 f10-12@3:0,0 t0-0@0:0,40 t1-5@1:0,0 t6-6@2:0,0 u0-4@1:50,0 u5-7@2:50,0")]
+    [InlineData("<div style='height: 20px'><div style='height: 40px'></div><div style='height: 10px'>t0-6</div></div><div style='height: 30px'></div><div class=l>f0-0</div>", "f0-0@1:0,0 t0-0@0:0,40 t1-5@1:0,0 t6-6@2:0,0")]
+    public void Pages_FloatAfterTheContentThatOverflowsTwoBoxesAcrossABreakToAnotherInlineSizeIsPrintedOnce(string html, string expected)
+    {
+        // The second page has the content that overflows the two boxes and the float: the float is at the start of the page, whether a
+        // paragraph follows it or not, and it breaks between its lines at the end of the pages
+        var document = Parse($$"""
+            <style>
+              @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+              body { orphans: 1; widows: 1 } p { margin: 0 } .l { float: left; width: 50px }
+            </style>
+            {{ExpandLineRanges(html)}}
+            """);
+        using var session = document.BeginPrint(Options);
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
     [Fact]
     public void Pages_FloatNotAlignedWithTheTextIsNotRepeatedInAPageOfAnotherWidth()
     {

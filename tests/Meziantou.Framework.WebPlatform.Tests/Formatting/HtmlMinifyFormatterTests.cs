@@ -372,6 +372,15 @@ public sealed class HtmlMinifyFormatterTests
         }));
     }
 
+    [Theory]
+    [InlineData("<div id=a><svg><path d=\"M0 0h4v4z\"/><path d=\"M9 0h4v4z\"/></svg></div><svg><use href=#a /></svg>", "<div id=a><svg><path d=\"M0 0h4v4zM9 0h4v4z\"/></svg></div><svg><use href=#a /></svg>")]
+    [InlineData("<svg id=a><path d=\"M0 0h4v4z\"/><path d=\"M9 0h4v4z\"/></svg><svg><use href=#a /></svg>", null)]
+    public void Minify_InlineSvg_MergesThePathsThatNoUseElementDraws(string html, string? expected)
+    {
+        // A use element draws nothing when it references an HTML element
+        Assert.Equal(expected ?? html, Minify(html, new HtmlMinifyFormatter { SvgElementFormatter = new SvgMinifyFormatter { MergePaths = true } }));
+    }
+
     [Fact]
     public void Minify_InlineSvg_ShortenIdentifiers_AnchorName()
     {

@@ -182,7 +182,9 @@ public static partial class WebPlatformFuzzTargets
             var result = new List<int>();
             foreach (var use in document.GetElementsByTagNameNS(Namespaces.Svg, "use"))
             {
-                if ((use.GetAttribute("href") ?? use.GetAttribute("xlink:href"))?.Trim(' ', '\t', '\n', '\f', '\r') is not ['#', _, ..] href || document.GetElementById(href[1..]) is not { } target)
+                // (a reference to an element that is not an SVG element is invalid, the use element draws nothing:
+                // https://svgwg.org/svg2-draft/struct.html#UseElement)
+                if ((use.GetAttribute("href") ?? use.GetAttribute("xlink:href"))?.Trim(' ', '\t', '\n', '\f', '\r') is not ['#', _, ..] href || document.GetElementById(href[1..]) is not { NamespaceUri: Namespaces.Svg } target)
                     continue;
 
                 if (!counts.TryGetValue(target, out var count))

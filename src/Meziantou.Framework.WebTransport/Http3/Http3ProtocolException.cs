@@ -26,6 +26,12 @@ internal sealed class Http3ProtocolException : Exception
         ErrorCode = errorCode;
     }
 
+    public Http3ProtocolException(long errorCode, string message, Exception innerException)
+        : base(message, innerException)
+    {
+        ErrorCode = errorCode;
+    }
+
     public long ErrorCode { get; } = Http3ErrorCode.GeneralProtocolError;
 }
 #pragma warning restore CA1064

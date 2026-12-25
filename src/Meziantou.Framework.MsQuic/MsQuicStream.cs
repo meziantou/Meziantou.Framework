@@ -36,7 +36,7 @@ public sealed class MsQuicStream : Stream
     private TaskCompletionSource? _readWaiter;
     private int _reading;
 
-    private TaskCompletionSource? _sendCompletion;
+    private SendOperation? _pendingSend;
     private Exception? _writeException;
     private bool _writesCompleted;
     private int _writing;
@@ -82,6 +82,9 @@ public sealed class MsQuicStream : Stream
             if (MsQuicStatus.IsFailure(status))
             {
                 context.Free();
+                if (connection.GetClosedException(status) is { } closedException)
+                    throw closedException;
+
                 MsQuicApi.ThrowIfFailure(status, "StreamOpen");
             }
 
@@ -212,6 +215,9 @@ public sealed class MsQuicStream : Stream
             status = _api.Table->StreamStart(_handle.DangerousGetHandle(), flags);
         }
 
+        if (MsQuicStatus.IsFailure(status) && _connection.GetClosedException(status) is { } closedException)
+            throw closedException;
+
         MsQuicApi.ThrowIfFailure(status, "StreamStart");
 
         _started = true;
@@ -341,9 +347,15 @@ public sealed class MsQuicStream : Stream
         nint quicBuffer = 0;
         try
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                Abort(MsQuicAbortDirection.Write, _defaultErrorCode);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             using var pin = buffer.Pin();
-            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Volatile.Write(ref _sendCompletion, completion);
+            var operation = new SendOperation(this);
+            Volatile.Write(ref _pendingSend, operation);
             if (completeWrites)
             {
                 _writesCompleted = true;
@@ -352,7 +364,7 @@ public sealed class MsQuicStream : Stream
             var status = Send(pin, buffer.Length, completeWrites, out quicBuffer);
             if (MsQuicStatus.IsFailure(status))
             {
-                Volatile.Write(ref _sendCompletion, null);
+                Volatile.Write(ref _pendingSend, null);
                 if (Volatile.Read(ref _writeException) is { } writeException)
                     ExceptionDispatchInfo.Throw(writeException);
 
@@ -360,17 +372,19 @@ public sealed class MsQuicStream : Stream
             }
 
             // MsQuic reads the buffer until SEND_COMPLETE, even when the send is canceled: always wait for it
-            using (cancellationToken.UnsafeRegister(static state => ((MsQuicStream)state!).Abort(MsQuicAbortDirection.Write, ((MsQuicStream)state!)._defaultErrorCode), this))
+            Exception? exception;
+            using (cancellationToken.UnsafeRegister(static state => ((SendOperation)state!).Cancel(), operation))
             {
-                try
-                {
-                    await completion.Task.ConfigureAwait(false);
-                }
-                catch (Exception) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw new OperationCanceledException(cancellationToken);
-                }
+                exception = await operation.Task.ConfigureAwait(false);
             }
+
+            // Disposing the registration waited for the callback of the token, so the reason of the failure is final: a token
+            // canceled once the write ended, or once the peer aborted the stream, does not hide the result
+            if (operation.IsAbortedByCancellation)
+                throw new OperationCanceledException(cancellationToken);
+
+            if (exception is not null)
+                ExceptionDispatchInfo.Throw(exception);
 
             Interlocked.Add(ref _bytesWritten, buffer.Length);
         }
@@ -478,20 +492,26 @@ public sealed class MsQuicStream : Stream
             waiter?.TrySetResult();
         }
 
-        if (abortDirection.HasFlag(MsQuicAbortDirection.Write) && _canWrite)
+        if (abortDirection.HasFlag(MsQuicAbortDirection.Write) && _canWrite && TrySetWritesAborted())
         {
-            var exception = new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The writing side of the stream was aborted.");
-            if (Interlocked.CompareExchange(ref _writeException, exception, null) is null)
-            {
-                flags |= QuicFlags.StreamShutdownAbortSend;
-                _writesClosed.TrySetException(exception);
-            }
+            flags |= QuicFlags.StreamShutdownAbortSend;
         }
 
         if (flags != 0 && _started)
         {
             _ = Shutdown(flags, errorCode);
         }
+    }
+
+    // Returns false when the writing side already ended with an error
+    private bool TrySetWritesAborted()
+    {
+        var exception = new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The writing side of the stream was aborted.");
+        if (Interlocked.CompareExchange(ref _writeException, exception, null) is not null)
+            return false;
+
+        _writesClosed.TrySetException(exception);
+        return true;
     }
 
     /// <inheritdoc />
@@ -572,7 +592,13 @@ public sealed class MsQuicStream : Stream
         if (Interlocked.Exchange(ref _disposed, 1) == 1)
             return;
 
-        if (_started && !_shutdownComplete.Task.IsCompleted)
+        if (_started && !_startCompletion.Task.IsCompletedSuccessfully)
+        {
+            // The application never got the stream: its start failed or was canceled. The peer may not know the stream (it did
+            // not allow it yet), so IMMEDIATE does not wait for it, and a peer that allows it later sees an aborted stream.
+            await AbortImmediatelyAsync().ConfigureAwait(false);
+        }
+        else if (_started && !_shutdownComplete.Task.IsCompleted)
         {
             var flags = 0;
             if (_canWrite && !_writesCompleted && _writeException is null)
@@ -583,13 +609,24 @@ public sealed class MsQuicStream : Stream
 
             if (_canRead)
             {
+                TaskCompletionSource? waiter = null;
                 lock (_receiveLock)
                 {
                     if (!_readFinished && _readException is null)
                     {
                         _readException = new ObjectDisposedException(GetType().FullName);
                         flags |= QuicFlags.StreamShutdownAbortReceive;
+                        waiter = _readWaiter;
+                        _readWaiter = null;
                     }
+                }
+
+                // The pending read ends now: the peer may never answer
+                if ((flags & QuicFlags.StreamShutdownAbortReceive) != 0)
+                {
+                    _readsClosed.TrySetException(_readException!);
+                    _ = _readsClosed.Task.Exception;
+                    waiter?.TrySetResult();
                 }
             }
 
@@ -633,13 +670,19 @@ public sealed class MsQuicStream : Stream
         {
             var exception = new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The stream was aborted: the peer did not acknowledge its data before the stream dispose timeout.");
             Interlocked.CompareExchange(ref _writeException, exception, null);
-            var status = Shutdown(QuicFlags.StreamShutdownAbortSend | QuicFlags.StreamShutdownAbortReceive | QuicFlags.StreamShutdownImmediate, _defaultErrorCode);
+            await AbortImmediatelyAsync().ConfigureAwait(false);
+        }
+    }
 
-            // When the call fails, closing the handle aborts the stream
-            if (!MsQuicStatus.IsFailure(status))
-            {
-                await _shutdownComplete.Task.ConfigureAwait(false);
-            }
+    // Aborts both sides of the stream, without waiting for the peer
+    private async ValueTask AbortImmediatelyAsync()
+    {
+        var status = Shutdown(QuicFlags.StreamShutdownAbortSend | QuicFlags.StreamShutdownAbortReceive | QuicFlags.StreamShutdownImmediate, _defaultErrorCode);
+
+        // When the call fails, closing the handle aborts the stream
+        if (!MsQuicStatus.IsFailure(status))
+        {
+            await _shutdownComplete.Task.ConfigureAwait(false);
         }
     }
 
@@ -674,9 +717,8 @@ public sealed class MsQuicStream : Stream
                     {
                         var status = streamEvent->StartCompleteStatus;
                         var error = MsQuicStatus.ToError(status);
-                        var exception = error is MsQuicError.OperationAborted && _connection.CloseException is { } closeException
-                            ? closeException
-                            : new MsQuicException(error, applicationErrorCode: null, transportErrorCode: null, error is MsQuicError.StreamLimitReached ? "The peer does not allow more streams of this type." : $"The stream could not be started (status 0x{status:X8}).") { NativeErrorCode = status };
+                        var exception = _connection.GetClosedException(status)
+                            ?? new MsQuicException(error, applicationErrorCode: null, transportErrorCode: null, error is MsQuicError.StreamLimitReached ? "The peer does not allow more streams of this type." : $"The stream could not be started (status 0x{status:X8}).") { NativeErrorCode = status };
                         _startCompletion.TrySetException(exception);
                     }
                     else
@@ -699,16 +741,14 @@ public sealed class MsQuicStream : Stream
 
                 case QuicStreamEvent.SendComplete:
                     {
-                        var completion = Interlocked.Exchange(ref _sendCompletion, null);
-                        if (streamEvent->SendCompleteCanceled != 0)
+                        // MsQuic can report the send of an aborted stream as successful, although the peer does not get the data
+                        var exception = Volatile.Read(ref _writeException);
+                        if (exception is null && streamEvent->SendCompleteCanceled != 0)
                         {
-                            completion?.TrySetException(Volatile.Read(ref _writeException) ?? _connection.CloseException ?? new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The write was canceled."));
-                        }
-                        else
-                        {
-                            completion?.TrySetResult();
+                            exception = _connection.CloseException ?? new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The write was canceled.");
                         }
 
+                        Interlocked.Exchange(ref _pendingSend, null)?.Complete(exception);
                         break;
                     }
 
@@ -797,7 +837,7 @@ public sealed class MsQuicStream : Stream
 
                         waiter?.TrySetResult();
                         Interlocked.CompareExchange(ref _writeException, exception, null);
-                        Interlocked.Exchange(ref _sendCompletion, null)?.TrySetException(exception);
+                        Interlocked.Exchange(ref _pendingSend, null)?.Complete(exception);
                         _writesClosed.TrySetException(exception);
                         _ = _readsClosed.Task.Exception;
                         _ = _writesClosed.Task.Exception;
@@ -850,6 +890,35 @@ public sealed class MsQuicStream : Stream
 
             waiter?.TrySetResult();
             return MsQuicStatus.Success;
+        }
+    }
+
+    // A write that waits for SEND_COMPLETE. The cancellation and the completion can race: the first one ends the write, and
+    // the other one does nothing.
+    private sealed class SendOperation(MsQuicStream stream)
+    {
+        private readonly TaskCompletionSource<Exception?> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _isEnded;
+
+        // Completes on SEND_COMPLETE, with the error of the write if any
+        public Task<Exception?> Task => _completion.Task;
+
+        // Whether the cancellation is what aborted the writing side of the stream
+        public bool IsAbortedByCancellation { get; private set; }
+
+        public void Cancel()
+        {
+            if (Interlocked.Exchange(ref _isEnded, 1) != 0 || stream._disposed != 0 || !stream.TrySetWritesAborted())
+                return;
+
+            IsAbortedByCancellation = true;
+            _ = stream.Shutdown(QuicFlags.StreamShutdownAbortSend, stream._defaultErrorCode);
+        }
+
+        public void Complete(Exception? exception)
+        {
+            Interlocked.Exchange(ref _isEnded, 1);
+            _completion.TrySetResult(exception);
         }
     }
 }

@@ -45,7 +45,9 @@ public sealed class WebTransportSession : IAsyncDisposable
     private WebTransportException? _closeException;
     private bool _isEstablished;
     private bool _isTerminated;
+    private bool _isRejectedByGoAway;
     private Task? _closeTask;
+    private Task? _readTask;
     private int _disposed;
 
     internal WebTransportSession(Http3Connection connection, MsQuicStream connectStream, Http3FrameReader connectReader, int datagramQueueCapacity, bool ownsConnection)
@@ -56,7 +58,6 @@ public sealed class WebTransportSession : IAsyncDisposable
         _ownsConnection = ownsConnection;
         // Two writers: the QUIC datagrams of the connection, and the DATAGRAM capsules of the CONNECT stream
         _datagrams = Channel.CreateBounded<ReadOnlyMemory<byte>>(new BoundedChannelOptions(Math.Max(datagramQueueCapacity, 1)) { FullMode = BoundedChannelFullMode.DropOldest });
-        _ = _closed.Task.Exception;
     }
 
     /// <summary>Gets the identifier of the session: the identifier of its CONNECT stream.</summary>
@@ -102,8 +103,8 @@ public sealed class WebTransportSession : IAsyncDisposable
     /// <param name="uri">The <c>https</c> URL of the session.</param>
     /// <param name="options">The options.</param>
     /// <param name="cancellationToken">The token to cancel the operation.</param>
-    /// <exception cref="WebTransportException">The connection failed, the server does not support WebTransport, or it rejected the session.</exception>
-    /// <exception cref="ArgumentException">The URL is not an absolute https URL, or a header of <see cref="WebTransportClientOptions.Headers"/> has an invalid name or value.</exception>
+    /// <exception cref="WebTransportException">The connection failed, the session was not established within <see cref="WebTransportClientOptions.ConnectTimeout"/>, the server does not support WebTransport, or it rejected the session.</exception>
+    /// <exception cref="ArgumentException">The URL is not an absolute https URL, or an option is not valid, such as a header of <see cref="WebTransportClientOptions.Headers"/> with an invalid name or value.</exception>
     /// <exception cref="PlatformNotSupportedException">MsQuic is not available.</exception>
     public static async ValueTask<WebTransportSession> ConnectAsync(Uri uri, WebTransportClientOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -115,6 +116,9 @@ public sealed class WebTransportSession : IAsyncDisposable
             throw new ArgumentException("The URL must not have a fragment.", nameof(uri));
 
         options ??= new WebTransportClientOptions();
+        OptionValidation.ValidateTimeout(options.ConnectTimeout, nameof(WebTransportClientOptions.ConnectTimeout), nameof(options));
+        OptionValidation.ValidateMaxIncomingStreams(options.MaxIncomingStreams, nameof(options));
+        OptionValidation.ValidateIdleTimeout(options.IdleTimeout, nameof(options));
         var protocolsHeader = options.Protocols.Count > 0 ? StructuredFieldStrings.SerializeList(options.Protocols) : null;
         var certificateHashes = options.ServerCertificateHashes.ToArray();
 
@@ -137,7 +141,7 @@ public sealed class WebTransportSession : IAsyncDisposable
             CongestionControlAlgorithm = options.CongestionControlAlgorithm,
             ReceivedDatagramQueueCapacity = Math.Max(options.ReceivedDatagramQueueCapacity, 1),
             DefaultCloseErrorCode = Http3ErrorCode.NoError,
-            DefaultStreamErrorCode = Http3ErrorCode.WebTransportSessionGone,
+            DefaultStreamErrorCode = Http3ErrorCode.DefaultStreamError,
             ClientAuthenticationOptions = new SslClientAuthenticationOptions
             {
                 ApplicationProtocols = [Http3Protocol],
@@ -148,6 +152,25 @@ public sealed class WebTransportSession : IAsyncDisposable
             },
         };
 
+        // The idle timeout does not limit the wait: a server that does not answer can keep the connection active
+        var connectTimeout = options.ConnectTimeout;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cancellation.CancelAfter(connectTimeout);
+        try
+        {
+            return await ConnectCoreAsync(uri, quicOptions, protocolsHeader, headers, options.ReceivedDatagramQueueCapacity, cancellation.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (cancellation.IsCancellationRequested)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                throw new OperationCanceledException(ex.Message, ex, cancellationToken);
+
+            throw new WebTransportException(WebTransportError.ConnectionFailed, $"The session was not established within {connectTimeout}.", ex);
+        }
+    }
+
+    private static async Task<WebTransportSession> ConnectCoreAsync(Uri uri, MsQuicClientConnectionOptions quicOptions, string? protocolsHeader, List<QPackField> headers, int datagramQueueCapacity, CancellationToken cancellationToken)
+    {
         MsQuicConnection quic;
         try
         {
@@ -172,7 +195,7 @@ public sealed class WebTransportSession : IAsyncDisposable
 
             var stream = await quic.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional, cancellationToken).ConfigureAwait(false);
             var reader = new Http3FrameReader(stream);
-            session = new WebTransportSession(connection, stream, reader, options.ReceivedDatagramQueueCapacity, ownsConnection: true);
+            session = new WebTransportSession(connection, stream, reader, datagramQueueCapacity, ownsConnection: true);
             connection.RegisterSession(session);
 
             var authority = uri.Authority;
@@ -192,6 +215,10 @@ public sealed class WebTransportSession : IAsyncDisposable
             }
 
             fields.AddRange(headers);
+
+            // The session is registered: OnGoAway handles a GOAWAY that arrives later
+            if (connection.IsGoingAway)
+                throw CreateGoAwayException(innerException: null);
 
             await Http3Connection.WriteHeadersAsync(stream, fields, completeWrites: false, cancellationToken).ConfigureAwait(false);
 
@@ -227,16 +254,27 @@ public sealed class WebTransportSession : IAsyncDisposable
             }
 
             await connection.CloseAsync(Http3ErrorCode.NoError).ConfigureAwait(false);
+            if (session is not null)
+            {
+                // The CONNECT stream keeps the native connection open until it is disposed
+                await session.DisposeAsync().ConfigureAwait(false);
+            }
+
             await connection.DisposeAsync().ConfigureAwait(false);
             throw ex switch
             {
                 WebTransportException or OperationCanceledException => ex,
+                MsQuicException or InvalidOperationException when session is { _isRejectedByGoAway: true } => CreateGoAwayException(ex),
                 Http3ProtocolException protocolException => new WebTransportException(WebTransportError.ProtocolError, protocolException.Message, protocolException),
+                MsQuicException when connection.ProtocolException is { } violation => new WebTransportException(WebTransportError.ProtocolError, violation.Message, violation),
                 MsQuicException quicException => new WebTransportException(WebTransportError.ConnectionFailed, quicException.Message, quicException),
                 _ => ex,
             };
         }
     }
+
+    private static WebTransportException CreateGoAwayException(Exception? innerException)
+        => new(WebTransportError.ConnectionFailed, "The server is shutting down: it does not accept new sessions (GOAWAY).", innerException);
 
     // The serverCertificateHashes rules of the WebTransport specification: the SHA-256 hash of the certificate is in the
     // list, the certificate is valid now, and its validity period is at most 14 days.
@@ -303,9 +341,8 @@ public sealed class WebTransportSession : IAsyncDisposable
         lock (_lock)
         {
             _isEstablished = true;
+            _readTask = Task.Run(ReadConnectStreamAsync, CancellationToken.None);
         }
-
-        _ = ReadConnectStreamAsync();
     }
 
     /// <summary>Sends a datagram. Datagrams are not retransmitted: the peer may not receive it.</summary>
@@ -428,9 +465,9 @@ public sealed class WebTransportSession : IAsyncDisposable
     }
 
     // Releases a stream the application does not get, without waiting for the peer
-    private static void Discard(WebTransportStream stream)
+    private void Discard(WebTransportStream stream)
     {
-        stream.AbortSessionGone();
+        stream.AbortWithHttp3ErrorCode(IsTerminated ? Http3ErrorCode.WebTransportSessionGone : Http3ErrorCode.DefaultStreamError);
         _ = stream.DisposeAsync().AsTask();
     }
 
@@ -440,12 +477,18 @@ public sealed class WebTransportSession : IAsyncDisposable
     {
         try
         {
-            return await _incomingStreams.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            var stream = await _incomingStreams.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (!IsTerminated)
+                return stream;
+
+            // The session ended before Terminate could release the stream
+            Discard(stream);
         }
         catch (ChannelClosedException)
         {
-            throw GetClosedException();
         }
+
+        throw GetClosedException();
     }
 
     /// <summary>Asks the peer to end the session gracefully (DRAIN_WEBTRANSPORT_SESSION capsule). The session stays open.</summary>
@@ -463,7 +506,7 @@ public sealed class WebTransportSession : IAsyncDisposable
 
             // Canceling the write would abort the CONNECT stream, so the session: only the wait is canceled
             var writeTask = WriteAndReleaseLockAsync(frame);
-            _ = writeTask.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            ObserveException(writeTask);
             await writeTask.WaitAsync(cancellation.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -485,6 +528,12 @@ public sealed class WebTransportSession : IAsyncDisposable
             // The writes of the CONNECT stream are completed, or it is disposed: the session ended at the same moment
             throw GetClosedException();
         }
+    }
+
+    // The task can fail once nobody waits for it anymore
+    private static void ObserveException(Task task)
+    {
+        _ = task.ContinueWith(static completed => _ = completed.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     private async Task WriteAndReleaseLockAsync(byte[] frame)
@@ -563,6 +612,8 @@ public sealed class WebTransportSession : IAsyncDisposable
             await closeTask.ConfigureAwait(false);
         }
 
+        // The session does not need the end of the CONNECT stream of the peer
+        _connectStream.Abort(MsQuicAbortDirection.Read, Http3ErrorCode.WebTransportSessionGone);
         await _connectStream.DisposeAsync().ConfigureAwait(false);
         if (_ownsConnection)
         {
@@ -578,74 +629,23 @@ public sealed class WebTransportSession : IAsyncDisposable
         }
     }
 
-    // Reads the capsules of the CONNECT stream until it ends (RFC 9297, section 3.3)
+    // Reads the capsules of the CONNECT stream until the session ends
     private async Task ReadConnectStreamAsync()
     {
-        WebTransportCloseInfo? closeInfo = null;
         try
         {
-            var capsuleBuffer = new List<byte>();
-            var capsules = new List<Capsule>();
-            var chunk = new byte[16 * 1024];
-            while (true)
+            var (closeInfo, hasMoreData) = await ReadCapsulesAsync(_connectReader, OnDrain, OnDatagram).ConfigureAwait(false);
+
+            // The capsule closes the session, before the end of the CONNECT stream. The end of the stream closes it too;
+            // without a capsule, the error code is 0.
+            var isClosedByPeer = Terminate(closeInfo ?? new WebTransportCloseInfo(0, ""), exception: null);
+            if (closeInfo is not null)
             {
-                var header = await _connectReader.ReadFrameHeaderAsync(CancellationToken.None).ConfigureAwait(false);
-                if (header is null)
-                    break;
-
-                var (type, length) = header.Value;
-                if (type == Http3FrameType.Data)
-                {
-                    // The capsules are parsed after each chunk: a capsule larger than MaxCapsuleSize is rejected once its
-                    // header is read, so the buffer stays bounded whatever the length of the DATA frame
-                    var remaining = length;
-                    while (remaining > 0)
-                    {
-                        var read = await _connectReader.ReadPayloadChunkAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, remaining)), CancellationToken.None).ConfigureAwait(false);
-                        remaining -= read;
-                        capsuleBuffer.AddRange(chunk.AsSpan(0, read));
-
-                        var consumed = Capsule.ReadCapsules(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(capsuleBuffer), capsules, MaxCapsuleSize);
-                        capsuleBuffer.RemoveRange(0, consumed);
-                        foreach (var capsule in capsules)
-                        {
-                            switch (capsule.Type)
-                            {
-                                case Capsule.CloseWebTransportSession:
-                                    var (errorCode, reason) = Capsule.DecodeClose(capsule.Value.Span);
-                                    closeInfo ??= new WebTransportCloseInfo(errorCode, reason);
-                                    break;
-
-                                case Capsule.DrainWebTransportSession:
-                                    OnDrain();
-                                    break;
-
-                                case Capsule.Datagram:
-                                    OnDatagram(capsule.Value);
-                                    break;
-                            }
-                        }
-
-                        capsules.Clear();
-                    }
-                }
-                else if (type == Http3FrameType.Headers)
-                {
-                    // Trailers
-                    await _connectReader.SkipAsync(length, CancellationToken.None).ConfigureAwait(false);
-                }
-                else if (type is Http3FrameType.Settings or Http3FrameType.GoAway or Http3FrameType.MaxPushId or Http3FrameType.CancelPush or Http3FrameType.PushPromise || Http3FrameType.IsReservedHttp2Type(type))
-                {
-                    throw new Http3ProtocolException(Http3ErrorCode.FrameUnexpected, $"Unexpected frame 0x{type:X} on the CONNECT stream.");
-                }
-                else
-                {
-                    await _connectReader.SkipAsync(length, CancellationToken.None).ConfigureAwait(false);
-                }
+                if (hasMoreData || !await WaitForEndOfConnectStreamAsync().ConfigureAwait(false))
+                    throw new Http3ProtocolException(Http3ErrorCode.MessageError, "The CONNECT stream has data after the CLOSE_WEBTRANSPORT_SESSION capsule.");
             }
 
-            // The end of the CONNECT stream closes the session; without a capsule, the error code is 0
-            if (Terminate(closeInfo ?? new WebTransportCloseInfo(0, ""), exception: null))
+            if (isClosedByPeer)
             {
                 // The endpoint that receives the capsule closes its side of the CONNECT stream
                 await CompleteConnectStreamAsync(frame: null).ConfigureAwait(false);
@@ -660,17 +660,121 @@ public sealed class WebTransportSession : IAsyncDisposable
         }
         catch (Exception ex) when (ex is MsQuicException or ObjectDisposedException or InvalidOperationException)
         {
-            if (closeInfo is not null && Terminate(closeInfo, exception: null))
-            {
-                await CloseOwnedConnectionAsync().ConfigureAwait(false);
-                return;
-            }
-
-            if (Terminate(closeInfo: null, new WebTransportException(WebTransportError.SessionReset, "The session ended abruptly.", ex)))
+            // This endpoint closes the connection when the peer violates the protocol on another stream
+            var exception = _connection.ProtocolException is { } violation
+                ? new WebTransportException(WebTransportError.ProtocolError, violation.Message, violation)
+                : new WebTransportException(WebTransportError.SessionReset, "The session ended abruptly.", ex);
+            if (Terminate(closeInfo: null, exception))
             {
                 await CloseOwnedConnectionAsync().ConfigureAwait(false);
             }
         }
+    }
+
+    // Reads the capsules up to the one that closes the session, or to the end of the CONNECT stream (CloseInfo is then null).
+    // HasMoreData is true when the DATA frame has more data after the capsule.
+    internal static async Task<(WebTransportCloseInfo? CloseInfo, bool HasMoreData)> ReadCapsulesAsync(Http3FrameReader reader, Action onDrain, Action<ReadOnlyMemory<byte>> onDatagram)
+    {
+        var capsuleBuffer = new List<byte>();
+        var capsules = new List<Capsule>();
+        var chunk = new byte[16 * 1024];
+        while (true)
+        {
+            var header = await reader.ReadFrameHeaderAsync(CancellationToken.None).ConfigureAwait(false);
+            if (header is null)
+            {
+                // RFC 9297, section 3.3
+                if (capsuleBuffer.Count > 0)
+                    throw new Http3ProtocolException(Http3ErrorCode.MessageError, "The CONNECT stream ends inside a capsule.");
+
+                return (null, false);
+            }
+
+            var (type, length) = header.Value;
+            if (type == Http3FrameType.Data)
+            {
+                // The capsules are parsed after each chunk: a capsule larger than MaxCapsuleSize is rejected once its
+                // header is read, so the buffer stays bounded whatever the length of the DATA frame
+                var remaining = length;
+                while (remaining > 0)
+                {
+                    var read = await reader.ReadPayloadChunkAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, remaining)), CancellationToken.None).ConfigureAwait(false);
+                    remaining -= read;
+                    capsuleBuffer.AddRange(chunk.AsSpan(0, read));
+
+                    // The capsules before an invalid one still apply, whatever the packets that carry them
+                    Http3ProtocolException? invalidCapsuleException = null;
+                    try
+                    {
+                        var consumed = Capsule.ReadCapsules(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(capsuleBuffer), capsules, MaxCapsuleSize);
+                        capsuleBuffer.RemoveRange(0, consumed);
+                    }
+                    catch (Http3ProtocolException ex)
+                    {
+                        invalidCapsuleException = ex;
+                    }
+
+                    for (var i = 0; i < capsules.Count; i++)
+                    {
+                        var capsule = capsules[i];
+                        switch (capsule.Type)
+                        {
+                            case Capsule.CloseWebTransportSession:
+                                var (errorCode, reason) = Capsule.DecodeClose(capsule.Value.Span);
+                                return (new WebTransportCloseInfo(errorCode, reason), HasMoreData: i < capsules.Count - 1 || capsuleBuffer.Count > 0 || remaining > 0);
+
+                            case Capsule.DrainWebTransportSession:
+                                onDrain();
+                                break;
+
+                            case Capsule.Datagram:
+                                onDatagram(capsule.Value);
+                                break;
+                        }
+                    }
+
+                    if (invalidCapsuleException is not null)
+                        throw invalidCapsuleException;
+
+                    capsules.Clear();
+                }
+            }
+            else if (type == Http3FrameType.Headers)
+            {
+                // Trailers
+                await reader.SkipAsync(length, CancellationToken.None).ConfigureAwait(false);
+            }
+            else if (type is Http3FrameType.Settings or Http3FrameType.GoAway or Http3FrameType.MaxPushId or Http3FrameType.CancelPush or Http3FrameType.PushPromise || Http3FrameType.IsReservedHttp2Type(type))
+            {
+                throw new Http3ProtocolException(Http3ErrorCode.FrameUnexpected, $"Unexpected frame 0x{type:X} on the CONNECT stream.");
+            }
+            else
+            {
+                await reader.SkipAsync(length, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+    }
+
+    // The peer ends the CONNECT stream after the capsule that closes the session: the wait is limited, as the session is
+    // already closed. Returns false when the peer sends more data instead.
+    private async Task<bool> WaitForEndOfConnectStreamAsync()
+    {
+        var readTask = _connectReader.ReadFrameHeaderAsync(CancellationToken.None).AsTask();
+        ObserveException(readTask);
+        try
+        {
+            return await readTask.WaitAsync(CloseTimeout).ConfigureAwait(false) is null;
+        }
+        catch (TimeoutException)
+        {
+            _connectStream.Abort(MsQuicAbortDirection.Read, Http3ErrorCode.WebTransportSessionGone);
+        }
+        catch (Exception ex) when (ex is MsQuicException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The peer reset the stream or closed the connection, or the session is disposed
+        }
+
+        return true;
     }
 
     // Ends the writes of the CONNECT stream, after a last frame if any, and waits for the peer to acknowledge them. One
@@ -689,7 +793,10 @@ public sealed class WebTransportSession : IAsyncDisposable
                 }
                 else
                 {
-                    await _connectStream.WriteAsync(frame, completeWrites: true, timeout.Token).ConfigureAwait(false);
+                    // Canceling the write would reset the stream with the error code of the application streams
+                    var writeTask = _connectStream.WriteAsync(frame, completeWrites: true, CancellationToken.None).AsTask();
+                    ObserveException(writeTask);
+                    await writeTask.WaitAsync(timeout.Token).ConfigureAwait(false);
                 }
             }
             finally
@@ -710,10 +817,61 @@ public sealed class WebTransportSession : IAsyncDisposable
 
     internal void OnConnectionClosed(Exception exception)
     {
-        Terminate(closeInfo: null, new WebTransportException(WebTransportError.SessionReset, "The connection of the session was closed.", exception));
+        Task? readTask;
+        lock (_lock)
+        {
+            readTask = _readTask;
+        }
+
+        if (readTask is null || readTask.IsCompleted)
+        {
+            TerminateWithConnection(exception);
+        }
+        else
+        {
+            _ = TerminateOnceReadAsync(readTask, exception);
+        }
+    }
+
+    // The bytes received before the end of the connection can contain the capsule that closes the session: the task that reads
+    // them ends the session, and stops at the end of the CONNECT stream, which ends with the connection.
+    private async Task TerminateOnceReadAsync(Task readTask, Exception exception)
+    {
+        try
+        {
+            await Task.WhenAny(readTask, _closed.Task).WaitAsync(CloseTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+        }
+
+        TerminateWithConnection(exception);
+    }
+
+    internal void TerminateWithConnection(Exception exception)
+    {
+        Terminate(closeInfo: null, exception is Http3ProtocolException
+            ? new WebTransportException(WebTransportError.ProtocolError, exception.Message, exception)
+            : new WebTransportException(WebTransportError.SessionReset, "The connection of the session was closed.", exception));
     }
 
     internal void OnDrain() => _draining.TrySetResult();
+
+    // The server does not process the requests from firstRejectedId: their response never comes (RFC 9114, section 5.2)
+    internal void OnGoAway(long firstRejectedId)
+    {
+        OnDrain();
+        lock (_lock)
+        {
+            if (_connection.IsServer || _isEstablished || SessionId < firstRejectedId)
+                return;
+
+            _isRejectedByGoAway = true;
+        }
+
+        // Ends the wait for the response in ConnectAsync
+        _connectStream.Abort(MsQuicAbortDirection.Both, Http3ErrorCode.RequestCancelled);
+    }
 
     internal void OnDatagram(ReadOnlyMemory<byte> payload)
     {
@@ -763,12 +921,11 @@ public sealed class WebTransportSession : IAsyncDisposable
                 return false;
 
             _isTerminated = true;
+            _closeException = exception ?? new WebTransportException(WebTransportError.SessionClosed, "The session is closed.");
             _closeTask = closeTask;
             streams = [.. _streams];
             _streams.Clear();
         }
-
-        _closeException = exception ?? new WebTransportException(WebTransportError.SessionClosed, "The session is closed.");
 
         // Its callbacks do not run on this thread
         _ = _endedCancellation.CancelAsync();
@@ -780,7 +937,13 @@ public sealed class WebTransportSession : IAsyncDisposable
             }
         }
 
+        // The peer gets the streams back in its limit once they are disposed
         _incomingStreams.Writer.TryComplete();
+        while (_incomingStreams.Reader.TryRead(out var incomingStream))
+        {
+            Discard(incomingStream);
+        }
+
         _datagrams.Writer.TryComplete();
         _connection.UnregisterSession(this);
         if (closeInfo is not null)
@@ -790,9 +953,23 @@ public sealed class WebTransportSession : IAsyncDisposable
         else
         {
             _closed.TrySetException(_closeException);
+
+            // The application may not await Closed, and it does not get a session that is not established
+            _ = _closed.Task.Exception;
         }
 
         return true;
+    }
+
+    private bool IsTerminated
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _isTerminated;
+            }
+        }
     }
 
     private void ThrowIfClosed()

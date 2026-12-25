@@ -277,6 +277,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
     /// <param name="type">The type of the stream.</param>
     /// <param name="cancellationToken">The token to cancel the operation.</param>
     /// <returns>The stream, once the peer allows it (its stream limit).</returns>
+    /// <remarks>Canceling the operation does not wait for the peer. When the peer allows the stream later, it sees a stream aborted with <see cref="MsQuicConnectionOptions.DefaultStreamErrorCode"/>.</remarks>
     public ValueTask<MsQuicStream> OpenOutboundStreamAsync(MsQuicStreamType type, CancellationToken cancellationToken = default)
         => OpenOutboundStreamAsync(type, waitUntilAvailable: true, cancellationToken);
 
@@ -291,6 +292,9 @@ public sealed class MsQuicConnection : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed != 0, this);
         ThrowIfClosed();
+
+        // Before creating the stream: the peer sees the identifier of a stream whose opening is canceled later
+        cancellationToken.ThrowIfCancellationRequested();
         var stream = new MsQuicStream(_api, this, _handle, type, _options!.DefaultStreamErrorCode, _options.StreamDisposeTimeout);
         try
         {
@@ -478,6 +482,18 @@ public sealed class MsQuicConnection : IAsyncDisposable
     {
         if (_closeException is { } exception)
             throw exception;
+    }
+
+    // The exception of a stream operation that failed because the connection is closed or closing, or null when the status has
+    // another cause. MsQuic returns INVALID_STATE when the connection is closed locally and ABORTED when the peer closed it,
+    // maybe before the event that gives the reason: it is then not stored in _closeException, as the reason can be the error
+    // code of the peer.
+    internal MsQuicException? GetClosedException(int status)
+    {
+        if (status != MsQuicStatus.InvalidState && MsQuicStatus.ToError(status) is not MsQuicError.OperationAborted)
+            return null;
+
+        return _closeException ?? new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The connection is closed.") { NativeErrorCode = status };
     }
 
     private MsQuicException GetClosedException() => _closeException ?? new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The connection is closed.");

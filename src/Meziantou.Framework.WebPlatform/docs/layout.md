@@ -5183,7 +5183,8 @@ read the fragment tree (a forced layout):
   in the layer of the inline box, with its floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the
   `z-index`, the opacity and the filters of the inline box apply to it. The floats inside such an inline box, whose fragments are
   children of the fragment of the block container, are painted in its layer too (`PaintFloatsOfInlineLayer`), between the
-  backgrounds and the inline content of its blocks. A block-level replaced box has two items (`PaintItem.Part`): its background and borders with
+  backgrounds and the inline content of its blocks. The box of an inline box that establishes a stacking context is painted
+  above its negative z-index layers, its blocks and its floats (step 6 of Appendix E, as in Chromium; Firefox paints it below). A block-level replaced box has two items (`PaintItem.Part`): its background and borders with
   the in-flow blocks, its replaced content with the inline content (a block after it covers its background, not its content).
   The background and the borders of a table grid box are painted before its captions. The `z-index` values outside of the
   range of the 32-bit integers are clamped. The painting
@@ -5487,7 +5488,7 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
 
 - **Order.** `PaintOrder.Collect(root, items, markers: true)`: the painting order of the hit testing with the bounds of the
   stacking contexts (`PaintItem.Marker` = `BeginStackingContext` / `EndStackingContext`, the root item follows the begin
-  marker; without `markers` the list is unchanged for the hit testing). The top layer is painted after the viewport group.
+  marker, except the one of an inline box, painted with its inline content; without `markers` the list is unchanged for the hit testing). The top layer is painted after the viewport group.
   The outlines are collected per stacking context and painted at the `Outlines` markers, which follow the in-flow content of
   each stacking context and of each positioned box (as in Blink and WebKit, rather than at the end of the stacking context,
   CSS 2 Appendix E step 10: an outline is below the positioned boxes that follow its box). A box painted atomically (an

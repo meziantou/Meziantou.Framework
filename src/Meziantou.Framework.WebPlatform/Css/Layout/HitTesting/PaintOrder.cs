@@ -773,7 +773,13 @@ internal static class PaintOrder
             return;
         }
 
-        output.Add(new PaintItem(context));
+        // https://drafts.csswg.org/css2/#elaborate-stacking-contexts, step 6: the box of an inline element that generates a stacking
+        // context is painted with its inline content, above its negative z-index layers, its blocks and its floats (see
+        // PaintStackingContextContents)
+        if (!context.Box.IsInlineBox || context.Box.SkipsContents)
+        {
+            output.Add(new PaintItem(context));
+        }
 
         // https://drafts.csswg.org/css-contain-2/#skips-its-contents: the skipped contents (laid out for a geometry API) are not
         // painted nor hit tested; a box that skips its contents has paint containment, so it is a stacking context
@@ -990,6 +996,11 @@ internal static class PaintOrder
         }
 
         PaintBlocksAndFloatsOfInlineLayer(context, splitBlocks, output, markers);
+        if (context.Box.IsInlineBox)
+        {
+            output.Add(new PaintItem(context));
+        }
+
         PaintNormalFlow(context, output, markers);
         AddOutlinesMarker(context, output, markers);
         if (continuations is not null)

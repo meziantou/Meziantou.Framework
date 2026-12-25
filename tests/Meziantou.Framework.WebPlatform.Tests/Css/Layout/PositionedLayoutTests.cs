@@ -815,6 +815,35 @@ public sealed class PositionedLayoutTests : IDisposable
         Assert.Equal("b", document.ElementFromPoint(100, 290)!.Id);
     }
 
+    [Theory]
+    [InlineData("position: relative")]
+    [InlineData("position: relative; z-index: 0")]
+    [InlineData("opacity: 0.5")]
+    public void InlineLayer_IsPaintedAboveItsBlocksAndItsFloats(string style)
+    {
+        // https://drafts.csswg.org/css2/#elaborate-stacking-contexts, step 6: the box of the inline element is painted with its inline
+        // content, after its in-flow blocks and its floats
+        var document = Parse($"""
+            <div style='height: 100px; padding-top: 20px'><span id=s1 style='padding: 15px; margin-left: -50px; {style}'><div id=float style='float: left; width: 50px; height: 50px'></div>XX</span></div>
+            <div style='padding-top: 20px'><span id=s2 style='padding: 15px; {style}'>XX<div id=block style='height: 30px; margin-top: -10px'></div></span></div>
+            """);
+        Assert.Equal("s1", document.ElementFromPoint(5, 40)!.Id);
+        Assert.Equal("float", document.ElementFromPoint(45, 65)!.Id);
+        Assert.Equal("s2", document.ElementFromPoint(5, 150)!.Id);
+        Assert.Equal("block", document.ElementFromPoint(300, 150)!.Id);
+    }
+
+    [Fact]
+    public void InlineStackingContext_IsPaintedAboveItsNegativeLayers()
+    {
+        var document = Parse("""
+            <span id=s style='padding: 15px; opacity: 0.5'>XX<b id=negative style='display: inline-block; position: relative; z-index: -1; width: 40px; height: 10px; margin-left: -15px'></b></span>
+            """);
+        Assert.Equal("s", document.ElementFromPoint(25, 5)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(40, 5)!.Id);
+        Assert.Contains(document.ElementsFromPoint(40, 5), element => element.Id == "negative");
+    }
+
     [Fact]
     public void AspectRatio_TheAxisWithAnAutomaticSizeIsRatioDependent()
     {

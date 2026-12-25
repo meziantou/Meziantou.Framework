@@ -5177,10 +5177,11 @@ read the fragment tree (a forced layout):
   content, the positioned boxes and z-index 0 layers, the positive layers; the positioned descendants and the floats that do
   not establish a stacking context are painted atomically as pseudo stacking contexts; the top layer is painted last (with
   the fixed boxes it contains, which are children of the root fragment). A `PaintItem` is a fragment, or the band of an
-  inline box split around blocks (`IsSplitInlineBand`: the anonymous block area belongs to the inline box). A block split out
-  of an inline box that is a layer (a stacking context or a positioned box) is painted in the layer of the inline box, with
-  its floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the `z-index`, the opacity and the filters
-  of the inline box apply to it. A block-level replaced box has two items (`PaintItem.Part`): its background and borders with
+  inline box split around blocks (`IsSplitInlineBand`: the anonymous block area belongs to the inline box). A block split out of an inline box that is a layer (a stacking context or a positioned box) is painted
+  in the layer of the inline box, with its floats, its inline content and its layers (`GetBlocksPaintedInInlineLayer`): the
+  `z-index`, the opacity and the filters of the inline box apply to it. The floats inside such an inline box, whose fragments are
+  children of the fragment of the block container, are painted in its layer too (`PaintFloatsOfInlineLayer`), between the
+  backgrounds and the inline content of its blocks. A block-level replaced box has two items (`PaintItem.Part`): its background and borders with
   the in-flow blocks, its replaced content with the inline content (a block after it covers its background, not its content).
   The background and the borders of a table grid box are painted before its captions. The `z-index` values outside of the
   range of the 32-bit integers are clamped. The painting
@@ -5499,9 +5500,8 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   (not for the transforms and the containment, which do not apply to them). The stacking contexts of the fragments of an
   inline box split over several lines are nested in the one of its first fragment when the effects of the box only
   composite it (`PaintOrder.IsCompositedAsOneGroup`: opacity, blend mode, isolation; `Painter.ApplyEffects` then applies
-  them once, to the group of the first fragment), and the floats of an inline box that establishes a stacking context,
-  whose fragments are children of the fragment of the block container, are painted in that stacking context
-  (`PaintFloatsOfInlineStackingContext`), not with the floats of the block container.
+  them once, to the group of the first fragment), and the floats of an inline box that is a stacking context or a positioned
+  box are painted in its layer (`PaintFloatsOfInlineLayer`), not with the floats of the block container.
 - **Groups.** A stacking context saves the state, applies its `clip` rectangle and its transform
   (`LayoutTransforms.GetMatrixWithPerspective`: with the `perspective` of its parent, translated to its position: the
   coordinates of its contents become its border box; a 3D transform outside of a 3D rendering context is flattened with a

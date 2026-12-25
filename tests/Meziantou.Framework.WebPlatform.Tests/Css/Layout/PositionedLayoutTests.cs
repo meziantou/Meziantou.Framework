@@ -738,6 +738,47 @@ public sealed class PositionedLayoutTests : IDisposable
         Assert.Same(document.GetElementById("green"), document.ElementFromPoint(50, 50));
     }
 
+    [Theory]
+    [InlineData("position: relative")]
+    [InlineData("position: relative; z-index: 0")]
+    [InlineData("opacity: 0.5")]
+    public void FloatInInlineLayer_IsPaintedInTheLayerOfTheInlineBox(string style)
+    {
+        // https://drafts.csswg.org/css2/#elaborate-stacking-contexts: the positioned inline box is painted, with its float, above the
+        // in-flow inline content that follows it and above the positioned box that precedes it
+        var document = Parse($"""
+            <div id=before style='position: relative; width: 40px; height: 40px'></div>
+            <span style='{style}'><div id=float style='float: left; width: 50px; height: 50px; margin-top: -20px'></div></span><b id=after style='display: inline-block; width: 40px; height: 20px; margin-left: -30px'></b>
+            """);
+        Assert.Equal("float", document.ElementFromPoint(10, 30)!.Id);
+        Assert.Equal("float", document.ElementFromPoint(30, 45)!.Id);
+        Assert.Equal("after", document.ElementFromPoint(55, 45)!.Id);
+    }
+
+    [Fact]
+    public void FloatInNestedInlineLayers_IsPaintedInTheInnermostOne()
+    {
+        // The float belongs to the inner inline box, which is painted below the positioned box that follows it
+        var document = Parse("""
+            <span style='position: relative'><span style='position: relative'><div id=float style='float: left; width: 50px; height: 50px'></div></span><b id=inside style='display: inline-block; position: relative; width: 20px; height: 20px; margin-left: -40px'></b></span>
+            """);
+        Assert.Equal("float", document.ElementFromPoint(5, 5)!.Id);
+        Assert.Equal("inside", document.ElementFromPoint(15, 5)!.Id);
+        Assert.Equal("float", document.ElementFromPoint(35, 5)!.Id);
+    }
+
+    [Fact]
+    public void FloatBetweenTheBlocksOfAnInlineLayer_IsPaintedBetweenTheirBackgroundsAndTheirInlineContent()
+    {
+        var document = Parse("""
+            <span style='position: relative'><div style='height: 20px'></div><div id=float style='float: left; width: 50px; height: 50px'></div><div id=block style='height: 20px'><b id=inline style='display: inline-block; width: 20px; height: 20px; margin-left: -30px'></b></div></span>
+            """);
+        Assert.Equal("float", document.ElementFromPoint(10, 30)!.Id);
+        Assert.Equal("inline", document.ElementFromPoint(30, 30)!.Id);
+        Assert.Equal("float", document.ElementFromPoint(45, 30)!.Id);
+        Assert.Equal("block", document.ElementFromPoint(100, 30)!.Id);
+    }
+
     [Fact]
     public void AspectRatio_TheAxisWithAnAutomaticSizeIsRatioDependent()
     {

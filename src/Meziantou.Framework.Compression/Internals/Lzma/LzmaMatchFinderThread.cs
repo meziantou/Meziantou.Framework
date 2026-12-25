@@ -257,7 +257,7 @@ internal sealed class LzmaMatchFinderThread : IDisposable
     {
         private readonly LzmaMatchFinderThread _owner;
         private readonly int _index;
-        private readonly uint[] _heads = new uint[HeadBatchSize * 4];
+        private readonly LzmaMatchFinder.PositionHeads[] _heads = new LzmaMatchFinder.PositionHeads[HeadBatchSize];
 
         public Worker(LzmaMatchFinderThread owner, int index)
         {

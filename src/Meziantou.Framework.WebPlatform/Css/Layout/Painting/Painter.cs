@@ -438,8 +438,8 @@ internal sealed partial class Painter
     /// <param name="nextFrameDelay">The time in milliseconds after which the painting changes, or null.</param>
     /// <param name="hasAnimatedCaret">Whether the document displays a caret that blinks (painted or hidden).</param>
     /// <param name="window">The part of the viewport that is displayed, in its coordinates: the content outside of it is not painted. The whole document is painted when it is null.</param>
-    public static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalRect? window = null)
-        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, out _, window: window);
+    public static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalRect? window = null, bool paintsOutsideOfViewport = false)
+        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, out _, window: window, paintsOutsideOfViewport: paintsOutsideOfViewport);
 
     /// <summary>
     /// Paints the frame of a rendering update before its paint events are fired (https://github.com/WICG/html-in-canvas): the
@@ -625,14 +625,14 @@ internal sealed partial class Painter
         return builder.ToDisplayList(size ?? fragment.Size);
     }
 
-    private static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, out bool paintsCrossOriginContent, PhysicalOffset rootOrigin = default, PhysicalSize? fullPageSize = null, List<LiveCanvasImage>? canvases = null, bool omitsCrossOriginContent = false, PhysicalRect? window = null)
+    private static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, out bool paintsCrossOriginContent, PhysicalOffset rootOrigin = default, PhysicalSize? fullPageSize = null, List<LiveCanvasImage>? canvases = null, bool omitsCrossOriginContent = false, PhysicalRect? window = null, bool paintsOutsideOfViewport = false)
     {
         var kind = capture ? WebPlatformTelemetry.PaintKindCapture : fullPageSize is null ? WebPlatformTelemetry.PaintKindViewport : WebPlatformTelemetry.PaintKindFullPage;
         var measure = WebPlatformTelemetry.StartPaint(kind);
         DisplayList? displayList = null;
         try
         {
-            displayList = PaintCore(engine, document, root, viewportScrollOffset, baseColor, capture, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, out paintsCrossOriginContent, rootOrigin, fullPageSize, canvases, omitsCrossOriginContent, window);
+            displayList = PaintCore(engine, document, root, viewportScrollOffset, baseColor, capture, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, out paintsCrossOriginContent, rootOrigin, fullPageSize, canvases, omitsCrossOriginContent, window, paintsOutsideOfViewport);
             return displayList;
         }
         finally
@@ -641,7 +641,7 @@ internal sealed partial class Painter
         }
     }
 
-    private static DisplayList PaintCore(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, out bool paintsCrossOriginContent, PhysicalOffset rootOrigin, PhysicalSize? fullPageSize, List<LiveCanvasImage>? canvases, bool omitsCrossOriginContent, PhysicalRect? window)
+    private static DisplayList PaintCore(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, out bool paintsCrossOriginContent, PhysicalOffset rootOrigin, PhysicalSize? fullPageSize, List<LiveCanvasImage>? canvases, bool omitsCrossOriginContent, PhysicalRect? window, bool paintsOutsideOfViewport)
     {
         // The display list of a document is the one of its viewport, with the gutters of its classic scrollbars: the scrollport
         // (the root fragment) is at its place in the viewport, the canvas extends under the gutters, and the scrollbars are
@@ -732,9 +732,9 @@ internal sealed partial class Painter
         // background of the canvas that has the effects of the root element is painted with it, in the scrollport)
         if (hasGutters)
         {
-            // The area of a screenshot can be outside of the viewport: only the gutters are clipped out
+            // The screenshot of an area outside of the viewport: only the gutters are clipped out
             var scrollport = painter.SnapToDevicePixels(painter._viewportRect.Translate(-origin));
-            DisplayItem clip = window is null && !document.HasViewTransition
+            DisplayItem clip = paintsOutsideOfViewport && !document.HasViewTransition
                 ? new ClipPathItem(GetPathOutsideOfGutters(scrollport, painter.SnapToDevicePixels(new PhysicalRect(viewportScrollOffset, viewportSize).Translate(-origin))), AntiAlias: false)
                 : new ClipRectItem(scrollport);
             painter.PaintItemsClippedToScrollport(items, clip);

@@ -79,6 +79,10 @@ public static partial class HtmlToMarkdown
         if (node is Document document)
             node = document.Body ?? node;
 
+        // The other child of the html element is the head, which is not displayed
+        if (node is HtmlHtmlElement)
+            node = node.ChildNodes.FirstOrDefault(child => child is HtmlBodyElement or HtmlFrameSetElement) ?? node;
+
         var blocks = new DocumentBuilder(options, node).Build();
         return new BlockWriter(options).Write(blocks).Trim('\n', '\r');
     }
@@ -522,10 +526,14 @@ public static partial class HtmlToMarkdown
     /// Gets the HTML written for an element passed through as raw HTML. A blank line ends an HTML block, and a raw HTML
     /// tag cannot span one, so the blank lines are removed from the copy that is written. In text, where a line can be
     /// significant (in a <c>pre</c> element), an empty comment is inserted on the blank line instead: it renders nothing.
-    /// The blank lines of comments, attribute values and raw text elements (<c>textarea</c>, <c>title</c>...) are
+    /// The blank lines of comments and raw text elements (<c>textarea</c>, <c>title</c>...) are
     /// removed, because markup there would be read as text. In a heading, a term or a table cell, the HTML is written on one
     /// line.
     /// </summary>
+    /// <remarks>
+    /// The line breaks of the attribute values are always written as character references: in inline HTML, the start of a
+    /// line of a value would be escaped, or read as the start of a block.
+    /// </remarks>
     /// <param name="hasLineBreaks">Whether the line breaks of the text are written as <c>&lt;br&gt;</c>, in a table cell.</param>
     private static string GetRawHtml(Element element, RawHtmlContext context, out bool hasLineBreaks)
     {
@@ -533,7 +541,7 @@ public static partial class HtmlToMarkdown
         var html = GetOuterHtmlWithoutStrippedElements(element);
         var canWriteHtml = context switch
         {
-            RawHtmlContext.Block => html.AsSpan().IndexOfAny('`', '\r') < 0 && !ContainsBlankLine(html),
+            RawHtmlContext.Block => html.AsSpan().IndexOfAny('`', '\r') < 0 && !ContainsBlankLine(html) && !(html.Contains('\n', StringComparison.Ordinal) && HasAttributeWithLineBreak(element)),
             RawHtmlContext.SingleLine => html.AsSpan().IndexOfAny("`\r\n") < 0,
             _ => html.AsSpan().IndexOfAny("`\r\n|") < 0,
         };
@@ -563,8 +571,7 @@ public static partial class HtmlToMarkdown
                         var value = NormalizeLineEndings(attribute.Value);
                         value = context switch
                         {
-                            RawHtmlContext.Block => ContainsBlankLine(value) ? RemoveBlankLines(value) : value,
-                            RawHtmlContext.SingleLine => value.Replace('\n', lineBreakReference),
+                            RawHtmlContext.Block or RawHtmlContext.SingleLine => value.Replace('\n', lineBreakReference),
                             _ => value.Replace('\n', lineBreakReference).Replace('|', pipe),
                         };
                         if (value != attribute.Value)
@@ -593,7 +600,9 @@ public static partial class HtmlToMarkdown
 
         html = html.Replace(backtick.ToString(), "&#96;", StringComparison.Ordinal);
         if (context is not RawHtmlContext.Block)
-            html = html.Replace(lineBreakReference.ToString(), "&#10;", StringComparison.Ordinal).Replace('\n', ' ');
+            html = html.Replace('\n', ' ');
+
+        html = html.Replace(lineBreakReference.ToString(), "&#10;", StringComparison.Ordinal);
 
         // The table removes the backslash. The pipes that are left are the ones where no reference is decoded.
         if (context is RawHtmlContext.TableCell)
@@ -660,6 +669,9 @@ public static partial class HtmlToMarkdown
 
             text.Data = data;
         }
+
+        static bool HasAttributeWithLineBreak(Element element)
+            => GetNodes(element).OfType<Element>().Any(el => el.Attributes.Any(attribute => attribute.Value.Contains('\n', StringComparison.Ordinal)));
 
         // The content of a template is not one of its children
         static List<Node> GetNodes(Element root)
@@ -1342,15 +1354,15 @@ public static partial class HtmlToMarkdown
     /// </summary>
     private static string PostProcessLineStart(string text, bool isSingleRawHtmlElement)
     {
-        if (!isSingleRawHtmlElement)
-        {
-            text = PreventHtmlBlockStarts(EscapeExtendedAutolinks(text));
-        }
-        else if (IsHtmlBlockStart(text.AsSpan(0, text.IndexOf('\n', StringComparison.Ordinal) is >= 0 and var end ? end : text.Length), isFirstLine: true))
+        if (isSingleRawHtmlElement && IsHtmlBlockStart(text.AsSpan(0, text.IndexOf('\n', StringComparison.Ordinal) is >= 0 and var end ? end : text.Length), isFirstLine: true))
         {
             return text;
         }
 
+        if (!isSingleRawHtmlElement)
+            text = EscapeExtendedAutolinks(text);
+
+        text = PreventHtmlBlockStarts(text);
         if (!text.Contains('\n', StringComparison.Ordinal))
             return EscapeLineStart(text);
 

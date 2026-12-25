@@ -101,6 +101,53 @@ public static partial class HtmlToMarkdownFuzzTargets
         }
     }
 
+    // The containers whose content can be an element written as raw HTML
+    private static readonly string[] RawHtmlContainers =
+    [
+        "{0}", "<p>a {0} b</p>", "a<br>{0}<br>b", "<ul><li>{0}</li></ul>", "<ol><li>a<ul><li>b {0}</li></ul></li></ol>", "<blockquote>a {0}</blockquote>",
+        "<h1>{0}</h1>", "<table><tr><td>{0}</td></tr></table>", "<dl><dt>{0}</dt><dd>{0}</dd></dl>",
+    ];
+
+    private static readonly string[] RawHtmlTags = ["x-a", "center", "mark"];
+
+    // The characters that start a block, or that end a line, a cell, a code span or a tag
+    private const string AttributeValueCharacters = "\n\n\n\r\t  ab1-*+#=~`:.)>|\\&;<\"'_";
+
+    /// <summary>
+    /// The attributes of an element passed through as raw HTML have the same value once the Markdown is rendered, whatever
+    /// the block that holds the element. The first two bytes are the element and its container, and each other byte is a
+    /// character of the value.
+    /// </summary>
+    [FuzzTarget("html-to-markdown-raw-html-attribute")]
+    [FuzzSeedSource(nameof(GetRawHtmlAttributeSeeds))]
+    internal static void RawHtmlAttribute(ReadOnlySpan<byte> data)
+    {
+        var tag = RawHtmlTags[FuzzReader.ReadByte(ref data) % RawHtmlTags.Length];
+        var container = RawHtmlContainers[FuzzReader.ReadByte(ref data) % RawHtmlContainers.Length];
+        var value = new StringBuilder();
+        foreach (var b in data)
+        {
+            value.Append(AttributeValueCharacters[b % AttributeValueCharacters.Length]);
+        }
+
+        var attribute = value.Replace("&", "&amp;").Replace("\"", "&quot;").ToString();
+        var document = HtmlDocumentParser.ParseDocument("<body>" + container.Replace("{0}", $"<{tag} title=\"{attribute}\">c</{tag}>", StringComparison.Ordinal) + "</body>");
+        var expected = GetTitles(document);
+        var markdown = HtmlToMarkdown.Convert(document);
+        var rendered = MarkdownConverter.ToHtml(markdown, new MarkdownParseOptions { Extensions = MarkdownExtensions.GitHubFlavored | MarkdownExtensions.DefinitionLists });
+        FuzzAssert.Equal(expected, GetTitles(HtmlDocumentParser.ParseDocument(rendered)), $"The attributes are not the same\nHTML: {document.Body!.InnerHtml}\nMarkdown: {markdown}\nRendered: {rendered}");
+
+        static string GetTitles(Document document) => string.Join('\0', document.Descendants().OfType<Element>().Where(element => element.HasAttribute("title")).Select(element => element.LocalName + "=" + element.GetAttribute("title")));
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetRawHtmlAttributeSeeds()
+    {
+        for (var container = 0; container < RawHtmlContainers.Length; container++)
+        {
+            yield return ($"seed-{container:D4}", [(byte)container, (byte)container, .. "a\n- b\n\n# a\n  1. `|".Select(c => (byte)Math.Max(0, AttributeValueCharacters.IndexOf(c, StringComparison.Ordinal)))]);
+        }
+    }
+
     /// <summary>
     /// When no option asks for the HTML of the input, the converter writes no element and no attribute of the input: once
     /// rendered, the Markdown holds only the elements of the Markdown syntax, and the elements that the converter writes

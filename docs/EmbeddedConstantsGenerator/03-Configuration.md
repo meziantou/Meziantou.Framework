@@ -86,9 +86,8 @@ The names that still collide fail the build with [MFECG0005](04-Errors.md#mfecg0
 - A `Text` file must be valid UTF-8. A UTF-8 byte order mark at the start of the file is removed from the string.
 - A `Text` file is limited to 1 MiB, so the generated source stays practical to compile.
 - `Bytes` members always contain the file exactly as it is. A `Both` file that starts with a byte order mark has a `Text` member without it and a `Bytes` member with it.
-- Binary files have no size limit, but their content is part of the source the compiler and the IDE read: use an embedded resource for the files of more than a few megabytes. C# limits the string literals of an assembly to 16 MB: when the text constants (two bytes per character) and the large binary files take more than 12 MiB, the next binary files are written as arrays, which take much longer to compile.
-- The bytes of a file of more than 4 KiB are loaded in the managed memory by their first read, once, unless they are valid UTF-8 and the project uses C# 11 or later. The other files stay out of it.
-- On a big-endian machine, each read of these large files allocates an array.
+- Binary files have no size limit, but their content is part of the source the compiler and the IDE read. The compiler needs seconds, and hundreds of megabytes of memory, for an array of 1 MB: use an embedded resource for the files of more than a few hundred kilobytes.
+- The bytes are data of the assembly: reading them allocates and copies nothing.
 
 ## Incremental builds
 
@@ -109,7 +108,7 @@ The generated file is part of the binary logs (`dotnet build -bl`), to help you 
 ## Supported frameworks and versions of C#
 
 - Text constants work with every target framework and with C# 7.3 or later, the default version for .NET Framework and .NET Standard 2.0.
-- Binary constants need `ReadOnlySpan<byte>`: .NET Core 2.1, .NET 5, .NET Standard 2.1 or later. On .NET Framework, .NET Standard 2.0 and .NET Core 2.0, reference the `System.Memory` package, directly or through another package. Otherwise, the build reports [MFECG0012](04-Errors.md#mfecg0012-the-target-framework-does-not-have-readonlyspan). When the project gets the type from somewhere else, such as its own source code, set `EmbeddedConstantsSupportReadOnlySpan` to `true`. The files of more than 4 KiB also need `MemoryMarshal.AsBytes` and `MemoryExtensions.AsSpan`.
+- Binary constants need `ReadOnlySpan<byte>`: .NET Core 2.1, .NET 5, .NET Standard 2.1 or later. On .NET Framework, .NET Standard 2.0 and .NET Core 2.0, reference the `System.Memory` package, directly or through another package. Otherwise, the build reports [MFECG0012](04-Errors.md#mfecg0012-the-target-framework-does-not-have-readonlyspan). When the project gets the type from somewhere else, such as its own source code, set `EmbeddedConstantsSupportReadOnlySpan` to `true`.
 
 The warnings of the compiler are disabled in the generated file, so a `public` class does not report that its documentation is missing (CS1591).
 

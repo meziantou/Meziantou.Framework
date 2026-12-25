@@ -29,6 +29,9 @@ internal sealed partial class TextExtractor : IDisposable
     // The narrowest gap that is a space, in ems
     private const double SpaceWidth = 0.15;
 
+    // How far from the edges of two letters a mark is between them, as a fraction of the font size
+    private const double MarkEdgeTolerance = 0.02;
+
     private readonly PooledList<TextGlyph> _glyphs = new();
 
     // What the glyphs of the same strings share: the consecutive strings of a line share it too
@@ -1145,12 +1148,14 @@ internal sealed partial class TextExtractor : IDisposable
 
     /// <summary>
     /// Finds the letter of each nonspacing mark of a line: the letter whose extent contains the origin of the mark, the
-    /// one before the mark in the content first, then the one after it.
+    /// one before the mark in the content first, then the one after it. A mark at the start of the letter after it is the
+    /// mark of this letter when the letters are drawn in the order of the display, from left to right: this order reverses
+    /// the text, so the marks of a letter of a right-to-left script are drawn before it, the last one first.
     /// </summary>
     /// <param name="extents">The glyphs of the line, in the order of the content.</param>
     /// <param name="letters">The glyphs that are not marks, from left to right.</param>
-    /// <returns>The marks of each letter, in the order of the content, by the position of the letter; <see langword="null"/> when the line has no mark.</returns>
-    private static Dictionary<int, List<int>>? GetMarks(GlyphExtent[] extents, GlyphExtent[] letters)
+    /// <returns>The marks of each letter, in the order of the text, by the position of the letter; <see langword="null"/> when the line has no mark.</returns>
+    private Dictionary<int, List<int>>? GetMarks(GlyphExtent[] extents, GlyphExtent[] letters)
     {
         if (letters.Length == extents.Length)
             return null;
@@ -1163,10 +1168,17 @@ internal sealed partial class TextExtractor : IDisposable
         // the marks between two letters
         var before = -1;
         var after = 0;
+        var displayOrderCount = 0;
         for (var i = 0; i < extents.Length; i++)
         {
             if (!extents[i].IsMark)
             {
+                if (displayOrderCount > 0 && result.TryGetValue(i, out var displayMarks) && displayMarks.Count == displayOrderCount)
+                {
+                    displayMarks.Reverse();
+                }
+
+                displayOrderCount = 0;
                 before = i;
                 continue;
             }
@@ -1178,9 +1190,19 @@ internal sealed partial class TextExtractor : IDisposable
             }
 
             var origin = extents[i].Origin;
-            var letter = before >= 0 && extents[before].Contains(origin) ? before
-                : after < extents.Length && extents[after].Contains(origin) ? after
-                : FindLetter(letters, origin);
+            int letter;
+            if (IsInDisplayOrder(extents[i], before, after))
+            {
+                letter = after;
+                displayOrderCount++;
+            }
+            else
+            {
+                letter = before >= 0 && extents[before].Contains(origin) ? before
+                    : after < extents.Length && extents[after].Contains(origin) ? after
+                    : FindLetter(letters, origin);
+            }
+
             if (!result.TryGetValue(letter, out var marks))
             {
                 marks = [];
@@ -1191,6 +1213,28 @@ internal sealed partial class TextExtractor : IDisposable
         }
 
         return result;
+
+        bool IsInDisplayOrder(in GlyphExtent mark, int previous, int next)
+        {
+            if (next >= extents.Length)
+                return false;
+
+            // The spans of the method cannot be captured. The marks that start before U+0590 are not marks of a
+            // right-to-left script: they follow their letter.
+            ref readonly var glyph = ref _glyphs.AsSpan()[mark.Index];
+            var tolerance = _runs.AsSpan()[glyph.Run].Size * MarkEdgeTolerance;
+            var nextExtent = extents[next];
+            if (glyph.Text![0] < 0x590 || mark.Origin < nextExtent.Start - tolerance || mark.Origin >= nextExtent.End || !ContainsRightToLeft(_glyphs[nextExtent.Index].Text!))
+                return false;
+
+            // The next letter can start before the end of the previous one (kerning): the mark is then at this end
+            var isAtStart = mark.Origin <= nextExtent.Start + tolerance;
+            if (previous < 0)
+                return isAtStart;
+
+            var previousExtent = extents[previous];
+            return nextExtent.Start > previousExtent.Start && mark.Origin >= previousExtent.End - tolerance && (isAtStart || previousExtent.Contains(mark.Origin));
+        }
 
         // The last letter that starts before the mark, or the next one when it is closer
         static int FindLetter(GlyphExtent[] letters, double origin)
@@ -1214,7 +1258,10 @@ internal sealed partial class TextExtractor : IDisposable
         }
     }
 
-    /// <summary>Indicates whether a text has only nonspacing marks (general category Mn), such as the vowel points of Hebrew and Arabic.</summary>
+    /// <summary>
+    /// Indicates whether a text has only nonspacing marks (general category Mn), such as the vowel points of Hebrew and
+    /// Arabic, or the ligatures of two Arabic marks (U+FC5E to U+FC63), which fonts paint over a letter too.
+    /// </summary>
     private static bool IsNonspacingMark(string text)
     {
         // The first nonspacing mark is U+0300
@@ -1223,7 +1270,7 @@ internal sealed partial class TextExtractor : IDisposable
 
         foreach (var rune in text.EnumerateRunes())
         {
-            if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.NonSpacingMark)
+            if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.NonSpacingMark && rune.Value is not (>= 0xFC5E and <= 0xFC63))
                 return false;
         }
 

@@ -14,8 +14,9 @@ public static partial class PdfFuzzTargets
     /// <summary>
     /// A line of Hebrew letters with their points, which have no width and are painted over their letters: the text is in the
     /// order it is read, whether the content paints the line from right to left or from left to right, and whether a point is
-    /// painted before or after its letter. The first byte chooses the order of the content; each next byte is a letter, the
-    /// points over it and the space after it.
+    /// painted before or after its letter. A line in the order of the display can also show the points of a letter where it
+    /// starts, before it in the same string, the last one first. The first byte chooses the order of the content; each next
+    /// byte is a letter, the points over it and the space after it.
     /// </summary>
     [FuzzTarget("pdf-right-to-left-order", MaxLength = MaxLineGlyphs + 1)]
     [FuzzSeedSource(nameof(GetRightToLeftOrderSeeds))]
@@ -24,6 +25,7 @@ public static partial class PdfFuzzTargets
         const double FontSize = 10;
         const double LetterWidth = 6;
 
+        var isDisplayString = (mode & 8) != 0;
         var expected = new StringBuilder();
         var letters = new List<string>();
         var x = 550d;
@@ -33,17 +35,21 @@ public static partial class PdfFuzzTargets
             var letter = value & 3;
             var pointCount = (value >> 2) & 3;
             expected.Append((char)('\u05D0' + letter));
-            var letterOperators = Show(x, (char)('a' + letter));
+            var letterCode = (char)('a' + letter);
+            var letterOperators = Show(x, letterCode.ToString());
             var pointOperators = "";
+            var displayString = letterCode.ToString();
             for (var i = 0; i < pointCount; i++)
             {
                 // The points keep the order of the content
                 var point = (value >> (4 + i)) & 1;
                 expected.Append(point == 0 ? '\u05B8' : '\u05C1');
-                pointOperators += Show(x + 1 + ((value >> 4) % 5), (char)('e' + point));
+                var pointCode = (char)('e' + point);
+                pointOperators += Show(x + 1 + ((value >> 4) % 5), pointCode.ToString());
+                displayString = pointCode + displayString;
             }
 
-            letters.Add((mode & 2) != 0 ? pointOperators + letterOperators : letterOperators + pointOperators);
+            letters.Add(isDisplayString ? Show(x, displayString) : (mode & 2) != 0 ? pointOperators + letterOperators : letterOperators + pointOperators);
             if ((value & 0x80) != 0)
             {
                 x -= 4;
@@ -51,23 +57,23 @@ public static partial class PdfFuzzTargets
             }
         }
 
-        if ((mode & 1) != 0)
+        if (isDisplayString || (mode & 1) != 0)
         {
             letters.Reverse();
         }
 
         // The spacing moves the pen, not the glyphs that a matrix places
-        var content = FormattableString.Invariant($"BT {((mode & 4) != 0 ? 20 : 0)} Tc /F1 {FontSize} Tf ") + string.Concat(letters) + "ET";
+        var content = FormattableString.Invariant($"BT {(!isDisplayString && (mode & 4) != 0 ? 20 : 0)} Tc /F1 {FontSize} Tf ") + string.Concat(letters) + "ET";
         var text = ExtractTextWithHebrewLetters(content);
-        FuzzAssert.Equal(expected.ToString().TrimEnd(' '), text, $"The text is not in the order it is read (mode {mode & 7})");
+        FuzzAssert.Equal(expected.ToString().TrimEnd(' '), text, $"The text is not in the order it is read (mode {mode & 15})");
 
-        static string Show(double x, char code) => FormattableString.Invariant($"1 0 0 1 {x} 700 Tm ({code}) Tj ");
+        static string Show(double x, string codes) => FormattableString.Invariant($"1 0 0 1 {x} 700 Tm ({codes}) Tj ");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetRightToLeftOrderSeeds()
     {
         byte[] letters = [0x00, 0x05, 0x9A, 0x2B, 0x7C, 0x81, 0x10, 0x3F];
-        for (byte mode = 0; mode < 8; mode++)
+        for (byte mode = 0; mode < 9; mode++)
         {
             yield return ($"mode-{mode}", [mode, .. letters]);
         }

@@ -187,7 +187,7 @@ The text of the right-to-left scripts, such as Hebrew and Arabic, is extracted i
 
 - The words and the glyphs of the [text layout](cref:Meziantou.Framework.Pdf.PdfTextLayout) are in the order of the text too.
 - The numbers and the left-to-right words in a right-to-left line keep their order, and the brackets of right-to-left text get their mirrored character: `(` and `)` are swapped, as when the text is displayed. A replacement text (`/ActualText`) is not mirrored: it is the text in logical order, not a glyph.
-- The nonspacing marks (the points of Hebrew, the harakat of Arabic) follow the letter they are painted over, whatever the order in which the document draws them.
+- The nonspacing marks (the points of Hebrew, the harakat of Arabic) follow the letter they are painted over, whatever the order in which the document draws them. A mark at the edge of two letters is the mark of the one before it in the order of the text.
 - The direction of a line is the direction of most of its strong characters. A line without right-to-left characters keeps the order of the content.
 
 ## How the text is extracted

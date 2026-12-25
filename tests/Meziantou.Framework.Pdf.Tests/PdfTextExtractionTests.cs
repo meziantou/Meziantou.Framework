@@ -1003,9 +1003,9 @@ public sealed class PdfTextExtractionTests
             .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
-            .Add(4, "<< /Type /Font /Subtype /TrueType /BaseFont /Custom /FirstChar 65 /Widths [600 600 600 600 " + string.Concat(Enumerable.Repeat("0 ", 28)) + "0 0 0] /ToUnicode 6 0 R >>")
+            .Add(4, "<< /Type /Font /Subtype /TrueType /BaseFont /Custom /FirstChar 65 /Widths [600 600 600 600 " + string.Concat(Enumerable.Repeat("0 ", 28)) + "0 0 0 600 2] /ToUnicode 6 0 R >>")
             .Add(5, HandWrittenPdf.Stream(content))
-            .Add(6, HandWrittenPdf.Stream("begincmap 1 begincodespacerange <00> <FF> endcodespacerange 7 beginbfchar <41> <05E9> <42> <05DC> <43> <05D5> <44> <05DD> <61> <05B8> <62> <05C1> <63> <05B9> endbfchar endcmap"));
+            .Add(6, HandWrittenPdf.Stream("begincmap 1 begincodespacerange <00> <FF> endcodespacerange 9 beginbfchar <41> <05E9> <42> <05DC> <43> <05D5> <44> <05DD> <61> <05B8> <62> <05C1> <63> <05B9> <64> <FC60> <65> <064B> endbfchar endcmap"));
         return PdfDocument.Open(file.ToArray()).Pages[0];
     }
 
@@ -1018,6 +1018,14 @@ public sealed class PdfTextExtractionTests
     [InlineData("(A) Tj 1 0 0 1 118 700 Tm (a) Tj 1 0 0 1 112 700 Tm (B) Tj", PointedShin + "\u05DC")] // The point at the edge of two letters is the point of the one before it
     [InlineData("(A) Tj 1 0 0 1 123 700 Tm (b) Tj 1 0 0 1 121 700 Tm (a) Tj 1 0 0 1 112 700 Tm (B) Tj 1 0 0 1 106 700 Tm (C) Tj 1 0 0 1 106 700 Tm (c) Tj", "\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9")] // Several points keep their order
     [InlineData("(A) Tj 1 0 0 1 121 700 Tm (a) Tj 1 0 0 1 108 700 Tm (B) Tj", PointedShin + " \u05DC")]
+    [InlineData("1 0 0 1 100 700 Tm (DaCB) Tj", "\u05DC\u05D5\u05B8\u05DD")] // In the order of the display, the point at the end of the previous letter
+    [InlineData("1 0 0 1 100 700 Tm [(Da) 100 (C) 50 (B)] TJ", "\u05DC\u05D5\u05B8\u05DD")]
+    [InlineData("1 0 0 1 100 700 Tm (BabA) Tj", "\u05E9\u05C1\u05B8\u05DC")] // Several points in the order of the display
+    [InlineData("1 0 0 1 100 700 Tm (B) Tj 1 0 0 1 110 700 Tm (abA) Tj", "\u05E9\u05C1\u05B8 \u05DC")]
+    [InlineData("1 0 0 1 100 700 Tm (abA) Tj", "\u05E9\u05C1\u05B8")]
+    [InlineData("1 0 0 1 100 700 Tm (DeCB) Tj", "\u05DC\u05D5\u064B\u05DD")] // The point has a width: it ends at the start of its letter
+    [InlineData("1 0 0 1 100 700 Tm [(Dd) 601 (CB)] TJ", "\u05DC\u05D5\uFC60\u05DD")] // A ligature of two points
+    [InlineData("1 0 0 1 100 700 Tm (BAa) Tj", PointedShin + "\u05DC")]
     [InlineData("(a) Tj", "\u05B8")] // A point without a letter
     public void ThePointsOfRightToLeftTextFollowTheirLetters(string operators, string expected)
     {

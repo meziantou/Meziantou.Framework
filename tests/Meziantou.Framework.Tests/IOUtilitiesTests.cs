@@ -1,6 +1,7 @@
 #pragma warning disable CS0618 // Type or member is obsolete
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Tests;
 
@@ -633,6 +634,208 @@ public class IOUtilitiesTests
         {
             IOUtilities.Delete(root);
         }
+    }
+
+    // Windows opens the NUL device instead of a file named NUL, and removes the dots and the spaces at the end of the names
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData("NUL", false)]
+    [InlineData("NUL", true)]
+    [InlineData(@"dir.\file.txt", false)]
+    [InlineData(@"dir.\file.txt", true)]
+    [InlineData(@"dir.\sub.\NUL", false)]
+    [InlineData(@"dir.\sub.\NUL", true)]
+    public async Task Delete_NamesChangedByWindows_DeletesTheTree(string relativePath, bool useAsync)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var extendedRoot = @"\\?\" + root.FullName;
+        try
+        {
+            var folder = Path.Combine(extendedRoot, "folder");
+            var file = Path.Combine(folder, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "content");
+            File.SetAttributes(file, FileAttributes.ReadOnly);
+
+            await Delete(new DirectoryInfo(Path.Combine(root.FullName, "folder")), useAsync);
+
+            Assert.False(Directory.Exists(folder));
+        }
+        finally
+        {
+            DeleteExtendedDirectory(extendedRoot);
+        }
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_FolderEndingWithADot_KeepsTheFolderWithoutTheDot(bool useAsync)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var extendedRoot = @"\\?\" + root.FullName;
+        try
+        {
+            foreach (var name in new[] { "dir", "dir." })
+            {
+                Directory.CreateDirectory(Path.Combine(extendedRoot, name));
+                File.WriteAllText(Path.Combine(extendedRoot, name, "file.txt"), "content");
+            }
+
+            // The enumeration returns the exact name of the folder
+            var directory = root.GetDirectories().Single(directory => directory.Name is "dir.");
+            await Delete(directory, useAsync);
+
+            Assert.False(directory.Exists);
+            Assert.False(Directory.Exists(Path.Combine(extendedRoot, "dir.")));
+            Assert.Equal("content", File.ReadAllText(Path.Combine(extendedRoot, "dir", "file.txt")));
+        }
+        finally
+        {
+            DeleteExtendedDirectory(extendedRoot);
+        }
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData("a.", "a", false)]
+    [InlineData("a.", "a", true)]
+    [InlineData("a ", "a", false)]
+    [InlineData("a ", "a", true)]
+    [InlineData(@"dir.\a", @"dir\a", false)]
+    [InlineData(@"dir.\a", @"dir\a", true)]
+    [InlineData(@"dir\...", @"dir\a", false)]
+    [InlineData(@"dir\...", @"dir\a", true)]
+    [InlineData("dir/./sub/../a.", @"dir\a", false)]
+    [InlineData("dir/./sub/../a.", @"dir\a", true)]
+    public async Task Delete_PathChangedByWindows_DeletesOnlyTheExactPath(string relativePath, string otherRelativePath, bool useAsync)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var extendedRoot = @"\\?\" + root.FullName;
+        try
+        {
+            var otherFile = Path.Combine(extendedRoot, otherRelativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(otherFile)!);
+            File.WriteAllText(otherFile, "content");
+
+            // The exact path does not exist, so nothing is deleted
+            var path = Path.Combine(root.FullName, relativePath);
+            await Delete(path, useAsync);
+            Assert.True(File.Exists(otherFile));
+
+            // Only an extended path resolved against a base path keeps the exact names
+            var file = Path.GetFullPath(relativePath, extendedRoot);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "content");
+
+            await Delete(path, useAsync);
+            Assert.False(File.Exists(file));
+            Assert.True(File.Exists(otherFile));
+        }
+        finally
+        {
+            DeleteExtendedDirectory(extendedRoot);
+        }
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_PathsRelativeToTheCurrentDirectoryOrToItsRoot(bool useAsync)
+    {
+        var name = Guid.NewGuid().ToString("N") + ".";
+        var currentDirectory = Environment.CurrentDirectory;
+        var file = @"\\?\" + Path.Combine(currentDirectory, name);
+        var root = Path.GetPathRoot(currentDirectory)!;
+        foreach (var path in new[] { name, root.TrimEnd('\\') + name, @"\" + Path.GetRelativePath(root, currentDirectory) + @"\" + name })
+        {
+            File.WriteAllText(file, "content");
+            try
+            {
+                await Delete(path, useAsync);
+                Assert.False(File.Exists(file));
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_LinksWithNamesChangedByWindows_AreNotFollowed(bool useAsync)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var extendedRoot = @"\\?\" + root.FullName;
+        try
+        {
+            var target = root.CreateSubdirectory("target");
+            var targetFile = Path.Combine(target.FullName, "file.txt");
+            File.WriteAllText(targetFile, "content");
+            var folder = root.CreateSubdirectory("folder");
+            var subfolder = Path.Combine(extendedRoot, "folder", "dir.");
+            Directory.CreateDirectory(subfolder);
+            File.CreateSymbolicLink(Path.Combine(subfolder, "NUL"), targetFile);
+            Directory.CreateSymbolicLink(Path.Combine(subfolder, "link."), target.FullName);
+
+            var junction = Path.Combine(root.FullName, "junction");
+            using (var process = Process.Start(new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", junction, target.FullName]) { CreateNoWindow = true })!)
+            {
+                await process.WaitForExitAsync(XunitCancellationToken);
+                Assert.Equal(0, process.ExitCode);
+            }
+
+            Directory.Move(Path.Combine(extendedRoot, "junction"), Path.Combine(subfolder, "junction."));
+
+            await Delete(folder, useAsync);
+
+            Assert.False(Directory.Exists(folder.FullName));
+            Assert.Equal("content", File.ReadAllText(targetFile));
+        }
+        finally
+        {
+            DeleteExtendedDirectory(extendedRoot);
+        }
+    }
+
+    private static async Task Delete(FileSystemInfo fileSystemInfo, bool useAsync)
+    {
+        if (useAsync)
+        {
+            await IOUtilities.DeleteAsync(fileSystemInfo, XunitCancellationToken);
+        }
+        else
+        {
+            IOUtilities.Delete(fileSystemInfo);
+        }
+    }
+
+    private static async Task Delete(string path, bool useAsync)
+    {
+        if (useAsync)
+        {
+            await IOUtilities.DeleteAsync(path, XunitCancellationToken);
+        }
+        else
+        {
+            IOUtilities.Delete(path);
+        }
+    }
+
+    // Does not use the tested code, so that a failing test does not leave files behind
+    private static void DeleteExtendedDirectory(string extendedPath)
+    {
+        foreach (var file in new DirectoryInfo(extendedPath).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+        {
+            file.Attributes = FileAttributes.Normal;
+        }
+
+        Directory.Delete(extendedPath, recursive: true);
     }
 
     private static string[] GetEntries(DirectoryInfo directory)

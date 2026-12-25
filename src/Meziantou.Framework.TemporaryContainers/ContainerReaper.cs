@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using Meziantou.Framework.TemporaryContainers.Internals;
+using Meziantou.Framework.TemporaryContainers.Strategies;
 
 namespace Meziantou.Framework.TemporaryContainers;
 
@@ -40,6 +41,73 @@ public sealed class ContainerReaper : IAsyncDisposable
 
     internal static async Task<ContainerReaper> StartAsync(ContainerRuntime runtime, ContainerReaperOptions options, string socketPath, CancellationToken cancellationToken)
     {
+        // The watchdog exits once it removed the resources of the session, and nobody is left to remove its container
+        var container = CreateContainer(runtime, options, socketPath, autoRemove: true);
+        try
+        {
+            return await ConnectAsync(container, options, HandshakeTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ContainerRuntimeException && !cancellationToken.IsCancellationRequested)
+        {
+            bool isRemoved;
+            try
+            {
+                isRemoved = container.HasId && await IsRemovedAsync(container, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await container.DisposeAsync().ConfigureAwait(false);
+            }
+
+            if (!isRemoved)
+                throw;
+        }
+        catch
+        {
+            await container.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        // The watchdog stopped at once and its logs were removed with it: start it again to report them
+        container = CreateContainer(runtime, options, socketPath, autoRemove: false);
+        try
+        {
+            return await ConnectAsync(container, options, HandshakeTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await container.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static async Task<bool> IsRemovedAsync(TemporaryContainer container, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // The runtime removes the container a short time after it stopped
+            for (var i = 0; i < 20; i++)
+            {
+                if (!await container.ExistsAsync(cancellationToken).ConfigureAwait(false))
+                    return true;
+
+                if (await container.InspectAsync(cancellationToken).ConfigureAwait(false) is { State: ContainerState.Running })
+                    return false;
+
+                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+            }
+
+            return false;
+        }
+        catch (ContainerRuntimeException)
+        {
+            // Removed between the two requests
+            return true;
+        }
+    }
+
+    private static TemporaryContainer CreateContainer(ContainerRuntime runtime, ContainerReaperOptions options, string socketPath, bool autoRemove)
+    {
         var definition = new ContainerDefinition(options.Image)
         {
             Runtime = runtime,
@@ -47,6 +115,7 @@ public sealed class ContainerReaper : IAsyncDisposable
             // The watchdog watches the session; being part of it would make it remove itself in the middle of its own
             // sweep. It still carries the other library labels, so a leftover watchdog is collected by a later cleanup.
             SessionOwned = false,
+            AutoRemove = autoRemove,
         };
 
         definition.Environment.Add("RYUK_PORT", ReaperPort.ToString(CultureInfo.InvariantCulture));
@@ -57,28 +126,40 @@ public sealed class ContainerReaper : IAsyncDisposable
         // The watchdog reads its filters from whoever connects, and removes what they match with the daemon socket, so
         // its port is only published on the loopback address.
         definition.Ports.Add(new ContainerPort(ReaperPort));
-        definition.WaitStrategies.Add(Wait.ForPort(ReaperPort));
 
-        var container = definition.CreateContainer();
-        try
-        {
-            await container.StartAsync(cancellationToken).ConfigureAwait(false);
+        // The handshake retries until the watchdog answers. This wait reports a watchdog that exits, with its logs.
+        definition.WaitStrategies.Add(new PortWaitStrategy(ReaperPort, PortWaitStrategy.ShortProbeDuration));
+        return definition.CreateContainer();
+    }
 
-            var hostPort = container.GetMappedPort(ReaperPort);
-            var sessionId = options.SessionId ?? SessionIdentity.Current.SessionId;
-            var client = await ConnectAsync(hostPort, sessionId, cancellationToken).ConfigureAwait(false);
-            return new ContainerReaper(container, hostPort, client, sessionId);
-        }
-        catch
-        {
-            await container.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
+    internal static async Task<ContainerReaper> ConnectAsync(TemporaryContainer container, ContainerReaperOptions options, TimeSpan handshakeTimeout, CancellationToken cancellationToken)
+    {
+        await container.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        var hostPort = container.GetMappedPort(ReaperPort);
+        var sessionId = options.SessionId ?? SessionIdentity.Current.SessionId;
+        var client = await ConnectAsync(hostPort, sessionId, handshakeTimeout, cancellationToken).ConfigureAwait(false);
+        return new ContainerReaper(container, hostPort, client, sessionId);
     }
 
     /// <summary>Connects to the watchdog and registers the session, retrying until it answers.</summary>
     /// <remarks>The port forwarder of the runtime accepts connections as soon as the port is published, and resets them until the container is actually reachable, so a single attempt says nothing about the watchdog being up.</remarks>
-    private static async Task<TcpClient> ConnectAsync(int port, string sessionId, CancellationToken cancellationToken)
+    /// <exception cref="TimeoutException">The watchdog, or the port forwarder, accepted a connection and did not answer.</exception>
+    internal static async Task<TcpClient> ConnectAsync(int port, string sessionId, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(timeout);
+        try
+        {
+            return await ConnectCoreAsync(port, sessionId, timeout, cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(string.Create(CultureInfo.InvariantCulture, $"The reaper did not answer within {timeout.TotalSeconds} seconds."), ex);
+        }
+    }
+
+    private static async Task<TcpClient> ConnectCoreAsync(int port, string sessionId, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var elapsed = Stopwatch.StartNew();
         while (true)
@@ -90,7 +171,7 @@ public sealed class ContainerReaper : IAsyncDisposable
                 await SendFilterAsync(client, sessionId, cancellationToken).ConfigureAwait(false);
                 return client;
             }
-            catch (Exception ex) when (ex is IOException or SocketException or InvalidOperationException && elapsed.Elapsed < HandshakeTimeout)
+            catch (Exception ex) when (ex is IOException or SocketException or InvalidOperationException && elapsed.Elapsed < timeout)
             {
                 client.Dispose();
                 await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false);
@@ -165,7 +246,7 @@ public sealed class ContainerReaper : IAsyncDisposable
 
             try
             {
-                var client = await ConnectAsync(_hostPort, SessionId, cancellationToken).ConfigureAwait(false);
+                var client = await ConnectAsync(_hostPort, SessionId, HandshakeTimeout, cancellationToken).ConfigureAwait(false);
                 var previous = _client;
                 _client = client;
                 previous.Dispose();
@@ -174,7 +255,7 @@ public sealed class ContainerReaper : IAsyncDisposable
             {
                 return;
             }
-            catch (Exception ex) when (ex is IOException or SocketException or InvalidOperationException)
+            catch (Exception ex) when (ex is IOException or SocketException or InvalidOperationException or TimeoutException)
             {
                 // The watchdog is gone for good (its container was removed): there is nothing left to reconnect to.
                 return;

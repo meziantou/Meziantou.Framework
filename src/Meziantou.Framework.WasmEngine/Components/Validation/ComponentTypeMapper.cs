@@ -5,10 +5,13 @@ namespace Meziantou.Framework.WasmEngine.Components.Validation;
 /// resource types of the arguments, creates new resource types (each instantiation and each import of an instance type
 /// defines new resource types), and gives new identities to the types of an exported instance.
 /// </summary>
-internal sealed class ComponentTypeMapper
+internal sealed class ComponentTypeMapper(ComponentValidationBudget budget)
 {
     private readonly Dictionary<ComponentResourceType, ComponentResourceType> _roots = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, object> _mapped = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>What a type must contain to be different once mapped: the other types are not visited.</summary>
+    private ComponentTypeFeatures _replacedFeatures;
 
     /// <summary>Creates a set of resource types, compared by identity.</summary>
     public static HashSet<ComponentResourceType> CreateSet(IEnumerable<ComponentResourceType> resources) => new(resources, ReferenceEqualityComparer.Instance);
@@ -20,17 +23,22 @@ internal sealed class ComponentTypeMapper
     public void MapRoot(ComponentResourceType root, ComponentResourceType replacement)
     {
         _roots[root] = replacement;
+        _replacedFeatures |= ComponentTypeFeatures.AnyResource;
     }
 
     /// <summary>Replaces a type (an identity) with another type.</summary>
     public void MapObject(object type, object replacement)
     {
         _mapped[type] = replacement;
+        _replacedFeatures |= type is ComponentResourceType ? ComponentTypeFeatures.AnyResource : ComponentTypeFeatures.Named;
     }
 
+    private bool CanChange(ComponentTypeFeatures features) => (features & _replacedFeatures) != ComponentTypeFeatures.None;
+
     /// <summary>Replaces resource types with new resource types, and returns the new resource types.</summary>
-    public List<ComponentResourceType> Freshen(IEnumerable<ComponentResourceType> roots)
+    public List<ComponentResourceType> Freshen(System.Collections.Immutable.ImmutableArray<ComponentResourceType> roots)
     {
+        budget.CountCreatedTypes(roots.Length);
         var result = new List<ComponentResourceType>();
         foreach (var root in roots)
         {
@@ -55,6 +63,9 @@ internal sealed class ComponentTypeMapper
 
     public ComponentExternType Map(ComponentExternType type)
     {
+        if (!CanChange(type.Features))
+            return type;
+
         var mappedType = type.Type is null ? null : Map(type.Type);
         var valueType = type.ValueType is null ? null : Map(type.ValueType);
         if (ReferenceEquals(mappedType, type.Type) && ReferenceEquals(valueType, type.ValueType))
@@ -75,12 +86,14 @@ internal sealed class ComponentTypeMapper
 
     public ComponentResourceType Map(ComponentResourceType resource)
     {
+        budget.CountWork(1);
         if (_mapped.TryGetValue(resource, out var mapped))
             return (ComponentResourceType)mapped;
 
         var result = resource;
         if (_roots.TryGetValue(resource.Root, out var target))
         {
+            budget.CountCreatedTypes(1);
             result = ReferenceEquals(resource, resource.Root) ? target : target.CreateAlias();
         }
 
@@ -90,9 +103,13 @@ internal sealed class ComponentTypeMapper
 
     public ComponentFunctionType Map(ComponentFunctionType type)
     {
+        if (!CanChange(type.Features))
+            return type;
+
         if (_mapped.TryGetValue(type, out var mapped))
             return (ComponentFunctionType)mapped;
 
+        budget.CountWork(type.Parameters.Length);
         var changed = false;
         var parameters = new ComponentField[type.Parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
@@ -105,16 +122,26 @@ internal sealed class ComponentTypeMapper
 
         var result = type.Result is null ? null : Map(type.Result);
         changed |= !ReferenceEquals(result, type.Result);
-        var function = changed ? new ComponentFunctionType(parameters, result, type.IsAsync) : type;
+        var function = type;
+        if (changed)
+        {
+            budget.CountCreatedTypes(1 + parameters.Length);
+            function = new ComponentFunctionType(parameters, result, type.IsAsync);
+        }
+
         _mapped[type] = function;
         return function;
     }
 
     public ComponentInstanceType Map(ComponentInstanceType type)
     {
+        if (!CanChange(type.Features))
+            return type;
+
         if (_mapped.TryGetValue(type, out var mapped))
             return (ComponentInstanceType)mapped;
 
+        budget.CountCreatedTypes(1 + type.Exports.Length + type.DefinedResources.Length);
         var exports = type.Exports.Select(export => new ComponentExternDescriptor(export.Name, Map(export.Type))).ToArray();
         var resources = type.DefinedResources.Select(resource => Map(resource).Root).ToArray();
         var changed = !exports.Select(export => export.Type).SequenceEqual(type.Exports.Select(export => export.Type)) || !resources.SequenceEqual(type.DefinedResources);
@@ -125,9 +152,13 @@ internal sealed class ComponentTypeMapper
 
     public ComponentComponentType Map(ComponentComponentType type)
     {
+        if (!CanChange(type.Features))
+            return type;
+
         if (_mapped.TryGetValue(type, out var mapped))
             return (ComponentComponentType)mapped;
 
+        budget.CountCreatedTypes(1 + type.Imports.Length + type.Exports.Length + type.ImportedResources.Length + type.DefinedResources.Length);
         var imports = type.Imports.Select(import => new ComponentExternDescriptor(import.Name, Map(import.Type))).ToArray();
         var exports = type.Exports.Select(export => new ComponentExternDescriptor(export.Name, Map(export.Type))).ToArray();
         var component = new ComponentComponentType(imports, exports)
@@ -142,6 +173,10 @@ internal sealed class ComponentTypeMapper
 
     public ComponentValueType Map(ComponentValueType type)
     {
+        if (!CanChange(type.Features))
+            return type;
+
+        budget.CountWork(1);
         if (_mapped.TryGetValue(type, out var mapped))
             return (ComponentValueType)mapped;
 
@@ -160,6 +195,11 @@ internal sealed class ComponentTypeMapper
             ComponentMapType map => MapMap(map),
             _ => type,
         };
+
+        if (!ReferenceEquals(result, type))
+        {
+            budget.CountCreatedTypes(1);
+        }
 
         _mapped[type] = result;
         return result;
@@ -187,6 +227,7 @@ internal sealed class ComponentTypeMapper
 
     private bool MapTypes(System.Collections.Immutable.ImmutableArray<ComponentValueType> types, out ComponentValueType[] result)
     {
+        budget.CountCreatedTypes(types.Length);
         result = new ComponentValueType[types.Length];
         var changed = false;
         for (var i = 0; i < types.Length; i++)
@@ -200,6 +241,7 @@ internal sealed class ComponentTypeMapper
 
     private bool MapFields(System.Collections.Immutable.ImmutableArray<ComponentField> fields, out ComponentField[] result)
     {
+        budget.CountCreatedTypes(fields.Length);
         result = new ComponentField[fields.Length];
         var changed = false;
         for (var i = 0; i < fields.Length; i++)
@@ -214,6 +256,7 @@ internal sealed class ComponentTypeMapper
 
     private bool MapCases(System.Collections.Immutable.ImmutableArray<ComponentCase> cases, out ComponentCase[] result)
     {
+        budget.CountCreatedTypes(cases.Length);
         result = new ComponentCase[cases.Length];
         var changed = false;
         for (var i = 0; i < cases.Length; i++)

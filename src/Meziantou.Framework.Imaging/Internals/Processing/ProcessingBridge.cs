@@ -19,6 +19,13 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// back, and <see cref="A8"/> keeps the alpha only.
 /// </para>
 /// <para>
+/// <see cref="GrayFloat"/> and <see cref="GrayHalf"/> have no alpha, but their working format does (<see cref="AddsAlpha"/>):
+/// the copy is opaque, and its alpha is not part of the image. The kernels that filter colors premultiplied by alpha are
+/// told to ignore it, so that the pixels beyond the edges and the weights that do not add up to 1 change the colors like
+/// those of the other formats without alpha, and an in-place kernel that changes it (a rank or morphological filter that
+/// reads transparent black beyond the edges) has no effect on the pixels copied back.
+/// </para>
+/// <para>
 /// The copy of <see cref="Argb32"/> and <see cref="Abgr32"/> has the same samples in another order: the result is the one
 /// of <see cref="Rgba32"/>. The copy of a packed format has the nearest samples of its components, and the result is
 /// rounded back to the nearest components: the one of the wider format, stored in the packed one.
@@ -51,6 +58,9 @@ internal static class ProcessingBridge
         _ => format,
     };
 
+    /// <summary>Gets a value indicating whether the kernels process a format without alpha in a format that has one: the alpha of the working copy is not part of the image.</summary>
+    public static bool AddsAlpha(PixelFormat format) => !PixelFormats.HasAlpha(format) && PixelFormats.HasAlpha(GetKernelFormat(format));
+
     /// <summary>Copies a leased frame to a working copy, runs <paramref name="kernel"/> on it, and copies the result back.</summary>
     public static void RunInPlace<TPixel>(StorageOwner owner, scoped in PixelLease lease, InPlaceKernel kernel)
         where TPixel : unmanaged
@@ -66,6 +76,11 @@ internal static class ProcessingBridge
             using var workingLease = storage.AcquireLease();
             CopyRows(lease, format, workingLease, working);
             kernel(workingLease);
+            if (AddsAlpha(format))
+            {
+                SetOpaque(workingLease, working);
+            }
+
             CopyRows(workingLease, working, lease, format);
         }
         finally
@@ -96,6 +111,35 @@ internal static class ProcessingBridge
         {
             destinationStorage?.Dispose();
             sourceStorage.Dispose();
+        }
+    }
+
+    /// <summary>Gives the maximum alpha to every pixel of a working copy whose alpha is not part of the image.</summary>
+    private static void SetOpaque(scoped in PixelLease lease, PixelFormat format)
+    {
+        for (var y = 0; y < lease.Height; y++)
+        {
+            switch (format)
+            {
+                case PixelFormat.RgbaFloat:
+                    foreach (ref var pixel in lease.GetRow<RgbaFloat>(y))
+                    {
+                        pixel.A = 1;
+                    }
+
+                    break;
+
+                case PixelFormat.RgbaHalf:
+                    foreach (ref var pixel in lease.GetRow<RgbaHalf>(y))
+                    {
+                        pixel.A = Half.One;
+                    }
+
+                    break;
+
+                default:
+                    throw new NotSupportedException($"The pixel format '{format}' is not supported.");
+            }
         }
     }
 

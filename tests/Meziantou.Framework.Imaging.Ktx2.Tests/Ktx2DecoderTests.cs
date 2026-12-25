@@ -63,6 +63,36 @@ public sealed class Ktx2DecoderTests
         return bytes;
     }
 
+    [Theory]
+    [InlineData(37, 1, "0123")] // R8G8B8A8_UNORM
+    [InlineData(44, 1, "2103")] // B8G8R8A8_UNORM
+    [InlineData(50, 1, "2103")] // B8G8R8A8_SRGB
+    [InlineData(51, 1, "0123")] // A8B8G8R8_UNORM_PACK32
+    [InlineData(91, 2, "0123")] // R16G16B16A16_UNORM
+    [InlineData(97, 2, "0123")] // R16G16B16A16_SFLOAT
+    [InlineData(109, 4, "0123")] // R32G32B32A32_SFLOAT
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void RowsOfFourWholeSamplesAreReorderedForEveryWidth(int vkFormat, int sampleLength, string order)
+    {
+        var random = new Random(85);
+        Assert.True(Ktx2VkFormats.TryGet(vkFormat, out var format));
+        for (var width = 1; width <= 70; width++)
+        {
+            // Any bits, those of signaling not-a-numbers included
+            var stored = new byte[width * 4 * sampleLength];
+            random.NextBytes(stored);
+            var expected = new byte[stored.Length];
+            for (var i = 0; i < width * 4; i++)
+            {
+                stored.AsSpan(((i & ~3) + (order[i & 3] - '0')) * sampleLength, sampleLength).CopyTo(expected.AsSpan(i * sampleLength));
+            }
+
+            var actual = new byte[stored.Length];
+            Ktx2UncompressedTexels.DecodeRow(format, stored, width, actual);
+            Assert.Equal(expected, actual);
+        }
+    }
+
     [Fact]
     public void Rgba8LoadsWithItsLabelAndHeader()
     {
@@ -454,6 +484,217 @@ public sealed class Ktx2DecoderTests
         Assert.Equal(new Rgba32(10, 20, 30, 40), image.Frames[0][3, 3]);
         Assert.Equal(new Rgba32(250, 0, 128, 255), image.Frames[0][5, 0]);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void UastcMatchesTheScalarReferenceInEveryMode(bool srgb)
+    {
+        // Table 199: the mode code of each mode, and its length
+        (int Mode, int Code, int Length)[] modes =
+        [
+            (0, 0x1, 4), (1, 0x35, 6), (2, 0x1D, 5), (3, 0x3, 5), (4, 0x13, 5), (5, 0xB, 5), (6, 0x1B, 5), (7, 0x7, 5), (8, 0x17, 5), (9, 0xF, 5),
+            (10, 0x2, 3), (11, 0x0, 2), (12, 0x6, 3), (13, 0x1F, 5), (14, 0xD, 5), (15, 0x5, 7), (16, 0x15, 6), (17, 0x25, 6), (18, 0x9, 4),
+        ];
+        const int Stride = 19;
+        var random = new Random(25);
+        var block = new byte[16];
+        var expected = new byte[(3 * Stride) + 16];
+        var actual = new byte[(3 * Stride) + 16];
+        foreach (var (mode, code, length) in modes)
+        {
+            var decoded = 0;
+            for (var round = 0; round < 6_000; round++)
+            {
+                random.NextBytes(block);
+                block[0] = (byte)((block[0] & ~((1 << length) - 1)) | code);
+                try
+                {
+                    UastcBlockDecoder.Decode(block, srgb, actual, Stride);
+                }
+                catch (InvalidImageContentException)
+                {
+                    // A partition pattern out of range
+                    Assert.Contains(mode, new[] { 2, 3, 4, 7, 9, 16 });
+                    continue;
+                }
+
+                decoded++;
+                DecodeUastcReference(block, mode, length, srgb, expected, Stride);
+                if (!expected.AsSpan().SequenceEqual(actual))
+                {
+                    Assert.Fail($"The block {Convert.ToHexString(block)} of the mode {mode} gives {Convert.ToHexString(actual)} instead of {Convert.ToHexString(expected)}.");
+                }
+            }
+
+            Assert.InRange(decoded, 3_000, 6_000);
+        }
+    }
+
+    /// <summary>The decoder of UASTC blocks written value by value, as the specification describes it.</summary>
+    private static void DecodeUastcReference(ReadOnlySpan<byte> block, int modeIndex, int modeLength, bool srgb, Span<byte> destination, int stride)
+    {
+        var bits = BinaryPrimitives.ReadUInt128LittleEndian(block);
+        var position = modeLength;
+        if (modeIndex == 8)
+        {
+            // Section 25.4: a solid color
+            for (var y = 0; y < 4; y++)
+            {
+                for (var x = 0; x < 4; x++)
+                {
+                    var texel = destination.Slice((y * stride) + (x * 4), 4);
+                    for (var c = 0; c < 4; c++)
+                    {
+                        texel[c] = (byte)ReadBits(bits, 5 + (8 * c), 8);
+                    }
+                }
+            }
+
+            return;
+        }
+
+        var mode = UastcBlockDecoder.Modes[modeIndex];
+
+        // Table 201: the hints, then the partition pattern or the component selector
+        position += 1 + (mode.Bc1H1 ? 1 : 0) + 1 + 1 + 3 + 3 + (mode.EtcBi ? 5 : 0) + (mode.Etc2 ? 8 : 0);
+        var pattern = 0;
+        if (mode.Subsets > 1)
+        {
+            var patternBits = modeIndex == 3 ? 4 : 5;
+            pattern = (int)ReadBits(bits, position, patternBits);
+            position += patternBits;
+        }
+
+        var selector = -1;
+        if (modeIndex is 6 or 11 or 13)
+        {
+            selector = (int)ReadBits(bits, position, 2);
+            position += 2;
+        }
+        else if (modeIndex == 17)
+        {
+            selector = 3;
+        }
+
+        // Tables 203 and 204: the packed trits or quints, then the bits of the endpoints in the order RL0, RH0, GL0, ...
+        var valueCount = mode.Components * 2 * mode.Subsets;
+        Span<int> high = stackalloc int[18];
+        high.Clear();
+        if (mode.Packing == 1)
+        {
+            for (var i = 0; i < valueCount; i += 5)
+            {
+                var count = Math.Min(5, valueCount - i);
+                var length = count switch { 5 => 8, 3 => 5, 1 => 2, _ => throw new InvalidOperationException("Unexpected number of trits.") };
+                var packed = (int)ReadBits(bits, position, length);
+                position += length;
+                for (var j = 0; j < count; j++)
+                {
+                    high[i + j] = packed % 3;
+                    packed /= 3;
+                }
+            }
+        }
+        else if (mode.Packing == 2)
+        {
+            for (var i = 0; i < valueCount; i += 3)
+            {
+                var packed = (int)ReadBits(bits, position, 7);
+                position += 7;
+                for (var j = 0; j < 3 && i + j < valueCount; j++)
+                {
+                    high[i + j] = packed % 5;
+                    packed /= 5;
+                }
+            }
+        }
+
+        // The unquantized endpoints of each subset: RL, RH, GL, GH, BL, BH, AL, AH (alpha 255 without it; L for R, G and B)
+        Span<int> endpoints = stackalloc int[3 * 8];
+        var value = 0;
+        for (var subset = 0; subset < mode.Subsets; subset++)
+        {
+            var e = endpoints.Slice(subset * 8, 8);
+            e[6] = 255;
+            e[7] = 255;
+            for (var c = 0; c < mode.Components; c++)
+            {
+                for (var h = 0; h < 2; h++)
+                {
+                    var low = (int)ReadBits(bits, position, mode.EndpointBits);
+                    position += mode.EndpointBits;
+                    var trits = mode.Packing == 1 ? 1 : 0;
+                    var quints = mode.Packing == 2 ? 1 : 0;
+                    var unquantized = mode.Packing == 0
+                        ? AstcBlockDecoder.UnquantizeColor(low, 0, 0, mode.EndpointBits)
+                        : AstcBlockDecoder.UnquantizeColor((high[value] << mode.EndpointBits) | low, trits, quints, mode.EndpointBits);
+                    value++;
+
+                    // Section 25.7.2.5: luminance gives the three colors
+                    var component = mode.Components == 2 ? (c == 0 ? 0 : 3) : c;
+                    e[(component * 2) + h] = unquantized;
+                    if (mode.Components == 2 && c == 0)
+                    {
+                        e[2 + h] = unquantized;
+                        e[4 + h] = unquantized;
+                    }
+                }
+            }
+        }
+
+        // Table 209: the weights in raster order, plane 0 then plane 1 for each texel; an anchor texel lacks its top bit
+        var partitions = mode.Subsets == 1 ? default : UastcBlockDecoder.GetPattern(modeIndex, pattern);
+        Span<bool> seen = stackalloc bool[3];
+        seen.Clear();
+        Span<int> weights = stackalloc int[32];
+        var planes = mode.DualPlane ? 2 : 1;
+        for (var i = 0; i < 16; i++)
+        {
+            var subset = mode.Subsets == 1 ? 0 : partitions[i];
+            var anchor = !seen[subset];
+            seen[subset] = true;
+            for (var plane = 0; plane < planes; plane++)
+            {
+                var length = anchor ? mode.WeightBits - 1 : mode.WeightBits;
+                var weight = (int)ReadBits(bits, position, length);
+                position += length;
+                var unquantized = ReplicateTo6Bits(weight, mode.WeightBits);
+                weights[(i * 2) + plane] = unquantized > 32 ? unquantized + 1 : unquantized;
+            }
+        }
+
+        // Section 25.7.2.8: the endpoints expanded to 16 bits, interpolated, and the top 8 bits kept
+        for (var i = 0; i < 16; i++)
+        {
+            var (x, y) = (i & 3, i >> 2);
+            var subset = mode.Subsets == 1 ? 0 : partitions[i];
+            var e = endpoints.Slice(subset * 8, 8);
+            var texel = destination.Slice((y * stride) + (x * 4), 4);
+            for (var c = 0; c < 4; c++)
+            {
+                var weight = c == selector ? weights[(i * 2) + 1] : weights[i * 2];
+                var low = (e[c * 2] << 8) | (srgb ? 0x80 : e[c * 2]);
+                var highValue = (e[(c * 2) + 1] << 8) | (srgb ? 0x80 : e[(c * 2) + 1]);
+                texel[c] = (byte)((((low * (64 - weight)) + (highValue * weight) + 32) >> 6) >> 8);
+            }
+        }
+    }
+
+    private static int ReplicateTo6Bits(int value, int bitCount)
+    {
+        var result = 0;
+        for (var filled = 0; filled < 6; filled += bitCount)
+        {
+            var shift = 6 - filled - bitCount;
+            result |= shift >= 0 ? value << shift : value >> -shift;
+        }
+
+        return result & 0x3F;
+    }
+
+    private static uint ReadBits(UInt128 bits, int position, int count) => count == 0 || position >= 128 ? 0 : (uint)(ulong)((bits >> position) & ((UInt128.One << count) - 1));
 
     [Fact]
     public void ReservedUastcModesAreInvalid()

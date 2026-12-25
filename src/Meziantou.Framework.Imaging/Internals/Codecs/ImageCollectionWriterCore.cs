@@ -158,6 +158,8 @@ internal static class ImageCollectionWriterCore
 
         for (var i = 0; i < collection.Count; i++)
         {
+            // A page that cannot be decoded cannot be written either: nothing is written
+            collection[i].ThrowIfUnsupported();
             if (PixelFormats.IsCmyk(collection[i].PixelFormat) && !encoder.StoresCmykPixels)
                 throw ImageWriterCore.CreateCmykOutputException(ImageFormatNames.Get(encoder.Format), encoder.Format, collection[i].PixelFormat);
         }
@@ -317,7 +319,7 @@ internal static class ImageCollectionWriterCore
                         var encoderName = encoder.GetType().Name;
                         TextureValidation.EnsurePrecision(image.PixelFormat, target, allowBitDepthReduction, encoder.Format, formatName, encoderName);
                         var pixels = TexturePixels.Load(image.Frames[0], image.PixelFormat, target.Precision, scope, cancellationToken);
-                        using var surface = new TextureSurfaceEncoder(pixels, target, generateMipmaps ? levelCount : 1, thorough, srgb && !target.IsFloatingPoint, scope);
+                        using var surface = new TextureSurfaceEncoder(pixels, target, generateMipmaps ? levelCount : 1, thorough, srgb && !target.IsFloatingPoint, configuration.MaxDegreeOfParallelism, scope);
                         TextureValidation.Validate(pixels, target, allowChannelReduction, encoder.Format, formatName, encoderName, cancellationToken);
                         surface.Complete(cancellationToken);
                         var levels = surface.TakeLevels();
@@ -435,36 +437,61 @@ internal static class ImageCollectionWriterCore
     }
 
     /// <summary>
-    /// Gets the image of an entry: the image it owns (borrowed), or a decode of its encoded payload (owned), or the 16-bit
-    /// reduction of a floating-point image that the encoder does not store (owned, <see cref="ImageEncoder.FloatingPointConversion"/>),
-    /// or the lossless widening of a pixel format the encoder does not store (owned, <see cref="PixelFormatWidening"/>).
+    /// Gets the image of an entry, in a pixel format that the encoder stores: the image it owns (borrowed) or a decode of its
+    /// encoded payload (owned), or a conversion of this image (owned): the 16-bit reduction of a floating-point image that
+    /// the encoder does not store (<see cref="ImageEncoder.FloatingPointConversion"/>), or the lossless widening of the other
+    /// pixel formats the encoder does not store (<see cref="PixelFormatWidening"/>).
     /// </summary>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The reduced image is owned by the returned entry, which the caller disposes.")]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The converted image is owned by the returned entry, which the caller disposes.")]
     private static MaterializedEntry Materialize(ImageCollectionEntry entry, ImageConfiguration configuration, ImageEncoder encoder, CancellationToken cancellationToken)
     {
         if (entry.OwnedOrNull is { } owned)
+            return Convert(owned, encoder) is { } converted ? new MaterializedEntry(converted, ownsImage: true) : new MaterializedEntry(owned, ownsImage: false);
+
+        var image = Decode(entry, configuration, encoder, cancellationToken);
+        Image? result;
+        try
         {
-            if (PixelFormats.IsFloatingPoint(owned.PixelFormat) && !encoder.StoresFloatingPointSamples)
-                return new MaterializedEntry(owned.CloneAs(PixelFormatWidening.GetReducedFloatingPointFormat(encoder, owned.PixelFormat), encoder.FloatingPointConversion), ownsImage: true);
-
-            var widened = PixelFormatWidening.GetEncodedFormat(encoder, owned.PixelFormat);
-            if (widened != owned.PixelFormat)
-                return new MaterializedEntry(owned.CloneAs(widened, options: null), ownsImage: true);
-
-            return new MaterializedEntry(owned, ownsImage: false);
+            result = Convert(image, encoder);
+        }
+        catch
+        {
+            image.Dispose();
+            throw;
         }
 
-        var image = entry.Decode(new ImageDecodeOptions { Configuration = configuration }, cancellationToken);
-        var encodedFormat = PixelFormatWidening.GetEncodedFormat(encoder, image.PixelFormat);
-        if (encodedFormat != image.PixelFormat)
-        {
-            using (image)
-            {
-                return new MaterializedEntry(image.CloneAs(encodedFormat, options: null), ownsImage: true);
-            }
-        }
+        if (result is null)
+            return new MaterializedEntry(image, ownsImage: true);
 
-        return new MaterializedEntry(image, ownsImage: true);
+        image.Dispose();
+        return new MaterializedEntry(result, ownsImage: true);
+
+        // Gets the image in the pixel format the encoder is given, or null when it is already in it
+        static Image? Convert(Image image, ImageEncoder encoder)
+        {
+            if (PixelFormats.IsFloatingPoint(image.PixelFormat) && !encoder.StoresFloatingPointSamples)
+                return image.CloneAs(PixelFormatWidening.GetReducedFloatingPointFormat(encoder, image.PixelFormat), encoder.FloatingPointConversion);
+
+            var widened = PixelFormatWidening.GetEncodedFormat(encoder, image.PixelFormat);
+            return widened != image.PixelFormat ? image.CloneAs(widened, options: null) : null;
+        }
+    }
+
+    /// <summary>
+    /// Decodes an entry in its default pixel format, except the inks of a CMYK page, which are only decoded on request: an
+    /// encoder that stores them gets them as they are. CMYK pixels have no alpha, so a page with alpha is rejected by the
+    /// decoder.
+    /// </summary>
+    private static Image Decode(ImageCollectionEntry entry, ImageConfiguration configuration, ImageEncoder encoder, CancellationToken cancellationToken)
+    {
+        var options = new ImageDecodeOptions { Configuration = configuration };
+        if (entry.ColorModel != ImageColorModel.Cmyk || !encoder.StoresCmykPixels)
+            return entry.Decode(options, cancellationToken);
+
+        if (entry.BitsPerComponent > 8)
+            return entry.Decode<Cmyk64>(options, cancellationToken);
+
+        return entry.Decode<Cmyk32>(options, cancellationToken);
     }
 
     private readonly struct MaterializedEntry(Image image, bool ownsImage) : IDisposable

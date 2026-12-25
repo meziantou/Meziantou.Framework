@@ -227,10 +227,10 @@ internal static class BenchmarkInputs
     /// <summary>Gets the 2048x1536 RGB source encoded as a Deflate TIFF of one row (6 KB) per strip, the size libtiff writes by default.</summary>
     public static byte[] TiffDeflateRowStrips => TiffDeflateRowStripsData.Value;
 
-    /// <summary>Gets the 2048x1536 RGB source as an uncompressed little-endian TIFF with the horizontal differencing predictor.</summary>
+    /// <summary>Gets the 2048x1536 RGB source as a little-endian Deflate TIFF of stored blocks with the horizontal differencing predictor.</summary>
     public static byte[] TiffPredictor8 => TiffPredictor8Data.Value;
 
-    /// <summary>Gets the 1024x768 RGBA 16-bit source as an uncompressed big-endian TIFF with the horizontal differencing predictor.</summary>
+    /// <summary>Gets the 1024x768 RGBA 16-bit source as a big-endian Deflate TIFF of stored blocks with the horizontal differencing predictor.</summary>
     public static byte[] TiffPredictor16 => TiffPredictor16Data.Value;
 
     /// <summary>Gets the 2048x1536 RGB source encoded as a binary PPM.</summary>

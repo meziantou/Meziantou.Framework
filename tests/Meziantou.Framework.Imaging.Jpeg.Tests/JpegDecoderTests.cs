@@ -5,6 +5,7 @@ using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
 using Meziantou.Framework.Imaging.TestHarness.Color;
+using Meziantou.Framework.Imaging.TestHarness.Golden;
 using Meziantou.Framework.Imaging.TestHarness.Streams;
 using Meziantou.Framework.Imaging.Tests.Codecs;
 
@@ -620,6 +621,78 @@ public sealed class JpegDecoderTests
         Assert.Equal(ImageColorModel.YCbCr, Image.Identify(data).ColorModel);
         using var decoded = Image.Load(data);
         AssertPixels(image.GetExpectedPixels(), decoded, "JFIF and Adobe transform 0");
+    }
+
+    [Theory]
+    [InlineData("jpeg/baseline-444")]
+    [InlineData("jpeg/baseline-420")]
+    [InlineData("jpeg/baseline-420-odd-restart-rows")]
+    [InlineData("jpeg/gray-baseline-odd")]
+    public void LenientDecodingUsesTheTypicalHuffmanTablesWhenTheFileHasNone(string id)
+    {
+        // The frames of Motion JPEG omit the tables of T.81 Annex K: libjpeg-turbo, FFmpeg, Chromium and Firefox decode them
+        // with these tables. Apple ImageIO and the ISO reference decoder reject them
+        using var image = Image.Load(GoldenCorpus.Default.Get(id).ReadInput());
+        using var output = new MemoryStream();
+        image.Save(output, new JpegEncoder { OptimizeHuffmanTables = false, ChromaSubsampling = id.Contains("420", StringComparison.Ordinal) ? JpegChromaSubsampling.Ratio420 : JpegChromaSubsampling.Ratio444, RestartInterval = 3 });
+        var file = output.ToArray();
+        using var expected = Image.Load<Rgb24>(file);
+        var lenient = new ImageDecodeOptions { Configuration = Lenient };
+        var withoutTables = JpegTestVariants.WithoutSegments(file, (marker, _) => marker == 0xC4);
+        Assert.HasCountLessThan(file.Length, withoutTables, "No DHT segment was removed.");
+        var variants = new List<(string Name, byte[] File)> { ("no table", withoutTables) };
+        if (!id.Contains("gray", StringComparison.Ordinal))
+        {
+            // The first two definitions of the segment of the encoder are the luminance tables (12 and 162 symbols)
+            var tables = file.AsSpan().IndexOf([(byte)0xFF, (byte)0xC4]) + 4;
+            const int LuminanceLength = 17 + 12 + 17 + 162;
+            Assert.Equal((byte)0x00, file[tables]);
+            Assert.Equal((byte)0x10, file[tables + 17 + 12]);
+            Assert.Equal((byte)0x01, file[tables + LuminanceLength]);
+            variants.Add(("no chrominance table", [.. withoutTables[..2], .. JpegTestImage.Segment(0xC4, file.AsSpan(tables, LuminanceLength)), .. withoutTables[2..]]));
+        }
+
+        foreach (var (name, data) in variants)
+        {
+            Assert.Contains("undefined DC Huffman table", Assert.Throws<InvalidImageContentException>(() => Image.Load(data)).Message, StringComparison.Ordinal);
+            using (var decoded = Image.Load<Rgb24>(data, lenient))
+            {
+                AssertPixels(GetBytes(expected), decoded, name);
+            }
+
+            using var reader = Image.OpenReader<Rgb24>(new TestInputStream(data) { Seekable = false, MaxBytesPerRead = 7 }, new ImageReaderOptions { Configuration = Lenient });
+            using var frame = reader.ReadFrame();
+            Assert.NotNull(frame);
+            AssertPixels(GetBytes(expected), frame, name + ", reader");
+        }
+    }
+
+    [Fact]
+    public void LenientDecodingRejectsTheUndefinedHuffmanTablesThatHaveNoTypicalValue()
+    {
+        // libjpeg-turbo rejects them too: the slots 2 and 3, and the progressive and lossless scans; the typical tables do not
+        // code the larger symbols of 12-bit samples
+        var lenient = new ImageDecodeOptions { Configuration = Lenient };
+        var files = new (string Name, byte[] File)[]
+        {
+            ("progressive", GoldenCorpus.Default.Get("jpeg/progressive-420-partial-mcu").ReadInput()),
+            ("lossless", GoldenCorpus.Default.Get("jpeg/lossless-gray-predictor1").ReadInput()),
+            ("12 bits", GoldenCorpus.Default.Get("jpeg/precision12-gray-odd").ReadInput()),
+            ("slot 2", WithTableSelector(GoldenCorpus.Default.Get("jpeg/gray-baseline-odd").ReadInput(), 0x22)),
+        };
+        foreach (var (name, file) in files)
+        {
+            var data = JpegTestVariants.WithoutSegments(file, (marker, _) => marker == 0xC4);
+            var message = Assert.Throws<InvalidImageContentException>(() => Image.Load(data, lenient)).Message;
+            Assert.Contains("undefined", message, StringComparison.Ordinal, name);
+        }
+
+        static byte[] WithTableSelector(byte[] file, byte selector)
+        {
+            var scan = file.AsSpan().IndexOf([(byte)0xFF, (byte)0xDA]);
+            file[scan + 6] = selector;
+            return file;
+        }
     }
 
     [Fact]
@@ -2720,6 +2793,74 @@ public sealed class JpegDecoderTests
         Assert.Equal(expected, Assert.Single(images).GainMapMetadata);
         Assert.Equal(1, expected.GetWeight(0));
         Assert.Equal(0, expected.GetWeight(3));
+
+        // The gain is taken off the base image for a standard display. The rendition of 3 stops, whose weight is 0, is the
+        // base color plus its offset, less the offset of the other rendition
+        using var hdr = images.DecodeHdr(3);
+        using var sdr = images.DecodeHdr(0);
+        using var map = images.GainMapImage!.Decode<Rgb24>();
+        for (var y = 0; y < 48; y += 5)
+        {
+            for (var x = 0; x < 64; x += 3)
+            {
+                var (h, s, g) = (hdr.Frames[0][x, y], sdr.Frames[0][x, y], map.Frames[0][x, y]);
+                Assert.Equal(((h.R + (1.0 / 64)) * Math.Pow(2, -3 * g.R / 255.0)) - (1.0 / 64), s.R, 1e-5);
+                Assert.Equal(((h.G + (1.0 / 64)) * Math.Pow(2, -2.5 * g.G / 255.0)) - (1.0 / 64), s.G, 1e-5);
+                Assert.Equal(((h.B + (1.0 / 64)) * Math.Pow(2, -2 * g.B / 255.0)) - (1.0 / 64), s.B, 1e-5);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("ultrahdr-multichannel.jpg")]
+    [InlineData("ultrahdr-downscaled.jpg")]
+    public void TheProfileOfTheGainMapImageIsTheColorSpaceOfTheAlternateRendition(string name)
+    {
+        // The flags of the ISO 21496-1 metadata say that the gain applies in the color space of the alternate rendition: the
+        // one of the ICC profile of the gain map image, which a grayscale gain map has too
+        var profile = IccProfile.DisplayP3.Data.ToArray();
+        var data = Rewrite(IccSegment(1, 1, profile));
+        var images = AuxiliaryImageCollection.Load(data);
+        Assert.False(images.GainMapImage!.GainMapMetadata!.UseBaseColorSpace);
+        using var rendition = images.DecodeHdr(6);
+        Assert.Equal(new CicpColorDescription(12, 8, 0, fullRange: true), rendition.Metadata.Cicp);
+
+        // The base image has the primaries of Display P3 too: the gain applies to the same colors
+        using var inBaseColorSpace = AuxiliaryImageCollection.Load(GainMapTestFiles.Read(GainMapDirectory + name)).DecodeHdr(6);
+        Assert.Equal(GetBytes(inBaseColorSpace), GetBytes(rendition));
+
+        // A profile in two chunks, in any order, and other primaries
+        profile = IccProfile.Srgb.Data.ToArray();
+        images = AuxiliaryImageCollection.Load(Rewrite([.. IccSegment(2, 2, profile[100..]), .. IccSegment(1, 2, profile[..100])]));
+        using var srgb = images.DecodeHdr(6);
+        Assert.Equal(ColorTransferFunction.Linear, srgb.Metadata.TransferFunction);
+        Assert.NotEqual(GetBytes(rendition), GetBytes(srgb));
+
+        // No profile, or one that cannot be used: the color space is not known
+        foreach (var segments in (byte[][])[[], IccSegment(1, 2, profile), IccSegment(0, 1, profile), IccSegment(2, 1, profile), [.. IccSegment(1, 1, profile), .. IccSegment(1, 1, profile)], IccSegment(1, 1, []), IccSegment(1, 1, profile[..50]), IccSegment(1, 1, IccProfile.SrgbGray.Data.ToArray())])
+        {
+            images = AuxiliaryImageCollection.Load(Rewrite(segments));
+            Assert.Throws<UnsupportedImageFeatureException>(() => images.DecodeHdr(6));
+        }
+
+        byte[] Rewrite(byte[] segments) => ReplaceGainMapImage(GainMapTestFiles.Read(GainMapDirectory + name), image =>
+        {
+            for (var position = image.AsSpan().IndexOf("ICC_PROFILE\0"u8) - 4; position >= 0; position = image.AsSpan().IndexOf("ICC_PROFILE\0"u8) - 4)
+            {
+                image = Remove(image, position, 2 + ((image[position + 2] << 8) | image[position + 3]));
+            }
+
+            // The flags follow the two versions: bit 6 tells that the gain applies in the color space of the base image
+            image = image.ToArray();
+            image[image.AsSpan().IndexOf("urn:iso:std:iso:ts:21496:-1\0"u8) + 32] &= 0xBF;
+            return Insert(image, 2, segments);
+        });
+
+        static byte[] IccSegment(byte number, byte count, byte[] chunk)
+        {
+            var length = 2 + 12 + 2 + chunk.Length;
+            return [0xFF, 0xE2, (byte)(length >> 8), (byte)length, .. "ICC_PROFILE\0"u8, number, count, .. chunk];
+        }
     }
 
     [Fact]

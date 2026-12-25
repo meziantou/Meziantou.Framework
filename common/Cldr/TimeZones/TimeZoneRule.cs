@@ -95,6 +95,12 @@ internal sealed class TimeZoneRecurringRule
 
     public TimeZoneRuleEntry[] Entries { get; }
 
+    /// <summary>Gets whether two rules have the same first year, standard offset and entries.</summary>
+    public bool HasSameRules(TimeZoneRecurringRule other)
+    {
+        return FirstYear == other.FirstYear && StandardOffsetSeconds == other.StandardOffsetSeconds && Entries.AsSpan().SequenceEqual(other.Entries);
+    }
+
     /// <summary>Computes the transitions of a year, sorted by time.</summary>
     /// <returns>The number of transitions written to <paramref name="times"/> and <paramref name="types"/>.</returns>
     public int GetTransitions(long year, Span<long> times, Span<int> types)

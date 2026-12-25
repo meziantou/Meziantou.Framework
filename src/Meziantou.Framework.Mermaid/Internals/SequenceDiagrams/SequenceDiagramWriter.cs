@@ -54,51 +54,73 @@ internal static class SequenceDiagramWriter
             }
         }
 
-        var ids = new Dictionary<string, SequenceParticipant>(StringComparer.Ordinal);
-        var declared = new HashSet<SequenceParticipant>(ReferenceEqualityComparer.Instance);
-        var writtenBoxes = new HashSet<SequenceBox>(ReferenceEqualityComparer.Instance);
+        var state = new WriterState(created, boxOf);
         foreach (var participant in diagram.Participants.Concat(diagram.Boxes.SelectMany(box => box.Participants)))
         {
-            if (created.Contains(participant) || declared.Contains(participant))
-                continue;
-
-            if (boxOf.TryGetValue(participant, out var box))
-            {
-                if (writtenBoxes.Add(box))
-                {
-                    builder.Append("    box").Append(FormatBox(box)).Append('\n');
-                    foreach (var member in box.Participants)
-                    {
-                        if (declared.Add(member))
-                        {
-                            Register(member, ids);
-                            WriteDeclaration(builder, member, 2, isCreated: false);
-                        }
-                    }
-
-                    builder.Append("    end\n");
-                }
-
-                continue;
-            }
-
-            declared.Add(participant);
-            Register(participant, ids);
-            WriteDeclaration(builder, participant, 1, isCreated: false);
+            state.Pending.Enqueue(participant);
         }
+
+        DeclarePending(builder, 1, state);
 
         // Empty boxes are written too
         foreach (var box in diagram.Boxes)
         {
-            if (writtenBoxes.Add(box))
+            if (box.Participants.Count is 0)
             {
                 builder.Append("    box").Append(FormatBox(box)).Append("\n    end\n");
             }
         }
 
-        var state = new WriterState(ids, declared);
         WriteSteps(builder, diagram.Steps, 1, state);
+        DeclarePending(builder, 1, state);
+        if (state.Pending.TryPeek(out var undeclared))
+            throw new ArgumentException($"The participant '{undeclared.Id}' cannot be written as Mermaid: no step uses it, and it cannot be declared.", nameof(diagram));
     }
+
+    /// <summary>
+    /// Declares the next participants, up to one that Mermaid only reads in a step, such as <c>user@host</c>: its first
+    /// use declares it, so the ones after it are declared after this step, to keep the order of the participants.
+    /// </summary>
+    private static void DeclarePending(StringBuilder builder, int indent, WriterState state)
+    {
+        while (state.Pending.TryPeek(out var participant))
+        {
+            if (state.Created.Contains(participant) || state.Declared.Contains(participant))
+            {
+                state.Pending.Dequeue();
+                continue;
+            }
+
+            if (state.BoxOf.TryGetValue(participant, out var box))
+            {
+                builder.AppendIndent(indent).Append("box").Append(FormatBox(box)).Append('\n');
+                foreach (var member in box.Participants)
+                {
+                    if (state.Declared.Add(member))
+                    {
+                        Register(member, state.Ids);
+                        WriteDeclaration(builder, member, indent + 1, isCreated: false);
+                    }
+                }
+
+                builder.AppendIndent(indent).Append("end\n");
+                continue;
+            }
+
+            if (IsDeclaredByItsFirstUse(participant))
+                break;
+
+            state.Declared.Add(participant);
+            Register(participant, state.Ids);
+            WriteDeclaration(builder, participant, indent, isCreated: false);
+        }
+    }
+
+    private static bool IsDeclaredByItsFirstUse(SequenceParticipant participant) =>
+        participant.Kind is SequenceParticipantKind.Participant && !HasLabel(participant)
+        && !SequenceDiagramParser.IsDeclarable(participant.Id) && SequenceDiagramParser.IsValidMessageId(participant.Id);
+
+    private static bool HasLabel(SequenceParticipant participant) => participant.Label is { IsEmpty: false } label && !string.Equals(label.Text, participant.Id, StringComparison.Ordinal);
 
     /// <summary>Indicates whether the parser reads a title statement back as the title: no line break, semicolon nor comment.</summary>
     private static bool IsTitleStatement(string title)
@@ -147,11 +169,19 @@ internal static class SequenceDiagramWriter
         return start >= 0 && start < semicolon - 1 && text[start] == '#';
     }
 
-    private sealed class WriterState(Dictionary<string, SequenceParticipant> ids, HashSet<SequenceParticipant> declared)
+    private sealed class WriterState(HashSet<SequenceParticipant> created, Dictionary<SequenceParticipant, SequenceBox> boxOf)
     {
-        public Dictionary<string, SequenceParticipant> Ids { get; } = ids;
+        public Dictionary<string, SequenceParticipant> Ids { get; } = new(StringComparer.Ordinal);
 
-        public HashSet<SequenceParticipant> Declared { get; } = declared;
+        public HashSet<SequenceParticipant> Declared { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>Gets the participants that a message creates, which are declared at the message.</summary>
+        public HashSet<SequenceParticipant> Created { get; } = created;
+
+        public Dictionary<SequenceParticipant, SequenceBox> BoxOf { get; } = boxOf;
+
+        /// <summary>Gets the participants to declare, in order.</summary>
+        public Queue<SequenceParticipant> Pending { get; } = new();
 
         public Dictionary<SequenceParticipant, int> Activations { get; } = new(ReferenceEqualityComparer.Instance);
     }
@@ -163,6 +193,7 @@ internal static class SequenceDiagramWriter
 
         foreach (var step in steps)
         {
+            DeclarePending(builder, indent, state);
             switch (step)
             {
                 case SequenceMessage message:
@@ -198,7 +229,7 @@ internal static class SequenceDiagramWriter
                         Deactivate(activation.Participant, state);
                     }
 
-                    builder.AppendIndent(indent).Append(activation.IsActivation ? "activate " : "deactivate ").Append(FormatId(activation.Participant)).Append('\n');
+                    builder.AppendIndent(indent).Append(activation.IsActivation ? "activate " : "deactivate ").Append(FormatId(activation.Participant, isDeclaration: true)).Append('\n');
                     break;
                 case SequenceAutonumber autonumber:
                     builder.AppendIndent(indent).Append("autonumber");
@@ -247,6 +278,9 @@ internal static class SequenceDiagramWriter
         builder.AppendIndent(indent).Append(keyword);
         if (block.Kind is SequenceBlockKind.Rectangle)
         {
+            if (block.Sections.Any(section => section.Label is { IsEmpty: false }))
+                throw new ArgumentException("A 'rect' block has a color and no label in Mermaid.", nameof(block));
+
             if (block.Color is { } color)
             {
                 builder.Append(' ').Append(FormatColor(color));
@@ -301,7 +335,7 @@ internal static class SequenceDiagramWriter
             if (message.CreatesReceiver)
                 throw new ArgumentException("A message cannot create and destroy a participant in Mermaid.", nameof(message));
 
-            builder.AppendIndent(indent).Append("destroy ").Append(FormatId(destroyed)).Append('\n');
+            builder.AppendIndent(indent).Append("destroy ").Append(FormatId(destroyed, isDeclaration: true)).Append('\n');
         }
 
         var arrow = Array.Find(SequenceDiagramParser.Arrows, item => item.LineStyle == message.LineStyle && item.Start == message.StartArrowHead && item.End == message.EndArrowHead).Text
@@ -349,6 +383,14 @@ internal static class SequenceDiagramWriter
         if (state.Declared.Contains(participant))
             return;
 
+        while (state.Pending.TryPeek(out var next) && (state.Created.Contains(next) || state.Declared.Contains(next)))
+        {
+            state.Pending.Dequeue();
+        }
+
+        if (state.Pending.TryPeek(out var first) && first != participant && state.Pending.Contains(participant))
+            throw new ArgumentException($"The participant '{first.Id}' cannot be written as Mermaid: it cannot be declared, and '{participant.Id}', which is after it, is used first.", nameof(participant));
+
         Register(participant, state.Ids);
         state.Declared.Add(participant);
     }
@@ -363,12 +405,16 @@ internal static class SequenceDiagramWriter
 
     private static void WriteDeclaration(StringBuilder builder, SequenceParticipant participant, int indent, bool isCreated)
     {
-        var hasAlias = participant.Label is { IsEmpty: false } label && !string.Equals(label.Text, participant.Id, StringComparison.Ordinal);
+        var hasAlias = HasLabel(participant);
         var hasType = participant.Kind is not (SequenceParticipantKind.Participant or SequenceParticipantKind.Actor);
-        if ((hasAlias || hasType) && !SequenceDiagramParser.IsValidId(participant.Id, allowSpaces: false))
+        if ((hasAlias || hasType) && participant.Id.Contains(' ', StringComparison.Ordinal))
             throw new ArgumentException($"The participant '{participant.Id}' has an alias or a type: its identifier cannot contain spaces in Mermaid.", nameof(participant));
 
-        builder.AppendIndent(indent).Append(participant.Kind is SequenceParticipantKind.Actor ? "actor " : "participant ").Append(FormatId(participant));
+        // A participant that no step names can have more characters than the others
+        if (!SequenceDiagramParser.IsDeclarable(participant.Id))
+            throw new ArgumentException($"The participant '{participant.Id}' cannot be written as Mermaid.", nameof(participant));
+
+        builder.AppendIndent(indent).Append(participant.Kind is SequenceParticipantKind.Actor ? "actor " : "participant ").Append(participant.Id);
         if (hasType)
         {
             builder.Append("@{ \"type\": \"").Append(participant.Kind.ToString().ToLowerInvariant()).Append("\" }");
@@ -383,9 +429,10 @@ internal static class SequenceDiagramWriter
         _ = isCreated;
     }
 
-    private static string FormatId(SequenceParticipant participant)
+    /// <summary>Checks the name of a participant in a message or a note, or in the statements that read it as a declaration.</summary>
+    private static string FormatId(SequenceParticipant participant, bool isDeclaration = false)
     {
-        if (!SequenceDiagramParser.IsValidId(participant.Id, allowSpaces: true))
+        if (!(isDeclaration ? SequenceDiagramParser.IsDeclarable(participant.Id) : SequenceDiagramParser.IsValidMessageId(participant.Id)))
             throw new ArgumentException($"The participant '{participant.Id}' cannot be written as Mermaid.", nameof(participant));
 
         return participant.Id;

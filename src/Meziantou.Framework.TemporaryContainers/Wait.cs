@@ -12,7 +12,7 @@ public static class Wait
     /// <returns>A wait strategy.</returns>
     public static IWaitStrategy ForPort(int containerPort)
     {
-        return new PortWaitStrategy(containerPort);
+        return new PortWaitStrategy(containerPort, PortWaitStrategy.DefaultProbeDuration);
     }
 
     /// <summary>Waits until a log line contains the specified text.</summary>

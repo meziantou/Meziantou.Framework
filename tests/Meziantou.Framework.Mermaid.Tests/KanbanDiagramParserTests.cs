@@ -3,6 +3,17 @@ namespace Meziantou.Framework.Mermaid.Tests;
 public sealed class KanbanDiagramParserTests
 {
     [Fact]
+    public void PlainLabelsAreNotMarkdown()
+    {
+        var diagram = new KanbanDiagram();
+        var column = diagram.AddColumn("a", "*To do*");
+        column.AddCard("b", "C:\\\\server");
+        column.AddCard("c (d)", "snake_case_name");
+        var result = (KanbanDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        Assert.Equal(diagram.ToSvg(), result.ToSvg());
+    }
+
+    [Fact]
     public void ColumnsAndCards()
     {
         #region Mermaid_KanbanDiagram
@@ -84,7 +95,7 @@ public sealed class KanbanDiagramParserTests
     [InlineData("kanban\n  a\nb", "Items without column detected")]
     [InlineData("kanban\n  a[text", "The item is not closed.")]
     [InlineData("kanban\n  a[]", "The text cannot be empty.")]
-    [InlineData("kanban\n  kanbanBoard", "the identifiers cannot start with 'kanban'")]
+    [InlineData("kanban\n  kanban board", "cannot be an item")]
     [InlineData("kanban\n  :::cls", "The classes decorate no item.")]
     [InlineData("kanban\n  a@{ shape: Rect }", "Shape names should be lowercase.")]
     [InlineData("kanban\n  a@{ ticket: x", "The data is not closed by '}'.")]
@@ -142,5 +153,26 @@ public sealed class KanbanDiagramParserTests
     {
         var diagram = new KanbanDiagram { AccessibleTitle = "Title" };
         Assert.Throws<ArgumentException>("diagram", () => MermaidWriter.Write(diagram));
+    }
+
+    [Theory]
+    [InlineData("root@{\n  icon: star\n  assigned: knsv\n}", "knsv")]
+    [InlineData("root@{ assigned: O'Neil }", "O'Neil")]
+    [InlineData("root@{\n  assigned: O'Neil\n}", "O'Neil")]
+    [InlineData("root@{\n  icon: star,\n  assigned: knsv\n}", "knsv")]
+    public void MetadataForms(string item, string expected)
+    {
+        var card = Assert.Single(Assert.Single(((KanbanDiagram)MermaidDocument.Parse("kanban\n todo\n  " + item).Content).Columns).Cards);
+        Assert.Equal(expected, card.Assigned);
+    }
+
+    [Fact]
+    public void IdentifierThatStartsWithTheKeyword()
+    {
+        var diagram = (KanbanDiagram)MermaidDocument.Parse("kanban\n kanban2\n  kanbanBoard").Content;
+        diagram.Columns[0].Cards[0].Ticket = "%%{T}%%";
+        diagram = (KanbanDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        var column = Assert.Single(diagram.Columns);
+        Assert.Equal(("kanban2", "kanbanBoard", "%%{T}%%"), (column.Id, Assert.Single(column.Cards).Id, column.Cards[0].Ticket));
     }
 }

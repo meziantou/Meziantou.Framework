@@ -34,7 +34,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <item><description>The gain map is sampled at the center of each pixel, (row + 0.5) / height and (column + 0.5) / width of the image the list modifies.</description></item>
 /// </list>
 /// <para>
-/// Each opcode may process the whole image again. The cameras write a few opcodes per list, so what the opcodes of a kind
+/// The opcodes are applied to the bands of rows of the pipeline (<see cref="AddTo"/>), and to a whole image only when they
+/// need it. Each opcode may process the whole image again. The cameras write a few opcodes per list, so what the opcodes of a kind
 /// process beyond <see cref="FreePasses"/> times the image is charged to the <see cref="WorkBudget"/> of the input.
 /// </para>
 /// </remarks>
@@ -157,35 +158,71 @@ internal sealed class DngOpcodeList
         _ => string.Create(CultureInfo.InvariantCulture, $"opcode {id}"),
     };
 
-    /// <summary>Applies the opcodes to an image.</summary>
+    /// <summary>
+    /// Adds the opcodes to a stage of the pipeline. An opcode that computes a sample from itself only is applied to the bands
+    /// of rows of the stage, and a warp is a stage of its own. The repair of bad pixels, which looks for them in the whole
+    /// image, and several warps, need the whole image.
+    /// </summary>
+    /// <param name="source">The stage the list modifies, which the result owns.</param>
+    /// <param name="values">What the samples are: the logical range of the list and the rounding after each opcode.</param>
+    /// <param name="context">The operation context.</param>
+    /// <param name="chargeWork">Whether the work of the opcodes is charged: <see langword="false"/> when the same rows are computed again.</param>
+    /// <returns>The modified stage.</returns>
+    public DngRowSource AddTo(DngRowSource source, DngSampleValues values, ImageCodecContext context, bool chargeWork = true)
+    {
+        if (_opcodes.Exists(static opcode => opcode is FixBadPixels) || _opcodes.Count(static opcode => opcode is WarpRectilinear) > 1)
+        {
+            var image = source.ToImage();
+            try
+            {
+                Apply(image, values, context, chargeWork);
+                return new DngImageSource(context, image, ownsImage: true);
+            }
+            catch
+            {
+                image.Dispose();
+                throw;
+            }
+        }
+
+        var works = new OpcodeWork?[MaxOpcodeId + 1];
+        for (var i = 0; i < _opcodes.Count; i++)
+        {
+            var opcode = _opcodes[i];
+            var work = GetWork(works, opcode, source.Width, source.Height, source.Planes, chargeWork ? context.Tracker.Work : null);
+            if (opcode is WarpRectilinear warp)
+            {
+                source = new WarpSource(source, warp, values, work, context);
+            }
+            else
+            {
+                source.AddPass(new Pass(opcode, values, work, clipsEverySample: i == 0));
+            }
+        }
+
+        return source;
+    }
+
+    /// <summary>Applies the opcodes to a whole image.</summary>
     /// <param name="image">The image the list modifies.</param>
     /// <param name="values">What the samples of the image are: the logical range of the list and the rounding after each opcode.</param>
     /// <param name="context">The operation context.</param>
-    public void Apply(DngPlanes image, DngSampleValues values, ImageCodecContext context)
+    /// <param name="chargeWork">Whether the work of the opcodes is charged.</param>
+    public void Apply(DngPlanes image, DngSampleValues values, ImageCodecContext context, bool chargeWork = true)
     {
         var works = new OpcodeWork?[MaxOpcodeId + 1];
         for (var i = 0; i < _opcodes.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var opcode = _opcodes[i];
-            var work = works[opcode.Id] ??= new OpcodeWork(context.Tracker.Work, (long)image.Samples.Length * opcode.UnitsPerSample * FreePasses);
-            opcode.Apply(image, values, context, work);
-
-            // The values are clipped to the logical range of the list after each opcode. An opcode clips the ones it writes:
-            // the others are clipped once, after the first one
-            if (i > 0 || values == DngSampleValues.StoredFloats)
-                continue;
-
-            for (var y = 0; y < image.Height; y++)
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                foreach (ref var sample in image.GetRow(y))
-                {
-                    sample = ClipToRange(sample, values);
-                }
-            }
+            var work = GetWork(works, opcode, image.Width, image.Height, image.Planes, chargeWork ? context.Tracker.Work : null);
+            new Pass(opcode, values, work, clipsEverySample: i == 0).Apply(image, context);
         }
     }
+
+    /// <summary>Gets the work of the opcodes of the kind of an opcode, whose free part is the one of the whole image.</summary>
+    private static OpcodeWork GetWork(OpcodeWork?[] works, Opcode opcode, int width, int height, int planes, WorkBudget? budget)
+        => works[opcode.Id] ??= new OpcodeWork(budget, (long)width * height * planes * opcode.UnitsPerSample * FreePasses);
 
     /// <summary>
     /// Clips a result to the logical range of the list; stored integers stay integers. A value the opcode cannot compute
@@ -226,12 +263,38 @@ internal sealed class DngOpcodeList
         /// <summary>Gets the cost of a sample, in units of <see cref="WorkBudget"/>.</summary>
         public abstract int UnitsPerSample { get; }
 
-        /// <summary>Applies the opcode and clips the values it writes to the range of the list (<see cref="ClipToRange"/>).</summary>
+        /// <summary>Applies the opcode to the rows that are held and clips the values it writes to the range of the list (<see cref="ClipToRange"/>).</summary>
         public abstract void Apply(DngPlanes image, DngSampleValues values, ImageCodecContext context, OpcodeWork work);
     }
 
-    /// <summary>The work of the opcodes of one kind in a list: what is beyond the free units is charged to the budget of the input.</summary>
-    private sealed class OpcodeWork(WorkBudget budget, long freeUnits)
+    /// <summary>The application of an opcode to an image or to some of its rows.</summary>
+    private sealed class Pass(Opcode opcode, DngSampleValues values, OpcodeWork work, bool clipsEverySample) : DngOpcodePass
+    {
+        public override void Apply(DngPlanes rows, ImageCodecContext context)
+        {
+            opcode.Apply(rows, values, context, work);
+
+            // The values are clipped to the logical range of the list after each opcode. An opcode clips the ones it writes:
+            // the others are clipped once, after the first one
+            if (!clipsEverySample || values == DngSampleValues.StoredFloats)
+                return;
+
+            for (var y = rows.FirstRow; y < rows.EndRow; y++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                foreach (ref var sample in rows.GetRow(y))
+                {
+                    sample = ClipToRange(sample, values);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The work of the opcodes of one kind in a list: what is beyond the free units is charged to the budget of the input,
+    /// or to none when the work was already charged.
+    /// </summary>
+    private sealed class OpcodeWork(WorkBudget? budget, long freeUnits)
     {
         private long _remaining = freeUnits;
 
@@ -243,7 +306,7 @@ internal sealed class DngOpcodeList
             _remaining -= free;
             if (units > free)
             {
-                budget.Charge(units - free);
+                budget?.Charge(units - free);
             }
         }
     }
@@ -261,9 +324,17 @@ internal sealed class DngOpcodeList
             return area;
         }
 
-        /// <summary>Gets the part of the area inside an image: rows and columns, clipped.</summary>
+        /// <summary>Gets the part of the area inside the rows of an image that are held: the first row is one the pitch selects.</summary>
         public (int Top, int Left, int Bottom, int Right, int PlaneEnd) Clip(DngPlanes image)
-            => (Math.Max(Top, 0), Math.Max(Left, 0), Math.Min(Bottom, image.Height), Math.Min(Right, image.Width), Math.Min(Plane + Planes, image.Planes));
+        {
+            var top = (long)Top;
+            if (top < image.FirstRow)
+            {
+                top += (image.FirstRow - top + RowPitch - 1) / RowPitch * RowPitch;
+            }
+
+            return ((int)Math.Min(top, image.EndRow), Left, Math.Min(Bottom, image.EndRow), Math.Min(Right, image.Width), Math.Min(Plane + Planes, image.Planes));
+        }
 
         /// <summary>Gets the number of rows (or columns) of the area the pitch selects.</summary>
         public static int CountLines(int start, int end, int pitch) => end <= start ? 0 : ((end - start - 1) / pitch) + 1;
@@ -370,22 +441,37 @@ internal sealed class DngOpcodeList
 
         public override void Apply(DngPlanes image, DngSampleValues values, ImageCodecContext context, OpcodeWork work)
         {
-            if (coefficients.Length != 1 && coefficients.Length != image.Planes)
-                throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The opcode WarpRectilinear of the DNG file has {coefficients.Length} coefficient sets for an image of {image.Planes} planes."));
-
-            work.Charge((long)image.Samples.Length * UnitsPerSample);
-            var (cx, cy, m) = GetCenter(image, centerX, centerY);
+            CheckPlanes(image.Planes);
             using var source = DngPlanes.Create(context, image.Width, image.Height, image.Planes);
             image.Samples.CopyTo(source.Samples);
-            for (var y = 0; y < image.Height; y++)
+            Resample(source, image, values, context, work);
+        }
+
+        /// <summary>Checks that the opcode applies to an image.</summary>
+        /// <exception cref="InvalidImageContentException">The number of coefficient sets is not 1 or the number of planes.</exception>
+        public void CheckPlanes(int planes)
+        {
+            if (coefficients.Length != 1 && coefficients.Length != planes)
+                throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The opcode WarpRectilinear of the DNG file has {coefficients.Length} coefficient sets for an image of {planes} planes."));
+        }
+
+        /// <summary>Computes rows of the warped image from the rows of the image that <see cref="GetSourceRows"/> gives.</summary>
+        public void Resample(DngPlanes source, DngPlanes destination, DngSampleValues values, ImageCodecContext context, OpcodeWork work)
+        {
+            work.Charge((long)destination.Samples.Length * UnitsPerSample);
+            var (cx, cy, m) = GetCenter(destination.Width, destination.Height, centerX, centerY);
+            var planes = destination.Planes;
+            ReadOnlySpan<float> samples = source.Samples;
+            for (var y = destination.FirstRow; y < destination.EndRow; y++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                for (var x = 0; x < image.Width; x++)
+                var row = destination.GetRow(y);
+                for (var x = 0; x < destination.Width; x++)
                 {
                     var dx = (x + 0.5 - cx) / m;
                     var dy = (y + 0.5 - cy) / m;
                     var r2 = (dx * dx) + (dy * dy);
-                    for (var plane = 0; plane < image.Planes; plane++)
+                    for (var plane = 0; plane < planes; plane++)
                     {
                         var k = coefficients[coefficients.Length == 1 ? 0 : plane];
                         var f = k[0] + (k[1] * r2) + (k[2] * r2 * r2) + (k[3] * r2 * r2 * r2);
@@ -393,10 +479,122 @@ internal sealed class DngOpcodeList
                         var ty = (k[5] * 2 * dx * dy) + (k[4] * (r2 + (2 * dy * dy)));
                         var sourceX = cx + (m * ((f * dx) + tx));
                         var sourceY = cy + (m * ((f * dy) + ty));
-                        image[x, y, plane] = ClipToRange((float)SampleBilinear(source, sourceX - 0.5, sourceY - 0.5, plane), values);
+                        row[(x * planes) + plane] = ClipToRange((float)SampleBilinear(source, samples, sourceX - 0.5, sourceY - 0.5, plane), values);
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Gets the rows of the image that hold every sample <see cref="Resample"/> reads for some rows, by interval
+        /// arithmetic on parts of the rows: a little more than the ones it reads, and all of them when the bounds overflow.
+        /// </summary>
+        public (int First, int End) GetSourceRows(int width, int height, int first, int end)
+        {
+            const int Parts = 32;
+            var (cx, cy, m) = GetCenter(width, height, centerX, centerY);
+            var dy = new Interval((first + 0.5 - cy) / m, (end - 0.5 - cy) / m);
+            var low = double.PositiveInfinity;
+            var high = double.NegativeInfinity;
+            for (var part = 0; part < Parts; part++)
+            {
+                var left = (int)((long)width * part / Parts);
+                var right = (int)((long)width * (part + 1) / Parts);
+                if (left == right)
+                    continue;
+
+                var dx = new Interval((left + 0.5 - cx) / m, (right - 0.5 - cx) / m);
+                var r2 = dx.Square() + dy.Square();
+                foreach (var k in coefficients)
+                {
+                    var f = new Interval(k[0], k[0]) + (r2 * k[1]) + (r2 * r2 * k[2]) + (r2 * r2 * r2 * k[3]);
+                    var ty = (dx * dy * (k[5] * 2)) + ((r2 + (dy.Square() * 2)) * k[4]);
+                    var position = ((f * dy) + ty) * m;
+
+                    // The rounding errors of the position, of the terms that may cancel each other out, and of the bounds
+                    var magnitude = Math.Abs(cy) + (m * (((Math.Abs(k[0]) + (Math.Abs(k[1]) * r2.High) + (Math.Abs(k[2]) * r2.High * r2.High) + (Math.Abs(k[3]) * r2.High * r2.High * r2.High)) * dy.Magnitude) + (3 * (Math.Abs(k[4]) + Math.Abs(k[5])) * r2.High)));
+                    var margin = 1 + (magnitude * 1e-12);
+                    low = Math.Min(low, cy + position.Low - margin);
+                    high = Math.Max(high, cy + position.High + margin);
+                }
+            }
+
+            if (!double.IsFinite(low) || !double.IsFinite(high))
+                return (0, height);
+
+            var firstRow = (int)Math.Clamp(Math.Floor(low), 0, height - 1);
+            return (firstRow, (int)Math.Clamp(Math.Ceiling(high) + 1, firstRow + 1, height));
+        }
+    }
+
+    /// <summary>The numbers from <paramref name="Low"/> to <paramref name="High"/>.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Interval(double Low, double High)
+    {
+        public double Magnitude => Math.Max(Math.Abs(Low), Math.Abs(High));
+
+        public static Interval operator +(Interval left, Interval right) => new(left.Low + right.Low, left.High + right.High);
+
+        public static Interval operator *(Interval left, double right) => right >= 0 ? new(left.Low * right, left.High * right) : new(left.High * right, left.Low * right);
+
+        public static Interval operator *(Interval left, Interval right)
+        {
+            var (a, b, c, d) = (left.Low * right.Low, left.Low * right.High, left.High * right.Low, left.High * right.High);
+            return new(Math.Min(Math.Min(a, b), Math.Min(c, d)), Math.Max(Math.Max(a, b), Math.Max(c, d)));
+        }
+
+        public Interval Square()
+        {
+            var magnitude = Magnitude;
+            var smallest = Low <= 0 && High >= 0 ? 0 : Math.Min(Math.Abs(Low), Math.Abs(High));
+            return new(smallest * smallest, magnitude * magnitude);
+        }
+    }
+
+    /// <summary>The stage that warps the image of another one: it keeps the rows of that image that its next rows are computed from.</summary>
+    private sealed class WarpSource : DngRowSource
+    {
+        private readonly DngRowSource _source;
+        private readonly WarpRectilinear _warp;
+        private readonly DngSampleValues _values;
+        private readonly OpcodeWork _work;
+
+        // The rows of the source that each band needs, the first one being also the first one that the bands after it need
+        private readonly (int First, int End)[] _bands;
+
+        public WarpSource(DngRowSource source, WarpRectilinear warp, DngSampleValues values, OpcodeWork work, ImageCodecContext context)
+            : base(context, source.Width, source.Height, source.Planes)
+        {
+            warp.CheckPlanes(source.Planes);
+            _source = source;
+            _warp = warp;
+            _values = values;
+            _work = work;
+            _bands = new (int, int)[(Height + BandRows - 1) / BandRows];
+            var next = Height;
+            for (var i = _bands.Length - 1; i >= 0; i--)
+            {
+                var (first, end) = warp.GetSourceRows(Width, Height, i * BandRows, Math.Min((i + 1) * BandRows, Height));
+                next = Math.Min(next, first);
+                _bands[i] = (next, end);
+                source.Reserve(end - next);
+            }
+        }
+
+        protected override void Compute(DngPlanes rows)
+        {
+            var (first, end) = _bands[rows.FirstRow / BandRows];
+            _warp.Resample(_source.GetRows(first, end), rows, _values, Context, _work);
+            if (rows.EndRow == Height)
+            {
+                _source.Complete();
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            _source.Dispose();
+            base.Dispose(disposing);
         }
     }
 
@@ -413,8 +611,8 @@ internal sealed class DngOpcodeList
         public override void Apply(DngPlanes image, DngSampleValues values, ImageCodecContext context, OpcodeWork work)
         {
             work.Charge((long)image.Samples.Length * UnitsPerSample);
-            var (cx, cy, m) = GetCenter(image, centerX, centerY);
-            for (var y = 0; y < image.Height; y++)
+            var (cx, cy, m) = GetCenter(image.Width, image.Height, centerX, centerY);
+            for (var y = image.FirstRow; y < image.EndRow; y++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var row = image.GetRow(y);
@@ -800,18 +998,18 @@ internal sealed class DngOpcodeList
     /// image, in the continuous coordinates of the image: its rectangle goes from (0, 0) to (width, height), and the center
     /// of the pixel (x, y) is (x + 0.5, y + 0.5) (as the DNG SDK reads the "pixel coordinates" of the bounds).
     /// </summary>
-    private static (double X, double Y, double Distance) GetCenter(DngPlanes image, double normalizedX, double normalizedY)
+    private static (double X, double Y, double Distance) GetCenter(int width, int height, double normalizedX, double normalizedY)
     {
-        var cx = normalizedX * image.Width;
-        var cy = normalizedY * image.Height;
-        var mx = Math.Max(Math.Abs(cx), Math.Abs(image.Width - cx));
-        var my = Math.Max(Math.Abs(cy), Math.Abs(image.Height - cy));
+        var cx = normalizedX * width;
+        var cy = normalizedY * height;
+        var mx = Math.Max(Math.Abs(cx), Math.Abs(width - cx));
+        var my = Math.Max(Math.Abs(cy), Math.Abs(height - cy));
         var m = Math.Sqrt((mx * mx) + (my * my));
         return (cx, cy, m > 0 ? m : 1);
     }
 
     /// <summary>Samples a plane bilinearly; the positions outside the image take the samples of its nearest edge.</summary>
-    private static double SampleBilinear(DngPlanes image, double x, double y, int plane)
+    private static double SampleBilinear(DngPlanes image, ReadOnlySpan<float> samples, double x, double y, int plane)
     {
         x = Math.Clamp(x, 0, image.Width - 1);
         y = Math.Clamp(y, 0, image.Height - 1);
@@ -821,8 +1019,10 @@ internal sealed class DngOpcodeList
         var y1 = Math.Min(y0 + 1, image.Height - 1);
         var fx = x - x0;
         var fy = y - y0;
-        var top = (image[x0, y0, plane] * (1 - fx)) + (image[x1, y0, plane] * fx);
-        var bottom = (image[x0, y1, plane] * (1 - fx)) + (image[x1, y1, plane] * fx);
+        var topRow = (((y0 - image.FirstRow) * image.Width) * image.Planes) + plane;
+        var bottomRow = (((y1 - image.FirstRow) * image.Width) * image.Planes) + plane;
+        var top = (samples[topRow + (x0 * image.Planes)] * (1 - fx)) + (samples[topRow + (x1 * image.Planes)] * fx);
+        var bottom = (samples[bottomRow + (x0 * image.Planes)] * (1 - fx)) + (samples[bottomRow + (x1 * image.Planes)] * fx);
         return (top * (1 - fy)) + (bottom * fy);
     }
 }

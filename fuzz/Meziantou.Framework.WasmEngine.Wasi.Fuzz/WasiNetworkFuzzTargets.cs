@@ -1,8 +1,10 @@
+using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.WasmEngine.Components;
 using Meziantou.Framework.WasmEngine.Wasi.Components;
+using Meziantou.Framework.WasmEngine.Wasi.Internal;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 
@@ -10,7 +12,10 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 /// The targets of <c>wasi:sockets</c> and <c>wasi:http</c> of WASI 0.3:
 /// <list type="bullet">
 /// <item>The syntax of the HTTP fields, paths, authorities, schemes and content lengths never throws, and agrees with its definitions.</item>
-/// <item>The addresses of the sockets (<c>ip-socket-address</c>) round-trip through <see cref="IPEndPoint"/>.</item>
+/// <item>The addresses of the sockets (<c>ip-socket-address</c>) round-trip through <see cref="IPEndPoint"/>, and a scope id does not hide an address from the checks.</item>
+/// <item>The hosts of <see cref="WasiHostHttpClientOptions.AllowHosts"/> allow their own URI, and no other host.</item>
+/// <item>The size of the HTTP fields in the limit is the size of the fields that are not released.</item>
+/// <item>The standard input gives the bytes of the host in order, whatever the reads, the polls and the bytes that are given back.</item>
 /// <item>The sockets of a <see cref="WasiInMemoryNetwork"/> only fail with a <see cref="SocketException"/>, never bind two
 /// sockets to the same port of the same address, and deliver the datagrams and the bytes they send.</item>
 /// </list>
@@ -61,6 +66,214 @@ public static class WasiNetworkFuzzTargets
             _ = WasiHttpSyntax.IsValidFieldValue(System.Text.Encoding.Latin1.GetBytes(text));
             CheckContentLength(System.Text.Encoding.Latin1.GetBytes(text));
         }
+
+        // The lines are the values of the fields of a message: all of them are the same length, or the message is not valid
+        var fields = input.Split('\n').Select(text => ("content-length", Value: System.Text.Encoding.Latin1.GetBytes(text))).ToArray();
+        var lengths = fields.Select(field => WasiHttpSyntax.TryParseContentLength(field.Value, out var length) ? length : (long?)null).Distinct().ToArray();
+        FuzzAssert.Equal(lengths is [not null], WasiHttp.TryGetContentLength(fields, out var contentLength), "The lengths of a message");
+        if (lengths is [{ } expected])
+        {
+            FuzzAssert.Equal(expected, contentLength!.Value, "The length of a message");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetHostSeeds()
+    {
+        yield return FuzzSeed.FromText("names", "api.example.com\napi.example.com:8443\nhttps://api.example.com\nHTTPS://api.example.com:8443/");
+        yield return FuzzSeed.FromText("addresses", "::1\n[::1]\n[0:0:0:0:0:0:0:1]:8080\nhttp://[::1]:8080\n127.0.0.1:80\n[fe80::1%3]:80");
+        yield return FuzzSeed.FromText("invalid", "api.example.com:\napi.example.com:0\napi.example.com:65536\nftp://api.example.com\nhttps://api.example.com/path\nhttps://user@api.example.com");
+    }
+
+    [FuzzTarget("wasi-http-allowed-hosts")]
+    [FuzzSeedSource(nameof(GetHostSeeds))]
+    [FuzzDictionary(nameof(HttpTokens))]
+    internal static void AllowedHostsTarget(string input)
+    {
+        foreach (var text in input.Split('\n'))
+        {
+            WasiHttpRequestCheck check;
+            try
+            {
+                check = WasiHostHttpClientOptions.AllowHosts(text);
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+
+            // An item allows one host: a URI can write its name with other characters (escapes, format characters)
+            using var first = new HttpRequestMessage(HttpMethod.Get, "https://example.com/");
+            using var second = new HttpRequestMessage(HttpMethod.Get, "https://127.0.0.1/");
+            FuzzAssert.False(check(first) && check(second), "Two hosts are allowed by " + FuzzAssert.Format(text));
+
+            // The host as a URI writes it
+            if (Uri.TryCreate("http://" + text + "/", UriKind.Absolute, out var uri) && uri.Authority == text)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                FuzzAssert.True(check(request), "The host is allowed: " + FuzzAssert.Format(text));
+
+                using var otherPort = new HttpRequestMessage(HttpMethod.Get, new UriBuilder(uri) { Port = uri.Port == 1 ? 2 : 1 }.Uri);
+                FuzzAssert.Equal(uri.IsDefaultPort, check(otherPort), "Another port, with " + FuzzAssert.Format(text));
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFieldsSeeds()
+    {
+        // Add, clone, set and delete a field, then release the fields
+        yield return ("clone", [0, 0, 5, 0, 1, 3, 3, 0, 0, 1, 1, 4, 2, 0, 0, 5, 1, 0, 5, 0, 0]);
+        yield return ("share", [0, 0, 5, 4, 0, 0, 5, 0, 0, 5, 1, 0]);
+        yield return ("limit", [0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 3, 0, 0]);
+    }
+
+    /// <summary>The input is a sequence of operations: a byte of the operation, a byte of the fields and of the name, and a byte of the length of the value.</summary>
+    [FuzzTarget("wasi-http-fields")]
+    [FuzzSeedSource(nameof(GetFieldsSeeds))]
+    internal static void FieldsTarget(ReadOnlySpan<byte> data)
+    {
+        const long Maximum = 1000;
+        string[] names = ["a", "Content-Type", "content-type", "X-Name"];
+        var limit = new WasiSizeLimit(Maximum);
+
+        // The fields, and the entries that they share with the fields of the same message
+        var fields = new List<(WasiHttpFields Fields, List<(string Name, byte[] Value)> Model)>();
+        for (var count = 0; count < MaxOperations && !data.IsEmpty; count++)
+        {
+            var operation = FuzzReader.ReadByte(ref data) % 6;
+            var selector = FuzzReader.ReadByte(ref data);
+            var value = new byte[FuzzReader.ReadByte(ref data)];
+            var name = FuzzReader.Pick(names, (byte)(selector / 16));
+            if (fields.Count == 0)
+            {
+                fields.Add((new WasiHttpFields(limit), []));
+            }
+
+            var index = selector % 16 % fields.Count;
+            var (target, model) = fields[index];
+            var size = limit.Size;
+            switch (operation)
+            {
+                case 0:
+                    if (target.TryAdd(name, value))
+                    {
+                        model.Add((name.ToLowerInvariant(), value));
+                    }
+                    else
+                    {
+                        FuzzAssert.True(size + WasiHttpFields.GetSize(name, value) > Maximum, "A field that fits is added");
+                    }
+
+                    break;
+
+                case 1:
+                    if (target.TrySet(name, value, value))
+                    {
+                        model.RemoveAll(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
+                        model.AddRange([(name.ToLowerInvariant(), value), (name.ToLowerInvariant(), value)]);
+                    }
+
+                    break;
+
+                case 2:
+                    target.Remove(name);
+                    model.RemoveAll(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
+                    break;
+
+                case 3:
+                    if (target.TryClone(limit) is { } clone)
+                    {
+                        fields.Add((clone, [.. model]));
+                    }
+
+                    break;
+
+                case 4:
+                    fields.Add((target.Share(), model));
+                    break;
+
+                default:
+                    target.Release();
+                    fields.RemoveAt(index);
+                    break;
+            }
+
+            foreach (var (actual, expected) in fields)
+            {
+                FuzzAssert.True(actual.Entries.SequenceEqual(expected), "The entries of the fields");
+            }
+
+            var expectedSize = fields.Select(entry => entry.Model).Distinct(ReferenceEqualityComparer.Instance).Cast<List<(string Name, byte[] Value)>>().Sum(entries => entries.Sum(entry => WasiHttpFields.GetSize(entry.Name, entry.Value)));
+            FuzzAssert.Equal(expectedSize, limit.Size, "The size of the fields");
+            FuzzAssert.True(expectedSize <= Maximum, "The size of the fields is limited");
+        }
+
+        fields.ForEach(entry => entry.Fields.Release());
+        FuzzAssert.Equal(0L, limit.Size, "The size of the fields that are released");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetInputSeeds()
+    {
+        yield return ("read", [0, 10, 1, 4, 1, 100, 1, 1]);
+        yield return ("unread", [0, 10, 1, 8, 2, 3, 3, 0, 0, 5, 1, 20]);
+        yield return ("unread-during-a-read", [0, 4, 1, 100, 3, 0, 2, 2, 0, 5, 1, 100]);
+    }
+
+    /// <summary>The input is a sequence of operations: a byte of the operation, and a byte of the number of bytes.</summary>
+    [FuzzTarget("wasi-standard-input")]
+    [FuzzSeedSource(nameof(GetInputSeeds))]
+    internal static void StandardInputTarget(ReadOnlySpan<byte> data)
+    {
+        var pipe = new Pipe(new PipeOptions(pauseWriterThreshold: 0));
+        using var stream = pipe.Reader.AsStream();
+        using var input = (WasiStandardInput)WasiStandardInput.Create(stream)!;
+        var written = new List<byte>();
+        var read = new List<byte>();
+        var buffer = new byte[256];
+        for (var count = 0; count < MaxOperations && !data.IsEmpty; count++)
+        {
+            var operation = FuzzReader.ReadByte(ref data) % 4;
+            var length = FuzzReader.ReadByte(ref data);
+            switch (operation)
+            {
+                case 0:
+                    var bytes = new byte[length];
+                    for (var i = 0; i < bytes.Length; i++)
+                    {
+                        bytes[i] = (byte)(written.Count + i);
+                    }
+
+                    written.AddRange(bytes);
+                    pipe.Writer.WriteAsync(bytes).AsTask().GetAwaiter().GetResult();
+                    break;
+
+                case 1:
+                    if (input.TryRead(buffer.AsSpan(0, length), out var received))
+                    {
+                        FuzzAssert.True(received > 0 || length == 0, "The input is not at its end");
+                        read.AddRange(buffer.AsSpan(0, received));
+                    }
+
+                    break;
+
+                case 2:
+                    var unread = Math.Min(length, read.Count);
+                    WasiStandardInput.Unread(input, read.TakeLast(unread).ToArray());
+                    read.RemoveRange(read.Count - unread, unread);
+                    break;
+
+                default:
+                    FuzzAssert.False(input.IsReady() && written.Count == read.Count, "The input is ready without bytes");
+                    break;
+            }
+        }
+
+        pipe.Writer.Complete();
+        while (input.Read(buffer) is > 0 and var received)
+        {
+            read.AddRange(buffer.AsSpan(0, received));
+        }
+
+        FuzzAssert.True(written.SequenceEqual(read), "The bytes are read in order");
     }
 
     /// <summary>Checks the parsing of a <c>content-length</c> field against <see cref="long.Parse(string, IFormatProvider)"/>, and its check against the body.</summary>
@@ -87,6 +300,8 @@ public static class WasiNetworkFuzzTargets
     private static IEnumerable<(string Name, byte[] Data)> GetAddressSeeds()
     {
         yield return ("ipv4", [0, 0x1F, 0x90, 127, 0, 0, 1]);
+        yield return ("ipv6-mapped", [1, 0x01, 0xBB, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 127, 0, 0, 1, 4, 0, 0, 0]);
+        yield return ("ipv6-link-local", [1, 0x01, 0xBB, 0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 4, 0, 0, 0]);
         yield return ("ipv6", [1, 0x01, 0xBB, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3]);
     }
 
@@ -111,6 +326,25 @@ public static class WasiNetworkFuzzTargets
         var endPoint = WasiSockets.ToEndPoint(value);
         FuzzAssert.Equal(port, endPoint.Port, "The port");
         FuzzAssert.Equal(isV6 ? AddressFamily.InterNetworkV6 : AddressFamily.InterNetwork, endPoint.AddressFamily, "The family");
+        var addressBytes = endPoint.Address.GetAddressBytes();
+        for (var i = 0; i < parts.Length; i++)
+        {
+            FuzzAssert.Equal(isV6 ? parts[i].AsU16() : parts[i].AsU8(), isV6 ? (addressBytes[i * 2] << 8) | addressBytes[(i * 2) + 1] : addressBytes[i], "A part of the address");
+        }
+
+        // The scope id stays on the addresses that use it only: the other ones are the same address for the checks
+        var usesScope = endPoint.Address.IsIPv6LinkLocal || endPoint.Address.IsIPv6SiteLocal || endPoint.Address.IsIPv6Multicast;
+        if (isV6)
+        {
+            FuzzAssert.Equal(usesScope ? scope : 0, (uint)endPoint.Address.ScopeId, "The scope of " + endPoint);
+        }
+
+        var withoutScope = new IPAddress(addressBytes);
+        var normalized = WasiAddresses.Normalize(endPoint.Address);
+        FuzzAssert.Equal(withoutScope.Equals(IPAddress.IPv6Loopback) || (withoutScope.IsIPv4MappedToIPv6 ? withoutScope.MapToIPv4() : withoutScope) is { AddressFamily: AddressFamily.InterNetwork } ipv4 && ipv4.GetAddressBytes()[0] == 127, IPAddress.IsLoopback(normalized), "The loopback address " + endPoint);
+        var isPublic = WasiHostNetworkOptions.AllowPublicAddresses(new IPEndPoint(IPAddress.Parse(endPoint.Address.ToString()), port), WasiSocketAddressUse.TcpConnect);
+        FuzzAssert.False(isPublic && (IPAddress.IsLoopback(normalized) || WasiAddresses.IsUnspecified(normalized) || usesScope || normalized.IsIPv6UniqueLocal), "The address is not public: " + endPoint);
+        FuzzAssert.Equal(isPublic, WasiAddresses.IsPublic(normalized), "The address is public: " + endPoint);
         var roundTrip = WasiSockets.ToEndPoint(WasiSockets.FromEndPoint(endPoint));
         FuzzAssert.True(roundTrip.Equals(endPoint) && (!isV6 || roundTrip.Address.ScopeId == endPoint.Address.ScopeId), "The address round-trips: " + endPoint + " gave " + roundTrip);
     }

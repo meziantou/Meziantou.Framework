@@ -12,7 +12,7 @@ internal sealed class ProjectUrlBeSetValidationRule : NuGetPackageValidationRule
             // A missing repository url is reported by RepositoryInfoMustBeSetValidationRule
             context.ReportError(ErrorCodes.ProjectUrlNotSet, "Project url is not set");
         }
-        else if (!Uri.TryCreate(projectUrl, UriKind.Absolute, out var projectUri) || !IsHttpUri(projectUri))
+        else if (!TryCreateAbsoluteUri(projectUrl, out var projectUri) || !IsHttpUri(projectUri))
         {
             context.ReportError(ErrorCodes.ProjectUrlNotAccessible, $"Project url '{projectUrl}' is not valid");
         }
@@ -21,7 +21,7 @@ internal sealed class ProjectUrlBeSetValidationRule : NuGetPackageValidationRule
             context.ReportError(ErrorCodes.ProjectUrlNotAccessible, $"Project url '{projectUrl}' is not accessible");
         }
 
-        if (!string.IsNullOrWhiteSpace(repositoryUrl) && Uri.TryCreate(repositoryUrl, UriKind.Absolute, out var repositoryUri) && IsHttpUri(repositoryUri))
+        if (!string.IsNullOrWhiteSpace(repositoryUrl) && TryCreateAbsoluteUri(repositoryUrl, out var repositoryUri) && IsHttpUri(repositoryUri))
         {
             if (!await context.IsUrlAccessible(repositoryUri, context.CancellationToken).ConfigureAwait(false))
             {

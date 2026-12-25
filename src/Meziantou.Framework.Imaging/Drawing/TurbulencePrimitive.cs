@@ -86,6 +86,8 @@ public sealed class TurbulencePrimitive : FilterPrimitive
 
     internal override FilterInput GetInput(int index) => throw new ArgumentOutOfRangeException(nameof(index));
 
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => FilterLocality.Pointwise;
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         var frequencyX = BaseFrequencyX;
@@ -367,19 +369,22 @@ public sealed class TurbulencePrimitive : FilterPrimitive
         private readonly double _sx;
         private readonly double _sy;
 
-        /// <remarks>The integer parts are truncated toward zero, as in C.</remarks>
+        /// <remarks>
+        /// The integer parts are truncated toward zero, as in C. The points of the lattice are wrapped by the stitching before
+        /// they are masked: the wrapping points are above <see cref="PerlinOffset"/>, out of the range of the mask.
+        /// </remarks>
         public LatticeCell(int[] lattice, double x, double y, bool isStitching, Stitch stitch)
         {
             var t = x + PerlinOffset;
             var whole = (long)t;
-            var bx0 = whole & LatticeMask;
-            var bx1 = (bx0 + 1) & LatticeMask;
+            var bx0 = whole;
+            var bx1 = whole + 1;
             _rx0 = t - whole;
             _rx1 = _rx0 - 1;
             t = y + PerlinOffset;
             whole = (long)t;
-            var by0 = whole & LatticeMask;
-            var by1 = (by0 + 1) & LatticeMask;
+            var by0 = whole;
+            var by1 = whole + 1;
             _ry0 = t - whole;
             _ry1 = _ry0 - 1;
             if (isStitching)

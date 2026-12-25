@@ -157,7 +157,23 @@ internal static class TextureBlockWriter
     {
         for (var y = 0; y < 4; y++)
         {
-            var row = pixels.GetFloats(Math.Min(y0 + y, pixels.Height - 1));
+            var sy = Math.Min(y0 + y, pixels.Height - 1);
+            if (pixels.Precision == TexturePrecision.Half)
+            {
+                var halves = pixels.GetWords(sy);
+                for (var x = 0; x < 4; x++)
+                {
+                    var sx = Math.Min(x0 + x, pixels.Width - 1);
+                    for (var c = 0; c < 4; c++)
+                    {
+                        texels[(((y * 4) + x) * 4) + c] = TexturePixels.ToSingle(halves[(sx * 4) + c]);
+                    }
+                }
+
+                continue;
+            }
+
+            var row = pixels.GetFloats(sy);
             for (var x = 0; x < 4; x++)
             {
                 var sx = Math.Min(x0 + x, pixels.Width - 1);
@@ -166,16 +182,26 @@ internal static class TextureBlockWriter
         }
     }
 
+    /// <summary>Gets a value indicating whether the bytes of the working samples are the texels of a format.</summary>
+    public static bool IsStoredAsIs(TextureEncoding encoding, TexturePrecision precision) => (encoding, precision) switch
+    {
+        (TextureEncoding.Rgba8, TexturePrecision.Byte) => true,
+        (TextureEncoding.Rgba16, TexturePrecision.UInt16) or (TextureEncoding.RgbaHalf, TexturePrecision.Half) or (TextureEncoding.RgbaFloat, TexturePrecision.Float) => BitConverter.IsLittleEndian,
+        _ => false,
+    };
+
     /// <summary>Packs a row of texels of an uncompressed format, little-endian.</summary>
     private static void PackRow(TexturePixels pixels, TextureEncoding encoding, int y, Span<byte> destination)
     {
         var width = pixels.Width;
+        if (IsStoredAsIs(encoding, pixels.Precision))
+        {
+            pixels.GetRow(y).CopyTo(destination);
+            return;
+        }
+
         switch (encoding)
         {
-            case TextureEncoding.Rgba8:
-                pixels.GetBytes(y).CopyTo(destination);
-                break;
-
             case TextureEncoding.Bgra8:
             {
                 var row = pixels.GetBytes(y);
@@ -235,12 +261,34 @@ internal static class TextureBlockWriter
                 break;
             }
 
+            case TextureEncoding.RgbaHalf when pixels.Precision == TexturePrecision.Half:
+            {
+                var row = pixels.GetWords(y);
+                for (var i = 0; i < width * 4; i++)
+                {
+                    BinaryPrimitives.WriteUInt16LittleEndian(destination[(i * 2)..], row[i]);
+                }
+
+                break;
+            }
+
             case TextureEncoding.RgbaHalf:
             {
                 var row = pixels.GetFloats(y);
                 for (var i = 0; i < width * 4; i++)
                 {
                     BinaryPrimitives.WriteUInt16LittleEndian(destination[(i * 2)..], TexturePixels.ToHalfBits(row[i]));
+                }
+
+                break;
+            }
+
+            case TextureEncoding.RgbaFloat when pixels.Precision == TexturePrecision.Half:
+            {
+                var row = pixels.GetWords(y);
+                for (var i = 0; i < width * 4; i++)
+                {
+                    BinaryPrimitives.WriteSingleLittleEndian(destination[(i * 4)..], TexturePixels.ToSingle(row[i]));
                 }
 
                 break;

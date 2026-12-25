@@ -43,4 +43,5 @@ The types follow the JavaScript API: the same names (with a `Temporal` prefix fo
 - The options are named parameters (`date.With(day: 1)`) or option records ([TemporalDifferenceOptions](cref:Meziantou.Framework.Temporal.TemporalDifferenceOptions), [TemporalRoundingOptions](cref:Meziantou.Framework.Temporal.TemporalRoundingOptions), ...).
 - A `RangeError` is an `ArgumentException` (often an `ArgumentOutOfRangeException`), and a string that is not valid throws a `FormatException`.
 - The fields of a [Duration](cref:Meziantou.Framework.Temporal.Duration) are `long` values, which are exact. JavaScript stores them as numbers, which lose precision above 2^53: a difference of more than about 104 days in nanoseconds differs. A field that does not fit in a `long` throws an `OverflowException`.
+- [Instant.Add](cref:Meziantou.Framework.Temporal.Instant.Add) and [Instant.Subtract](cref:Meziantou.Framework.Temporal.Instant.Subtract) accept a duration with days, and count a day as 24 hours. JavaScript throws a `RangeError`. Both reject years, months and weeks.
 - The strings are the RFC 9557 (ISO 8601) strings of JavaScript. There is no localized formatting.

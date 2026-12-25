@@ -9,6 +9,7 @@ internal sealed class ArchitectureDiagramParser
     private readonly Scanner _scanner;
     private readonly ArchitectureDiagram _diagram = new();
     private readonly Dictionary<string, ArchitectureGroup> _groups = new(StringComparer.Ordinal);
+    private readonly Dictionary<ArchitectureGroup, int> _depths = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, ArchitectureNode> _nodes = new(StringComparer.Ordinal);
     private readonly Dictionary<ArchitectureNode, ArchitectureGroup> _parents = new(ReferenceEqualityComparer.Instance);
 
@@ -60,7 +61,7 @@ internal sealed class ArchitectureDiagramParser
         {
             _scanner.Position += "title".Length;
             var title = _scanner.ReadRestOfLine().Trim();
-            _diagram.Title = title.Length is 0 ? null : title;
+            _diagram.Title = title.Length is 0 ? null : MermaidText.DecodeEntities(title);
             return;
         }
 
@@ -72,7 +73,13 @@ internal sealed class ArchitectureDiagramParser
             CheckUnique(id, start);
             var group = new ArchitectureGroup(id) { Icon = ReadIcon(), Title = ReadTitle() };
             var parent = ReadParent(id, "group");
+            var depth = parent is null ? 1 : _depths[parent] + 1;
+            if (depth > _context.Options.MaxDepth)
+                throw _scanner.Error(start, $"The groups are nested deeper than {_context.Options.MaxDepth} levels.");
+
+            CheckCount(start);
             _groups[id] = group;
+            _depths[group] = depth;
             (parent?.Groups ?? _diagram.Groups).Add(group);
             ExpectLineEnd();
             return;
@@ -88,7 +95,7 @@ internal sealed class ArchitectureDiagramParser
             _scanner.SkipSpaces();
             if (_scanner.Current is '"' or '\'')
             {
-                service.IconText = ReadString();
+                service.IconText = MermaidText.DecodeEntities(ReadString());
             }
             else
             {
@@ -96,7 +103,7 @@ internal sealed class ArchitectureDiagramParser
             }
 
             service.Title = ReadTitle();
-            AddNode(service, ReadParent(id, "service"));
+            AddNode(service, ReadParent(id, "service"), start);
             ExpectLineEnd();
             return;
         }
@@ -107,7 +114,7 @@ internal sealed class ArchitectureDiagramParser
             _scanner.SkipSpaces();
             var id = ReadId("junction");
             CheckUnique(id, start);
-            AddNode(new ArchitectureJunction(id), ReadParent(id, "junction"));
+            AddNode(new ArchitectureJunction(id), ReadParent(id, "junction"), start);
             ExpectLineEnd();
             return;
         }
@@ -121,11 +128,15 @@ internal sealed class ArchitectureDiagramParser
         ParseEdge(start);
     }
 
-    private void AddNode(ArchitectureNode node, ArchitectureGroup? parent)
+    private void CheckCount(int offset)
     {
         if (_nodes.Count + _groups.Count >= _context.Options.MaxNodes)
-            throw _scanner.Error($"The diagram has more than {_context.Options.MaxNodes} items.");
+            throw _scanner.Error(offset, $"The diagram has more than {_context.Options.MaxNodes} items.");
+    }
 
+    private void AddNode(ArchitectureNode node, ArchitectureGroup? parent, int offset)
+    {
+        CheckCount(offset);
         _nodes[node.Id] = node;
         if (parent is null)
         {
@@ -329,7 +340,7 @@ internal sealed class ArchitectureDiagramParser
 
         _scanner.Position++;
         title = title.Trim();
-        return title.Length is 0 ? null : new DiagramText(title);
+        return title.Length is 0 ? null : new DiagramText(MermaidText.DecodeEntities(title));
     }
 
     /// <summary>Reads a quoted string, with backslash escapes.</summary>

@@ -30,8 +30,9 @@ catch (TimeoutException ex)
 | --- | --- |
 | [ContainerRuntimeException](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException) | The runtime refused an operation. [Runtime](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException.Runtime) is the runtime; [Command](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException.Command), [ExitCode](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException.ExitCode), [StandardOutput](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException.StandardOutput) and [StandardError](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException.StandardError) describe the command line that failed; [StatusCode](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException.StatusCode) the request the Docker Engine API refused. |
 | `TimeoutException` | The wait strategies did not complete within [StartupTimeout](cref:Meziantou.Framework.TemporaryContainers.ContainerDefinition.StartupTimeout). The message names the strategy that did not complete, the state of the container and its last log lines. |
-| `InvalidOperationException` | No runtime is available; the container exited while a log message strategy waited (the message gives its exit code and last log lines); a [ReuseId](cref:Meziantou.Framework.TemporaryContainers.ContainerDefinition.ReuseId) designates a container created from another definition; or the container was used before [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) ([Id](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.Id), [GetMappedPort](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.GetMappedPort), `GetConnectionString`). |
-| `NotSupportedException` | The runtime cannot do the operation: pausing with Apple's `container`, volumes with `wslc`, a reaper with either. |
+| `InvalidOperationException` | No runtime is available; the container exited while a wait strategy waited (the message gives its exit code and last log lines); a [ReuseId](cref:Meziantou.Framework.TemporaryContainers.ContainerDefinition.ReuseId) designates a container created from another definition; or the container was used before [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) ([Id](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.Id), [GetMappedPort](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.GetMappedPort), `GetConnectionString`). |
+| `NotSupportedException` | The runtime cannot do the operation: pausing, or a network alias without a DNS domain, with Apple's `container`, volumes with `wslc`, a reaper with either or with a daemon on another machine. |
+| `ObjectDisposedException` | The container was disposed, possibly while the call was pending. |
 
 ## No container runtime is available
 
@@ -61,6 +62,7 @@ The `TimeoutException` says which strategy did not complete and shows the last l
 
 ## Containers are left behind
 
+- A build agent that runs its jobs in containers needs other cleanup options. See [Jobs that run in containers](07-Cleanup.md#jobs-that-run-in-containers).
 - A test run that is killed does not dispose its containers: call [CleanupAsync](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntime.CleanupAsync) when the tests start, and start a reaper. See [Cleaning up](07-Cleanup.md).
 - A container that has a [ReuseId](cref:Meziantou.Framework.TemporaryContainers.ContainerDefinition.ReuseId) is kept on purpose. See [Reusing a container](08-ReusingContainers.md).
 - With `wslc`, the images built from a Dockerfile and the anonymous volumes are not removed.

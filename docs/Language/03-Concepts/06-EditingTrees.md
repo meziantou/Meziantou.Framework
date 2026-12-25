@@ -131,7 +131,14 @@ Assert.Equal("""{"a":2}""", updated.GetRoot().ToFullString());
 ```
 <!-- endref -->
 
-Unlike the node edits, [WithChanges](cref:Meziantou.Framework.Language.SourceText.WithChanges) parses again: a change of a few characters can change how the rest of the text reads, as an opening quote does.
+Unlike the node edits, [WithChanges](cref:Meziantou.Framework.Language.SourceText.WithChanges) parses again: a change of a few characters can change how the rest of the text reads, as an opening quote does. The result is always the one a parse of the whole new text gives.
+
+JSON and CSS only parse the part of the text the change reaches, and share the other nodes with the old tree, so they can follow each key typed in an editor, even in a large document:
+
+- **JSON** shares every value and every member that the change does not touch and that has no diagnostic.
+- **CSS** shares the statements at the top level of the style sheet. A change inside a large `@media` or `@layer` block parses the whole block again, and a declaration list is always parsed again as a whole. So is the rest of the style sheet when the change adds, removes or renames a namespace prefix, or changes where `@import` may be.
+
+The other languages parse the whole text again. So do JSON and CSS for the first change to a tree [made from a root](#make-a-tree-from-a-root).
 
 ## Make a tree from a root
 

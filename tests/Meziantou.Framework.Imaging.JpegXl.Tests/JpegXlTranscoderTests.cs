@@ -71,6 +71,36 @@ public sealed class JpegXlTranscoderTests
         }
     }
 
+    /// <summary>
+    /// The JFIF segment, the Adobe segment and the identifiers of the components of a JPEG file may disagree on what its
+    /// components are: the pixels of the JPEG XL file are the ones the library decodes from the JPEG file, and the file is
+    /// rebuilt. libjpeg-turbo and cjxl decide the same colors, and cjxl recompresses every one of these files.
+    /// </summary>
+    [Theory]
+    [InlineData("jpeg/baseline-444")]
+    [InlineData("jpeg/baseline-420")]
+    public void TheColorsOfARecompressedFileAreTheOnesOfTheJpegFile(string id)
+    {
+        foreach (var (name, file) in JpegTestVariants.CreateColorVariants(GoldenCorpus.Default.Get(id).ReadInput()))
+        {
+            using var output = new MemoryStream();
+            var isRgb = Image.Identify(file).ColorModel == ImageColorModel.Rgb;
+            Assert.Equal(name is "ids-1-2-3-no-jfif-adobe-0" or "ids-0-1-2-no-jfif-adobe-0" or "ids-82-71-66-no-jfif-adobe-0" or "ids-82-71-66-no-jfif-no-adobe", isRgb);
+            if (isRgb && id == "jpeg/baseline-420")
+            {
+                Assert.Contains("subsampled", Assert.Throws<UnsupportedImageFeatureException>(() => JpegXlTranscoder.RecompressJpeg(file, output)).Message, StringComparison.Ordinal);
+                continue;
+            }
+
+            AssertRoundTrips(file, $"{id} {name}");
+            JpegXlTranscoder.RecompressJpeg(file, output);
+            using var expected = Image.Load<Rgba32>(file);
+            using var actual = Image.Load<Rgba32>(output.ToArray());
+            var difference = GetMaxDifference(expected, actual);
+            Assert.True(difference <= (id == "jpeg/baseline-420" ? 48 : 4), $"{id} {name}: the pixels of the recompressed file differ by {difference}.");
+        }
+    }
+
     /// <summary>The file of the corpus whose reconstruction data follow the codestream gives back the JPEG file it was made from.</summary>
     [Fact]
     public void AFileWhoseReconstructionDataFollowTheCodestreamGivesBackItsJpegFile()

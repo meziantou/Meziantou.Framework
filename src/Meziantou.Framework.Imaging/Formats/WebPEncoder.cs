@@ -185,7 +185,7 @@ public sealed class WebPEncoder : ImageEncoder
     /// conversion.
     /// </para>
     /// <para>
-    /// It costs a few passes over the image before compression (about 10 bytes of working memory per pixel), and the output
+    /// It costs a few passes over the image before compression (about 440 bytes of working memory per column of the frame), and the output
     /// is larger at the same <see cref="Quality"/> (a few percent on photographs, more on saturated graphics), for a better
     /// quality: compare at equal decoded quality. The stream is an ordinary VP8 stream: every decoder reads it, and the refinement fits
     /// decoders that upsample chroma bilinearly (libwebp, browsers and this library); the 4:2:0 subsampling itself is a

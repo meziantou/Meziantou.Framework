@@ -69,7 +69,7 @@ diagram.AddNote("Orders are immutable once paid", order);
 
 ![A class in a namespace, with an interface and a note](../images/ClassDiagramNamespaces.svg)
 
-In Mermaid, the dotted names of the namespaces nest them (`Company.Engineering` is in `Company`), unless the configuration sets `class.hierarchicalNamespaces` to `false`.
+In Mermaid, the dotted names of the namespaces nest them (`Company.Engineering` is in `Company`), unless the configuration sets `class.hierarchicalNamespaces` to `false`. The identifier of a namespace inside another one starts with the identifier of its parent, so `Core` in `Company.Sales` and `Core` in `Company.Support` are two namespaces: `Company.Sales.Core` and `Company.Support.Core`, both with the label `Core`.
 
 ## Mermaid syntax
 

@@ -278,6 +278,17 @@ internal sealed class Thresholder : IDisposable
         }
     }
 
+    /// <summary>Adds the lumas of a row that the windows read <paramref name="count"/> times to the sums and the sums of squares of each column.</summary>
+    private static void AddRepeatedRow(ReadOnlySpan<ushort> row, long count, Span<long> columnSums, Span<long> columnSquares)
+    {
+        for (var x = 0; x < row.Length; x++)
+        {
+            long value = row[x];
+            columnSums[x] += count * value;
+            columnSquares[x] += count * value * value;
+        }
+    }
+
     /// <summary>Removes the lumas of a row from the sums and the sums of squares of each column.</summary>
     private static void RemoveRow(ReadOnlySpan<ushort> row, Span<long> columnSums, Span<long> columnSquares)
     {
@@ -492,12 +503,16 @@ internal sealed class Thresholder : IDisposable
             InverseRange = 1 / (options.SauvolaR * _max),
         };
         var mask = ToneSamples.GetLuma(_row, _width);
-        for (var j = -radius; j <= radius; j++)
+        for (var row = 0; row < _height; row++)
         {
-            var index = ConvolutionPlan.MapIndex(j, _height, edgeMode);
-            if (index >= 0)
+            var count = ConvolutionPlan.CountReads(row, _height, radius, edgeMode);
+            if (count == 1)
             {
-                AddRow(luma.Slice(index * _width, _width), columnSums, columnSquares);
+                AddRow(luma.Slice(row * _width, _width), columnSums, columnSquares);
+            }
+            else if (count > 1)
+            {
+                AddRepeatedRow(luma.Slice(row * _width, _width), count, columnSums, columnSquares);
             }
         }
 
@@ -528,13 +543,25 @@ internal sealed class Thresholder : IDisposable
 
             long sum = 0;
             long squares = 0;
-            for (var i = -radius; i <= radius; i++)
+            if (options.WindowSize > _width)
             {
-                var column = ConvolutionPlan.MapIndex(i, _width, edgeMode);
-                if (column >= 0)
+                for (var column = 0; column < _width; column++)
                 {
-                    sum += columnSums[column];
-                    squares += columnSquares[column];
+                    long count = ConvolutionPlan.CountReads(column, _width, radius, edgeMode);
+                    sum += count * columnSums[column];
+                    squares += count * columnSquares[column];
+                }
+            }
+            else
+            {
+                for (var i = -radius; i <= radius; i++)
+                {
+                    var column = ConvolutionPlan.MapIndex(i, _width, edgeMode);
+                    if (column >= 0)
+                    {
+                        sum += columnSums[column];
+                        squares += columnSquares[column];
+                    }
                 }
             }
 

@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Meziantou.Framework.WasmEngine.Text;
 
 // The types: value types, function types, component and instance types, resource types, core types and core module types
@@ -46,7 +44,7 @@ internal sealed partial class ComponentWatParser
     private uint DefineType(ByteWriter content, string? id, int position)
     {
         _scope.Add(ItemKind.Type, content, position);
-        return _scope[Sort.Type].Add(id, Sort.Type, position);
+        return AddItem(Sort.Type, id, position);
     }
 
     /// <summary>Encodes a type definition (<c>(type $id? deftype)</c>) and returns its index.</summary>
@@ -112,7 +110,7 @@ internal sealed partial class ComponentWatParser
         if (!node.IsList)
             return;
 
-        WatException.ThrowIfNestedTooDeeply(node.Position);
+        EnterNested(node.Position);
         var items = node.Items!;
         switch (node.Head)
         {
@@ -177,6 +175,8 @@ internal sealed partial class ComponentWatParser
 
                 break;
         }
+
+        _nesting--;
     }
 
     /// <summary>Defines the inline types of the parameters and of the result of a function type.</summary>
@@ -246,7 +246,7 @@ internal sealed partial class ComponentWatParser
 
                 var content = EncodeTypeScope(ScopeKind.ModuleType, id: null, items, index);
                 _scope.Add(ItemKind.CoreType, content, node.Position);
-                _hoisted[node] = _scope[Sort.CoreType].Add(null, Sort.CoreType, node.Position);
+                _hoisted[node] = AddItem(Sort.CoreType, null, node.Position);
                 break;
             }
 
@@ -379,6 +379,7 @@ internal sealed partial class ComponentWatParser
 
     private void EncodeValueType(SNode node, ByteWriter writer)
     {
+        CheckCancellation();
         if (node is { IsList: false, Kind: TokenKind.Keyword })
         {
             if (!PrimitiveValueTypes.TryGetValue(node.Text, out var code))
@@ -403,7 +404,6 @@ internal sealed partial class ComponentWatParser
             return;
         }
 
-        WatException.ThrowIfNestedTooDeeply(node.Position);
         var items = node.Items!;
         switch (node.Head)
         {
@@ -453,6 +453,9 @@ internal sealed partial class ComponentWatParser
 
                     if (index < caseItems.Count && caseItems[index].IsListOf("refines"))
                     {
+                        if (caseItems[index].Items!.Count != 2)
+                            throw new WatException("malformed variant case", caseItems[index].Position);
+
                         // The refinements were removed: the reserved byte is 0x00 without refinement
                         cases.Byte(0x01);
                         cases.U32(ParseIndex(caseItems[index].Items![^1]));
@@ -660,8 +663,8 @@ internal sealed partial class ComponentWatParser
         writer.Byte(0x3F);
         writer.Byte(items[1].Items![1] switch
         {
-            { IsList: false, Text: "i32" } => 0x7F,
-            { IsList: false, Text: "i64" } => 0x7E,
+            { IsList: false, Kind: TokenKind.Keyword, Text: "i32" } => 0x7F,
+            { IsList: false, Kind: TokenKind.Keyword, Text: "i64" } => 0x7E,
             _ => throw new WatException("malformed resource type: unknown representation", items[1].Position),
         });
         if (items.Count == 2)
@@ -683,6 +686,7 @@ internal sealed partial class ComponentWatParser
 
     private ByteWriter EncodeTypeScope(ScopeKind kind, string? id, List<SNode> items, int start)
     {
+        EnterNested(start < items.Count ? items[start].Position : 0);
         var scope = new Scope(kind, id, _scope);
         var previous = _scope;
         _scope = scope;
@@ -690,7 +694,7 @@ internal sealed partial class ComponentWatParser
         {
             for (var i = start; i < items.Count; i++)
             {
-                WatException.ThrowIfNestedTooDeeply(items[i].Position);
+                CheckCancellation();
                 if (kind == ScopeKind.ModuleType)
                 {
                     EncodeModuleTypeDeclaration(items[i]);
@@ -706,6 +710,7 @@ internal sealed partial class ComponentWatParser
         finally
         {
             _scope = previous;
+            _nesting--;
         }
 
         var writer = new ByteWriter();
@@ -725,7 +730,7 @@ internal sealed partial class ComponentWatParser
         switch (declaration.Head)
         {
             case "core":
-                if (declaration.Items!.Count < 2 || declaration.Items[1] is not { IsList: false, Text: "type" or "rec" })
+                if (declaration.Items!.Count < 2 || declaration.Items[1] is not { IsList: false, Kind: TokenKind.Keyword, Text: "type" or "rec" })
                     throw new WatException("malformed declaration: expected a core type", declaration.Position);
 
                 EncodeCoreType(declaration);
@@ -759,13 +764,8 @@ internal sealed partial class ComponentWatParser
         var content = new ByteWriter();
         if (items[1].IsKeyword("rec"))
         {
-            var names = CreateCoreTypeEncoder().EncodeCoreTypes(SNode.List(field.Position, items.Skip(1).ToList()), content, prefixNonFinalSubType: false);
+            GetCoreTypeEncoder().EncodeCoreTypes(SNode.List(field.Position, items.Skip(1).ToList()), content, prefixNonFinalSubType: false);
             _scope.Add(ItemKind.CoreType, content, field.Position);
-            foreach (var name in names)
-            {
-                _scope[Sort.CoreType].Add(name, Sort.CoreType, field.Position);
-            }
-
             return;
         }
 
@@ -784,20 +784,15 @@ internal sealed partial class ComponentWatParser
         {
             content = EncodeTypeScope(ScopeKind.ModuleType, id, items[index].Items!, 1);
             _scope.Add(ItemKind.CoreType, content, field.Position);
-            _scope[Sort.CoreType].Add(id, Sort.CoreType, field.Position);
+            AddItem(Sort.CoreType, id, field.Position);
             return;
         }
 
-        CreateCoreTypeEncoder().EncodeCoreTypes(SNode.List(field.Position, items.Skip(1).ToList()), content, prefixNonFinalSubType: true);
+        GetCoreTypeEncoder().EncodeCoreTypes(SNode.List(field.Position, items.Skip(1).ToList()), content, prefixNonFinalSubType: true);
         _scope.Add(ItemKind.CoreType, content, field.Position);
-        _scope[Sort.CoreType].Add(id, Sort.CoreType, field.Position);
     }
 
-    private WatParser CreateCoreTypeEncoder()
-    {
-        var types = _scope[Sort.CoreType];
-        return WatParser.ForCoreTypes(types.Names, types.Count);
-    }
+    private WatParser GetCoreTypeEncoder() => _scope.CoreTypeEncoder ??= WatParser.ForCoreTypes(_scope[Sort.CoreType], _cancellationToken);
 
     /// <summary>Encodes a declaration of a core module type: an import, a type, an outer alias or an export.</summary>
     private void EncodeModuleTypeDeclaration(SNode declaration)
@@ -816,7 +811,7 @@ internal sealed partial class ComponentWatParser
                 WriteName(items[2], content);
                 var (sort, id) = EncodeCoreExternType(items[3], content);
                 _scope.Add(ItemKind.Import, content, declaration.Position);
-                _scope[sort].Add(id, sort, declaration.Position);
+                AddItem(sort, id, declaration.Position);
                 break;
             }
 
@@ -830,25 +825,24 @@ internal sealed partial class ComponentWatParser
                 WriteName(items[1], content);
                 var (sort, _) = EncodeCoreExternType(items[2], content);
                 _scope.Add(ItemKind.Export, content, declaration.Position);
-                _scope[sort].Add(null, sort, declaration.Position);
+                AddItem(sort, null, declaration.Position);
                 break;
             }
 
             case "type" or "rec":
             {
                 var content = new ByteWriter();
-                var names = CreateCoreTypeEncoder().EncodeCoreTypes(declaration, content, prefixNonFinalSubType: false);
+                var first = (uint)_scope[Sort.CoreType].Count;
+                GetCoreTypeEncoder().EncodeCoreTypes(declaration, content, prefixNonFinalSubType: false);
                 _scope.Add(ItemKind.CoreType, content, declaration.Position);
-                var first = _scope[Sort.CoreType].Count;
-                foreach (var name in names)
-                {
-                    _scope[Sort.CoreType].Add(name, Sort.CoreType, declaration.Position);
-                }
 
                 // A function type of its own is reused by the inline function types with the same signature
                 if (declaration.IsListOf("type") && items[^1].IsListOf("func"))
                 {
-                    _scope.FunctionTypes.TryAdd(GetCoreSignatureKey(items[^1].Items!, 1), first);
+                    var signatureIndex = 1;
+                    var signature = GetCoreTypeEncoder().ReadCoreSignature(items[^1].Items!, ref signatureIndex);
+                    _scope.FunctionTypes.TryAdd(signature, first);
+                    _scope.FunctionSignatures.Add(first, signature);
                 }
 
                 break;
@@ -861,28 +855,6 @@ internal sealed partial class ComponentWatParser
             default:
                 throw new WatException("malformed module type declaration", declaration.Position);
         }
-    }
-
-    /// <summary>The key of the signature of a core function type: the types of the parameters and of the results.</summary>
-    private static string GetCoreSignatureKey(List<SNode> items, int start)
-    {
-        var builder = new StringBuilder();
-        for (var i = start; i < items.Count; i++)
-        {
-            var clause = items[i];
-            if (!clause.IsListOf("param") && !clause.IsListOf("result"))
-                continue;
-
-            foreach (var type in clause.Items!.Skip(1))
-            {
-                if (type is { IsList: false, Kind: TokenKind.Id })
-                    continue;
-
-                builder.Append(clause.Head == "param" ? 'p' : 'r').Append(' ').Append(type).Append(';');
-            }
-        }
-
-        return builder.ToString();
     }
 
     /// <summary>Defines the inline function type of an imported or exported core function or tag of a module type.</summary>
@@ -899,7 +871,9 @@ internal sealed partial class ComponentWatParser
 
         // As the reference tools do, an inline function type reuses a function type declaration of the module type (not a
         // preceding inline function type)
-        if (_scope.FunctionTypes.TryGetValue(GetCoreSignatureKey(items, index), out var existing))
+        var end = index;
+        var signature = GetCoreTypeEncoder().ReadCoreSignature(items, ref end);
+        if (end == items.Count && _scope.FunctionTypes.TryGetValue(signature, out var existing))
         {
             _hoisted[node] = existing;
             return;
@@ -909,9 +883,9 @@ internal sealed partial class ComponentWatParser
         function.AddRange(items.Skip(index));
         var definition = SNode.List(node.Position, [SNode.Token(node.Position, TokenKind.Keyword, "type"), SNode.List(node.Position, function)]);
         var content = new ByteWriter();
-        CreateCoreTypeEncoder().EncodeCoreTypes(definition, content, prefixNonFinalSubType: false);
+        _hoisted[node] = (uint)_scope[Sort.CoreType].Count;
+        GetCoreTypeEncoder().EncodeCoreTypes(definition, content, prefixNonFinalSubType: false);
         _scope.Add(ItemKind.CoreType, content, node.Position);
-        _hoisted[node] = _scope[Sort.CoreType].Add(null, Sort.CoreType, node.Position);
     }
 
     /// <summary>Encodes the type of a core import or export: <c>(func ...)</c>, <c>(table ...)</c>, <c>(memory ...)</c>, <c>(global ...)</c> or <c>(tag ...)</c>.</summary>
@@ -930,12 +904,20 @@ internal sealed partial class ComponentWatParser
                 uint typeIndex;
                 if (index < items.Count && items[index].IsListOf("type"))
                 {
-                    typeIndex = ResolveReference(items[index], Sort.CoreType);
+                    typeIndex = ResolveReference(items[index++], Sort.CoreType);
+
+                    // The inline parameters and results, when there are some, are the ones of the type
+                    var start = index;
+                    var signature = GetCoreTypeEncoder().ReadCoreSignature(items, ref index);
+                    if (index > start && _scope.FunctionSignatures.TryGetValue(typeIndex, out var expected) && signature != expected)
+                        throw new WatException("inline function type", items[start].Position);
                 }
                 else
                 {
+                    // The inline type was read to its end
                     PrepareCoreExternType(node);
                     typeIndex = _hoisted[node];
+                    index = items.Count;
                 }
 
                 if (sort == Sort.CoreFunc)
@@ -954,7 +936,7 @@ internal sealed partial class ComponentWatParser
 
             case Sort.CoreTable:
                 writer.Byte(0x01);
-                CreateCoreTypeEncoder().EncodeCoreTableType(items, ref index, writer);
+                GetCoreTypeEncoder().EncodeCoreTableType(items, ref index, writer);
                 break;
 
             case Sort.CoreMemory:
@@ -967,12 +949,15 @@ internal sealed partial class ComponentWatParser
                     throw new WatException("malformed global type", node.Position);
 
                 writer.Byte(0x03);
-                CreateCoreTypeEncoder().EncodeCoreGlobalType(items[index], writer);
+                GetCoreTypeEncoder().EncodeCoreGlobalType(items[index++], writer);
                 break;
 
             default:
                 throw new WatException("malformed core extern type", node.Position);
         }
+
+        if (index != items.Count)
+            throw new WatException("malformed core extern type", items[index].Position);
 
         return (sort, id);
     }

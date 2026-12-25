@@ -496,6 +496,42 @@ public sealed class ImageSimilarityTests
     }
 
     [Fact]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The images are disposed by the using declarations and by the Check function.")]
+    public void FloatingPointPrecision_ReadsTheStoredValuesOfTheGrayFormats()
+    {
+        // The gray formats give the scores and the map of the same values in color, outside [0, 1] and below a 16-bit step
+        var options = new ImageSimilarityOptions { Precision = SimilarityPrecision.FloatingPoint, DataRange = 4 };
+        foreach (var (first, second) in new[] { (0.5f, 0.500001f), (2f, 2.5f), (-0.25f, 0.125f) })
+        {
+            using var expectedColor = new Image<RgbaFloat>(8, 8, new RgbaFloat(first, first, first));
+            using var actualColor = new Image<RgbaFloat>(8, 8, new RgbaFloat(second, second, second));
+            Check(new Image<GrayFloat>(8, 8, new GrayFloat(first)), new Image<GrayFloat>(8, 8, new GrayFloat(second)), expectedColor, actualColor);
+            Check(new Image<LaFloat>(8, 8, new LaFloat(first, 1)), new Image<LaFloat>(8, 8, new LaFloat(second, 1)), expectedColor, actualColor);
+
+            using var expectedHalf = new Image<RgbaHalf>(8, 8, new RgbaHalf((Half)first, (Half)first, (Half)first, Half.One));
+            using var actualHalf = new Image<RgbaHalf>(8, 8, new RgbaHalf((Half)second, (Half)second, (Half)second, Half.One));
+            Check(new Image<GrayHalf>(8, 8, new GrayHalf((Half)first)), new Image<GrayHalf>(8, 8, new GrayHalf((Half)second)), expectedHalf, actualHalf);
+            Check(new Image<LaHalf>(8, 8, new LaHalf((Half)first, Half.One)), new Image<LaHalf>(8, 8, new LaHalf((Half)second, Half.One)), expectedHalf, actualHalf);
+        }
+
+        using var invalid = new Image<GrayFloat>(8, 8, new GrayFloat(float.NaN));
+        Assert.Throws<UnsupportedImageFeatureException>(() => ImageSimilarity.ComputePsnr(invalid.Frames[0], invalid.Frames[0], options, Ct));
+
+        void Check(Image expected, Image actual, Image expectedColor, Image actualColor)
+        {
+            using (expected)
+            using (actual)
+            {
+                Assert.Equal(ImageSimilarity.ComputePsnr(expectedColor.Frames[0], actualColor.Frames[0], options, Ct), ImageSimilarity.ComputePsnr(expected.Frames[0], actual.Frames[0], options, Ct));
+                Assert.Equal(ImageSimilarity.ComputeSsim(expectedColor.Frames[0], actualColor.Frames[0], options, Ct), ImageSimilarity.ComputeSsim(expected.Frames[0], actual.Frames[0], options, Ct));
+                using var expectedMap = ImageSimilarity.CreateDifferenceMap(expectedColor.Frames[0], actualColor.Frames[0], cancellationToken: Ct);
+                using var map = ImageSimilarity.CreateDifferenceMap(expected.Frames[0], actual.Frames[0], cancellationToken: Ct);
+                Assert.Equal(expectedMap.Frames[0][3, 3], map.Frames[0][3, 3]);
+            }
+        }
+    }
+
+    [Fact]
     public void AllMembers_RejectFloatingPointSamplesWithoutEightBitValue()
     {
         // A sample outside [0, 1], alpha included, or that is not a number has no 8-bit value: it is never clipped

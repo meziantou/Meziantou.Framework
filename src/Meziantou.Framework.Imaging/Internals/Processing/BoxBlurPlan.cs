@@ -35,7 +35,8 @@ internal sealed class BoxBlurPlan : IDisposable
     /// <param name="size">The size of the frames.</param>
     /// <param name="maxDegreeOfParallelism">The largest number of workers.</param>
     /// <param name="transfer">The transfer characteristics of linear-light filtering, or 0 to filter the stored values.</param>
-    public BoxBlurPlan(int radius, ConvolutionEdgeMode edgeMode, PixelFormat format, Size size, int maxDegreeOfParallelism = 1, byte transfer = 0)
+    /// <param name="ignoreAlpha">Whether the alpha of <paramref name="format"/> is not part of the image (<see cref="ProcessingBridge.AddsAlpha"/>): the colors alone are filtered.</param>
+    public BoxBlurPlan(int radius, ConvolutionEdgeMode edgeMode, PixelFormat format, Size size, int maxDegreeOfParallelism = 1, byte transfer = 0, bool ignoreAlpha = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(radius);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDegreeOfParallelism);
@@ -44,7 +45,7 @@ internal sealed class BoxBlurPlan : IDisposable
         Transfer = transfer;
         Size = size;
         Channels = PixelFormats.GetComponentCount(format);
-        Alpha = PixelFormats.HasAlpha(format) ? WorkingAlpha.Premultiplied : WorkingAlpha.None;
+        Alpha = !PixelFormats.HasAlpha(format) ? WorkingAlpha.None : ignoreAlpha ? WorkingAlpha.Opaque : WorkingAlpha.Premultiplied;
         MaxValue = WorkingSamples.GetMaxValue(format);
         Workers = RowBands.GetWorkerCount(size, maxDegreeOfParallelism);
         UsesRowCache = edgeMode != ConvolutionEdgeMode.Zero && (TestRowCache ?? size.Height <= radius);

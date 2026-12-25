@@ -320,3 +320,4 @@ An operator changes only what a shape covers: a pixel the shape does not touch n
 
 - An isolated group ([IsIsolated](cref:Meziantou.Framework.Imaging.Drawing.GroupOptions.IsIsolated), the default) starts transparent, as a layer. A non-isolated group starts with the pixels under it, which its blend modes mix with.
 - In a knockout group ([IsKnockout](cref:Meziantou.Framework.Imaging.Drawing.GroupOptions.IsKnockout)), each element drawn with `KnockoutElement(opacity, content, mask)` replaces the elements before it where it covers them: two overlapping translucent squares show the second one only where they overlap.
+- A group holds only the pixels inside the bounds of the clip that is active when it starts. A layer also keeps what is drawn around the clip, which a shadow or a blur reads; a group does not. When a shadow must come from outside the clip, start the clip inside the group, or use a layer.

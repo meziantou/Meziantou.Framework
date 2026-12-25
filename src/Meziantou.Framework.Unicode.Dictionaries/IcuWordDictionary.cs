@@ -79,6 +79,10 @@ public sealed partial class IcuWordDictionary
 
     private static readonly Lazy<IcuWordDictionary>[] Dictionaries = CreateDictionaries();
 
+    // The lists of the scripts of the class Complex_Context, in the order of their blocks: their words are sorted
+    private static readonly Lazy<LineBreakDictionary> LineBreakWords = new(() => LineBreakDictionary.CreateFromSortedWords(
+        new[] { IcuWordDictionaryKind.Thai, IcuWordDictionaryKind.Lao, IcuWordDictionaryKind.Burmese, IcuWordDictionaryKind.Khmer }.SelectMany(kind => Get(kind).EnumerateWordsInBuffer())), LazyThreadSafetyMode.ExecutionAndPublication);
+
     // Keeps alive the memory _data points into: the resource stream, or a pinned copy of the data
     [SuppressMessage("CodeQuality", "IDE0052:Remove unread private members", Justification = "Keeps alive the memory _data points into")]
     private readonly object _owner;
@@ -206,10 +210,10 @@ public sealed partial class IcuWordDictionary
     }
 
     /// <summary>
-    /// Creates a <see cref="LineBreakDictionary"/> with the words of the lists of Thai, Lao, Khmer and Burmese, the scripts whose
+    /// Gets a <see cref="LineBreakDictionary"/> with the words of the lists of Thai, Lao, Khmer and Burmese, the scripts whose
     /// characters have the line breaking class Complex_Context (SA).
     /// </summary>
-    /// <returns>A new dictionary. Creating it takes a few hundred milliseconds: keep it and share it.</returns>
+    /// <returns>The dictionary. It is created by the first call, in a few tens of milliseconds, and the same instance is returned for each call.</returns>
     /// <remarks>
     /// <see cref="LineBreakDictionary"/> segments a text with its own rule (the fewest characters outside of the words of the
     /// list, then the fewest words), which is not the heuristic of the break engines of ICU (<see cref="IcuDictionaryBreakEngine"/>):
@@ -217,23 +221,7 @@ public sealed partial class IcuWordDictionary
     /// </remarks>
     public static LineBreakDictionary CreateLineBreakDictionary()
     {
-        var words = new StringBuilder();
-        foreach (var kind in (ReadOnlySpan<IcuWordDictionaryKind>)[IcuWordDictionaryKind.Thai, IcuWordDictionaryKind.Lao, IcuWordDictionaryKind.Khmer, IcuWordDictionaryKind.Burmese])
-        {
-            foreach (var word in Get(kind).EnumerateWords())
-            {
-                words.Append(word).Append('\n');
-            }
-        }
-
-        var options = new LineBreakDictionaryOptions
-        {
-            MaxInputLength = long.MaxValue,
-            MaxWordCount = int.MaxValue,
-            MaxWordLength = 255,
-        };
-
-        return LineBreakDictionary.Parse(words.ToString(), options);
+        return LineBreakWords.Value;
     }
 
     /// <summary>Determines whether a word is in the list.</summary>
@@ -276,7 +264,10 @@ public sealed partial class IcuWordDictionary
     }
 
     /// <summary>Enumerates the words of the list, in the ordinal order of their letters.</summary>
-    internal IEnumerable<string> EnumerateWords() => _isDawg ? EnumerateDawgWords() : EnumerateTrieWords();
+    internal IEnumerable<string> EnumerateWords() => EnumerateWordsInBuffer().Select(word => word.ToString());
+
+    /// <summary>Enumerates the words of the list, in the ordinal order of their letters, in a buffer: the memory of a word is valid until the next one.</summary>
+    internal IEnumerable<ReadOnlyMemory<char>> EnumerateWordsInBuffer() => _isDawg ? EnumerateDawgWords() : EnumerateTrieWords();
 
     /// <summary>Decodes the code point at an index: an unpaired surrogate is returned as is, as UText does.</summary>
     internal static int DecodeAt(ReadOnlySpan<char> text, int index, out int length)
@@ -513,53 +504,65 @@ public sealed partial class IcuWordDictionary
         return count;
     }
 
-    private IEnumerable<string> EnumerateDawgWords()
+    private IEnumerable<ReadOnlyMemory<char>> EnumerateDawgWords()
     {
-        var word = new StringBuilder();
+        var word = new char[16];
         var stack = new Stack<(DawgState State, int Depth, int Letter)>();
         stack.Push((DawgState.Root(Data), 0, -1));
         while (stack.TryPop(out var item))
         {
-            word.Length = item.Depth;
+            var length = item.Depth;
             if (item.Letter >= 0)
             {
-                word.Append(ToCharacter(item.Letter));
+                SetLetter(ref word, length, ToCharacter(item.Letter));
+                length++;
                 if (item.State.IsFinal(Data))
-                    yield return word.ToString();
+                    yield return word.AsMemory(0, length);
             }
 
             for (var index = item.State.GetChildCount(Data) - 1; index >= 0; index--)
             {
                 var child = item.State;
                 var letter = child.MoveToChild(Data, index);
-                stack.Push((child, word.Length, letter));
+                stack.Push((child, length, letter));
             }
         }
     }
 
-    private IEnumerable<string> EnumerateTrieWords()
+    private IEnumerable<ReadOnlyMemory<char>> EnumerateTrieWords()
     {
-        var word = new StringBuilder();
+        var word = new char[16];
         var stack = new Stack<(int Node, int Depth)>();
         stack.Push((0, 0));
         while (stack.TryPop(out var item))
         {
-            word.Length = item.Depth;
+            var length = item.Depth;
             if (item.Node != 0)
             {
-                word.Append(ToCharacter(GetTrie().GetLetter(item.Node)));
+                SetLetter(ref word, length, ToCharacter(GetTrie().GetLetter(item.Node)));
+                length++;
                 if (GetTrie().IsWord(item.Node))
-                    yield return word.ToString();
+                    yield return word.AsMemory(0, length);
             }
 
             if (GetTrie().TryGetChildren(item.Node, out var first, out var end))
             {
                 for (var child = end - 1; child >= first; child--)
                 {
-                    stack.Push((child, word.Length));
+                    stack.Push((child, length));
                 }
             }
         }
+    }
+
+    private static void SetLetter(ref char[] word, int index, char letter)
+    {
+        if (index == word.Length)
+        {
+            Array.Resize(ref word, word.Length * 2);
+        }
+
+        word[index] = letter;
     }
 
     // The constructor checked that the sections fill the data

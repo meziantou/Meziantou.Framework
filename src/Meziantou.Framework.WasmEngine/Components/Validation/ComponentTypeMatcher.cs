@@ -7,9 +7,12 @@ namespace Meziantou.Framework.WasmEngine.Components.Validation;
 /// resource types of the expected type that can be bound (the imports of a component) are bound to the resource types
 /// of the actual type, in order.
 /// </summary>
-internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnlySet<ComponentResourceType> bindable)
+internal sealed class ComponentTypeMatcher(ComponentValidationBudget budget, IReadOnlySet<ComponentResourceType> bindable)
 {
-    public ComponentTypeMapper Mapper { get; } = mapper;
+    // A type can refer to the same type several times, at each level: each pair of types is checked once (a mismatch throws)
+    private readonly HashSet<TypePair> _checked = [];
+
+    public ComponentTypeMapper Mapper { get; } = new(budget);
 
     /// <summary>Checks that <paramref name="actual"/> is a subtype of <paramref name="expected"/>.</summary>
     public void Match(ComponentExternType actual, ComponentExternType expected)
@@ -24,6 +27,9 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
                 break;
 
             case ComponentExternKind.Function:
+                if (!MustCheck(expected.Type!, actual.Type!))
+                    break;
+
                 CheckFunction(Mapper.Map((ComponentFunctionType)expected.Type!), (ComponentFunctionType)actual.Type!);
                 break;
 
@@ -92,8 +98,18 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
         }
     }
 
+    /// <summary>Whether two types were not checked yet.</summary>
+    private bool MustCheck(ComponentType expected, ComponentType actual)
+    {
+        budget.CountWork(1);
+        return _checked.Add(new TypePair(expected, actual));
+    }
+
     private void MatchInstance(ComponentInstanceType actual, ComponentInstanceType expected)
     {
+        if (!MustCheck(expected, actual))
+            return;
+
         foreach (var export in expected.Exports)
         {
             var actualExport = actual.GetExport(export.Name) ?? throw Error("missing expected export `" + export.Name + "`");
@@ -108,13 +124,18 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
         }
     }
 
-    private static void MatchComponent(ComponentComponentType actual, ComponentComponentType expected)
+    private void MatchComponent(ComponentComponentType actual, ComponentComponentType expected)
     {
+        if (!MustCheck(expected, actual))
+            return;
+
+        budget.CountWork(actual.ImportedResources.Length + expected.DefinedResources.Length);
+
         // The imports of the expected type are given to the imports of the actual component (contravariance)
-        var importMatcher = new ComponentTypeMatcher(new ComponentTypeMapper(), ComponentTypeMapper.CreateSet(actual.ImportedResources));
+        var importMatcher = new ComponentTypeMatcher(budget, ComponentTypeMapper.CreateSet(actual.ImportedResources));
         foreach (var import in actual.Imports)
         {
-            var expectedImport = Find(expected.Imports, import.Name) ?? throw Error("missing expected import `" + import.Name + "`");
+            var expectedImport = expected.GetImport(import.Name) ?? throw Error("missing expected import `" + import.Name + "`");
             try
             {
                 importMatcher.Match(expectedImport, import.Type);
@@ -126,10 +147,10 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
         }
 
         _ = importMatcher.Mapper.Freshen(actual.DefinedResources);
-        var exportMatcher = new ComponentTypeMatcher(new ComponentTypeMapper(), ComponentTypeMapper.CreateSet(expected.DefinedResources));
+        var exportMatcher = new ComponentTypeMatcher(budget, ComponentTypeMapper.CreateSet(expected.DefinedResources));
         foreach (var export in expected.Exports)
         {
-            var actualExport = Find(actual.Exports, export.Name) ?? throw Error("missing expected export `" + export.Name + "`");
+            var actualExport = actual.GetExport(export.Name) ?? throw Error("missing expected export `" + export.Name + "`");
             try
             {
                 exportMatcher.Match(importMatcher.Mapper.Map(actualExport), export.Type);
@@ -141,11 +162,12 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
         }
     }
 
-    private static void MatchModule(ComponentModuleType actual, ComponentModuleType expected)
+    private void MatchModule(ComponentModuleType actual, ComponentModuleType expected)
     {
+        budget.CountWork(actual.Imports.Length + expected.Exports.Length);
         foreach (var import in actual.Imports)
         {
-            var expectedImport = expected.Imports.FirstOrDefault(other => string.Equals(other.Module, import.Module, StringComparison.Ordinal) && string.Equals(other.Name, import.Name, StringComparison.Ordinal))
+            var expectedImport = expected.ImportsByName.GetValueOrDefault((import.Module, import.Name))
                 ?? throw Error("missing expected import `" + import.Module + "::" + import.Name + "`");
 
             try
@@ -160,10 +182,10 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
 
         foreach (var export in expected.Exports)
         {
-            var actualExport = actual.Exports.FirstOrDefault(other => string.Equals(other.Name, export.Name, StringComparison.Ordinal)) ?? throw Error("missing expected export `" + export.Name + "`");
+            var actualExportType = actual.ExportsByName.GetValueOrDefault(export.Name) ?? throw Error("missing expected export `" + export.Name + "`");
             try
             {
-                MatchCore(actualExport.Type, export.Type);
+                MatchCore(actualExportType, export.Type);
             }
             catch (WasmCompileException ex)
             {
@@ -263,7 +285,7 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
     // ------------------------------------------------------------------------------------------------------------
 
     /// <summary>Checks that two function types are equal (the resource types are compared by identity).</summary>
-    public static void CheckFunction(ComponentFunctionType expected, ComponentFunctionType actual)
+    private void CheckFunction(ComponentFunctionType expected, ComponentFunctionType actual)
     {
         if (expected.IsAsync != actual.IsAsync)
             throw Error(expected.IsAsync ? "expected an async function, found a sync function" : "expected a sync function, found an async function");
@@ -295,22 +317,8 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
         }
     }
 
-    /// <summary>Whether two value types are equal (the resource types are compared by identity).</summary>
-    public static bool AreEqual(ComponentValueType expected, ComponentValueType actual)
-    {
-        try
-        {
-            CheckValueType(expected, actual);
-            return true;
-        }
-        catch (WasmCompileException)
-        {
-            return false;
-        }
-    }
-
     /// <summary>Checks that two value types are equal (the resource types are compared by identity).</summary>
-    public static void CheckValueType(ComponentValueType expected, ComponentValueType actual)
+    private void CheckValueType(ComponentValueType expected, ComponentValueType actual)
     {
         if (ReferenceEquals(expected, actual))
             return;
@@ -328,6 +336,9 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
 
         if (expected.Kind != actual.Kind)
             throw Error("expected " + Describe(expected) + ", found " + Describe(actual));
+
+        if (!MustCheck(expected, actual))
+            return;
 
         switch (expected, actual)
         {
@@ -424,7 +435,7 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
         }
     }
 
-    private static void CheckOptional(ComponentValueType? expected, ComponentValueType? actual, string name)
+    private void CheckOptional(ComponentValueType? expected, ComponentValueType? actual, string name)
     {
         switch (expected, actual)
         {
@@ -476,16 +487,19 @@ internal sealed class ComponentTypeMatcher(ComponentTypeMapper mapper, IReadOnly
         _ => kind.ToString().ToLowerInvariant(),
     };
 
-    private static ComponentExternType? Find(System.Collections.Immutable.ImmutableArray<ComponentExternDescriptor> descriptors, string name)
-    {
-        foreach (var descriptor in descriptors)
-        {
-            if (string.Equals(descriptor.Name, name, StringComparison.Ordinal))
-                return descriptor.Type;
-        }
-
-        return null;
-    }
-
     private static WasmCompileException Error(string message) => new(message);
+
+    /// <summary>Two types, compared by identity.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly struct TypePair(ComponentType expected, ComponentType actual) : IEquatable<TypePair>
+    {
+        private readonly ComponentType _expected = expected;
+        private readonly ComponentType _actual = actual;
+
+        public bool Equals(TypePair other) => ReferenceEquals(_expected, other._expected) && ReferenceEquals(_actual, other._actual);
+
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => obj is TypePair other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_expected), System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_actual));
+    }
 }

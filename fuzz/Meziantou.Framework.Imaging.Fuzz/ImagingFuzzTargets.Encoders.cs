@@ -4,12 +4,13 @@ using Meziantou.Framework.Imaging.Formats;
 namespace Meziantou.Framework.Imaging.Fuzz;
 
 /// <summary>
-/// The PSD, DNG and Cineon encoders. The input is a byte of settings, then a small image (<see cref="CreateImage"/>). An
+/// The PSD, DNG and Cineon encoders, and the color reduction of the PNG encoder. The input is a byte of settings, then a small image (<see cref="CreateImage"/>). An
 /// encoder must reject what its format cannot store with an <see cref="UnsupportedImageFeatureException"/> (several frames,
 /// transparency for DNG and Cineon, the samples DNG cannot store, a depth reduction Cineon is not allowed), write any other
 /// image deterministically, and the decoders must read back the image: the same pixels for PSD (the colors of the pixels
 /// that are not fully opaque are blended over white, so only their transparency is compared), the same stored samples for
-/// DNG (<see cref="DngRawImage"/>), the same code values for Cineon.
+/// DNG (<see cref="DngRawImage"/>), the same code values for Cineon. The palette of a PNG file has at most
+/// <see cref="QuantizeOptions.MaxColors"/> colors, and an image that has no more keeps its pixels.
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
@@ -70,6 +71,55 @@ public static partial class ImagingFuzzTargets
                     FuzzAssert.Equal(e, a, "The colors of the PSD file");
                 }
             }
+        }
+    }
+
+    [FuzzTarget("imaging-png-color-reduction")]
+    [FuzzSeedSource(nameof(GetPngColorReductionSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void PngColorReductionTarget(byte maxColorsByte, byte settings, ReadOnlySpan<byte> data)
+    {
+        using var image = CreateImage(ref data, maxSide: 24);
+        var maxColors = 2 + (maxColorsByte % 255);
+        var encoder = new PngEncoder
+        {
+            PixelLayout = PngPixelLayout.Indexed,
+            AllowColorReduction = true,
+            Quantization = new QuantizeOptions { MaxColors = maxColors, Dithering = GifDitheringModes[settings & 3] },
+            Effort = (settings >> 2) % 10,
+            Interlaced = (settings & 0x80) != 0,
+            MetadataHandling = MetadataHandling.Strip,
+        };
+
+        byte[]? encoded = null;
+        var saved = Catch(() => encoded = Save(image, encoder));
+        if (encoded is null)
+        {
+            // Floating-point samples outside [0, 1], or without conversion
+            FuzzAssert.True(saved.Exception is UnsupportedImageFeatureException && PixelFormats.IsFloatingPoint(image.PixelFormat), "The PNG encoder rejects an image: " + saved.Exception);
+            return;
+        }
+
+        FuzzAssert.True(encoded.AsSpan().SequenceEqual(Save(image, encoder)), "The PNG encoder is not deterministic");
+        var palette = encoded.AsSpan().IndexOf("PLTE"u8);
+        FuzzAssert.True(palette > 0 && System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(encoded.AsSpan(palette - 4)) <= maxColors * 3, $"The palette has more than {maxColors} colors");
+        using var decoded = Image.Load<Rgba32>(encoded);
+        FuzzAssert.True(decoded.Size == image.Size && decoded.Frames.Count == image.Frames.Count, "The PNG file has another geometry");
+        if (PixelFormats.IsFloatingPoint(image.PixelFormat) || PixelFormats.GetBitsPerComponent(image.PixelFormat) == 16)
+            return;
+
+        using var expected = image.CloneAs<Rgba32>();
+        var colors = new HashSet<Rgba32>();
+        var pixels = new Rgba32[image.Width * image.Height];
+        for (var i = expected.PosterFrame is null ? 0 : -1; i < expected.Frames.Count; i++)
+        {
+            (i < 0 ? expected.PosterFrame! : expected.Frames[i]).CopyPixelDataTo(pixels);
+            colors.UnionWith(pixels);
+        }
+
+        for (var i = 0; i < expected.Frames.Count && colors.Count <= maxColors; i++)
+        {
+            FuzzAssert.True(GetRgbaBytes(expected.Frames[i]).AsSpan().SequenceEqual(GetRgbaBytes(decoded.Frames[i])), "The pixels of an image whose colors fit the palette change");
         }
     }
 
@@ -212,6 +262,17 @@ public static partial class ImagingFuzzTargets
         var bytes = new byte[image.Width * image.Height * PixelFormats.GetBytesPerPixel(image.PixelFormat)];
         image.Frames[0].CopyPixelBytesTo(bytes);
         return bytes;
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPngColorReductionSeeds()
+    {
+        // More colors than the palette and fewer, 8-bit and 16-bit, with alpha, animated, interlaced, and the effort that compresses the candidates
+        yield return ("gradient-16-colors", [14, 0x14, 1, 23, 15, 0, 10, 40, 90, 20, 60, 130, 30, 80, 170, 45, 100, 210, 60, 120, 250]);
+        yield return ("gradient-effort-9", [14, 0x24, 1, 23, 15, 0, 10, 40, 90, 20, 60, 130, 30, 80, 170, 45, 100, 210, 60, 120, 250]);
+        yield return ("two-colors-dithered", [0, 0x15, 0, 16, 16, 0, 10, 20, 30, 255, 40, 50, 60, 0, 70, 80, 90, 255, 100, 110, 120, 10]);
+        yield return ("colors-that-fit", [254, 0x94, 0, 5, 5, 0, 10, 20, 30, 255, 40, 50, 60, 0]);
+        yield return ("sixteen-bits", [7, 0x14, 3, 16, 16, 0, 1, 2, 3, 90, 80, 70, 200, 10, 30, 7, 9, 250, 128, 64, 32]);
+        yield return ("animation", [4, 0x14, 0, 12, 10, 2, 5, 15, 25, 255, 35, 45, 55, 255, 65, 75, 85, 0]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetPsdEncoderSeeds()

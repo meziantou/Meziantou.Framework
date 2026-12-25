@@ -194,7 +194,8 @@ public abstract class SnapshotUpdateStrategy
             }
         }
 
-        WriteAllBytesAtomically(verifiedFilePath, content);
+        // The new file replaces the previous one, which would replace a link rather than update the snapshot it shares
+        WriteAllBytesAtomically(SnapshotFileLink.ResolveTarget(verifiedFilePath), content);
         DeleteFileIfContentEquals(actualFilePath, content);
     }
 

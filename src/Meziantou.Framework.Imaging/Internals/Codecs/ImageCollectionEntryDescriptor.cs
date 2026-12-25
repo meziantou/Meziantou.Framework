@@ -12,6 +12,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <param name="Hotspot">The hotspot of a cursor representation, or <see langword="null"/>.</param>
 /// <param name="Metadata">The metadata of the entry.</param>
 /// <param name="TextureSurface">Where the entry is in its texture (DDS), or <see langword="null"/>.</param>
+/// <param name="Unsupported">Why the entry cannot be decoded, or <see langword="null"/>: only the size of such an entry is known.</param>
 internal sealed record ImageCollectionEntryDescriptor(
     Size Size,
     PixelFormat PixelFormat,
@@ -21,4 +22,13 @@ internal sealed record ImageCollectionEntryDescriptor(
     ImageFormat PayloadFormat,
     Point? Hotspot,
     ImageMetadata Metadata,
-    TextureSurface? TextureSurface = null);
+    TextureSurface? TextureSurface = null,
+    UnsupportedImageFeatureException? Unsupported = null)
+{
+    /// <summary>Creates the exception of a decoding of an unsupported entry: each call that fails throws its own.</summary>
+    public static UnsupportedImageFeatureException CopyException(UnsupportedImageFeatureException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return new UnsupportedImageFeatureException(exception.Message, exception.Format, exception.Feature);
+    }
+}

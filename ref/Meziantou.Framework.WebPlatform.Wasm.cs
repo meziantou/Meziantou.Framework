@@ -11,7 +11,9 @@ namespace Meziantou.Framework.WebPlatform.Wasm
     public sealed class WasmWebAssemblyRuntime : Meziantou.Framework.WebPlatform.WebAssembly.WebAssemblyRuntime, System.IDisposable
     {
         public const long DefaultModuleCacheCapacity = 16777216L;
+        public const long DefaultModuleCacheMemoryCapacity = 536870912L;
         public long ModuleCacheCapacity { get => throw null; init { } }
+        public long ModuleCacheMemoryCapacity { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.WasmRuntime Runtime { get => throw null; }
         public WasmWebAssemblyRuntime(Meziantou.Framework.WasmEngine.WasmRuntime runtime) { }
         public WasmWebAssemblyRuntime(Meziantou.Framework.WasmEngine.WasmRuntimeOptions? options = null) { }

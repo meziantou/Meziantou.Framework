@@ -233,7 +233,10 @@ internal static class UseCaseDiagramWriter
                 AppendStereotype(builder, useCase.Stereotype);
                 break;
             case UseCaseJsonTable table:
-                builder.Append("json ").Append(table.Id).Append('@').Append(table.Json.Trim());
+                if (table.Label is not null)
+                    throw new ArgumentException($"The label of the table '{table.Id}' cannot be written as Mermaid: the title of a table is its identifier.", nameof(element));
+
+                builder.Append("json ").Append(table.Id).Append('@').Append(table.Json.Trim().Replace("%%", "\\u0025\\u0025", StringComparison.Ordinal));
                 break;
         }
 
@@ -251,6 +254,9 @@ internal static class UseCaseDiagramWriter
 
         var extra = new string('-', Math.Clamp(relationship.MinLength, 1, 100) - 1);
         var label = relationship.Label is { IsEmpty: false } text ? FormatString(text) : null;
+        if (label is not null && relationship.Kind is not UseCaseRelationshipKind.Association)
+            throw new ArgumentException($"The label of the relationship from '{relationship.From.Id}' to '{relationship.To.Id}' cannot be written as Mermaid: only an association has a label.", nameof(relationship));
+
         switch (relationship.Kind)
         {
             case UseCaseRelationshipKind.Include or UseCaseRelationshipKind.Extend:
@@ -312,11 +318,12 @@ internal static class UseCaseDiagramWriter
         if (string.IsNullOrEmpty(stereotype))
             return;
 
-        if (stereotype.Trim().Length != stereotype.Length || stereotype.Contains(">>", StringComparison.Ordinal) || stereotype.AsSpan().IndexOfAny('\n', '\r') >= 0)
+        if (stereotype.Trim().Length != stereotype.Length)
             throw new ArgumentException($"The stereotype '{stereotype}' cannot be written as Mermaid.", nameof(stereotype));
 
         // The stereotype ends at the first >>: a space keeps a final > in the text, and the reading trims it
-        builder.Append(" <<").Append(stereotype).Append(stereotype.EndsWith('>', StringComparison.Ordinal) ? " >>" : ">>");
+        var text = MermaidText.EncodeEntities(stereotype, stereotype.Contains(">>", StringComparison.Ordinal) ? ">" + MermaidText.LineBreaks : MermaidText.LineBreaks);
+        builder.Append(" <<").Append(text).Append(text.EndsWith('>', StringComparison.Ordinal) ? " >>" : ">>");
     }
 
     private static void AppendClasses(StringBuilder builder, IList<string> classes)

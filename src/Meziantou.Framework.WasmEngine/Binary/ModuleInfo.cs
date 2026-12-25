@@ -83,7 +83,8 @@ internal sealed class DataSegment
 
     public CompiledCode? Offset { get; init; }
 
-    public byte[] Bytes { get; init; } = [];
+    /// <summary>The bytes of the segment: a part of <see cref="ModuleInfo.Bytes"/>.</summary>
+    public ReadOnlyMemory<byte> Bytes { get; init; }
 }
 
 /// <summary>A decoded and validated module.</summary>
@@ -136,6 +137,9 @@ internal sealed class ModuleInfo
 
             return _throwsExceptions > 0;
         }
+
+        // The code cache has the value: computing it would decode the functions
+        set => _throwsExceptions = value ? 1 : -1;
     }
 
     private bool HasThrow()
@@ -167,6 +171,39 @@ internal sealed class ModuleInfo
 
     /// <summary>The code of the defined functions.</summary>
     public List<CompiledCode> Code { get; } = [];
+
+    /// <summary>The sum of <see cref="CompiledCode.EstimateSize"/> of the functions.</summary>
+    public long CodeSize { get; set; }
+
+    /// <summary>An estimate of the memory of the module, in bytes (see <see cref="WasmModule.EstimatedMemorySize"/>).</summary>
+    public long EstimateSize()
+    {
+        // The sizes of the items are the ones of their objects, and of the entries of the lists that reference them. The
+        // types can be shared with other modules: each module counts them
+        const int ConstantSize = 350;
+        long size = Bytes.Length + CodeSize + (Functions.Count * 8L) + (Tables.Count * 100L) + (Memories.Count * 100L) + (Tags.Count * 8L) + (Globals.Count * (100L + ConstantSize)) + (Data.Count * (80L + ConstantSize)) + (DeclaredFunctionReferences.Count * 16L);
+        foreach (var type in Types)
+        {
+            size += 400 + ((type.Parameters.Length + type.Results.Length + type.Fields.Length) * 40L) + (type.Depth * 8L);
+        }
+
+        foreach (var import in Imports)
+        {
+            size += 100 + ((import.Module.Length + import.Name.Length) * 2L);
+        }
+
+        foreach (var export in Exports)
+        {
+            size += 60 + (export.Name.Length * 2L);
+        }
+
+        foreach (var element in Elements)
+        {
+            size += 100 + ConstantSize + ((element.FunctionIndices?.Length ?? 0) * 4L) + (element.Items.Length * (long)ConstantSize);
+        }
+
+        return size;
+    }
 
     /// <summary>The start and the end of the body of each defined function, when the module was decoded without its code (see <see cref="ModuleDecoder.DecodeWithoutCode"/>).</summary>
     public List<(int Start, int End)> BodyRanges { get; } = [];

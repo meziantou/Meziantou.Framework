@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.TemporaryDirectory.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.TemporaryDirectory.Fuzz" />
   </ItemGroup>
 
 </Project>

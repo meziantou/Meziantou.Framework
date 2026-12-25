@@ -505,4 +505,55 @@ public sealed class VaryHeaderTests
               Value: different-content
             """);
     }
+
+    [Theory]
+    [InlineData("Cookie", "a=1")]
+    [InlineData("Authorization", "Basic YTpi")]
+    [InlineData("Proxy-Authorization", "Basic YTpi")]
+    public async Task WhenVaryListsCredentialsThatTheMessageDoesNotHaveThenTheResponseIsNotStored(string headerName, string value)
+    {
+        using var origin = new CallbackHandler((_, count) => CallbackHandler.CreateResponse(HttpStatusCode.OK, count.ToString(CultureInfo.InvariantCulture), ("Cache-Control", "max-age=60"), ("Vary", "Accept, " + headerName)));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        // The inner handler may have sent the credentials of a user, that the cache does not know
+        Assert.Equal("1", await SendAsync(value: null));
+        Assert.Equal("2", await SendAsync(value: null));
+
+        // The cache knows them when the caller sets the header
+        Assert.Equal("3", await SendAsync(value));
+        Assert.Equal("3", await SendAsync(value));
+        Assert.Equal("4", await SendAsync(value + "x"));
+
+        async Task<string> SendAsync(string? value)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource");
+            if (value is not null)
+            {
+                request.Headers.TryAddWithoutValidation(headerName, value);
+            }
+
+            using var response = await client.SendAsync(request, CancellationToken.None);
+            return await response.Content.ReadAsStringAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task WhenVaryOnAbsentCredentialsIsAllowedThenTheResponseIsStored()
+    {
+        using var origin = new CallbackHandler((_, count) => CallbackHandler.CreateResponse(HttpStatusCode.OK, count.ToString(CultureInfo.InvariantCulture), ("Cache-Control", "max-age=60"), ("Vary", "Cookie")));
+        var store = new InMemoryHttpCacheStore();
+        using (var handler = new HttpCachingDelegateHandler(origin, store, new HttpCachingOptions { AllowVaryOnAbsentCredentials = true }))
+        using (var client = new HttpClient(handler, disposeHandler: false))
+        {
+            Assert.Equal("1", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+            Assert.Equal("1", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        }
+
+        // The entry is not used by a cache that does not allow it
+        using var secondOrigin = new CallbackHandler((_, _) => CallbackHandler.CreateResponse(HttpStatusCode.OK, "other"));
+        using var secondHandler = new HttpCachingDelegateHandler(secondOrigin, store);
+        using var secondClient = new HttpClient(secondHandler);
+        Assert.Equal("other", await secondClient.GetStringAsync("http://example.com/resource", CancellationToken.None));
+    }
 }

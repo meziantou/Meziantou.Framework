@@ -5,7 +5,7 @@ description: Convert between exact times and wall-clock times, and choose what h
 
 A [TemporalTimeZone](cref:Meziantou.Framework.Temporal.TemporalTimeZone) is an IANA time zone, such as `Europe/Paris`, or a fixed offset, such as `+05:30`. The package embeds the IANA time zone database, so the results are the same on every operating system and in the browser. [TemporalTimeZone.DatabaseVersion](cref:Meziantou.Framework.Temporal.TemporalTimeZone.DatabaseVersion) gives its version.
 
-- [FromId](cref:Meziantou.Framework.Temporal.TemporalTimeZone.FromId) accepts the identifiers of the database (in any case) and the offsets. [Id](cref:Meziantou.Framework.Temporal.TemporalTimeZone.Id) keeps the identifier it was created with, and [PrimaryId](cref:Meziantou.Framework.Temporal.TemporalTimeZone.PrimaryId) gives the main identifier of a link: `Asia/Calcutta` is `Asia/Kolkata`. Two time zones are equal when their main identifiers are.
+- [FromId](cref:Meziantou.Framework.Temporal.TemporalTimeZone.FromId) accepts the identifiers of the database (in any case) and the offsets. [Id](cref:Meziantou.Framework.Temporal.TemporalTimeZone.Id) keeps the identifier it was created with, and [PrimaryId](cref:Meziantou.Framework.Temporal.TemporalTimeZone.PrimaryId) gives the main identifier of a link: `Asia/Calcutta` is `Asia/Kolkata`. Two time zones are equal when their main identifiers are. Two [custom time zones](06-Interop.md#custom-time-zones) must also have the same rules.
 - [Utc](cref:Meziantou.Framework.Temporal.TemporalTimeZone.Utc) is UTC, and [Local](cref:Meziantou.Framework.Temporal.TemporalTimeZone.Local) is the time zone of the system.
 
 ## Daylight saving time

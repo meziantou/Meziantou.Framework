@@ -40,7 +40,25 @@ public sealed class ImageMetadata
     /// Gets or sets the physical resolution, or <see langword="null"/> if unspecified. An operation that swaps the axes of the
     /// image (a quarter turn, an orientation that transposes) swaps its terms.
     /// </summary>
-    public ImageResolution? Resolution { get; set; }
+    /// <remarks>
+    /// Decoders report the resolution of the container (PNG <c>pHYs</c>, JFIF density...), or the one of the EXIF data when the
+    /// container gives none. On save, the value is authoritative: it is written to the container, and the resolution of
+    /// <see cref="ExifProfile"/>, when it has one, is rewritten to match. A format whose container has no resolution (WebP, AVIF,
+    /// HEIC, JPEG XL) stores it when the EXIF data has one. <see langword="null"/> leaves the EXIF data unchanged. A value that
+    /// was only read from the EXIF data can be lost with it: when <see cref="ExifProfile"/> is removed, the formats that have
+    /// no place for the value drop it, whatever the <see cref="Formats.ImageEncoder.MetadataHandling"/>.
+    /// </remarks>
+    public ImageResolution? Resolution
+    {
+        get => _resolution;
+        set => SetResolution(value, isFromExif: false);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="Resolution"/> was read from the EXIF data of a file whose container gives
+    /// none, and not set since.
+    /// </summary>
+    internal bool IsResolutionFromExif { get; private set; }
 
     /// <summary>Gets or sets the ICC color profile, or <see langword="null"/> if the pixels are untagged (assumed sRGB or sGray).</summary>
     public IccProfile? IccProfile { get; set; }
@@ -168,7 +186,10 @@ public sealed class ImageMetadata
     /// <summary>Gets or sets the EXIF profile, or <see langword="null"/> if none.</summary>
     public ExifProfile? ExifProfile { get; set; }
 
-    /// <summary>Gets or sets the XMP packet, or <see langword="null"/> if none.</summary>
+    /// <summary>
+    /// Gets or sets the XMP packet, or <see langword="null"/> if none. When the image is saved, the orientation and the dimensions
+    /// that the packet has are rewritten to match the image (see <see cref="Metadata.XmpProfile"/>).
+    /// </summary>
     public XmpProfile? XmpProfile { get; set; }
 
     /// <summary>Gets the textual entries, in file order. <see langword="null"/> entries are rejected.</summary>
@@ -193,7 +214,6 @@ public sealed class ImageMetadata
         {
             SourceFormat = SourceFormat,
             Orientation = Orientation,
-            Resolution = Resolution,
             IccProfile = IccProfile,
             TransferFunction = TransferFunction,
             Cicp = Cicp,
@@ -210,6 +230,7 @@ public sealed class ImageMetadata
             XmpProfile = XmpProfile,
         };
 
+        result.SetResolution(Resolution, IsResolutionFromExif);
         foreach (var entry in TextEntries)
         {
             result.TextEntries.Add(entry);
@@ -221,6 +242,15 @@ public sealed class ImageMetadata
         }
 
         return result;
+    }
+
+    /// <summary>Sets <see cref="Resolution"/> and where it comes from.</summary>
+    /// <param name="resolution">The resolution.</param>
+    /// <param name="isFromExif"><see langword="true"/> when only the EXIF data gives the resolution.</param>
+    internal void SetResolution(ImageResolution? resolution, bool isFromExif)
+    {
+        _resolution = resolution;
+        IsResolutionFromExif = isFromExif && resolution is not null;
     }
 
     /// <summary>
@@ -277,6 +307,8 @@ public sealed class ImageMetadata
 
         _profileWithoutThumbnail = exif;
     }
+
+    private ImageResolution? _resolution;
 
     // The last profile RemoveStaleThumbnail examined: it has no thumbnail
     private ExifProfile? _profileWithoutThumbnail;

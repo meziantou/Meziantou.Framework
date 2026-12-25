@@ -48,21 +48,37 @@ public sealed class SourceText
         if (ordered.Length == 0)
             return this;
 
-        var result = new StringBuilder(Text.Length);
+        var length = Text.Length;
         var position = 0;
         foreach (var change in ordered)
         {
             if (change.Span.Start < position)
                 throw new ArgumentException($"The change at {change.Span} overlaps another change.", nameof(changes));
 
-            result.Append(Text, position, change.Span.Start - position);
-            result.Append(change.NewText);
+            length = checked(length - change.Span.Length + (change.NewText?.Length ?? 0));
             position = change.Span.End;
         }
 
-        result.Append(Text, position, Text.Length - position);
+        // Written in place: the text is copied once, whatever its size
+        return new SourceText(string.Create(length, (Text, Changes: ordered), static (destination, state) =>
+        {
+            var remaining = destination;
+            var position = 0;
+            foreach (var change in state.Changes)
+            {
+                Append(ref remaining, state.Text.AsSpan(position, change.Span.Start - position));
+                Append(ref remaining, change.NewText);
+                position = change.Span.End;
+            }
 
-        return new SourceText(result.ToString());
+            Append(ref remaining, state.Text.AsSpan(position));
+        }));
+
+        static void Append(ref Span<char> destination, ReadOnlySpan<char> text)
+        {
+            text.CopyTo(destination);
+            destination = destination[text.Length..];
+        }
     }
 
     /// <summary>Gets the line containing the specified character position.</summary>

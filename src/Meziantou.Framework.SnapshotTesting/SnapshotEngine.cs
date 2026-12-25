@@ -18,6 +18,10 @@ internal static class SnapshotEngine
     // and the other file systems take them from a clock that only advances every few milliseconds.
     private static readonly TimeSpan DirectoryTimestampPrecision = TimeSpan.FromSeconds(2);
 
+    // The types whose snapshots a serializer stores in another format: a text snapshot can be a source file (Roslyn), and
+    // the frames of a GIF file, the representations of an ICO file and the pages of a PDF document are PNG files.
+    private static readonly string[] TypesStoredInAnotherFormat = [SnapshotType.None.Type, SnapshotType.Default.Type, SnapshotType.Gif.Type, SnapshotType.Ico.Type, SnapshotType.Pdf.Type];
+
     // The actual files this process wrote, so it can tell its own leftovers from the files another process just wrote.
     private static readonly ConcurrentDictionary<FullPath, WrittenActualFile> WrittenActualFiles = new();
     private static readonly DateTime StaleActualFileTimeLimitUtc = GetStaleActualFileTimeLimitUtc();
@@ -89,10 +93,10 @@ internal static class SnapshotEngine
 
         List<SnapshotFile> actualFiles;
         SnapshotNameOwner? owner;
-        SnapshotHashedName? hashedName;
+        HashedAssertion? hashedAssertion;
         try
         {
-            actualFiles = BuildActualFiles(settings, callerContext, type, serialized, testContext, out owner, out hashedName);
+            actualFiles = BuildActualFiles(settings, callerContext, type, serialized, testContext, out owner, out hashedAssertion);
         }
         finally
         {
@@ -100,7 +104,7 @@ internal static class SnapshotEngine
             callerContext.Freeze();
         }
 
-        var expectedFilePaths = DiscoverExpectedFilePaths(actualFiles, owner, hashedName, out var ambiguousFilePaths, out var filesWithADifferentCase, out var listedFiles);
+        var expectedFilePaths = DiscoverExpectedFilePaths(actualFiles, owner, hashedAssertion, out var ambiguousFilePaths, out var filesWithADifferentCase, out var listedFiles);
         var caseReport = RenameFilesWithADifferentCase(settings, callerContext, filesWithADifferentCase);
 
         // Renaming a file changes the directory, so the listing no longer describes it.
@@ -315,7 +319,7 @@ internal static class SnapshotEngine
             text = scrubber.Scrub(text);
         }
 
-        return new SnapshotData(snapshotData.Extension, Encoding.UTF8.GetBytes(text));
+        return new SnapshotData(snapshotData.Extension, SnapshotEncoding.GetBytes(text));
     }
 
     private static SnapshotComparisonResult Compare(SnapshotSettings settings, SnapshotType type, List<SnapshotFile> actualFiles, Dictionary<FullPath, SnapshotData> expectedFiles)
@@ -618,7 +622,7 @@ internal static class SnapshotEngine
         IReadOnlyList<SnapshotData> serialized,
         SnapshotTestContext? testContext,
         out SnapshotNameOwner? owner,
-        out SnapshotHashedName? hashedName)
+        out HashedAssertion? hashedAssertion)
     {
         var result = BuildActualFilesForTestContext(settings, callerContext, type, serialized, testContext);
         var resultTestContext = testContext;
@@ -630,19 +634,29 @@ internal static class SnapshotEngine
         // files they created keep being used while the files for the current name do not exist, so the new naming
         // does not orphan the snapshots users already committed. The legacy name may be the current name of
         // another test - the string "null" was named like null - in which case that test owns the file.
-        if (testContext?.LegacyTestName is { } legacyTestName && !result.Exists(static file => File.Exists(file.FilePath)))
+        if (testContext is { LegacyTestName: not null } or { CurrentCultureTestName: not null } && !result.Exists(static file => File.Exists(file.FilePath)))
         {
-            var legacyResult = BuildActualFilesForTestContext(settings, callerContext, type, serialized, testContext with { TestName = legacyTestName, LegacyTestName = null });
-            if (legacyResult.Exists(static file => File.Exists(file.FilePath)) &&
-                (owner is null || GetSnapshotName(legacyResult) is not { } legacySnapshotName || !SnapshotNameRegistry.IsClaimedByAnotherTest(legacyResult[0].FilePath.Parent, legacySnapshotName, owner)))
+            // The most recent rules come first
+            ReadOnlySpan<string?> legacyTestNames = [testContext.CurrentCultureTestName, testContext.LegacyTestName];
+            foreach (var legacyTestName in legacyTestNames)
             {
-                result = legacyResult;
-                resultTestContext = testContext with { TestName = legacyTestName, LegacyTestName = null };
-                isLegacyName = true;
+                if (legacyTestName is null)
+                    continue;
+
+                var legacyTestContext = testContext with { TestName = legacyTestName, CurrentCultureTestName = null, LegacyTestName = null };
+                var legacyResult = BuildActualFilesForTestContext(settings, callerContext, type, serialized, legacyTestContext);
+                if (legacyResult.Exists(static file => File.Exists(file.FilePath)) &&
+                    (owner is null || GetSnapshotName(legacyResult) is not { } legacySnapshotName || !SnapshotNameRegistry.IsClaimedByAnotherTest(legacyResult[0].FilePath.Parent, legacySnapshotName, owner)))
+                {
+                    result = legacyResult;
+                    resultTestContext = legacyTestContext;
+                    isLegacyName = true;
+                    break;
+                }
             }
         }
 
-        hashedName = usesBuiltInNames ? GetHashedSnapshotName(settings, callerContext, type, result, resultTestContext) : null;
+        hashedAssertion = usesBuiltInNames ? GetHashedAssertion(settings, callerContext, type, result, resultTestContext) : null;
 
         if (owner is not null && GetSnapshotName(result) is { } snapshotName)
         {
@@ -670,7 +684,7 @@ internal static class SnapshotEngine
     /// Returns the identity of the snapshots of the assertion when the default path strategy added a hash to the name of
     /// one of its files, or <see langword="null" /> otherwise. See <see cref="SnapshotHashedName" />.
     /// </summary>
-    private static SnapshotHashedName? GetHashedSnapshotName(SnapshotSettings settings, SnapshotCallerContext callerContext, SnapshotType type, List<SnapshotFile> files, SnapshotTestContext? testContext)
+    private static HashedAssertion? GetHashedAssertion(SnapshotSettings settings, SnapshotCallerContext callerContext, SnapshotType type, List<SnapshotFile> files, SnapshotTestContext? testContext)
     {
         // Parsing the names first avoids computing the hash, which may walk the call stack, for the names without one.
         var fileNames = new List<SnapshotHashedName>();
@@ -685,8 +699,9 @@ internal static class SnapshotEngine
         if (fileNames.Count == 0)
             return null;
 
-        var hashedName = SnapshotSettings.GetHashedSnapshotName(new SnapshotPathContext(callerContext, type, index: 0, files[0].Data.Extension, testContext, settings, files.Count));
-        return fileNames.Exists(hashedName.Matches) ? hashedName : null;
+        var context = new SnapshotPathContext(callerContext, type, index: 0, files[0].Data.Extension, testContext, settings, files.Count);
+        var hashedName = SnapshotSettings.GetHashedSnapshotName(context);
+        return fileNames.Exists(hashedName.Matches) ? new HashedAssertion(hashedName, context) : null;
     }
 
     private static string? GetSnapshotName(List<SnapshotFile> files)
@@ -775,7 +790,7 @@ internal static class SnapshotEngine
     private static IReadOnlyCollection<FullPath> DiscoverExpectedFilePaths(
         List<SnapshotFile> actualFiles,
         SnapshotNameOwner? owner,
-        SnapshotHashedName? hashedName,
+        HashedAssertion? hashedAssertion,
         out IReadOnlyCollection<FullPath> ambiguousPaths,
         out IReadOnlyList<SnapshotFileRename> filesWithADifferentCase,
         out ListedVerifiedFiles? listedFiles)
@@ -885,9 +900,9 @@ internal static class SnapshotEngine
             }
         }
 
-        if (hashedName is not null)
+        if (hashedAssertion is not null)
         {
-            AddHashedFilesOfThisAssertion(verifiedFiles, directory, hashedName, actualFileNames, actualExtensions, expected, ambiguous);
+            AddHashedFilesOfThisAssertion(verifiedFiles, directory, hashedAssertion, actualFileNames, actualExtensions, expected, ambiguous);
         }
 
         return expected;
@@ -902,25 +917,54 @@ internal static class SnapshotEngine
     /// The hash is computed from the identity of the test, so another test does not produce it: a file found by its index
     /// that has the hash is not ambiguous. As for the files found by their name, a file with another extension is left
     /// alone when the test has several assertions, as it may be the snapshot of another assertion of the test.
+    /// <para>
+    /// The hash also depends on the requested type, so the files written before the type changed have another one. The
+    /// type is usually the extension of the file, so the hash of the assertion is computed for the extensions of the folder too.
+    /// Several types can be validated from the same line - in a loop, through a helper, or when the type depends on the
+    /// platform - and each one has its own files. The files of another type are then left alone: they are left behind only
+    /// when the assertion has no file yet, and when no assertion of the process uses them.
+    /// </para>
     /// </remarks>
     private static void AddHashedFilesOfThisAssertion(
         VerifiedSnapshotFileCache verifiedFiles,
         FullPath directory,
-        SnapshotHashedName hashedName,
+        HashedAssertion hashedAssertion,
         HashSet<string> actualFileNames,
         HashSet<string> actualExtensions,
         HashSet<FullPath> expected,
         HashSet<FullPath>? ambiguous)
     {
-        if (!verifiedFiles.FilesByHash.TryGetValue(hashedName.Hash, out var candidates))
-            return;
+        var hashedName = hashedAssertion.Name;
+        var hashesOfOtherTypes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var type in verifiedFiles.HashedFileExtensions)
+        {
+            hashesOfOtherTypes.Add(hashedAssertion.GetHashOfType(type));
+        }
 
-        var hasOtherAssertions = hashedName.OrdinalPart.Length > 0 ||
-            candidates.Exists(candidate => !string.Equals(candidate.Name.OrdinalPart, hashedName.OrdinalPart, StringComparison.Ordinal) && hashedName.Stem.StartsWith(candidate.Name.Stem, StringComparison.Ordinal));
+        foreach (var type in TypesStoredInAnotherFormat)
+        {
+            hashesOfOtherTypes.Add(hashedAssertion.GetHashOfType(type));
+        }
 
+        hashesOfOtherTypes.Remove(hashedName.Hash);
+
+        // The files of every assertion of the test, whatever its type
+        var candidates = new List<HashedSnapshotFile>();
+        AddCandidates(hashedName.Hash);
+        var isNewAssertion = !candidates.Exists(candidate => string.Equals(candidate.Name.OrdinalPart, hashedName.OrdinalPart, StringComparison.Ordinal));
+        foreach (var hash in hashesOfOtherTypes)
+        {
+            AddCandidates(hash);
+        }
+
+        var hasOtherAssertions = hashedName.OrdinalPart.Length > 0 || candidates.Exists(candidate => candidate.Name.OrdinalPart.Length > 0);
         foreach (var candidate in candidates)
         {
-            if (!hashedName.Matches(candidate.Name) || actualFileNames.Contains(candidate.File.FileName))
+            if (!string.Equals(candidate.Name.OrdinalPart, hashedName.OrdinalPart, StringComparison.Ordinal) || actualFileNames.Contains(candidate.File.FileName))
+                continue;
+
+            var hasAnotherType = !string.Equals(candidate.Name.Hash, hashedName.Hash, StringComparison.Ordinal);
+            if (hasAnotherType && (!isNewAssertion || SnapshotNameRegistry.IsClaimed(directory, candidate.File.BaseName)))
                 continue;
 
             if (hasOtherAssertions && !actualExtensions.Contains(candidate.File.Extension))
@@ -929,6 +973,14 @@ internal static class SnapshotEngine
             var path = directory / candidate.File.FileName;
             expected.Add(path);
             ambiguous?.Remove(path);
+        }
+
+        void AddCandidates(string hash)
+        {
+            if (verifiedFiles.FilesByHash.TryGetValue(hash, out var files))
+            {
+                candidates.AddRange(files.Where(file => hashedName.Stem.StartsWith(file.Name.Stem, StringComparison.Ordinal)));
+            }
         }
     }
 
@@ -1098,6 +1150,7 @@ internal static class SnapshotEngine
 
         var filesByName = new Dictionary<string, List<VerifiedSnapshotFile>>(StringComparer.OrdinalIgnoreCase);
         var filesByHash = new Dictionary<string, List<HashedSnapshotFile>>(StringComparer.Ordinal);
+        var hashedFileExtensions = new HashSet<string>(StringComparer.Ordinal);
         var hashedNames = new List<SnapshotHashedName>();
         var namesWithCallOrdinals = new HashSet<string>(StringComparer.Ordinal);
         var fileNames = new HashSet<string>(StringComparer.Ordinal);
@@ -1138,6 +1191,7 @@ internal static class SnapshotEngine
                 }
 
                 hashedFiles.Add(new HashedSnapshotFile(file, hashedName));
+                hashedFileExtensions.Add(file.Extension);
             }
 
             // The call ordinal comes before the index: 'Name~2' or 'Name~2_0'.
@@ -1153,7 +1207,7 @@ internal static class SnapshotEngine
             }
         }
 
-        var result = new VerifiedSnapshotFileCache(lastWriteTimeUtc, isRacy, fileNames,actualFileNames, filesByName, filesByHash, namesWithCallOrdinals);
+        var result = new VerifiedSnapshotFileCache(lastWriteTimeUtc, isRacy, fileNames, actualFileNames, filesByName, filesByHash, hashedFileExtensions, namesWithCallOrdinals);
         VerifiedSnapshotFiles[directory] = result;
         return result;
     }
@@ -1507,6 +1561,7 @@ internal static class SnapshotEngine
     /// </param>
     /// <param name="FilesByName">Verified files, by name without the <c>_&lt;index&gt;</c> suffix, whatever its case.</param>
     /// <param name="FilesByHash">Verified files whose name may end with a hash, by hash. See <see cref="SnapshotHashedName" />.</param>
+    /// <param name="HashedFileExtensions">Extensions of the files of <paramref name="FilesByHash" />.</param>
     /// <param name="NamesWithCallOrdinals">Names that have files with a <c>~&lt;ordinal&gt;</c> suffix, without the suffix.</param>
     private readonly record struct VerifiedSnapshotFileCache(
         DateTime LastWriteTimeUtc,
@@ -1515,6 +1570,7 @@ internal static class SnapshotEngine
         HashSet<string> ActualFileNames,
         Dictionary<string, List<VerifiedSnapshotFile>> FilesByName,
         Dictionary<string, List<HashedSnapshotFile>> FilesByHash,
+        HashSet<string> HashedFileExtensions,
         HashSet<string> NamesWithCallOrdinals);
 
     private readonly record struct ListedVerifiedFiles(FullPath Directory, VerifiedSnapshotFileCache Files)
@@ -1527,4 +1583,13 @@ internal static class SnapshotEngine
     }
 
     private readonly record struct HashedSnapshotFile(VerifiedSnapshotFile File, SnapshotHashedName Name);
+
+    /// <summary>An assertion whose files have a hash in their name.</summary>
+    /// <param name="Name">Identity of its files.</param>
+    /// <param name="Context">Context the hash is computed from.</param>
+    private sealed record HashedAssertion(SnapshotHashedName Name, SnapshotPathContext Context)
+    {
+        /// <summary>Returns the hash the files of the assertion had if it requested snapshots of another type.</summary>
+        public string GetHashOfType(string type) => SnapshotSettings.GetHashedSnapshotName(Context with { Type = SnapshotType.Create(type, mimeType: null, displayName: null) }).Hash;
+    }
 }

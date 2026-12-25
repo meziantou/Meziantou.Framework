@@ -18,6 +18,8 @@
     <ProjectReference Include="../../src/Meziantou.Framework.WasmEngine.SourceGenerator/Meziantou.Framework.WasmEngine.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" SetTargetFramework="TargetFramework=netstandard2.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <AdditionalFiles Include="TestModules/*.wat;TestModules/*.wasm" />
+    <!-- The naming of the members of the generated classes, which is internal -->
+    <Compile Include="../../src/Meziantou.Framework.WasmEngine.SourceGenerator/UniqueNames.cs" Link="SourceGenerator/UniqueNames.cs" />
   </ItemGroup>
 
 </Project>

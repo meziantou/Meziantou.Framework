@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
@@ -32,27 +31,15 @@ internal static class CSharpNaming
         return builder.Length == 0 ? fallback : builder.ToString();
     }
 
+    /// <summary>A camelCase identifier of a name. It can be a keyword of C#: <see cref="Escape"/> must be called once the identifier is unique.</summary>
     public static string ToCamelCase(string name, string fallback)
     {
         var pascal = ToPascalCase(name, fallback);
-        if (pascal[0] == '_')
-            return pascal;
-
-        var result = char.ToLowerInvariant(pascal[0]) + pascal.Substring(1);
-        return SyntaxFacts.GetKeywordKind(result) != SyntaxKind.None ? "@" + result : result;
+        return char.ToLowerInvariant(pascal[0]) + pascal.Substring(1);
     }
 
-    /// <summary>Appends a number to the name until it is not in <paramref name="names"/>, and adds it.</summary>
-    public static string MakeUnique(string name, HashSet<string> names)
-    {
-        var result = name;
-        for (var i = 2; !names.Add(result); i++)
-        {
-            result = name + i.ToString(CultureInfo.InvariantCulture);
-        }
-
-        return result;
-    }
+    /// <summary>The text of an identifier in the code: a keyword is prefixed by <c>@</c>.</summary>
+    public static string Escape(string identifier) => SyntaxFacts.GetKeywordKind(identifier) != SyntaxKind.None ? "@" + identifier : identifier;
 
     public static bool IsValidIdentifier(string name) => SyntaxFacts.IsValidIdentifier(name) && SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None;
 

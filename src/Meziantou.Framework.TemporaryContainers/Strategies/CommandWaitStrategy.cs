@@ -3,10 +3,14 @@ namespace Meziantou.Framework.TemporaryContainers.Strategies;
 /// <summary>Waits until a command run inside the container succeeds.</summary>
 internal sealed class CommandWaitStrategy(IReadOnlyList<string> command, TimeSpan pollInterval) : IWaitStrategy
 {
-    public async Task WaitAsync(TemporaryContainer container, CancellationToken cancellationToken)
+    public Task WaitAsync(TemporaryContainer container, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(container);
+        return container.WaitWhileRunningAsync(ct => WaitCoreAsync(container, ct), ToString(), cancellationToken);
+    }
 
+    private async Task WaitCoreAsync(TemporaryContainer container, CancellationToken cancellationToken)
+    {
         while (true)
         {
             var result = await container.ExecAsync(options =>

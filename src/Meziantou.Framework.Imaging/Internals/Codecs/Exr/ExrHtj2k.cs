@@ -20,11 +20,16 @@ internal sealed class ExrHtj2k : Jpeg2000DecodeObserver
 
     private const int HalfPrecision = 16;
 
+    /// <summary>The work of a tile-component, even an empty one (<see cref="WorkBudget"/>).</summary>
+    private const int TileComponentUnits = 1000;
+
     private readonly ImageCodecContext _context;
     private Jpeg2000TileDecoder? _tileDecoder;
     private PooledBuffer? _scratch;
     private int[] _map = [];
+    private int[] _components = [];
     private int[] _lineStarts = [];
+    private int[] _linePositions = [];
     private ExrChunkLayout _layout;
 
     public ExrHtj2k(ImageCodecContext context)
@@ -127,6 +132,14 @@ internal sealed class ExrHtj2k : Jpeg2000DecodeObserver
         ArgumentNullException.ThrowIfNull(structure);
         ArgumentNullException.ThrowIfNull(tile);
         var siz = structure.Siz;
+
+        // OpenEXR writes one tile. A tile has every component of the image, also those that have no sample in it: a chunk of
+        // many small tiles repeats the work of the channels
+        if (siz.TilesAcross * siz.TilesDown > 1)
+        {
+            _context.Tracker.Work.Charge((long)siz.Components.Length * TileComponentUnits);
+        }
+
         var coding = Jpeg2000TileCoding.Resolve(siz, structure.MainHeader, tile.Headers, structure.Capabilities);
         using var geometry = Jpeg2000TileGeometry.Create(_context.Scope, siz, coding, tile.Index);
 
@@ -137,18 +150,24 @@ internal sealed class ExrHtj2k : Jpeg2000DecodeObserver
         var layout = _layout;
         var data = _scratch!.Span;
         var components = geometry.Components;
-        for (var i = 0; i < components.Length; i++)
+
+        // The samples of a channel follow, in each line, those of the channels before it that have the line: the channels are
+        // written in their order
+        _lineStarts.AsSpan(0, layout.Lines).CopyTo(_linePositions);
+        for (var channelIndex = 0; channelIndex < components.Length; channelIndex++)
         {
+            var i = _components[channelIndex];
             var component = components[i];
-            var channelIndex = _map[i];
             var ySampling = layout.Channels[channelIndex].YSampling;
+            var lineLength = layout.Channels[channelIndex].BytesPerSample * layout.GetSampleCount(channelIndex);
             var complement = structure.GetNonLinearity(i) is { Type: Jpeg2000NonLinearity.BinaryComplement };
             var width = component.Width;
             var samples = component.Samples;
             for (var y = 0; y < component.Height; y++)
             {
                 var line = (int)(component.Y0 + y) * ySampling;
-                var offset = GetChannelOffset(layout, line, channelIndex) + ((int)component.X0 * sizeof(ushort));
+                var offset = _linePositions[line] + ((int)component.X0 * sizeof(ushort));
+                _linePositions[line] += lineLength;
                 var row = samples.Slice(y * width, width);
                 var target = data.Slice(offset, width * sizeof(ushort));
                 for (var x = 0; x < row.Length; x++)
@@ -210,6 +229,7 @@ internal sealed class ExrHtj2k : Jpeg2000DecodeObserver
         if (_map.Length != count)
         {
             _map = new int[count];
+            _components = new int[count];
         }
 
         // The map is a permutation of the channels
@@ -223,6 +243,7 @@ internal sealed class ExrHtj2k : Jpeg2000DecodeObserver
 
             seen[channel] = true;
             _map[i] = channel;
+            _components[channel] = i;
         }
 
         var codestream = stored[(6 + payload.Length)..];
@@ -238,34 +259,26 @@ internal sealed class ExrHtj2k : Jpeg2000DecodeObserver
         if (_lineStarts.Length < layout.Lines)
         {
             _lineStarts = new int[layout.Lines];
+            _linePositions = new int[layout.Lines];
+        }
+
+        // The length of each line, then the sum of those before it
+        var lines = _lineStarts.AsSpan(0, layout.Lines);
+        lines.Clear();
+        for (var c = 0; c < layout.Channels.Count; c++)
+        {
+            // The first line of a component is the first one of the chunk (OnHeaderComplete)
+            var lineLength = layout.Channels[c].BytesPerSample * layout.GetSampleCount(c);
+            for (var line = 0; line < lines.Length; line += layout.Channels[c].YSampling)
+            {
+                lines[line] += lineLength;
+            }
         }
 
         var position = 0;
-        for (var line = 0; line < layout.Lines; line++)
+        foreach (ref var line in lines)
         {
-            _lineStarts[line] = position;
-            for (var c = 0; c < layout.Channels.Count; c++)
-            {
-                if (layout.HasLine(c, line))
-                {
-                    position += layout.Channels[c].BytesPerSample * layout.GetSampleCount(c);
-                }
-            }
+            (line, position) = (position, position + line);
         }
-    }
-
-    /// <summary>Gets the position of the samples of a channel in a line of the uncompressed data.</summary>
-    private int GetChannelOffset(in ExrChunkLayout layout, int line, int channel)
-    {
-        var offset = _lineStarts[line];
-        for (var c = 0; c < channel; c++)
-        {
-            if (layout.HasLine(c, line))
-            {
-                offset += layout.Channels[c].BytesPerSample * layout.GetSampleCount(c);
-            }
-        }
-
-        return offset;
     }
 }

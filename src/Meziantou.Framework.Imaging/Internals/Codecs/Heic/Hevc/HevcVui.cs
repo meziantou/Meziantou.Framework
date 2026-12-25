@@ -172,7 +172,7 @@ internal sealed class HevcVui
             // vui_hrd_parameters_present_flag
             if (reader.ReadFlag())
             {
-                HevcHrdParameters.Skip(ref reader, commonInfPresentFlag: true, maxSubLayersMinus1);
+                HevcHrdParameters.Skip(ref reader, previous: null, maxSubLayersMinus1);
             }
         }
 

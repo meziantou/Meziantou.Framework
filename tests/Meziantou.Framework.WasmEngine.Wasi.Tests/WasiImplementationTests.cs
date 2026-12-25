@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Pipelines;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
@@ -156,6 +157,133 @@ public sealed partial class WasiImplementationTests
         using var discarded = new WasiHarness(new WasiOptions());
         Assert.Equal(3u, discarded.Write(1, "abc"));
         Assert.Equal("", discarded.Read(0));
+    }
+
+    [Fact]
+    public async Task StandardInput_APollIsReadyOnceBytesAreAvailable()
+    {
+        var pipe = new Pipe();
+        using var harness = new WasiHarness(new WasiOptions { StandardInput = pipe.Reader.AsStream() });
+        Assert.Equal((7UL, 0UL), Poll(1_000_000));
+
+        // The bytes arrive after the poll asked for them: none of them is lost, and a read does not wait for more bytes
+        await pipe.Writer.WriteAsync("hello"u8.ToArray());
+        Assert.Equal((2UL, 5UL), Poll(ulong.MaxValue / 2));
+        Assert.Equal((2UL, 5UL), Poll(ulong.MaxValue / 2));
+        Assert.Equal("he", harness.Read(0, 2));
+        Assert.Equal((2UL, 3UL), Poll(ulong.MaxValue / 2));
+        Assert.Equal("llo", harness.Read(0, 100));
+        Assert.Equal((7UL, 0UL), Poll(1_000_000));
+
+        // The end of the input is ready too
+        await pipe.Writer.CompleteAsync();
+        Assert.Equal((2UL, 0UL), Poll(ulong.MaxValue / 2));
+        Assert.Equal("", harness.Read(0));
+
+        // Returns the first event: the timeout (7), or the standard input (2) and its number of bytes
+        (ulong UserData, ulong Bytes) Poll(ulong timeout)
+        {
+            WriteClockSubscription(harness.Memory, 0, userData: 7, timeout);
+            WriteFdSubscription(harness.Memory, 48, userData: 2, type: 1, fd: 0);
+            Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.PollOneoff(harness.Memory, 0, 512, 2, 1000)));
+            Assert.Equal(1u, harness.ReadUInt32(1000));
+            return (harness.ReadUInt64(512), harness.ReadUInt64(512 + 16));
+        }
+    }
+
+    /// <summary>A stream whose first read fails.</summary>
+    private sealed class FailingInput : Stream
+    {
+        private int _reads;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_reads++ == 0)
+                throw new IOException("The first read fails");
+
+            buffer[offset] = (byte)'a';
+            return 1;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public void StandardInput_AnErrorIsReportedOnce()
+    {
+        using var input = new FailingInput();
+        using var harness = new WasiHarness(new WasiOptions { StandardInput = input });
+        Assert.Equal(WasiErrno.IOError, harness.TryRead(0, 1, out _));
+        Assert.Equal("a", harness.Read(0, 1));
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The host owns the streams")]
+    public async Task StandardInput_TheBytesThatAreGivenBackAreReadFirst()
+    {
+        var pipe = new Pipe();
+        var input = WasiStandardInput.Create(pipe.Reader.AsStream())!;
+        Assert.Same(input, WasiStandardInput.Create(input));
+        var buffer = new byte[10];
+        await pipe.Writer.WriteAsync("abcdef"u8.ToArray());
+        Assert.Equal(6, await input.ReadAsync(buffer));
+
+        // The next read of the host is already running when the bytes are given back
+        var read = ((WasiStandardInput)input).IsReady();
+        Assert.False(read);
+        WasiStandardInput.Unread(input, "def"u8);
+        Assert.Equal(3, ((WasiStandardInput)input).AvailableBytes);
+        await pipe.Writer.WriteAsync("ghi"u8.ToArray());
+        await pipe.Writer.CompleteAsync();
+        using var output = new MemoryStream();
+        await input.CopyToAsync(output);
+        Assert.Equal("defghi", Encoding.UTF8.GetString(output.ToArray()));
+
+        // A stream in memory is read directly
+        using var memory = new MemoryStream("abc"u8.ToArray());
+        Assert.Same(memory, WasiStandardInput.Create(memory));
+        Assert.Equal(3, memory.Read(buffer));
+        WasiStandardInput.Unread(memory, "c"u8);
+        Assert.Equal(2, memory.Position);
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The host owns the stream")]
+    public async Task StandardInput_TheBytesThatAreGivenBackWakeTheOtherReaders()
+    {
+        // The host sends nothing more: the bytes that a reader gives back are the only ones
+        var pipe = new Pipe();
+        var input = WasiStandardInput.Create(pipe.Reader.AsStream())!;
+        var buffer = new byte[10];
+        var pending = input.ReadAsync(buffer).AsTask();
+        Assert.False(pending.IsCompleted);
+        WasiStandardInput.Unread(input, "abc"u8);
+        Assert.Equal(3, await pending.WaitAsync(TimeSpan.FromMinutes(1)));
+        Assert.Equal("abc", Encoding.UTF8.GetString(buffer, 0, 3));
+        await pipe.Writer.CompleteAsync();
+        Assert.Equal(0, await input.ReadAsync(buffer));
     }
 
     [Fact]
@@ -532,6 +660,253 @@ public sealed partial class WasiImplementationTests
 
     [Theory]
     [MemberData(nameof(FileSystems))]
+    public void Rename_ChangesTheCaseOfTheName(string kind)
+    {
+        // On a file system that ignores the case (Windows, macOS), the destination is the source itself
+        using var files = new TestFileSystem(kind);
+        using var harness = new WasiHarness(files.FileSystem);
+        harness.CreateDirectory("foo");
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdClose(harness.Create("foo/a.txt", "a"))));
+        Assert.Equal(WasiErrno.Success, Rename(harness, "foo", "Foo"));
+        Assert.Equal("Foo", Assert.Single(files.FileSystem.EnumerateDirectory("")).Name);
+        Assert.Equal("a.txt", Assert.Single(files.FileSystem.EnumerateDirectory("Foo")).Name);
+        Assert.Equal(WasiErrno.Success, Rename(harness, "Foo/a.txt", "Foo/A.txt"));
+        Assert.Equal("A.txt", Assert.Single(files.FileSystem.EnumerateDirectory("Foo")).Name);
+        Assert.Equal("a", harness.Read(harness.Open("Foo/A.txt")));
+
+        // An empty directory is not removed either
+        harness.CreateDirectory("Foo/empty");
+        Assert.Equal(WasiErrno.Success, Rename(harness, "Foo/empty", "Foo/EMPTY"));
+        Assert.Equal(["A.txt", "EMPTY"], files.FileSystem.EnumerateDirectory("Foo").Select(entry => entry.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(WasiErrno.Success, Rename(harness, "Foo", "Foo"));
+        Assert.Equal(WasiErrno.Success, Rename(harness, "Foo/A.txt", "Foo/../Foo/A.txt"));
+    }
+
+    [Theory]
+    [MemberData(nameof(FileSystems))]
+    public void Rename_HardLinksOfTheSameFile_DoesNothing(string kind)
+    {
+        using var files = new TestFileSystem(kind);
+        using var harness = new WasiHarness(files.FileSystem);
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdClose(harness.Create("a.txt", "content"))));
+        harness.CreateDirectory("d");
+        files.FileSystem.CreateHardLink("b.txt", "a.txt");
+        files.FileSystem.CreateHardLink("d/a.txt", "a.txt");
+
+        // POSIX: rename does nothing, and the two names stay
+        Assert.Equal(WasiErrno.Success, Rename(harness, "a.txt", "b.txt"));
+        Assert.Equal(WasiErrno.Success, Rename(harness, "a.txt", "d/a.txt"));
+        Assert.Equal(3UL, files.FileSystem.GetStat("a.txt")!.Value.LinkCount);
+        Assert.Equal(["a.txt", "b.txt", "d"], files.FileSystem.EnumerateDirectory("").Select(entry => entry.Name).Order(StringComparer.Ordinal));
+
+        // The name of a file that has several links can still change its case
+        Assert.Equal(WasiErrno.Success, Rename(harness, "b.txt", "B.txt"));
+        Assert.Equal(["B.txt", "a.txt", "d"], files.FileSystem.EnumerateDirectory("").Select(entry => entry.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(3UL, files.FileSystem.GetStat("a.txt")!.Value.LinkCount);
+    }
+
+    [Theory]
+    [MemberData(nameof(FileSystems))]
+    public void Rename_DirectoryReplacesAnEmptyDirectory(string kind)
+    {
+        using var files = new TestFileSystem(kind);
+        using var harness = new WasiHarness(files.FileSystem);
+        harness.CreateDirectory("source");
+        harness.CreateDirectory("source/sub");
+        harness.CreateDirectory("full");
+        harness.CreateDirectory("full/file");
+        harness.CreateDirectory("empty");
+        Assert.Equal(WasiErrno.NotEmpty, Rename(harness, "source", "full"));
+        Assert.Equal(WasiErrno.InvalidArgument, Rename(harness, "source", "source/sub"));
+        Assert.Equal(WasiErrno.Busy, Rename(harness, "source", "."));
+        Assert.Equal(WasiErrno.Success, Rename(harness, "source", "empty"));
+        Assert.Equal(["empty", "full"], files.FileSystem.EnumerateDirectory("").Select(entry => entry.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("sub", Assert.Single(files.FileSystem.EnumerateDirectory("empty")).Name);
+    }
+
+    [Theory]
+    [MemberData(nameof(FileSystems))]
+    public void ReadDirectory_WhileTheFilesAreDeleted_ReturnsEachFileOnce(string kind)
+    {
+        const int Count = 300;
+        using var files = new TestFileSystem(kind);
+        for (var i = 0; i < Count; i++)
+        {
+            files.FileSystem.OpenFile($"file{i:D4}", FileMode.CreateNew, FileAccess.Write).Dispose();
+        }
+
+        using var harness = new WasiHarness(files.FileSystem);
+        var directory = harness.Open(".", Directory);
+        var cookie = 0UL;
+        var deleted = 0;
+        while (true)
+        {
+            // A buffer of a few entries, as 'rm -r' whose files are deleted between two calls
+            Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdReaddir(harness.Memory, directory, 100, 200, cookie, 400)));
+            var used = harness.ReadUInt32(400);
+            var names = new List<string>();
+            for (var offset = 100u; offset + 24 <= 100 + used; offset += 24 + harness.ReadUInt32(offset + 16))
+            {
+                var length = harness.ReadUInt32(offset + 16);
+                if (offset + 24 + length > 100 + used)
+                    break;
+
+                cookie = harness.ReadUInt64(offset);
+                names.Add(Encoding.UTF8.GetString(harness.Memory, (int)offset + 24, (int)length));
+            }
+
+            foreach (var name in names.Where(name => name is not ("." or "..")))
+            {
+                Assert.Equal(WasiErrno.Success, harness.PathCall(name, (address, length) => harness.Wasi.PathUnlinkFile(harness.Memory, WasiHarness.Root, address, length)));
+                deleted++;
+            }
+
+            if (used < 200)
+                break;
+        }
+
+        Assert.Equal(Count, deleted);
+        Assert.Empty(files.FileSystem.EnumerateDirectory(""));
+
+        // The cookie 0 lists the directory again
+        Assert.Equal([".", ".."], harness.ReadDirectory(directory));
+        harness.CreateDirectory("new");
+        Assert.Equal([".", "..", "new"], harness.ReadDirectory(directory));
+
+        // A cookie of another descriptor designates the entries of the directory
+        var other = harness.Open(".", Directory);
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdReaddir(harness.Memory, other, 100, 200, 2, 400)));
+        Assert.Equal(27u, harness.ReadUInt32(400));
+    }
+
+    [Fact]
+    public void DirectorySnapshots_LimitTheirMemory()
+    {
+        var snapshots = new WasiDirectorySnapshots();
+        var name = new string('n', 1024 * 1024);
+        var first = snapshots.Add([.. Enumerable.Repeat(new WasiDirectoryEntry(name, WasiFileType.RegularFile, 0), 20)]);
+        var second = snapshots.Add([new WasiDirectoryEntry("a", WasiFileType.RegularFile, 0)]);
+        Assert.NotNull(first.Entries);
+
+        // The oldest snapshot is released for the new one, and the last one is kept whatever its size
+        var third = snapshots.Add([.. Enumerable.Repeat(new WasiDirectoryEntry(name, WasiFileType.RegularFile, 0), 20)]);
+        Assert.Null(first.Entries);
+        Assert.NotNull(second.Entries);
+        var large = snapshots.Add([.. Enumerable.Repeat(new WasiDirectoryEntry(name, WasiFileType.RegularFile, 0), 40)]);
+        Assert.Null(second.Entries);
+        Assert.Null(third.Entries);
+        Assert.HasCount(40, large.Entries!);
+        large.Release();
+        Assert.Equal(0, snapshots.Size);
+
+        // The snapshot of a descriptor is released with it
+        using var files = new TestFileSystem("memory");
+        var directory = new WasiDirectoryFd(files.FileSystem, "", preopenName: null, WasiRights.Directory, WasiRights.DirectoryInheriting);
+        Assert.HasCount(2, directory.GetSnapshot(snapshots, restart: true, store: null));
+        Assert.NotEqual(0, snapshots.Size);
+        directory.Close();
+        Assert.Equal(0, snapshots.Size);
+    }
+
+    [Theory]
+    [MemberData(nameof(FileSystems))]
+    public void Paths_ManyDirectories(string kind)
+    {
+        // More directories than those that stay open during a resolution, followed by as many '..'
+        const int Depth = WasiPathResolver.MaxOpenDirectories * 2;
+        using var files = new TestFileSystem(kind);
+        using var harness = new WasiHarness(files.FileSystem);
+        var path = "";
+        for (var i = 0; i < Depth; i++)
+        {
+            path += "d/";
+            harness.CreateDirectory(path);
+        }
+
+        harness.CreateDirectory("d/d/target");
+        var parents = string.Concat(Enumerable.Repeat("../", Depth - 2));
+        Assert.Equal(WasiFileType.Directory, harness.GetFileType(path + parents + "target"));
+        Assert.Equal(WasiFileType.Directory, harness.GetFileType(path + parents + path["d/d/".Length..]));
+        Assert.Equal(WasiErrno.NotCapable, harness.TryOpen(path + parents + "../../..", out _, Directory));
+
+        var directory = harness.Open(path, Directory);
+        Assert.Equal([".", ".."], harness.ReadDirectory(directory));
+        Assert.Equal(WasiErrno.NotCapable, harness.TryOpen("..", out _, Directory, directory: directory));
+    }
+
+    [Fact]
+    public void Paths_TheDepthIsLimited()
+    {
+        using var harness = new WasiHarness(new WasiInMemoryFileSystem());
+        var path = string.Concat(Enumerable.Repeat("d/", WasiPathResolver.MaxDepth));
+        for (var i = 1; i <= WasiPathResolver.MaxDepth; i++)
+        {
+            harness.CreateDirectory(path[..(i * 2)]);
+        }
+
+        Assert.Equal(WasiFileType.Directory, harness.GetFileType(path));
+        Assert.Equal(WasiErrno.Success, harness.TryOpen(path, out var directory, Directory));
+
+        // Nor can a descriptor reach a deeper directory
+        Assert.Equal(WasiErrno.Success, harness.PathCall("d", (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, directory, address, length)));
+        Assert.Equal(WasiErrno.NameTooLong, harness.TryOpen("d", out _, Directory, directory: directory));
+        Assert.Equal(WasiErrno.NameTooLong, harness.TryOpen("d/file", out _, Create, directory: directory));
+        Assert.Equal(WasiErrno.NameTooLong, harness.TryOpen(path + "d/file", out _, Create));
+    }
+
+    [Theory]
+    [MemberData(nameof(FileSystems))]
+    public void Paths_TheResolutionChecksTheInterruption(string kind)
+    {
+        using var files = new TestFileSystem(kind);
+        using var harness = new WasiHarness(files.FileSystem);
+        harness.CreateDirectory("d");
+        var path = string.Concat(Enumerable.Repeat("d/../", 100)) + "d";
+
+        var checks = 0;
+        using var runtime = new WasmRuntime();
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (++checks == 50)
+                    throw new IOException("Interrupted");
+            },
+        });
+        harness.Wasi.CurrentStore = store;
+        Assert.Throws<WasiSleep.InterruptedException>(() => harness.GetFileType(path));
+        Assert.Equal(50, checks);
+        Assert.Equal(WasiFileType.Directory, harness.GetFileType(path));
+        Assert.Equal(50 + 201, checks);
+
+        checks = 0;
+        var root = Components.WasiFileDescriptor.CreatePreopened(files.FileSystem, new Components.WasiComponentFileLimits(10, 10), store);
+        Assert.Throws<WasiSleep.InterruptedException>(() => Components.WasiComponentFiles.StatAt(root, follow: false, path));
+    }
+
+    [Theory]
+    [MemberData(nameof(FileSystems))]
+    public void Directories_DescriptorKeepsItsDirectoryWhenItIsMoved(string kind)
+    {
+        using var files = new TestFileSystem(kind);
+        using var harness = new WasiHarness(files.FileSystem);
+        harness.CreateDirectory("d");
+        harness.CreateDirectory("d/e");
+        var directory = harness.Open("d/e", Directory);
+        Assert.Equal(WasiErrno.Success, Rename(harness, "d", "moved"));
+        harness.CreateDirectory("d");
+        harness.CreateDirectory("d/e");
+
+        // The descriptor never designates the directory that replaced its own
+        var kept = files.FileSystem.KeepsOpenDirectories;
+        Assert.Equal(kept ? WasiErrno.Success : WasiErrno.NoEntry, harness.TryOpen("file.txt", out _, Create, directory: directory));
+        Assert.Empty(files.FileSystem.EnumerateDirectory("d/e"));
+        Assert.HasCount(kept ? 1 : 0, files.FileSystem.EnumerateDirectory("moved/e"));
+        Assert.Equal(kept ? WasiErrno.Success : WasiErrno.NoEntry, WasiHarness.Call(() => harness.Wasi.FdFilestatGet(harness.Memory, directory, 0)));
+    }
+
+    [Theory]
+    [MemberData(nameof(FileSystems))]
     public void ReadOnlyFileSystem_CannotBeChanged(string kind)
     {
         using var files = new TestFileSystem(kind, isReadOnly: true);
@@ -606,8 +981,247 @@ public sealed partial class WasiImplementationTests
         {
         }
 
-        Assert.Equal(WasiImplementation.MaxFileDescriptors, harness.Wasi.FileDescriptorCount);
+        Assert.Equal(WasiOptions.DefaultMaxOpenFiles, harness.Wasi.FileDescriptorCount);
         Assert.Equal(WasiErrno.TooManyOpenFiles, harness.TryOpen(".", out _, Directory));
+    }
+
+    [Fact]
+    public void FileDescriptors_TheLimitIsAnOption()
+    {
+        var files = new WasiInMemoryFileSystem();
+        using var harness = new WasiHarness(new WasiOptions { PreopenedDirectories = [new WasiPreopenedDirectory("/", files)], MaxOpenFiles = 6 });
+        var a = harness.Create("a.txt", "a");
+        _ = harness.Open(".", Directory);
+
+        // The file is neither created nor truncated
+        Assert.Equal(WasiErrno.TooManyOpenFiles, harness.TryOpen("b.txt", out _, Create));
+        Assert.Equal(WasiErrno.TooManyOpenFiles, harness.TryOpen("a.txt", out _, Truncate));
+        Assert.Null(files.GetStat("b.txt"));
+        Assert.Equal(1UL, files.GetStat("a.txt")!.Value.Size);
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdClose(a)));
+        Assert.Equal(a, harness.Open("b.txt", Create));
+    }
+
+    [Fact]
+    public void Output_IsLimited()
+    {
+        using var output = new MemoryStream();
+        using var error = new MemoryStream();
+        var options = new WasiOptions { StandardOutput = output, StandardError = error, MaxOutputSize = 10 };
+        using (var harness = new WasiHarness(options))
+        {
+            // The two streams share the limit: the write that reaches it is short, and the next one fails
+            Assert.Equal(6u, harness.Write(1, "abcdef"));
+            Assert.Equal(4u, harness.Write(2, "ghijkl"));
+            Assert.Equal(WasiErrno.NoSpace, harness.TryWrite(1, "m", out _));
+            Assert.Equal(WasiErrno.NoSpace, harness.TryWrite(2, "m", out _));
+            Assert.Equal(0u, harness.Write(1, ""));
+        }
+
+        Assert.Equal("abcdef", Encoding.UTF8.GetString(output.ToArray()));
+        Assert.Equal("ghij", Encoding.UTF8.GetString(error.ToArray()));
+
+        // A component writes to the same streams
+        var state = new Components.WasiComponentState(options);
+        state.StandardOutput!.Write("12345"u8);
+        Assert.Equal(WasiErrno.NoSpace, Assert.Throws<WasiException>(() => state.StandardError!.Write("6789AB"u8)).Errno);
+        Assert.Equal("ghij6789A", Encoding.UTF8.GetString(error.ToArray()));
+
+        // Without a stream, the bytes are discarded: they do not count
+        using var discarding = new WasiHarness(new WasiOptions { MaxOutputSize = 1 });
+        Assert.Equal(6u, discarding.Write(1, "abcdef"));
+    }
+
+    [Fact]
+    public void ReadAndWrite_TheBytesOfACallAreLimited()
+    {
+        var files = new WasiInMemoryFileSystem();
+        files.AddFile("source.txt", new byte[1000]);
+        using var output = new MemoryStream();
+        using var harness = new WasiHarness(new WasiOptions { PreopenedDirectories = [new WasiPreopenedDirectory("/", files)], StandardOutput = output, MaxTransferSize = 250 });
+
+        // The vectors designate the same 100 bytes 8 times: the call transfers the bytes that the limit allows
+        for (var i = 0; i < 8; i++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(harness.Memory.AsSpan(i * 8), 512);
+            BinaryPrimitives.WriteUInt32LittleEndian(harness.Memory.AsSpan((i * 8) + 4), 100);
+        }
+
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdWrite(harness.Memory, 1, 0, 8, 100)));
+        Assert.Equal(250u, harness.ReadUInt32(100));
+        Assert.Equal(250, output.Length);
+
+        var file = harness.Open("file.txt", Create);
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdPwrite(harness.Memory, file, 0, 8, 0, 100)));
+        Assert.Equal(250u, harness.ReadUInt32(100));
+        Assert.Equal(250UL, files.GetStat("file.txt")!.Value.Size);
+
+        var source = harness.Open("source.txt");
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdRead(harness.Memory, source, 0, 8, 100)));
+        Assert.Equal(250u, harness.ReadUInt32(100));
+
+        // The components have the same limit
+        var root = Components.WasiFileDescriptor.CreatePreopened(files, new Components.WasiComponentFileLimits(10, 250), store: null);
+        var descriptor = Components.WasiComponentFiles.OpenAt(root, follow: false, "file.txt", create: false, mustBeDirectory: false, exclusive: false, truncate: false, read: true, write: true, mutate: false);
+        Assert.Equal(250UL, Components.WasiComponentFiles.Write(descriptor, new byte[1000], 0));
+        Assert.HasCount(250, Components.WasiComponentFiles.Read(descriptor, 1000, 0).Bytes);
+    }
+
+    [Fact]
+    public void Write_ErrorAfterSomeBytes_ReturnsTheirNumber()
+    {
+        var files = new WasiInMemoryFileSystem { MaxFileSize = 150 };
+        using var harness = new WasiHarness(files);
+        var file = harness.Open("file.txt", Create);
+        for (var i = 0; i < 2; i++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(harness.Memory.AsSpan(i * 8), 512);
+            BinaryPrimitives.WriteUInt32LittleEndian(harness.Memory.AsSpan((i * 8) + 4), 100);
+        }
+
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdWrite(harness.Memory, file, 0, 2, 100)));
+        Assert.Equal(100u, harness.ReadUInt32(100));
+        Assert.Equal(100UL, files.GetStat("file.txt")!.Value.Size);
+        Assert.Equal(WasiErrno.FileTooLarge, WasiHarness.Call(() => harness.Wasi.FdWrite(harness.Memory, file, 0, 2, 100)));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(WasiRights.FdFlagSync, 3)]
+    [InlineData(WasiRights.FdFlagDsync, 3)]
+    [InlineData(WasiRights.FdFlagRsync, 3)]
+    public void Write_WithASynchronizedDescriptor_FlushesTheFile(int flags, int expectedFlushes)
+    {
+        var files = new FlushCountingFileSystem();
+        using var harness = new WasiHarness(files);
+        var fd = harness.Open("file.txt", Create, fdFlags: (ushort)flags);
+        harness.Write(fd, "a");
+        harness.Write(fd, "b");
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdPwrite(harness.Memory, fd, 0, 0, 0, 100)));
+        Assert.Equal(expectedFlushes, files.FlushCount);
+
+        // The flags of the components
+        files.FlushCount = 0;
+        var root = new Components.WasiFileDescriptor(files, "", isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: true);
+        var descriptor = Components.WasiComponentFiles.OpenAt(root, follow: false, "file.txt", create: false, mustBeDirectory: false, exclusive: false, truncate: false, read: true, write: true, mutate: false, (ushort)flags);
+        for (var i = 0; i < 3; i++)
+        {
+            Components.WasiComponentFiles.Write(descriptor, [1], 0);
+        }
+
+        Assert.Equal(expectedFlushes, files.FlushCount);
+        var names = Components.WasiComponentFiles.GetFlags(descriptor);
+        Assert.HasCount(flags == 0 ? 2 : 3, names);
+        Assert.Equal((ushort)flags, Components.WasiComponentFiles.GetSyncFlags(names));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rename_CaseOfTheNameInAFileSystemThatIgnoresTheCase(bool hasInodes)
+    {
+        var files = new CaseInsensitiveFileSystem(hasInodes);
+        using var harness = new WasiHarness(files);
+        harness.CreateDirectory("Foo");
+        harness.Create("Foo/a.txt", "content");
+        harness.Create("B.txt", "content");
+        if (hasInodes)
+        {
+            // The destination is the source: it is not deleted
+            Assert.Equal(WasiErrno.Success, Rename(harness, "Foo", "foo"));
+            Assert.Equal(WasiErrno.Success, Rename(harness, "B.txt", "b.txt"));
+            Assert.Equal(["b.txt", "foo"], files.EnumerateDirectory("").Select(entry => entry.Name).Order(StringComparer.Ordinal));
+        }
+        else
+        {
+            Assert.Equal(WasiErrno.NotEmpty, Rename(harness, "Foo", "foo"));
+        }
+
+        Assert.Equal("a.txt", Assert.Single(files.EnumerateDirectory("foo")).Name);
+        Assert.Equal(7UL, files.GetStat("foo/a.txt")!.Value.Size);
+    }
+
+    /// <summary>A file system of an application, whose names ignore the case. Its operations trust their preconditions: the deletion of a directory deletes its files.</summary>
+    private sealed class CaseInsensitiveFileSystem(bool hasInodes) : WasiFileSystem
+    {
+        private readonly WasiInMemoryFileSystem _files = new();
+
+        /// <summary>Returns a path with the names of the existing entries.</summary>
+        private string Find(string path)
+        {
+            var result = "";
+            foreach (var name in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var existing = _files.GetStat(result) is { Type: WasiFileType.Directory } ? _files.EnumerateDirectory(result).FirstOrDefault(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase)).Name : null;
+                result = WasiPaths.Combine(result, existing ?? name);
+            }
+
+            return result;
+        }
+
+        /// <summary>Returns the path of a new name in an existing directory.</summary>
+        private string FindParent(string path) => WasiPaths.Combine(Find(WasiPaths.GetParent(path)), WasiPaths.GetName(path));
+
+        public override WasiFileStat? GetStat(string path) => _files.GetStat(Find(path)) is { } stat ? stat with { Inode = hasInodes ? stat.Inode : 0 } : null;
+
+        public override string ReadSymbolicLink(string path) => _files.ReadSymbolicLink(Find(path));
+
+        public override Stream OpenFile(string path, FileMode mode, FileAccess access) => _files.OpenFile(Find(path), mode, access);
+
+        public override IEnumerable<WasiDirectoryEntry> EnumerateDirectory(string path) => _files.EnumerateDirectory(Find(path)).Select(entry => entry with { Inode = hasInodes ? entry.Inode : 0 });
+
+        public override void CreateDirectory(string path) => _files.CreateDirectory(FindParent(path));
+
+        public override void DeleteDirectory(string path)
+        {
+            foreach (var entry in _files.EnumerateDirectory(Find(path)).ToArray())
+            {
+                _files.DeleteFile(WasiPaths.Combine(Find(path), entry.Name));
+            }
+
+            _files.DeleteDirectory(Find(path));
+        }
+
+        public override void DeleteFile(string path) => _files.DeleteFile(Find(path));
+
+        public override void Move(string sourcePath, string destinationPath) => _files.Move(Find(sourcePath), FindParent(destinationPath));
+
+        public override void SetTimes(string path, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime) => _files.SetTimes(Find(path), lastAccessTime, lastWriteTime);
+    }
+
+    /// <summary>A file system of an application, which gives its files by their paths and counts the flushes of their streams.</summary>
+    private sealed class FlushCountingFileSystem : WasiFileSystem
+    {
+        private readonly WasiInMemoryFileSystem _files = new();
+
+        public int FlushCount { get; set; }
+
+        public override WasiFileStat? GetStat(string path) => _files.GetStat(path);
+
+        public override string ReadSymbolicLink(string path) => _files.ReadSymbolicLink(path);
+
+        public override Stream OpenFile(string path, FileMode mode, FileAccess access)
+        {
+            _files.OpenFile(path, mode, access).Dispose();
+            return new FlushCountingStream(this);
+        }
+
+        public override IEnumerable<WasiDirectoryEntry> EnumerateDirectory(string path) => _files.EnumerateDirectory(path);
+
+        public override void CreateDirectory(string path) => _files.CreateDirectory(path);
+
+        public override void DeleteDirectory(string path) => _files.DeleteDirectory(path);
+
+        public override void DeleteFile(string path) => _files.DeleteFile(path);
+
+        public override void Move(string sourcePath, string destinationPath) => _files.Move(sourcePath, destinationPath);
+
+        public override void SetTimes(string path, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime) => _files.SetTimes(path, lastAccessTime, lastWriteTime);
+
+        private sealed class FlushCountingStream(FlushCountingFileSystem fileSystem) : MemoryStream
+        {
+            public override void Flush() => fileSystem.FlushCount++;
+        }
     }
 
     [Fact]
@@ -633,9 +1247,11 @@ public sealed partial class WasiImplementationTests
         // The descriptor keeps its file: once the file is moved, the file at its old path is another file, whose times do not change
         files.Move("file.txt", "moved.txt");
         files.AddFile("file.txt", "another file"u8);
-        Assert.Equal(WasiErrno.NoEntry, WasiHarness.Call(() => harness.Wasi.FdFilestatSetTimes(fd, 0, 3_000_000_000, WasiRights.SetWriteTime)));
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFilestatSetTimes(fd, 0, 3_000_000_000, WasiRights.SetWriteTime)));
         Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFilestatGet(harness.Memory, fd, 0)));
         Assert.Equal(7UL, harness.ReadUInt64(32));
+        Assert.Equal(3_000_000_000UL, harness.ReadUInt64(48));
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(3), files.GetStat("moved.txt")!.Value.LastWriteTime);
         Assert.NotEqual(3_000_000_000UL, files.GetStat("file.txt")!.Value.LastWriteTime.ToUnixTimeMilliseconds() * 1_000_000);
     }
 
@@ -747,13 +1363,30 @@ public sealed partial class WasiImplementationTests
         Assert.Equal(WasiErrno.Success, Rename(harness, "deep/w", "w"));
         Assert.Equal(WasiFileType.SymbolicLink, files.FileSystem.GetStat("w/a")?.Type);
 
-        Assert.Equal(WasiErrno.NotCapable, harness.TryOpen("secret.txt", out _, directory: fd));
-        Assert.Equal(WasiErrno.NotCapable, harness.TryOpen("created.txt", out _, Create | Truncate, directory: fd));
+        // The descriptor holds the directory itself, which was moved or removed, or its path, which is a link
+        var keepsDirectory = files.FileSystem.KeepsOpenDirectories;
+        var openErrno = keepsDirectory ? WasiErrno.NoEntry : WasiErrno.NotCapable;
+        var createErrno = keepsDirectory && rename ? WasiErrno.Success : openErrno;
+        Assert.Equal(openErrno, harness.TryOpen("secret.txt", out _, directory: fd));
+        Assert.Equal(createErrno, harness.TryOpen("created.txt", out _, Create | Truncate, directory: fd));
         Assert.False(File.Exists(Path.Join(outside, "created.txt")));
-        Assert.Equal(WasiErrno.NotCapable, harness.PathCall("created", (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, fd, address, length)));
+        Assert.Equal(createErrno, harness.PathCall("created", (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, fd, address, length)));
         Assert.False(System.IO.Directory.Exists(Path.Join(outside, "created")));
-        Assert.Equal(WasiErrno.NotCapable, WasiHarness.Call(() => harness.Wasi.FdReaddir(harness.Memory, fd, 100, 1000, 0, 2000)));
-        Assert.Equal(WasiErrno.NotCapable, WasiHarness.Call(() => harness.Wasi.FdFilestatGet(harness.Memory, fd, 100)));
+        if (keepsDirectory)
+        {
+            Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFilestatGet(harness.Memory, fd, 100)));
+            Assert.Equal(WasiErrno.NotCapable, harness.TryOpen("../w/a/secret.txt", out _, directory: fd));
+            if (rename)
+            {
+                Assert.Equal([".", "..", "created", "created.txt"], harness.ReadDirectory(fd));
+                Assert.Equal(WasiFileType.RegularFile, files.FileSystem.GetStat("moved/created.txt")?.Type);
+            }
+        }
+        else
+        {
+            Assert.Equal(WasiErrno.NotCapable, WasiHarness.Call(() => harness.Wasi.FdReaddir(harness.Memory, fd, 100, 1000, 0, 2000)));
+            Assert.Equal(WasiErrno.NotCapable, WasiHarness.Call(() => harness.Wasi.FdFilestatGet(harness.Memory, fd, 100)));
+        }
 
         // The file system does not follow a link before the last name either
         Assert.Equal(WasiErrno.NotCapable, Assert.Throws<WasiException>(() => files.FileSystem.GetStat("w/a/secret.txt")).Errno);
@@ -786,9 +1419,174 @@ public sealed partial class WasiImplementationTests
         Assert.Equal(WasiErrno.NotPermitted, Rename(harness, "d/parent", "parent"));
         Assert.Equal(WasiFileType.SymbolicLink, files.FileSystem.GetStat("d/parent")?.Type);
         Assert.Equal(WasiErrno.Success, Rename(harness, "d/parent", "d/renamed"));
-        Assert.Equal(WasiErrno.Success, Rename(harness, "link", "d/link"));
         Assert.Equal("..", files.FileSystem.ReadSymbolicLink("d/renamed"));
+
+        // From 'd', the target 'd/../d' goes through 'd/d', which the module could create as a link to '..'
+        Assert.Equal(WasiErrno.NotPermitted, Rename(harness, "link", "d/link"));
+        harness.CreateDirectory("d/d");
+        Assert.Equal(WasiErrno.Success, Rename(harness, "link", "d/link"));
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "d/file.txt", "file"));
+        Assert.Equal(WasiErrno.Success, Rename(harness, "file", "d/file"));
     }
+
+    [Theory]
+    [MemberData(nameof(HostFileSystems))]
+    public void HostFileSystem_RejectsTheLinksWhoseParentsAreNotTheirDirectories(string kind)
+    {
+        using var files = new TestFileSystem(kind);
+        if (!files.SupportsSymbolicLinks)
+        {
+            global::Xunit.Assert.Skip("This machine does not allow creating symbolic links");
+        }
+
+        using var harness = new WasiHarness(files.FileSystem);
+        harness.CreateDirectory("d");
+        harness.CreateDirectory("d/sub");
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdClose(harness.Create("file.txt", "file"))));
+
+        // 'self/..' is the parent of the root for the operating system, and not the root
+        Assert.Equal(WasiErrno.Success, Symlink(harness, ".", "self"));
+        Assert.Equal(WasiErrno.NotPermitted, Symlink(harness, "self/../secret.txt", "link"));
+        Assert.Equal(WasiErrno.NotPermitted, Symlink(harness, "d/../self/../secret.txt", "link"));
+
+        // A missing entry can be created later as a link, and the parent of a file does not exist
+        Assert.Equal(WasiErrno.NotPermitted, Symlink(harness, "missing/../file.txt", "link"));
+        Assert.Equal(WasiErrno.NotPermitted, Symlink(harness, "file.txt/../file.txt", "link"));
+
+        // The targets that stay inside the root are accepted, including through a link
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "d/sub/../../file.txt", "link"));
+        Assert.Equal(WasiErrno.Success, Symlink(harness, ".", "d/self"));
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "self/../file.txt", "d/link"));
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "missing/file.txt", "dangling"));
+
+        // A hard link gives a link another directory, as a move does
+        Assert.Equal(WasiErrno.Success, Symlink(harness, "../../file.txt", "d/sub/link"));
+        Assert.Equal(WasiErrno.NotPermitted, HardLink(harness, "d/sub/link", "hard"));
+        Assert.Equal(WasiErrno.NotPermitted, HardLink(harness, "d/sub/link", "d/hard"));
+        Assert.Null(files.FileSystem.GetStat("hard"));
+        Assert.Equal(WasiErrno.NotPermitted, Assert.Throws<WasiException>(() => files.FileSystem.CreateHardLink("hard", "d/sub/link")).Errno);
+        var root = new Components.WasiFileDescriptor(files.FileSystem, "", isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: true);
+        Assert.Equal(WasiErrno.NotPermitted, Assert.Throws<WasiException>(() => Components.WasiComponentFiles.LinkAt(root, follow: false, "d/sub/link", root, "hard")).Errno);
+    }
+
+    private static WasiErrno HardLink(WasiHarness harness, string existing, string path)
+    {
+        var (existingAddress, existingLength) = harness.String(existing);
+        var (address, length) = harness.String(path);
+        return WasiHarness.Call(() => harness.Wasi.PathLink(harness.Memory, WasiHarness.Root, 0, existingAddress, existingLength, WasiHarness.Root, address, length));
+    }
+
+    [Theory]
+    [MemberData(nameof(HostFileSystems))]
+    public void HostFileSystem_LimitsTheBytesAndTheEntriesOfTheModule(string kind)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiHostFileSystem(Path.GetTempPath()) { MaxSize = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WasiHostFileSystem(Path.GetTempPath()) { MaxEntryCount = -1 });
+
+        // The files that the directory already has do not count
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("root/host.txt", "0123456789");
+        var backend = kind == "host-path" ? PathHostFileSystemBackend.Instance : HostFileSystemBackend.Default;
+        var files = new WasiHostFileSystem(directory.GetFullPath("root"), isReadOnly: false, backend) { MaxSize = 100, MaxEntryCount = 3 };
+        using var harness = new WasiHarness(files);
+        var fd = harness.Create("a.txt", new string('a', 60));
+        Assert.Equal(WasiErrno.NoSpace, harness.TryWrite(fd, new string('a', 41), out _));
+        Assert.Equal(WasiErrno.NoSpace, WasiHarness.Call(() => harness.Wasi.FdFilestatSetSize(fd, 101)));
+        Assert.Equal(WasiErrno.NoSpace, WasiHarness.Call(() => harness.Wasi.FdAllocate(fd, 0, 101)));
+        Assert.Equal(40u, harness.Write(fd, new string('a', 40)));
+        Assert.Equal(100UL, files.GetStat("a.txt")!.Value.Size);
+
+        // The bytes that are written again do not count, nor do those of a truncated file
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdSeek(harness.Memory, fd, 0, 0, 0)));
+        Assert.Equal(50u, harness.Write(fd, new string('b', 50)));
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdFilestatSetSize(fd, 80)));
+        var second = harness.Create("b.txt", new string('b', 20));
+        Assert.Equal(WasiErrno.NoSpace, harness.TryWrite(second, "b", out _));
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdClose(second)));
+        second = harness.Create("b.txt", new string('c', 20));
+        Assert.Equal(WasiErrno.NoSpace, harness.TryWrite(second, "c", out _));
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdClose(second)));
+
+        // The entries are limited, and an entry that cannot be created does not count
+        Assert.Equal(WasiErrno.Exists, harness.PathCall("b.txt", (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, WasiHarness.Root, address, length)));
+        harness.CreateDirectory("d");
+        Assert.Equal(WasiErrno.NoSpace, harness.PathCall("e", (address, length) => harness.Wasi.PathCreateDirectory(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(WasiErrno.NoSpace, harness.TryOpen("c.txt", out _, Create));
+        Assert.Equal(WasiErrno.NoSpace, HardLink(harness, "b.txt", "hard.txt"));
+        Assert.Equal(WasiErrno.Success, harness.PathCall("d", (address, length) => harness.Wasi.PathRemoveDirectory(harness.Memory, WasiHarness.Root, address, length)));
+
+        // The bytes of a deleted file are given back, once with its last link
+        Assert.Equal(WasiErrno.Success, HardLink(harness, "b.txt", "hard.txt"));
+        Assert.Equal(WasiErrno.Success, harness.PathCall("b.txt", (address, length) => harness.Wasi.PathUnlinkFile(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(WasiErrno.NoSpace, WasiHarness.Call(() => harness.Wasi.FdAllocate(fd, 0, 81)));
+        Assert.Equal(WasiErrno.Success, harness.PathCall("hard.txt", (address, length) => harness.Wasi.PathUnlinkFile(harness.Memory, WasiHarness.Root, address, length)));
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdAllocate(fd, 0, 100)));
+        Assert.Equal(WasiErrno.NoSpace, WasiHarness.Call(() => harness.Wasi.FdAllocate(fd, 0, 101)));
+
+        // A replaced file is given back too
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdClose(fd)));
+        Assert.Equal(WasiErrno.Success, WasiHarness.Call(() => harness.Wasi.FdClose(harness.Create("empty.txt", ""))));
+        Assert.Equal(WasiErrno.Success, Rename(harness, "empty.txt", "a.txt"));
+        fd = harness.Create("c.txt", new string('c', 100));
+        Assert.Equal(WasiErrno.NoSpace, harness.TryWrite(fd, "c", out _));
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task HostFileSystem_RefusesToOpenAFifo()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            global::Xunit.Assert.Skip("Windows has no FIFO in its directories");
+        }
+
+        using var directory = TemporaryDirectory.Create();
+        using (var process = Process.Start("mkfifo", [directory.GetFullPath("fifo")]))
+        {
+            await process.WaitForExitAsync(CancellationToken.None);
+            Assert.Equal(0, process.ExitCode);
+        }
+
+        // Without O_NONBLOCK, the opening waits for a program that opens the other end: another thread checks that it does not
+        var files = new WasiHostFileSystem(directory.FullPath);
+        var open = Task.Run(() =>
+        {
+            using var harness = new WasiHarness(files);
+            return (harness.TryOpen("fifo", out _, rights: WasiRights.FdRead), harness.GetFileType("fifo"));
+        });
+        var (errno, type) = await open.WaitAsync(TimeSpan.FromMinutes(1));
+        Assert.Equal(WasiErrno.NotSupported, errno);
+        Assert.Equal(WasiFileType.Unknown, type);
+    }
+
+    [Theory]
+    [InlineData(4, WasiErrno.Interrupted, WasiErrno.Interrupted)]
+    [InlineData(6, WasiErrno.NoDeviceOrAddress, WasiErrno.NoDeviceOrAddress)]
+    [InlineData(11, WasiErrno.Again, WasiErrno.Deadlock)]
+    [InlineData(12, WasiErrno.NoMemory, WasiErrno.NoMemory)]
+    [InlineData(23, WasiErrno.TooManyOpenFilesInSystem, WasiErrno.TooManyOpenFilesInSystem)]
+    [InlineData(24, WasiErrno.TooManyOpenFiles, WasiErrno.TooManyOpenFiles)]
+    [InlineData(26, WasiErrno.TextFileBusy, WasiErrno.TextFileBusy)]
+    [InlineData(28, WasiErrno.NoSpace, WasiErrno.NoSpace)]
+    [InlineData(32, WasiErrno.BrokenPipe, WasiErrno.BrokenPipe)]
+    [InlineData(35, WasiErrno.Deadlock, WasiErrno.Again)]
+    [InlineData(39, WasiErrno.NotEmpty, WasiErrno.IOError)]
+    [InlineData(66, WasiErrno.IOError, WasiErrno.NotEmpty)]
+    [InlineData(69, WasiErrno.IOError, WasiErrno.DiskQuota)]
+    [InlineData(122, WasiErrno.DiskQuota, WasiErrno.IOError)]
+    public void Errors_OfThePlatform(int errno, WasiErrno linux, WasiErrno bsd)
+    {
+        Assert.Equal(linux, WasiErrors.FromLinuxErrno(errno));
+        Assert.Equal(bsd, WasiErrors.FromBsdErrno(errno));
+    }
+
+    [Theory]
+    [InlineData(4, WasiErrno.TooManyOpenFiles)]
+    [InlineData(8, WasiErrno.NoMemory)]
+    [InlineData(19, WasiErrno.ReadOnlyFileSystem)]
+    [InlineData(112, WasiErrno.NoSpace)]
+    [InlineData(1295, WasiErrno.DiskQuota)]
+    public void Errors_OfWindows(int error, WasiErrno expected) => Assert.Equal(expected, WasiErrors.FromWin32Error(error));
 
     [Theory]
     [MemberData(nameof(HostFileSystems))]
@@ -859,6 +1657,71 @@ public sealed partial class WasiImplementationTests
         Assert.Equal(secret, new FileInfo(Path.Join(root, "existing.txt")).LinkTarget);
         Assert.Equal("secret", File.ReadAllText(secret));
         Assert.Equal(1UL, new WasiHostFileSystem(Path.GetDirectoryName(root)!).GetStat("secret.txt")!.Value.LinkCount);
+    }
+
+    [Fact]
+    public void HostFileSystemBackend_DirectoryReplacementThatFailsRestoresTheDirectories()
+    {
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("root/parent/new/a.txt", "content");
+        directory.CreateDirectory("root/current");
+
+        // Another process adds a file to the directory that is replaced, before its deletion
+        var backend = new InterferingBackend(name => File.WriteAllText(directory.GetFullPath("root") / name / "added.txt", ""));
+        using var harness = new WasiHarness(new WasiHostFileSystem(directory.GetFullPath("root"), isReadOnly: false, backend));
+        Assert.Equal(WasiErrno.NotEmpty, Rename(harness, "parent/new", "current"));
+        Assert.Equal(["added.txt"], System.IO.Directory.GetFileSystemEntries(directory.GetFullPath("root/current")).Select(Path.GetFileName));
+        Assert.Equal(["a.txt"], System.IO.Directory.GetFileSystemEntries(directory.GetFullPath("root/parent/new")).Select(Path.GetFileName));
+        Assert.HasCount(2, System.IO.Directory.GetFileSystemEntries(directory.GetFullPath("root")));
+
+        File.Delete(directory.GetFullPath("root/current/added.txt"));
+        backend.BeforeDirectoryDeletion = null;
+        Assert.Equal(WasiErrno.Success, Rename(harness, "parent/new", "current"));
+        Assert.Equal(["a.txt"], System.IO.Directory.GetFileSystemEntries(directory.GetFullPath("root/current")).Select(Path.GetFileName));
+        Assert.Empty(System.IO.Directory.GetFileSystemEntries(directory.GetFullPath("root/parent")));
+        Assert.HasCount(2, System.IO.Directory.GetFileSystemEntries(directory.GetFullPath("root")));
+    }
+
+    /// <summary>A backend without a rename that replaces a directory, whose directories are changed by another process.</summary>
+    private sealed class InterferingBackend(Action<string>? beforeDirectoryDeletion) : HostFileSystemBackend
+    {
+        private readonly PathHostFileSystemBackend _backend = PathHostFileSystemBackend.Instance;
+
+        public Action<string>? BeforeDirectoryDeletion { get; set; } = beforeDirectoryDeletion;
+
+        public override bool IsRelativeToOpenDirectories => _backend.IsRelativeToOpenDirectories;
+
+        public override HostDirectory OpenRoot(string fullPath) => _backend.OpenRoot(fullPath);
+
+        public override HostDirectory? TryOpenDirectory(HostDirectory parent, string name, out WasiErrno errno) => _backend.TryOpenDirectory(parent, name, out errno);
+
+        public override WasiFileStat? GetStat(HostDirectory directory, string? name) => _backend.GetStat(directory, name);
+
+        public override string ReadSymbolicLink(HostDirectory directory, string name) => _backend.ReadSymbolicLink(directory, name);
+
+        public override Stream OpenFile(HostDirectory directory, string name, FileMode mode, FileAccess access) => _backend.OpenFile(directory, name, mode, access);
+
+        public override List<WasiDirectoryEntry> EnumerateDirectory(HostDirectory directory, string? name) => _backend.EnumerateDirectory(directory, name);
+
+        public override bool IsEmptyDirectory(HostDirectory directory, string name) => _backend.IsEmptyDirectory(directory, name);
+
+        public override void CreateDirectory(HostDirectory directory, string name) => _backend.CreateDirectory(directory, name);
+
+        public override void DeleteDirectory(HostDirectory directory, string name)
+        {
+            BeforeDirectoryDeletion?.Invoke(name);
+            _backend.DeleteDirectory(directory, name);
+        }
+
+        public override void DeleteFile(HostDirectory directory, string name) => _backend.DeleteFile(directory, name);
+
+        public override void Move(HostDirectory sourceDirectory, string sourceName, HostDirectory destinationDirectory, string destinationName, bool replace) => _backend.Move(sourceDirectory, sourceName, destinationDirectory, destinationName, replace);
+
+        public override void SetTimes(HostDirectory directory, string? name, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime) => _backend.SetTimes(directory, name, lastAccessTime, lastWriteTime);
+
+        public override void CreateSymbolicLink(HostDirectory directory, string name, string target, bool isDirectory) => _backend.CreateSymbolicLink(directory, name, target, isDirectory);
+
+        public override void CreateHardLink(HostDirectory directory, string name, HostDirectory existingDirectory, string existingName) => _backend.CreateHardLink(directory, name, existingDirectory, existingName);
     }
 
     [Fact]
@@ -1078,6 +1941,10 @@ public sealed partial class WasiImplementationTests
 
         Assert.Equal(WasiErrno.InvalidArgument, WasiHarness.Call(() => harness.Wasi.PollOneoff(harness.Memory, 0, 1000, 0, 2000)));
         Assert.Equal(WasiErrno.Fault, WasiHarness.Call(() => harness.Wasi.PollOneoff(harness.Memory, 65000, 1000, 100, 2000)));
+
+        // The number of subscriptions is limited, even when the memory has them
+        var memory = new byte[(WasiImplementation.MaxSubscriptions + 1) * 48];
+        Assert.Equal(WasiErrno.InvalidArgument, WasiHarness.Call(() => harness.Wasi.PollOneoff(memory, 0, 0, WasiImplementation.MaxSubscriptions + 1, 0)));
     }
 
     private static void WriteClockSubscription(byte[] memory, int address, ulong userData, ulong timeout)
@@ -1134,6 +2001,27 @@ public sealed partial class WasiImplementationTests
         Assert.Equal(1u, harness.Write(fd, "1"));
         Assert.Equal(WasiErrno.FileTooLarge, harness.TryWrite(fd, "2", out _));
         Assert.Equal(WasiErrno.FileTooLarge, WasiHarness.Call(() => harness.Wasi.FdFilestatSetSize(fd, 9)));
+    }
+
+    [Fact]
+    public void InMemoryFileSystem_AppendsNearTheLimitDoNotCopyTheFileEachTime()
+    {
+        const int Size = 8 * 1024 * 1024;
+        var files = new WasiInMemoryFileSystem { MaxSize = Size + (1024 * 1024) };
+        using var stream = files.OpenFile("file.txt", FileMode.CreateNew, FileAccess.Write);
+        stream.SetLength(Size);
+        stream.Position = Size;
+        var chunk = new byte[100];
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++)
+        {
+            stream.Write(chunk);
+        }
+
+        // One copy per write would allocate 8 GB
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 10L * Size);
+        Assert.True(files.Size <= files.MaxSize);
+        Assert.Equal(Size + 100_000, stream.Length);
     }
 
     [Fact]

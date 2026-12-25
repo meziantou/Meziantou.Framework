@@ -716,6 +716,27 @@ public sealed partial class SnapshotTests
     }
 
     [Theory]
+    [InlineData("txt.", "Test.verified.txt")]
+    [InlineData("..g.cs..", "Test.verified.g.cs")]
+    [InlineData("_._", "Test.verified.bin")]
+    public void SnapshotPathStrategy_RemovesTheDotsAtTheEndOfTheExtension(string extension, string expected)
+    {
+        var settings = new SnapshotSettings { SnapshotNamingStrategy = SnapshotNamingStrategies.TestName };
+        var path = settings.SnapshotPathStrategy(new SnapshotPathContext(
+            SourceFilePath: FullPath.FromPath(Path.Combine(Path.GetTempPath(), "SampleTests.cs")),
+            ClassName: null,
+            MethodName: "MethodName",
+            LineNumber: 42,
+            Type: SnapshotType.Default,
+            Index: 0,
+            Extension: extension,
+            TestContext: new SnapshotTestContext("Test"),
+            Settings: settings));
+
+        Assert.Equal(expected, path.Name);
+    }
+
+    [Theory]
     [InlineData("NUL.report")]
     [InlineData("nul.report")]
     [InlineData("CON.details")]
@@ -891,6 +912,148 @@ public sealed partial class SnapshotTests
             result = new SerializedSnapshot([.. extensions.Select(extension => new SnapshotData(extension, Encoding.UTF8.GetBytes("content")))]);
             return true;
         }
+    }
+
+    [Theory]
+    [InlineData("json", "yaml")]
+    [InlineData("txt", "json")]
+    [InlineData("json", "txt")]
+    [InlineData("json", "g.cs")]
+    public void Validate_ReplacesTheHashedSnapshotOfACallWhoseTypeChanged(string previousType, string type)
+    {
+        // The files come from an earlier process: the ones that an assertion of this process uses are never left behind
+        using var earlierDirectory = TemporaryDirectory.Create();
+        var earlierSourceFile = CreateSourceFile(earlierDirectory);
+        var context = CreateDetectedTestContext("C", "M", "M_[1, 2]");
+        var otherContext = CreateDetectedTestContext("C", "M", "M_[1, 3]");
+
+        ValidateWithDefaultNaming("text", otherContext, earlierSourceFile, lineNumber: 10, SnapshotUpdateStrategy.OverwriteWithoutFailure, SnapshotType.Create(previousType));
+        var otherFileName = Assert.Single(GetSnapshotFileNames(earlierDirectory));
+        ValidateWithDefaultNaming("text", context, earlierSourceFile, lineNumber: 10, SnapshotUpdateStrategy.OverwriteWithoutFailure, SnapshotType.Create(previousType));
+        var previousFileName = Assert.Single(GetSnapshotFileNames(earlierDirectory), name => name != otherFileName);
+        Assert.EndsWith(".verified." + previousType, previousFileName);
+
+        using var directory = TemporaryDirectory.Create();
+        var sourceFile = CreateSourceFile(directory);
+        CopySnapshots(earlierDirectory, directory);
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => ValidateWithDefaultNaming("text", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.Disallow, SnapshotType.Create(type)));
+        Assert.Contains(previousFileName, exception.Message);
+
+        ValidateWithDefaultNaming("text", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.OverwriteWithoutFailure, SnapshotType.Create(type));
+        var fileNames = GetSnapshotFileNames(directory);
+        Assert.HasCount(2, fileNames);
+        Assert.Contains(otherFileName, fileNames);
+        Assert.EndsWith(".verified." + type, Assert.Single(fileNames, name => name != otherFileName));
+
+        ValidateWithDefaultNaming("text", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.Disallow, SnapshotType.Create(type));
+    }
+
+    [Theory]
+    [InlineData("M_[1, 2]")]
+    [InlineData("nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn")]
+    public void Validate_KeepsTheHashedSnapshotsOfTheTypesValidatedFromTheSameLine(string testName)
+    {
+        string[] types = ["bin", "txt", "json", "yaml"];
+        var context = CreateDetectedTestContext("C", "M", testName);
+        using var directory = TemporaryDirectory.Create();
+        var sourceFile = CreateSourceFile(directory);
+        foreach (var strategy in new[] { SnapshotUpdateStrategy.OverwriteWithoutFailure, SnapshotUpdateStrategy.OverwriteWithoutFailure, SnapshotUpdateStrategy.Disallow })
+        {
+            foreach (var type in types)
+            {
+                ValidateWithDefaultNaming("text", context, sourceFile, lineNumber: 10, strategy, SnapshotType.Create(type));
+            }
+
+            Assert.HasCount(types.Length, GetSnapshotFileNames(directory));
+        }
+
+        // The type depends on the platform: the other types are not validated in this process
+        using var otherDirectory = TemporaryDirectory.Create();
+        var otherSourceFile = CreateSourceFile(otherDirectory);
+        CopySnapshots(directory, otherDirectory);
+        ValidateWithDefaultNaming("text", context, otherSourceFile, lineNumber: 10, SnapshotUpdateStrategy.Disallow, SnapshotType.Create("json"));
+        ValidateWithDefaultNaming("updated", context, otherSourceFile, lineNumber: 10, SnapshotUpdateStrategy.OverwriteWithoutFailure, SnapshotType.Create("json"));
+        Assert.Equal(GetSnapshotFileNames(directory), GetSnapshotFileNames(otherDirectory));
+    }
+
+    private static void CopySnapshots(TemporaryDirectory source, TemporaryDirectory destination)
+    {
+        Directory.CreateDirectory(destination / "__snapshots__");
+        foreach (var fileName in GetSnapshotFileNames(source))
+        {
+            File.Copy(source / "__snapshots__" / fileName, destination / "__snapshots__" / fileName);
+        }
+    }
+
+    [Fact]
+    public void Validate_KeepsTheHashedSnapshotsOfTwoCallsWithDifferentTypes()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var sourceFile = CreateSourceFile(directory);
+        var context = CreateDetectedTestContext("C", "M", "M_[1, 2]");
+        var json = SnapshotType.Create("json");
+        var yaml = SnapshotType.Create("yaml");
+
+        ValidateWithDefaultNaming("text", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.OverwriteWithoutFailure, json);
+        ValidateWithDefaultNaming("text", context, sourceFile, lineNumber: 20, SnapshotUpdateStrategy.OverwriteWithoutFailure, yaml);
+        Assert.HasCount(2, GetSnapshotFileNames(directory));
+
+        ValidateWithDefaultNaming("text", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.OverwriteWithoutFailure, json);
+        ValidateWithDefaultNaming("text", context, sourceFile, lineNumber: 20, SnapshotUpdateStrategy.OverwriteWithoutFailure, yaml);
+        Assert.HasCount(2, GetSnapshotFileNames(directory));
+    }
+
+    [Fact]
+    public void Validate_UpdatesTheTargetOfASymbolicLink()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var sourceFile = CreateSourceFile(directory);
+        var context = CreateDetectedTestContext("C", "M", "M");
+        var target = directory.GetFullPath("shared/target.txt");
+        target.CreateParentDirectory();
+        File.WriteAllText(target, "old");
+        var link = directory.GetFullPath("__snapshots__/C_M.verified.txt");
+        link.CreateParentDirectory();
+        CreateSymbolicLink(() => File.CreateSymbolicLink(link, target));
+
+        ValidateWithDefaultNaming("new", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.OverwriteWithoutFailure);
+
+        Assert.Equal(target.Value, new FileInfo(link).LinkTarget);
+        Assert.Equal("new", File.ReadAllText(target));
+        Assert.Equal(["target.txt"], Directory.GetFiles(target.Parent).Select(path => Path.GetFileName(path)));
+        ValidateWithDefaultNaming("new", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.Disallow);
+    }
+
+    private static void CreateSymbolicLink(Action create)
+    {
+        try
+        {
+            create();
+        }
+        catch (IOException) when (OperatingSystem.IsWindows())
+        {
+            global::Xunit.Assert.Skip("Creating symbolic links requires a privilege");
+        }
+    }
+
+    [Fact]
+    public void Validate_DistinguishesTheUnpairedSurrogates()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var sourceFile = CreateSourceFile(directory);
+        var context = CreateDetectedTestContext("C", "M", "M");
+
+        ValidateWithDefaultNaming("a\ud800", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.OverwriteWithoutFailure);
+        Assert.Equal(@"a\ud800", File.ReadAllText(directory / "__snapshots__" / "C_M.verified.txt"));
+
+        ValidateWithDefaultNaming("a\ud800", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.Disallow);
+        Assert.Throws<SnapshotAssertionException>(() => ValidateWithDefaultNaming("a\udc12", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.Disallow));
+        Assert.Throws<SnapshotAssertionException>(() => ValidateWithDefaultNaming("a\ufffd", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.Disallow));
+
+        // A valid pair is not escaped
+        ValidateWithDefaultNaming("\ud83d\ude00\udc12", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.OverwriteWithoutFailure);
+        Assert.Equal("\ud83d\ude00" + @"\udc12", File.ReadAllText(directory / "__snapshots__" / "C_M.verified.txt"));
     }
 
     [Fact]
@@ -2130,6 +2293,40 @@ public sealed partial class SnapshotTests
         settings.ScrubLinesContaining(StringComparison.Ordinal, "Name");
 
         Assert.Equal(expected, Assert.Single(settings.Scrubbers).Scrub(text));
+    }
+
+    [Fact]
+    public void ScrubLines_ReturnTheSameTextWhenNoLineMatches()
+    {
+        var text = "Line1\r\nLine3\n\nLine4";
+        AssertSameText(settings => settings.ScrubLinesContaining(StringComparison.Ordinal, "Name", "Password"));
+        AssertSameText(settings => settings.ScrubLinesContaining(StringComparison.OrdinalIgnoreCase, "Name"));
+        AssertSameText(settings => settings.ScrubLinesMatching(Line2Regex()));
+        AssertSameText(settings => settings.ScrubLinesMatching("Line[2]"));
+        AssertSameText(settings => SnapshotSettingsScrubberExtensions.AddWholeWordScrubber(settings, "runner", "TheUserName"));
+
+        void AssertSameText(Action<SnapshotSettings> configure)
+        {
+            var settings = new SnapshotSettings();
+            configure(settings);
+            Assert.Same(text, Assert.Single(settings.Scrubbers).Scrub(text));
+        }
+    }
+
+    [Theory]
+    [InlineData("Line1\nLine2\nLine3", "Line1\nLine3")]
+    [InlineData("Line2\r\nLine1\r\nLine2", "Line1\r\n")]
+    [InlineData("Line2", "")]
+    [InlineData("", "")]
+    public void ScrubLinesMatching_RemovesWholeLines(string text, string expected)
+    {
+        Regex[] regexes = [Line2Regex(), new("Line[2]", RegexOptions.None, TimeSpan.FromSeconds(10)), new("^Line[2]$", RegexOptions.RightToLeft, TimeSpan.FromSeconds(10))];
+        foreach (var regex in regexes)
+        {
+            var settings = new SnapshotSettings();
+            settings.ScrubLinesMatching(regex);
+            Assert.Equal(expected, Assert.Single(settings.Scrubbers).Scrub(text));
+        }
     }
 
     [Theory]
@@ -3498,56 +3695,6 @@ public sealed partial class SnapshotTests
         Assert.Null(AutoDiffEngineTool.SelectTool(".txt", [(DiffTool.Vim, true, []), (DiffTool.Neovim, true, []), (DiffTool.MsWordDiff, false, [".docx"])]));
     }
 
-    [Fact]
-    public void DiffEngineTool_CreateStartInfo_StartsAnExecutableWithTheArguments()
-    {
-        var startInfo = DiffEngineTool.CreateStartInfo(@"C:\Program Files\Tool\tool.exe", @"""C:\R&D\a b.txt"" C:\R&D\c.txt");
-
-        Assert.Equal(@"C:\Program Files\Tool\tool.exe", startInfo.FileName);
-        Assert.Equal(@"""C:\R&D\a b.txt"" C:\R&D\c.txt", startInfo.Arguments);
-        Assert.True(startInfo.UseShellExecute);
-    }
-
-    [Theory]
-    [InlineData(@"C:\Tools\code.cmd")]
-    [InlineData(@"C:\Tools\CODE.BAT")]
-    public void DiffEngineTool_CreateStartInfo_EscapesTheArgumentsOfABatchFileForCmd(string executablePath)
-    {
-        var arguments = "--wait --diff " + CommandLineBuilder.WindowsQuotedArguments(@"C:\src\R&D\a b.txt", @"C:\100%\x^y|z.txt", @"C:\dir\""quoted""\", "plain");
-
-        var startInfo = DiffEngineTool.CreateStartInfo(executablePath, arguments);
-
-        Assert.Equal("cmd.exe", Path.GetFileName(startInfo.FileName));
-        Assert.False(startInfo.UseShellExecute);
-        var expectedCommandLine = CommandLineBuilder.WindowsCmdArguments(executablePath, "--wait", "--diff", @"C:\src\R&D\a b.txt", @"C:\100%\x^y|z.txt", @"C:\dir\""quoted""\", "plain");
-        Assert.Equal("/d /e:on /v:off /s /c \"" + expectedCommandLine + "\"", startInfo.Arguments);
-        Assert.Contains(@"^""C:\src\R^&D\a b.txt^""", startInfo.Arguments);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("a")]
-    [InlineData("a b")]
-    [InlineData("a \"b c\" d")]
-    [InlineData(@"C:\dir with spaces\")]
-    [InlineData(@"C:\a ""quoted"" dir\b.txt")]
-    [InlineData(@"\\server\share\x\\")]
-    [InlineData("tab\tseparated")]
-    public void DiffEngineTool_SplitWindowsArguments_ReversesWindowsQuoting(string value)
-    {
-        string[] values = [value, "--diff", value + "suffix"];
-
-        Assert.Equal(values, DiffEngineTool.SplitWindowsArguments(CommandLineBuilder.WindowsQuotedArguments(values)));
-    }
-
-    [Fact]
-    public void DiffEngineTool_SplitWindowsArguments_HandlesDoubledQuotesAndRepeatedSpaces()
-    {
-        string[] expected = ["a\"b", "c", @"d\\e"];
-
-        Assert.Equal(expected, DiffEngineTool.SplitWindowsArguments("  \"a\"\"b\"   c\td\\\\e  "));
-    }
-
     [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
     public void GitMergeTool_RunsTheConfiguredCommandAndDeletesTheCopyOfTheVerifiedFile()
     {
@@ -4284,9 +4431,9 @@ public sealed partial class SnapshotTests
         AssertTestNames("M_2024-01-02T03:04:05.1000000Z", SnapshotTestContext.GetNUnitTestNames("M(2024-01-02 03:04:05)", "M", "Ns.C.M(2024-01-02 03:04:05)", [first]), expectedLegacyTestName: "M_01/02/2024 03:04:05");
         AssertTestNames("M_2024-01-02T03:04:05.2000000Z", SnapshotTestContext.GetNUnitTestNames("M(2024-01-02 03:04:05)", "M", "Ns.C.M(2024-01-02 03:04:05)", [second]), expectedLegacyTestName: "M_01/02/2024 03:04:05");
 
-        Assert.Equal("2024-01-02T03:04:05.1000000", SnapshotTestContext.FormatArguments([DateTime.SpecifyKind(first, DateTimeKind.Unspecified)], out _));
-        Assert.Equal("2024-01-02T03:04:05.1000000+02:00", SnapshotTestContext.FormatArguments([new DateTimeOffset(2024, 1, 2, 3, 4, 5, 100, TimeSpan.FromHours(2))], out _));
-        Assert.Equal("03:04:05.1000000", SnapshotTestContext.FormatArguments([new TimeOnly(3, 4, 5, 100)], out _));
+        Assert.Equal("2024-01-02T03:04:05.1000000", SnapshotTestContext.FormatArguments([DateTime.SpecifyKind(first, DateTimeKind.Unspecified)]).Text);
+        Assert.Equal("2024-01-02T03:04:05.1000000+02:00", SnapshotTestContext.FormatArguments([new DateTimeOffset(2024, 1, 2, 3, 4, 5, 100, TimeSpan.FromHours(2))]).Text);
+        Assert.Equal("03:04:05.1000000", SnapshotTestContext.FormatArguments([new TimeOnly(3, 4, 5, 100)]).Text);
     }
 
     [Fact]
@@ -4349,8 +4496,7 @@ public sealed partial class SnapshotTests
     {
         static bool IsAmbiguous(params object?[] arguments)
         {
-            SnapshotTestContext.FormatArguments(arguments, out var hasAmbiguousArguments);
-            return hasAmbiguousArguments;
+            return SnapshotTestContext.FormatArguments(arguments).IsAmbiguous;
         }
 
         Assert.False(IsAmbiguous(1, "a", true, DayOfWeek.Monday, null, new Uri("https://example.com"), ("a", 1)));
@@ -4359,6 +4505,105 @@ public sealed partial class SnapshotTests
         Assert.True(IsAmbiguous(new[] { new object() }));
         Assert.True(IsAmbiguous(new Dictionary<string, int>(StringComparer.Ordinal)));
         Assert.True(IsAmbiguous("a_b", "c"));
+
+        // ["a", "b"] and ["a\", \"b"], "null" and the string that contains its quotes
+        Assert.False(IsAmbiguous(new List<string> { "a", "b" }));
+        Assert.True(IsAmbiguous(new List<string> { "a\", \"b" }));
+        Assert.True(IsAmbiguous("\"null\""));
+        Assert.False(IsAmbiguous("a\"b"));
+    }
+
+    [Fact]
+    public void TestNames_DoNotDependOnTheCurrentCulture()
+    {
+        object?[][] argumentSets =
+        [
+            [new Money(1.5m)],
+            [(1.5, "a")],
+            [new Point(1.5, 2)],
+            [new List<Money> { new(1.5m), new(2) }],
+            [new[] { (1.5, new Money(2.5m)) }],
+            [new CultureSensitiveValue(1.5)],
+        ];
+
+        foreach (var arguments in argumentSets)
+        {
+            var expected = WithCulture(CultureInfo.InvariantCulture, () => GetNames(arguments));
+            Assert.Contains("1.5", expected.TestName);
+            Assert.Equal(expected.TestName, expected.CurrentCultureTestName);
+
+            var actual = WithCulture(CreateCultureWithDecimalComma(), () => GetNames(arguments));
+            Assert.Equal(expected.TestName, actual.TestName);
+            Assert.Contains("1,5", actual.CurrentCultureTestName);
+        }
+
+        // The class arguments too
+        var fixtureNames = WithCulture(CreateCultureWithDecimalComma(), () => SnapshotTestContext.GetNUnitTestNames("M", "M", "Ns.C(1.5).M", [], fixtureArguments: [new Money(1.5m)]));
+        Assert.Equal("M_Money { Amount = 1.5 }", fixtureNames.TestName);
+        Assert.Equal("M_Money { Amount = 1,5 }", fixtureNames.CurrentCultureTestName);
+
+        // The current culture is restored
+        var culture = CreateCultureWithDecimalComma();
+        Assert.Same(culture, WithCulture(culture, () =>
+        {
+            _ = GetNames([new Money(1.5m)]);
+            return CultureInfo.CurrentCulture;
+        }));
+
+        static SnapshotTestContext.TestNames GetNames(object?[] arguments) => SnapshotTestContext.GetTUnitTestNames(hasTestDetails: true, "M()", "M", arguments);
+    }
+
+    [Fact]
+    public void Validate_UsesTheSnapshotNamedWithTheCurrentCultureByAnEarlierVersion()
+    {
+        // The earlier version ran in another process, so its files are created in another folder
+        using var earlierDirectory = TemporaryDirectory.Create();
+        ValidateWithDefaultNaming("value", CreateDetectedTestContext("C", "M", "M_Money { Amount = 1,5 }"), CreateSourceFile(earlierDirectory), lineNumber: 10, SnapshotUpdateStrategy.OverwriteWithoutFailure);
+        var fileNames = GetSnapshotFileNames(earlierDirectory);
+
+        using var directory = TemporaryDirectory.Create();
+        var sourceFile = CreateSourceFile(directory);
+        Directory.CreateDirectory(directory / "__snapshots__");
+        File.Copy(earlierDirectory / "__snapshots__" / Assert.Single(fileNames), directory / "__snapshots__" / fileNames[0]);
+
+        var context = CreateDetectedTestContext("C", "M", "M_Money { Amount = 1.5 }") with { CurrentCultureTestName = "M_Money { Amount = 1,5 }", LegacyTestName = "M_Money" };
+        ValidateWithDefaultNaming("value", context, sourceFile, lineNumber: 10, SnapshotUpdateStrategy.Disallow);
+
+        Assert.Equal(fileNames, GetSnapshotFileNames(directory));
+    }
+
+    // A culture that does not depend on the data of the system
+    private static CultureInfo CreateCultureWithDecimalComma()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        return culture;
+    }
+
+    private static T WithCulture<T>(CultureInfo culture, Func<T> action)
+    {
+        var currentCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = culture;
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = currentCulture;
+        }
+    }
+
+    private sealed record Money(decimal Amount);
+
+    private sealed record Point(double X, double Y);
+
+    // Ignores the culture it is given
+    private sealed class CultureSensitiveValue(double value) : IFormattable
+    {
+        public override string ToString() => value.ToString(CultureInfo.CurrentCulture);
+
+        public string ToString(string? format, IFormatProvider? formatProvider) => ToString();
     }
 
     private static void AssertTestNames(string expectedTestName, SnapshotTestContext.TestNames names, string? expectedLegacyTestName = null)

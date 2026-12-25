@@ -3210,6 +3210,51 @@ public sealed class DrawingSessionTests
         }
     }
 
+    [Theory]
+    [InlineData(50)]
+    [InlineData(55)]
+    [InlineData(60)]
+    [InlineData(70)]
+    [InlineData(80)]
+    public void AShadowUnderAStrongPerspectiveDoesNotHideWhatCastsIt(double degrees)
+    {
+        // A card in the middle of the canvas, turned around its horizontal axis and seen from 400 units: from 54 degrees,
+        // the canvas shows the horizon of its plane
+        var angle = degrees * Math.PI / 180;
+        var (sine, cosine) = (Math.Sin(angle), Math.Cos(angle));
+        var transform = new ProjectiveTransform(1, 0, 0, 0, 1, 0, -400, -300, 1)
+            .Then(new ProjectiveTransform(1, 0, 0, 0, cosine, -sine / 400, 0, 0, 1))
+            .Then(new ProjectiveTransform(1, 0, 0, 0, 1, 0, 400, 300, 1));
+        var red = new Rgba32(255, 0, 0);
+        var card = new RectangleD(300, 225, 200, 150);
+        var alone = Count(canvas => canvas.FillRectangle(red, card));
+        Assert.InRange(alone, 5000, 30000);
+
+        // The edges of the card are less sharp on the image of the plane, at a quarter of its resolution at least
+        Assert.InRange(Count(canvas => canvas.Shadow(new Rgba32(0, 0, 0, 160), new PointD(4, 6), 5, shadowed => shadowed.FillRectangle(red, card))), alone * 0.93, alone * 1.07);
+        Assert.InRange(Count(canvas => canvas.Blur(0.5, blurred => blurred.FillRectangle(red, card))), alone * 0.93, alone * 1.07);
+        Assert.InRange(Count(canvas => canvas.Filter(new BlurFilter(0), layer => layer.FillRectangle(red, card))), alone * 0.93, alone * 1.07);
+
+        int Count(DrawingAction drawing)
+        {
+            using var image = new Image<Rgba32>(800, 600);
+            image.Draw(canvas => canvas.Transform(transform, drawing), Ct);
+            var count = 0;
+            for (var y = 0; y < image.Height; y++)
+            {
+                for (var x = 0; x < image.Width; x++)
+                {
+                    if (image.Frames[0][x, y] is { R: >= 128, A: >= 128 })
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+    }
+
     // -----------------------------------------------------------------------------------------------------------------
     // Masks
     // -----------------------------------------------------------------------------------------------------------------
@@ -5590,8 +5635,8 @@ public sealed class DrawingSessionTests
         Assert.Equal(new Rgba32(157, 73, 135, 120), Noise(FilterTurbulenceType.FractalNoise, 0.1, 0.1, 2, 0, stitch: false)[3, 2]);
         Assert.Equal(new Rgba32(27, 54, 81, 89), Noise(FilterTurbulenceType.Turbulence, 0.25, 0.15, 3, 0, stitch: false)[5, 1]);
         Assert.Equal(new Rgba32(102, 103, 157, 102), Noise(FilterTurbulenceType.FractalNoise, 0.05, 0.2, 1, 7, stitch: false)[4, 4]);
-        Assert.Equal(new Rgba32(121, 133, 121, 142), Noise(FilterTurbulenceType.FractalNoise, 0.4, 0.25, 2, 3, stitch: true)[5, 2]);
-        Assert.Equal(new Rgba32(122, 71, 113, 172), Noise(FilterTurbulenceType.Turbulence, 0.4, 0.25, 2, 3, stitch: true)[1, 4]);
+        Assert.Equal(new Rgba32(77, 168, 155, 82), Noise(FilterTurbulenceType.FractalNoise, 0.4, 0.25, 2, 3, stitch: true)[5, 2]);
+        Assert.Equal(new Rgba32(134, 105, 105, 169), Noise(FilterTurbulenceType.Turbulence, 0.4, 0.25, 2, 3, stitch: true)[1, 4]);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => new TurbulencePrimitive((FilterTurbulenceType)2, 0, 0, 1, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new TurbulencePrimitive(FilterTurbulenceType.Turbulence, -1, 0, 1, 0));
@@ -5600,6 +5645,56 @@ public sealed class DrawingSessionTests
 
         static FilteredPixels Noise(FilterTurbulenceType type, double frequencyX, double frequencyY, int octaves, int seed, bool stitch)
             => DrawFiltered(new FilterGraph(new TurbulencePrimitive(type, frequencyX, frequencyY, octaves, seed) { StitchTiles = stitch, ColorSpace = FilterColorSpace.Srgb }));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(13, 7)]
+    public void AStitchedNoiseRepeatsWithoutASeam(int left, int top)
+    {
+        // The largest step between two neighbors inside the tile, and between its last column or row and its first one
+        const int Size = 100;
+        var (inside, seam) = Measure(stitch: true);
+        Assert.InRange(seam, 0, inside);
+        (inside, seam) = Measure(stitch: false);
+        Assert.True(seam > 2 * inside, $"{seam} at the seam, {inside} inside");
+
+        (int Inside, int Seam) Measure(bool stitch)
+        {
+            using var image = new Image<Rgba32>(left + Size, top + Size);
+            var noise = new FilterGraph(new TurbulencePrimitive(FilterTurbulenceType.FractalNoise, 0.05, 0.05, 2, 3) { StitchTiles = stitch, Subregion = new RectangleD(left, top, Size, Size), ColorSpace = FilterColorSpace.Srgb });
+            image.Draw(canvas => canvas.Filter(noise, static _ => { }), Ct);
+            var largestInside = 0;
+            var largestSeam = 0;
+            for (var y = 0; y < Size; y++)
+            {
+                for (var x = 0; x < Size; x++)
+                {
+                    var alpha = image.Frames[0][left + x, top + y].A;
+                    var right = Math.Abs(alpha - image.Frames[0][left + ((x + 1) % Size), top + y].A);
+                    var below = Math.Abs(alpha - image.Frames[0][left + x, top + ((y + 1) % Size)].A);
+                    if (x == Size - 1)
+                    {
+                        largestSeam = Math.Max(largestSeam, right);
+                    }
+                    else
+                    {
+                        largestInside = Math.Max(largestInside, right);
+                    }
+
+                    if (y == Size - 1)
+                    {
+                        largestSeam = Math.Max(largestSeam, below);
+                    }
+                    else
+                    {
+                        largestInside = Math.Max(largestInside, below);
+                    }
+                }
+            }
+
+            return (largestInside, largestSeam);
+        }
     }
 
     [Fact]
@@ -5786,6 +5881,83 @@ public sealed class DrawingSessionTests
         var small = new FilterGraph(new ConvolveMatrixPrimitive(3, 3, [1, 1, 1, 1, 1, 1, 1, 1, 1]));
         image.Draw(canvas => canvas.Filter(small, layer => layer.FillRectangle(new Rgba32(255, 255, 255), new Rectangle(0, 0, 64, 64))), Ct);
         Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][32, 32]);
+    }
+
+    [Fact]
+    public void AnEffectOfASmallDrawingIsTheOneOfTheWholeCanvas()
+    {
+        // An effect is computed around what is drawn only. Clearing the canvas of the layer first makes all of it drawn on:
+        // the pixels are the same
+        var cleared = new SolidBrush(new Rgba32(0, 0, 0)) { CompositeMode = CompositeMode.Clear };
+        var red = new Rgba32(200, 40, 30, 220);
+        var blue = new Rgba32(10, 20, 130, 128);
+        DrawingAction square = canvas => canvas.FillRectangle(red, new RectangleD(20.5, 15.25, 9, 7));
+        DrawingAction clearedSquare = canvas =>
+        {
+            canvas.Fill(cleared);
+            square(canvas);
+        };
+        DrawingAction mask = canvas => canvas.FillEllipse(blue, new PointD(26, 20), 7, 4);
+        var blur = new GaussianBlurPrimitive(2.5) { Input = FilterInput.SourceAlpha };
+        FilterGraph[] graphs =
+        [
+            new(new OffsetPrimitive(new PointD(3.5, -2))),
+            new(blur, new OffsetPrimitive(new PointD(2, 3)), new FloodPrimitive(blue), new CompositePrimitive(FilterCompositeOperator.In, FilterInput.FromResult(1)), new MergePrimitive(FilterInput.FromResult(3), FilterInput.SourceGraphic)),
+            new(blur, new ColorMatrixPrimitive(new ColorMatrix([0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.4, 0]))),
+            new(blur, new ComponentTransferPrimitive { Alpha = TransferFunction.CreateGamma(1, 0.1, 0) }),
+            new(new TurbulencePrimitive(FilterTurbulenceType.FractalNoise, 0.1, 0.1, 2, 3), new DisplacementMapPrimitive(8, FilterInput.FromResult(0)) { Input = FilterInput.SourceGraphic }),
+            new(new FloodPrimitive(blue), new CompositePrimitive(FilterCompositeOperator.Out, FilterInput.SourceAlpha)),
+            new(new FloodPrimitive(blue), new GaussianBlurPrimitive(3), new CompositePrimitive(FilterCompositeOperator.Atop, FilterInput.SourceGraphic)),
+            new(new MorphologyPrimitive(FilterMorphologyOperator.Dilate, 3, 2), new ConvolveMatrixPrimitive(3, 3, [1, 2, 1, 0, 1, 0, 1, 1, 1]) { EdgeMode = FilterEdgeMode.Transparent }),
+            new(new ConvolveMatrixPrimitive(3, 3, [1, 2, 1, 0, 1, 0, 1, 1, 1]) { Bias = 0.2 }),
+        ];
+        Check(canvas => canvas.Mask(mask, square), canvas => canvas.Mask(mask, clearedSquare));
+        Check(canvas => canvas.Mask(mask, square, MaskMode.Luminance), canvas => canvas.Mask(mask, clearedSquare, MaskMode.Luminance));
+        Check(canvas => canvas.InnerShadow(blue, new PointD(2, -1.5), 2, square), canvas => canvas.InnerShadow(blue, new PointD(2, -1.5), 2, clearedSquare));
+        foreach (var mode in Enum.GetValues<CompositeMode>())
+        {
+            Check(canvas => canvas.Layer(1, layer => Combine(layer, square, mode)), canvas => canvas.Layer(1, layer => Combine(layer, clearedSquare, mode)));
+        }
+
+        foreach (var graph in graphs)
+        {
+            Check(canvas => canvas.Filter(graph, square), canvas => canvas.Filter(graph, clearedSquare));
+            Check(
+                canvas => canvas.Transform(AffineTransform.CreateScale(0.5, 1.5), scaled => scaled.Filter(graph, square)),
+                canvas => canvas.Transform(AffineTransform.CreateScale(0.5, 1.5), scaled => scaled.Filter(graph, clearedSquare)));
+        }
+
+        void Combine(DrawingCanvas layer, DrawingAction action, CompositeMode mode)
+        {
+            action(layer);
+            layer.Layer(0.75, mask, mode);
+        }
+
+        static void Check(DrawingAction drawing, DrawingAction clearedDrawing)
+        {
+            foreach (var format in (PixelFormat[])[PixelFormat.Rgba32, PixelFormat.Rgba64])
+            {
+                using var expected = DrawingTestSupport.Create(format, 90, 60);
+                using var actual = DrawingTestSupport.Create(format, 90, 60);
+                expected.Draw(clearedDrawing, Ct);
+                actual.Draw(drawing, Ct);
+                Assert.Equal(DrawingTestSupport.ReadSamples(expected.Frames[0]), DrawingTestSupport.ReadSamples(actual.Frames[0]));
+            }
+        }
+    }
+
+    [Fact]
+    public void AFilterGraphOfASmallDrawingDoesNotFilterTheWholeCanvas()
+    {
+        // The weights of a matrix are counted for the pixels that are filtered: 1000 by 1000 times 100 is more than the limit
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxTotalPixels = 10_000_000 } };
+        using var image = new Image<Rgba32>(1000, 1000, configuration);
+        var kernel = new double[100];
+        kernel.AsSpan().Fill(1);
+        var graph = new FilterGraph(new ConvolveMatrixPrimitive(10, 10, kernel) { EdgeMode = FilterEdgeMode.Transparent });
+        image.Draw(canvas => canvas.Filter(graph, layer => layer.FillRectangle(new Rgba32(255, 0, 0), new Rectangle(500, 500, 20, 20))), Ct);
+        Assert.Equal(new Rgba32(255, 0, 0), image.Frames[0][510, 510]);
+        Assert.Equal(default, image.Frames[0][300, 300]);
     }
 
     private static FilteredPixels DrawFiltered(Filter filter, Rgba32? color = null)
@@ -6099,6 +6271,110 @@ public sealed class DrawingSessionTests
 
     private static int[][] CopyAll(Image<Rgba32> image)
         => [DrawingTestSupport.ReadSamples(image.Frames[0]), DrawingTestSupport.ReadSamples(image.Frames[1]), DrawingTestSupport.ReadSamples(image.PosterFrame!)];
+
+    [Fact]
+    public void TheColorsOfTheFiltersAreConvertedAsTheColorsOfThePaints()
+    {
+        var red = new Rgba32(255, 0, 0);
+        var square = new Rectangle(4, 4, 8, 8);
+
+        var expected = Draw(canvas => canvas.FillRectangle(red, square));
+        Assert.Equal(new Rgba32(234, 51, 35), expected);
+        Assert.Equal(expected, Draw(canvas => canvas.Shadow(red, new PointD(3, 0), 0, inner => inner.FillRectangle(Colors.Black, new Rectangle(1, 4, 7, 8)))));
+
+        // The shadow of a filter, of a shape on the canvas, and of one far from it
+        Assert.Equal(expected, Draw(canvas => canvas.Filter(new DropShadowFilter(red, new PointD(3, 0), 0) { ShadowOnly = true }, inner => inner.FillRectangle(Colors.Black, new Rectangle(1, 4, 7, 8)))));
+        Assert.Equal(expected, Draw(canvas => canvas.Filter(new DropShadowFilter(red, new PointD(2000, 0), 0), inner => inner.FillRectangle(Colors.Black, new Rectangle(-1996, 4, 8, 8)))));
+        Assert.Equal(expected, Draw(canvas => canvas.Filter(new DropShadowFilter(red, new PointD(2000, 0), 0) { ShadowOnly = true }, inner => inner.FillRectangle(Colors.Black, new Rectangle(-1996, 4, 8, 8)))));
+
+        // The primitives of a graph: the colors they are given, and the ones their callback paints with
+        Filter[] graphs =
+        [
+            new FilterGraph(new FloodPrimitive(red)),
+            new FilterGraph(new DropShadowPrimitive(red, new PointD(3, 0), 0, 0) { ColorSpace = FilterColorSpace.Srgb }),
+            new FilterGraph(new DropShadowPrimitive(red, new PointD(3, 0), 0, 0) { ColorSpace = FilterColorSpace.LinearRgb }),
+            new FilterGraph(new DiffuseLightingPrimitive(new DistantLight(0, 90), red) { SurfaceScale = 0, ColorSpace = FilterColorSpace.Srgb }),
+            new FilterGraph(new DiffuseLightingPrimitive(new DistantLight(0, 90), red) { SurfaceScale = 0, ColorSpace = FilterColorSpace.LinearRgb }),
+            new FilterGraph(new ImagePrimitive(canvas => canvas.FillRectangle(red, new Rectangle(0, 0, 16, 16)))),
+        ];
+        foreach (var filter in graphs)
+        {
+            Assert.Equal(expected, Draw(canvas => canvas.Filter(filter, inner => inner.FillRectangle(Colors.Black, new Rectangle(1, 4, 7, 8)))), new SampleComparer(1));
+        }
+
+        static Rgba32 Draw(DrawingAction action)
+        {
+            using var image = new Image<Rgba32>(16, 16);
+            image.Metadata.IccProfile = IccTestProfiles.Rgb(IccTestProfiles.DisplayP3Colorants, IccTestProfiles.SrgbCurve());
+            image.Draw(canvas => canvas.PaintProfile(IccProfile.Srgb, action), Ct);
+            return image.Frames[0][8, 8];
+        }
+    }
+
+    [Fact]
+    public void TheCallbackOfAnImagePrimitiveDrawsAsTheCanvasDoes()
+    {
+        // Hard edges, linear light, the tolerance of the curves: what the callbacks around the filter say. Its canvas is
+        // still the image it draws on
+        Assert.Equal(0, CountPartialPixels(static (canvas, draw) => canvas.Antialiasing(enabled: false, draw)));
+        Assert.NotEqual(0, CountPartialPixels(static (canvas, draw) => draw(canvas)));
+
+        AssertSame(static (canvas, draw) => canvas.Antialiasing(enabled: false, draw));
+        AssertSame(static (canvas, draw) => canvas.Compositing(CompositingSpace.LinearSrgb, draw));
+        AssertSame(static (canvas, draw) => canvas.Flattening(1.0 / 512, draw));
+        AssertSame(static (canvas, draw) => draw(canvas));
+
+        static void DrawContent(DrawingCanvas canvas)
+        {
+            Assert.Equal((32, 32), (canvas.Width, canvas.Height));
+            canvas.FillRectangle(new Rgba32(255, 0, 0), new Rectangle(2, 2, 20, 28));
+            canvas.FillCircle(new Rgba32(0, 255, 0, 128), new PointD(16.3, 15.2), 11.4);
+        }
+
+        static int CountPartialPixels(Action<DrawingCanvas, DrawingAction> render)
+        {
+            using var image = new Image<Rgba32>(32, 32);
+            var filter = new FilterGraph(new ImagePrimitive(static canvas => canvas.FillCircle(new Rgba32(0, 255, 0), new PointD(16.3, 15.2), 11.4)));
+            image.Draw(canvas => render(canvas, inner => inner.Filter(filter, static _ => { })), Ct);
+            var count = 0;
+            for (var i = 0; i < 32 * 32; i++)
+            {
+                count += image.Frames[0][i % 32, i / 32].A is not (0 or 255) ? 1 : 0;
+            }
+
+            return count;
+        }
+
+        static void AssertSame(Action<DrawingCanvas, DrawingAction> render)
+        {
+            using var layer = new Image<Rgba32>(32, 32);
+            layer.Draw(canvas => render(canvas, static inner => inner.Layer(1, DrawContent)), Ct);
+            using var filtered = new Image<Rgba32>(32, 32);
+            var filter = new FilterGraph(new ImagePrimitive(DrawContent));
+            filtered.Draw(canvas => render(canvas, inner => inner.Filter(filter, static _ => { })), Ct);
+            Assert.Equal(DrawingTestSupport.ReadSamples(layer.Frames[0]), DrawingTestSupport.ReadSamples(filtered.Frames[0]));
+        }
+    }
+
+    [Fact]
+    public void AGroupHoldsOnlyThePixelsOfTheClipItStartsUnder()
+    {
+        // The shadow is cast in the clip by a rectangle outside of it: a layer keeps what is around the clip, and a
+        // group does not. A clip that starts in the group does not limit what it holds
+        Assert.NotEqual(0, Draw(static canvas => canvas.Clip(new RectangleD(20, 0, 20, 20), static clipped => clipped.Layer(1, DrawContent))));
+        Assert.Equal(0, Draw(static canvas => canvas.Clip(new RectangleD(20, 0, 20, 20), static clipped => clipped.Group(new GroupOptions(), DrawContent))));
+        Assert.NotEqual(0, Draw(static canvas => canvas.Group(new GroupOptions(), static grouped => grouped.Clip(new RectangleD(20, 0, 20, 20), DrawContent))));
+
+        static void DrawContent(DrawingCanvas canvas)
+            => canvas.Shadow(Colors.Black, new PointD(12, 0), 1, static inner => inner.FillRectangle(White, new Rectangle(10, 4, 6, 10)));
+
+        static int Draw(DrawingAction action)
+        {
+            using var image = new Image<Rgba32>(60, 20);
+            image.Draw(action, Ct);
+            return image.Frames[0][24, 9].A;
+        }
+    }
 
     [Fact]
     public void TheListsOfTheFiltersCannotBeChanged()

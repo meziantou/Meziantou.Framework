@@ -6,4 +6,4 @@ namespace Meziantou.Framework.Markdown.Parsing;
 /// of blocks that the content is in, the table and its containers in every enclosing document, which count in the nesting
 /// depth.
 /// </summary>
-internal sealed record CellContext(IEnumerable<string> References, IEnumerable<string> Footnotes, bool KeepsGridTable, int Depth);
+internal sealed record CellContext(SharedLabels? References, SharedLabels? Footnotes, bool KeepsGridTable, int Depth);

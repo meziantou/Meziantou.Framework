@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Imaging.Drawing;
 /// image): an image is drawn with <see cref="DrawingCanvas.DrawImage(ImageFrame, RectangleD, ImageSampling, double)"/>,
 /// an element with its own draw calls. The result is in sRGB, whatever <see cref="FilterPrimitive.ColorSpace"/> says,
 /// and converted when a primitive in linear light reads it. It has no input: by default, its subregion is the region of
-/// the filter.
+/// the filter. The callback draws as the canvas the filter is used on: with its antialiasing, its compositing space,
+/// the precision of its curves and the profile of the colors of its paints.
 /// </remarks>
 public sealed class ImagePrimitive : FilterPrimitive
 {

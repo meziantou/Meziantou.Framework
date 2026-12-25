@@ -26,8 +26,11 @@ internal static class TimeZoneInfoConverter
         return new TimeZoneIdentifier(zone.Id, zone.Id, zone);
     }
 
-    /// <summary>Gets whether an identifier is the one of an offset time zone created by <see cref="Convert"/>.</summary>
-    public static bool IsOffsetIdentifier(string identifier) => identifier is ['+' or '-', ..];
+    /// <summary>
+    /// Gets whether a zone is an offset time zone created by <see cref="Convert"/>. The identifier is not enough: a
+    /// <see cref="TimeZoneInfo"/> with daylight saving time can have an identifier such as "+01:00".
+    /// </summary>
+    public static bool IsOffsetTimeZone(TimeZoneIdentifier timeZone) => timeZone.Identifier is ['+' or '-', ..] && timeZone.Zone.IsFixed;
 
     private static NamedTimeZone CreateZone(TimeZoneInfo timeZone)
     {

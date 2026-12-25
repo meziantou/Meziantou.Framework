@@ -1,22 +1,47 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.Versioning;
 
 namespace Meziantou.Framework.WasmEngine.Components.Runtime;
 
 /// <summary>
 /// The component model state of a store (canonical ABI "Store"): the waiting threads, the lock down after a trap, the
-/// operations of the host that complete later, and the workers that run the threads of the asynchronous calls.
+/// operations of the host that complete later, and the workers that run the threads that need a stack of their own.
 /// </summary>
 internal sealed class ComponentStoreState : IDisposable
 {
+    /// <summary>The approximate size of an error context without its message.</summary>
+    private const int ErrorContextOverhead = 64;
+
     private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _posted = new();
-    private readonly SemaphoreSlim _postedSignal = new(0);
-    private readonly ConcurrentBag<ContinuationWorker> _idleWorkers = [];
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The operations of the host can end after the store is disposed, and the wait handle of the event is not used")]
+    private readonly ManualResetEventSlim _postedSignal = new();
+    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "The list is empty on the browser, which has no worker")]
+    private readonly Stack<ContinuationWorker> _idleWorkers = new();
     private readonly HashSet<Continuation> _liveContinuations = [];
     private readonly CancellationTokenSource _disposedCancellation = new();
+
+    // The handles of the components that own a resource of the host whose type has a destructor, in the order they were
+    // created: the destructors of the remaining ones run when the store is disposed
+    private readonly LinkedList<ResourceHandle> _ownedHostResources = [];
+
+    // The threads parked by an inline thread (see ComponentThread.Parked)
+    private readonly LinkedList<ComponentThread> _parked = [];
     private int _pendingHostOperations;
-    private bool _disposed;
+    private int _usedWorkers;
+    private long _handles;
+    private long _collectedHandles;
+    private long _errorContextsSize;
+    private long _collectedErrorContextsSize;
+    private volatile bool _disposed;
+
+#if DEBUG
+    // Checks that no signal is missing: a thread whose condition is met is always in the list of the candidates
+    private readonly HashSet<ComponentThread> _allWaiting = [];
+#endif
 
     public ComponentStoreState(ManagedStore store)
     {
@@ -30,10 +55,16 @@ internal sealed class ComponentStoreState : IDisposable
     /// <summary>The token that is cancelled when the store is disposed (see <see cref="ComponentCallContext.StoreDisposedToken"/>).</summary>
     public CancellationToken DisposedToken { get; }
 
-    /// <summary>The threads waiting for a condition, in the order they started to wait.</summary>
-    public List<ComponentThread> Waiting { get; } = [];
+    /// <summary>
+    /// The waiting threads whose condition can be met, in the order they became candidates. The other waiting threads are in
+    /// the <see cref="WaitQueue"/> of the change that they wait for, so the scheduler does not evaluate their conditions again.
+    /// </summary>
+    public LinkedList<ComponentThread> Candidates { get; } = [];
 
     public int NestingDepth { get; set; }
+
+    /// <summary>The number of workers that run or block a continuation.</summary>
+    public int UsedWorkers => Volatile.Read(ref _usedWorkers);
 
     public bool IsLockedDown { get; private set; }
 
@@ -44,11 +75,88 @@ internal sealed class ComponentStoreState : IDisposable
 
     public void LockDown() => IsLockedDown = true;
 
+    /// <summary>
+    /// Locks the store, and returns <see langword="false"/>: it is the filter of a catch clause that does not catch the
+    /// exception (a catch clause that throws the exception again uses more stack).
+    /// </summary>
+    public bool LockDownOnException()
+    {
+        LockDown();
+        return false;
+    }
+
     public void ThrowIfLockedDown()
     {
         if (IsLockedDown)
             throw new WasmTrapException("the store is locked down: a component trapped");
     }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Limits
+    // ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Counts a handle, before it is added to the table of an instance.</summary>
+    public void CountHandle()
+    {
+        if (_handles >= Store.Options.MaxComponentHandles)
+        {
+            // The handles of the instances that were collected do not exist anymore
+            _handles -= Interlocked.Exchange(ref _collectedHandles, 0);
+            ComponentTrap.ThrowIf(_handles >= Store.Options.MaxComponentHandles, "the components of the store have too many handles");
+        }
+
+        _handles++;
+    }
+
+    public void ReleaseHandle() => _handles--;
+
+    /// <summary>Counts the message of an error context, before its handle is added to the table of an instance: returns its size.</summary>
+    public long CountErrorContext(ComponentErrorContext errorContext)
+    {
+        var size = ErrorContextOverhead + ((long)errorContext.DebugMessage.Length * sizeof(char));
+        if (_errorContextsSize + size > Store.Options.MaxComponentErrorContextsSize)
+        {
+            _errorContextsSize -= Interlocked.Exchange(ref _collectedErrorContextsSize, 0);
+            ComponentTrap.ThrowIf(_errorContextsSize + size > Store.Options.MaxComponentErrorContextsSize, "the error contexts of the store are too large");
+        }
+
+        _errorContextsSize += size;
+        return size;
+    }
+
+    public void ReleaseErrorContext(long size) => _errorContextsSize -= size;
+
+    /// <summary>Releases what an instance that is collected still has (called by its finalizer, on another thread).</summary>
+    public void ReleaseCollectedInstance(long handles, long errorContextsSize)
+    {
+        Interlocked.Add(ref _collectedHandles, handles);
+        Interlocked.Add(ref _collectedErrorContextsSize, errorContextsSize);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Resources of the host
+    // ------------------------------------------------------------------------------------------------------------
+
+    public void AddOwnedResource(ResourceHandle handle)
+    {
+        if (handle.Type.HostDestructor is not null)
+        {
+            handle.OwnedNode = _ownedHostResources.AddLast(handle);
+        }
+    }
+
+    public void RemoveOwnedResource(ResourceHandle handle)
+    {
+        if (handle.OwnedNode is { } node)
+        {
+            handle.OwnedNode = null;
+            _ownedHostResources.Remove(node);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Operations of the host
+    // ------------------------------------------------------------------------------------------------------------
 
     public void BeginHostOperation() => Interlocked.Increment(ref _pendingHostOperations);
 
@@ -60,28 +168,30 @@ internal sealed class ComponentStoreState : IDisposable
             return;
 
         _posted.Enqueue((callback, state));
-        try
-        {
-            _postedSignal.Release();
-        }
-        catch (ObjectDisposedException)
-        {
-            // The store is disposed: nothing waits for the callback anymore
-        }
+        _postedSignal.Set();
     }
 
-    /// <summary>Runs the callbacks posted by the host operations that completed: returns whether one ran.</summary>
+    /// <summary>
+    /// Runs the callbacks posted by the host operations that completed: returns whether one ran. The callbacks that they
+    /// post run the next time, so a loop of the host that yields does not prevent the threads of the store from running.
+    /// </summary>
     public bool RunPosted()
     {
         var ran = false;
-        while (_posted.TryDequeue(out var item))
+        for (var count = _posted.Count; count > 0 && _posted.TryDequeue(out var item); count--)
         {
             ran = true;
+            CheckInterrupt();
             var previous = System.Threading.SynchronizationContext.Current;
             System.Threading.SynchronizationContext.SetSynchronizationContext(SynchronizationContext);
             try
             {
                 item.Callback(item.State);
+            }
+            catch (WasmThrowException ex)
+            {
+                // The code of the component that waits cannot catch an exception of the host
+                throw ComponentTrap.CreateFromException(ex);
             }
             finally
             {
@@ -92,19 +202,43 @@ internal sealed class ComponentStoreState : IDisposable
         return ran;
     }
 
+    /// <summary>
+    /// Runs the posted callbacks, and the ones that they post, before a call returns. An operation of the host that always
+    /// yields continues during the next call: it does not prevent this one from returning.
+    /// </summary>
+    public void RunRemainingPosted()
+    {
+        const int MaxPasses = 1000;
+        for (var i = 0; i < MaxPasses && RunPosted(); i++)
+        {
+        }
+    }
+
     /// <summary>Waits until a host operation posts a callback (the callbacks are run by <see cref="RunPosted"/>).</summary>
     [UnsupportedOSPlatform("browser")]
     public void WaitForPosted()
     {
-        while (_posted.IsEmpty)
+        while (true)
         {
-            if (Volatile.Read(ref _pendingHostOperations) <= 0)
+            // The event is reset before the queue is read: a callback posted after that sets it again
+            _postedSignal.Reset();
+            if (!_posted.IsEmpty || Volatile.Read(ref _pendingHostOperations) <= 0)
                 return;
 
             Store.CheckInterrupt();
             _postedSignal.Wait(TimeSpan.FromMilliseconds(50));
         }
     }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Scheduler
+    // ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Lets the host interrupt the loops of the scheduler: the code that they run can be too short to check the interruption.
+    /// As in the code, the action of the store is called when the timer of the interruptions asked for it.
+    /// </summary>
+    public void CheckInterrupt() => Store.Machine.CheckInterrupt();
 
     /// <summary>
     /// Runs the waiting threads that are ready and the host callbacks until <paramref name="done"/> is true: the
@@ -114,8 +248,10 @@ internal sealed class ComponentStoreState : IDisposable
     {
         while (!done())
         {
-            if (RunPosted())
-                continue;
+            CheckInterrupt();
+            var ranPosted = RunPosted();
+            if (ranPosted && done())
+                return;
 
             var candidate = FindReadyThread(instance);
             if (candidate is not null)
@@ -123,6 +259,9 @@ internal sealed class ComponentStoreState : IDisposable
                 candidate.Resume();
                 continue;
             }
+
+            if (ranPosted)
+                continue;
 
             if (HasPendingHostOperations)
             {
@@ -140,65 +279,118 @@ internal sealed class ComponentStoreState : IDisposable
     /// <summary>Resumes the continuations parked to let an inline thread lower on another stack run, until none is left.</summary>
     public void RunParked()
     {
-        while (Waiting.FirstOrDefault(thread => thread.Parked) is { } thread)
+        while (_parked.First is { } node)
         {
-            thread.Resume();
+            CheckInterrupt();
+            node.Value.Resume();
         }
     }
+
+    public void AddParked(LinkedListNode<ComponentThread> node) => _parked.AddLast(node);
+
+    public void RemoveParked(LinkedListNode<ComponentThread> node) => _parked.Remove(node);
 
     public ComponentThread? FindReadyThread(ComponentInstanceState? instance)
     {
-        foreach (var thread in Waiting)
+        var candidates = instance is null ? Candidates : instance.Candidates;
+        while (candidates.First is { } node)
         {
-            if ((instance is null || thread.Task.Instance == instance) && thread.Ready())
+            var thread = node.Value;
+            if (thread.Ready())
                 return thread;
+
+            // The thread is a candidate again after the change that it waits for
+            thread.Sleep();
         }
 
+        CheckNoReadyThread(instance);
         return null;
     }
 
-    [UnsupportedOSPlatform("browser")]
-    public void Register(Continuation continuation)
+    [Conditional("DEBUG")]
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "The method has no body in Release")]
+    public void AddWaiting(ComponentThread thread)
     {
+#if DEBUG
+        _allWaiting.Add(thread);
+#endif
+    }
+
+    [Conditional("DEBUG")]
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "The method has no body in Release")]
+    public void RemoveWaiting(ComponentThread thread)
+    {
+#if DEBUG
+        _allWaiting.Remove(thread);
+#endif
+    }
+
+    [Conditional("DEBUG")]
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "The method has no body in Release")]
+    private void CheckNoReadyThread(ComponentInstanceState? instance)
+    {
+#if DEBUG
+        foreach (var thread in _allWaiting)
+        {
+            Debug.Assert((instance is not null && thread.Task.Instance != instance) || !thread.Ready(), "A thread is ready, but it is not in the list of the candidates");
+        }
+#endif
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Continuations and workers
+    // ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Starts a body on a worker: the continuation returns when the body blocks or ends.</summary>
+    [UnsupportedOSPlatform("browser")]
+    public void StartOnWorker(Continuation continuation, IComponentThreadBody body)
+    {
+        ComponentTrap.ThrowIf(_usedWorkers >= Store.Options.MaxComponentThreads, "the components of the store use too many threads");
+        ContinuationWorker? worker;
+        lock (_idleWorkers)
+        {
+            _idleWorkers.TryPop(out worker);
+        }
+
+        worker ??= new ContinuationWorker(this);
         lock (_liveContinuations)
         {
             _liveContinuations.Add(continuation);
         }
+
+        _usedWorkers++;
+        continuation.Signals = worker.Signals;
+        worker.Start(continuation, body);
     }
 
+    /// <summary>Called by a worker when its body ended, before control returns to the thread that resumed the continuation: the next body can use the worker at once.</summary>
     [UnsupportedOSPlatform("browser")]
-    public void Unregister(Continuation continuation)
+    public void ReturnWorker(ContinuationWorker worker, Continuation continuation)
     {
         lock (_liveContinuations)
         {
             _liveContinuations.Remove(continuation);
         }
-    }
 
-    [UnsupportedOSPlatform("browser")]
-    public void StartOnWorker(Action body)
-    {
-        if (!_idleWorkers.TryTake(out var worker))
+        // The threads of a store that is disposed end at the same time
+        Interlocked.Decrement(ref _usedWorkers);
+        lock (_idleWorkers)
         {
-            worker = new ContinuationWorker(this);
+            if (!_disposed)
+            {
+                _idleWorkers.Push(worker);
+                return;
+            }
         }
 
-        worker.Start(body);
+        worker.Stop();
     }
 
-    [UnsupportedOSPlatform("browser")]
-    public void ReturnWorker(ContinuationWorker worker)
-    {
-        if (_disposed)
-        {
-            worker.Stop();
-            return;
-        }
-
-        _idleWorkers.Add(worker);
-    }
-
-    /// <summary>Releases the threads that are blocked: their calls end with an exception that does not reach the host.</summary>
+    /// <summary>
+    /// Releases the threads that are blocked (their calls end with an exception that does not reach the host), and the
+    /// resources of the host that the components still own. The functions of the store cannot be called anymore.
+    /// </summary>
+    /// <exception cref="AggregateException">Several destructors, or callbacks of <see cref="DisposedToken"/>, threw an exception. A single exception is thrown as is.</exception>
     public void Dispose()
     {
         _disposed = true;
@@ -216,22 +408,52 @@ internal sealed class ComponentStoreState : IDisposable
                 continuation.Abandon();
             }
 
-            while (_idleWorkers.TryTake(out var worker))
+            lock (_idleWorkers)
             {
-                worker.Stop();
+                while (_idleWorkers.TryPop(out var worker))
+                {
+                    worker.Stop();
+                }
             }
         }
 
-        _postedSignal.Dispose();
-
-        // The operations of the host that outlive their call release their resources: their continuations do not run anymore
+        // The operations of the host that outlive their call stop, then the resources are released: the last one that the
+        // components received is the first one released, since it can depend on the previous ones
+        List<Exception>? exceptions = null;
         try
         {
             _disposedCancellation.Cancel();
         }
-        finally
+        catch (AggregateException ex)
         {
-            _disposedCancellation.Dispose();
+            (exceptions ??= []).AddRange(ex.InnerExceptions);
+        }
+
+        _disposedCancellation.Dispose();
+        while (_ownedHostResources.Last is { Value: var handle })
+        {
+            RemoveOwnedResource(handle);
+            handle.Destroyed = true;
+            handle.Resource.Dropped = true;
+            try
+            {
+                handle.Type.HostDestructor!(handle.Resource);
+            }
+#pragma warning disable CA1031 // The other destructors run, then the exception is thrown
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                (exceptions ??= []).Add(ex);
+            }
+        }
+
+        if (exceptions is [var single])
+        {
+            ExceptionDispatchInfo.Capture(single).Throw();
+        }
+        else if (exceptions is not null)
+        {
+            throw new AggregateException(exceptions);
         }
     }
 }
@@ -246,57 +468,107 @@ internal sealed class ComponentSynchronizationContext(ComponentStoreState store)
     public override SynchronizationContext CreateCopy() => this;
 }
 
-/// <summary>An OS thread that runs the bodies of continuations, with its own interpreter for the store.</summary>
+/// <summary>
+/// A worker of a store: an OS thread, and the interpreter that it uses for the store. The OS thread does not reference the
+/// worker while it is idle, so the store can be collected: the finalizer of the worker ends the OS thread.
+/// </summary>
 [UnsupportedOSPlatform("browser")]
-[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "The worker ends when its store is disposed: the semaphore is released, and its thread exits")]
+[SuppressMessage("Design", "MA0055:Do not use finalizer", Justification = "The finalizer ends the OS thread of a store that is collected without being disposed")]
 internal sealed class ContinuationWorker
 {
     private const int StackSize = 16 * 1024 * 1024;
 
     private readonly ComponentStoreState _store;
-    private readonly SemaphoreSlim _signal = new(0);
-    private Action? _body;
-    private bool _stopped;
+    private readonly Machine _machine;
+    private readonly WorkerThread _thread;
 
     public ContinuationWorker(ComponentStoreState store)
     {
         _store = store;
-        var thread = new Thread(Run, StackSize) { IsBackground = true, Name = "WasmEngine component thread" };
-        thread.Start();
+        _machine = store.Store.CreateThreadMachine();
+        _thread = new WorkerThread();
+        try
+        {
+            new Thread(_thread.Run, StackSize) { IsBackground = true, Name = "WasmEngine component thread" }.Start();
+        }
+        catch (Exception ex) when (ex is OutOfMemoryException or ThreadStartException)
+        {
+            // The system limits the threads of the process, below the limit of the store
+            Stop();
+            throw ComponentTrap.Create("the system cannot create a thread for the component");
+        }
     }
 
-    public void Start(Action body)
-    {
-        _body = body;
-        _signal.Release();
-    }
+    ~ContinuationWorker() => _thread.Stop();
 
+    public ContinuationSignals Signals { get; } = new();
+
+    public void Start(Continuation continuation, IComponentThreadBody body) => _thread.Start(this, continuation, body);
+
+    /// <summary>Ends the OS thread, once its body ended.</summary>
     public void Stop()
     {
-        _stopped = true;
-        _signal.Release();
+        GC.SuppressFinalize(this);
+        _store.Store.ReleaseThreadMachine(_machine);
+        _thread.Stop();
     }
 
-    private void Run()
+    private void Run(Continuation continuation, IComponentThreadBody body)
     {
-        var machine = _store.Store.CreateThreadMachine();
+        ManagedStore.SetThreadMachine(_machine);
         try
+        {
+            continuation.RunBody(body);
+        }
+        finally
+        {
+            // The worker can run another body as soon as it is returned: this method does not use its fields after that
+            ManagedStore.SetThreadMachine(null);
+            _store.ReturnWorker(this, continuation);
+            continuation.End();
+        }
+    }
+
+    /// <summary>The part of a worker that its OS thread references.</summary>
+    [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "The thread waits for the semaphore until it is stopped")]
+    private sealed class WorkerThread
+    {
+        private readonly SemaphoreSlim _signal = new(0);
+        private (ContinuationWorker Worker, Continuation Continuation, IComponentThreadBody Body)? _work;
+        private volatile bool _stopped;
+
+        public void Start(ContinuationWorker worker, Continuation continuation, IComponentThreadBody body)
+        {
+            _work = (worker, continuation, body);
+            _signal.Release();
+        }
+
+        public void Stop()
+        {
+            _stopped = true;
+            _signal.Release();
+        }
+
+        public void Run()
         {
             while (true)
             {
                 _signal.Wait();
-                if (_stopped)
+                if (!RunWork())
                     return;
-
-                var body = _body!;
-                _body = null;
-                body();
-                _store.ReturnWorker(this);
             }
         }
-        finally
+
+        // In its own method: its frame references the worker, and it does not exist while the thread is idle
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool RunWork()
         {
-            _store.Store.ReleaseThreadMachine(machine);
+            if (_work is not var (worker, continuation, body))
+                return !_stopped;
+
+            _work = null;
+            worker.Run(continuation, body);
+            return true;
         }
     }
 }
@@ -321,145 +593,222 @@ internal sealed class ContinuationAbandonedException : Exception
     }
 }
 
-/// <summary>A suspended computation (canonical ABI "Continuation"): a body that runs on a worker, and resumes when its lock is released.</summary>
+/// <summary>
+/// The signals between a worker and the thread that resumes its continuation. They belong to the worker, which runs many
+/// short continuations: the first wait on a new semaphore is slow.
+/// </summary>
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "A thread can wait for a semaphore until the store is disposed")]
+internal sealed class ContinuationSignals
+{
+    /// <summary>Released to let the blocked body continue.</summary>
+    public SemaphoreSlim Resumed { get; } = new(0);
+
+    /// <summary>Released when the body blocks or ends.</summary>
+    public SemaphoreSlim Returned { get; } = new(0);
+}
+
+/// <summary>
+/// The computation of a thread that has a stack of its own (canonical ABI "Continuation"): a body that runs on a worker.
+/// Control goes back and forth between the worker and the thread that resumes the continuation, and only one of them runs.
+/// </summary>
 [UnsupportedOSPlatform("browser")]
-[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "A thread can wait for the semaphore until the store is disposed")]
-internal sealed class Continuation
+internal sealed class Continuation(ComponentThread thread)
 {
     [ThreadStatic]
-    private static Handler? s_handler;
+    private static Continuation? s_current;
 
-    private readonly SemaphoreSlim _lock = new(0);
-    private bool _abandoned;
-
-    public Handler? Handler { get; set; }
+    private ComponentThread? _switchTo;
+    private Exception? _error;
+    private bool _ended;
+    private volatile bool _abandoned;
 
     /// <summary>The thread whose continuation runs on the current OS thread, or null outside of a continuation.</summary>
-    public static ComponentThread? RunningThread => s_handler?.CurrentThread;
+    public static ComponentThread? RunningThread => s_current?.Thread;
 
-    public static Continuation New(ComponentStoreState store, Func<ComponentThread?> body)
+    public ComponentThread Thread { get; } = thread;
+
+    /// <summary>The signals of the worker that runs the body (set before it starts).</summary>
+    public ContinuationSignals Signals { get; set; } = null!;
+
+    /// <summary>Starts the body on a worker, and returns when it blocks or ends (see <see cref="Resume"/>).</summary>
+    public (bool Ended, ComponentThread? SwitchTo) Start(ComponentStoreState store, IComponentThreadBody body)
     {
-        var continuation = new Continuation();
-        store.Register(continuation);
-        store.StartOnWorker(() =>
-        {
-            if (!continuation.Acquire())
-                return;
-
-            s_handler = continuation.Handler;
-            ComponentThread.Current = s_handler!.CurrentThread;
-            ComponentThread? result = null;
-            Exception? error = null;
-            try
-            {
-                result = body();
-            }
-            catch (ContinuationAbandonedException)
-            {
-                return;
-            }
-#pragma warning disable CA1031 // The exception is rethrown by the thread that resumed the continuation
-            catch (Exception ex)
-#pragma warning restore CA1031
-            {
-                error = ex;
-            }
-            finally
-            {
-                store.Unregister(continuation);
-            }
-
-            var handler = s_handler!;
-            s_handler = null;
-            ComponentThread.Current = null;
-            handler.Continuation = null;
-            handler.Result = result;
-            handler.Error = error;
-            handler.Lock.Release();
-        });
-
-        return continuation;
+        store.StartOnWorker(this, body);
+        return WaitUntilReturned();
     }
 
-    /// <summary>Resumes a continuation, and returns when it blocks (with its new continuation and the thread it switches to) or ends (null).</summary>
-    public static (Continuation? Continuation, ComponentThread? SwitchTo) Resume(Continuation continuation, ComponentThread currentThread)
+    /// <summary>Resumes the blocked body, and returns when it blocks again (with the thread it switches to) or ends.</summary>
+    public (bool Ended, ComponentThread? SwitchTo) Resume()
     {
-        var handler = new Handler(currentThread);
-        continuation.Handler = handler;
-        continuation._lock.Release();
-        handler.Lock.Wait();
-        if (handler.Error is { } error)
+        Signals.Resumed.Release();
+        return WaitUntilReturned();
+    }
+
+    private (bool Ended, ComponentThread? SwitchTo) WaitUntilReturned()
+    {
+        Signals.Returned.Wait();
+        if (_error is { } error)
         {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+            ExceptionDispatchInfo.Capture(error).Throw();
         }
 
-        return (handler.Continuation, handler.Result);
+        var switchTo = _switchTo;
+        _switchTo = null;
+        return (_ended, switchTo);
+    }
+
+    /// <summary>Runs the body on the current OS thread, which is a worker.</summary>
+    public void RunBody(IComponentThreadBody body)
+    {
+        s_current = this;
+        ComponentThread.Current = Thread;
+        try
+        {
+            body.Run(Thread);
+        }
+        catch (ContinuationAbandonedException)
+        {
+            // Nothing waits for the continuation: its store is disposed
+        }
+#pragma warning disable CA1031 // The exception is thrown by the thread that resumed the continuation
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            _error = ex;
+        }
+        finally
+        {
+            s_current = null;
+            ComponentThread.Current = null;
+        }
+    }
+
+    /// <summary>Returns control to the thread that resumed the continuation, once its body ended.</summary>
+    public void End()
+    {
+        _ended = true;
+        Signals.Returned.Release();
     }
 
     /// <summary>Blocks the current continuation: control returns to the thread that resumed it.</summary>
-    public static void Block(ComponentStoreState store, ComponentThread? switchTo)
+    public static void Block(ComponentThread? switchTo)
     {
-        var continuation = new Continuation();
-        store.Register(continuation);
-        var handler = s_handler ?? throw new InvalidOperationException("The thread is not running in a continuation");
-        handler.Continuation = continuation;
-        handler.Result = switchTo;
-        handler.Lock.Release();
-        if (!continuation.Acquire())
+        var continuation = s_current ?? throw new InvalidOperationException("The thread is not running in a continuation");
+        continuation._switchTo = switchTo;
+        continuation.Signals.Returned.Release();
+        continuation.Signals.Resumed.Wait();
+        if (continuation._abandoned)
             throw new ContinuationAbandonedException();
 
-        store.Unregister(continuation);
-        s_handler = continuation.Handler;
-        ComponentThread.Current = s_handler!.CurrentThread;
+        ComponentThread.Current = continuation.Thread;
     }
 
-    private bool Acquire()
-    {
-        _lock.Wait();
-        return !_abandoned;
-    }
-
+    /// <summary>Unwinds the blocked body: its store is disposed.</summary>
     public void Abandon()
     {
         _abandoned = true;
-        _lock.Release();
+        Signals.Resumed.Release();
     }
 }
 
-/// <summary>The link between a resumed continuation and the thread that resumed it.</summary>
-internal sealed class Handler(ComponentThread currentThread)
+/// <summary>
+/// The code of a thread. When it waits between two calls of the code of the component, it does not need to keep its stack:
+/// it calls <see cref="ComponentThread.WaitForNextStep"/> and returns, and <see cref="Run"/> is called again when the thread is resumed.
+/// </summary>
+internal interface IComponentThreadBody
 {
-    public SemaphoreSlim Lock { get; } = new(0);
+    void Run(ComponentThread thread);
+}
 
-    public ComponentThread CurrentThread { get; } = currentThread;
+/// <summary>The waiting threads that no candidate list has, until a change that can meet their condition.</summary>
+internal sealed class WaitQueue
+{
+    public LinkedList<ComponentThread> Threads { get; } = [];
 
-    public Continuation? Continuation { get; set; }
+    /// <summary>The change happened: the conditions of the threads are evaluated again.</summary>
+    public void Signal()
+    {
+        while (Threads.First is { } node)
+        {
+            node.Value.Wake();
+        }
+    }
+}
 
-    public ComponentThread? Result { get; set; }
+/// <summary>The condition that a waiting thread waits for (canonical ABI "ready_func").</summary>
+internal abstract class WaitCondition
+{
+    /// <summary>The thread only lets the other threads run.</summary>
+    public static WaitCondition Always { get; } = new AlwaysCondition();
 
-    public Exception? Error { get; set; }
+    /// <summary>The task can enter its instance.</summary>
+    public static WaitCondition CanEnter { get; } = new CanEnterCondition();
+
+    /// <summary>No thread runs exclusively in the instance.</summary>
+    public static WaitCondition NoExclusiveThread { get; } = new NoExclusiveThreadCondition();
+
+    public abstract bool IsMet(ComponentThread thread);
+
+    /// <summary>When the condition is not met: the queue that is signaled by the changes that can meet it.</summary>
+    public abstract WaitQueue GetQueue(ComponentThread thread);
+
+    private sealed class AlwaysCondition : WaitCondition
+    {
+        public override bool IsMet(ComponentThread thread) => true;
+
+        public override WaitQueue GetQueue(ComponentThread thread) => throw new UnreachableException();
+    }
+
+    private sealed class CanEnterCondition : WaitCondition
+    {
+        public override bool IsMet(ComponentThread thread) => !thread.Task.HasBackpressure();
+
+        public override WaitQueue GetQueue(ComponentThread thread) => thread.Task.Instance.EntryQueue;
+    }
+
+    private sealed class NoExclusiveThreadCondition : WaitCondition
+    {
+        public override bool IsMet(ComponentThread thread) => thread.Task.Instance.ExclusiveThread is null;
+
+        public override WaitQueue GetQueue(ComponentThread thread) => thread.Task.Instance.EntryQueue;
+    }
 }
 
 /// <summary>
 /// A thread of the component model (canonical ABI "Thread"). The thread of a synchronous call runs inline, on the stack of
-/// its caller: when it waits, it runs the other ready threads of its instance. The other threads are continuations.
+/// its caller: when it waits, it runs the other ready threads of its instance. The other threads run their body on the stack
+/// of the thread that resumes them when their instance cannot block in the middle of its code (see
+/// <see cref="ComponentInstanceState.CanBlock"/>), and on a worker otherwise.
 /// </summary>
 internal sealed class ComponentThread
 {
     [ThreadStatic]
     private static ComponentThread? s_current;
 
-    private Continuation? _continuation;
+    private readonly IComponentThreadBody? _body;
+
+    // The blocked continuation, when the body is suspended in the middle of its code
+    private object? _continuation;
+    private WaitCondition? _condition;
+    private bool _hasNextStep;
     private bool _running;
     private bool _exited;
     private bool _inlineBlocked;
+    private bool _usesStackOfCaller;
     private int _osThreadId;
     private long[]? _storage;
 
-    private ComponentThread(ComponentTask task, bool inline)
+    // The places of the thread in the lists of the scheduler. A waiting thread is a candidate of its store and of its
+    // instance, or in the queue of a change
+    private LinkedListNode<ComponentThread>? _storeNode;
+    private LinkedListNode<ComponentThread>? _node;
+    private LinkedListNode<ComponentThread>? _parkedNode;
+    private WaitQueue? _queue;
+
+    private ComponentThread(ComponentTask task, IComponentThreadBody? body)
     {
         Task = task;
-        IsInline = inline;
+        _body = body;
     }
 
     public static ComponentThread? Current
@@ -470,9 +819,7 @@ internal sealed class ComponentThread
 
     public ComponentTask Task { get; }
 
-    public bool IsInline { get; }
-
-    public Func<bool>? ReadyFunc { get; private set; }
+    public bool IsInline => _body is null;
 
     public int? Index { get; set; }
 
@@ -483,27 +830,14 @@ internal sealed class ComponentThread
 
     private ComponentStoreState Store => Task.Instance.Store;
 
-    /// <summary>Creates a suspended thread whose body runs in a continuation.</summary>
-    public static ComponentThread CreateContinuation(ComponentTask task, Action body)
-    {
-        if (OperatingSystem.IsBrowser())
-            throw new PlatformNotSupportedException("The asynchronous functions and the threads of the components are not supported on the browser");
-
-        var thread = new ComponentThread(task, inline: false);
-        thread._continuation = Continuation.New(task.Instance.Store, () =>
-        {
-            body();
-            return null;
-        });
-
-        return thread;
-    }
+    /// <summary>Creates a suspended thread: its body runs when it is resumed. It does not use an OS thread until then.</summary>
+    public static ComponentThread Create(ComponentTask task, IComponentThreadBody body) => new(task, body) { _hasNextStep = true };
 
     /// <summary>Creates a running thread whose body runs inline on the current OS thread.</summary>
-    public static ComponentThread CreateInline(ComponentTask task) => new(task, inline: true) { _running = true, _osThreadId = Environment.CurrentManagedThreadId };
+    public static ComponentThread CreateInline(ComponentTask task) => new(task, body: null) { _running = true, _osThreadId = Environment.CurrentManagedThreadId };
 
     /// <summary>Whether the continuation of the thread blocked to let an inline thread lower on another stack run: it runs before the call of the host returns.</summary>
-    public bool Parked { get; private set; }
+    private bool Parked => _parkedNode is not null;
 
     public bool Running => _running && !_inlineBlocked;
 
@@ -511,11 +845,11 @@ internal sealed class ComponentThread
 
     public bool Blocked => !Running && !Exited;
 
-    public bool Suspended => Blocked && ReadyFunc is null;
+    public bool Suspended => Blocked && _condition is null;
 
-    public bool Waiting => Blocked && ReadyFunc is not null;
+    public bool Waiting => Blocked && _condition is not null;
 
-    public bool Ready() => Waiting && ReadyFunc!();
+    public bool Ready() => Waiting && _condition!.IsMet(this);
 
     public void MarkExited()
     {
@@ -523,25 +857,66 @@ internal sealed class ComponentThread
         _exited = true;
     }
 
-    public void StartWaiting(Func<bool> readyFunc)
+    private void StartWaiting(WaitCondition condition)
     {
-        ReadyFunc = readyFunc;
+        _condition = condition;
         if (!IsInline)
         {
-            Store.Waiting.Add(this);
+            Store.AddWaiting(this);
+            AddCandidate();
         }
     }
 
     public void StopWaiting()
     {
-        ReadyFunc = null;
+        _condition = null;
         if (!IsInline)
         {
-            Store.Waiting.Remove(this);
+            Store.RemoveWaiting(this);
+            RemoveFromLists();
         }
     }
 
-    public void ResumeLater() => StartWaiting(() => true);
+    private void AddCandidate()
+    {
+        Store.Candidates.AddLast(_storeNode ??= new LinkedListNode<ComponentThread>(this));
+        Task.Instance.Candidates.AddLast(_node ??= new LinkedListNode<ComponentThread>(this));
+    }
+
+    private void RemoveFromLists()
+    {
+        if (_queue is { } queue)
+        {
+            _queue = null;
+            queue.Threads.Remove(_node!);
+        }
+        else
+        {
+            Store.Candidates.Remove(_storeNode!);
+            Task.Instance.Candidates.Remove(_node!);
+        }
+    }
+
+    /// <summary>The condition of the thread is not met: it is not a candidate until a change can meet it.</summary>
+    public void Sleep()
+    {
+        var queue = _condition!.GetQueue(this);
+        RemoveFromLists();
+        _queue = queue;
+        queue.Threads.AddLast(_node!);
+    }
+
+    /// <summary>A change can meet the condition of the thread.</summary>
+    public void Wake()
+    {
+        if (_queue is not null)
+        {
+            RemoveFromLists();
+            AddCandidate();
+        }
+    }
+
+    public void ResumeLater() => StartWaiting(WaitCondition.Always);
 
     /// <summary>Resumes a blocked thread (and the threads it switches to) until it blocks again or ends.</summary>
     public void Resume()
@@ -562,27 +937,27 @@ internal sealed class ComponentThread
             StopWaiting();
         }
 
-        Parked = false;
-        if (OperatingSystem.IsBrowser())
-            throw new PlatformNotSupportedException("The asynchronous functions and the threads of the components are not supported on the browser");
+        if (_parkedNode is { } parkedNode)
+        {
+            _parkedNode = null;
+            Store.RemoveParked(parkedNode);
+        }
 
         var thread = this;
         while (thread is not null)
         {
-            var continuation = thread._continuation!;
-            thread._continuation = null;
             thread._running = true;
             ComponentThread? next;
             try
             {
-                (thread._continuation, next) = Continuation.Resume(continuation, thread);
+                next = thread.RunUntilBlocked();
             }
             finally
             {
                 thread._running = false;
             }
 
-            if (thread._continuation is null)
+            if (thread._continuation is null && !thread._hasNextStep)
             {
                 thread._exited = true;
             }
@@ -598,6 +973,81 @@ internal sealed class ComponentThread
         }
     }
 
+    /// <summary>Runs the body until it blocks (returns the thread it switches to) or ends.</summary>
+    private ComponentThread? RunUntilBlocked()
+    {
+        bool ended;
+        ComponentThread? switchTo;
+        if (_continuation is not null)
+        {
+            if (OperatingSystem.IsBrowser())
+                throw new UnreachableException();
+
+            (ended, switchTo) = ((Continuation)_continuation).Resume();
+        }
+        else
+        {
+            _hasNextStep = false;
+
+            // The body returns when it waits between two calls of the code of the component: it needs a stack of its own only
+            // when the code can block. It also gets one when the stack of the caller is almost exhausted.
+            var canBlock = Task.Instance.CanBlock();
+            if (OperatingSystem.IsBrowser())
+            {
+                if (canBlock)
+                    throw new PlatformNotSupportedException("The asynchronous functions that block, and the threads of the components, are not supported on the browser");
+            }
+            else if (canBlock || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            {
+                var continuation = new Continuation(this);
+                _continuation = continuation;
+                (ended, switchTo) = continuation.Start(Store, _body!);
+                if (ended)
+                {
+                    _continuation = null;
+                }
+
+                return switchTo;
+            }
+
+            RunOnStackOfCaller();
+            return null;
+        }
+
+        if (ended)
+        {
+            _continuation = null;
+        }
+
+        return switchTo;
+    }
+
+    private void RunOnStackOfCaller()
+    {
+        var previous = Current;
+        Current = this;
+        _usesStackOfCaller = true;
+        try
+        {
+            _body!.Run(this);
+        }
+        finally
+        {
+            _usesStackOfCaller = false;
+            Current = previous;
+        }
+    }
+
+    /// <summary>
+    /// The body of the thread waits, and returns: its <see cref="IComponentThreadBody.Run"/> is called again when the thread is
+    /// resumed. The body that calls it must return right away.
+    /// </summary>
+    public void WaitForNextStep(WaitCondition condition)
+    {
+        _hasNextStep = true;
+        StartWaiting(condition);
+    }
+
     private void Block(ComponentThread? switchTo)
     {
         if (IsInline)
@@ -607,12 +1057,16 @@ internal sealed class ComponentThread
         }
 
         if (OperatingSystem.IsBrowser())
-            throw new PlatformNotSupportedException("The asynchronous functions and the threads of the components are not supported on the browser");
+            throw new PlatformNotSupportedException("The threads of the components are not supported on the browser");
 
-        Continuation.Block(Store, switchTo);
+        // The instance says that its code cannot block: blocking would suspend the frames of the caller too
+        if (_usesStackOfCaller)
+            throw new InvalidOperationException("The thread does not have a stack of its own");
+
+        Continuation.Block(switchTo);
     }
 
-    /// <summary>Waits, on the stack of the inline thread, until its ready function is true.</summary>
+    /// <summary>Waits, on the stack of the inline thread, until its condition is met.</summary>
     private void InlineWait(ComponentThread? switchTo)
     {
         // The thread is blocked while the thread it switches to runs: that thread can resume it
@@ -633,24 +1087,30 @@ internal sealed class ComponentThread
             var ranOther = switchTo is not null;
             while (true)
             {
-                if (ranOther && ReadyFunc is not null && ReadyFunc())
+                store.CheckInterrupt();
+                if (ranOther && _condition is not null && _condition.IsMet(this))
                     break;
 
-                if (store.RunPosted())
+                var ranPosted = store.RunPosted();
+                if (ranPosted)
                 {
                     ranOther = true;
-                    continue;
+                    if (_condition is not null && _condition.IsMet(this))
+                        break;
                 }
 
                 var candidate = store.FindReadyThread(instance);
-                if (candidate is not null && candidate != this)
+                if (candidate is not null)
                 {
                     candidate.Resume();
                     ranOther = true;
                     continue;
                 }
 
-                if (ReadyFunc is not null && ReadyFunc())
+                if (ranPosted)
+                    continue;
+
+                if (_condition is not null && _condition.IsMet(this))
                     break;
 
                 if (store.HasPendingHostOperations)
@@ -665,7 +1125,7 @@ internal sealed class ComponentThread
                 throw ComponentTrap.Create("deadlock detected: the synchronous call cannot complete");
             }
 
-            ReadyFunc = null;
+            _condition = null;
         }
         finally
         {
@@ -673,33 +1133,36 @@ internal sealed class ComponentThread
         }
     }
 
-    private void ParkContinuation(ComponentThread running)
+    [UnsupportedOSPlatform("browser")]
+    private static void ParkContinuation(ComponentThread running)
     {
-        if (OperatingSystem.IsBrowser())
-            throw new PlatformNotSupportedException("The asynchronous functions and the threads of the components are not supported on the browser");
-
         var current = Current;
-        running.Parked = true;
-        running.StartWaiting(() => true);
-        Continuation.Block(Store, switchTo: null);
+        if (!running.Parked)
+        {
+            running._parkedNode = new LinkedListNode<ComponentThread>(running);
+            running.Store.AddParked(running._parkedNode);
+        }
+
+        running.StartWaiting(WaitCondition.Always);
+        Continuation.Block(switchTo: null);
         Current = current;
     }
 
     public void Suspend() => Block(switchTo: null);
 
-    public void WaitUntil(Func<bool> readyFunc)
+    public void WaitUntil(WaitCondition condition)
     {
-        StartWaiting(readyFunc);
+        StartWaiting(condition);
         Block(switchTo: null);
     }
 
-    public void Yield() => WaitUntil(() => true);
+    public void Yield() => WaitUntil(WaitCondition.Always);
 
     public void SuspendThenResume(ComponentThread other) => Block(switchTo: other);
 
     public void YieldThenResume(ComponentThread other)
     {
-        StartWaiting(() => true);
+        StartWaiting(WaitCondition.Always);
         Block(switchTo: other);
     }
 
@@ -750,7 +1213,6 @@ internal sealed class CanonicalOptions
     public bool Is64 => Memory?.Type.Is64 ?? false;
 
     public int PointerSize => Is64 ? 8 : 4;
-
 }
 
 /// <summary>A call of a lifted function (canonical ABI "Task").</summary>
@@ -792,39 +1254,51 @@ internal sealed class ComponentTask
 
     public bool NeedsExclusive() => !Options.Async || Options.Callback is not null;
 
-    public bool EnterImplicitThread(ComponentThread thread)
+    public bool HasBackpressure() => Instance.Backpressure > 0 || (NeedsExclusive() && Instance.ExclusiveThread is not null);
+
+    /// <summary>
+    /// The implicit thread enters the instance (canonical ABI "enter_implicit_thread"). Returns false when it must wait: the
+    /// caller waits for <see cref="WaitCondition.CanEnter"/>, then calls <see cref="EnterAfterWait"/>.
+    /// </summary>
+    public bool TryEnterImplicitThread(ComponentThread thread)
     {
         ImplicitThread = thread;
-        if (Type.IsAsync && !EnterAsync(thread))
-            return false;
+        if (Type.IsAsync)
+        {
+            if (HasBackpressure() || Instance.WaitingToEnter > 0)
+            {
+                Instance.WaitingToEnter++;
+                return false;
+            }
+
+            AcquireExclusive(thread);
+        }
 
         thread.Index = Instance.Threads.Add(thread);
         return true;
     }
 
-    // The closure of the wait captures this: in its own method, so that the synchronous calls do not create it
-    private bool EnterAsync(ComponentThread thread)
+    /// <summary>The implicit thread waited to enter the instance: returns false when the call was cancelled before it started.</summary>
+    public bool EnterAfterWait(ComponentThread thread)
     {
-        var instance = Instance;
-        bool HasBackpressure() => instance.Backpressure > 0 || (NeedsExclusive() && instance.ExclusiveThread is not null);
-        if (HasBackpressure() || instance.WaitingToEnter > 0)
+        Instance.WaitingToEnter--;
+        if (DeliverPendingCancel())
         {
-            instance.WaitingToEnter++;
-            thread.WaitUntil(() => !HasBackpressure());
-            instance.WaitingToEnter--;
-            if (DeliverPendingCancel())
-            {
-                Cancel();
-                return false;
-            }
+            Cancel();
+            return false;
         }
 
+        AcquireExclusive(thread);
+        thread.Index = Instance.Threads.Add(thread);
+        return true;
+    }
+
+    private void AcquireExclusive(ComponentThread thread)
+    {
         if (NeedsExclusive())
         {
-            instance.ExclusiveThread = thread;
+            Instance.ExclusiveThread = thread;
         }
-
-        return true;
     }
 
     public void ExitImplicitThread()
@@ -849,6 +1323,11 @@ internal sealed class ComponentTask
             if (ImplicitThread!.Cancellable && ImplicitThread.Ready())
             {
                 ImplicitThread.Resume();
+            }
+            else
+            {
+                // The thread is ready when it can run: it receives the cancellation then
+                ImplicitThread.Wake();
             }
         }
     }
@@ -898,10 +1377,11 @@ internal enum EventCode
     TaskCancelled = 6,
 }
 
-/// <summary>An object that a thread can wait for (canonical ABI "Waitable").</summary>
-internal abstract class Waitable
+/// <summary>An object that a thread can wait for (canonical ABI "Waitable"). As a condition, it is met when it has a pending event.</summary>
+internal abstract class Waitable : WaitCondition
 {
     private Func<(EventCode Code, uint Index, uint Payload)>? _pendingEvent;
+    private LinkedListNode<Waitable>? _pendingNode;
 
     public WaitableSet? Set { get; private set; }
 
@@ -910,9 +1390,19 @@ internal abstract class Waitable
     /// <summary>The action called when an event becomes pending: the host operations that wait for the waitable.</summary>
     public Action? OnPendingEvent { get; set; }
 
+    /// <summary>The threads that wait for this object (most objects have none).</summary>
+    protected WaitQueue? Waiters { get; private set; }
+
     public void SetPendingEvent(Func<(EventCode Code, uint Index, uint Payload)> pendingEvent)
     {
+        var wasPending = HasPendingEvent();
         _pendingEvent = pendingEvent;
+        if (!wasPending)
+        {
+            Set?.AddPending(_pendingNode ??= new LinkedListNode<Waitable>(this));
+        }
+
+        Waiters?.Signal();
         OnPendingEvent?.Invoke();
     }
 
@@ -920,12 +1410,18 @@ internal abstract class Waitable
 
     public bool InWaitableSet => Set is not null;
 
-    public void WaitForPendingEvent()
+    public override bool IsMet(ComponentThread thread) => HasPendingEvent();
+
+    public override WaitQueue GetQueue(ComponentThread thread) => Waiters ??= new WaitQueue();
+
+    public void WaitForPendingEvent() => WaitSynchronously(this);
+
+    protected void WaitSynchronously(WaitCondition condition)
     {
         HasSyncWaiter = true;
         try
         {
-            ComponentThread.Current!.WaitUntil(HasPendingEvent);
+            ComponentThread.Current!.WaitUntil(condition);
         }
         finally
         {
@@ -937,37 +1433,69 @@ internal abstract class Waitable
     {
         var pendingEvent = _pendingEvent!;
         _pendingEvent = null;
+        Set?.RemovePending(_pendingNode!);
         return pendingEvent();
     }
 
     public void Join(WaitableSet? set)
     {
-        Set?.Elements.Remove(this);
+        if (Set is { } previous)
+        {
+            previous.Count--;
+            if (HasPendingEvent())
+            {
+                previous.RemovePending(_pendingNode!);
+            }
+        }
+
         Set = set;
-        set?.Elements.Add(this);
+        if (set is not null)
+        {
+            set.Count++;
+            if (HasPendingEvent())
+            {
+                set.AddPending(_pendingNode ??= new LinkedListNode<Waitable>(this));
+            }
+        }
     }
 
     public virtual void Drop() => Join(null);
 }
 
-/// <summary>A set of waitables (canonical ABI "WaitableSet").</summary>
-internal sealed class WaitableSet
+/// <summary>A set of waitables (canonical ABI "WaitableSet"). As a condition, it is met when one of them has a pending event.</summary>
+internal sealed class WaitableSet : WaitCondition
 {
-    public List<Waitable> Elements { get; } = [];
+    // The waitables that have a pending event, in the order of the events
+    private readonly LinkedList<Waitable> _pending = [];
+    private WaitQueue? _waiters;
+    private CallbackCondition? _callbackCondition;
+
+    /// <summary>The number of waitables of the set.</summary>
+    public int Count { get; set; }
 
     public int WaitingCount { get; set; }
 
-    public bool HasPendingEvent() => Elements.Exists(element => element.HasPendingEvent());
+    /// <summary>The condition of a callback function that waits for the set: it also needs to run exclusively in its instance, and a cancellation ends the wait.</summary>
+    public WaitCondition ForCallback => _callbackCondition ??= new CallbackCondition(this);
+
+    public bool HasPendingEvent() => _pending.Count > 0;
+
+    public override bool IsMet(ComponentThread thread) => HasPendingEvent();
+
+    public override WaitQueue GetQueue(ComponentThread thread) => _waiters ??= new WaitQueue();
+
+    public void AddPending(LinkedListNode<Waitable> node)
+    {
+        _pending.AddLast(node);
+        _waiters?.Signal();
+    }
+
+    public void RemovePending(LinkedListNode<Waitable> node) => _pending.Remove(node);
 
     public (EventCode Code, uint Index, uint Payload) GetPendingEvent()
     {
-        foreach (var element in Elements)
-        {
-            if (element.HasPendingEvent())
-                return element.GetPendingEvent();
-        }
-
-        throw new InvalidOperationException("The set has no pending event");
+        var first = _pending.First ?? throw new InvalidOperationException("The set has no pending event");
+        return first.Value.GetPendingEvent();
     }
 
     public (EventCode Code, uint Index, uint Payload) Wait()
@@ -975,7 +1503,7 @@ internal sealed class WaitableSet
         WaitingCount++;
         try
         {
-            ComponentThread.Current!.WaitUntil(HasPendingEvent);
+            ComponentThread.Current!.WaitUntil(this);
         }
         finally
         {
@@ -987,27 +1515,19 @@ internal sealed class WaitableSet
 
     public (EventCode Code, uint Index, uint Payload) Poll() => HasPendingEvent() ? GetPendingEvent() : (EventCode.None, 0, 0);
 
-    public (EventCode Code, uint Index, uint Payload) WaitFromCallback()
-    {
-        var thread = ComponentThread.Current!;
-        var instance = thread.Task.Instance;
-        WaitingCount++;
-        try
-        {
-            thread.WaitUntil(() => instance.ExclusiveThread is null && (HasPendingEvent() || thread.Task.HasPendingCancel));
-        }
-        finally
-        {
-            WaitingCount--;
-        }
-
-        return thread.Task.DeliverPendingCancel() ? (EventCode.TaskCancelled, 0, 0) : GetPendingEvent();
-    }
-
     public void Drop()
     {
-        ComponentTrap.ThrowIf(Elements.Count > 0, "cannot drop a waitable set with waiters");
+        ComponentTrap.ThrowIf(Count > 0, "cannot drop a waitable set with waiters");
         ComponentTrap.ThrowIf(WaitingCount > 0, "cannot drop a waitable set with waiters");
+    }
+
+    private sealed class CallbackCondition(WaitableSet set) : WaitCondition
+    {
+        private bool HasEvent(ComponentThread thread) => set.HasPendingEvent() || thread.Task.HasPendingCancel;
+
+        public override bool IsMet(ComponentThread thread) => thread.Task.Instance.ExclusiveThread is null && HasEvent(thread);
+
+        public override WaitQueue GetQueue(ComponentThread thread) => HasEvent(thread) ? thread.Task.Instance.EntryQueue : set.GetQueue(thread);
     }
 }
 
@@ -1047,7 +1567,11 @@ internal sealed class Subtask : Waitable
     {
         State = state;
         FlatResults = flatResults;
+        Waiters?.Signal();
     }
+
+    /// <summary>Waits until the call returns or is cancelled.</summary>
+    public void WaitUntilResolved() => WaitSynchronously(new ResolvedCondition(this));
 
     public void DeliverResolve()
     {
@@ -1065,6 +1589,13 @@ internal sealed class Subtask : Waitable
     }
 
     public bool ResolveDelivered() => _resolveDelivered;
+
+    private sealed class ResolvedCondition(Subtask subtask) : WaitCondition
+    {
+        public override bool IsMet(ComponentThread thread) => subtask.Resolved();
+
+        public override WaitQueue GetQueue(ComponentThread thread) => subtask.GetQueue(thread);
+    }
 
     public override void Drop()
     {
@@ -1085,29 +1616,183 @@ internal sealed class ResourceHandle(ComponentResource resource, bool own, Compo
     public ComponentTask? BorrowScope { get; } = borrowScope;
 
     public int LendCount { get; set; }
+
+    /// <summary>The place of the handle in the resources of the host that the store releases (see <see cref="ComponentStoreState.AddOwnedResource"/>).</summary>
+    public LinkedListNode<ResourceHandle>? OwnedNode { get; set; }
+
+    /// <summary>Whether the store is disposed, and ran the destructor: a component that still runs can drop the handle after that.</summary>
+    public bool Destroyed { get; set; }
 }
 
 /// <summary>An <c>error-context</c> in the table of an instance.</summary>
-internal sealed class ErrorContextHandle(ComponentErrorContext errorContext)
+internal sealed class ErrorContextHandle(ComponentErrorContext errorContext, long size)
 {
     public ComponentErrorContext ErrorContext { get; } = errorContext;
+
+    /// <summary>The size that the store counted for the handle.</summary>
+    public long Size { get; } = size;
 }
 
 /// <summary>The state of a component instance (canonical ABI "ComponentInstance").</summary>
-internal sealed class ComponentInstanceState(ComponentStoreState store)
+[SuppressMessage("Design", "MA0055:Do not use finalizer", Justification = "The store counts the handles of its instances, and does not reference the instances")]
+internal sealed class ComponentInstanceState
 {
-    public ComponentStoreState Store { get; } = store;
+    private long _errorContextsSize;
+    private ComponentThread? _exclusiveThread;
+    private int _backpressure;
+
+    // The instances whose synchronous functions this instance calls
+    private List<ComponentInstanceState>? _syncCallees;
+    private bool _blocks;
+    private bool _switchesThreads;
+    private bool _instantiated;
+    private bool? _canBlock;
+
+    public ComponentInstanceState(ComponentStoreState store)
+    {
+        Store = store;
+        Handles = new(this);
+        Threads = new(this);
+    }
+
+    ~ComponentInstanceState() => Store.ReleaseCollectedInstance((long)Handles.Count + Threads.Count, _errorContextsSize);
+
+    public ComponentStoreState Store { get; }
 
     /// <summary>The handles: resource handles, waitables, waitable sets and error contexts.</summary>
-    public ComponentTable<object> Handles { get; } = new();
+    public ComponentTable<object> Handles { get; }
 
-    public ComponentTable<ComponentThread> Threads { get; } = new();
+    public ComponentTable<ComponentThread> Threads { get; }
+
+    /// <summary>The candidates of the scheduler (see <see cref="ComponentStoreState.Candidates"/>) that are threads of this instance.</summary>
+    public LinkedList<ComponentThread> Candidates { get; } = [];
+
+    /// <summary>The threads that wait until they can run in the instance: the backpressure ends, or no thread runs exclusively.</summary>
+    public WaitQueue EntryQueue { get; } = new();
 
     public bool MayLeave { get; set; } = true;
 
-    public int Backpressure { get; set; }
+    public int Backpressure
+    {
+        get => _backpressure;
+        set
+        {
+            _backpressure = value;
+            if (value <= 0)
+            {
+                EntryQueue.Signal();
+            }
+        }
+    }
 
     public int WaitingToEnter { get; set; }
 
-    public ComponentThread? ExclusiveThread { get; set; }
+    public ComponentThread? ExclusiveThread
+    {
+        get => _exclusiveThread;
+        set
+        {
+            _exclusiveThread = value;
+            if (value is null)
+            {
+                EntryQueue.Signal();
+            }
+        }
+    }
+
+    public int AddErrorContext(ComponentErrorContext errorContext)
+    {
+        var size = Store.CountErrorContext(errorContext);
+        _errorContextsSize += size;
+        return Handles.Add(new ErrorContextHandle(errorContext, size));
+    }
+
+    public void ReleaseErrorContext(ErrorContextHandle handle)
+    {
+        _errorContextsSize -= handle.Size;
+        Store.ReleaseErrorContext(handle.Size);
+    }
+
+    public int AddOwnedResource(ComponentResource resource)
+    {
+        var handle = new ResourceHandle(resource, own: true, borrowScope: null);
+        var index = Handles.Add(handle);
+        Store.AddOwnedResource(handle);
+        return index;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Code that blocks
+    // ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>The instance has a built-in function that can block its caller.</summary>
+    public void AddBlockingFunction() => _blocks = true;
+
+    /// <summary>The instance has a built-in function that switches to another thread of the instance.</summary>
+    public void AddThreadSwitch()
+    {
+        _blocks = true;
+        _switchesThreads = true;
+    }
+
+    /// <summary>The instance can call the synchronous functions of another instance.</summary>
+    public void AddSyncCallee(ComponentInstanceState callee)
+    {
+        if (callee != this)
+        {
+            (_syncCallees ??= []).Add(callee);
+        }
+    }
+
+    /// <summary>The definitions of the instance are evaluated: it does not get other functions.</summary>
+    public void MarkInstantiated() => _instantiated = true;
+
+    /// <summary>
+    /// Whether the code of the instance can block before it returns to its caller, so that it needs a stack of its own. A
+    /// synchronous function of another instance blocks on the stack of its caller, and runs the threads it waits for there:
+    /// it returns control to a thread that is lower on the stack only when it switches to it.
+    /// </summary>
+    public bool CanBlock()
+    {
+        if (_blocks)
+            return true;
+
+        if (_canBlock is { } known)
+            return known;
+
+        if (_syncCallees is null)
+            return false;
+
+        HashSet<ComponentInstanceState> visited = [this];
+        var isFinal = _instantiated;
+        var result = SwitchesThreads(_syncCallees, visited, ref isFinal);
+        if (isFinal)
+        {
+            _canBlock = result;
+        }
+
+        return result;
+    }
+
+    private static bool SwitchesThreads(List<ComponentInstanceState> instances, HashSet<ComponentInstanceState> visited, ref bool isFinal)
+    {
+        // The depth of the calls is not limited by the depth of the instances: the search does not recurse
+        var pending = new Stack<ComponentInstanceState>(instances);
+        while (pending.TryPop(out var instance))
+        {
+            if (!visited.Add(instance))
+                continue;
+
+            if (instance._switchesThreads)
+                return true;
+
+            isFinal &= instance._instantiated;
+            foreach (var callee in instance._syncCallees ?? [])
+            {
+                pending.Push(callee);
+            }
+        }
+
+        return false;
+    }
 }

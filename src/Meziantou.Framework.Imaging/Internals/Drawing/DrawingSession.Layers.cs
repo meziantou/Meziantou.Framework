@@ -619,6 +619,24 @@ internal sealed partial class DrawingSession
 
             bounds = Rectangle.FromLTRB(left, top, right, bottom);
         }
+        else if (_layerDepth != 0)
+        {
+            // The layer under this one is transparent but where it was drawn on, and nothing is made there from a
+            // transparent pixel: it needs the pixels of both, or only its own when the operator keeps no paint outside them
+            var under = _layers[_layerDepth - 1];
+            var drawn = GetDrawnBounds(under);
+            if (level.Mode is not (CompositeMode.DestinationIn or CompositeMode.SourceIn or CompositeMode.Clear))
+            {
+                drawn = Union(drawn, GetDrawnBounds(level));
+            }
+
+            bounds = Rectangle.Intersect(bounds, drawn);
+            if (bounds.IsEmpty)
+            {
+                RemoveStaleThumbnail();
+                return;
+            }
+        }
 
         var layerFrames = level.Frames!;
         if (layerFrames.Length == 1)
@@ -712,6 +730,14 @@ internal sealed partial class DrawingSession
     /// <summary>Gets the pixels of the frames that the draw calls may have changed outside any layer: the session of a bounded layer tracks them.</summary>
     private Rectangle GetDrawnBounds()
         => _drawnRight > _drawnLeft ? Rectangle.FromLTRB(_drawnLeft, _drawnTop, _drawnRight, _drawnBottom) : Rectangle.Empty;
+
+    /// <summary>Gets the pixels of a layer that may not be transparent.</summary>
+    private static Rectangle GetDrawnBounds(LayerLevel level)
+        => level.DirtyRight > level.DirtyLeft && level.DirtyBottom > level.DirtyTop ? Rectangle.FromLTRB(level.DirtyLeft, level.DirtyTop, level.DirtyRight, level.DirtyBottom) : Rectangle.Empty;
+
+    /// <summary>Gets the smallest rectangle that contains two rectangles, the empty ones left out.</summary>
+    private static Rectangle Union(Rectangle a, Rectangle b)
+        => a.IsEmpty ? b : b.IsEmpty ? a : Rectangle.FromLTRB(Math.Min(a.Left, b.Left), Math.Min(a.Top, b.Top), Math.Max(a.Right, b.Right), Math.Max(a.Bottom, b.Bottom));
 
     /// <summary>Records that pixels of what the draw calls paint may have changed: those of the layer of the current depth, if any.</summary>
     private void MarkDrawn(int left, int top, int right, int bottom)

@@ -66,26 +66,6 @@ internal static partial class JsInterpreter
         }
     }
 
-    /// <summary>A call that does not push a frame in the current run (a built-in function, a generator, a proxy...).</summary>
-    private static JsValue CallValue(Frame frame, JsValue function, JsValue thisValue, ReadOnlySpan<JsValue> arguments)
-    {
-        if (function.Cell is not JsObject { IsCallable: true } callable)
-        {
-            ThrowNotCallable(frame, function);
-            return default;
-        }
-
-        return callable.Call(thisValue, arguments);
-    }
-
-    private static JsObject GetConstructor(Frame frame, JsValue value)
-    {
-        if (value.Cell is not JsObject { IsConstructor: true } constructor)
-            return ThrowHelper.ThrowTypeError<JsObject>($"{DescribeCallee(frame)} is not a constructor");
-
-        return constructor;
-    }
-
     // ------------------------------------------------------------------------------------------------------------------
     // Instructions
     // ------------------------------------------------------------------------------------------------------------------

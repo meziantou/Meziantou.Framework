@@ -5,12 +5,15 @@ namespace Meziantou.Framework.Mermaid.Internals.EventModelingDiagrams;
 /// <summary>
 /// Writes an <see cref="EventModelingDiagram"/> as Mermaid, in the compact notation: the frames, then the data blocks,
 /// the entities, the notes and the scenarios. Mermaid reads the title from the front matter only, and no accessibility
-/// statement, so the accessible title and description are not written.
+/// statement.
 /// </summary>
 internal static class EventModelingDiagramWriter
 {
     public static void Write(StringBuilder builder, EventModelingDiagram diagram)
     {
+        if (diagram.AccessibleTitle is not null || diagram.Description is not null)
+            throw new ArgumentException("The event modeling diagrams of Mermaid have no accessible title nor description.", nameof(diagram));
+
         var configuration = new List<string>();
         if (diagram.Padding != 8)
         {

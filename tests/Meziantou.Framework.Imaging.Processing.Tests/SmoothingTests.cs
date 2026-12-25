@@ -151,6 +151,46 @@ public sealed class SmoothingTests
     }
     #endregion
 
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(1e-10)]
+    [InlineData(1e-12)]
+    [InlineData(1e-16)]
+    [InlineData(1e-20)]
+    [InlineData(1e-300)]
+    public void GuidedFilterWithASmallEpsilonIsRightForGrayContentInAColorFormat(double epsilon)
+    {
+        // The three channels are equal, so the covariance matrix of every window has rank 1: the result is the one of the gray
+        // format, which a small epsilon leaves unchanged
+        using var gray = new Image<GrayFloat>(64, 64);
+        for (var y = 0; y < 64; y++)
+        {
+            for (var x = 0; x < 64; x++)
+            {
+                gray.Frames[0][x, y] = new GrayFloat(((x * 3) + y) / 255f);
+            }
+        }
+
+        using var color = gray.CloneAs<RgbaFloat>();
+        using var color8 = gray.CloneAs<Rgb24>();
+        using var original8 = color8.Clone();
+        gray.GuidedFilter(4, epsilon, cancellationToken: Ct);
+        color.GuidedFilter(4, epsilon, cancellationToken: Ct);
+        color8.GuidedFilter(4, epsilon, cancellationToken: Ct);
+        for (var y = 0; y < 64; y++)
+        {
+            for (var x = 0; x < 64; x++)
+            {
+                var pixel = color.Frames[0][x, y];
+                Assert.InRange(pixel.R, gray.Frames[0][x, y].Value - 1e-4f, gray.Frames[0][x, y].Value + 1e-4f);
+                Assert.InRange(pixel.G, gray.Frames[0][x, y].Value - 1e-4f, gray.Frames[0][x, y].Value + 1e-4f);
+                Assert.InRange(pixel.B, gray.Frames[0][x, y].Value - 1e-4f, gray.Frames[0][x, y].Value + 1e-4f);
+                Assert.Equal(1f, pixel.A);
+                Assert.Equal(original8.Frames[0][x, y], color8.Frames[0][x, y]);
+            }
+        }
+    }
+
     #region GuidedFilter_SmoothNoiseKeepEdges
     [Fact]
     public void GuidedFilter_SmoothNoiseKeepEdges()
@@ -895,10 +935,80 @@ public sealed class SmoothingTests
         using var limited = new Image<Rgba32>(32, 32, new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 16_384 } });
         var limitedMask = new PixelMask(32, 32);
         limitedMask[3, 3] = true;
+        limited.Inpaint(limitedMask, cancellationToken: Ct);
+        limitedMask[28, 28] = true;
         Assert.Throws<ImageResourceLimitException>(() => limited.Inpaint(limitedMask, cancellationToken: Ct));
 
         using var cmyk = new Image<Cmyk32>(2, 2);
         Assert.Throws<UnsupportedImageFeatureException>(() => cmyk.Inpaint(new PixelMask(2, 2), cancellationToken: Ct));
+    }
+
+    [Theory]
+    [InlineData(PixelFormat.Rgb24)]
+    [InlineData(PixelFormat.Rgba64)]
+    [InlineData(PixelFormat.GrayHalf)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void InpaintingReadsOnlyTheSurroundingsOfTheMask(PixelFormat format)
+    {
+        // The marks are filled as in the whole image when the image is cropped to the pixels at most one pixel beyond the
+        // radius of the mask: at the middle of the image and at its corner
+        const int Radius = 4;
+        using var source = new Image<Rgba64>(48, 40);
+        var random = new Random(7023);
+        foreach (var y in Enumerable.Range(0, 40))
+        {
+            foreach (var x in Enumerable.Range(0, 48))
+            {
+                source.Frames[0][x, y] = new Rgba64((ushort)random.Next(65536), (ushort)((x * 900) + (y * 300)), (ushort)(y * 1500), ushort.MaxValue);
+            }
+        }
+
+        foreach (var mark in new[] { new Rectangle(20, 15, 7, 5), new Rectangle(0, 36, 3, 4) })
+        {
+            using var whole = Convert(source, format);
+            var mask = new PixelMask(48, 40);
+            mask.Fill(mark);
+            whole.Inpaint(mask, new InpaintingOptions { Radius = Radius }, Ct);
+
+            var window = Rectangle.FromLTRB(Math.Max(mark.X - Radius - 1, 0), Math.Max(mark.Y - Radius - 1, 0), Math.Min(mark.X + mark.Width + Radius + 1, 48), Math.Min(mark.Y + mark.Height + Radius + 1, 40));
+            using var cropped = Convert(source, format);
+            cropped.Crop(window, cancellationToken: Ct);
+            var croppedMask = new PixelMask(window.Width, window.Height);
+            croppedMask.Fill(new Rectangle(mark.X - window.X, mark.Y - window.Y, mark.Width, mark.Height));
+            cropped.Inpaint(croppedMask, new InpaintingOptions { Radius = Radius }, Ct);
+
+            whole.Crop(window, cancellationToken: Ct);
+            Assert.Equal(GetBytes(cropped), GetBytes(whole));
+        }
+
+        static Image Convert(Image<Rgba64> image, PixelFormat format) => format switch
+        {
+            PixelFormat.Rgb24 => image.CloneAs<Rgb24>(),
+            PixelFormat.GrayHalf => image.CloneAs<GrayHalf>(),
+            _ => image.CloneAs<Rgba64>(),
+        };
+
+        static byte[] GetBytes(Image image)
+        {
+            var bytes = new byte[image.Width * image.Height * PixelFormats.GetBytesPerPixel(image.PixelFormat)];
+            image.Frames[0].CopyPixelBytesTo(bytes);
+            return bytes;
+        }
+    }
+
+    [Fact]
+    public void InpaintingASmallMarkOfALargePhotoFitsInTheDefaultLimits()
+    {
+        // A sixteenth of a 12 megapixel photo, with a sixteenth of the default limit of live allocations
+        using var image = new Image<Rgb24>(1008, 756, new Rgb24(20, 120, 220), new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = ImageResourceLimits.Default.MaxLiveAllocationBytes / 16 } });
+        image.Frames[0][500, 400] = new Rgb24(255, 255, 255);
+        var mask = new PixelMask(1008, 756);
+        mask.Fill(new Rectangle(495, 395, 10, 10));
+        image.Inpaint(mask, cancellationToken: Ct);
+        Assert.Equal(new Rgb24(20, 120, 220), image.Frames[0][500, 400]);
+
+        // The image, its replacement, and the window
+        Assert.InRange(image.Owner.Scope.GetDiagnostics().PeakLiveBytes, 2 * 1008 * 756 * 3, (2 * 1008 * 756 * 3) + (1024 * 1024));
     }
 
     [Fact]

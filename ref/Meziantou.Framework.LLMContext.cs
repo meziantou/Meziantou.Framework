@@ -30,5 +30,7 @@ namespace Meziantou.Framework.LLMContext
         RooCode = 15,
         Windsurf = 16,
         GenericAgent = 17,
+        Antigravity = 18,
+        Augment = 19,
     }
 }

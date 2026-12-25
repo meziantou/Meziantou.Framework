@@ -133,8 +133,9 @@ public sealed class TextLayoutOptions
 
     /// <summary>
     /// Gets the text drawn at the end of a line that ends inside a hyphenated word, or <see langword="null"/> (the
-    /// default) for the hyphen (U+2010) when the font has it and the hyphen-minus (U+002D) otherwise.
+    /// default) for the hyphen (U+2010) when a font of the style has it and the hyphen-minus (U+002D) otherwise.
     /// </summary>
+    /// <remarks>It is drawn with the font of the word, or else with the first font of the style that has it. It is not a part of the text: <see cref="TextLayout.HitTest"/> never gives it.</remarks>
     /// <exception cref="ArgumentException">The value is longer than 16 characters.</exception>
     public string? HyphenCharacter
     {
@@ -362,6 +363,7 @@ public sealed class TextLayoutOptions
     internal TextTabStop[] TabStopArray { get; private init; } = [];
 
     /// <summary>Gets what replaces the text that does not fit the layout. <see cref="TextTrimming.None"/> by default.</summary>
+    /// <remarks>The spaces that end a text do not make it too wide: they hang beyond the width.</remarks>
     public TextTrimming Trimming
     {
         get;
@@ -374,8 +376,13 @@ public sealed class TextLayoutOptions
 
     /// <summary>
     /// Gets the text that ends a trimmed line, or <see langword="null"/> (the default) for the horizontal ellipsis
-    /// (U+2026) when the font has it and three periods otherwise.
+    /// (U+2026) when a font of the style has it and three periods otherwise.
     /// </summary>
+    /// <remarks>
+    /// It is drawn with the font of the text before it, or else with the first font of the style that has it, and ends the
+    /// line in the direction of the paragraph: on its left in a right-to-left paragraph. It is not a part of the text:
+    /// <see cref="TextLayout.HitTest"/> never gives it.
+    /// </remarks>
     /// <exception cref="ArgumentException">The value is longer than 16 characters.</exception>
     public string? Ellipsis
     {

@@ -27,9 +27,11 @@ namespace Meziantou.Framework.WebPlatform.Wasm;
 /// metrics of Meziantou.Framework.WasmEngine.
 /// </para>
 /// <para>
-/// The runtime keeps the modules it compiled, by the content of their binary (see <see cref="ModuleCacheCapacity"/>): the
-/// pages that share the runtime and load the same module (for instance the runtime of .NET of a Blazor WebAssembly
-/// application) do not compile it again, and the functions compiled to .NET code by a page run compiled in the others.
+/// The runtime keeps the modules it compiled, by the content of their binary (see <see cref="ModuleCacheCapacity"/> and
+/// <see cref="ModuleCacheMemoryCapacity"/>): the pages of the same site that share the runtime and load the same module (for
+/// instance the runtime of .NET of a Blazor WebAssembly application) do not compile it again, and the functions compiled to
+/// .NET code by a page run compiled in the others. The pages of different sites do not share the modules: the time of a
+/// compilation would tell a page which modules the pages of the other sites loaded.
 /// </para>
 /// </remarks>
 public sealed class WasmWebAssemblyRuntime : WebAssemblyRuntime, IDisposable
@@ -37,8 +39,11 @@ public sealed class WasmWebAssemblyRuntime : WebAssemblyRuntime, IDisposable
     /// <summary>The default value of <see cref="ModuleCacheCapacity"/>: 16 MiB of binaries.</summary>
     public const long DefaultModuleCacheCapacity = 16 * 1024 * 1024;
 
+    /// <summary>The default value of <see cref="ModuleCacheMemoryCapacity"/>: 512 MiB.</summary>
+    public const long DefaultModuleCacheMemoryCapacity = 512 * 1024 * 1024;
+
     private readonly bool _ownsRuntime;
-    private readonly WasmModuleCache _moduleCache = new(DefaultModuleCacheCapacity);
+    private readonly WasmModuleCache _moduleCache = new(DefaultModuleCacheCapacity, DefaultModuleCacheMemoryCapacity);
 
     /// <summary>Creates a runtime, and the <see cref="Engine.WasmRuntime"/> it uses.</summary>
     /// <param name="options">The options of the <see cref="Engine.WasmRuntime"/>, or null for the default options.</param>
@@ -75,7 +80,21 @@ public sealed class WasmWebAssemblyRuntime : WebAssemblyRuntime, IDisposable
     public long ModuleCacheCapacity
     {
         get => _moduleCache.Capacity;
-        init => _moduleCache = new WasmModuleCache(value);
+        init => _moduleCache = new WasmModuleCache(value, _moduleCache.MemoryCapacity);
+    }
+
+    /// <summary>
+    /// Gets the maximum total size of the memory of the modules that the runtime keeps, in bytes: the sum of their
+    /// <see cref="Engine.WasmModule.EstimatedMemorySize"/>. The default is <see cref="DefaultModuleCacheMemoryCapacity"/>; 0
+    /// disables the cache. The least recently used modules are removed when the total size exceeds the capacity, as for
+    /// <see cref="ModuleCacheCapacity"/>: a small binary can describe a module that uses much more memory. The code that .NET
+    /// generates for the functions that run often is not counted.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public long ModuleCacheMemoryCapacity
+    {
+        get => _moduleCache.MemoryCapacity;
+        init => _moduleCache = new WasmModuleCache(_moduleCache.Capacity, value);
     }
 
     /// <summary>The modules compiled by the runtime.</summary>
@@ -86,12 +105,12 @@ public sealed class WasmWebAssemblyRuntime : WebAssemblyRuntime, IDisposable
 
     internal override bool Validate(ReadOnlySpan<byte> bytes) => Runtime.Validate(bytes);
 
-    internal override WasmModule Compile(byte[] bytes)
+    internal override WasmModule Compile(byte[] bytes, string partition)
     {
         try
         {
             // The engine module is shared; the module of the abstraction (and its JavaScript object) is new for each compilation
-            return new AdapterModule(this, _moduleCache.GetOrCompile(bytes, Runtime.Compile), bytes);
+            return new AdapterModule(this, _moduleCache.GetOrCompile(partition, bytes, Runtime.Compile), bytes);
         }
         catch (Engine.WasmException ex)
         {

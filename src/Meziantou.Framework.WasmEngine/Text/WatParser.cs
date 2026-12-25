@@ -1,28 +1,53 @@
-using System.Globalization;
 using System.Text;
 
 namespace Meziantou.Framework.WasmEngine.Text;
 
+/// <summary>The names and the number of the items of an index space.</summary>
+/// <param name="kind">The kind of the items, for the messages.</param>
+/// <param name="identifierKind">The kind of the identifiers, for the message of a duplicate.</param>
+internal sealed class IndexSpace(string kind, string? identifierKind = null)
+{
+    private Dictionary<string, int>? _names;
+
+    public string Kind { get; } = kind;
+
+    public int Count { get; private set; }
+
+    /// <summary>Adds an item, with an optional name, and returns its index.</summary>
+    public int Add(string? name, int position)
+    {
+        if (name is not null)
+        {
+            _names ??= new(StringComparer.Ordinal);
+            if (_names.ContainsKey(name))
+                throw new WatException("duplicate " + (identifierKind ?? Kind) + " $" + name, position);
+
+            _names.Add(name, Count);
+        }
+
+        return Count++;
+    }
+
+    public bool TryGetIndex(string name, out int index)
+    {
+        index = 0;
+        return _names is not null && _names.TryGetValue(name, out index);
+    }
+}
+
+/// <summary>What the binary format of a module does not keep: the names of the parameters, and the positions of the exports in the text.</summary>
+internal sealed class WatModuleInfo
+{
+    /// <summary>The names of the parameters of each function (null for a parameter without name, or for a function without parameter name).</summary>
+    public List<IReadOnlyList<string?>?> FunctionParameterNames { get; } = [];
+
+    /// <summary>The name and the position of each export.</summary>
+    public List<(string Name, int Position)> Exports { get; } = [];
+}
+
 /// <summary>Converts a module of the text format to the binary format (https://webassembly.github.io/spec/core/text/modules.html).</summary>
 internal sealed partial class WatParser
 {
-    private sealed class IndexSpace(string kind)
-    {
-        public string Kind { get; } = kind;
-
-        public Dictionary<string, int> Names { get; } = new(StringComparer.Ordinal);
-
-        public int Count { get; set; }
-
-        public int Add(string? name, int position)
-        {
-            if (name is not null && !Names.TryAdd(name, Count))
-                throw new WatException("duplicate " + Kind + " $" + name, position);
-
-            return Count++;
-        }
-    }
-
     private sealed class TypeDefinition
     {
         public string? Name { get; init; }
@@ -34,16 +59,43 @@ internal sealed partial class WatParser
         /// <summary>The declared supertypes (more than one is valid text, but not a valid module).</summary>
         public List<SNode> Supers { get; init; } = [];
 
-        /// <summary>Whether the type is a final function type without supertype: an implicit type use can reuse it when it is alone in its recursive group.</summary>
-        public bool IsPlain { get; init; }
+        /// <summary>Whether the type is a final function type without supertype, alone in its recursive group: an implicit type use can reuse it.</summary>
+        public bool IsPlain { get; set; }
 
         public Dictionary<string, int> FieldNames { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The signature of a function type, once a type use needs it.</summary>
+        public FunctionSignature? Signature { get; set; }
     }
+
+    /// <summary>The parameters and the results of a function type. <see cref="Key"/> is the same for two signatures only when they have the same types.</summary>
+    private sealed record FunctionSignature(string Key, int ParameterCount, int ResultCount, SNode? FirstResult, List<string?>? ParameterNames);
+
+    /// <summary>
+    /// A type use: the index of the type, the number of its parameters, and the names of the parameters when the type use names
+    /// one. <see cref="HasSignature"/> is false when the type use is only an index.
+    /// </summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly record struct TypeUse(int TypeIndex, int ParameterCount, List<string?>? ParameterNames, bool HasSignature);
+
+    private sealed record ImplicitType(FunctionSignature Signature, ByteWriter Encoding);
+
+    private readonly CancellationToken _cancellationToken;
+    private int _steps;
+    private readonly WatModuleInfo? _info;
 
     private readonly List<TypeDefinition> _types = [];
     private readonly List<(int Start, int Count, bool IsRec)> _recGroups = [];
-    private readonly List<(string Key, ByteWriter Encoding)> _implicitTypes = [];
-    private readonly IndexSpace _typeSpace = new("type");
+
+    /// <summary>The types that the type uses add after the types of the module, in the order of the text.</summary>
+    private readonly List<ImplicitType> _implicitTypes = [];
+
+    /// <summary>The first function type that an implicit type use can be, by signature.</summary>
+    private Dictionary<string, int>? _functionTypes;
+
+    /// <summary>The smallest index of a type use that is not the index of a type yet.</summary>
+    private int _unknownTypeIndex = int.MaxValue;
+    private readonly IndexSpace _typeSpace;
     private readonly IndexSpace _functionSpace = new("function");
     private readonly IndexSpace _tableSpace = new("table");
     private readonly IndexSpace _memorySpace = new("memory");
@@ -67,30 +119,34 @@ internal sealed partial class WatParser
     private readonly ByteWriter _exports = new();
     private int _exportCount;
     private int _start = -1;
-    private readonly List<(string Placement, byte[] Name, byte[] Data, int Position)> _customSections = [];
+
+    /// <summary>The custom sections, by placement.</summary>
+    private readonly Dictionary<string, List<(string Name, byte[] Data, int Position)>> _customSections = new(StringComparer.Ordinal);
     private readonly ByteWriter _elements = new();
     private int _elementCount;
     private readonly ByteWriter _code = new();
     private readonly ByteWriter _data = new();
     private int _dataCount;
-    private readonly List<(SNode Node, int TypeIndex, List<string?> ParameterNames)> _functionBodies = [];
 
-    /// <summary>Converts a text that is a module, or the fields of a module.</summary>
-    /// <exception cref="FormatException">The text is not valid.</exception>
-    public static byte[] ParseModule(string text) => ParseModule(SExpressionReader.Parse(text));
+    // The bytes of the current signature or type, and of the current function body
+    private readonly ByteWriter _scratch = new();
+    private readonly ByteWriter _body = new();
 
-    /// <summary>Converts the nodes of a text that is a module, or the fields of a module.</summary>
-    /// <exception cref="FormatException">The text is not valid.</exception>
-    public static byte[] ParseModule(List<SNode> nodes)
+    private WatParser(IndexSpace typeSpace, WatModuleInfo? info, CancellationToken cancellationToken)
     {
-        if (nodes.Count == 1 && nodes[0].IsListOf("module"))
-            return EncodeModule(nodes[0]);
-
-        return new WatParser().Encode(nodes, 0, nodes.Count > 0 ? nodes[0].Position : 0);
+        _typeSpace = typeSpace;
+        _info = info;
+        _cancellationToken = cancellationToken;
     }
 
+    /// <summary>Converts the nodes of a text that is a module, or the fields of a module.</summary>
+    /// <exception cref="WatException">The text is not valid.</exception>
+    public static byte[] ParseModule(List<SNode> nodes, WatModuleInfo? info = null, CancellationToken cancellationToken = default)
+        => nodes.Count == 1 && nodes[0].IsListOf("module") ? EncodeModule(nodes[0], info, cancellationToken) : EncodeModuleFields(nodes, 0, info, cancellationToken);
+
     /// <summary>Converts a <c>(module ...)</c> node: the text format, <c>(module binary "..."*)</c> or <c>(module quote "..."*)</c>.</summary>
-    public static byte[] EncodeModule(SNode module)
+    /// <exception cref="WatException">The text is not valid.</exception>
+    public static byte[] EncodeModule(SNode module, WatModuleInfo? info = null, CancellationToken cancellationToken = default)
     {
         var items = module.Items!;
         var index = 1;
@@ -99,55 +155,59 @@ internal sealed partial class WatParser
             index++;
         }
 
-        if (index < items.Count && items[index] is { IsList: false, Kind: TokenKind.Id })
-        {
-            index++;
-        }
-
+        GetId(items, ref index);
         if (index < items.Count && items[index].IsKeyword("binary"))
-        {
-            var bytes = new List<byte>();
-            for (var i = index + 1; i < items.Count; i++)
-            {
-                if (items[i] is not { IsList: false, Kind: TokenKind.String } part)
-                    throw new WatException("expected a string", items[i].Position);
-
-                bytes.AddRange(part.Bytes);
-            }
-
-            return [.. bytes];
-        }
+            return ConcatenateStrings(items, index + 1);
 
         if (index < items.Count && items[index].IsKeyword("quote"))
         {
             // The strings are concatenated, then decoded
-            var source = new List<byte>();
-            for (var i = index + 1; i < items.Count; i++)
-            {
-                if (items[i] is not { IsList: false, Kind: TokenKind.String } part)
-                    throw new WatException("expected a string", items[i].Position);
-
-                source.AddRange(part.Bytes);
-            }
-
-            string text;
-            try
-            {
-                text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString([.. source]);
-            }
-            catch (DecoderFallbackException)
-            {
-                throw new WatException("malformed UTF-8 encoding", module.Position);
-            }
-
-            return ParseModule("(module " + text + "\n)");
+            var text = DecodeUtf8(ConcatenateStrings(items, index + 1), module.Position);
+            return ParseModule(SExpressionReader.Parse("(module " + text + "\n)", cancellationToken), info, cancellationToken);
         }
 
-        return new WatParser().Encode(items, index, module.Position);
+        return EncodeModuleFields(items, index, info, cancellationToken);
     }
 
-    private byte[] Encode(List<SNode> fields, int start, int position)
+    /// <summary>Concatenates the bytes of the strings from <paramref name="start"/> to the end of the list.</summary>
+    public static byte[] ConcatenateStrings(List<SNode> items, int start)
     {
+        var writer = new ByteWriter();
+        for (var i = start; i < items.Count; i++)
+        {
+            writer.Bytes(GetStringBytes(items[i]));
+        }
+
+        return writer.ToArray();
+    }
+
+    private static byte[] EncodeModuleFields(List<SNode> fields, int start, WatModuleInfo? info, CancellationToken cancellationToken)
+    {
+        var parser = new WatParser(new IndexSpace("type"), info, cancellationToken);
+        var module = parser.Encode(fields, start);
+        if (parser._unknownTypeIndex >= parser._types.Count + parser._implicitTypes.Count)
+            return module;
+
+        // A type use has the index of a type that a later type use adds: the number of its parameters, which are the first
+        // locals of a function, was not known. The module is encoded again with all the types.
+        info?.FunctionParameterNames.Clear();
+        info?.Exports.Clear();
+        var secondParser = new WatParser(new IndexSpace("type"), info, cancellationToken);
+        secondParser._implicitTypes.AddRange(parser._implicitTypes);
+        return secondParser.Encode(fields, start);
+    }
+
+    private void CheckCancellation()
+    {
+        if ((++_steps & 0xFFF) == 0)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    private byte[] Encode(List<SNode> fields, int start)
+    {
+        _cancellationToken.ThrowIfCancellationRequested();
         DeclareFields(fields, start);
         EncodeFields(fields, start);
 
@@ -155,44 +215,46 @@ internal sealed partial class WatParser
         module.Bytes([0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]);
         WriteCustomSections(module, "before", "first");
         var types = EncodeTypes(out var typeCount);
-        WriteSection(module, "type", typeCount > 0 ? (1, types, typeCount) : null);
-        WriteSection(module, "import", _importCount > 0 ? (2, _imports, _importCount) : null);
-        WriteSection(module, "func", _functionCount > 0 ? (3, _functions, _functionCount) : null);
-        WriteSection(module, "table", _tableCount > 0 ? (4, _tables, _tableCount) : null);
-        WriteSection(module, "memory", _memoryCount > 0 ? (5, _memories, _memoryCount) : null);
-        WriteSection(module, "tag", _tagCount > 0 ? (13, _tags, _tagCount) : null);
-        WriteSection(module, "global", _globalCount > 0 ? (6, _globals, _globalCount) : null);
-        WriteSection(module, "export", _exportCount > 0 ? (7, _exports, _exportCount) : null);
-        var startSection = new ByteWriter();
-        startSection.U32((uint)Math.Max(_start, 0));
-        WriteSection(module, "start", _start >= 0 ? (8, startSection, -1) : null);
-        WriteSection(module, "elem", _elementCount > 0 ? (9, _elements, _elementCount) : null);
-        var dataCountSection = new ByteWriter();
-        dataCountSection.U32((uint)_dataCount);
-        WriteSection(module, "datacount", _dataCount > 0 ? (12, dataCountSection, -1) : null);
-        WriteSection(module, "code", _functionBodies.Count > 0 ? (10, _code, _functionBodies.Count) : null);
-        WriteSection(module, "data", _dataCount > 0 ? (11, _data, _dataCount) : null);
+        WriteSection(module, "type", 1, types, typeCount);
+        WriteSection(module, "import", 2, _imports, _importCount);
+        WriteSection(module, "func", 3, _functions, _functionCount);
+        WriteSection(module, "table", 4, _tables, _tableCount);
+        WriteSection(module, "memory", 5, _memories, _memoryCount);
+        WriteSection(module, "tag", 13, _tags, _tagCount);
+        WriteSection(module, "global", 6, _globals, _globalCount);
+        WriteSection(module, "export", 7, _exports, _exportCount);
+        WriteIndexSection(module, "start", 8, _start >= 0 ? _start : null);
+        WriteSection(module, "elem", 9, _elements, _elementCount);
+        WriteIndexSection(module, "datacount", 12, _dataCount > 0 ? _dataCount : null);
+        WriteSection(module, "code", 10, _code, _functionCount);
+        WriteSection(module, "data", 11, _data, _dataCount);
         WriteCustomSections(module, "after", "last");
         if (_customSections.Count > 0)
-            throw new WatException("malformed annotation: unknown placement of a custom section", _customSections[0].Position);
+            throw new WatException("malformed annotation: unknown placement of a custom section", _customSections.Values.Min(sections => sections[0].Position));
 
-        _ = position;
         return module.ToArray();
     }
 
-    private void WriteSection(ByteWriter module, string name, (byte Id, ByteWriter Content, int Count)? section)
+    private void WriteSection(ByteWriter module, string name, byte id, ByteWriter content, int count)
     {
         WriteCustomSections(module, "before", name);
-        if (section is { } value)
+        if (count > 0)
         {
-            if (value.Count < 0)
-            {
-                module.Section(value.Id, value.Content);
-            }
-            else
-            {
-                module.Section(value.Id, value.Content, value.Count);
-            }
+            module.Section(id, content, count);
+        }
+
+        WriteCustomSections(module, "after", name);
+    }
+
+    /// <summary>Writes a section whose content is an index or a count.</summary>
+    private void WriteIndexSection(ByteWriter module, string name, byte id, int? value)
+    {
+        WriteCustomSections(module, "before", name);
+        if (value is { } index)
+        {
+            var content = new ByteWriter();
+            content.U32((uint)index);
+            module.Section(id, content);
         }
 
         WriteCustomSections(module, "after", name);
@@ -201,20 +263,22 @@ internal sealed partial class WatParser
     /// <summary>Writes the custom sections placed before or after a section (or first, or last).</summary>
     private void WriteCustomSections(ByteWriter module, string direction, string section)
     {
-        var placement = direction + " " + section;
-        for (var i = 0; i < _customSections.Count; i++)
-        {
-            var custom = _customSections[i];
-            if (!string.Equals(custom.Placement, placement, StringComparison.Ordinal))
-                continue;
+        if (_customSections.Count == 0)
+            return;
 
-            var content = new ByteWriter();
-            content.U32((uint)custom.Name.Length);
-            content.Bytes(custom.Name);
-            content.Bytes(custom.Data);
+        var placement = direction + " " + section;
+        if (!_customSections.TryGetValue(placement, out var sections))
+            return;
+
+        _customSections.Remove(placement);
+        var content = new ByteWriter();
+        foreach (var (name, data, _) in sections)
+        {
+            CheckCancellation();
+            content.Truncate(0);
+            content.Name(name);
+            content.Bytes(data);
             module.Section(0, content);
-            _customSections.RemoveAt(i);
-            i--;
         }
     }
 
@@ -222,27 +286,25 @@ internal sealed partial class WatParser
     private void ReadCustomSection(SNode field)
     {
         var items = field.Items!;
-        if (items.Count < 2 || items[1] is not { IsList: false, Kind: TokenKind.String } name)
+        if (items.Count < 2 || items[1] is not { IsList: false, Kind: TokenKind.String })
             throw new WatException("malformed annotation: expected the name of the custom section", field.Position);
 
+        var name = GetString(items[1]);
         var placement = "after last";
         var index = 2;
-        if (index < items.Count && items[index] is { IsList: true, Items: [{ Text: "before" or "after" } direction, { IsList: false } section] })
+        if (index < items.Count && items[index] is { IsList: true, Items: [{ IsList: false, Kind: TokenKind.Reserved, Text: "before" or "after" } direction, { IsList: false, Kind: TokenKind.Reserved } section] })
         {
             placement = direction.Text + " " + section.Text;
             index++;
         }
 
-        var data = new List<byte>();
-        for (; index < items.Count; index++)
+        if (!_customSections.TryGetValue(placement, out var sections))
         {
-            if (items[index] is not { IsList: false, Kind: TokenKind.String } part)
-                throw new WatException("malformed annotation: expected a string", items[index].Position);
-
-            data.AddRange(part.Bytes);
+            sections = [];
+            _customSections.Add(placement, sections);
         }
 
-        _customSections.Add((placement, name.Bytes, [.. data], field.Position));
+        sections.Add((name, ConcatenateStrings(items, index), field.Position));
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -260,27 +322,32 @@ internal sealed partial class WatParser
         return null;
     }
 
-    /// <summary>The inline import of a definition, or null: <c>(import "module" "name")</c>.</summary>
-    private static SNode? FindInlineImport(List<SNode> items, int index)
+    /// <summary>Checks that a field has no item after the ones that were read.</summary>
+    private static void ExpectEnd(List<SNode> items, int index)
     {
-        for (var i = index; i < items.Count; i++)
-        {
-            if (items[i].IsListOf("import"))
-                return items[i];
+        if (index < items.Count)
+            throw new WatException("unexpected token " + items[index], items[index].Position);
+    }
 
-            if (!items[i].IsListOf("export"))
-                break;
+    /// <summary>Whether a definition has an inline import, after its inline exports: <c>(import "module" "name")</c>.</summary>
+    private static bool HasInlineImport(List<SNode> items, int index)
+    {
+        while (index < items.Count && items[index].IsListOf("export"))
+        {
+            index++;
         }
 
-        return null;
+        return index < items.Count && items[index].IsListOf("import");
     }
 
     private bool _hasDefinitions;
+    private bool _hasTagDefinitions;
 
     private void DeclareFields(List<SNode> fields, int start)
     {
         for (var f = start; f < fields.Count; f++)
         {
+            CheckCancellation();
             var field = fields[f];
             if (!field.IsList || field.Head is not { } head)
                 throw new WatException("malformed module field", field.Position);
@@ -290,7 +357,8 @@ internal sealed partial class WatParser
             switch (head)
             {
                 case "type":
-                    DeclareType(field, inRecGroup: false);
+                    DeclareType(field);
+                    _recGroups.Add((_types.Count - 1, 1, false));
                     break;
 
                 case "rec":
@@ -300,37 +368,38 @@ internal sealed partial class WatParser
                         if (!items[i].IsListOf("type"))
                             throw new WatException("expected a type definition", items[i].Position);
 
-                        DeclareType(items[i], inRecGroup: true);
+                        DeclareType(items[i]);
+
+                        // (rec (type ...)) is the type (type ...)
+                        _types[^1].IsPlain &= items.Count == 2;
                     }
 
                     _recGroups.Add((groupStart, _types.Count - groupStart, true));
                     break;
 
                 case "import":
-                    if (_hasDefinitions)
-                        throw new WatException("import after definition", field.Position);
-
                     if (items.Count != 4 || !items[3].IsList)
                         throw new WatException("malformed import", field.Position);
 
-                    var descriptor = items[3].Items!;
+                    CheckImportOrder(items[3].Head, field.Position);
                     var descriptorIndex = 1;
-                    var name = GetId(descriptor, ref descriptorIndex);
+                    var name = GetId(items[3].Items!, ref descriptorIndex);
                     GetSpace(items[3].Head, items[3].Position).Add(name, items[3].Position);
                     break;
 
                 case "func" or "table" or "memory" or "global" or "tag":
                 {
                     var name2 = GetId(items, ref index);
-                    if (FindInlineImport(items, index) is not null)
+                    if (HasInlineImport(items, index))
                     {
-                        if (_hasDefinitions)
-                            throw new WatException("import after definition", field.Position);
+                        CheckImportOrder(head, field.Position);
                     }
-                    else if (head != "tag")
+                    else if (head == "tag")
                     {
-                        // The imports must precede the definitions of functions, tables, memories and globals (the
-                        // tags can precede the imports, as with wat2wasm)
+                        _hasTagDefinitions = true;
+                    }
+                    else
+                    {
                         _hasDefinitions = true;
                     }
 
@@ -366,6 +435,16 @@ internal sealed partial class WatParser
         }
     }
 
+    /// <summary>
+    /// The imports must precede the definitions of functions, tables, memories and globals. The tags can precede the imports,
+    /// as with wat2wasm, but not the imports of tags: the index of an import precedes the index of a definition.
+    /// </summary>
+    private void CheckImportOrder(string? kind, int position)
+    {
+        if (_hasDefinitions || (_hasTagDefinitions && kind == "tag"))
+            throw new WatException("import after definition", position);
+    }
+
     private IndexSpace GetSpace(string? kind, int position) => kind switch
     {
         "func" => _functionSpace,
@@ -376,7 +455,7 @@ internal sealed partial class WatParser
         _ => throw new WatException("malformed import or export kind", position),
     };
 
-    private void DeclareType(SNode node, bool inRecGroup)
+    private void DeclareType(SNode node)
     {
         var items = node.Items!;
         var index = 1;
@@ -423,50 +502,61 @@ internal sealed partial class WatParser
                 var fieldName = GetId(fieldItems, ref nameIndex);
                 if (fieldName is not null)
                 {
-                    if (!type.FieldNames.TryAdd(fieldName, fieldIndex))
+                    if (fieldItems.Count != 3)
+                        throw new WatException("malformed field", field.Position);
+
+                    if (type.FieldNames.ContainsKey(fieldName))
                         throw new WatException("duplicate field $" + fieldName, field.Position);
 
-                    fieldIndex++;
+                    type.FieldNames.Add(fieldName, fieldIndex);
                 }
-                else
-                {
-                    fieldIndex += fieldItems.Count - 1;
-                }
+
+                fieldIndex += fieldItems.Count - nameIndex;
             }
         }
 
         _types.Add(type);
         _typeSpace.Add(name, node.Position);
-        if (!inRecGroup)
-        {
-            _recGroups.Add((_types.Count - 1, 1, false));
-        }
     }
 
     // ------------------------------------------------------------------------------------------------------------
     // Indices and types
     // ------------------------------------------------------------------------------------------------------------
 
+    /// <summary>Resolves an index: a name of the index space, or a number.</summary>
     private static int ResolveIndex(SNode node, IndexSpace space)
     {
-        if (node.IsList)
-            throw new WatException("expected a " + space.Kind + " index", node.Position);
-
-        if (node.Kind == TokenKind.Id)
-        {
-            if (!space.Names.TryGetValue(node.Text, out var index))
-                throw new WatException("unknown " + space.Kind + " $" + node.Text, node.Position);
-
+        if (TryResolveIndex(node, space, out var index))
             return index;
-        }
-
-        if (node.Kind == TokenKind.Number && WatNumbers.TryParseUnsigned(node.Text, uint.MaxValue, out var value))
-            return (int)Math.Min(value, int.MaxValue);
 
         throw new WatException("expected a " + space.Kind + " index", node.Position);
     }
 
-    private static bool IsIndex(SNode node) => !node.IsList && (node.Kind == TokenKind.Id || (node.Kind == TokenKind.Number && WatNumbers.TryParseUnsigned(node.Text, uint.MaxValue, out _)));
+    /// <summary>Resolves an index, or returns false when the node is neither a name nor an unsigned number.</summary>
+    private static bool TryResolveIndex(SNode node, IndexSpace space, out int index)
+    {
+        if (node is { IsList: false, Kind: TokenKind.Id })
+        {
+            if (!space.TryGetIndex(node.Text, out index))
+                throw new WatException("unknown " + space.Kind + " $" + node.Text, node.Position);
+
+            return true;
+        }
+
+        return TryReadIndexNumber(node, out index);
+    }
+
+    private static bool TryReadIndexNumber(SNode node, out int index)
+    {
+        if (node is { IsList: false, Kind: TokenKind.Number } && WatNumbers.TryParseUnsigned(node.Text.AsSpan(), uint.MaxValue, out var value))
+        {
+            index = (int)Math.Min(value, int.MaxValue);
+            return true;
+        }
+
+        index = 0;
+        return false;
+    }
 
     private static readonly Dictionary<string, byte> AbstractHeapTypes = new(StringComparer.Ordinal)
     {
@@ -540,6 +630,7 @@ internal sealed partial class WatParser
 
     private void WriteValType(SNode node, ByteWriter writer)
     {
+        CheckCancellation();
         if (!node.IsList && node.Kind == TokenKind.Keyword)
         {
             switch (node.Text)
@@ -565,7 +656,7 @@ internal sealed partial class WatParser
         WriteRefType(node, writer);
     }
 
-    private static bool IsValType(SNode node) => node.IsListOf("ref") || (!node.IsList && node.Kind == TokenKind.Keyword && (node.Text is "i32" or "i64" or "f32" or "f64" or "v128" || ReferenceShorthands.ContainsKey(node.Text)));
+    private static bool IsRefType(SNode node) => node.IsListOf("ref") || (node is { IsList: false, Kind: TokenKind.Keyword } && ReferenceShorthands.ContainsKey(node.Text));
 
     private void WriteStorageType(SNode node, ByteWriter writer)
     {
@@ -603,11 +694,9 @@ internal sealed partial class WatParser
     private ByteWriter EncodeTypes(out int count)
     {
         var writer = new ByteWriter();
-        count = 0;
         foreach (var (start, length, isRec) in _recGroups)
         {
-            var inRecGroup = isRec;
-            if (inRecGroup)
+            if (isRec)
             {
                 writer.Byte(0x4E);
                 writer.U32((uint)length);
@@ -617,16 +706,14 @@ internal sealed partial class WatParser
             {
                 EncodeTypeDefinition(_types[i], writer);
             }
-
-            count++;
         }
 
-        foreach (var (_, encoding) in _implicitTypes)
+        foreach (var type in _implicitTypes)
         {
-            writer.Append(encoding);
-            count++;
+            writer.Append(type.Encoding);
         }
 
+        count = _recGroups.Count + _implicitTypes.Count;
         return writer;
     }
 
@@ -648,13 +735,12 @@ internal sealed partial class WatParser
         {
             case "func":
             {
-                var (parameters, results, _) = ParseSignature(items, 1, allowNames: true, out var end);
+                var end = 1;
+                var signature = ReadSignature(items, ref end, allowNames: true);
                 if (end != items.Count)
                     throw new WatException("malformed function type", composite.Position);
 
-                writer.Byte(0x60);
-                WriteTypes(parameters, writer);
-                WriteTypes(results, writer);
+                WriteFunctionType(signature, items, 1, writer);
                 break;
             }
 
@@ -692,168 +778,195 @@ internal sealed partial class WatParser
         }
     }
 
-    /// <summary>
-    /// Parses <c>(param ...)* (result ...)*</c> from <paramref name="start"/>: the types, and the names of the parameters.
-    /// <paramref name="end"/> is the index after the last result.
-    /// </summary>
-    private static (List<SNode> Parameters, List<SNode> Results, List<string?> Names) ParseSignature(List<SNode> items, int start, bool allowNames, out int end)
+    /// <summary>Reads <c>(param ...)* (result ...)*</c>, and moves after the last result.</summary>
+    private FunctionSignature ReadSignature(List<SNode> items, ref int index, bool allowNames)
     {
-        var parameters = new List<SNode>();
-        var results = new List<SNode>();
-        var names = new List<string?>();
-        var index = start;
-        while (index < items.Count && items[index].IsListOf("param"))
+        var key = _scratch;
+        key.Truncate(0);
+        var parameterCount = 0;
+        List<string?>? names = null;
+        for (; index < items.Count && items[index].IsListOf("param"); index++)
         {
             var parameterItems = items[index].Items!;
-            var nameIndex = 1;
-            var name = GetId(parameterItems, ref nameIndex);
+            var typeIndex = 1;
+            var name = GetId(parameterItems, ref typeIndex);
             if (name is not null)
             {
                 if (!allowNames || parameterItems.Count != 3)
                     throw new WatException("malformed parameter", items[index].Position);
 
-                parameters.Add(parameterItems[2]);
-                names.Add(name);
+                names ??= [.. Enumerable.Repeat<string?>(null, parameterCount)];
             }
-            else
+
+            for (; typeIndex < parameterItems.Count; typeIndex++)
             {
-                for (var i = 1; i < parameterItems.Count; i++)
+                WriteKeyType(parameterItems[typeIndex], key);
+                parameterCount++;
+                names?.Add(name);
+            }
+        }
+
+        key.Byte(0x60);
+        var resultCount = 0;
+        SNode? firstResult = null;
+        for (; index < items.Count && items[index].IsListOf("result"); index++)
+        {
+            var resultItems = items[index].Items!;
+            for (var i = 1; i < resultItems.Count; i++)
+            {
+                firstResult ??= resultItems[i];
+                WriteKeyType(resultItems[i], key);
+                resultCount++;
+            }
+        }
+
+        return new FunctionSignature(CreateKey(key.WrittenSpan), parameterCount, resultCount, firstResult, names);
+    }
+
+    /// <summary>A text with a character per byte: the hash code of a string is not predictable, unlike the one of its bytes.</summary>
+    private static string CreateKey(ReadOnlySpan<byte> bytes)
+    {
+        var characters = new char[bytes.Length];
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            characters[i] = (char)bytes[i];
+        }
+
+        return new string(characters);
+    }
+
+    /// <summary>Writes a value type, in the same way for the equal types: funcref is (ref null func).</summary>
+    private void WriteKeyType(SNode type, ByteWriter writer)
+    {
+        if (type is { IsList: false, Kind: TokenKind.Keyword } && ReferenceShorthands.TryGetValue(type.Text, out var heapType))
+        {
+            CheckCancellation();
+            writer.Byte(0x63);
+            writer.Byte(heapType);
+        }
+        else
+        {
+            WriteValType(type, writer);
+        }
+    }
+
+    /// <summary>Writes a function type, whose parameters and results start at <paramref name="index"/>.</summary>
+    private void WriteFunctionType(FunctionSignature signature, List<SNode> items, int index, ByteWriter writer)
+    {
+        writer.Byte(0x60);
+        writer.U32((uint)signature.ParameterCount);
+        for (; index < items.Count && items[index].IsListOf("param"); index++)
+        {
+            var parameterItems = items[index].Items!;
+            var typeIndex = 1;
+            GetId(parameterItems, ref typeIndex);
+            for (; typeIndex < parameterItems.Count; typeIndex++)
+            {
+                WriteValType(parameterItems[typeIndex], writer);
+            }
+        }
+
+        writer.U32((uint)signature.ResultCount);
+        for (; index < items.Count && items[index].IsListOf("result"); index++)
+        {
+            var resultItems = items[index].Items!;
+            for (var i = 1; i < resultItems.Count; i++)
+            {
+                WriteValType(resultItems[i], writer);
+            }
+        }
+    }
+
+    private FunctionSignature GetSignature(TypeDefinition type)
+    {
+        if (type.Signature is null)
+        {
+            var index = 1;
+            type.Signature = ReadSignature(type.Composite.Items!, ref index, allowNames: true);
+        }
+
+        return type.Signature;
+    }
+
+    /// <summary>
+    /// Returns the index of a function type with this signature: the first plain type of the module, or an implicit type that is
+    /// added after the types of the module. The parameters and the results start at <paramref name="start"/>.
+    /// </summary>
+    private int GetImplicitType(FunctionSignature signature, List<SNode> items, int start)
+    {
+        if (_functionTypes is null)
+        {
+            _functionTypes = new(StringComparer.Ordinal);
+            for (var i = 0; i < _types.Count; i++)
+            {
+                if (_types[i].IsPlain && GetSignature(_types[i]).Key is var typeKey && !_functionTypes.ContainsKey(typeKey))
                 {
-                    parameters.Add(parameterItems[i]);
-                    names.Add(null);
+                    _functionTypes.Add(typeKey, i);
                 }
             }
 
-            index++;
-        }
-
-        while (index < items.Count && items[index].IsListOf("result"))
-        {
-            results.AddRange(items[index].Items!.Skip(1));
-            index++;
-        }
-
-        end = index;
-        return (parameters, results, names);
-    }
-
-    /// <summary>A text that is the same for two lists of parameters and results only when they have the same types (funcref is (ref null func)).</summary>
-    private string SignatureKey(List<SNode> parameters, List<SNode> results)
-    {
-        var writer = new ByteWriter();
-        WriteKeyTypes(parameters, writer);
-        writer.Byte(0x60);
-        WriteKeyTypes(results, writer);
-        return Convert.ToHexString(writer.ToArray());
-    }
-
-    private void WriteKeyTypes(List<SNode> types, ByteWriter writer)
-    {
-        foreach (var type in types)
-        {
-            if (!type.IsList && type.Kind == TokenKind.Keyword && ReferenceShorthands.TryGetValue(type.Text, out var heapType))
+            for (var i = 0; i < _implicitTypes.Count; i++)
             {
-                writer.Byte(0x63);
-                writer.Byte(heapType);
-            }
-            else
-            {
-                WriteValType(type, writer);
-            }
-        }
-    }
-
-    private void WriteTypes(List<SNode> types, ByteWriter writer)
-    {
-        var content = new ByteWriter();
-        foreach (var type in types)
-        {
-            WriteValType(type, content);
-        }
-
-        writer.Vector(content, types.Count);
-    }
-
-    /// <summary>Returns the index of a function type with these parameters and results: a plain type of the module, or an implicit type added to the module.</summary>
-    private int GetImplicitType(List<SNode> parameters, List<SNode> results)
-    {
-        var key = SignatureKey(parameters, results);
-        for (var i = 0; i < _types.Count; i++)
-        {
-            var type = _types[i];
-            if (type.IsPlain && !IsInLargerRecGroup(i))
-            {
-                var items = type.Composite.Items!;
-                var (typeParameters, typeResults, _) = ParseSignature(items, 1, allowNames: true, out _);
-                if (SignatureKey(typeParameters, typeResults) == key)
-                    return i;
+                _functionTypes.Add(_implicitTypes[i].Signature.Key, _types.Count + i);
             }
         }
 
-        for (var i = 0; i < _implicitTypes.Count; i++)
+        if (!_functionTypes.TryGetValue(signature.Key, out var typeIndex))
         {
-            if (_implicitTypes[i].Key == key)
-                return _types.Count + i;
+            var encoding = new ByteWriter();
+            WriteFunctionType(signature, items, start, encoding);
+            typeIndex = _types.Count + _implicitTypes.Count;
+            _implicitTypes.Add(new ImplicitType(signature, encoding));
+            _functionTypes.Add(signature.Key, typeIndex);
         }
 
-        var encoding = new ByteWriter();
-        encoding.Byte(0x60);
-        WriteTypes(parameters, encoding);
-        WriteTypes(results, encoding);
-        _implicitTypes.Add((key, encoding));
-        return _types.Count + _implicitTypes.Count - 1;
+        return typeIndex;
     }
 
-    /// <summary>Whether the type is in a recursive group with other types: (rec (type ...)) is the type (type ...).</summary>
-    private bool IsInLargerRecGroup(int typeIndex)
+    /// <summary>The signature of a type, or null when it is not a function type, or not a type yet.</summary>
+    private FunctionSignature? TryGetSignature(int typeIndex)
     {
-        foreach (var (start, count, _) in _recGroups)
-        {
-            if (typeIndex >= start && typeIndex < start + count)
-                return count != 1;
-        }
+        if (typeIndex < _types.Count)
+            return _types[typeIndex].Composite.IsListOf("func") ? GetSignature(_types[typeIndex]) : null;
 
-        return false;
+        if (typeIndex - _types.Count < _implicitTypes.Count)
+            return _implicitTypes[typeIndex - _types.Count].Signature;
+
+        _unknownTypeIndex = Math.Min(_unknownTypeIndex, typeIndex);
+        return null;
     }
 
     /// <summary>
     /// Parses a type use (https://webassembly.github.io/spec/core/text/modules.html#type-uses): <c>(type x)?</c> followed by
-    /// the parameters and the results. Returns the type index, and the names of the parameters.
+    /// the parameters and the results.
     /// </summary>
-    private (int TypeIndex, List<string?> ParameterNames) ParseTypeUse(List<SNode> items, ref int index)
+    private TypeUse ParseTypeUse(List<SNode> items, ref int index)
     {
-        int? explicitType = null;
-        if (index < items.Count && items[index].IsListOf("type"))
+        if (index >= items.Count || !items[index].IsListOf("type"))
         {
-            var typeItems = items[index].Items!;
-            if (typeItems.Count != 2)
-                throw new WatException("malformed type use", items[index].Position);
-
-            explicitType = ResolveIndex(typeItems[1], _typeSpace);
-            index++;
+            var start = index;
+            var implicitSignature = ReadSignature(items, ref index, allowNames: true);
+            return new TypeUse(GetImplicitType(implicitSignature, items, start), implicitSignature.ParameterCount, implicitSignature.ParameterNames, HasSignature: true);
         }
 
-        var (parameters, results, names) = ParseSignature(items, index, allowNames: true, out var end);
-        index = end;
-        if (explicitType is { } typeIndex)
-        {
-            if ((parameters.Count > 0 || results.Count > 0) && typeIndex < _types.Count && _types[typeIndex].Composite.IsListOf("func"))
-            {
-                var (typeParameters, typeResults, _) = ParseSignature(_types[typeIndex].Composite.Items!, 1, allowNames: true, out _);
-                if (SignatureKey(typeParameters, typeResults) != SignatureKey(parameters, results))
-                    throw new WatException("inline function type", items[Math.Max(index - 1, 0)].Position);
-            }
+        var typeItems = items[index].Items!;
+        if (typeItems.Count != 2)
+            throw new WatException("malformed type use", items[index].Position);
 
-            if (parameters.Count == 0 && typeIndex < _types.Count && _types[typeIndex].Composite.IsListOf("func"))
-            {
-                var (typeParameters, _, _) = ParseSignature(_types[typeIndex].Composite.Items!, 1, allowNames: true, out _);
-                names = [.. Enumerable.Repeat<string?>(null, typeParameters.Count)];
-            }
+        var typeIndex = ResolveIndex(typeItems[1], _typeSpace);
+        index++;
+        var signature = TryGetSignature(typeIndex);
+        if (index >= items.Count || (!items[index].IsListOf("param") && !items[index].IsListOf("result")))
+            return new TypeUse(typeIndex, signature?.ParameterCount ?? 0, ParameterNames: null, HasSignature: false);
 
-            return (typeIndex, names);
-        }
+        var inlineSignature = ReadSignature(items, ref index, allowNames: true);
+        if (inlineSignature is { ParameterCount: 0, ResultCount: 0 })
+            return new TypeUse(typeIndex, signature?.ParameterCount ?? 0, ParameterNames: null, HasSignature: false);
 
-        return (GetImplicitType(parameters, results), names);
+        if (signature is not null && signature.Key != inlineSignature.Key)
+            throw new WatException("inline function type", items[index - 1].Position);
+
+        return new TypeUse(typeIndex, inlineSignature.ParameterCount, inlineSignature.ParameterNames, HasSignature: true);
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -862,9 +975,9 @@ internal sealed partial class WatParser
 
     private void EncodeFields(List<SNode> fields, int start)
     {
-        var definedFunctions = 0;
         for (var f = start; f < fields.Count; f++)
         {
+            CheckCancellation();
             var field = fields[f];
             var items = field.Items!;
             var index = 1;
@@ -874,28 +987,27 @@ internal sealed partial class WatParser
                     break;
 
                 case "import":
-                    EncodeImport(GetString(items[1]), GetString(items[2]), items[3]);
+                    EncodeImport(items);
                     break;
 
                 case "func":
                 {
-                    GetId(items, ref index);
-                    var current = ExportsAndImport(items, ref index, WasmExternKind.Function, out var import);
+                    ReadDefinitionHeader(items, ref index, out var exports, out var import);
+                    var typeUse = ParseTypeUse(items, ref index);
+                    AddFunctionInfo(typeUse);
                     if (import is not null)
                     {
-                        var (typeIndex, _) = ParseTypeUse(items, ref index);
-                        WriteImport(import, 0x00, writer => writer.U32((uint)typeIndex));
-                        WriteExports(current, 0x00, _importedFunctions++);
+                        ExpectEnd(items, index);
+                        WriteImport(import, 0x00);
+                        _imports.U32((uint)typeUse.TypeIndex);
+                        WriteExports(exports, 0x00, _importedFunctions++);
                     }
                     else
                     {
-                        var (typeIndex, names) = ParseTypeUse(items, ref index);
-                        _functions.U32((uint)typeIndex);
+                        _functions.U32((uint)typeUse.TypeIndex);
+                        WriteExports(exports, 0x00, _importedFunctions + _functionCount);
                         _functionCount++;
-                        var functionIndexValue = _importedFunctions + definedFunctions++;
-                        WriteExports(current, 0x00, functionIndexValue);
-                        _functionBodies.Add((field, typeIndex, names));
-                        EncodeFunctionBody(items, index, typeIndex, names);
+                        EncodeFunctionBody(items, index, typeUse);
                     }
 
                     break;
@@ -915,22 +1027,20 @@ internal sealed partial class WatParser
 
                 case "tag":
                 {
-                    GetId(items, ref index);
-                    var exports = ExportsAndImport(items, ref index, WasmExternKind.Tag, out var import);
-                    var (typeIndex, _) = ParseTypeUse(items, ref index);
+                    ReadDefinitionHeader(items, ref index, out var exports, out var import);
+                    var typeUse = ParseTypeUse(items, ref index);
+                    ExpectEnd(items, index);
                     if (import is not null)
                     {
-                        WriteImport(import, 0x04, writer =>
-                        {
-                            writer.Byte(0);
-                            writer.U32((uint)typeIndex);
-                        });
+                        WriteImport(import, 0x04);
+                        _imports.Byte(0);
+                        _imports.U32((uint)typeUse.TypeIndex);
                         WriteExports(exports, 0x04, _importedTags++);
                     }
                     else
                     {
                         _tags.Byte(0);
-                        _tags.U32((uint)typeIndex);
+                        _tags.U32((uint)typeUse.TypeIndex);
                         WriteExports(exports, 0x04, _importedTags + _tagCount);
                         _tagCount++;
                     }
@@ -947,7 +1057,7 @@ internal sealed partial class WatParser
                     var descriptor = items[2];
                     var space = GetSpace(descriptor.Head, descriptor.Position);
                     var kind = descriptor.Head switch { "func" => 0x00, "table" => 0x01, "memory" => 0x02, "global" => 0x03, _ => 0x04 };
-                    WriteExport(name, (byte)kind, ResolveIndex(descriptor.Items![1], space));
+                    WriteExport(name, (byte)kind, ResolveIndex(descriptor.Items![1], space), field.Position);
                     break;
                 }
 
@@ -982,97 +1092,113 @@ internal sealed partial class WatParser
     private int _importedGlobals;
     private int _importedTags;
 
-    private static string GetString(SNode node)
+    /// <summary>Adds the names of the parameters of a function: the ones of its type use, or else of its type.</summary>
+    private void AddFunctionInfo(TypeUse typeUse)
+    {
+        if (_info is null)
+            return;
+
+        var names = typeUse.ParameterNames;
+        if (!typeUse.HasSignature && typeUse.TypeIndex < _types.Count)
+        {
+            names = TryGetSignature(typeUse.TypeIndex)?.ParameterNames;
+        }
+
+        _info.FunctionParameterNames.Add(names);
+    }
+
+    private static byte[] GetStringBytes(SNode node)
     {
         if (node is not { IsList: false, Kind: TokenKind.String })
             throw new WatException("expected a string", node.Position);
 
+        return node.Bytes;
+    }
+
+    private static string GetString(SNode node) => DecodeUtf8(GetStringBytes(node), node.Position);
+
+    public static string DecodeUtf8(byte[] bytes, int position)
+    {
         try
         {
-            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(node.Bytes);
+            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
         }
         catch (DecoderFallbackException)
         {
-            throw new WatException("malformed UTF-8 encoding", node.Position);
+            throw new WatException("malformed UTF-8 encoding", position);
         }
     }
 
-    /// <summary>Reads the inline exports and the inline import of a definition.</summary>
-    private static List<string> ExportsAndImport(List<SNode> items, ref int index, WasmExternKind kind, out SNode? import)
+    /// <summary>Reads the name, the inline exports and the inline import of a definition: <c>id? (export "name")* (import "module" "name")?</c>.</summary>
+    private static void ReadDefinitionHeader(List<SNode> items, ref int index, out List<SNode>? exports, out SNode? import)
     {
-        _ = kind;
-        var exports = new List<string>();
+        GetId(items, ref index);
+        exports = null;
         import = null;
-        while (index < items.Count)
+        for (; index < items.Count && items[index].IsListOf("export"); index++)
         {
-            if (items[index].IsListOf("export"))
-            {
-                var exportItems = items[index].Items!;
-                if (exportItems.Count != 2)
-                    throw new WatException("malformed export", items[index].Position);
+            if (items[index].Items!.Count != 2)
+                throw new WatException("malformed export", items[index].Position);
 
-                exports.Add(GetString(exportItems[1]));
-                index++;
-            }
-            else if (items[index].IsListOf("import") && import is null)
-            {
-                var importItems = items[index].Items!;
-                if (importItems.Count != 3)
-                    throw new WatException("malformed import", items[index].Position);
-
-                import = items[index];
-                index++;
-            }
-            else
-            {
-                break;
-            }
+            exports ??= [];
+            exports.Add(items[index]);
         }
 
-        return exports;
+        if (index < items.Count && items[index].IsListOf("import"))
+        {
+            import = items[index++];
+            if (import.Items!.Count != 3)
+                throw new WatException("malformed import", import.Position);
+        }
     }
 
-    private void WriteImport(SNode import, byte kind, Action<ByteWriter> writeDescriptor)
+    /// <summary>Writes the names and the kind of an import: its type follows.</summary>
+    private void WriteImport(SNode import, byte kind)
     {
-        var items = import.Items!;
-        _imports.Name(GetString(items[1]));
-        _imports.Name(GetString(items[2]));
+        _imports.Name(GetString(import.Items![1]));
+        _imports.Name(GetString(import.Items[2]));
         _imports.Byte(kind);
-        writeDescriptor(_imports);
         _importCount++;
     }
 
-    private void WriteExports(List<string> names, byte kind, int index)
+    private void WriteExports(List<SNode>? exports, byte kind, int index)
     {
-        foreach (var name in names)
+        if (exports is null)
+            return;
+
+        foreach (var export in exports)
         {
-            WriteExport(name, kind, index);
+            WriteExport(GetString(export.Items![1]), kind, index, export.Position);
         }
     }
 
     /// <summary>Writes an export (the duplicate names are reported by the validation).</summary>
-    private void WriteExport(string name, byte kind, int index)
+    private void WriteExport(string name, byte kind, int index, int position)
     {
+        _info?.Exports.Add((name, position));
         _exports.Name(name);
         _exports.Byte(kind);
         _exports.U32((uint)index);
         _exportCount++;
     }
 
-    private void EncodeImport(string module, string name, SNode descriptor)
+    private void EncodeImport(List<SNode> import)
     {
+        var descriptor = import[3];
         var items = descriptor.Items!;
         var index = 1;
         GetId(items, ref index);
-        _imports.Name(module);
-        _imports.Name(name);
+        _imports.Name(GetString(import[1]));
+        _imports.Name(GetString(import[2]));
+        _importCount++;
         switch (descriptor.Head)
         {
             case "func":
             {
-                var (typeIndex, _) = ParseTypeUse(items, ref index);
+                var typeUse = ParseTypeUse(items, ref index);
+                AddFunctionInfo(typeUse);
                 _imports.Byte(0x00);
-                _imports.U32((uint)typeIndex);
+                _imports.U32((uint)typeUse.TypeIndex);
                 _importedFunctions++;
                 break;
             }
@@ -1100,10 +1226,10 @@ internal sealed partial class WatParser
 
             case "tag":
             {
-                var (typeIndex, _) = ParseTypeUse(items, ref index);
+                var typeUse = ParseTypeUse(items, ref index);
                 _imports.Byte(0x04);
                 _imports.Byte(0);
-                _imports.U32((uint)typeIndex);
+                _imports.U32((uint)typeUse.TypeIndex);
                 _importedTags++;
                 break;
             }
@@ -1112,10 +1238,7 @@ internal sealed partial class WatParser
                 throw new WatException("malformed import kind", descriptor.Position);
         }
 
-        if (index != items.Count)
-            throw new WatException("malformed import", descriptor.Position);
-
-        _importCount++;
+        ExpectEnd(items, index);
     }
 
     private void WriteGlobalType(SNode node, ByteWriter writer)
@@ -1136,22 +1259,23 @@ internal sealed partial class WatParser
     }
 
     /// <summary>Writes limits: <c>min max?</c> (with the address type of i64 limits).</summary>
-    private static void WriteLimits(List<SNode> items, ref int index, ByteWriter writer, bool is64, bool shared, bool allowShared)
+    private static void WriteLimits(List<SNode> items, ref int index, ByteWriter writer, bool is64, bool allowShared)
     {
-        if (index >= items.Count || !WatNumbers.TryParseUnsigned(items[index].Text, ulong.MaxValue, out var minimum) || items[index].IsList)
-            throw new WatException("malformed limits", index < items.Count ? items[index].Position : 0);
+        if (index >= items.Count || !TryReadLimit(items[index], out var minimum))
+            throw new WatException("malformed limits", items[Math.Min(index, items.Count - 1)].Position);
 
         index++;
         ulong? maximum = null;
-        if (index < items.Count && !items[index].IsList && items[index].Kind == TokenKind.Number)
+        if (index < items.Count && items[index] is { IsList: false, Kind: TokenKind.Number })
         {
-            if (!WatNumbers.TryParseUnsigned(items[index].Text, ulong.MaxValue, out var value))
+            if (!TryReadLimit(items[index], out var value))
                 throw new WatException("malformed limits", items[index].Position);
 
             maximum = value;
             index++;
         }
 
+        var shared = false;
         if (allowShared && index < items.Count && items[index].IsKeyword("shared"))
         {
             shared = true;
@@ -1164,6 +1288,12 @@ internal sealed partial class WatParser
         {
             writer.U32(max);
         }
+    }
+
+    private static bool TryReadLimit(SNode node, out ulong value)
+    {
+        value = 0;
+        return node is { IsList: false, Kind: TokenKind.Number } && WatNumbers.TryParseUnsigned(node.Text.AsSpan(), ulong.MaxValue, out value);
     }
 
     private static bool ReadAddressType(List<SNode> items, ref int index)
@@ -1186,7 +1316,7 @@ internal sealed partial class WatParser
     {
         var is64 = ReadAddressType(items, ref index);
         var limits = new ByteWriter();
-        WriteLimits(items, ref index, limits, is64, shared: false, allowShared: false);
+        WriteLimits(items, ref index, limits, is64, allowShared: false);
         if (index >= items.Count)
             throw new WatException("malformed table type", items[^1].Position);
 
@@ -1197,66 +1327,59 @@ internal sealed partial class WatParser
     private static void WriteMemoryType(List<SNode> items, ref int index, ByteWriter writer)
     {
         var is64 = ReadAddressType(items, ref index);
-        WriteLimits(items, ref index, writer, is64, shared: false, allowShared: true);
+        WriteLimits(items, ref index, writer, is64, allowShared: true);
     }
 
     private void EncodeTable(SNode field)
     {
         var items = field.Items!;
         var index = 1;
-        GetId(items, ref index);
-        var exports = ExportsAndImport(items, ref index, WasmExternKind.Table, out var import);
-        var tableIndex = import is not null ? _importedTables : _importedTables + _tableCount;
+        ReadDefinitionHeader(items, ref index, out var exports, out var import);
         if (import is not null)
         {
-            var importIndex = index;
-            WriteImport(import, 0x01, writer => WriteTableType(items, ref importIndex, writer));
-            _importedTables++;
-            WriteExports(exports, 0x01, tableIndex);
+            WriteImport(import, 0x01);
+            WriteTableType(items, ref index, _imports);
+            ExpectEnd(items, index);
+            WriteExports(exports, 0x01, _importedTables++);
             return;
         }
 
+        var tableIndex = _importedTables + _tableCount++;
         WriteExports(exports, 0x01, tableIndex);
 
         // (table i64? reftype (elem ...)): the limits are the number of elements
         var start = index;
         var is64 = ReadAddressType(items, ref index);
-        if (index < items.Count && (IsValType(items[index]) || items[index].IsListOf("ref")) && index + 1 < items.Count && items[index + 1].IsListOf("elem"))
+        if (index + 1 < items.Count && IsRefType(items[index]) && items[index + 1].IsListOf("elem"))
         {
+            ExpectEnd(items, index + 2);
             var elementType = items[index];
-            var elem = items[index + 1];
-            var elemItems = elem.Items!;
-            var count = elemItems.Count - 1;
-            var usesExpressions = elemItems.Skip(1).Any(item => item.IsList);
-            var tableType = new ByteWriter();
-            WriteRefType(elementType, tableType);
-            tableType.Byte(is64 ? (byte)0x05 : (byte)0x01);
-            tableType.U32((uint)count);
-            tableType.U32((uint)count);
-            _tables.Append(tableType);
-            _tableCount++;
+            var elements = items[index + 1].Items!;
+            var count = elements.Count - 1;
+            WriteRefType(elementType, _tables);
+            _tables.Byte(is64 ? (byte)0x05 : (byte)0x01);
+            _tables.U32((uint)count);
+            _tables.U32((uint)count);
 
-            // An active segment at offset 0 of the table
-            var offset = new ByteWriter();
-            offset.Byte(is64 ? (byte)0x42 : (byte)0x41);
-            offset.S64(0);
-            offset.Byte(0x0B);
-            // The type of the segment is the type of the table: the function indices are ref.func expressions
+            // An active segment at offset 0 of the table. Its type is the type of the table: the function indices are
+            // ref.func expressions.
             _elements.U32(6);
             _elements.U32((uint)tableIndex);
-            _elements.Append(offset);
+            WriteZeroOffset(is64, _elements);
             WriteRefType(elementType, _elements);
             _elements.U32((uint)count);
-            foreach (var item in elemItems.Skip(1))
+            var usesExpressions = elements.Skip(1).Any(item => item.IsList);
+            for (var i = 1; i < elements.Count; i++)
             {
                 if (usesExpressions)
                 {
-                    EncodeConstantExpression(item.IsListOf("item") ? item.Items!.Skip(1).ToList() : [item], _elements);
+                    EncodeElementExpression(elements[i], _elements);
                 }
                 else
                 {
+                    CheckCancellation();
                     _elements.Byte(0xD2);
-                    _elements.U32((uint)ResolveIndex(item, _functionSpace));
+                    _elements.U32((uint)ResolveIndex(elements[i], _functionSpace));
                     _elements.Byte(0x0B);
                 }
             }
@@ -1274,113 +1397,113 @@ internal sealed partial class WatParser
             _tables.Byte(0x40);
             _tables.Byte(0);
             _tables.Append(type);
-            EncodeConstantExpression(items.Skip(index).ToList(), _tables);
+            EncodeConstantExpression(items, index, _tables);
         }
         else
         {
             _tables.Append(type);
         }
+    }
 
-        _tableCount++;
+    /// <summary>Writes the offset 0 of a segment of an inline <c>elem</c> or <c>data</c>.</summary>
+    private static void WriteZeroOffset(bool is64, ByteWriter writer)
+    {
+        writer.Byte(is64 ? (byte)0x42 : (byte)0x41);
+        writer.Byte(0);
+        writer.Byte(0x0B);
     }
 
     private void EncodeMemory(SNode field)
     {
         var items = field.Items!;
         var index = 1;
-        GetId(items, ref index);
-        var exports = ExportsAndImport(items, ref index, WasmExternKind.Memory, out var import);
-        var memoryIndex = import is not null ? _importedMemories : _importedMemories + _memoryCount;
+        ReadDefinitionHeader(items, ref index, out var exports, out var import);
         if (import is not null)
         {
-            var importIndex = index;
-            WriteImport(import, 0x02, writer => WriteMemoryType(items, ref importIndex, writer));
-            _importedMemories++;
-            WriteExports(exports, 0x02, memoryIndex);
+            WriteImport(import, 0x02);
+            WriteMemoryType(items, ref index, _imports);
+            ExpectEnd(items, index);
+            WriteExports(exports, 0x02, _importedMemories++);
             return;
         }
 
+        var memoryIndex = _importedMemories + _memoryCount++;
         WriteExports(exports, 0x02, memoryIndex);
         var start = index;
         var is64 = ReadAddressType(items, ref index);
         if (index < items.Count && items[index].IsListOf("data"))
         {
-            var bytes = new List<byte>();
-            foreach (var part in items[index].Items!.Skip(1))
-            {
-                bytes.AddRange(GetDataString(part));
-            }
-
-            var pages = (uint)((bytes.Count + 65535) / 65536);
-            _memories.Byte(is64 ? (byte)0x05 : (byte)0x01);
-            _memories.U32(pages);
-            _memories.U32(pages);
-            _memoryCount++;
-
+            ExpectEnd(items, index + 1);
             _data.U32(memoryIndex == 0 ? 0u : 2u);
             if (memoryIndex != 0)
             {
                 _data.U32((uint)memoryIndex);
             }
 
-            _data.Byte(is64 ? (byte)0x42 : (byte)0x41);
-            _data.S64(0);
-            _data.Byte(0x0B);
-            _data.U32((uint)bytes.Count);
-            _data.Bytes([.. bytes]);
+            WriteZeroOffset(is64, _data);
+            var length = WriteDataStrings(items[index].Items!, 1);
             _dataCount++;
+
+            // The limits are the number of pages of the data
+            var pages = (uint)((length + 65535) / 65536);
+            _memories.Byte(is64 ? (byte)0x05 : (byte)0x01);
+            _memories.U32(pages);
+            _memories.U32(pages);
             return;
         }
 
         index = start;
         WriteMemoryType(items, ref index, _memories);
-        if (index != items.Count)
-            throw new WatException("malformed memory", field.Position);
-
-        _memoryCount++;
+        ExpectEnd(items, index);
     }
 
-    private static byte[] GetDataString(SNode node)
+    /// <summary>Writes the length and the bytes of the strings of a data segment, and returns the length.</summary>
+    private long WriteDataStrings(List<SNode> items, int start)
     {
-        if (node is not { IsList: false, Kind: TokenKind.String })
-            throw new WatException("expected a string", node.Position);
+        var length = 0L;
+        for (var i = start; i < items.Count; i++)
+        {
+            CheckCancellation();
+            length += GetStringBytes(items[i]).Length;
+        }
 
-        return node.Bytes;
+        _data.U32((ulong)length);
+        for (var i = start; i < items.Count; i++)
+        {
+            _data.Bytes(items[i].Bytes);
+        }
+
+        return length;
     }
 
     private void EncodeGlobal(SNode field)
     {
         var items = field.Items!;
         var index = 1;
-        GetId(items, ref index);
-        var exports = ExportsAndImport(items, ref index, WasmExternKind.Global, out var import);
+        ReadDefinitionHeader(items, ref index, out var exports, out var import);
         if (index >= items.Count)
             throw new WatException("malformed global", field.Position);
 
         if (import is not null)
         {
-            var typeNode = items[index];
-            WriteImport(import, 0x03, writer => WriteGlobalType(typeNode, writer));
+            WriteImport(import, 0x03);
+            WriteGlobalType(items[index++], _imports);
+            ExpectEnd(items, index);
             WriteExports(exports, 0x03, _importedGlobals++);
             return;
         }
 
         WriteGlobalType(items[index++], _globals);
-        EncodeConstantExpression(items.Skip(index).ToList(), _globals);
+        EncodeConstantExpression(items, index, _globals);
         WriteExports(exports, 0x03, _importedGlobals + _globalCount);
         _globalCount++;
     }
 
-    /// <summary>Encodes the instructions of a constant expression, and its end.</summary>
-    private void EncodeConstantExpression(List<SNode> instructions, ByteWriter writer)
+    /// <summary>Encodes the instructions of a constant expression, from <paramref name="index"/> to the end of the list, and its end.</summary>
+    private void EncodeConstantExpression(List<SNode> items, int index, ByteWriter writer)
     {
-        var context = new FunctionContext(new Dictionary<string, int>(StringComparer.Ordinal));
-        var index = 0;
-        while (index < instructions.Count)
-        {
-            EncodeInstruction(instructions, ref index, context, writer);
-        }
-
+        _context.Reset(parameterCount: 0);
+        EncodeInstructions(items, index, writer);
         writer.Byte(0x0B);
     }
 
@@ -1389,11 +1512,27 @@ internal sealed partial class WatParser
     {
         if (node.IsListOf("offset"))
         {
-            EncodeConstantExpression(node.Items!.Skip(1).ToList(), writer);
+            EncodeConstantExpression(node.Items!, 1, writer);
         }
         else
         {
-            EncodeConstantExpression([node], writer);
+            EncodeConstantExpression([node], 0, writer);
+        }
+    }
+
+    /// <summary>An element of a segment: <c>(item instr*)</c> or a single folded instruction.</summary>
+    private void EncodeElementExpression(SNode node, ByteWriter writer)
+    {
+        if (!node.IsList)
+            throw new WatException("malformed element: expected an expression", node.Position);
+
+        if (node.IsListOf("item"))
+        {
+            EncodeConstantExpression(node.Items!, 1, writer);
+        }
+        else
+        {
+            EncodeConstantExpression([node], 0, writer);
         }
     }
 
@@ -1402,12 +1541,12 @@ internal sealed partial class WatParser
         var items = field.Items!;
         var index = 1;
         GetId(items, ref index);
-        var mode = SegmentMode.Passive;
+        var declarative = false;
         SNode? tableNode = null;
         SNode? offset = null;
         if (index < items.Count && items[index].IsKeyword("declare"))
         {
-            mode = SegmentMode.Declarative;
+            declarative = true;
             index++;
         }
         else
@@ -1419,21 +1558,18 @@ internal sealed partial class WatParser
 
                 tableNode = items[index].Items![1];
                 index++;
-                mode = SegmentMode.Active;
             }
             else if (index + 1 < items.Count && items[index] is { IsList: false, Kind: TokenKind.Number } && items[index + 1].IsList)
             {
                 // The legacy form of the table index: (elem 0 (i32.const 0) ...)
                 tableNode = items[index];
                 index++;
-                mode = SegmentMode.Active;
             }
 
             if (index < items.Count && items[index].IsList && !items[index].IsListOf("item") && !items[index].IsListOf("ref") && (items[index].IsListOf("offset") || tableNode is not null || IsInstructionList(items[index])))
             {
                 offset = items[index];
                 index++;
-                mode = SegmentMode.Active;
             }
 
             if (tableNode is not null && offset is null)
@@ -1441,95 +1577,81 @@ internal sealed partial class WatParser
         }
 
         // The elements: func x*, x* (the abbreviation of an active segment), or a reference type and expressions
-        var functionIndices = new List<int>();
-        var expressions = new List<List<SNode>>();
         SNode? referenceType = null;
-        var usesFunctionIndices = true;
-        if (index < items.Count && items[index].IsKeyword("func"))
-        {
-            index++;
-        }
-        else if (index < items.Count && (IsValType(items[index]) && !items[index].IsKeyword("i32")))
+        var usesExpressions = false;
+        if (index < items.Count && IsRefType(items[index]))
         {
             referenceType = items[index];
-            usesFunctionIndices = false;
+            usesExpressions = true;
             index++;
         }
-
-        for (; index < items.Count; index++)
+        else
         {
-            var item = items[index];
-            if (usesFunctionIndices && !item.IsList)
+            var hasKeyword = index < items.Count && items[index].IsKeyword("func");
+            if (hasKeyword)
             {
-                functionIndices.Add(ResolveIndex(item, _functionSpace));
+                index++;
             }
-            else
-            {
-                if (usesFunctionIndices && functionIndices.Count > 0)
-                    throw new WatException("malformed element segment", item.Position);
 
-                usesFunctionIndices = false;
-                expressions.Add(item.IsListOf("item") ? item.Items!.Skip(1).ToList() : [item]);
+            var expression = items.FindIndex(index, item => item.IsList);
+            if (expression >= 0)
+            {
+                if (hasKeyword || expression != index)
+                    throw new WatException("malformed element segment", items[expression].Position);
+
+                usesExpressions = true;
             }
         }
 
         var tableIndex = tableNode is null ? 0 : ResolveIndex(tableNode, _tableSpace);
         var segment = _elements;
-        if (usesFunctionIndices)
+        if (usesExpressions)
         {
-            switch (mode)
+            referenceType ??= SNode.Token(field.Position, TokenKind.Keyword, "funcref");
+            if (offset is not null)
             {
-                case SegmentMode.Active when tableIndex == 0 && tableNode is null:
-                    segment.U32(0);
-                    EncodeOffset(offset!, segment);
-                    break;
-                case SegmentMode.Active:
-                    segment.U32(2);
-                    segment.U32((uint)tableIndex);
-                    EncodeOffset(offset!, segment);
-                    segment.Byte(0);
-                    break;
-                case SegmentMode.Passive:
-                    segment.U32(1);
-                    segment.Byte(0);
-                    break;
-                default:
-                    segment.U32(3);
-                    segment.Byte(0);
-                    break;
+                segment.U32(6);
+                segment.U32((uint)tableIndex);
+                EncodeOffset(offset, segment);
+            }
+            else
+            {
+                segment.U32(declarative ? 7u : 5u);
             }
 
-            segment.U32((uint)functionIndices.Count);
-            foreach (var function in functionIndices)
+            WriteRefType(referenceType, segment);
+        }
+        else if (offset is not null)
+        {
+            segment.U32(tableNode is null ? 0u : 2u);
+            if (tableNode is not null)
             {
-                segment.U32((uint)function);
+                segment.U32((uint)tableIndex);
+            }
+
+            EncodeOffset(offset, segment);
+            if (tableNode is not null)
+            {
+                segment.Byte(0);
             }
         }
         else
         {
-            referenceType ??= SNode.Token(field.Position, TokenKind.Keyword, "funcref");
-            switch (mode)
-            {
-                case SegmentMode.Active:
-                    segment.U32(6);
-                    segment.U32((uint)tableIndex);
-                    EncodeOffset(offset!, segment);
-                    WriteRefType(referenceType, segment);
-                    break;
-                case SegmentMode.Passive:
-                    segment.U32(5);
-                    WriteRefType(referenceType, segment);
-                    break;
-                default:
-                    segment.U32(7);
-                    WriteRefType(referenceType, segment);
-                    break;
-            }
+            segment.U32(declarative ? 3u : 1u);
+            segment.Byte(0);
+        }
 
-            segment.U32((uint)expressions.Count);
-            foreach (var expression in expressions)
+        segment.U32((uint)(items.Count - index));
+        for (; index < items.Count; index++)
+        {
+            if (usesExpressions)
             {
-                EncodeConstantExpression(expression, segment);
+                EncodeElementExpression(items[index], segment);
+            }
+            else
+            {
+                CheckCancellation();
+                segment.U32((uint)ResolveIndex(items[index], _functionSpace));
             }
         }
 
@@ -1544,7 +1666,6 @@ internal sealed partial class WatParser
         var index = 1;
         GetId(items, ref index);
         SNode? memoryNode = null;
-        SNode? offset = null;
         if (index < items.Count && items[index].IsListOf("memory"))
         {
             if (items[index].Items!.Count != 2)
@@ -1562,39 +1683,25 @@ internal sealed partial class WatParser
 
         if (index < items.Count && items[index].IsList)
         {
-            offset = items[index];
+            _data.U32(memoryNode is null ? 0u : 2u);
+            if (memoryNode is not null)
+            {
+                _data.U32((uint)ResolveIndex(memoryNode, _memorySpace));
+            }
+
+            EncodeOffset(items[index], _data);
             index++;
         }
-
-        var bytes = new List<byte>();
-        for (; index < items.Count; index++)
+        else if (memoryNode is not null)
         {
-            bytes.AddRange(GetDataString(items[index]));
-        }
-
-        if (offset is null)
-        {
-            _data.U32(1);
+            throw new WatException("malformed data segment: expected an offset", field.Position);
         }
         else
         {
-            var memoryIndex = memoryNode is null ? 0 : ResolveIndex(memoryNode, _memorySpace);
-            if (memoryIndex == 0 && memoryNode is null)
-            {
-                _data.U32(0);
-            }
-            else
-            {
-                _data.U32(2);
-                _data.U32((uint)memoryIndex);
-            }
-
-            EncodeOffset(offset, _data);
+            _data.U32(1);
         }
 
-        _data.U32((uint)bytes.Count);
-        _data.Bytes([.. bytes]);
+        WriteDataStrings(items, index);
         _dataCount++;
     }
 }
-

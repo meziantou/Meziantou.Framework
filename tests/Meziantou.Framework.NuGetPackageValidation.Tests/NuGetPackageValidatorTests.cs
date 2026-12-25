@@ -1,11 +1,18 @@
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using Meziantou.Framework.NuGetPackageValidation.Rules;
 
 namespace Meziantou.Framework.NuGetPackageValidation.Tests;
 
 public sealed class NuGetPackageValidatorTests
 {
+    private static FullPath PackagesDirectory { get; } = FullPath.FromPath(typeof(NuGetPackageValidatorTests).Assembly.Location).Parent / "Packages";
+
     private static Task<NuGetPackageValidationResult> ValidateAsync(string packageName, int[]? excludedRuleIds, params NuGetPackageValidationRule[] rules)
     {
         var path = FullPath.FromPath(typeof(NuGetPackageValidatorTests).Assembly.Location).Parent / "Packages" / packageName;
@@ -433,6 +440,14 @@ public sealed class NuGetPackageValidatorTests
     }
 
     [Fact]
+    public async Task Validate_ProjectUrl_UriThrows()
+    {
+        // Uri.TryCreate throws an IndexOutOfRangeException for this value
+        var result = await ValidateMetadataAsync("    <projectUrl>//\u202E</projectUrl>", NuGetPackageValidationRules.ProjectUrlMustBeSet);
+        Assert.Equal(ErrorCodes.ProjectUrlNotAccessible, Assert.Single(result.Errors).ErrorCode);
+    }
+
+    [Fact]
     public async Task Validate_Readme_NoReadme()
     {
         var result = await ValidateAsync("Release.1.0.0.nupkg", NuGetPackageValidationRules.ReadmeMustBeSet);
@@ -774,16 +789,16 @@ public sealed class NuGetPackageValidatorTests
     [Fact]
     public async Task Validate_CancellationIsNotReportedAsAValidationError_PackageIdRequestInProgress()
     {
-        await AssertCancellationDuringHttpRequestIsNotReported("Release_Author.1.0.0.nupkg", NuGetPackageValidationRules.PackageIdAvailableOnNuGetOrg);
+        await AssertCancellationDuringHttpRequestIsNotReported(PackagesDirectory / "Release_Author.1.0.0.nupkg", NuGetPackageValidationRules.PackageIdAvailableOnNuGetOrg);
     }
 
     [Fact]
     public async Task Validate_CancellationIsNotReportedAsAValidationError_SymbolServerRequestInProgress()
     {
-        await AssertCancellationDuringHttpRequestIsNotReported("Release.1.0.0.nupkg", NuGetPackageValidationRules.Symbols);
+        await AssertCancellationDuringHttpRequestIsNotReported(PackagesDirectory / "Release.1.0.0.nupkg", NuGetPackageValidationRules.Symbols);
     }
 
-    private static async Task AssertCancellationDuringHttpRequestIsNotReported(string packageName, NuGetPackageValidationRule rule)
+    private static async Task AssertCancellationDuringHttpRequestIsNotReported(FullPath packagePath, NuGetPackageValidationRule rule)
     {
         // Cancel the validation once the rule is waiting for the response
         using var cts = new CancellationTokenSource();
@@ -797,8 +812,7 @@ public sealed class NuGetPackageValidatorTests
         var options = new NuGetPackageValidationOptions { HttpClient = httpClient };
         options.Rules.Add(rule);
 
-        var path = FullPath.FromPath(typeof(NuGetPackageValidatorTests).Assembly.Location).Parent / "Packages" / packageName;
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => NuGetPackageValidator.ValidateAsync(path, options, cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => NuGetPackageValidator.ValidateAsync(packagePath, options, cts.Token));
     }
 
     [Fact]
@@ -837,6 +851,14 @@ public sealed class NuGetPackageValidatorTests
     }
 
     [Fact]
+    public void SymbolChecksumHeaders_InvalidAlgorithmName()
+    {
+        // The name comes from the assembly: it must not be able to add a line to the request
+        Assert.Equal(["SHA256:01"], SymbolsValidationRule.GetSymbolChecksumHeaders([("a\r\nb", [0x02]), ("SHA256", [0x01])]));
+        Assert.Equal([null], SymbolsValidationRule.GetSymbolChecksumHeaders([("a\0", [0x02])]));
+    }
+
+    [Fact]
     public async Task Validate_WithSymbolsServer()
     {
         // Downloading symbols can be flaky on CI, but the last attempt must report its failure
@@ -854,6 +876,469 @@ public sealed class NuGetPackageValidatorTests
             {
                 await Task.Delay(TimeSpan.FromSeconds(1), XunitCancellationToken);
             }
+        }
+    }
+
+    /// <summary>Validates a package written to the disk, with an optional symbol package next to it.</summary>
+    private static async Task<NuGetPackageValidationResult> ValidateContentAsync(byte[] package, HttpClient? httpClient, byte[]? symbolPackage, params NuGetPackageValidationRule[] rules)
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var packagePath = temporaryDirectory / "package.nupkg";
+        await File.WriteAllBytesAsync(packagePath, package, XunitCancellationToken);
+        if (symbolPackage is not null)
+        {
+            await File.WriteAllBytesAsync(temporaryDirectory / "package.snupkg", symbolPackage, XunitCancellationToken);
+        }
+
+        return await ValidateAsync(packagePath, excludedRuleIds: null, httpClient, rules);
+    }
+
+    private static Task<NuGetPackageValidationResult> ValidateContentAsync(byte[] package, params NuGetPackageValidationRule[] rules)
+    {
+        return ValidateContentAsync(package, httpClient: null, symbolPackage: null, rules);
+    }
+
+    private static HttpClient CreateHttpClient(ConcurrentQueue<Uri> requests, Func<Uri, string?> getContent)
+    {
+        return CreateHttpClient((request, _) =>
+        {
+            requests.Enqueue(request.RequestUri!);
+            return Task.FromResult(getContent(request.RequestUri!) is { } content
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+        });
+    }
+
+    [Fact]
+    public async Task Validate_PackageWithoutNuspec()
+    {
+        var result = await ValidateContentAsync(TestAssembly.CreateArchive([("readme.md", "content"u8.ToArray())]), [.. NuGetPackageValidationRules.Default]);
+        Assert.Equal(ErrorCodes.InvalidPackage, Assert.Single(result.Errors).ErrorCode);
+    }
+
+    [Theory]
+    [InlineData("This is not XML")]
+    [InlineData("<package>")]
+    [InlineData("<package />")]
+    // The id is missing
+    [InlineData("<package><metadata><version>1.0.0</version></metadata></package>")]
+    // The version is not valid
+    [InlineData("<package><metadata><id>Sample</id><version>abc</version></metadata></package>")]
+    public async Task Validate_InvalidNuspec(string nuspec)
+    {
+        var result = await ValidateContentAsync(TestAssembly.CreateArchive([("Sample.nuspec", Encoding.UTF8.GetBytes(nuspec))]), [.. NuGetPackageValidationRules.Default]);
+        Assert.Equal(ErrorCodes.InvalidPackage, Assert.Single(result.Errors).ErrorCode);
+    }
+
+    [Fact]
+    public async Task Validate_FileThatIsNotAnAssembly()
+    {
+        var package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", "This is not a PE file"u8.ToArray()));
+        var result = await ValidateContentAsync(package, NuGetPackageValidationRules.Symbols, NuGetPackageValidationRules.AssembliesMustBeOptimized, NuGetPackageValidationRules.XmlDocumentationMustBePresent);
+        AssertNoErrors(result);
+    }
+
+    [Fact]
+    public async Task Validate_CorruptedEntryIsReportedOnceAndTheOtherRulesRun()
+    {
+        var content = "0123456789 0123456789"u8.ToArray();
+        var package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", content));
+
+        // Replace the compression method of the entry in the central directory with a method that does not exist
+        var centralDirectoryName = package.AsSpan().LastIndexOf("lib/net8.0/a.dll"u8);
+        package[centralDirectoryName - 46 + 10] = 99;
+
+        var result = await ValidateContentAsync(package, NuGetPackageValidationRules.Symbols, NuGetPackageValidationRules.AssembliesMustBeOptimized, NuGetPackageValidationRules.TagsMustBeSet);
+        Assert.Equal([ErrorCodes.InvalidPackage, ErrorCodes.TagsNotSet], result.Errors.Select(item => item.ErrorCode).Order());
+        Assert.Contains("lib/net8.0/a.dll", result.Errors.Single(item => item.ErrorCode == ErrorCodes.InvalidPackage).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(100)]
+    [InlineData(600)]
+    public async Task Validate_Symbols_TruncatedAssemblyIsReported(int length)
+    {
+        // The other assemblies are still checked
+        var (assembly, _) = new TestAssembly().Build();
+        var (assemblyWithoutCompilerFlags, _) = new TestAssembly { CompilerVersion = null }.Build();
+        var package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly[..length]), ("lib/net8.0/b.dll", assemblyWithoutCompilerFlags));
+        var result = await ValidateContentAsync(package, NuGetPackageValidationRules.Symbols);
+        Assert.Equal([(ErrorCodes.InvalidPackage, "lib/net8.0/a.dll"), (ErrorCodes.CompilerFlagsNotPresent, "lib/net8.0/b.dll")], result.Errors.Select(item => (item.ErrorCode, item.FileName)));
+    }
+
+    [Fact]
+    public async Task Validate_Icon_TheEndOfALargeFileIsNotRead()
+    {
+        const int IconSize = 8 * 1024 * 1024;
+        var icon = new byte[IconSize];
+        ((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47]).CopyTo(icon);
+        using var compressedIcon = new MemoryStream();
+        using (var deflateStream = new DeflateStream(compressedIcon, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            deflateStream.Write(icon);
+            deflateStream.Flush();
+
+            // A block whose type does not exist: reading the icon until its end fails
+            compressedIcon.WriteByte(0b111);
+        }
+
+        // Write the compressed bytes, then set the compression method (Deflate) and the size of the file in the two headers of the entry
+        var package = TestAssembly.CreatePackage("    <icon>icon.png</icon>", ("icon.png", compressedIcon.ToArray()));
+        var centralHeader = package.AsSpan(package.AsSpan().LastIndexOf("icon.png"u8) - 46);
+        var localHeader = package.AsSpan(BinaryPrimitives.ReadInt32LittleEndian(centralHeader[42..]));
+        BinaryPrimitives.WriteInt16LittleEndian(centralHeader[10..], 8);
+        BinaryPrimitives.WriteInt32LittleEndian(centralHeader[24..], IconSize);
+        BinaryPrimitives.WriteInt16LittleEndian(localHeader[8..], 8);
+        BinaryPrimitives.WriteInt32LittleEndian(localHeader[22..], IconSize);
+        using (var archive = new ZipArchive(new MemoryStream(package)))
+        {
+            using var entry = archive.GetEntry("icon.png")!.Open();
+            Assert.Throws<InvalidDataException>(() => entry.CopyTo(Stream.Null));
+        }
+
+        var result = await ValidateContentAsync(package, NuGetPackageValidationRules.IconMustBeSet);
+        Assert.Equal([ErrorCodes.IconFileTooLarge], result.Errors.Select(item => item.ErrorCode));
+    }
+
+    [Theory]
+    [InlineData("html")]
+    [InlineData("empty")]
+    [InlineData("windows-pdb")]
+    [InlineData("assembly")]
+    [InlineData("corrupted-gzip")]
+    public async Task Validate_Symbols_SymbolServerResponseIsNotAPortablePdb(string response)
+    {
+        var (assembly, pdb) = new TestAssembly { EmbedPdb = false }.Build();
+        var package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly));
+
+        // The next server is queried
+        using (var httpClient = CreateHttpClient((request, _) => Task.FromResult(CreateResponse(request.RequestUri!.Host is "msdl.microsoft.com" ? response : "pdb"))))
+        {
+            AssertNoErrors(await ValidateContentAsync(package, httpClient, symbolPackage: null, NuGetPackageValidationRules.Symbols));
+        }
+
+        using (var httpClient = CreateHttpClient((_, _) => Task.FromResult(CreateResponse(response))))
+        {
+            var error = Assert.Single((await ValidateContentAsync(package, httpClient, symbolPackage: null, NuGetPackageValidationRules.Symbols)).Errors);
+            Assert.Equal(ErrorCodes.SymbolsNotFound, error.ErrorCode);
+            Assert.Contains("https://msdl.microsoft.com/download/symbols/a.pdb/", error.Message, StringComparison.Ordinal);
+            Assert.Contains("https://symbols.nuget.org/download/symbols/a.pdb/", error.Message, StringComparison.Ordinal);
+        }
+
+        HttpResponseMessage CreateResponse(string kind)
+        {
+            HttpContent content = kind switch
+            {
+                "html" => new StringContent("<html>Sign in</html>"),
+                "empty" => new ByteArrayContent([]),
+                "windows-pdb" => new ByteArrayContent("Microsoft C/C++ MSF 7.00\r\n\u001ADS\0\0\0"u8.ToArray()),
+                "assembly" => new ByteArrayContent(assembly),
+                // HttpClient decompresses the responses, and throws an InvalidDataException
+                "corrupted-gzip" => new StreamContent(new GZipStream(new MemoryStream([0x1F, 0x8B, 0x08, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]), CompressionMode.Decompress)),
+                "pdb" => new ByteArrayContent(pdb),
+                _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+            };
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Validate_Symbols_WindowsPdbNextToAPortableCodeViewEntry(bool isInSymbolPackage)
+    {
+        var (assembly, _) = new TestAssembly { EmbedPdb = false }.Build();
+        var windowsPdb = "Microsoft C/C++ MSF 7.00\r\n\u001ADS\0\0\0"u8.ToArray();
+        var result = isInSymbolPackage
+            ? await ValidateContentAsync(TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly)), httpClient: null, TestAssembly.CreatePackage("", ("lib/net8.0/a.pdb", windowsPdb)), NuGetPackageValidationRules.Symbols)
+            : await ValidateContentAsync(TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly), ("lib/net8.0/a.pdb", windowsPdb)), NuGetPackageValidationRules.Symbols);
+
+        Assert.Equal(ErrorCodes.FullPdb, Assert.Single(result.Errors).ErrorCode);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("""{ "documents": { "/_/*": 1 } }""")]
+    public async Task Validate_Symbols_InvalidSourceLink(string sourceLink)
+    {
+        var (assembly, _) = new TestAssembly { SourceLink = sourceLink, Documents = [TestAssembly.Document.Create("/_/a.cs", "a")] }.Build();
+        var result = await ValidateContentAsync(TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly)), NuGetPackageValidationRules.Symbols);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(ErrorCodes.SourceFileNotAccessible, error.ErrorCode);
+        Assert.Contains("the Source Link data is not valid", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    // C# Release: IgnoreSymbolStoreSequencePoints
+    [InlineData("0100020000000000", false)]
+    // F# Release: Default | IgnoreSymbolStoreSequencePoints
+    [InlineData("0100030000000000", false)]
+    // C# Debug: Default | IgnoreSymbolStoreSequencePoints | EnableEditAndContinue | DisableOptimizations
+    [InlineData("0100070100000000", true)]
+    // F# Debug: Default | IgnoreSymbolStoreSequencePoints | DisableOptimizations
+    [InlineData("0100030100000000", true)]
+    // DebuggableAttribute(bool isJITTrackingEnabled, bool isJITOptimizerDisabled)
+    [InlineData("010000000000", false)]
+    [InlineData("010001000000", false)]
+    [InlineData("010000010000", true)]
+    [InlineData("010001010000", true)]
+    public async Task Validate_AssembliesMustBeOptimized_DebuggableAttribute(string attributeValue, bool expectedError)
+    {
+        var (assembly, _) = new TestAssembly { DebuggableAttribute = Convert.FromHexString(attributeValue) }.Build();
+        var result = await ValidateContentAsync(TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly)), NuGetPackageValidationRules.AssembliesMustBeOptimized);
+        Assert.Equal(expectedError ? [ErrorCodes.AssemblyIsNotOptimized] : [], result.Errors.Select(item => item.ErrorCode));
+    }
+
+    [Fact]
+    public void SourceLink_TheMostSpecificKeyWins()
+    {
+        (string Key, string Url)[] documents =
+        [
+            ("/_/*", "https://h/repo/*"),
+            ("/_/libs/sub/*", "https://h/sub/*"),
+            ("/_/libs/sub/generated.cs", "https://h/generated"),
+            ("/_/exact", "https://h/exact"),
+            ("/_/exact*", "https://h/prefix/*"),
+        ];
+
+        foreach (var orderedDocuments in new[] { documents, [.. documents.Reverse()] })
+        {
+            var json = new SymbolsValidationRule.SourceLinkJson { Documents = new(StringComparer.Ordinal) };
+            foreach (var (key, url) in orderedDocuments)
+            {
+                json.Documents.Add(key, url);
+            }
+
+            Assert.Equal("https://h/repo/a.cs", json.GetUrl("/_/a.cs"));
+            Assert.Equal("https://h/sub/b.cs", json.GetUrl("/_/libs/sub/b.cs"));
+            Assert.Equal("https://h/generated", json.GetUrl("/_/libs/sub/generated.cs"));
+            Assert.Equal("https://h/exact", json.GetUrl("/_/exact"));
+        }
+    }
+
+    [Theory]
+    [InlineData("/_/a b#c%.cs", "https://h/repo/a%20b%23c%25.cs")]
+    [InlineData("/_/a?b\\c&d.cs", "https://h/repo/a%3Fb/c%26d.cs")]
+    [InlineData("/_/Folder/A.cs", "https://h/repo/Folder/A.cs")]
+    public void SourceLink_ThePathIsEscaped(string file, string expected)
+    {
+        var json = new SymbolsValidationRule.SourceLinkJson { Documents = new(StringComparer.Ordinal) { ["/_/*"] = "https://h/repo/*" } };
+        Assert.Equal(expected, json.GetUrl(file));
+    }
+
+    [Theory]
+    [InlineData("c:\\SRC\\Sub\\A.cs", "https://h/repo/Sub/A.cs")]
+    [InlineData("C:\\src\\GENERATED.cs", "https://h/generated")]
+    public void SourceLink_ThePathIsComparedWithoutCaseSensitivity(string file, string expected)
+    {
+        var json = new SymbolsValidationRule.SourceLinkJson
+        {
+            Documents = new(StringComparer.Ordinal) { ["C:\\src\\*"] = "https://h/repo/*", ["C:\\src\\Generated.cs"] = "https://h/generated" },
+        };
+
+        Assert.Equal(expected, json.GetUrl(file));
+    }
+
+    [Fact]
+    public void SourceLink_Parse()
+    {
+        // The file can have a byte order mark, a trailing comma, unknown properties and null values
+        var json = SymbolsValidationRule.SourceLinkJson.Parse([.. Encoding.UTF8.Preamble, .. """{ "other": 1, "documents": { "/_/a/*": null, "/_/*": "https://h/*", } }"""u8]);
+        Assert.NotNull(json);
+        Assert.Equal("https://h/a/b.cs", json.GetUrl("/_/a/b.cs"));
+    }
+
+    [Fact]
+    public async Task Validate_PackageIdAvailableOnNuGetOrg_PackageWithOnlySemVer2Versions()
+    {
+        // All the versions of this package are SemVer 2.0.0 versions, so it is not in all the indexes of nuget.org
+        var package = TestAssembly.CreateArchive([("Sample.nuspec", "<package><metadata><id>Microsoft.NET.Workloads.11.0.100-preview.6</id><version>1.0.0</version></metadata></package>"u8.ToArray())]);
+        var result = await ValidateContentAsync(package, NuGetPackageValidationRules.PackageIdAvailableOnNuGetOrg);
+        AssertHasError(result, ErrorCodes.PackageIdExistsOnNuGetOrg);
+    }
+
+    [Fact]
+    public async Task Validate_Symbols_EachSourceFileIsDownloadedOnce()
+    {
+        const string SourceLink = """{ "documents": { "/_/*": "https://h/*" } }""";
+        var shared = Enumerable.Range(0, 20).Select(i => TestAssembly.Document.Create($"/_/shared{i}.cs", $"shared{i}")).ToArray();
+        var (first, _) = new TestAssembly { SourceLink = SourceLink, Documents = [.. shared, TestAssembly.Document.Create("/_/first.cs", "first")] }.Build();
+        var (second, _) = new TestAssembly { SourceLink = SourceLink, Documents = [TestAssembly.Document.Create("/_/second.cs", "second"), .. shared] }.Build();
+        var package = TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", first), ("lib/net9.0/a.dll", second), ("analyzers/dotnet/cs/a.dll", second));
+
+        var requests = new ConcurrentQueue<Uri>();
+        using var httpClient = CreateHttpClient(requests, uri => Path.GetFileNameWithoutExtension(uri.AbsolutePath));
+        var result = await ValidateContentAsync(package, httpClient, symbolPackage: null, NuGetPackageValidationRules.Symbols);
+
+        AssertNoErrors(result);
+        Assert.HasCount(22, requests);
+        Assert.HasCount(22, requests.Distinct());
+    }
+
+    [Fact]
+    public async Task Validate_Symbols_SourceFilesAreDownloadedConcurrently()
+    {
+        const int DocumentCount = 30;
+        var documents = Enumerable.Range(0, DocumentCount).Select(i => TestAssembly.Document.Create($"/_/{i}.cs", "content")).ToArray();
+        var (assembly, _) = new TestAssembly { SourceLink = """{ "documents": { "/_/*": "https://h/*" } }""", Documents = documents }.Build();
+
+        var concurrentRequests = 0;
+        var maxConcurrentRequests = 0;
+        var twoRequests = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new Lock();
+        using var httpClient = CreateHttpClient(async (request, cancellationToken) =>
+        {
+            lock (gate)
+            {
+                concurrentRequests++;
+                maxConcurrentRequests = Math.Max(maxConcurrentRequests, concurrentRequests);
+                if (concurrentRequests == 2)
+                {
+                    twoRequests.TrySetResult();
+                }
+            }
+
+            // The first request only completes once another one is in progress
+            await twoRequests.Task.WaitAsync(cancellationToken);
+            await Task.Yield();
+            lock (gate)
+            {
+                concurrentRequests--;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("content") };
+        });
+
+        var result = await ValidateContentAsync(TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly)), httpClient, symbolPackage: null, NuGetPackageValidationRules.Symbols);
+        AssertNoErrors(result);
+        Assert.True(maxConcurrentRequests is > 1 and <= 8);
+    }
+
+    [Fact]
+    public async Task Validate_Symbols_ErrorsAreInTheOrderOfTheDocuments()
+    {
+        TestAssembly.Document[] documents =
+        [
+            TestAssembly.Document.Create("/_/slow-missing.cs", "a"),
+            TestAssembly.Document.Create("/_/changed.cs", "b"),
+            TestAssembly.Document.Create("C:/src/not-mapped.cs", "c"),
+            TestAssembly.Document.Create("/_/valid.cs", "valid"),
+            TestAssembly.Document.Create("/_/failure.cs", "d"),
+            new TestAssembly.Document("/_/algorithm.cs", [1], TestAssembly.CSharp, TestAssembly.CSharp),
+            TestAssembly.Document.Create("/_/slow-missing.cs", "a"),
+        ];
+
+        var (assembly, _) = new TestAssembly { SourceLink = """{ "documents": { "/_/*": "https://h/*" } }""", Documents = documents }.Build();
+        using var httpClient = CreateHttpClient(async (request, cancellationToken) =>
+        {
+            switch (request.RequestUri!.AbsolutePath)
+            {
+                case "/slow-missing.cs":
+                    await Task.Delay(100, cancellationToken);
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+
+                case "/failure.cs":
+                    throw new HttpRequestException("Connection refused");
+
+                default:
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("valid") };
+            }
+        });
+
+        var result = await ValidateContentAsync(TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly)), httpClient, symbolPackage: null, NuGetPackageValidationRules.Symbols);
+        Assert.Equal(
+            [
+                "119 - lib/net8.0/a.dll: Source file 'https://h/slow-missing.cs' is not accessible (HTTP status code = 404)",
+                "120 - lib/net8.0/a.dll: Source file 'https://h/changed.cs' hash differ from the expected hash",
+                "112 - lib/net8.0/a.dll: Symbol file contains non-deterministic file path 'C:/src/not-mapped.cs'",
+                "113 - lib/net8.0/a.dll: Source file 'C:/src/not-mapped.cs' is not accessible from the symbols",
+                "119 - lib/net8.0/a.dll: Source file 'https://h/failure.cs' is not accessible: Connection refused",
+                "122 - lib/net8.0/a.dll: Source file 'https://h/algorithm.cs' hash algorithm '3f5162f8-07c6-11d3-9053-00c04fa302a1' is not supported",
+                "119 - lib/net8.0/a.dll: Source file 'https://h/slow-missing.cs' is not accessible (HTTP status code = 404)",
+            ],
+            result.Errors.Select(item => item.ToString()));
+    }
+
+    [Theory]
+    [InlineData("a\nb\r\nc", "a\nb\r\nc")]
+    [InlineData("a\nb\n", "a\r\nb\r\n")]
+    [InlineData("a\r\nb\r\n", "a\nb\n")]
+    [InlineData("a", "a")]
+    [InlineData("", "")]
+    public void SourceFileHashes_LineEndingsAreNormalized(string downloadedContent, string compiledContent)
+    {
+        var hashes = new SourceFileHashes(Encoding.UTF8.GetBytes(downloadedContent));
+        var compiledBytes = Encoding.UTF8.GetBytes(compiledContent);
+#pragma warning disable CA5350 // The compiler can use SHA-1 to identify the source files
+        Assert.True(hashes.MatchSha1(SHA1.HashData(compiledBytes)));
+#pragma warning restore CA5350
+        Assert.True(hashes.MatchSha256(SHA256.HashData(compiledBytes)));
+        Assert.False(hashes.MatchSha256(SHA256.HashData([.. compiledBytes, 0])));
+    }
+
+    [Fact]
+    public async Task Validate_CancellationIsNotReportedAsAValidationError_SourceFileRequestsInProgress()
+    {
+        var documents = Enumerable.Range(0, 20).Select(i => TestAssembly.Document.Create($"/_/{i}.cs", "content")).ToArray();
+        var (assembly, _) = new TestAssembly { SourceLink = """{ "documents": { "/_/*": "https://h/*" } }""", Documents = documents }.Build();
+
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var packagePath = temporaryDirectory / "package.nupkg";
+        await File.WriteAllBytesAsync(packagePath, TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly)), XunitCancellationToken);
+
+        await AssertCancellationDuringHttpRequestIsNotReported(packagePath, NuGetPackageValidationRules.Symbols);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Validate_Symbols_CompilerFlagsAreNotRequiredForFSharp(bool isFSharp)
+    {
+        var document = TestAssembly.Document.Create("/_/a.fs", "a") with { Language = isFSharp ? TestAssembly.FSharp : TestAssembly.CSharp };
+        var (assembly, _) = new TestAssembly { CompilerVersion = null, SourceLink = """{ "documents": { "/_/*": "https://h/*" } }""", Documents = [document] }.Build();
+        using var httpClient = CreateHttpClient(new ConcurrentQueue<Uri>(), _ => "a");
+        var result = await ValidateContentAsync(TestAssembly.CreatePackage("", ("lib/net8.0/a.dll", assembly)), httpClient, symbolPackage: null, NuGetPackageValidationRules.Symbols);
+        Assert.Equal(isFSharp ? [] : [ErrorCodes.CompilerFlagsNotPresent], result.Errors.Select(item => item.ErrorCode));
+    }
+
+    [Theory]
+    [InlineData(1024 * 1024, false)]
+    [InlineData((1024 * 1024) + 1, true)]
+    public async Task Validate_Icon_MaxSize(int size, bool expectedError)
+    {
+        var content = new byte[size];
+        ((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47]).CopyTo(content);
+        var result = await ValidateIconAsync("icon.png", content);
+        Assert.Equal(expectedError ? [ErrorCodes.IconFileTooLarge] : [], result.Errors.Select(item => item.ErrorCode));
+    }
+
+    [Theory]
+    [InlineData("lib/net8.0/Contoso.resources.dll", null, true)]
+    [InlineData("lib/net8.0/Contoso_resources.dll", null, true)]
+    [InlineData("lib/net8.0/fr/Contoso.resources.dll", "fr", false)]
+    [InlineData("analyzers/dotnet/cs/Contoso.resources.dll", null, true)]
+    [InlineData("analyzers/dotnet/cs/cs/Contoso.resources.dll", "cs", false)]
+    public async Task Validate_OnlySatelliteAssembliesAreSkipped(string path, string? culture, bool expectedError)
+    {
+        var (assembly, _) = new TestAssembly { Culture = culture, CompilerVersion = null }.Build();
+        var package = TestAssembly.CreatePackage("", (path, assembly));
+        var symbols = await ValidateContentAsync(package, NuGetPackageValidationRules.Symbols);
+        Assert.Equal(expectedError ? [ErrorCodes.CompilerFlagsNotPresent] : [], symbols.Errors.Select(item => item.ErrorCode));
+
+        // Only the libraries of the lib folder need a documentation
+        var documentation = await ValidateContentAsync(package, NuGetPackageValidationRules.XmlDocumentationMustBePresent);
+        if (expectedError && path.StartsWith("lib/", StringComparison.Ordinal))
+        {
+            var error = Assert.Single(documentation.Errors);
+            Assert.Equal(ErrorCodes.XmlDocumentationNotFound, error.ErrorCode);
+            Assert.Equal(path, error.FileName);
+        }
+        else
+        {
+            AssertNoErrors(documentation);
         }
     }
 }

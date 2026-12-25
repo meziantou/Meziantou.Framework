@@ -62,7 +62,11 @@ public sealed class AuxiliaryImage
 
     internal (int Offset, int Length)? JpegRange { get; init; }
 
+    /// <summary>Gets the CICP primaries of the alternate rendition of a gain map, or <see langword="null"/> when the file does not give them.</summary>
     internal byte? AlternatePrimaries { get; set; }
+
+    /// <summary>Gets the bytes of the file that are the ICC profile of the alternate rendition of a gain map (a HEIF file), or <see langword="null"/>.</summary>
+    internal (int Offset, int Length)? AlternateIccProfileRange { get; set; }
 
     internal InvalidImageContentException? MetadataError { get; set; }
 

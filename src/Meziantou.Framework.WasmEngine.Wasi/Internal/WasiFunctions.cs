@@ -19,7 +19,7 @@ internal sealed partial class WasiFunctions(WasiImplementation implementation)
         var instance = caller.Instance ?? throw new InvalidOperationException("The WASI functions must be called by the code of a WebAssembly instance");
         if (!ReferenceEquals(instance, _lastInstance))
         {
-            _lastMemory = instance.GetMemory("memory") ?? throw new InvalidOperationException("The WebAssembly module does not export its memory as 'memory', which WASI requires");
+            _lastMemory = instance.GetMemory("memory") ?? throw new WasmTrapException("The WebAssembly module does not export its memory as 'memory', which WASI requires");
             _lastInstance = instance;
         }
 
@@ -30,13 +30,30 @@ internal sealed partial class WasiFunctions(WasiImplementation implementation)
     {
         // The bytes of the memory are read at each call: they are replaced when the memory grows
         var memory = GetMemory(caller);
+
+        // The functions that wait or do a long work check the interruption of the store of the module: the exception of the
+        // interruption action is thrown as is, never converted to an error code. This action can call a function of the
+        // module that calls another function of WASI: the store of this call is the current one again after that
+        var previousStore = implementation.CurrentStore;
+        implementation.CurrentStore = caller.Store;
         try
         {
-            return (int)operation(memory.GetSpan());
+            // The lease keeps the bytes allocated when the interruption action grows the memory
+            using var lease = memory.Lease();
+            return (int)operation(lease.Bytes);
+        }
+        catch (WasiSleep.InterruptedException ex)
+        {
+            ex.Interruption.Throw();
+            throw;
         }
         catch (Exception ex) when (WasiErrors.TryGetErrno(ex, out var errno))
         {
             return (int)errno;
+        }
+        finally
+        {
+            implementation.CurrentStore = previousStore;
         }
     }
 
@@ -164,21 +181,7 @@ internal sealed partial class WasiFunctions(WasiImplementation implementation)
     public int PathUnlinkFile(WasmCaller caller, int fd, uint path, uint pathLength) => Call(caller, memory => implementation.PathUnlinkFile(memory, fd, path, pathLength));
 
     [WasmImport(Module, "poll_oneoff")]
-    public int PollOneoff(WasmCaller caller, uint subscriptions, uint events, uint count, uint eventCount)
-    {
-        // The sleep checks the interruption of the store of the module: the exception of the interruption action is thrown
-        // as is, never converted to an error code
-        var store = caller.Store;
-        try
-        {
-            return Call(caller, memory => implementation.PollOneoff(memory, subscriptions, events, count, eventCount, store));
-        }
-        catch (WasiSleep.InterruptedException ex)
-        {
-            ex.Interruption.Throw();
-            throw;
-        }
-    }
+    public int PollOneoff(WasmCaller caller, uint subscriptions, uint events, uint count, uint eventCount) => Call(caller, memory => implementation.PollOneoff(memory, subscriptions, events, count, eventCount));
 
     [WasmImport(Module, "proc_exit")]
     public void ProcExit(uint code) => implementation.ProcExit(code);

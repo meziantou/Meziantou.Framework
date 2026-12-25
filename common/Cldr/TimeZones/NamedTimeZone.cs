@@ -53,11 +53,38 @@ internal sealed class NamedTimeZone
     /// <summary>Gets the name of the zone in the database (a Zone line, not a Link).</summary>
     public string Id { get; }
 
+    /// <summary>Gets whether the local time type never changes: the zone has no transition and no recurring rule.</summary>
+    public bool IsFixed => _transitionTimes.Length == 0 && _rule is null;
+
     /// <summary>Gets the number of explicit transitions (for the tests).</summary>
     internal int ExplicitTransitionCount => _transitionTimes.Length;
 
     /// <summary>Gets the recurring rules (for the tests).</summary>
     internal TimeZoneRecurringRule? RecurringRule => _rule;
+
+    /// <summary>
+    /// Gets whether two zones have the same offsets, transitions and recurring rules. The identifiers and the abbreviations
+    /// are ignored: Etc/UTC and Etc/GMT are two zones of the database with the same rules.
+    /// </summary>
+    public bool HasSameRules(NamedTimeZone other)
+    {
+        if (ReferenceEquals(this, other))
+            return true;
+
+        if (_types.Length != other._types.Length)
+            return false;
+
+        for (var i = 0; i < _types.Length; i++)
+        {
+            if (_types[i].OffsetSeconds != other._types[i].OffsetSeconds || _types[i].IsDaylightSavingTime != other._types[i].IsDaylightSavingTime)
+                return false;
+        }
+
+        return _initialType == other._initialType
+            && _transitionTimes.AsSpan().SequenceEqual(other._transitionTimes)
+            && _transitionTypes.AsSpan().SequenceEqual(other._transitionTypes)
+            && (_rule is null ? other._rule is null : other._rule is not null && _rule.HasSameRules(other._rule));
+    }
 
     /// <summary>Gets the UTC offset, in seconds, at an instant.</summary>
     public int GetOffsetSeconds(long epochSeconds) => GetLocalTimeType(epochSeconds).OffsetSeconds;

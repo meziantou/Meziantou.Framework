@@ -319,4 +319,99 @@ public sealed class Av1SymbolEncoderTests
 
         return n - 1;
     }
+
+    [Fact]
+    public void TheTapeGivesItsValuesBackInOrder()
+    {
+        // Every kind of value, over several chunks of the tape, read from positions inside of the chunks; then again in the
+        // buffers of the first frame
+        const int Count = 400_000;
+        const int PartCount = 7;
+        var random = new Random(42);
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheTapeGivesItsValuesBackInOrder));
+        using var tape = new Av1SymbolTape(scope);
+        for (var frame = 0; frame < 2; frame++)
+        {
+            tape.Reset();
+            var expected = new List<int>[PartCount];
+            var positions = new long[PartCount + 1];
+            for (var part = 0; part < PartCount; part++)
+            {
+                var values = expected[part] = [];
+                positions[part] = tape.Position;
+                while (part is not 3 && values.Count < Count / PartCount)
+                {
+                    switch (random.Next(8))
+                    {
+                        case 0:
+                            var first = (ushort)(random.Next(4) is 0 ? 1 << 15 : random.Next(1 << 15));
+                            var bit = random.Next(2);
+                            tape.AppendBool(first, bit is 1);
+                            values.Add(Av1SymbolTape.BoolFlag | (first << 1) | bit);
+                            break;
+                        case 1:
+                            var length = random.Next(1, 25);
+                            var literal = random.Next(1 << length);
+                            tape.AppendLiteral(literal, length);
+                            values.Add(Av1SymbolTape.LiteralFlag | (length << 24) | literal);
+                            break;
+                        case 2:
+                            var index = random.Next(1 << 20);
+                            tape.AppendCdef(index);
+                            values.Add(Av1SymbolTape.CdefFlag | index);
+                            break;
+                        case 3:
+                            var (row, column) = (random.Next(1 << 14), random.Next(1 << 14));
+                            tape.AppendSuperblock(row, column);
+                            values.Add(int.MinValue | (row << 15) | column);
+                            break;
+                        default:
+                            // Distributions of 3 to 17 values, each one always at the same offset
+                            var distribution = random.Next(Av1CdfLayout.TotalLength / 17);
+                            var size = 3 + (distribution % 15);
+                            var symbol = random.Next(size - 1);
+                            tape.AppendSymbol(distribution * 17, size, symbol);
+                            values.Add((distribution * 17 << 10) | (size << 5) | symbol);
+                            break;
+                    }
+                }
+            }
+
+            positions[PartCount] = tape.Position;
+            for (var part = PartCount - 1; part >= 0; part--)
+            {
+                var actual = new List<int>();
+                var reader = tape.Read(positions[part], positions[part + 1]);
+                while (reader.TryRead(out var value))
+                {
+                    actual.Add(value);
+                }
+
+                Assert.Equal(expected[part], actual, message: $"Part {part} of the frame {frame} is not the one that was appended");
+            }
+        }
+    }
+
+    [Fact]
+    public void TheTapeNeedsTwoBytesPerSymbolAndGrowsWithoutACopy()
+    {
+        const int Count = 20_000_000;
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheTapeNeedsTwoBytesPerSymbolAndGrowsWithoutACopy));
+        using var tape = new Av1SymbolTape(scope);
+        for (var i = 0; i < Count; i++)
+        {
+            if ((i & 3) is 0)
+            {
+                tape.AppendLiteral(i & 1, 1);
+            }
+            else
+            {
+                tape.AppendSymbol(Av1CdfLayout.Skip, Av1CdfLayout.SkipSize, i & 1);
+            }
+        }
+
+        // The last chunk, of 8 MiB, may be empty
+        Assert.Equal(Count, tape.Position);
+        Assert.True(scope.GetDiagnostics().PeakLiveBytes <= (Count * 2) + (8 << 20), $"The tape needed {scope.GetDiagnostics().PeakLiveBytes} bytes");
+    }
 }

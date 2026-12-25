@@ -110,7 +110,7 @@ internal static class FloatDrawingKernels
 
             ref var pixel = ref pixels[i];
             Read(ref pixel, out d[0], out d[1], out d[2], out var destinationAlpha);
-            if (q == CoverageRasterizer.FullCoverage && paintAlpha == 1 && (mode == CompositeMode.Source || (mode == CompositeMode.SourceOver && (blend == BlendMode.Normal || destinationAlpha == 0))))
+            if (q == CoverageRasterizer.FullCoverage && paintAlpha == 1 && (mode is CompositeMode.Source or CompositeMode.SourceOver) && (blend == BlendMode.Normal || destinationAlpha == 0))
             {
                 // The paint replaces the pixel: its samples, exactly
                 if (floatColors.IsEmpty)

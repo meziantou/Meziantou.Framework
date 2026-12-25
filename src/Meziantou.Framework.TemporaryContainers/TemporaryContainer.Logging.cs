@@ -14,6 +14,8 @@ public partial class TemporaryContainer
     // A runtime that cannot say whether the container still runs is asked again, but not forever.
     private const int MaxFailedInspections = 5;
 
+    private static readonly TimeSpan LogDrainTimeout = TimeSpan.FromSeconds(5);
+
     private void StartForwardingLogs()
     {
         // A pump that ended on its own (the container exited) is replaced, so the next run of the container is logged.
@@ -28,7 +30,39 @@ public partial class TemporaryContainer
 
         _forwardLogsCancellationTokenSource?.Dispose();
         _forwardLogsCancellationTokenSource = new CancellationTokenSource();
-        _forwardLogsTask = ForwardLogsAsync(logger, _forwardLogsCancellationTokenSource.Token);
+        _forwardLogsTask = ForwardLogsAsync(_id, logger, _forwardLogsCancellationTokenSource.Token);
+    }
+
+    /// <summary>Forwards the last entries of a container that exited, then stops forwarding.</summary>
+    private async Task DrainForwardingLogsAsync()
+    {
+        // The pump ends by itself at the end of the log. The time is limited: the runtime may not end the stream, and the
+        // logger can be slow.
+        if (_forwardLogsTask is { } task)
+            await Task.WhenAny(task, Task.Delay(LogDrainTimeout, CancellationToken.None)).ConfigureAwait(false);
+
+        await StopForwardingLogsAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Stops forwarding the logs of a container that is about to be removed. When it already exited, its last entries are forwarded first: they often explain why.</summary>
+    private async Task StopForwardingLogsBeforeRemovalAsync(string? id)
+    {
+        if (id is not null && _forwardLogsTask is { IsCompleted: false })
+        {
+            using var cts = new CancellationTokenSource(DiagnosticsTimeout);
+            try
+            {
+                var info = await Runtime.InspectAsync(id, cts.Token).ConfigureAwait(false);
+                if (info.State is ContainerState.Exited)
+                    await DrainForwardingLogsAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // The runtime does not answer, or the container is already gone
+            }
+        }
+
+        await StopForwardingLogsAsync().ConfigureAwait(false);
     }
 
     private async Task StopForwardingLogsAsync()
@@ -57,7 +91,7 @@ public partial class TemporaryContainer
         }
     }
 
-    private async Task ForwardLogsAsync(ILogger logger, CancellationToken cancellationToken)
+    private async Task ForwardLogsAsync(string id, ILogger logger, CancellationToken cancellationToken)
     {
         // The cursor resumes every attach where the previous one stopped: the logger must not see the whole log again on
         // every re-attach, and the runtime does not have to send it again.
@@ -69,7 +103,7 @@ public partial class TemporaryContainer
             var consumed = false;
             try
             {
-                await foreach (var entry in GetLogsAfterAsync(cursor, follow: true, tail: null, cancellationToken).ConfigureAwait(false))
+                await foreach (var entry in GetLogsAfterAsync(id, cursor, follow: true, tail: null, cancellationToken).ConfigureAwait(false))
                 {
                     consumed = true;
                     if (!TryLog(logger, entry))
@@ -89,7 +123,7 @@ public partial class TemporaryContainer
 
             // The stream ended on its own. The container may still have a whole life to log, so the only reason to
             // stop pumping is the container itself being done.
-            switch (await IsRunningOrPausedAsync(cancellationToken).ConfigureAwait(false))
+            switch (await IsRunningOrPausedAsync(id, cancellationToken).ConfigureAwait(false))
             {
                 case false:
                     return;
@@ -139,11 +173,11 @@ public partial class TemporaryContainer
     }
 
     /// <summary>Determines whether the container may still write logs, without ever throwing. Returns <see langword="null"/> when the runtime could not tell.</summary>
-    private async Task<bool?> IsRunningOrPausedAsync(CancellationToken cancellationToken)
+    private async Task<bool?> IsRunningOrPausedAsync(string id, CancellationToken cancellationToken)
     {
         try
         {
-            var info = await InspectAsync(cancellationToken).ConfigureAwait(false);
+            var info = await Runtime.InspectAsync(id, cancellationToken).ConfigureAwait(false);
 
             // A paused container is not done: it keeps its logs and resumes writing to them once it is unpaused.
             return info.State is ContainerState.Running or ContainerState.Paused;

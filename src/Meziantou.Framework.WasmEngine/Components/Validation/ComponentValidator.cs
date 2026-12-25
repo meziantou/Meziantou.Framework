@@ -19,17 +19,21 @@ internal sealed class ComponentValidator
     private const ulong MaxValueSize = 1UL << 28;
 
     private readonly IReadOnlyDictionary<CoreModuleDefinition, WasmModule> _modules;
+    private readonly CompilationContext _context;
+    private readonly ComponentValidationBudget _budget;
 
-    private ComponentValidator(IReadOnlyDictionary<CoreModuleDefinition, WasmModule> modules)
+    private ComponentValidator(IReadOnlyDictionary<CoreModuleDefinition, WasmModule> modules, CompilationContext context)
     {
+        _context = context;
+        _budget = new ComponentValidationBudget(context);
         _modules = modules;
     }
 
     /// <summary>Validates a component.</summary>
     /// <exception cref="WasmCompileException">The component is not valid.</exception>
-    public static void Validate(ComponentAst ast, IReadOnlyDictionary<CoreModuleDefinition, WasmModule> modules)
+    public static void Validate(ComponentAst ast, IReadOnlyDictionary<CoreModuleDefinition, WasmModule> modules, CompilationContext context)
     {
-        _ = new ComponentValidator(modules).ValidateComponent(ast, parent: null);
+        _ = new ComponentValidator(modules, context).ValidateComponent(ast, parent: null);
     }
 
     private enum ScopeKind
@@ -37,6 +41,41 @@ internal sealed class ComponentValidator
         Component,
         ComponentType,
         InstanceType,
+    }
+
+    /// <summary>The types that the imports and the exports of a scope name.</summary>
+    /// <param name="parent">The types that are named outside of the instance type whose exports are checked, or null.</param>
+    private sealed class NamedTypes(NamedTypes? parent = null)
+    {
+        private readonly HashSet<object> _types = new(ReferenceEqualityComparer.Instance);
+
+        // Types whose contents are named, and instances whose types are named: a type can refer to the same type several times
+        private readonly HashSet<object> _checked = new(ReferenceEqualityComparer.Instance);
+
+        public void Add(object type) => _types.Add(type);
+
+        public bool Contains(object type) => _types.Contains(type) || (parent is not null && parent.Contains(type));
+
+        public void AddChecked(object type) => _checked.Add(type);
+
+        public bool IsChecked(object type) => _checked.Contains(type) || (parent is not null && parent.IsChecked(type));
+    }
+
+    /// <summary>The names of the resource types that the imports or the exports define (the top-level names only).</summary>
+    private sealed class ResourceNames
+    {
+        private readonly Dictionary<ComponentResourceType, string> _names = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<string> _allNames = new(StringComparer.Ordinal);
+
+        public void Add(ComponentResourceType resource, string name)
+        {
+            _names[resource] = name;
+            _allNames.Add(name);
+        }
+
+        public string? GetName(ComponentResourceType resource) => _names.GetValueOrDefault(resource);
+
+        public bool ContainsName(string name) => _allNames.Contains(name);
     }
 
     /// <summary>The index spaces and the names of a component, of a component type or of an instance type.</summary>
@@ -61,6 +100,7 @@ internal sealed class ComponentValidator
 
         public List<ComponentModuleType> CoreModules { get; } = [];
 
+        /// <summary>The exports of the core instances. The instances of a module share the dictionary of the module.</summary>
         public List<Dictionary<string, WasmExternType>> CoreInstances { get; } = [];
 
         public List<ComponentFunctionType> Functions { get; } = [];
@@ -82,16 +122,16 @@ internal sealed class ComponentValidator
         public Dictionary<string, string> ExportNames { get; } = new(StringComparer.Ordinal);
 
         /// <summary>The types that the imports name.</summary>
-        public HashSet<object> ImportNamed { get; } = new(ReferenceEqualityComparer.Instance);
+        public NamedTypes ImportNamed { get; } = new();
 
         /// <summary>The types that the imports and the exports name.</summary>
-        public HashSet<object> ExportNamed { get; } = new(ReferenceEqualityComparer.Instance);
+        public NamedTypes ExportNamed { get; } = new();
 
         /// <summary>The names of the resource types that the imports define (the top-level names only).</summary>
-        public Dictionary<ComponentResourceType, string> ImportResourceNames { get; } = new(ReferenceEqualityComparer.Instance);
+        public ResourceNames ImportResourceNames { get; } = new();
 
         /// <summary>The names of the resource types that the exports define (the top-level names only).</summary>
-        public Dictionary<ComponentResourceType, string> ExportResourceNames { get; } = new(ReferenceEqualityComparer.Instance);
+        public ResourceNames ExportResourceNames { get; } = new();
 
         /// <summary>The resource types defined by the resource type definitions of the component.</summary>
         public HashSet<ComponentResourceType> LocalResources { get; } = new(ReferenceEqualityComparer.Instance);
@@ -106,14 +146,25 @@ internal sealed class ComponentValidator
         var scope = new Scope(ScopeKind.Component, parent);
         foreach (var definition in ast.Definitions)
         {
+            _context.ThrowIfCancellationRequested();
             Visit(definition, scope);
         }
 
-        return new ComponentComponentType(scope.Imports, scope.Exports)
+        return CheckLimits(new ComponentComponentType(scope.Imports, scope.Exports)
         {
             ImportedResources = [.. scope.ImportedResources],
             DefinedResources = [.. scope.DefinedResources],
-        };
+        });
+    }
+
+    /// <summary>Checks the size and the nesting of a type: the types are read recursively, and a type can refer to the same type several times at each level.</summary>
+    private static T CheckLimits<T>(T type)
+        where T : ComponentType
+    {
+        if (type.ExceedsLimits)
+            throw Error(type.Depth > ComponentType.MaxDepth ? "the types are nested too deeply" : "the type is too large");
+
+        return type;
     }
 
     private void Visit(ComponentDefinition definition, Scope scope)
@@ -173,7 +224,7 @@ internal sealed class ComponentValidator
     private static T Get<T>(List<T> items, int index, string sort)
     {
         if ((uint)index >= (uint)items.Count)
-            throw Error("unknown " + sort + " " + Format(index) + ": " + sort + " index out of bounds");
+            throw Error("unknown " + sort + " " + ((uint)index).ToString(CultureInfo.InvariantCulture) + ": " + sort + " index out of bounds");
 
         return items[index];
     }
@@ -261,7 +312,7 @@ internal sealed class ComponentValidator
         }
     }
 
-    private static Dictionary<string, WasmExternType> ValidateCoreInstance(CoreInstanceDefinition definition, Scope scope)
+    private Dictionary<string, WasmExternType> ValidateCoreInstance(CoreInstanceDefinition definition, Scope scope)
     {
         if (definition.Exports is { } inlineExports)
         {
@@ -283,6 +334,7 @@ internal sealed class ComponentValidator
                 throw Error("duplicate module instantiation argument named `" + name + "`");
         }
 
+        _budget.CountWork(module.Imports.Length);
         foreach (var import in module.Imports)
         {
             if (!arguments.TryGetValue(import.Module, out var argument))
@@ -301,7 +353,7 @@ internal sealed class ComponentValidator
             }
         }
 
-        return module.Exports.ToDictionary(export => export.Name, export => export.Type, StringComparer.Ordinal);
+        return module.ExportsByName;
     }
 
     private static WasmExternType GetCoreExtern(Scope scope, ComponentSort sort, int index) => sort switch
@@ -424,13 +476,13 @@ internal sealed class ComponentValidator
     // Instances
     // ------------------------------------------------------------------------------------------------------------
 
-    private static ComponentInstanceType ValidateInstance(InstanceDefinition definition, Scope scope)
+    private ComponentInstanceType ValidateInstance(InstanceDefinition definition, Scope scope)
     {
         if (definition.Exports is { } inlineExports)
         {
             // A bag of exports: the names are validated as the exports of an instance type, and its type exports name the types
             var names = new Dictionary<string, string>(StringComparer.Ordinal);
-            var resourceNames = new Dictionary<ComponentResourceType, string>(ReferenceEqualityComparer.Instance);
+            var resourceNames = new ResourceNames();
             var exports = new List<ComponentExternDescriptor>();
             for (var i = 0; i < inlineExports.Length; i++)
             {
@@ -449,7 +501,7 @@ internal sealed class ComponentValidator
                 exports.Add(new ComponentExternDescriptor(name, type));
             }
 
-            return new ComponentInstanceType(exports);
+            return CheckLimits(new ComponentInstanceType(exports));
         }
 
         var component = Get(scope.Components, definition.ComponentIndex, "component");
@@ -464,9 +516,10 @@ internal sealed class ComponentValidator
     }
 
     /// <summary>Instantiates a component type: checks the arguments, and returns the type of the instance.</summary>
-    private static ComponentInstanceType Instantiate(ComponentComponentType component, Dictionary<string, ComponentExternType> arguments, Scope scope)
+    private ComponentInstanceType Instantiate(ComponentComponentType component, Dictionary<string, ComponentExternType> arguments, Scope scope)
     {
-        var matcher = new ComponentTypeMatcher(new ComponentTypeMapper(), ComponentTypeMapper.CreateSet(component.ImportedResources));
+        _budget.CountWork(component.Imports.Length + component.Exports.Length + component.ImportedResources.Length);
+        var matcher = new ComponentTypeMatcher(_budget, ComponentTypeMapper.CreateSet(component.ImportedResources));
         foreach (var import in component.Imports)
         {
             if (!arguments.TryGetValue(import.Name, out var argument))
@@ -483,7 +536,7 @@ internal sealed class ComponentValidator
         }
 
         scope.DefinedResources.AddRange(matcher.Mapper.Freshen(component.DefinedResources));
-        return new ComponentInstanceType(component.Exports.Select(export => new ComponentExternDescriptor(export.Name, matcher.Mapper.Map(export.Type))));
+        return CheckLimits(new ComponentInstanceType(component.Exports.Select(export => new ComponentExternDescriptor(export.Name, matcher.Mapper.Map(export.Type)))));
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -569,25 +622,13 @@ internal sealed class ComponentValidator
 
             default:
                 var type = Get(target.Types, alias.Index, "type");
-                if (crossesComponent && ContainsResources(type))
+                if (crossesComponent && (type.Features & ComponentTypeFeatures.AnyResource) != ComponentTypeFeatures.None)
                     throw Error("cannot alias outer type which transitively refers to resources not defined in the current component");
 
                 scope.Types.Add(type);
                 break;
         }
     }
-
-    private static bool ContainsResources(ComponentType type) => type switch
-    {
-        ComponentResourceType => true,
-        ComponentValueType value => CanonicalAbi.Contains(value, t => t is ComponentHandleType),
-        ComponentFunctionType function => function.Parameters.Any(parameter => ContainsResources(parameter.Type)) || (function.Result is { } result && ContainsResources(result)),
-        ComponentInstanceType instance => instance.Exports.Any(export => ContainsResources(export.Type)),
-        ComponentComponentType component => component.Imports.Any(import => ContainsResources(import.Type)) || component.Exports.Any(export => ContainsResources(export.Type)),
-        _ => false,
-    };
-
-    private static bool ContainsResources(ComponentExternType type) => (type.Type is { } t && ContainsResources(t)) || (type.ValueType is { } value && ContainsResources(value));
 
     // ------------------------------------------------------------------------------------------------------------
     // Imports and exports
@@ -600,7 +641,7 @@ internal sealed class ComponentValidator
     }
 
     /// <summary>Resolves the type of an import or an export, and creates the resource types that it defines.</summary>
-    private static ComponentExternType ResolveExternType(ExternTypeExpr expr, Scope scope, string name, List<ComponentResourceType> createdResources)
+    private ComponentExternType ResolveExternType(ExternTypeExpr expr, Scope scope, string name, List<ComponentResourceType> createdResources)
     {
         switch (expr.Kind)
         {
@@ -631,7 +672,7 @@ internal sealed class ComponentValidator
                 var instance = Get(scope.Types, expr.Index, "type") as ComponentInstanceType ?? throw Error("type index " + Format(expr.Index) + " is not an instance type");
                 if (instance.DefinedResources.Length > 0)
                 {
-                    var mapper = new ComponentTypeMapper();
+                    var mapper = new ComponentTypeMapper(_budget);
                     createdResources.AddRange(mapper.Freshen(instance.DefinedResources));
                     instance = mapper.Map(instance);
                 }
@@ -640,7 +681,7 @@ internal sealed class ComponentValidator
         }
     }
 
-    private static void ValidateImport(string name, ComponentNameAttributes? attributes, ExternTypeExpr expr, Scope scope)
+    private void ValidateImport(string name, ComponentNameAttributes? attributes, ExternTypeExpr expr, Scope scope)
     {
         var type = ResolveExternType(expr, scope, name, scope.ImportedResources);
         var parsed = ComponentNameValidator.Validate(name, attributes, type.Kind);
@@ -656,7 +697,7 @@ internal sealed class ComponentValidator
         AddExtern(scope, type);
     }
 
-    private static void ValidateExport(ExportDefinition export, Scope scope)
+    private void ValidateExport(ExportDefinition export, Scope scope)
     {
         var actual = GetExtern(scope, export.Sort, export.Index);
         ComponentExternType type;
@@ -666,7 +707,7 @@ internal sealed class ComponentValidator
             type = ResolveExternType(ascription, scope, export.Name, created);
             try
             {
-                new ComponentTypeMatcher(new ComponentTypeMapper(), ComponentTypeMapper.CreateSet(created)).Match(actual, type);
+                new ComponentTypeMatcher(_budget, ComponentTypeMapper.CreateSet(created)).Match(actual, type);
             }
             catch (WasmCompileException ex)
             {
@@ -684,7 +725,7 @@ internal sealed class ComponentValidator
         DeclareExport(export.Name, export.Attributes, type, scope);
     }
 
-    private static void DeclareExport(string name, ComponentNameAttributes? attributes, ComponentExternType type, Scope scope)
+    private void DeclareExport(string name, ComponentNameAttributes? attributes, ComponentExternType type, Scope scope)
     {
         var parsed = ComponentNameValidator.Validate(name, attributes, type.Kind);
         AddUniqueName(scope.ExportNames, parsed.Key, name, "export");
@@ -698,15 +739,15 @@ internal sealed class ComponentValidator
         AddExtern(scope, type);
     }
 
-    private static void RegisterResourceName(Dictionary<ComponentResourceType, string> names, ComponentExternType type, string name)
+    private static void RegisterResourceName(ResourceNames names, ComponentExternType type, string name)
     {
         if (type is { Kind: ComponentExternKind.Type, Type: ComponentResourceType resource })
         {
-            names[resource] = name;
+            names.Add(resource, name);
         }
     }
 
-    private static void CheckAnnotatedName(ComponentName parsed, ComponentExternType type, Dictionary<ComponentResourceType, string> resourceNames, string name)
+    private static void CheckAnnotatedName(ComponentName parsed, ComponentExternType type, ResourceNames resourceNames, string name)
     {
         switch (parsed.Kind)
         {
@@ -743,16 +784,16 @@ internal sealed class ComponentValidator
             }
 
             case ComponentNameKind.Static:
-                if (!resourceNames.ContainsValue(parsed.Resource!))
+                if (!resourceNames.ContainsName(parsed.Resource!))
                     throw Error("static resource name is not known in this context: `" + name + "`");
 
                 break;
         }
     }
 
-    private static void CheckResourceName(ComponentResourceType resource, string expected, Dictionary<ComponentResourceType, string> resourceNames)
+    private static void CheckResourceName(ComponentResourceType resource, string expected, ResourceNames resourceNames)
     {
-        if (!resourceNames.TryGetValue(resource, out var actual))
+        if (resourceNames.GetName(resource) is not { } actual)
             throw Error("resource used in function does not have a name in this context");
 
         if (!string.Equals(actual, expected, StringComparison.Ordinal))
@@ -764,7 +805,7 @@ internal sealed class ComponentValidator
     // ------------------------------------------------------------------------------------------------------------
 
     /// <summary>Whether the types that an import or an export refers to are named in its namespace.</summary>
-    private static bool IsNamed(ComponentExternType type, HashSet<object> named) => type.Kind switch
+    private bool IsNamed(ComponentExternType type, NamedTypes named) => type.Kind switch
     {
         ComponentExternKind.Function => IsNamed((ComponentFunctionType)type.Type!, named),
         ComponentExternKind.Value => IsNamed(type.ValueType!, named),
@@ -773,11 +814,35 @@ internal sealed class ComponentValidator
         _ => true,
     };
 
-    private static bool IsNamed(ComponentFunctionType function, HashSet<object> named) => function.Parameters.All(parameter => IsNamed(parameter.Type, named)) && (function.Result is not { } result || IsNamed(result, named));
+    /// <summary>Whether a type refers to types that must be named.</summary>
+    private static bool MustBeNamed(ComponentType type) => (type.Features & (ComponentTypeFeatures.Named | ComponentTypeFeatures.AnyResource)) != ComponentTypeFeatures.None;
 
-    private static bool IsNamed(ComponentInstanceType instance, HashSet<object> named)
+    private bool IsNamed(ComponentFunctionType function, NamedTypes named)
     {
-        var local = new HashSet<object>(named, ReferenceEqualityComparer.Instance);
+        if (!MustBeNamed(function) || named.IsChecked(function))
+            return true;
+
+        _budget.CountWork(1 + function.Parameters.Length);
+        foreach (var parameter in function.Parameters)
+        {
+            if (!IsNamed(parameter.Type, named))
+                return false;
+        }
+
+        if (function.Result is { } result && !IsNamed(result, named))
+            return false;
+
+        named.AddChecked(function);
+        return true;
+    }
+
+    private bool IsNamed(ComponentInstanceType instance, NamedTypes named)
+    {
+        if (!MustBeNamed(instance) || named.IsChecked(instance))
+            return true;
+
+        _budget.CountWork(1 + instance.Exports.Length);
+        var local = new NamedTypes(named);
         foreach (var export in instance.Exports)
         {
             if (!IsNamed(export.Type, local))
@@ -790,7 +855,7 @@ internal sealed class ComponentValidator
     }
 
     /// <summary>Whether the types that a type refers to are named (the type itself is named by the import or the export).</summary>
-    private static bool AreContentsNamed(ComponentType type, HashSet<object> named) => type switch
+    private bool AreContentsNamed(ComponentType type, NamedTypes named) => type switch
     {
         ComponentResourceType or ComponentComponentType or ComponentLabelsType => true,
         ComponentRecordType record => record.Fields.All(field => IsNamed(field.Type, named)),
@@ -801,20 +866,34 @@ internal sealed class ComponentValidator
         _ => true,
     };
 
-    private static bool IsNamed(ComponentValueType type, HashSet<object> named) => type switch
+    private bool IsNamed(ComponentValueType type, NamedTypes named)
     {
-        ComponentRecordType or ComponentVariantType or ComponentLabelsType => named.Contains(type),
-        ComponentHandleType handle => named.Contains(handle.Resource),
-        ComponentListType list => IsNamed(list.ElementType, named),
-        ComponentTupleType tuple => tuple.Types.All(t => IsNamed(t, named)),
-        ComponentOptionType option => IsNamed(option.Type, named),
-        ComponentResultType result => (result.Ok is not { } ok || IsNamed(ok, named)) && (result.Error is not { } error || IsNamed(error, named)),
-        ComponentAsyncValueType value => value.ElementType is not { } element || IsNamed(element, named),
-        ComponentMapType map => IsNamed(map.KeyType, named) && IsNamed(map.ValueType, named),
-        _ => true,
-    };
+        if (!MustBeNamed(type) || named.IsChecked(type))
+            return true;
 
-    private static void AddNamed(ComponentExternType type, HashSet<object> named)
+        _budget.CountWork(1);
+        var result = type switch
+        {
+            ComponentRecordType or ComponentVariantType or ComponentLabelsType => named.Contains(type),
+            ComponentHandleType handle => named.Contains(handle.Resource),
+            ComponentListType list => IsNamed(list.ElementType, named),
+            ComponentTupleType tuple => tuple.Types.All(t => IsNamed(t, named)),
+            ComponentOptionType option => IsNamed(option.Type, named),
+            ComponentResultType result1 => (result1.Ok is not { } ok || IsNamed(ok, named)) && (result1.Error is not { } error || IsNamed(error, named)),
+            ComponentAsyncValueType value => value.ElementType is not { } element || IsNamed(element, named),
+            ComponentMapType map => IsNamed(map.KeyType, named) && IsNamed(map.ValueType, named),
+            _ => true,
+        };
+
+        if (result)
+        {
+            named.AddChecked(type);
+        }
+
+        return result;
+    }
+
+    private void AddNamed(ComponentExternType type, NamedTypes named)
     {
         if (type.Kind == ComponentExternKind.Type)
         {
@@ -822,10 +901,17 @@ internal sealed class ComponentValidator
         }
         else if (type.Kind == ComponentExternKind.Instance)
         {
-            foreach (var export in ((ComponentInstanceType)type.Type!).Exports)
+            var instance = (ComponentInstanceType)type.Type!;
+            if (!MustBeNamed(instance) || named.IsChecked(instance))
+                return;
+
+            _budget.CountWork(1 + instance.Exports.Length);
+            foreach (var export in instance.Exports)
             {
                 AddNamed(export.Type, named);
             }
+
+            named.AddChecked(instance);
         }
     }
 
@@ -850,10 +936,10 @@ internal sealed class ComponentValidator
                 }
 
                 var result = function.Result is null ? null : ResolveValType(function.Result, scope);
-                if (CanonicalAbi.ContainsBorrow(result))
+                if (result is not null && result.Features.HasFlag(ComponentTypeFeatures.Borrow))
                     throw Error("function result cannot contain a `borrow` type");
 
-                return new ComponentFunctionType(parameters, result, function.Async);
+                return CheckLimits(new ComponentFunctionType(parameters, result, function.Async));
 
             case ResourceTypeExpr resource:
                 if (scope.Kind != ScopeKind.Component)
@@ -888,10 +974,11 @@ internal sealed class ComponentValidator
         var scope = new Scope(ScopeKind.InstanceType, parent);
         foreach (var declaration in expr.Declarations)
         {
+            _context.ThrowIfCancellationRequested();
             VisitDeclaration(declaration, scope);
         }
 
-        return new ComponentInstanceType(scope.Exports) { DefinedResources = [.. scope.DefinedResources] };
+        return CheckLimits(new ComponentInstanceType(scope.Exports) { DefinedResources = [.. scope.DefinedResources] });
     }
 
     private ComponentComponentType ResolveComponentType(ComponentTypeExpr expr, Scope parent)
@@ -899,14 +986,15 @@ internal sealed class ComponentValidator
         var scope = new Scope(ScopeKind.ComponentType, parent);
         foreach (var declaration in expr.Declarations)
         {
+            _context.ThrowIfCancellationRequested();
             VisitDeclaration(declaration, scope);
         }
 
-        return new ComponentComponentType(scope.Imports, scope.Exports)
+        return CheckLimits(new ComponentComponentType(scope.Imports, scope.Exports)
         {
             ImportedResources = [.. scope.ImportedResources],
             DefinedResources = [.. scope.DefinedResources],
-        };
+        });
     }
 
     private void VisitDeclaration(TypeDeclaration declaration, Scope scope)
@@ -947,7 +1035,27 @@ internal sealed class ComponentValidator
 
     private static ComponentValueType ResolveDefValType(TypeExpr expr, Scope scope)
     {
-        ComponentValueType type = expr switch
+        ComponentValueType type;
+        try
+        {
+            type = CreateDefValType(expr, scope);
+        }
+        catch (ArgumentException ex)
+        {
+            // The constructors of the types check the limits of the types
+            throw new WasmCompileException("the type is too large, or its types are nested too deeply", ex);
+        }
+
+        // The size of a value of the type in a 64-bit memory (canonical ABI "elem_size")
+        if (type.GetLayout(is64: true).Size >= MaxValueSize)
+            throw Error("type exceeds maximum byte size");
+
+        return type;
+    }
+
+    private static ComponentValueType CreateDefValType(TypeExpr expr, Scope scope)
+    {
+        return expr switch
         {
             PrimitiveTypeExpr primitive => GetPrimitive(primitive.Kind),
             IndexTypeExpr index => ResolveValType(index, scope),
@@ -964,16 +1072,16 @@ internal sealed class ComponentValidator
             MapTypeExpr map => ResolveMapType(map, scope),
             _ => throw Error("type is not a value type"),
         };
-
-        if (ElementSize(type) >= MaxValueSize)
-            throw Error("type exceeds maximum byte size");
-
-        return type;
     }
 
     private static ComponentValueType ResolveAsyncValueType(AsyncValueTypeExpr expr, Scope scope)
     {
         var element = expr.Element is null ? null : ResolveValType(expr.Element, scope);
+
+        // A borrowed handle is valid until the end of a call, and the elements are read later
+        if (element is not null && element.Features.HasFlag(ComponentTypeFeatures.Borrow))
+            throw Error("a `" + (expr.Stream ? "stream" : "future") + "` element type cannot contain a `borrow` type");
+
         if (!expr.Stream)
             return new ComponentFutureType(element);
 
@@ -990,7 +1098,7 @@ internal sealed class ComponentValidator
             throw Error("invalid map key type");
 
         var value = ResolveValType(expr.Value, scope);
-        if (CanonicalAbi.Contains(value, t => t.Kind is ComponentValueTypeKind.Own or ComponentValueTypeKind.Borrow or ComponentValueTypeKind.Stream or ComponentValueTypeKind.Future))
+        if ((value.Features & (ComponentTypeFeatures.Own | ComponentTypeFeatures.Borrow | ComponentTypeFeatures.AsyncValue)) != ComponentTypeFeatures.None)
             throw Error("map value type cannot contain a handle");
 
         return new ComponentMapType(key, value);
@@ -1044,75 +1152,6 @@ internal sealed class ComponentValidator
         ComponentValueTypeKind.String => ComponentValueType.String,
         _ => ComponentValueType.ErrorContext,
     };
-
-    /// <summary>The size of a value of the type in a 64-bit memory (canonical ABI "elem_size"), saturated.</summary>
-    private static ulong ElementSize(ComponentValueType type) => Layout(type).Size;
-
-    private static (ulong Alignment, ulong Size) Layout(ComponentValueType type)
-    {
-        const ulong Saturated = 1UL << 40;
-        switch (type)
-        {
-            case ComponentListType { FixedLength: { } length } list:
-                var element = Layout(list.ElementType);
-                var product = (UInt128)element.Size * (ulong)length;
-                return (element.Alignment, product > Saturated ? Saturated : (ulong)product);
-
-            case ComponentListType or ComponentMapType or ComponentPrimitiveType { Kind: ComponentValueTypeKind.String }:
-                return (8, 16);
-
-            case ComponentRecordType or ComponentTupleType:
-                IEnumerable<ComponentValueType> fields = type is ComponentRecordType record ? record.Fields.Select(field => field.Type) : ((ComponentTupleType)type).Types;
-                ulong alignment = 1;
-                ulong size = 0;
-                foreach (var field in fields)
-                {
-                    var layout = Layout(field);
-                    size = Math.Min(CanonicalAbi.AlignTo(size, layout.Alignment) + layout.Size, Saturated);
-                    alignment = Math.Max(alignment, layout.Alignment);
-                }
-
-                return (alignment, CanonicalAbi.AlignTo(size, alignment));
-
-            case ComponentVariantType or ComponentOptionType or ComponentResultType or ComponentEnumType:
-                ComponentValueType?[] cases = type switch
-                {
-                    ComponentVariantType variant => [.. variant.Cases.Select(@case => @case.Type)],
-                    ComponentOptionType option => [null, option.Type],
-                    ComponentResultType result => [result.Ok, result.Error],
-                    _ => new ComponentValueType?[((ComponentEnumType)type).Labels.Length],
-                };
-
-                var discriminant = CanonicalAbi.DiscriminantSize(cases.Length);
-                ulong caseAlignment = 1;
-                ulong caseSize = 0;
-                foreach (var @case in cases)
-                {
-                    if (@case is not null)
-                    {
-                        var layout = Layout(@case);
-                        caseAlignment = Math.Max(caseAlignment, layout.Alignment);
-                        caseSize = Math.Max(caseSize, layout.Size);
-                    }
-                }
-
-                var variantAlignment = Math.Max(discriminant, caseAlignment);
-                return (variantAlignment, CanonicalAbi.AlignTo(CanonicalAbi.AlignTo(discriminant, caseAlignment) + caseSize, variantAlignment));
-
-            case ComponentFlagsType flags:
-                var flagsSize = flags.Labels.Length <= 8 ? 1UL : flags.Labels.Length <= 16 ? 2UL : 4UL;
-                return (flagsSize, flagsSize);
-
-            default:
-                return type.Kind switch
-                {
-                    ComponentValueTypeKind.Bool or ComponentValueTypeKind.S8 or ComponentValueTypeKind.U8 => (1, 1),
-                    ComponentValueTypeKind.S16 or ComponentValueTypeKind.U16 => (2, 2),
-                    ComponentValueTypeKind.S64 or ComponentValueTypeKind.U64 or ComponentValueTypeKind.F64 => (8, 8),
-                    _ => (4, 4),
-                };
-        }
-    }
 
     // ------------------------------------------------------------------------------------------------------------
     // Canonical definitions
@@ -1208,7 +1247,7 @@ internal sealed class ComponentValidator
 
                 var parameters = Flatten(type.ParameterTypes, options, scope, passRepresentation: true);
                 var results = Flatten(type.ResultTypes, options, scope, passRepresentation: false);
-                if (type.ParameterTypes.Any(ContainsPointer) || parameters.Count > CanonicalAbi.MaxFlatParams)
+                if (type.ParameterFeatures.HasFlag(ComponentTypeFeatures.Pointer) || parameters.Count > CanonicalAbi.MaxFlatParams)
                 {
                     RequireRealloc(options);
                 }
@@ -1226,7 +1265,7 @@ internal sealed class ComponentValidator
                 }
                 else
                 {
-                    if (type.ResultTypes.Any(ContainsPointer) || results.Count > CanonicalAbi.MaxFlatResults)
+                    if (type.ResultFeatures.HasFlag(ComponentTypeFeatures.Pointer) || results.Count > CanonicalAbi.MaxFlatResults)
                     {
                         RequireMemory(options);
                     }
@@ -1255,7 +1294,7 @@ internal sealed class ComponentValidator
                 var parameters = Flatten(type.ParameterTypes, options, scope, passRepresentation: false);
                 var results = Flatten(type.ResultTypes, options, scope, passRepresentation: false);
                 var maxParameters = options.Async ? CanonicalAbi.MaxFlatAsyncParams : CanonicalAbi.MaxFlatParams;
-                if (type.ParameterTypes.Any(ContainsPointer) || parameters.Count > maxParameters)
+                if (type.ParameterFeatures.HasFlag(ComponentTypeFeatures.Pointer) || parameters.Count > maxParameters)
                 {
                     RequireMemory(options);
                 }
@@ -1265,7 +1304,7 @@ internal sealed class ComponentValidator
                     parameters = [options.Pointer];
                 }
 
-                if (type.ResultTypes.Any(ContainsPointer))
+                if (type.ResultFeatures.HasFlag(ComponentTypeFeatures.Pointer))
                 {
                     RequireRealloc(options);
                 }
@@ -1314,12 +1353,12 @@ internal sealed class ComponentValidator
             case CanonKind.TaskReturn:
             {
                 var resultType = canon.ResultType is null ? null : ResolveValType(canon.ResultType, scope);
-                if (CanonicalAbi.ContainsBorrow(resultType))
+                if (resultType is not null && resultType.Features.HasFlag(ComponentTypeFeatures.Borrow))
                     throw Error("`task.return` result cannot contain a `borrow` type");
 
                 var options = ResolveOptions(canon.Options, scope, "task.return");
                 var flat = Flatten(resultType is null ? [] : [resultType], options, scope, passRepresentation: false);
-                if ((resultType is not null && ContainsPointer(resultType)) || flat.Count > CanonicalAbi.MaxFlatParams)
+                if ((resultType is not null && resultType.Features.HasFlag(ComponentTypeFeatures.Pointer)) || flat.Count > CanonicalAbi.MaxFlatParams)
                 {
                     RequireMemory(options);
                 }
@@ -1355,8 +1394,19 @@ internal sealed class ComponentValidator
 
             case CanonKind.StreamRead or CanonKind.StreamWrite or CanonKind.FutureRead or CanonKind.FutureWrite:
             {
-                GetAsyncValueType(scope, canon);
+                var elementType = GetAsyncValueType(scope, canon).ElementType;
                 var options = ResolveOptions(canon.Options, scope, "stream and future operations");
+                if (elementType is not null)
+                {
+                    // The strings and the lists of the elements that are read are allocated
+                    if (canon.Kind is CanonKind.StreamRead or CanonKind.FutureRead && elementType.Features.HasFlag(ComponentTypeFeatures.Pointer))
+                    {
+                        RequireRealloc(options);
+                    }
+
+                    RequireMemory(options);
+                }
+
                 var pointer = options.Pointer;
                 functions.Add(canon.Kind is CanonKind.StreamRead or CanonKind.StreamWrite ? CoreType([i32, pointer, pointer], [pointer]) : CoreType([i32, pointer], [i32]));
                 break;
@@ -1427,12 +1477,11 @@ internal sealed class ComponentValidator
         }
     }
 
-    private static void GetAsyncValueType(Scope scope, CanonDefinition canon)
+    private static ComponentAsyncValueType GetAsyncValueType(Scope scope, CanonDefinition canon)
     {
         var stream = canon.Kind is CanonKind.StreamNew or CanonKind.StreamRead or CanonKind.StreamWrite or CanonKind.StreamCancelRead or CanonKind.StreamCancelWrite or CanonKind.StreamDropReadable or CanonKind.StreamDropWritable or CanonKind.StreamForward;
-        var type = Get(scope.Types, canon.Index, "type");
-        if (stream ? type is not ComponentStreamType : type is not ComponentFutureType)
-            throw Error("`" + (stream ? "stream" : "future") + "` operation requires a " + (stream ? "stream" : "future") + " type");
+        ComponentAsyncValueType? type = stream ? Get(scope.Types, canon.Index, "type") as ComponentStreamType : Get(scope.Types, canon.Index, "type") as ComponentFutureType;
+        return type ?? throw Error("`" + (stream ? "stream" : "future") + "` operation requires a " + (stream ? "stream" : "future") + " type");
     }
 
     private static void CheckCoreType(WasmFunctionType function, List<CoreValKind> parameters, List<CoreValKind> results)
@@ -1446,104 +1495,26 @@ internal sealed class ComponentValidator
 
     private static bool Matches(WasmValueType[] actual, List<CoreValKind> expected) => actual.Length == expected.Count && actual.Select(CanonicalAbi.GetKind).SequenceEqual(expected);
 
-    /// <summary>Whether the values of the type are stored in the memory: strings and lists.</summary>
-    /// <remarks>The elements of the streams and the futures are not part of their values (handles).</remarks>
-    private static bool ContainsPointer(ComponentValueType type) => CanonicalAbi.Despecialize(type) switch
-    {
-        ComponentPrimitiveType primitive => primitive.Kind == ComponentValueTypeKind.String,
-        ComponentListType { FixedLength: null } => true,
-        ComponentListType list => ContainsPointer(list.ElementType),
-        ComponentRecordType record => record.Fields.Any(field => ContainsPointer(field.Type)),
-        ComponentVariantType variant => variant.Cases.Any(@case => @case.Type is { } caseType && ContainsPointer(caseType)),
-        _ => false,
-    };
-
-    /// <summary>Flattens types (canonical ABI "flatten_types").</summary>
+    /// <summary>
+    /// Flattens types (canonical ABI "flatten_types"). When there are more than <see cref="CanonicalAbi.MaxFlatParams"/> core
+    /// values, the list does not contain all of them: the values are in the memory.
+    /// </summary>
     private static List<CoreValKind> Flatten(IEnumerable<ComponentValueType> types, Options options, Scope scope, bool passRepresentation)
     {
+        var layouts = options.Is64 ? ComponentTypeLayouts.Memory64 : ComponentTypeLayouts.Memory32;
+        if (passRepresentation)
+        {
+            layouts = new ComponentTypeLayouts(options.Is64, resource => scope.LocalResources.Contains(resource.Root));
+        }
+
         var result = new List<CoreValKind>();
         foreach (var type in types)
         {
-            Flatten(type, options, scope, passRepresentation, result);
+            CanonicalAbi.AddFlatTypes(layouts.Get(type), result);
+            if (result.Count > CanonicalAbi.MaxFlatParams)
+                break;
         }
 
         return result;
-    }
-
-    private static void Flatten(ComponentValueType type, Options options, Scope scope, bool passRepresentation, List<CoreValKind> result)
-    {
-        var despecialized = CanonicalAbi.Despecialize(type);
-        switch (despecialized)
-        {
-            case ComponentPrimitiveType { Kind: ComponentValueTypeKind.S64 or ComponentValueTypeKind.U64 }:
-                result.Add(CoreValKind.I64);
-                break;
-            case ComponentPrimitiveType { Kind: ComponentValueTypeKind.F32 }:
-                result.Add(CoreValKind.F32);
-                break;
-            case ComponentPrimitiveType { Kind: ComponentValueTypeKind.F64 }:
-                result.Add(CoreValKind.F64);
-                break;
-            case ComponentPrimitiveType { Kind: ComponentValueTypeKind.String } or ComponentListType { FixedLength: null }:
-                result.Add(options.Pointer);
-                result.Add(options.Pointer);
-                break;
-            case ComponentListType { FixedLength: { } length } list:
-                for (var i = 0; i < length && result.Count <= CanonicalAbi.MaxFlatParams; i++)
-                {
-                    Flatten(list.ElementType, options, scope, passRepresentation, result);
-                }
-
-                break;
-            case ComponentRecordType record:
-                foreach (var field in record.Fields)
-                {
-                    Flatten(field.Type, options, scope, passRepresentation, result);
-                }
-
-                break;
-            case ComponentVariantType variant:
-                var flat = new List<CoreValKind>();
-                foreach (var @case in variant.Cases)
-                {
-                    if (@case.Type is null)
-                        continue;
-
-                    var caseFlat = new List<CoreValKind>();
-                    Flatten(@case.Type, options, scope, passRepresentation, caseFlat);
-                    for (var i = 0; i < caseFlat.Count; i++)
-                    {
-                        if (i < flat.Count)
-                        {
-                            flat[i] = Join(flat[i], caseFlat[i]);
-                        }
-                        else
-                        {
-                            flat.Add(caseFlat[i]);
-                        }
-                    }
-                }
-
-                result.Add(CoreValKind.I32);
-                result.AddRange(flat);
-                break;
-            case ComponentBorrowType borrow when passRepresentation && scope.LocalResources.Contains(borrow.Resource.Root) && borrow.Resource.Root.Is64:
-                result.Add(CoreValKind.I64);
-                break;
-            default:
-                result.Add(CoreValKind.I32);
-                break;
-        }
-    }
-
-    private static CoreValKind Join(CoreValKind a, CoreValKind b)
-    {
-        if (a == b)
-            return a;
-
-        if ((a == CoreValKind.I32 && b == CoreValKind.F32) || (a == CoreValKind.F32 && b == CoreValKind.I32))
-            return CoreValKind.I32;
-
-        return CoreValKind.I64;
     }
 }

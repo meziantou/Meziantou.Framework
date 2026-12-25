@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Meziantou.Framework.TemporaryContainers.Internals;
 
 namespace Meziantou.Framework.TemporaryContainers.Strategies;
 
@@ -8,11 +9,6 @@ namespace Meziantou.Framework.TemporaryContainers.Strategies;
 /// <param name="text">The text the pattern was built from, which describes the strategy better than its escaped pattern.</param>
 internal sealed class LogMessageWaitStrategy(Regex pattern, int occurrences, string? text = null) : IWaitStrategy
 {
-    // A container that dies while starting up closes its log stream, so the wait ends without the message it was
-    // looking for. Only the tail is kept: it is where the failure is reported, and a chatty image must not be
-    // buffered whole just to describe a failure that may never happen.
-    private const int MaxReportedLines = 20;
-
     // A log stream that ends is not proof that the container is done: '<runtime> logs -f' exits with code 0 and the
     // 'follow' response body ends when the runtime drops the attachment, both of which happen right after start,
     // before the container has written a single line. Re-attaching is the only way to tell that apart from a
@@ -42,7 +38,7 @@ internal sealed class LogMessageWaitStrategy(Regex pattern, int occurrences, str
     {
         var failedInspections = 0;
         var count = 0;
-        var tail = new Queue<string>(MaxReportedLines);
+        var tail = new Queue<string>(FailureMessage.MaxLogLines);
         for (var attempt = 0; ; attempt++)
         {
             Exception? streamFailure = null;
@@ -50,11 +46,7 @@ internal sealed class LogMessageWaitStrategy(Regex pattern, int occurrences, str
             {
                 await foreach (var entry in getLogs(cancellationToken).ConfigureAwait(false))
                 {
-                    if (tail.Count == MaxReportedLines)
-                        tail.Dequeue();
-
-                    tail.Enqueue(entry.Stream is LogStream.Stderr ? "[stderr] " + entry.Message : entry.Message);
-
+                    FailureMessage.AddLogLine(tail, entry);
                     if (pattern.IsMatch(entry.Message))
                     {
                         count++;
@@ -105,37 +97,11 @@ internal sealed class LogMessageWaitStrategy(Regex pattern, int occurrences, str
         message.Append(CultureInfo.InvariantCulture, $"The log pattern '{text ?? pattern.ToString()}' matched {count} time(s) before the log stream ended (expected {occurrences}).");
 
         if (info is not null)
-        {
-            message.Append(CultureInfo.InvariantCulture, $" The container is {info.State}");
-            if (info.ExitCode is { } exitCode)
-            {
-                message.Append(CultureInfo.InvariantCulture, $" with exit code {exitCode}");
-            }
-
-            if (!string.IsNullOrWhiteSpace(info.Status))
-            {
-                message.Append(CultureInfo.InvariantCulture, $" ({info.Status})");
-            }
-
-            message.Append('.');
-        }
+            FailureMessage.AppendState(message, info);
         else
-        {
             message.Append(" The state of the container could not be read.");
-        }
 
-        if (tail.Count == 0)
-        {
-            message.Append(" The container did not write anything to its log streams.");
-            return message.ToString();
-        }
-
-        message.Append(CultureInfo.InvariantCulture, $" Last {tail.Count} log line(s):");
-        foreach (var line in tail)
-        {
-            message.Append(CultureInfo.InvariantCulture, $"{Environment.NewLine}  {line}");
-        }
-
+        FailureMessage.AppendLogs(message, tail);
         return message.ToString();
     }
 

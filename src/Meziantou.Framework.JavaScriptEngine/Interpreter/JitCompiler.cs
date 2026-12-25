@@ -1531,7 +1531,7 @@ internal sealed class JitCompiler
                 EmitInt(operand1);
                 EmitAbsoluteIndex(d - operand1 - 2);
                 EmitCall(op != OpCode.Call ? nameof(JsInterpreter.JitTailCall) : _code.Length <= MaxInlineCallCodeLength ? nameof(JsInterpreter.JitCall) : nameof(JsInterpreter.JitCallNotInlined));
-                EmitExitIfFalse(pc, d);
+                EmitExitIfFalse(pc, d, calleeDepth: d - operand1 - 2);
                 EmitSlotRangeResult(d - operand1 - 2, 0, 1);
                 break;
             case OpCode.CallSpread:
@@ -1540,7 +1540,7 @@ internal sealed class JitCompiler
                 EmitSlotRange(d - 3);
                 EmitAbsoluteIndex(d - 3);
                 EmitCall(nameof(JsInterpreter.JitCallSpread));
-                EmitExitIfFalse(pc, d);
+                EmitExitIfFalse(pc, d, calleeDepth: d - 3);
                 EmitSlotRangeResult(d - 3, 0, 1);
                 break;
             case OpCode.New:
@@ -1551,7 +1551,7 @@ internal sealed class JitCompiler
                 EmitInt(op == OpCode.New ? 0 : 1);
                 EmitAbsoluteIndex(op == OpCode.New ? d - operand1 - 1 : d - 2);
                 EmitCall(nameof(JsInterpreter.JitNew));
-                EmitExitIfFalse(pc, d);
+                EmitExitIfFalse(pc, d, calleeDepth: op == OpCode.New ? d - operand1 - 1 : d - 2);
                 EmitSlotRangeResult(op == OpCode.New ? d - operand1 - 1 : d - 2, 0, 1);
                 break;
             case OpCode.CreateClosure:
@@ -1912,19 +1912,30 @@ internal sealed class JitCompiler
     }
 
     /// <summary>Leaves the instruction to the interpreter when the helper returned false.</summary>
-    private void EmitExitIfFalse(int pc, int d)
+    private void EmitExitIfFalse(int pc, int d, int calleeDepth = -1)
     {
         var next = _il.DefineLabel();
         _il.Emit(EmitOpCodes.Brtrue, next);
-        EmitExit(pc, d);
+        EmitExit(pc, d, calleeDepth);
         _il.MarkLabel(next);
     }
 
-    /// <summary>Leaves the instruction to the interpreter: its position, and the stack pointer before it.</summary>
-    private void EmitExit(int pc, int d)
+    /// <summary>
+    /// Leaves the instruction to the interpreter: its position, and the stack pointer before it. The slot at
+    /// <paramref name="calleeDepth"/> is the callee of a call, whose helper can have replaced it by an error.
+    /// </summary>
+    private void EmitExit(int pc, int d, int calleeDepth = -1)
     {
         // The interpreter reads the result of a return, and the whole frame after the other instructions
         EmitSpillFrame(pc, registers: (OpCode)_code[pc] != OpCode.Return, d);
+        if (calleeDepth >= 0 && HasLocalValues)
+        {
+            _il.Emit(EmitOpCodes.Ldarg_0);
+            EmitSlotRange(calleeDepth);
+            EmitAbsoluteIndex(calleeDepth);
+            EmitCall(nameof(JsInterpreter.JitSpillCallee));
+        }
+
         EmitSetPc(pc);
         _il.Emit(EmitOpCodes.Ldarg_0);
         EmitAbsoluteIndex(d);

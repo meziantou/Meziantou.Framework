@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.Mermaid.Tests;
 
 public sealed class C4DiagramParserTests
@@ -78,7 +80,7 @@ public sealed class C4DiagramParserTests
     [InlineData("C4Context\nRel(a, b, \"x\")", "The relationship goes from 'a', which is not an element nor a boundary.")]
     [InlineData("C4Context\nPersonX(a, \"A\")", "'PersonX' is not a statement of a C4 diagram.")]
     [InlineData("C4Context\n}", "(2, 1): '}' closes no boundary.")]
-    [InlineData("C4Context\ntitle Item #1", "(2, 12): The title cannot contain '#'.")]
+    [InlineData("C4Context\ntitle Item #1", "(2, 12): The title cannot contain '#': write #35;.")]
     public void InvalidC4Diagrams(string text, string expected)
     {
         var exception = Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse(text));
@@ -131,5 +133,35 @@ public sealed class C4DiagramParserTests
         diagram.Relationships.RemoveAt(1);
         a.Shape = C4ElementShape.Database;
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
+
+    [Fact]
+    public void TitleHasEntityCodes()
+    {
+        var diagram = (C4Diagram)MermaidDocument.Parse("C4Context\ntitle T #35;1 #quot;x#quot;\nPerson(a, \"A\")").Content;
+        Assert.Equal("T #1 \"x\"", diagram.Title);
+        Assert.Equal("T #1 \"x\"", ((C4Diagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content).Title);
+    }
+
+    [Fact]
+    public void MovedBoundariesCountInTheDepth()
+    {
+        static string Create(int count) => "C4Context\n" + string.Concat(Enumerable.Range(0, count - 1).Reverse().Select(i => string.Create(CultureInfo.InvariantCulture, $"Boundary(b{i}, \"B{i}\") {{\nBoundary(b{i + 1}, \"B{i + 1}\") {{\n}}\n}}\n")));
+        Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse(Create(33)));
+        MermaidWriter.Write(MermaidDocument.Parse(Create(32)).Content);
+    }
+
+    [Fact]
+    public void WriteRejectsEmptyLabelsAndUnsupportedStyles()
+    {
+        var diagram = new C4Diagram();
+        var a = diagram.AddElement("a", C4ElementKind.Person, "A");
+        var relationship = diagram.AddRelationship(a, diagram.AddElement("b", C4ElementKind.System, "B"), "");
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        relationship.Label = "uses";
+        a.Style = new DiagramStyle { Bold = true };
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        a.Style = new DiagramStyle { Fill = SceneColor.White };
+        Assert.Equal(SceneColor.White, ((C4Element)((C4Diagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content).Find("a")!).Style?.Fill);
     }
 }

@@ -34,6 +34,7 @@ The name of a parameterized test is the method name followed by its arguments: `
 - `null` is written as `null`. The string `"null"` is quoted, so its name gets a hash and differs from the name of `null`.
 - Arrays and lists are written element by element: `SampleTests_Render_1_2_<hash>` for `new[] { 1, 2 }`.
 - `DateTime`, `DateTimeOffset` and `TimeOnly` use the round-trip format (`O`), so values that only differ by a fraction of a second or by their kind get distinct names.
+- The arguments are formatted with the invariant culture, including the members of records and tuples, so the name does not depend on the culture of the machine.
 - A custom display name (`DisplayName`, [TestName](cref:Meziantou.Framework.SnapshotTesting.SnapshotTestContext.TestName)) is used as it is, including its `.` characters.
 - The arguments of a parameterized NUnit fixture (`[TestFixture("en-US")]`) or of a TUnit test class (`[Arguments]` on the class) are appended to the name, so each instance of the class gets its own snapshot: `FormatTests_Format_en-US`. NUnit 3 does not expose them: its instances are reported as a name collision.
 
@@ -97,7 +98,7 @@ A custom strategy is a [SnapshotNamingStrategy](cref:Meziantou.Framework.Snapsho
 Two tests that get the same snapshot name would overwrite each other's snapshot. When they run in the same process, the second one fails with a [SnapshotException](cref:Meziantou.Framework.SnapshotTesting.SnapshotException) that names both tests. This happens, for instance, with:
 
 - two tests that have the same display name;
-- test cases whose arguments do not override `ToString`, or only differ by type (`1`, `1L` and `"1"` passed to an `object` parameter);
+- test cases whose arguments do not override `ToString`, are not told apart by their text (`"a_b", "c"` and `"a", "b_c"`), or only differ by type (`1`, `1L` and `"1"` passed to an `object` parameter);
 - test contexts that only differ by [Metadata](cref:Meziantou.Framework.SnapshotTesting.SnapshotTestContext.Metadata);
 - names that only differ by case (`Case_A` and `Case_a` are the same file on Windows and macOS).
 
@@ -107,4 +108,4 @@ An assertion that produces several files (`Name_0`, `Name_1`) cannot tell whethe
 
 ## Names from earlier versions
 
-Earlier versions truncated a display name at its last `.`, named arrays after their type, formatted dates without their fraction of a second and ignored the arguments of the test class. The snapshot files created with those names keep being used as long as they exist and no other test uses the name; delete them to switch to the new names.
+Earlier versions truncated a display name at its last `.`, named arrays after their type, formatted dates without their fraction of a second, formatted records and tuples with the current culture and ignored the arguments of the test class. The snapshot files created with those names keep being used as long as they exist and no other test uses the name; delete them to switch to the new names.

@@ -1,24 +1,34 @@
 namespace Meziantou.Framework.WasmEngine.Components.Binary;
 
 /// <summary>Decodes the binary format of a component (https://github.com/WebAssembly/component-model/blob/main/design/mvp/Binary.md).</summary>
-internal static class ComponentDecoder
+internal sealed class ComponentDecoder
 {
     private const int MaxNesting = 100;
+    private const int CancellationCheckPeriod = 4096;
+
+    private readonly CompilationContext _context;
+    private int _itemsBeforeCancellationCheck = CancellationCheckPeriod;
+
+    private ComponentDecoder(CompilationContext context)
+    {
+        _context = context;
+    }
 
     /// <summary>Whether the bytes start with the preamble of a component (and not of a core module).</summary>
     public static bool IsComponent(ReadOnlySpan<byte> bytes) => bytes is [0x00, 0x61, 0x73, 0x6D, _, _, 0x01, 0x00, ..];
 
-    public static ComponentAst Decode(byte[] bytes)
+    public static ComponentAst Decode(byte[] bytes, CompilationContext context)
     {
+        context.ThrowIfCancellationRequested();
         var reader = new WasmReader(bytes, 0, bytes.Length);
-        var component = DecodeComponent(ref reader, depth: 0);
+        var component = new ComponentDecoder(context).DecodeComponent(ref reader, depth: 0);
         if (!reader.AtEnd)
             throw new WasmDecodeException("unexpected content after last section");
 
         return component;
     }
 
-    private static ComponentAst DecodeComponent(ref WasmReader reader, int depth)
+    private ComponentAst DecodeComponent(ref WasmReader reader, int depth)
     {
         if (depth > MaxNesting)
             throw new WasmDecodeException("nesting too deep");
@@ -34,6 +44,7 @@ internal static class ComponentDecoder
         var component = new ComponentAst();
         while (!reader.AtEnd)
         {
+            _context.ThrowIfCancellationRequested();
             var id = reader.ReadByte();
             var size = reader.ReadU32();
             if (size > (uint)(reader.End - reader.Position))
@@ -51,7 +62,7 @@ internal static class ComponentDecoder
         return component;
     }
 
-    private static void DecodeSection(ref WasmReader reader, byte id, ComponentAst component, int depth)
+    private void DecodeSection(ref WasmReader reader, byte id, ComponentAst component, int depth)
     {
         var definitions = component.Definitions;
         switch (id)
@@ -96,14 +107,9 @@ internal static class ComponentDecoder
                 break;
 
             case 9:
-                var function = (int)reader.ReadU32();
-                var arguments = new int[reader.ReadCount()];
-                for (var i = 0; i < arguments.Length; i++)
-                {
-                    arguments[i] = (int)reader.ReadU32();
-                }
-
-                definitions.Add(new StartDefinition(function, arguments, (int)reader.ReadU32()));
+                var function = ReadIndex(ref reader);
+                var arguments = ReadVector(ref reader, (ref WasmReader r) => ReadIndex(ref r));
+                definitions.Add(new StartDefinition(function, arguments, ReadIndex(ref reader)));
                 break;
 
             case 10:
@@ -128,25 +134,65 @@ internal static class ComponentDecoder
 
     private delegate ComponentDefinition DefinitionReader(ref WasmReader reader);
 
-    private static void ReadVector(ref WasmReader reader, List<ComponentDefinition> definitions, DefinitionReader read)
+    private void ReadVector(ref WasmReader reader, List<ComponentDefinition> definitions, DefinitionReader read)
     {
         var count = reader.ReadCount();
         for (var i = 0; i < count; i++)
         {
+            CountItem();
             definitions.Add(read(ref reader));
         }
     }
 
-    private static T[] ReadVector<T>(ref WasmReader reader, ItemReader<T> read)
+    private T[] ReadVector<T>(ref WasmReader reader, ItemReader<T> read)
     {
+        // The count is not trusted: the vectors are nested, and the bytes that follow the count of a vector are counted by each
+        // vector that contains it, so the memory is allocated as the items are read
+        const int MaxInitialCapacity = 256;
         var count = reader.ReadCount();
-        var items = new T[count];
-        for (var i = 0; i < count; i++)
+        if (count <= MaxInitialCapacity)
         {
-            items[i] = read(ref reader);
+            var items = count == 0 ? [] : new T[count];
+            for (var i = 0; i < items.Length; i++)
+            {
+                CountItem();
+                items[i] = read(ref reader);
+            }
+
+            return items;
         }
 
-        return items;
+        var list = new List<T>(MaxInitialCapacity);
+        for (var i = 0; i < count; i++)
+        {
+            CountItem();
+            list.Add(read(ref reader));
+        }
+
+        return [.. list];
+    }
+
+    /// <summary>Counts an item that is read, and lets the caller cancel the compilation.</summary>
+    private void CountItem()
+    {
+        if (--_itemsBeforeCancellationCheck <= 0)
+        {
+            _itemsBeforeCancellationCheck = CancellationCheckPeriod;
+            _context.ThrowIfCancellationRequested();
+        }
+    }
+
+    /// <summary>
+    /// Reads an index, or a number of enclosing components: a value that is not an <see cref="int"/> is always out of bounds,
+    /// because the definitions are in the bytes of the component.
+    /// </summary>
+    private static int ReadIndex(ref WasmReader reader)
+    {
+        var index = reader.ReadU32();
+        if (index > int.MaxValue)
+            throw new WasmDecodeException("index " + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + " out of bounds");
+
+        return (int)index;
     }
 
     private delegate T ItemReader<T>(ref WasmReader reader);
@@ -155,19 +201,19 @@ internal static class ComponentDecoder
     // Instances, aliases, exports
     // ------------------------------------------------------------------------------------------------------------
 
-    private static ComponentDefinition ReadCoreInstance(ref WasmReader reader)
+    private ComponentDefinition ReadCoreInstance(ref WasmReader reader)
     {
         switch (reader.ReadByte())
         {
             case 0x00:
-                var module = (int)reader.ReadU32();
+                var module = ReadIndex(ref reader);
                 var arguments = ReadVector(ref reader, (ref WasmReader r) =>
                 {
                     var name = r.ReadName();
                     if (r.ReadByte() != 0x12)
                         throw new WasmDecodeException("malformed instantiate argument");
 
-                    return (name, (int)r.ReadU32());
+                    return (name, ReadIndex(ref r));
                 });
 
                 return new CoreInstanceDefinition(module, arguments, null);
@@ -177,7 +223,7 @@ internal static class ComponentDecoder
                 {
                     var name = r.ReadName();
                     var sort = ReadCoreSort(ref r);
-                    return (name, sort, (int)r.ReadU32());
+                    return (name, sort, ReadIndex(ref r));
                 });
 
                 return new CoreInstanceDefinition(-1, null, exports);
@@ -187,17 +233,17 @@ internal static class ComponentDecoder
         }
     }
 
-    private static ComponentDefinition ReadInstance(ref WasmReader reader)
+    private ComponentDefinition ReadInstance(ref WasmReader reader)
     {
         switch (reader.ReadByte())
         {
             case 0x00:
-                var component = (int)reader.ReadU32();
+                var component = ReadIndex(ref reader);
                 var arguments = ReadVector(ref reader, (ref WasmReader r) =>
                 {
                     var name = r.ReadName();
                     var sort = ReadSort(ref r);
-                    return (name, sort, (int)r.ReadU32());
+                    return (name, sort, ReadIndex(ref r));
                 });
 
                 return new InstanceDefinition(component, arguments, null);
@@ -207,7 +253,7 @@ internal static class ComponentDecoder
                 {
                     var (name, attributes) = ReadNameAttributes(ref r);
                     var sort = ReadSort(ref r);
-                    return (name, sort, (int)r.ReadU32(), attributes);
+                    return (name, sort, ReadIndex(ref r), attributes);
                 });
 
                 return new InstanceDefinition(-1, null, [.. exports.Select(export => (export.name, export.sort, export.Item3))], [.. exports.Select(export => export.attributes)]);
@@ -246,8 +292,8 @@ internal static class ComponentDecoder
         var sort = ReadSort(ref reader);
         return reader.ReadByte() switch
         {
-            0x00 => new AliasDefinition(sort, AliasKind.Export, (int)reader.ReadU32(), reader.ReadName(), 0),
-            0x01 => new AliasDefinition(sort, AliasKind.CoreExport, (int)reader.ReadU32(), reader.ReadName(), 0),
+            0x00 => new AliasDefinition(sort, AliasKind.Export, ReadIndex(ref reader), reader.ReadName(), 0),
+            0x01 => new AliasDefinition(sort, AliasKind.CoreExport, ReadIndex(ref reader), reader.ReadName(), 0),
             0x02 => ReadOuterAlias(ref reader, sort),
             _ => throw new WasmDecodeException("malformed alias"),
         };
@@ -258,8 +304,8 @@ internal static class ComponentDecoder
         if (sort is not (ComponentSort.CoreModule or ComponentSort.CoreType or ComponentSort.Type or ComponentSort.Component))
             throw new WasmDecodeException("invalid leading byte for component outer alias kind");
 
-        var count = (int)reader.ReadU32();
-        var index = (int)reader.ReadU32();
+        var count = ReadIndex(ref reader);
+        var index = ReadIndex(ref reader);
         return new AliasDefinition(sort, AliasKind.Outer, index, null, count);
     }
 
@@ -267,7 +313,7 @@ internal static class ComponentDecoder
     {
         var (name, attributes) = ReadNameAttributes(ref reader);
         var sort = ReadSort(ref reader);
-        var index = (int)reader.ReadU32();
+        var index = ReadIndex(ref reader);
         var type = reader.ReadByte() switch
         {
             0x00 => null,
@@ -324,15 +370,15 @@ internal static class ComponentDecoder
                 if (reader.ReadByte() != 0x11)
                     throw new WasmDecodeException("malformed extern type");
 
-                return new ExternTypeExpr(ComponentExternKind.CoreModule, (int)reader.ReadU32());
+                return new ExternTypeExpr(ComponentExternKind.CoreModule, ReadIndex(ref reader));
 
             case 0x01:
-                return new ExternTypeExpr(ComponentExternKind.Function, (int)reader.ReadU32());
+                return new ExternTypeExpr(ComponentExternKind.Function, ReadIndex(ref reader));
 
             case 0x02:
                 return reader.ReadByte() switch
                 {
-                    0x00 => new ExternTypeExpr(ComponentExternKind.Value, (int)reader.ReadU32()),
+                    0x00 => new ExternTypeExpr(ComponentExternKind.Value, ReadIndex(ref reader)),
                     0x01 => new ExternTypeExpr(ComponentExternKind.Value, -1, ReadValType(ref reader)),
                     _ => throw new WasmDecodeException("malformed value bound"),
                 };
@@ -340,16 +386,16 @@ internal static class ComponentDecoder
             case 0x03:
                 return reader.ReadByte() switch
                 {
-                    0x00 => new ExternTypeExpr(ComponentExternKind.Type, (int)reader.ReadU32()),
+                    0x00 => new ExternTypeExpr(ComponentExternKind.Type, ReadIndex(ref reader)),
                     0x01 => new ExternTypeExpr(ComponentExternKind.Type, -1),
                     _ => throw new WasmDecodeException("malformed type bound"),
                 };
 
             case 0x04:
-                return new ExternTypeExpr(ComponentExternKind.Component, (int)reader.ReadU32());
+                return new ExternTypeExpr(ComponentExternKind.Component, ReadIndex(ref reader));
 
             case 0x05:
-                return new ExternTypeExpr(ComponentExternKind.Instance, (int)reader.ReadU32());
+                return new ExternTypeExpr(ComponentExternKind.Instance, ReadIndex(ref reader));
 
             default:
                 throw new WasmDecodeException("malformed extern type");
@@ -360,7 +406,7 @@ internal static class ComponentDecoder
     // Types
     // ------------------------------------------------------------------------------------------------------------
 
-    private static TypeExpr ReadDefType(ref WasmReader reader, int depth)
+    private TypeExpr ReadDefType(ref WasmReader reader, int depth)
     {
         if (depth > MaxNesting)
             throw new WasmDecodeException("nesting too deep");
@@ -383,36 +429,21 @@ internal static class ComponentDecoder
             case 0x41:
             {
                 reader.ReadByte();
-                var count = reader.ReadCount();
-                var declarations = new TypeDeclaration[count];
-                for (var i = 0; i < count; i++)
+                return new ComponentTypeExpr(ReadVector(ref reader, (ref WasmReader r) =>
                 {
-                    if (reader.PeekByte() == 0x03)
-                    {
-                        reader.ReadByte();
-                        var (name, attributes) = ReadNameAttributes(ref reader);
-                        declarations[i] = new ImportTypeDeclaration(name, ReadExternType(ref reader), attributes);
-                    }
-                    else
-                    {
-                        declarations[i] = ReadInstanceDeclaration(ref reader, depth);
-                    }
-                }
+                    if (r.PeekByte() != 0x03)
+                        return ReadInstanceDeclaration(ref r, depth);
 
-                return new ComponentTypeExpr(declarations);
+                    r.ReadByte();
+                    var (name, attributes) = ReadNameAttributes(ref r);
+                    return new ImportTypeDeclaration(name, ReadExternType(ref r), attributes);
+                }));
             }
 
             case 0x42:
             {
                 reader.ReadByte();
-                var count = reader.ReadCount();
-                var declarations = new TypeDeclaration[count];
-                for (var i = 0; i < count; i++)
-                {
-                    declarations[i] = ReadInstanceDeclaration(ref reader, depth);
-                }
-
-                return new InstanceTypeExpr(declarations);
+                return new InstanceTypeExpr(ReadVector(ref reader, (ref WasmReader r) => ReadInstanceDeclaration(ref r, depth)));
             }
 
             case 0x3F:
@@ -427,7 +458,7 @@ internal static class ComponentDecoder
                 int? destructor = reader.ReadByte() switch
                 {
                     0x00 => null,
-                    0x01 => (int)reader.ReadU32(),
+                    0x01 => ReadIndex(ref reader),
                     _ => throw new WasmDecodeException("malformed resource destructor"),
                 };
 
@@ -438,7 +469,7 @@ internal static class ComponentDecoder
         }
     }
 
-    private static TypeDeclaration ReadInstanceDeclaration(ref WasmReader reader, int depth)
+    private TypeDeclaration ReadInstanceDeclaration(ref WasmReader reader, int depth)
     {
         switch (reader.ReadByte())
         {
@@ -497,7 +528,7 @@ internal static class ComponentDecoder
         _ => null,
     };
 
-    private static TypeExpr ReadDefValType(ref WasmReader reader)
+    private TypeExpr ReadDefValType(ref WasmReader reader)
     {
         var code = reader.ReadByte();
         if (GetPrimitiveKind(code) is { } primitive)
@@ -569,10 +600,10 @@ internal static class ComponentDecoder
                 return new ResultTypeExpr(ok, error);
 
             case 0x69:
-                return new HandleTypeExpr(Own: true, (int)reader.ReadU32());
+                return new HandleTypeExpr(Own: true, ReadIndex(ref reader));
 
             case 0x68:
-                return new HandleTypeExpr(Own: false, (int)reader.ReadU32());
+                return new HandleTypeExpr(Own: false, ReadIndex(ref reader));
 
             case 0x66:
                 return new AsyncValueTypeExpr(Stream: true, ReadOptional(ref reader, (ref WasmReader r) => ReadValType(ref r)));
@@ -603,27 +634,20 @@ internal static class ComponentDecoder
     // Core types
     // ------------------------------------------------------------------------------------------------------------
 
-    private static CoreTypeExpr ReadCoreType(ref WasmReader reader, bool inModuleType)
+    private CoreTypeExpr ReadCoreType(ref WasmReader reader, bool inModuleType)
     {
         var code = reader.PeekByte();
         if (!inModuleType && code == 0x50)
         {
             reader.ReadByte();
-            var count = reader.ReadCount();
-            var declarations = new CoreModuleDeclaration[count];
-            for (var i = 0; i < count; i++)
+            return new CoreModuleTypeExpr(ReadVector<CoreModuleDeclaration>(ref reader, (ref WasmReader r) => r.ReadByte() switch
             {
-                declarations[i] = reader.ReadByte() switch
-                {
-                    0x00 => new CoreImportDeclaration(reader.ReadName(), reader.ReadName(), ReadCoreExternType(ref reader)),
-                    0x01 => new CoreTypeModuleDeclaration(ReadCoreType(ref reader, inModuleType: true)),
-                    0x02 => ReadCoreAlias(ref reader),
-                    0x03 => new CoreExportDeclaration(reader.ReadName(), ReadCoreExternType(ref reader)),
-                    _ => throw new WasmDecodeException("malformed module type declaration"),
-                };
-            }
-
-            return new CoreModuleTypeExpr(declarations);
+                0x00 => new CoreImportDeclaration(r.ReadName(), r.ReadName(), ReadCoreExternType(ref r)),
+                0x01 => new CoreTypeModuleDeclaration(ReadCoreType(ref r, inModuleType: true)),
+                0x02 => ReadCoreAlias(ref r),
+                0x03 => new CoreExportDeclaration(r.ReadName(), ReadCoreExternType(ref r)),
+                _ => throw new WasmDecodeException("malformed module type declaration"),
+            }));
         }
 
         if (!inModuleType && code == 0x00)
@@ -644,10 +668,10 @@ internal static class ComponentDecoder
         if (reader.ReadByte() != 0x10 || reader.ReadByte() != 0x01)
             throw new WasmDecodeException("malformed core alias");
 
-        return new CoreAliasDeclaration((int)reader.ReadU32(), (int)reader.ReadU32());
+        return new CoreAliasDeclaration(ReadIndex(ref reader), ReadIndex(ref reader));
     }
 
-    private static CoreTypeExpr ReadRecType(ref WasmReader reader)
+    private CoreTypeExpr ReadRecType(ref WasmReader reader)
     {
         if (reader.PeekByte() == 0x4E)
         {
@@ -656,6 +680,7 @@ internal static class ComponentDecoder
             CoreTypeExpr? first = null;
             for (var i = 0; i < count; i++)
             {
+                CountItem();
                 var type = ReadSubType(ref reader);
                 first ??= type;
             }
@@ -666,7 +691,7 @@ internal static class ComponentDecoder
         return ReadSubType(ref reader);
     }
 
-    private static CoreTypeExpr ReadSubType(ref WasmReader reader)
+    private CoreTypeExpr ReadSubType(ref WasmReader reader)
     {
         var code = reader.PeekByte();
         if (code is 0x50 or 0x4F)
@@ -678,18 +703,19 @@ internal static class ComponentDecoder
         return ReadCompType(ref reader);
     }
 
-    private static CoreTypeExpr ReadSubTypeBody(ref WasmReader reader)
+    private CoreTypeExpr ReadSubTypeBody(ref WasmReader reader)
     {
         var count = reader.ReadCount();
         for (var i = 0; i < count; i++)
         {
+            CountItem();
             _ = reader.ReadU32();
         }
 
         return ReadCompType(ref reader);
     }
 
-    private static CoreTypeExpr ReadCompType(ref WasmReader reader)
+    private CoreTypeExpr ReadCompType(ref WasmReader reader)
     {
         switch (reader.ReadByte())
         {
@@ -706,6 +732,7 @@ internal static class ComponentDecoder
                 var count = reader.ReadCount();
                 for (var i = 0; i < count; i++)
                 {
+                    CountItem();
                     ReadFieldType(ref reader);
                 }
 
@@ -767,7 +794,7 @@ internal static class ComponentDecoder
         switch (reader.ReadByte())
         {
             case 0x00:
-                return new CoreExternTypeExpr(WasmExternKind.Function, (int)reader.ReadU32());
+                return new CoreExternTypeExpr(WasmExternKind.Function, ReadIndex(ref reader));
 
             case 0x01:
                 var (_, elementType) = ReadCoreValType(ref reader);
@@ -793,7 +820,7 @@ internal static class ComponentDecoder
                 if (reader.ReadByte() != 0x00)
                     throw new WasmDecodeException("malformed tag");
 
-                return new CoreExternTypeExpr(WasmExternKind.Tag, (int)reader.ReadU32());
+                return new CoreExternTypeExpr(WasmExternKind.Tag, ReadIndex(ref reader));
 
             default:
                 throw new WasmDecodeException("malformed import kind");
@@ -825,25 +852,25 @@ internal static class ComponentDecoder
                 if (reader.ReadByte() != 0x00)
                     throw new WasmDecodeException("malformed canon lift");
 
-                var core = (int)reader.ReadU32();
+                var core = ReadIndex(ref reader);
                 var liftOptions = ReadCanonOptions(ref reader);
-                return new CanonDefinition(CanonKind.Lift, core, (int)reader.ReadU32(), liftOptions);
+                return new CanonDefinition(CanonKind.Lift, core, ReadIndex(ref reader), liftOptions);
 
             case 0x01:
                 if (reader.ReadByte() != 0x00)
                     throw new WasmDecodeException("malformed canon lower");
 
-                var function = (int)reader.ReadU32();
+                var function = ReadIndex(ref reader);
                 return new CanonDefinition(CanonKind.Lower, function, -1, ReadCanonOptions(ref reader));
 
             case 0x02:
-                return new CanonDefinition(CanonKind.ResourceNew, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.ResourceNew, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x03:
-                return new CanonDefinition(CanonKind.ResourceDrop, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.ResourceDrop, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x07:
-                return new CanonDefinition(CanonKind.ResourceDropAsync, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.ResourceDropAsync, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x04:
-                return new CanonDefinition(CanonKind.ResourceRep, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.ResourceRep, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x24:
                 return new CanonDefinition(CanonKind.BackpressureInc, -1, -1, CanonOptions.Empty);
             case 0x25:
@@ -870,14 +897,14 @@ internal static class ComponentDecoder
                     _ => throw new WasmDecodeException("malformed context type"),
                 };
 
-                return new CanonDefinition(code == 0x0A ? CanonKind.ContextGet : CanonKind.ContextSet, (int)reader.ReadU32(), -1, CanonOptions.Empty, valueType);
+                return new CanonDefinition(code == 0x0A ? CanonKind.ContextGet : CanonKind.ContextSet, ReadIndex(ref reader), -1, CanonOptions.Empty, valueType);
 
             case 0x06:
                 return new CanonDefinition(CanonKind.SubtaskCancel, -1, -1, CanonOptions.Empty, Async: ReadAsync(ref reader));
             case 0x0D:
                 return new CanonDefinition(CanonKind.SubtaskDrop, -1, -1, CanonOptions.Empty);
             case 0x0E:
-                return new CanonDefinition(CanonKind.StreamNew, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.StreamNew, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x0F:
                 return ReadTypeAndOptions(ref reader, CanonKind.StreamRead);
             case 0x10:
@@ -887,13 +914,13 @@ internal static class ComponentDecoder
             case 0x12:
                 return ReadTypeAndAsync(ref reader, CanonKind.StreamCancelWrite);
             case 0x13:
-                return new CanonDefinition(CanonKind.StreamDropReadable, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.StreamDropReadable, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x14:
-                return new CanonDefinition(CanonKind.StreamDropWritable, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.StreamDropWritable, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x2E:
-                return new CanonDefinition(CanonKind.StreamForward, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.StreamForward, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x15:
-                return new CanonDefinition(CanonKind.FutureNew, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.FutureNew, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x16:
                 return ReadTypeAndOptions(ref reader, CanonKind.FutureRead);
             case 0x17:
@@ -903,11 +930,11 @@ internal static class ComponentDecoder
             case 0x19:
                 return ReadTypeAndAsync(ref reader, CanonKind.FutureCancelWrite);
             case 0x1A:
-                return new CanonDefinition(CanonKind.FutureDropReadable, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.FutureDropReadable, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x1B:
-                return new CanonDefinition(CanonKind.FutureDropWritable, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.FutureDropWritable, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x2F:
-                return new CanonDefinition(CanonKind.FutureForward, (int)reader.ReadU32(), -1, CanonOptions.Empty);
+                return new CanonDefinition(CanonKind.FutureForward, ReadIndex(ref reader), -1, CanonOptions.Empty);
             case 0x1C:
                 return new CanonDefinition(CanonKind.ErrorContextNew, -1, -1, ReadCanonOptions(ref reader));
             case 0x1D:
@@ -920,7 +947,7 @@ internal static class ComponentDecoder
             case 0x20 or 0x21:
                 // The vestigial 0x00 was the "cancellable" immediate of older versions
                 ReadZeroByte(ref reader);
-                var memory = (int)reader.ReadU32();
+                var memory = ReadIndex(ref reader);
                 return new CanonDefinition(code == 0x20 ? CanonKind.WaitableSetWait : CanonKind.WaitableSetPoll, -1, -1, CanonOptions.Empty with { Memory = memory });
 
             case 0x22:
@@ -930,8 +957,8 @@ internal static class ComponentDecoder
             case 0x26:
                 return new CanonDefinition(CanonKind.ThreadIndex, -1, -1, CanonOptions.Empty);
             case 0x27:
-                var functionType = (int)reader.ReadU32();
-                return new CanonDefinition(CanonKind.ThreadNewIndirect, functionType, (int)reader.ReadU32(), CanonOptions.Empty);
+                var functionType = ReadIndex(ref reader);
+                return new CanonDefinition(CanonKind.ThreadNewIndirect, functionType, ReadIndex(ref reader), CanonOptions.Empty);
             case 0x28:
                 return new CanonDefinition(CanonKind.ThreadResumeLater, -1, -1, CanonOptions.Empty);
             case 0x29:
@@ -974,13 +1001,13 @@ internal static class ComponentDecoder
 
     private static CanonDefinition ReadTypeAndOptions(ref WasmReader reader, CanonKind kind)
     {
-        var type = (int)reader.ReadU32();
+        var type = ReadIndex(ref reader);
         return new CanonDefinition(kind, type, -1, ReadCanonOptions(ref reader));
     }
 
     private static CanonDefinition ReadTypeAndAsync(ref WasmReader reader, CanonKind kind)
     {
-        var type = (int)reader.ReadU32();
+        var type = ReadIndex(ref reader);
         return new CanonDefinition(kind, type, -1, CanonOptions.Empty, Async: ReadAsync(ref reader));
     }
 
@@ -998,15 +1025,15 @@ internal static class ComponentDecoder
                 0x01 => options with { StringEncoding = ComponentStringEncoding.Utf16 },
                 0x02 => options with { StringEncoding = ComponentStringEncoding.Latin1Utf16 },
                 0x03 when options.Memory is not null => throw new WasmDecodeException("canonical option `memory` is specified more than once"),
-                0x03 => options with { Memory = (int)reader.ReadU32() },
+                0x03 => options with { Memory = ReadIndex(ref reader) },
                 0x04 when options.Realloc is not null => throw new WasmDecodeException("canonical option `realloc` is specified more than once"),
-                0x04 => options with { Realloc = (int)reader.ReadU32() },
+                0x04 => options with { Realloc = ReadIndex(ref reader) },
                 0x05 when options.PostReturn is not null => throw new WasmDecodeException("canonical option `post-return` is specified more than once"),
-                0x05 => options with { PostReturn = (int)reader.ReadU32() },
+                0x05 => options with { PostReturn = ReadIndex(ref reader) },
                 0x06 when options.Async => throw new WasmDecodeException("canonical option `async` is specified more than once"),
                 0x06 => options with { Async = true },
                 0x07 when options.Callback is not null => throw new WasmDecodeException("canonical option `callback` is specified more than once"),
-                0x07 => options with { Callback = (int)reader.ReadU32() },
+                0x07 => options with { Callback = ReadIndex(ref reader) },
                 _ => throw new WasmDecodeException("malformed canonical option"),
             };
         }

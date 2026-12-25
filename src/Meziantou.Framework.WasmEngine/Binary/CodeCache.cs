@@ -12,9 +12,11 @@ namespace Meziantou.Framework.WasmEngine;
 /// <remarks>
 /// <para>
 /// The layout: a header (the magic number, the version of the format, the identity of the build of the engine, the
-/// SHA-256 hash of the binary of the module), the code of each defined function, and the SHA-256 hash of the
-/// preceding bytes. The numbers are LEB128 integers (zigzag for the signed ones). An instruction is its opcode, a byte
-/// whose bits tell which operands are not zero, and these operands.
+/// SHA-256 hash of the binary of the module), whether the code throws exceptions, each defined function, and the SHA-256
+/// hash of the preceding bytes. The numbers are LEB128 integers (zigzag for the signed ones). A function is the description
+/// of its frame, then the size of its code and its code: the reader skips the code, which is decoded when the function is
+/// used the first time (see <see cref="CompiledCode"/>). An instruction is its opcode, a byte whose bits tell which
+/// operands are not zero, and these operands.
 /// </para>
 /// <para>
 /// The other sections of the module are decoded again from its binary: the types are canonicalized by the registry of
@@ -23,7 +25,7 @@ namespace Meziantou.Framework.WasmEngine;
 /// </remarks>
 internal static class CodeCache
 {
-    private const int FormatVersion = 2;
+    private const int FormatVersion = 3;
     private const int EngineIdSize = 16;
 
     /// <summary>The size of the SHA-256 hashes: the hash of the binary in the header, and the hash of the cache at its end.</summary>
@@ -31,6 +33,9 @@ internal static class CodeCache
 
     /// <summary>The size of the header: the code of the functions follows it.</summary>
     internal const int HeaderSize = 4 + 4 + EngineIdSize + HashSize;
+
+    // The maximum number of locals and operands of a function: a larger number is not one of the compiler
+    private const int MaxFrameSize = 16 * 1024 * 1024;
 
     private const byte HasI0 = 1;
     private const byte HasI1 = 2;
@@ -75,10 +80,16 @@ internal static class CodeCache
         SHA256.HashData(moduleBytes, moduleHash);
         writer.WriteBytes(moduleHash);
 
+        writer.WriteByte(module.ThrowsExceptions ? (byte)1 : (byte)0);
         writer.WriteUInt((uint)module.Code.Count);
+        var codeWriter = new Writer(capacity: 1024);
         foreach (var code in module.Code)
         {
-            WriteCode(ref writer, code, typeIndices);
+            WriteFrame(ref writer, code, typeIndices);
+            codeWriter.Clear();
+            WriteCode(ref codeWriter, code);
+            writer.WriteUInt((uint)codeWriter.WrittenSpan.Length);
+            writer.WriteBytes(codeWriter.WrittenSpan);
         }
 
         Span<byte> hash = stackalloc byte[HashSize];
@@ -105,23 +116,37 @@ internal static class CodeCache
         return cache[^HashSize..].SequenceEqual(hash);
     }
 
-    /// <summary>Reads the code of the defined functions of a module decoded without its code section (<see cref="ModuleDecoder.DecodeWithoutCode"/>).</summary>
+    /// <summary>
+    /// Reads the defined functions of a module decoded without its code section (<see cref="ModuleDecoder.DecodeWithoutCode"/>).
+    /// Their code is decoded when it is used: the module keeps a copy of the bytes of the cache.
+    /// </summary>
     /// <exception cref="CodeCacheFormatException">The cache is malformed or does not match the module.</exception>
-    public static void ReadCode(ReadOnlySpan<byte> cache, ModuleInfo module) => ReadPayload(cache[HeaderSize..^HashSize], module);
+    public static void ReadCode(ReadOnlySpan<byte> cache, ModuleInfo module, CompilationContext context) => ReadPayload(cache[HeaderSize..^HashSize].ToArray(), module, context);
 
-    /// <summary>Reads the code of the defined functions of a module: the bytes of a cache between its header and its hash.</summary>
+    /// <summary>Reads the defined functions of a module: the bytes of a cache between its header and its hash.</summary>
     /// <exception cref="CodeCacheFormatException">The code is malformed or does not match the module.</exception>
-    internal static void ReadPayload(ReadOnlySpan<byte> payload, ModuleInfo module)
+    internal static void ReadPayload(byte[] payload, ModuleInfo module, CompilationContext context)
     {
         var reader = new Reader(payload);
+        var throwsExceptions = reader.ReadByte();
+        if (throwsExceptions > 1)
+            throw new CodeCacheFormatException("Invalid flags");
+
+        module.ThrowsExceptions = throwsExceptions != 0;
         var count = reader.ReadCount();
         if (count != module.BodyRanges.Count)
             throw new CodeCacheFormatException("The number of functions does not match the module");
 
+        var runs = new List<LocalRun>();
         for (var i = 0; i < count; i++)
         {
+            if (i % 1024 == 0)
+            {
+                context.ThrowIfCancellationRequested();
+            }
+
             var functionIndex = module.ImportedFunctionCount + i;
-            var code = ReadCode(ref reader, module, module.Functions[functionIndex]);
+            var code = ReadFunction(ref reader, payload, module, module.Functions[functionIndex], runs);
             code.FunctionIndex = functionIndex;
             (code.BodyStart, code.BodyEnd) = module.BodyRanges[i];
             module.Code.Add(code);
@@ -131,15 +156,24 @@ internal static class CodeCache
             throw new CodeCacheFormatException("Unexpected data after the code");
     }
 
-    private static void WriteCode(ref Writer writer, CompiledCode code, Dictionary<DefinedType, int> typeIndices)
+    /// <summary>Writes what the frames of a function need: the runs of its locals after the parameters, and the height of its stack.</summary>
+    private static void WriteFrame(ref Writer writer, CompiledCode code, Dictionary<DefinedType, int> typeIndices)
     {
         writer.WriteUInt((uint)code.MaxStackHeight);
-        writer.WriteUInt((uint)code.Locals.Length);
-        foreach (var local in code.Locals)
+        writer.WriteUInt((uint)code.EstimateSize());
+        var runs = code.Locals.Runs;
+        writer.WriteUInt((uint)runs.Length);
+        var position = code.Locals.Parameters.Length;
+        foreach (ref readonly var run in runs)
         {
-            WriteValType(ref writer, local, typeIndices);
+            writer.WriteUInt((uint)(run.End - position));
+            WriteValType(ref writer, run.Type, typeIndices);
+            position = run.End;
         }
+    }
 
+    private static void WriteCode(ref Writer writer, CompiledCode code)
+    {
         writer.WriteUInt((uint)code.Code.Length);
         foreach (ref readonly var instr in code.Code.AsSpan())
         {
@@ -193,18 +227,41 @@ internal static class CodeCache
         }
     }
 
-    private static CompiledCode ReadCode(ref Reader reader, ModuleInfo module, DefinedType type)
+    private static CompiledCode ReadFunction(ref Reader reader, byte[] payload, ModuleInfo module, DefinedType type, List<LocalRun> runs)
     {
-        var maxStackHeight = reader.ReadCount();
-        var locals = new ValType[reader.ReadCount()];
-        for (var i = 0; i < locals.Length; i++)
+        var maxStackHeight = reader.ReadUInt();
+        module.CodeSize += reader.ReadUInt();
+        runs.Clear();
+        var length = type.Parameters.Length;
+        var runCount = reader.ReadCount();
+        for (var i = 0; i < runCount; i++)
         {
-            locals[i] = ReadValType(ref reader, module);
+            var count = reader.ReadUInt();
+            if (count > (uint)(MaxFrameSize - length))
+                throw new CodeCacheFormatException("Invalid number of locals");
+
+            LocalTypes.AddRun(runs, ref length, ReadValType(ref reader, module), (int)count);
         }
 
-        if (locals.Length < type.Parameters.Length)
-            throw new CodeCacheFormatException("The locals do not match the type of the function");
+        if (maxStackHeight > (uint)(MaxFrameSize - length))
+            throw new CodeCacheFormatException("Invalid stack height");
 
+        var size = reader.ReadCount();
+        var position = reader.Skip(size);
+        return new CompiledCode(new CachedCode(payload, position, size))
+        {
+            Locals = new LocalTypes(type.Parameters, [.. runs]),
+            MaxStackHeight = (int)maxStackHeight,
+            ParameterCount = type.Parameters.Length,
+            Results = type.Results,
+        };
+    }
+
+    /// <summary>Decodes the code of a function.</summary>
+    /// <exception cref="CodeCacheFormatException">The code is malformed.</exception>
+    public static (Instr[] Code, BranchTarget[] BranchTables, HandlerInfo[] Handlers) Decode(CachedCode cached)
+    {
+        var reader = new Reader(cached.Payload.AsSpan(cached.Position, cached.Size));
         var code = new Instr[reader.ReadCount()];
         for (var i = 0; i < code.Length; i++)
         {
@@ -271,16 +328,10 @@ internal static class CodeCache
             handlers[i] = new HandlerInfo { Start = start, End = end, Catches = catches };
         }
 
-        return new CompiledCode
-        {
-            Code = code,
-            BranchTables = branchTables,
-            Handlers = handlers,
-            Locals = locals,
-            MaxStackHeight = maxStackHeight,
-            ParameterCount = type.Parameters.Length,
-            Results = type.Results,
-        };
+        if (!reader.AtEnd)
+            throw new CodeCacheFormatException("Unexpected data after the code of a function");
+
+        return (code, branchTables, handlers);
     }
 
     private static int GetTypeIndex(DefinedType type, Dictionary<DefinedType, int> typeIndices)
@@ -330,6 +381,8 @@ internal static class CodeCache
         private int _length;
 
         public readonly ReadOnlySpan<byte> WrittenSpan => _buffer.AsSpan(0, _length);
+
+        public void Clear() => _length = 0;
 
         public readonly byte[] ToArray() => _buffer.AsSpan(0, _length).ToArray();
 
@@ -393,6 +446,14 @@ internal static class CodeCache
             return _data[_position++];
         }
 
+        /// <summary>Skips bytes, and returns their position.</summary>
+        public int Skip(int count)
+        {
+            var position = _position;
+            _position += count;
+            return position;
+        }
+
         public uint ReadUInt()
         {
             var value = ReadULong();
@@ -436,6 +497,9 @@ internal static class CodeCache
         }
     }
 }
+
+/// <summary>The position of the code of a function in the bytes of a code cache.</summary>
+internal readonly record struct CachedCode(byte[] Payload, int Position, int Size);
 
 /// <summary>A code cache is malformed or does not match its module: the module is compiled from its binary.</summary>
 #pragma warning disable CA1032, CA1064 // Internal: the module is compiled from its binary instead

@@ -24,11 +24,13 @@ internal sealed class ManagedStore : WasmStore
     // Whether other threads ran code of the store (see CreateThreadMachine)
     private volatile bool _hasThreadMachines;
     private Components.Runtime.ComponentStoreState? _components;
+    private GcObjectsEstimator? _gcObjects;
 
     public ManagedStore(WasmRuntime runtime, WasmStoreOptions options)
     {
         _runtime = runtime;
         Options = options;
+        Resources = new StoreResources(options);
         _machine = new Machine(this);
         runtime.Telemetry.RecordStoreCreated();
     }
@@ -45,6 +47,12 @@ internal sealed class ManagedStore : WasmStore
 
     public WasmStoreOptions Options { get; }
 
+    /// <summary>The memories, the tables and the instances of the store.</summary>
+    public StoreResources Resources { get; }
+
+    /// <summary>The estimate of the size of the GC objects, created with the first object (the machines of several threads can create objects).</summary>
+    public GcObjectsEstimator GcObjects => _gcObjects ?? Interlocked.CompareExchange(ref _gcObjects, new GcObjectsEstimator(Options.MaxGcObjectsSize), comparand: null) ?? _gcObjects;
+
     /// <summary>The machine that runs the code on the current OS thread.</summary>
     public Machine Machine => s_threadMachine is { } machine && machine.Store == this ? machine : _machine;
 
@@ -53,14 +61,15 @@ internal sealed class ManagedStore : WasmStore
     /// <summary>The state of the component model of the store.</summary>
     public Components.Runtime.ComponentStoreState Components => _components ??= new Components.Runtime.ComponentStoreState(this);
 
-    /// <summary>Creates the machine of the current OS thread, a worker of the continuations of the components.</summary>
+    /// <summary>Creates the machine of another OS thread, a worker of the continuations of the components.</summary>
     public Machine CreateThreadMachine()
     {
         _hasThreadMachines = true;
-        var machine = new Machine(this);
-        s_threadMachine = machine;
-        return machine;
+        return new Machine(this);
     }
+
+    /// <summary>Sets the machine that the current OS thread uses, or null when it does not run code of the store.</summary>
+    public static void SetThreadMachine(Machine? machine) => s_threadMachine = machine;
 
     public void ReleaseThreadMachine(Machine machine)
     {
@@ -68,8 +77,6 @@ internal sealed class ManagedStore : WasmStore
         {
             _runtime.Interruptions.Unregister(machine);
         }
-
-        s_threadMachine = null;
     }
 
     /// <inheritdoc/>
@@ -164,9 +171,7 @@ internal sealed class ManagedStore : WasmStore
         if (kind == WasmValueKind.Ref)
         {
             var reference = value.Reference;
-            if (reference is ManagedFunction function && function.Store != this)
-                throw new WasmTypeMismatchException("The function belongs to another store");
-
+            CheckStore(reference);
             if (!RuntimeTypes.Matches(reference, type))
                 throw new WasmTypeMismatchException("The value " + value + " does not match the type " + type);
 
@@ -174,6 +179,26 @@ internal sealed class ManagedStore : WasmStore
         }
 
         return Slot.FromValue(value);
+    }
+
+    /// <summary>
+    /// Checks that a reference is not an object of another store, which can give access to the functions of that store: the
+    /// two stores can run on different threads. The other references (<c>i31</c>, the objects of the host) do not belong to a store.
+    /// </summary>
+    /// <exception cref="WasmTypeMismatchException">The object belongs to another store.</exception>
+    private void CheckStore(object? reference)
+    {
+        var (store, kind) = reference switch
+        {
+            ManagedFunction function => (function.Store, "function"),
+            GcStruct structure => (structure.Store, "struct"),
+            GcArray array => (array.Store, "array"),
+            ManagedException exception => (exception.ManagedTag.Store, "exception"),
+            _ => (this, ""),
+        };
+
+        if (store != this)
+            throw new WasmTypeMismatchException("The " + kind + " belongs to another store");
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -257,7 +282,11 @@ internal sealed class ManagedStore : WasmStore
         if (imports.Count != info.Imports.Count)
             throw new WasmLinkException("The module has " + info.Imports.Count + " imports, " + imports.Count + " values were given");
 
-        var instance = new ManagedInstance(module);
+        var allotment = new ResourceAllotment(Resources);
+        if (!allotment.TryAddInstance())
+            throw new WasmAllocationException("The store cannot have more than " + Options.MaxInstances + " instances");
+
+        var instance = new ManagedInstance(this, module, allotment);
         for (var i = 0; i < imports.Count; i++)
         {
             Link(instance, info.Imports[i], imports[i], i);
@@ -284,7 +313,7 @@ internal sealed class ManagedStore : WasmStore
         {
             var table = info.Tables[i];
             var value = table.Init is { } init ? Machine.Evaluate(init, instance).R : null;
-            instance.Tables[i] = new ManagedTable(this, table, value);
+            instance.Tables[i] = new ManagedTable(this, allotment, table, value);
         }
 
         for (var i = info.ImportedMemoryCount; i < info.Memories.Count; i++)
@@ -355,10 +384,10 @@ internal sealed class ManagedStore : WasmStore
             unsafe
             {
                 var pointer = memory.GetRange(destination, (ulong)segment.Bytes.Length);
-                segment.Bytes.CopyTo(new Span<byte>(pointer, segment.Bytes.Length));
+                segment.Bytes.Span.CopyTo(new Span<byte>(pointer, segment.Bytes.Length));
             }
 
-            instance.Data[i] = [];
+            instance.Data[i] = default;
         }
 
         if (info.Start >= 0)
@@ -497,7 +526,7 @@ internal sealed class ManagedStore : WasmStore
             throw new WasmAllocationException("The table type is not valid");
 
         var init = ToSlot(value, elementType).R;
-        return new ManagedTable(this, new TableInfo { ElementType = elementType, Minimum = type.Minimum, Maximum = type.Maximum, Is64 = type.Is64 }, init);
+        return new ManagedTable(this, new ResourceAllotment(Resources), new TableInfo { ElementType = elementType, Minimum = type.Minimum, Maximum = type.Maximum, Is64 = type.Is64 }, init);
     }
 
     public override WasmGlobal CreateGlobal(WasmGlobalType type, WasmValue value)
@@ -536,7 +565,16 @@ internal sealed class ManagedStore : WasmStore
         return new ManagedException(managedTag, slots);
     }
 
-    private static GcArray GetArray(WasmGcObject array) => array as GcArray ?? throw new WasmTrapException("The value is not an array");
+    private GcArray GetArray(WasmGcObject array)
+    {
+        if (array is not GcArray gcArray)
+            throw new WasmTrapException("The value is not an array");
+
+        if (gcArray.Store != this)
+            throw new WasmTrapException("The array belongs to another store");
+
+        return gcArray;
+    }
 
     public override int GetArrayLength(WasmGcObject array)
     {

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 
 namespace Meziantou.Framework;
@@ -29,6 +30,7 @@ namespace Meziantou.Framework;
 public sealed partial class HttpClientMock : IAsyncDisposable
 {
     private readonly Lock _lock = new();
+    private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _runTask;
 
     /// <summary>Initializes a new instance of the <see cref="HttpClientMock"/> class.</summary>
@@ -92,7 +94,8 @@ public sealed partial class HttpClientMock : IAsyncDisposable
 
         builder.Services.Configure<ConsoleLifetimeOptions>(opts => opts.SuppressStatusMessages = true);
         builder.Services.AddHttpClient();
-        builder.Services.AddSingleton<MatcherPolicy, SchemeMatcherPolicy>();
+        builder.Services.AddSingleton<IHttpMessageHandlerBuilderFilter, DefaultHttpMessageHandlerBuilderFilter>();
+        builder.Services.AddSingleton<MatcherPolicy, OriginMatcherPolicy>();
         builder.Services.AddSingleton<MatcherPolicy, QueryStringMatcherPolicy>();
         builder.Services.AddSingleton<RequestCounter>();
         builder.Services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
@@ -117,36 +120,61 @@ public sealed partial class HttpClientMock : IAsyncDisposable
     /// <summary>Gets the underlying <see cref="WebApplication"/> instance.</summary>
     public WebApplication Application { get; }
 
+    /// <summary>Starts the mock server, and waits until its hosted services are started.</summary>
+    /// <remarks>
+    /// Calling this method is optional: <see cref="CreateHttpClient"/> and <see cref="CreateHttpMessageHandler"/> start the
+    /// server, but they block the current thread until it is started. Map the endpoints before you start the server.
+    /// </remarks>
+    /// <param name="cancellationToken">A token to stop waiting. It does not stop the server.</param>
+    /// <returns>A task that completes when the server is started, or that fails with the error that prevents it from starting.</returns>
+    public Task StartAsync(CancellationToken cancellationToken = default) => EnsureStartedAsync().WaitAsync(cancellationToken);
+
     /// <summary>Creates an <see cref="HttpClient"/> that sends requests to the mock server.</summary>
+    /// <remarks>The first call starts the server, and blocks until it is started. Use <see cref="StartAsync"/> to start it without blocking.</remarks>
     /// <returns>An <see cref="HttpClient"/> configured to send requests to the mock server.</returns>
     public HttpClient CreateHttpClient()
     {
-        StartServer();
+        EnsureStartedAsync().GetAwaiter().GetResult();
         return Application.GetTestClient();
     }
 
     /// <summary>Creates an <see cref="HttpMessageHandler"/> that sends requests to the mock server.</summary>
+    /// <remarks>The first call starts the server, and blocks until it is started. Use <see cref="StartAsync"/> to start it without blocking.</remarks>
     /// <returns>An <see cref="HttpMessageHandler"/> configured to send requests to the mock server.</returns>
     public HttpMessageHandler CreateHttpMessageHandler()
     {
-        StartServer();
+        EnsureStartedAsync().GetAwaiter().GetResult();
         return Application.GetTestServer().CreateHandler();
     }
 
-    private void StartServer()
+    private async Task EnsureStartedAsync()
     {
         Task runTask;
         lock (_lock)
         {
-            runTask = _runTask ??= Application.RunAsync();
+            runTask = _runTask ??= Run();
         }
+
+        await Task.WhenAny(runTask, _started.Task).ConfigureAwait(false);
 
         // The host disposes itself when startup fails. Observing the task reports the actual error instead of the
         // ObjectDisposedException that using the disposed application would raise.
         if (runTask.IsCompleted)
         {
-            runTask.GetAwaiter().GetResult();
+            await runTask.ConfigureAwait(false);
         }
+    }
+
+    private Task Run()
+    {
+        // The caller can start the application itself
+        if (Application.Lifetime.ApplicationStarted.IsCancellationRequested)
+            return Task.CompletedTask;
+
+        Application.Lifetime.ApplicationStarted.Register(() => _started.TrySetResult());
+
+        // A hosted service must not resume on the synchronization context of the caller, which CreateHttpClient blocks
+        return Task.Run(() => Application.RunAsync());
     }
 
     /// <summary>Disposes the mock server asynchronously.</summary>
@@ -178,62 +206,27 @@ public sealed partial class HttpClientMock : IAsyncDisposable
 
     private static IEndpointConventionBuilder MapCore(string path, Func<string, IEndpointConventionBuilder> mapMethodFunc)
     {
-        var (scheme, domain, pathOnly, query) = ParseUrl(path);
-        var method = mapMethodFunc(pathOnly);
+        var url = MockUrl.Parse(path);
+        var method = mapMethodFunc(url.RouteTemplate);
         var order = 0;
 
-        if (domain is not null)
+        if (url.Origin is not null)
         {
-            method = method.RequireHost(domain);
+            method = method.WithMetadata(url.Origin);
+
+            // An absolute URL takes precedence over every relative one, even when the relative one has a query string or a
+            // more specific path: "https://example.com/users/{id}" and "/users/1?a=b"
+            order -= 2;
         }
 
-        if (scheme is not null)
+        if (url.Query is not null)
         {
-            method = method.WithMetadata(new SchemeMetadata(scheme));
-            order--;
-        }
-
-        if (query is not null)
-        {
-            method = method.WithMetadata(new QueryStringMetadata(query));
+            method = method.WithMetadata(new QueryStringMetadata(url.Query));
             order--;
         }
 
         method.WithOrder(order);
         return method;
-
-        static (string? Scheme, string? Domain, string Path, string? Query) ParseUrl(string path)
-        {
-            if (path.Contains('#', StringComparison.Ordinal))
-                throw new ArgumentException("Fragment ('#') is not supported", nameof(path));
-
-            if (Uri.TryCreate(path, UriKind.Absolute, out var uri) && IsHttpScheme(uri.Scheme))
-            {
-                var index = uri.PathAndQuery.IndexOf('?', StringComparison.Ordinal);
-                if (index >= 0)
-                {
-                    var pathOnly = uri.PathAndQuery.Substring(0, index);
-                    var query = uri.PathAndQuery.Substring(index);
-                    return (uri.Scheme, uri.Authority, pathOnly, query);
-                }
-
-                return (uri.Scheme, uri.Authority, uri.PathAndQuery, null);
-            }
-            else
-            {
-                var index = path.IndexOf('?', StringComparison.Ordinal);
-                if (index >= 0)
-                {
-                    var pathOnly = path.Substring(0, index);
-                    var query = path.Substring(index);
-                    return (null, null, pathOnly, query);
-                }
-            }
-
-            return (null, null, path, null);
-        }
-
-        static bool IsHttpScheme(string scheme) => scheme == Uri.UriSchemeHttp || scheme == Uri.UriSchemeHttps;
     }
 
     private sealed class SingletonLogger(ILogger logger) : ILoggerProvider

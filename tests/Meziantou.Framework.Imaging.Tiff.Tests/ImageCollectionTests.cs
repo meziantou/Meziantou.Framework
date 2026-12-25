@@ -203,6 +203,89 @@ public sealed class ImageCollectionTests
         Assert.Equal(PixelFormat.Rgba64, converted.PixelFormat);
     }
 
+    [Theory]
+    [InlineData(TiffPixelLayout.Auto, TiffCompression.Deflate)]
+    [InlineData(TiffPixelLayout.Indexed, TiffCompression.Deflate)]
+    [InlineData(TiffPixelLayout.Bilevel, TiffCompression.Deflate)]
+    [InlineData(TiffPixelLayout.Auto, TiffCompression.Jpeg)]
+    public void LoadedFloatingPointPagesAreSavedLikeThePagesOfTheirImages(TiffPixelLayout layout, TiffCompression compression)
+    {
+        // The pages of a loaded document are decoded when it is saved: they are reduced as the images added to a collection
+        using var image = new Image<RgbaFloat>(16, 8, new RgbaFloat(1, 1, 1));
+        image.Frames[0][3, 2] = new RgbaFloat(0, 0, 0);
+        using var document = new MemoryStream();
+        image.Save(document, new TiffEncoder());
+        using var loaded = ImageCollection.Load(document.ToArray());
+        Assert.True(loaded[0].PixelFormat is PixelFormat.GrayFloat or PixelFormat.RgbaFloat);
+        using var added = ImageCollection.Create(ImageCollectionKind.Pages);
+        added.Add(image);
+
+        var encoder = new TiffEncoder { PixelLayout = layout, Compression = compression };
+        var reducing = new TiffEncoder { PixelLayout = layout, Compression = compression, FloatingPointConversion = new PixelConversionOptions(), MetadataHandling = MetadataHandling.DiscardUnsupported };
+        if (layout is TiffPixelLayout.Auto && compression is not TiffCompression.Jpeg)
+        {
+            using var stored = new MemoryStream();
+            loaded.Save(stored, encoder);
+            using var floats = Image.Load<RgbaFloat>(stored.ToArray());
+            Assert.Equal(new RgbaFloat(1, 1, 1), floats.Frames[0][0, 0]);
+            return;
+        }
+
+        Assert.Throws<UnsupportedImageFeatureException>(() => loaded.Save(new MemoryStream(), encoder));
+        if (compression is TiffCompression.Jpeg)
+        {
+            // JPEG compression stores 8 bits: the 16-bit reduction is rejected, for both collections
+            Assert.Throws<UnsupportedImageFeatureException>(() => added.Save(new MemoryStream(), reducing));
+            Assert.Throws<UnsupportedImageFeatureException>(() => loaded.Save(new MemoryStream(), reducing));
+            return;
+        }
+
+        using var expected = new MemoryStream();
+        added.Save(expected, reducing);
+        using var actual = new MemoryStream();
+        loaded.Save(actual, reducing);
+        using var expectedImage = Image.Load<Rgba32>(expected.ToArray());
+        using var actualImage = Image.Load<Rgba32>(actual.ToArray());
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                var color = (x, y) is (3, 2) ? new Rgba32(0, 0, 0) : new Rgba32(255, 255, 255);
+                Assert.Equal(color, expectedImage.Frames[0][x, y]);
+                Assert.Equal(color, actualImage.Frames[0][x, y]);
+            }
+        }
+    }
+
+    [Fact]
+    public void LoadedCmykPagesAreSavedWithTheirInks()
+    {
+        using var pages = ImageCollection.Create(ImageCollectionKind.Pages);
+        using var inks = new Image<Cmyk32>(3, 2, new Cmyk32(1, 2, 3, 4));
+        using var deepInks = new Image<Cmyk64>(2, 3, new Cmyk64(1000, 2000, 3000, 4001));
+        using var color = new Image<Rgb24>(1, 1, new Rgb24(5, 6, 7));
+        pages.Add(inks);
+        pages.Add(deepInks);
+        pages.Add(color);
+        using var stream = new MemoryStream();
+        pages.Save(stream, new TiffEncoder());
+
+        using var loaded = ImageCollection.Load(stream.ToArray());
+        using var copy = new MemoryStream();
+        loaded.Save(copy, new TiffEncoder());
+        using var saved = ImageCollection.Load(copy.ToArray());
+        Assert.Equal(3, saved.Count);
+        using var savedInks = saved[0].Decode<Cmyk32>();
+        Assert.Equal(new Cmyk32(1, 2, 3, 4), savedInks.Frames[0][2, 1]);
+        using var savedDeepInks = saved[1].Decode<Cmyk64>();
+        Assert.Equal(new Cmyk64(1000, 2000, 3000, 4001), savedDeepInks.Frames[0][1, 2]);
+        using var savedColor = saved[2].Decode<Rgb24>();
+        Assert.Equal(new Rgb24(5, 6, 7), savedColor.Frames[0][0, 0]);
+
+        // A layout without inks is rejected
+        Assert.Throws<UnsupportedImageFeatureException>(() => loaded.Save(new MemoryStream(), new TiffEncoder { PixelLayout = TiffPixelLayout.Indexed }));
+    }
+
     [Fact]
     public void FloatingPointEntriesAreStoredOrReducedWithThePolicyOfTheEncoder()
     {
@@ -257,6 +340,85 @@ public sealed class ImageCollectionTests
         using var stream = new TestHarness.Streams.TestInputStream(inner.ToArray()) { Seekable = false };
         var exception = Assert.Throws<ArgumentException>(() => ImageCollection.Load(stream));
         Assert.Contains("seekable", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnUnsupportedPageDoesNotPreventTheOtherPagesFromBeingRead(bool unsupportedFirst)
+    {
+        // The second page of a scan with a transparency mask (PhotometricInterpretation 4)
+        var gray = new TiffPageSpec { Width = 2, Height = 1, Samples = [10, 20] };
+        var mask = new TiffPageSpec { Width = 7, Height = 3, BitsPerSample = 1, Photometric = 4, Samples = [1, 2, 3] };
+        var builder = new TiffFileBuilder();
+        foreach (var page in unsupportedFirst ? new[] { mask, gray, gray } : [gray, mask, gray])
+        {
+            builder.AddPage(page);
+        }
+
+        var data = builder.Build();
+        var unsupportedIndex = unsupportedFirst ? 0 : 1;
+        using var collection = ImageCollection.Load(data);
+        Assert.Equal(3, collection.Count);
+        for (var i = 0; i < collection.Count; i++)
+        {
+            var entry = collection[i];
+            if (i != unsupportedIndex)
+            {
+                Assert.Null(entry.UnsupportedFeature);
+                Assert.Equal(PixelFormat.Gray8, entry.PixelFormat);
+                using var page = entry.Decode<Gray8>();
+                Assert.Equal((new Size(2, 1), new Gray8(20)), (page.Size, page.Frames[0][1, 0]));
+                continue;
+            }
+
+            Assert.Equal(new Size(7, 3), entry.Size);
+            Assert.Equal((PixelFormat.Unknown, ImageColorModel.Unknown, 0, false, ImageFormat.Tiff), (entry.PixelFormat, entry.ColorModel, entry.BitsPerComponent, entry.MayHaveTransparency, entry.PayloadFormat));
+            var exception = Assert.Throws<UnsupportedImageFeatureException>(() => entry.Decode());
+            Assert.Equal(entry.UnsupportedFeature, exception.Feature);
+            Assert.NotNull(exception.Feature);
+            Assert.NotSame(exception, Assert.Throws<UnsupportedImageFeatureException>(() => entry.Decode()));
+        }
+
+        // The largest page, which is not one of the supported ones
+        Assert.Equal(new Size(2, 1), collection.SelectBySize(new Size(7, 3)).Size);
+
+        // Nothing is written before the failure, and the page can be removed
+        using var output = new MemoryStream();
+        Assert.Throws<UnsupportedImageFeatureException>(() => collection.Save(output, new TiffEncoder()));
+        Assert.Equal(0L, output.Length);
+        collection.RemoveAt(unsupportedIndex);
+        collection.Save(output, new TiffEncoder());
+        using var saved = ImageCollection.Load(output.ToArray());
+        Assert.Equal(2, saved.Count);
+
+        // An image is the first page: the other ones are only counted
+        if (unsupportedFirst)
+        {
+            Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data));
+            Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }));
+        }
+        else
+        {
+            Image.Load(data).Dispose();
+            Assert.Equal(new Size(2, 1), Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }).Size);
+        }
+    }
+
+    [Fact]
+    public void ADocumentWithoutASupportedPageOrWithAMalformedOneIsRejected()
+    {
+        var gray = new TiffPageSpec { Width = 2, Height = 1, Samples = [10, 20] };
+        var mask = new TiffPageSpec { Width = 7, Height = 3, BitsPerSample = 1, Photometric = 4, Samples = [1, 2, 3] };
+        Assert.Throws<UnsupportedImageFeatureException>(() => ImageCollection.Load(new TiffFileBuilder().AddPage(mask).AddPage(mask).Build()));
+
+        var malformed = new TiffPageSpec { Width = 2, Height = 1, OmitBitsPerSample = true, SamplesPerPixel = 3, Photometric = 2, Samples = new byte[6] };
+        malformed.ExtraFields.Add(TiffFieldSpec.Shorts(258, [8, 8]));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(new TiffFileBuilder().AddPage(gray).AddPage(malformed).Build()));
+
+        // The limits apply to the pages that are not supported too
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxWidth = 5 } };
+        Assert.Throws<ImageResourceLimitException>(() => ImageCollection.Load(new TiffFileBuilder().AddPage(gray).AddPage(mask).Build(), configuration));
     }
 
     [Fact]

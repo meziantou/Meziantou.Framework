@@ -27,7 +27,8 @@ Assert.True(filter.MayContain("alice@example.com"));
 ```
 <!-- endref -->
 
-- The probability is computed with the usual approximation of a Bloom filter, `(1 - e^(-kn/m))^k` for `n` values, `m` bits and `k` hash functions. It assumes hash functions that spread the values evenly: the false positive rate measured on a given set of values is close to the target, but can be a little higher.
+- The probability is computed with the usual approximation of a Bloom filter, `(1 - e^(-kn/m))^k` for `n` values, `m` bits and `k` hash functions. It assumes hash functions that spread the values evenly, which is the case of all the [hash algorithms](06-HashAlgorithms.md) except Adler-32, and the measured rate matches the target, even for a small filter with a very low probability. It is an average: the rate of one filter can be a little higher or lower than the target, depending on its values. The approximation is slightly optimistic for a filter of a few values: with 10 values, the average rate is about 10% above the target.
+- A 32-bit hash algorithm limits how low the probability can be, whatever the size. See [the limit of the 32-bit algorithms](06-HashAlgorithms.md#the-limit-of-the-32-bit-algorithms).
 - The number of hash functions is a whole number, so a target above 0.5 still uses one hash function, with more bits than the formula for the optimal size gives.
 - `expectedItemCount` must be greater than 0, and `falsePositiveProbability` between 0 and 1 (both excluded). A size too large to represent throws an `ArgumentOutOfRangeException`.
 - The memory grows with the number of values, and with the precision: dividing the false positive probability by 10 adds about 4.8 bits per value.

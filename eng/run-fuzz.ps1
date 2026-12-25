@@ -143,6 +143,11 @@ foreach ($target in $Targets) {
     }
 
     $targetArguments = $projectArguments + @('--target', $target) + $instrumentation + $limits
+    if ($target.EndsWith('-cpu-time', [System.StringComparison]::Ordinal)) {
+        # The target compares the time of two sizes of a text. The hooks of the comparisons take a time that depends on the length
+        # of the text that is compared, so that a linear search looks quadratic
+        $targetArguments += @('--no-cmplog', '--no-solver')
+    }
 
     Write-Host "::group::Fuzzing $target for $DurationSeconds s"
     $started = Get-Date

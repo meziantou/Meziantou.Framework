@@ -22,11 +22,11 @@ public closed partial class CountingBloomFilter
         var counterCount = (ulong)counters.CounterCount;
         var hashCount = HashCount;
         var step = hash.Hash2;
-        var combined = hash.Hash1;
+        var position = hash.Hash1;
         for (var i = 0; i < hashCount; i++)
         {
-            SegmentedCounterStorage.Increment(ref counters.GetCounterReference(singleSegment, BloomFilterHash.Reduce(combined, counterCount)));
-            combined += step;
+            SegmentedCounterStorage.Increment(ref counters.GetCounterReference(singleSegment, BloomFilterHash.Reduce(position, counterCount)));
+            BloomFilterHash.MoveToNextPosition(ref position, ref step);
         }
     }
 
@@ -43,11 +43,11 @@ public closed partial class CountingBloomFilter
         var counterCount = (ulong)counters.CounterCount;
         var hashCount = HashCount;
         var step = hash.Hash2;
-        var combined = hash.Hash1;
+        var position = hash.Hash1;
         for (var i = 0; i < hashCount; i++)
         {
-            SegmentedCounterStorage.Decrement(ref counters.GetCounterReference(singleSegment, BloomFilterHash.Reduce(combined, counterCount)));
-            combined += step;
+            SegmentedCounterStorage.Decrement(ref counters.GetCounterReference(singleSegment, BloomFilterHash.Reduce(position, counterCount)));
+            BloomFilterHash.MoveToNextPosition(ref position, ref step);
         }
     }
 
@@ -59,17 +59,17 @@ public closed partial class CountingBloomFilter
         var counterCount = (ulong)counters.CounterCount;
         var hashCount = HashCount;
         var step = hash.Hash2;
-        var combined = hash.Hash1;
+        var position = hash.Hash1;
         var result = int.MaxValue;
         for (var i = 0; i < hashCount; i++)
         {
             // Counters are never negative, so once a counter is zero the minimum is zero
-            var counter = SegmentedCounterStorage.Get(ref counters.GetCounterReference(singleSegment, BloomFilterHash.Reduce(combined, counterCount)));
+            var counter = SegmentedCounterStorage.Get(ref counters.GetCounterReference(singleSegment, BloomFilterHash.Reduce(position, counterCount)));
             if (counter == 0)
                 return 0;
 
             result = Math.Min(result, counter);
-            combined += step;
+            BloomFilterHash.MoveToNextPosition(ref position, ref step);
         }
 
         return result;
@@ -83,13 +83,13 @@ public closed partial class CountingBloomFilter
         var counterCount = (ulong)counters.CounterCount;
         var hashCount = HashCount;
         var step = hash.Hash2;
-        var combined = hash.Hash1;
+        var position = hash.Hash1;
         for (var i = 0; i < hashCount; i++)
         {
-            if (SegmentedCounterStorage.Get(ref counters.GetCounterReference(singleSegment, BloomFilterHash.Reduce(combined, counterCount))) == 0)
+            if (SegmentedCounterStorage.Get(ref counters.GetCounterReference(singleSegment, BloomFilterHash.Reduce(position, counterCount))) == 0)
                 return false;
 
-            combined += step;
+            BloomFilterHash.MoveToNextPosition(ref position, ref step);
         }
 
         return true;

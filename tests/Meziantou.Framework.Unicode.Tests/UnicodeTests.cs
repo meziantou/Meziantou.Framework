@@ -885,6 +885,37 @@ public sealed class UnicodeTests
     }
 
     [Fact]
+    public void AllCharacters_DoesNotCreateTheNamesThatFollowFromTheCodePoint()
+    {
+        static long Enumerate()
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (var info in Unicode.AllCharacters)
+            {
+                _ = info.Rune;
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        // The other names take about 3 MB; the ones of the ideographs and of the Hangul syllables would add 10 MB
+        Enumerate();
+        Assert.InRange(Enumerate(), 0, 5_000_000);
+    }
+
+    [Fact]
+    public void GetCharacterInfo_NamesOfCharactersThatShareACacheEntry()
+    {
+        // The cache of the names that follow from the code point has a fixed size
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal("CJK UNIFIED IDEOGRAPH-4E00", Unicode.GetCharacterInfo(new Rune(0x4E00))!.Value.Name);
+            Assert.Equal("CJK UNIFIED IDEOGRAPH-4F00", Unicode.GetCharacterInfo(new Rune(0x4F00))!.Value.Name);
+            Assert.Equal("HANGUL SYLLABLE GA", Unicode.GetCharacterInfo(new Rune(0xAC00))!.Value.Name);
+        }
+    }
+
+    [Fact]
     public void TryGetCharacterInfo_DoesNotAllocate()
     {
         Assert.True(Unicode.TryGetCharacterInfo(new Rune(0x1F600), out _));
@@ -1085,10 +1116,10 @@ public sealed class UnicodeTests
     }
 
     [Theory]
-    [InlineData(0x4E00, "<CJK Ideograph>")]
-    [InlineData(0xAC00, "<Hangul Syllable>")]
+    [InlineData(0x4E00, "CJK UNIFIED IDEOGRAPH-4E00")]
+    [InlineData(0xAC00, "HANGUL SYLLABLE GA")]
     [InlineData(0xE000, "<Private Use>")]
-    [InlineData(0x20000, "<CJK Ideograph Extension B>")]
+    [InlineData(0x20000, "CJK UNIFIED IDEOGRAPH-20000")]
     [InlineData(0xF0000, "<Plane 15 Private Use>")]
     public void GetCharacterInfo_ResolvesRangeExpandedCodePoints(int codePoint, string expectedName)
     {
@@ -1121,9 +1152,17 @@ public sealed class UnicodeTests
     [InlineData(0x13460, "EGYPTIAN HIEROGLYPH-13460")]
     [InlineData(0x18B00, "KHITAN SMALL SCRIPT CHARACTER-18B00")]
     [InlineData(0x1B170, "NUSHU CHARACTER-1B170")]
-    public void GetCharacterInfo_DerivesNamesThatEndWithTheCodePoint(int codePoint, string expectedName)
+    [InlineData(0x3400, "CJK UNIFIED IDEOGRAPH-3400")]
+    [InlineData(0x17000, "TANGUT IDEOGRAPH-17000")]
+    [InlineData(0x18E00, "JURCHEN CHARACTER-18E00")]
+    [InlineData(0x3D000, "SMALL SEAL CHARACTER-3D000")]
+    [InlineData(0xC544, "HANGUL SYLLABLE A")]
+    [InlineData(0xAC01, "HANGUL SYLLABLE GAG")]
+    [InlineData(0xD55C, "HANGUL SYLLABLE HAN")]
+    [InlineData(0xD7A3, "HANGUL SYLLABLE HIH")]
+    public void GetCharacterInfo_DerivesNamesFromTheCodePoint(int codePoint, string expectedName)
     {
-        // These names are stored as ranges of a prefix, then built from the code point (rule NR2 of UAX #44).
+        // These names are stored as ranges of a prefix, then built from the code point (the rules NR1 and NR2 of the Unicode Standard).
         var first = Unicode.GetCharacterInfo(new Rune(codePoint));
         var second = Unicode.GetCharacterInfo(new Rune(codePoint));
 
@@ -2605,11 +2644,91 @@ public sealed class UnicodeTests
         Assert.Throws<ArgumentOutOfRangeException>("wordBreak", () => { _ = Unicode.EnumerateLineBreaks("a", wordBreak: (UnicodeWordBreakBehavior)3); });
     }
 
+    [Theory]
+    [InlineData(NormalizationForm.FormC, "\u00E9\u03B1\u0436\u4E2D\uAC00")]
+    [InlineData(NormalizationForm.FormD, "a\u4E2D")]
+    [InlineData(NormalizationForm.FormKC, "\u00E9\u03B1\u0436\u4E2D\uAC00")]
+    [InlineData(NormalizationForm.FormKD, "a\u4E2D")]
+    public void Normalization_StableBlocksMatchTheTables(NormalizationForm form, string stableCharacters)
+    {
+        // The quick check skips these blocks without a lookup: they have all the characters that the tables allow
+        var (no, maybe) = form switch
+        {
+            NormalizationForm.FormC => (0x04, 0x08),
+            NormalizationForm.FormD => (0x01, 0),
+            NormalizationForm.FormKC => (0x10, 0x20),
+            _ => (0x02, 0),
+        };
+        var stableBlocks = UnicodeNormalization.GetStableBlocks(form).ToArray();
+        foreach (var characters in Enumerable.Range(0, char.MaxValue + 1).Chunk(16))
+        {
+            var expected = characters.All(c =>
+            {
+                var entry = UnicodeNormalizationTables.GetNormalization(c) * 2;
+                return !char.IsSurrogate((char)c) && UnicodeNormalizationTables.NormalizationTuples[entry] == 0 && (UnicodeNormalizationTables.NormalizationTuples[entry + 1] & (no | maybe)) == 0;
+            });
+            foreach (var c in characters)
+            {
+                Assert.Equal(expected, UnicodeNormalization.IsInStableBlock(stableBlocks, (char)c), $"{form}: U+{c:X4}");
+            }
+        }
+
+        Assert.All(stableCharacters, c => UnicodeNormalization.IsInStableBlock(stableBlocks, c));
+    }
+
+    [Fact]
+    public void IsMixedScript_DoesNotFindMixedNumbersWithAsciiDigits()
+    {
+        // The detection of mixed numbers of UTS #39 is not implemented, as the documentation says
+        Assert.False(Unicode.IsMixedScript("1\u0662")); // an ASCII digit and an Arabic-Indic one
+        Assert.False(Unicode.IsMixedScript("1\u0967")); // an ASCII digit and a Devanagari one
+    }
+
+    [Fact]
+    public void LineBreakDictionary_CreateFromSortedWords()
+    {
+        // The enumeration uses the same buffer for every word
+        static IEnumerable<ReadOnlyMemory<char>> Enumerate(string[] words)
+        {
+            var buffer = new char[16];
+            foreach (var word in words)
+            {
+                word.CopyTo(buffer);
+                yield return buffer.AsMemory(0, word.Length);
+                buffer.AsSpan().Clear();
+            }
+        }
+
+        string[] words = ["a", "ab", "abc", "abc", "abd", "b", "bcde", "c", "ca"];
+        var dictionary = LineBreakDictionary.CreateFromSortedWords(Enumerate(words));
+        Assert.Equal(8, dictionary.WordCount);
+        foreach (var word in words)
+        {
+            Assert.True(dictionary.Contains(word));
+        }
+
+        foreach (var word in (string[])["", "bc", "bcd", "abe", "abcd", "cab", "d"])
+        {
+            Assert.False(dictionary.Contains(word));
+        }
+
+        var empty = LineBreakDictionary.CreateFromSortedWords([]);
+        Assert.Equal(0, empty.WordCount);
+        Assert.False(empty.Contains("a"));
+        Assert.Throws<InvalidOperationException>(() => LineBreakDictionary.CreateFromSortedWords(Enumerate(["b", "a"])));
+        Assert.Throws<InvalidOperationException>(() => LineBreakDictionary.CreateFromSortedWords(Enumerate(["ab", "a"])));
+    }
+
     [Fact]
     public void EnumerateLineBreaks_ShortcutKindsMatchTheProperties()
     {
         // The shortcut for the words reads these characters without looking them up: the rules read their class, and
         // whether they are final quotation marks.
+        foreach (var letter in "aZ7\u00E9\u017F\u01A1\u0386\u0388\u03B1\u03C9\u03CC\u0410\u044F\u0451\u0481\u048A\u0491\u052F")
+        {
+            Assert.Equal(UnicodeLineBreakEnumerator.WordCharacter, UnicodeLineBreakEnumerator.GetShortcutKind(letter));
+        }
+
         for (var c = 0; c <= char.MaxValue; c++)
         {
             var kind = UnicodeLineBreakEnumerator.GetShortcutKind((char)c);
@@ -2624,12 +2743,13 @@ public sealed class UnicodeTests
             if ((kind & (UnicodeLineBreakEnumerator.WordCharacter | UnicodeLineBreakEnumerator.InnerMark | UnicodeLineBreakEnumerator.OpeningMark | UnicodeLineBreakEnumerator.NumericAffix)) != 0)
             {
                 var expected = UnicodeLineBreakEnumerator.GetShortcutClass((char)c);
-                Assert.True(actual == expected || (expected is UnicodeLineBreakClass.Alphabetic && actual is UnicodeLineBreakClass.Ambiguous), $"U+{c:X4} is {actual}");
+                Assert.True(actual == expected || (expected is UnicodeLineBreakClass.Alphabetic && actual is UnicodeLineBreakClass.Ambiguous or UnicodeLineBreakClass.Unknown), $"U+{c:X4} is {actual}");
             }
 
             if (kind is UnicodeLineBreakEnumerator.WordCharacter)
             {
-                Assert.True(actual is UnicodeLineBreakClass.Alphabetic or UnicodeLineBreakClass.Ambiguous or UnicodeLineBreakClass.Numeric, $"U+{c:X4} is {actual}");
+                Assert.True(actual is UnicodeLineBreakClass.Alphabetic or UnicodeLineBreakClass.Ambiguous or UnicodeLineBreakClass.Unknown or UnicodeLineBreakClass.Numeric, $"U+{c:X4} is {actual}");
+                Assert.False(UnicodeEmoji.IsExtendedPictographic(c), $"U+{c:X4} is pictographic");
             }
 
             if ((kind & UnicodeLineBreakEnumerator.InnerMark) != 0)
@@ -2681,8 +2801,8 @@ public sealed class UnicodeTests
             }
         }
 
-        CheckEveryText(buffer[..4], "a7# ,.:;!?)]}/-([{\"'%$+|\n\r\t\u0001\u00E9\u00D7\u0301\u200D\u00A0\u00AB\u00BB\u2019\u0E01\u3001\u05D0");
-        CheckEveryText(buffer[..6], "a1 .)(-'%\u00E9\u0301\u05D0");
+        CheckEveryText(buffer[..4], "a7# ,.:;!?)]}/-([{\"'%$+|\n\r\t\u0001\u00E9\u00D7\u0301\u200D\u00A0\u00AB\u00BB\u2019\u0E01\u3001\u05D0\u03B1\u0436\u0483");
+        CheckEveryText(buffer[..6], "a1 .)(-'%\u00E9\u0301\u05D0\u0436");
 
         static void CheckEveryText(Span<char> text, string alphabet)
         {
@@ -2710,7 +2830,7 @@ public sealed class UnicodeTests
         [
             "a", "Z", "7", "word", "123", " ", "  ", ",", ".", ":", ";", "!", "?", ")", "]", "}", "/", "(", "-", "\"", "'", "%", "$", "#",
             "\r", "\n", "\r\n", "\t", "\u0001", "\u00E9", "\u00C0", "\u017F", "\u0153", "\u00D7", "\u0301", "\u200D", "\u200B", "\u00A0",
-            "\u2019", "\u00AB", "\u00BB", "e-mail", "2024-05-17", "3.14", "1,024", "12.5%", "$9.99", "www.example.com/help?id=7", "\\", "n\u2019est-ce", "don't", "\u00A0!\u00A0\u00BB ", "\u00AB\u00A0", "\u05D0", "\u0660", "\u30AB", "\u3041", "\u4E2D", "\u3001", "\u25CC", "\uAC00", "\U0001F1EB",
+            "\u2019", "\u00AB", "\u00BB", "\u03B1", "\u0386", "\u0387", "\u038B", "\u03CC", "\u0436", "\u0451", "\u0482", "\u0483", "\u0489", "\u048A", "\u052F", "\u0531", "\u01A1", "\u02BC", "\u03BB\u03CC\u03B3\u03BF\u03C2", "\u0441\u043B\u043E\u0432\u043E", "\u043A\u0442\u043E-\u0442\u043E", "\u00AB\u0434\u0430\u00BB,", "e-mail", "2024-05-17", "3.14", "1,024", "12.5%", "$9.99", "www.example.com/help?id=7", "\\", "n\u2019est-ce", "don't", "\u00A0!\u00A0\u00BB ", "\u00AB\u00A0", "\u05D0", "\u0660", "\u30AB", "\u3041", "\u4E2D", "\u3001", "\u25CC", "\uAC00", "\U0001F1EB",
             "\U0001F600", "\U0001F3FD", ThaiPhasa, ThaiThai, "\u0E01", "\u0E34",
         ];
         var dictionary = LineBreakDictionary.Parse(ThaiPhasa + "\n" + ThaiThai);

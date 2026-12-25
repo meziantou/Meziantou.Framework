@@ -1097,6 +1097,58 @@ public sealed class Jpeg2000EncoderTests
         Assert.Equal(data.Length, end + 2);
     }
 
+    /// <summary>
+    /// A layer has a packet of at least one byte for each precinct (T.800, B.9): with small precincts, the packets of a layer
+    /// are larger than the difference between two close targets, and the layers before it leave room for them.
+    /// </summary>
+    [Theory]
+    [InlineData(Jpeg2000BlockCoder.Standard, 4, false, 29_000, 30_000)]
+    [InlineData(Jpeg2000BlockCoder.Standard, 4, true, 29_000, 30_000)]
+    [InlineData(Jpeg2000BlockCoder.Standard, 16, false, 29_900, 30_000)]
+    [InlineData(Jpeg2000BlockCoder.Standard, 16, true, 15_000, 29_950, 30_000)]
+    [InlineData(Jpeg2000BlockCoder.HighThroughput, 16, false, 29_800, 29_900, 40_000)]
+    [InlineData(Jpeg2000BlockCoder.HighThroughput, 16, true, 29_900, 30_000)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheLayersOfSmallPrecinctsFitTheirTargets(Jpeg2000BlockCoder blockCoder, int precinctSize, bool writePacketLengths, params int[] targets)
+    {
+        var pixels = new byte[100 * 99 * 3];
+        new Random(1).NextBytes(pixels);
+        using var source = Import(pixels, 100, 99, PixelFormat.Rgb24, ImageConfiguration.Default);
+        for (var count = 1; count <= targets.Length; count++)
+        {
+            var data = Save(source, CreateEncoder([.. targets.Take(count)]));
+            Assert.InRange(data.Length, targets[count - 1] * 9 / 10, targets[count - 1]);
+        }
+
+        // Every layer fits, not only the last one: the packets of a layer are in a tile-part of their own
+        var reference = ReferenceJpeg2000.Parse(Save(source, CreateEncoder(targets)));
+        Assert.Equal(targets.Length, reference.TileParts.Count);
+        for (var layer = 0; layer < targets.Length; layer++)
+        {
+            Assert.InRange(reference.TileParts[layer].Offset + reference.TileParts[layer].Length + 2, targets[layer] * 8 / 10, targets[layer]);
+        }
+
+        // The precincts start at the origin of the reference grid: a tile can meet more of them than the first one
+        for (var tileSize = 13; tileSize <= 40; tileSize += 9)
+        {
+            var tiled = Save(source, CreateEncoder(targets, tileSize, Jpeg2000TilePartDivision.None));
+            Assert.InRange(tiled.Length, targets[^1] * 8 / 10, targets[^1]);
+        }
+
+        Jpeg2000Encoder CreateEncoder(int[] layers, int tileSize = 0, Jpeg2000TilePartDivision division = Jpeg2000TilePartDivision.Layer) => new()
+        {
+            TileWidth = tileSize,
+            TileHeight = tileSize,
+            BlockCoder = blockCoder,
+            Compression = Jpeg2000Compression.Lossless,
+            Container = Jpeg2000Container.Codestream,
+            PrecinctSizes = [new Size(precinctSize, precinctSize)],
+            WritePacketLengths = writePacketLengths,
+            TilePartDivision = division,
+            QualityLayers = [.. layers.Select(size => Jpeg2000QualityLayer.FromSize(size))],
+        };
+    }
+
     [Theory]
     [InlineData(0, 0, 0)]
     [InlineData(1, 0, 1)]

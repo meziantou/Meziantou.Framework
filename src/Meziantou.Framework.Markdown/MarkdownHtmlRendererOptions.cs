@@ -45,7 +45,10 @@ public sealed record MarkdownHtmlRendererOptions
     /// it is: by default, the entities <c>&amp;lsquo;</c>, <c>&amp;rsquo;</c>, <c>&amp;ldquo;</c>, <c>&amp;rdquo;</c>,
     /// <c>&amp;laquo;</c>, <c>&amp;raquo;</c>, <c>&amp;hellip;</c>, <c>&amp;ndash;</c> and <c>&amp;mdash;</c>.
     /// </summary>
-    /// <remarks>A character that the mapping does not have is written as the default entity.</remarks>
+    /// <remarks>
+    /// A character that the mapping does not have is written as the default entity. The <c>alt</c> attribute of an image and the
+    /// plain text have the text of the HTML, without its tags.
+    /// </remarks>
     public IReadOnlyDictionary<MarkdownSmartyPant, string> SmartyPants { get; init; } = DefaultSmartyPants;
 
     /// <summary>Gets the <c>rel</c> attribute of the links, such as <c>nofollow noopener</c>, or <see langword="null"/> for none. The autolinks of email addresses between <c>&lt;</c> and <c>&gt;</c> have none.</summary>

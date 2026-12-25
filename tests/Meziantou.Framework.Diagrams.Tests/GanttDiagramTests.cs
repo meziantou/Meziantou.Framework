@@ -107,6 +107,20 @@ public sealed class GanttDiagramTests
         Assert.Equal((new DateTime(2024, 1, 8), new DateTime(2024, 1, 10)), (schedule[1].Start, schedule[1].End));
     }
 
+    [Theory]
+    [InlineData("YYYY-MM-DD", 9)]
+    [InlineData("YYYY/MM/DD", 11)]
+    [InlineData("DD/MM/YYYY", 11)]
+    public void OnlyTheEndDatesWithDashesIgnoreTheExcludedDays(string format, int expectedDay)
+    {
+        var diagram = new GanttDiagram { DateFormat = format };
+        diagram.Excludes.Add("weekends");
+        var task = diagram.AddTask("A");
+        task.Start = new DateTime(2024, 1, 4);
+        task.End = new DateTime(2024, 1, 9);
+        Assert.Equal(new DateTime(2024, 1, expectedDay), Assert.Single(GanttSchedule.Compute(diagram)).End);
+    }
+
     [Fact]
     public void UntilNeedsOnlyTheStartOfItsTarget()
     {
@@ -185,7 +199,7 @@ public sealed class GanttDiagramTests
 
     [Theory]
     [InlineData("YYYY-MM-DD", "2023-02-29")]
-    [InlineData("YYYY-MM-DD", "2024-1-5")]
+    [InlineData("YYYY-MM-DD", "2024-1-5-6")]
     [InlineData("YYYY-MM-DD", "after a")]
     [InlineData("DD/MM/YYYY", "32/01/2024")]
     [InlineData("HH:mm", "25:00")]
@@ -444,5 +458,43 @@ public sealed class GanttDiagramTests
         Assert.False(diagram.TryParseDate("-99999999999999999", out _));
         Assert.True(diagram.TryParseDate("0", out var date));
         Assert.Equal(new DateTime(1970, 1, 1), date);
+    }
+
+    [Theory]
+    [InlineData("YYYY-MM-DDTHH:mm:ssZ", "2024-01-01T10:00:00+02:00", "2024-01-01T08:00:00.000")]
+    [InlineData("YYYY-MM-DDTHH:mm:ssZ", "2024-01-01T10:00:00Z", "2024-01-01T10:00:00.000")]
+    [InlineData("YYYY-MM-DDTHH:mm:ssZ", "2024-01-01T23:00:00-05:30", "2024-01-02T04:30:00.000")]
+    [InlineData("YYYY-MM-DD HH:mm ZZ", "2024-01-01 10:00 +0200", "2024-01-01T08:00:00.000")]
+    [InlineData("YYYY-MM-DD HH:mm:ss.S", "2024-01-01 10:00:00.2", "2024-01-01T10:00:00.200")]
+    [InlineData("YYYY-MM-DD HH:mm:ss.SS", "2024-01-01 10:00:00.25", "2024-01-01T10:00:00.250")]
+    [InlineData("YYYY-MM-DD HH:mm:ss.SSS", "2024-01-01 10:00:00.257", "2024-01-01T10:00:00.257")]
+    [InlineData("DD/MM/YYYY", "2024-01-01 10:00", "2024-01-01T10:00:00.000")]
+    [InlineData("DD/MM/YYYY", "2024-1-5", "2024-01-05T00:00:00.000")]
+    [InlineData("DD/MM/YYYY", "2024/01/05 9:30:15.2", "2024-01-05T09:30:15.200")]
+    [InlineData("DD/MM/YYYY", "2024-01-05T09:30+01:00", "2024-01-05T08:30:00.000")]
+    [InlineData("DD/MM/YYYY", "2024-01-05T09:30:00.1234567Z", "2024-01-05T09:30:00.123")]
+    public void DatesWithOffsetsFractionsAndIsoForms(string format, string text, string expected)
+    {
+        var diagram = new GanttDiagram { DateFormat = format };
+        Assert.True(diagram.TryParseDate(text, out var date));
+        Assert.Equal(expected, date.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture));
+        Assert.True(diagram.TryParseDate(diagram.FormatDate(date), out var parsed));
+        Assert.Equal(date, parsed);
+    }
+
+    [Theory]
+    [InlineData("YYYY-MM-DDZ", "2024-01-01+2:00")]
+    [InlineData("YYYY-MM-DDZ", "2024-01-01+24:00")]
+    [InlineData("YYYY-MM-DDZ", "0001-01-01+01:00")]
+    [InlineData("YYYY-MM-DDZ", "9999-12-31T23:59:59-01:00")]
+    [InlineData("HH:mm", "2024-01/05")]
+    [InlineData("HH:mm", "2024-01-05T")]
+    [InlineData("HH:mm", "2024-01-05Z")]
+    [InlineData("HH:mm", "2024-01-05T10")]
+    [InlineData("HH:mm", "2024-02-30")]
+    [InlineData("HH:mm", "2024-01-05T10:00x")]
+    public void InvalidOffsetsAndIsoForms(string format, string text)
+    {
+        Assert.False(new GanttDiagram { DateFormat = format }.TryParseDate(text, out _));
     }
 }

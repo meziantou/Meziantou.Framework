@@ -104,6 +104,7 @@
     <Project Path="samples/Meziantou.Framework.PublicApiGenerator.Samples/Meziantou.Framework.PublicApiGenerator.Samples.csproj" />
     <Project Path="samples/Meziantou.Framework.Roslyn.Samples/Meziantou.Framework.Roslyn.Samples.csproj" />
     <Project Path="samples/Meziantou.Framework.Scheduling.RecurrenceRuleSample/Meziantou.Framework.Scheduling.RecurrenceRuleSample.csproj" />
+    <Project Path="samples/Meziantou.Framework.SensitiveData.Samples/Meziantou.Framework.SensitiveData.Samples.csproj" />
     <Project Path="samples/Meziantou.Framework.SnapshotTesting.Samples/Meziantou.Framework.SnapshotTesting.Samples.csproj" />
     <Project Path="samples/Meziantou.Framework.StronglyTypedId.AssemblyDefaults.Samples/Meziantou.Framework.StronglyTypedId.AssemblyDefaults.Samples.csproj" />
     <Project Path="samples/Meziantou.Framework.StronglyTypedId.Samples/Meziantou.Framework.StronglyTypedId.Samples.csproj" />
@@ -877,6 +878,7 @@
     <Project Path="fuzz/Meziantou.Framework.DependencyScanning.Tool.Fuzz/Meziantou.Framework.DependencyScanning.Tool.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Diagnostics.ContextSnapshot.Fuzz/Meziantou.Framework.Diagnostics.ContextSnapshot.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Diagrams.Fuzz/Meziantou.Framework.Diagrams.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.DiffEngine.Fuzz/Meziantou.Framework.DiffEngine.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Dns.Fuzz/Meziantou.Framework.Dns.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Email.Fuzz/Meziantou.Framework.Email.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.EmbeddedConstantsGenerator.Fuzz/Meziantou.Framework.EmbeddedConstantsGenerator.Fuzz.csproj" />
@@ -908,6 +910,8 @@
     <Project Path="fuzz/Meziantou.Framework.Http.Fuzz/Meziantou.Framework.Http.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Http.Recording.Fuzz/Meziantou.Framework.Http.Recording.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.HttpArchive.Fuzz/Meziantou.Framework.HttpArchive.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.HttpClientMock.Fuzz/Meziantou.Framework.HttpClientMock.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HumanReadableSerializer.Html.Fuzz/Meziantou.Framework.HumanReadableSerializer.Html.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Iconify.Fuzz/Meziantou.Framework.Iconify.Fuzz.csproj" />
@@ -922,6 +926,7 @@
     <Project Path="fuzz/Meziantou.Framework.MsQuic.Fuzz/Meziantou.Framework.MsQuic.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.NodeJs.Fuzz/Meziantou.Framework.NodeJs.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Ntp.Fuzz/Meziantou.Framework.Ntp.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.NuGetPackageValidation.Fuzz/Meziantou.Framework.NuGetPackageValidation.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.OpenTelemetryCollector.Fuzz/Meziantou.Framework.OpenTelemetryCollector.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Pdf.Fuzz/Meziantou.Framework.Pdf.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Pdf.TrustedLists.Fuzz/Meziantou.Framework.Pdf.TrustedLists.Fuzz.csproj" />
@@ -935,8 +940,12 @@
     <Project Path="fuzz/Meziantou.Framework.Roslyn.Fuzz/Meziantou.Framework.Roslyn.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Scheduling.Fuzz/Meziantou.Framework.Scheduling.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.SimpleQueryLanguage.Fuzz/Meziantou.Framework.SimpleQueryLanguage.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.SingleInstance.Fuzz/Meziantou.Framework.SingleInstance.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Slug.Fuzz/Meziantou.Framework.Slug.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.SnapshotTesting.Fuzz/Meziantou.Framework.SnapshotTesting.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.SnapshotTesting.Imaging.Fuzz/Meziantou.Framework.SnapshotTesting.Imaging.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.SnapshotTesting.Pdf.Fuzz/Meziantou.Framework.SnapshotTesting.Pdf.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.SnapshotTesting.Roslyn.Fuzz/Meziantou.Framework.SnapshotTesting.Roslyn.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.StronglyTypedId.Fuzz/Meziantou.Framework.StronglyTypedId.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.StronglyTypedId.FuzzIds/Meziantou.Framework.StronglyTypedId.FuzzIds.csproj" />
     <Project Path="fuzz/Meziantou.Framework.SyntaxHighlighting.Fuzz/Meziantou.Framework.SyntaxHighlighting.Fuzz.csproj" />
@@ -947,6 +956,7 @@
     <Project Path="fuzz/Meziantou.Framework.Templating.Tool.Fuzz/Meziantou.Framework.Templating.Tool.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Temporal.Fuzz/Meziantou.Framework.Temporal.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TemporaryContainers.Fuzz/Meziantou.Framework.TemporaryContainers.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.TemporaryDirectory.Fuzz/Meziantou.Framework.TemporaryDirectory.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TextDiff.Fuzz/Meziantou.Framework.TextDiff.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Toml.Fuzz/Meziantou.Framework.Toml.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TypeConverter.Fuzz/Meziantou.Framework.TypeConverter.Fuzz.csproj" />

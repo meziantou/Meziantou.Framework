@@ -59,7 +59,7 @@ internal sealed class LegendRenderer : ILegendBlock
         for (var i = 0; i < ordinal.Domain.Count; i++)
         {
             var category = ordinal.Domain[i];
-            var text = TextFitting.Truncate(_measurer, category, Font, MaxLabelWidth) ?? TextFitting.Ellipsis;
+            var text = TextFitting.Truncate(_measurer, ordinal.LabelFormat is { } format ? format(category) : category, Font, MaxLabelWidth) ?? TextFitting.Ellipsis;
             var itemWidth = SwatchSize + SwatchGap + _measurer.Measure(text, Font).Width;
             if (x > 0 && (vertical || x + itemWidth > maxWidth))
             {

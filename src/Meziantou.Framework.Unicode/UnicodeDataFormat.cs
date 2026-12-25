@@ -48,8 +48,10 @@ namespace Meziantou.Framework;
 ///     end                      3 bytes        inclusive
 ///     text                     2 bytes        offset in NameRangeText, plus DerivedNameFlag when the name is the text, a
 ///                                             hyphen and the code point in hexadecimal (at least 4 digits), such as
-///                                             "CJK COMPATIBILITY IDEOGRAPH-F900"; otherwise the name is the text, such
-///                                             as "&lt;CJK Ideograph&gt;"
+///                                             "CJK UNIFIED IDEOGRAPH-4E00"; plus HangulNameFlag when the name is the
+///                                             text, a space and the short names of the jamo of the Hangul syllable,
+///                                             such as "HANGUL SYLLABLE GA"; otherwise the name is the text, such as
+///                                             "&lt;control&gt;"
 /// NameRangeText              for each text: its length (1 byte), then its ASCII characters
 ///
 /// NameBuckets                one record per NameBucketSize names of NameEntries, sorted by code point
@@ -116,6 +118,20 @@ internal static class UnicodeDataFormat
     /// <summary>The flag of a record of <c>NameRanges</c> whose names end with the code point.</summary>
     public const int DerivedNameFlag = 0x8000;
 
+    /// <summary>The flag of a record of <c>NameRanges</c> whose names end with the short names of the jamo of a Hangul syllable.</summary>
+    public const int HangulNameFlag = 0x4000;
+
+    /// <summary>The bits of the offset in <c>NameRangeText</c> of a record of <c>NameRanges</c>.</summary>
+    public const int NameRangeTextOffsetMask = 0x3FFF;
+
+    public const int FirstHangulSyllable = 0xAC00;
+    public const int LastHangulSyllable = 0xD7A3;
+
+    // The Jamo_Short_Name of the jamo that compose the Hangul syllables (Jamo.txt)
+    private static readonly string[] LeadingJamoNames = ["G", "GG", "N", "D", "DD", "R", "M", "B", "BB", "S", "SS", "", "J", "JJ", "C", "K", "T", "P", "H"];
+    private static readonly string[] VowelJamoNames = ["A", "AE", "YA", "YAE", "EO", "E", "YEO", "YE", "O", "WA", "WAE", "OE", "YO", "U", "WEO", "WE", "WI", "YU", "EU", "YI", "I"];
+    private static readonly string[] TrailingJamoNames = ["", "G", "GG", "GS", "N", "NJ", "NH", "D", "L", "LG", "LM", "LB", "LS", "LT", "LP", "LH", "M", "B", "BS", "S", "SS", "NG", "J", "C", "K", "T", "P", "H"];
+
     /// <summary>
     /// The number of names between two front-coding restarts. A name is decoded by replaying its bucket from the
     /// start, so this bounds the work of a single lookup; smaller buckets cost size, larger ones cost time.
@@ -137,6 +153,30 @@ internal static class UnicodeDataFormat
     public const int StringValueRecordSize = 5;
 
     public const int StringOffsetSize = 3;
+
+    /// <summary>Gets the name of a code point of a record of <c>NameRanges</c>, from the text of the record.</summary>
+    /// <param name="text">The text of the record.</param>
+    /// <param name="flags">The flags of the record.</param>
+    /// <param name="codePoint">The code point.</param>
+    /// <returns>The name: the text itself when the record has no flag.</returns>
+    public static string GetRangeName(string text, int flags, int codePoint)
+    {
+        // The rule NR2 of section 4.8 of the Unicode Standard: the prefix, a hyphen, then the code point in hexadecimal
+        if ((flags & DerivedNameFlag) != 0)
+            return string.Create(CultureInfo.InvariantCulture, $"{text}-{codePoint:X4}");
+
+        // The rule NR1: the short names of the jamo of the syllable
+        if ((flags & HangulNameFlag) != 0)
+        {
+            var index = codePoint - FirstHangulSyllable;
+            var trailing = index % TrailingJamoNames.Length;
+            var vowel = index / TrailingJamoNames.Length % VowelJamoNames.Length;
+            var leading = index / (TrailingJamoNames.Length * VowelJamoNames.Length);
+            return $"{text} {LeadingJamoNames[leading]}{VowelJamoNames[vowel]}{TrailingJamoNames[trailing]}";
+        }
+
+        return text;
+    }
 
     /// <summary>Reads a LEB128 variable-length unsigned integer and advances <paramref name="position"/>.</summary>
     /// <param name="data">The buffer to read from.</param>

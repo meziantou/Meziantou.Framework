@@ -641,14 +641,16 @@ public sealed class WebTransportSessionTests
     {
         await using var server = await LoopbackWebTransport.StartAsync(options => options.MaxPendingSessionRequests = 1);
         await using var quic = await server.ConnectQuicAsync();
-        await using var connectStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/abandoned");
+        await using var firstStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/first");
+        await using var secondStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/second");
 
-        // The request is in the queue once the next one is rejected
-        await using (var nextStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/next"))
-        {
-            var response = await Http3Connection.ReadHeadersAsync(new Http3FrameReader(nextStream), firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Equal("503", response.Single(field => field.Name == ":status").Value);
-        }
+        // The streams are independent, so any of the requests can enter the queue. It is there once the other one is rejected.
+        var firstResponse = ReadStatusAsync(firstStream);
+        var secondResponse = ReadStatusAsync(secondStream);
+        var rejectedResponse = await Task.WhenAny(firstResponse, secondResponse).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("503", await rejectedResponse);
+        var (connectStream, rejectedStream) = rejectedResponse == firstResponse ? (secondStream, firstStream) : (firstStream, secondStream);
+        await rejectedStream.DisposeAsync();
 
         switch (action)
         {
@@ -672,6 +674,12 @@ public sealed class WebTransportSessionTests
         // The application did not accept any request yet
         var path = await ConnectWithRetryAsync(server, "/live");
         Assert.Equal("/live", path);
+
+        static async Task<string> ReadStatusAsync(MsQuicStream stream)
+        {
+            var response = await Http3Connection.ReadHeadersAsync(new Http3FrameReader(stream), firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None);
+            return response.Single(field => field.Name == ":status").Value;
+        }
     }
 
     [Fact]

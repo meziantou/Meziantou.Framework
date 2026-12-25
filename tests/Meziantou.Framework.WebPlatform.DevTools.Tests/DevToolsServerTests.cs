@@ -1019,7 +1019,9 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         // The application listens on a Unix socket: the test does not have to find a free port
         var socketPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")[..12] + ".sock");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var application = RunExampleAsync(["--urls", "http://unix:" + socketPath], stop.Token);
+
+        // The path of the address starts with a slash, on Windows too: http://unix:/C:/folder/file.sock
+        var application = RunExampleAsync(["--urls", "http://unix:/" + socketPath.Replace('\\', '/').TrimStart('/')], stop.Token);
         try
         {
             for (var i = 0; i < 600 && !File.Exists(socketPath) && !application.IsCompleted; i++)

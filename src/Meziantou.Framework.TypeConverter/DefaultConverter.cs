@@ -93,9 +93,9 @@ public class DefaultConverter : IConverter
     }
 
     /// <summary>
-    /// Determines whether the <c>ConvertFrom</c> method of a number converter of the BCL throws for a text, to avoid the cost of the exception.
+    /// Determines whether the <c>ConvertFrom</c> method of a converter of the BCL throws for a text, to avoid the cost of the exceptions.
     /// </summary>
-    private static bool NumberConverterRejects(TypeConverter converter, string? text, CultureInfo? culture)
+    private static bool TypeConverterRejects(TypeConverter converter, Type conversionType, string? text, CultureInfo? culture)
     {
         if (text is null)
             return false;
@@ -135,7 +135,48 @@ public class DefaultConverter : IConverter
         if (type == typeof(UInt64Converter))
             return IntegerConverterRejects<ulong>(text, culture);
 
+        if (type == typeof(GuidConverter))
+            return !Guid.TryParse(text, out _);
+
+        if (type == typeof(BooleanConverter))
+            return !bool.TryParse(text.AsSpan().Trim(), out _);
+
+        // The converter reads a blank text as '\0'
+        if (type == typeof(CharConverter))
+            return text.Length > 1 && text.AsSpan().Trim().Length > 1;
+
+        // The converters read a blank text as the minimum value
+        if (type == typeof(DateTimeConverter))
+        {
+            var trimmedText = text.AsSpan().Trim();
+            return !trimmedText.IsEmpty && !DateTime.TryParse(trimmedText, GetFormat<DateTimeFormatInfo>(culture), DateTimeStyles.None, out _);
+        }
+
+        if (type == typeof(DateTimeOffsetConverter))
+        {
+            var trimmedText = text.AsSpan().Trim();
+            return !trimmedText.IsEmpty && !DateTimeOffset.TryParse(trimmedText, GetFormat<DateTimeFormatInfo>(culture), DateTimeStyles.None, out _);
+        }
+
+        if (type == typeof(TimeSpanConverter))
+            return !TimeSpan.TryParse(text.AsSpan().Trim(), culture, out _);
+
+        if (type == typeof(EnumConverter) && conversionType.IsEnum)
+            return EnumConverterRejects(conversionType, text);
+
         return false;
+
+        // The converter parses each item of a list, so it accepts a list that mixes names and numbers
+        static bool EnumConverterRejects(Type enumType, string text)
+        {
+            foreach (var range in text.AsSpan().Split(','))
+            {
+                if (!Enum.TryParse(enumType, text.AsSpan(range), ignoreCase: true, out _))
+                    return true;
+            }
+
+            return false;
+        }
 
         static bool IntegerConverterRejects<T>(string text, CultureInfo? culture)
             where T : INumberBase<T>
@@ -152,9 +193,68 @@ public class DefaultConverter : IConverter
         static bool IsInvalidNumber<T>(ReadOnlySpan<char> text, NumberStyles styles, CultureInfo? culture)
             where T : INumberBase<T>
         {
-            var format = (culture ?? CultureInfo.CurrentCulture).GetFormat(typeof(NumberFormatInfo)) as NumberFormatInfo;
-            return !T.TryParse(text, styles, format, out _);
+            return !T.TryParse(text, styles, GetFormat<NumberFormatInfo>(culture), out _);
         }
+
+        static T? GetFormat<T>(CultureInfo? culture)
+            where T : class, IFormatProvider
+        {
+            return (culture ?? CultureInfo.CurrentCulture).GetFormat(typeof(T)) as T;
+        }
+    }
+
+    /// <summary>Determines whether a <see cref="TypeConverter"/> returned a value of the type: some of them return <see langword="null"/> for a value type.</summary>
+    private static bool IsConverted(object? value, Type conversionType)
+    {
+        return value is not null || !conversionType.IsValueType;
+    }
+
+    /// <summary>Gets a culture that has the formats of the provider that the value uses, as a <see cref="TypeConverter"/> only takes a <see cref="CultureInfo"/>.</summary>
+    private static CultureInfo? GetCulture(object input, IFormatProvider? provider)
+    {
+        if (provider is null or CultureInfo)
+            return (CultureInfo?)provider;
+
+        // The converters of the dates have a format for the invariant culture, that they do not use for a copy of this culture:
+        // the current culture is only copied to change its date format
+        var numberFormat = input is DateTime or DateTimeOffset or DateOnly or TimeOnly ? null : provider.GetFormat(typeof(NumberFormatInfo)) as NumberFormatInfo;
+        var dateTimeFormat = provider.GetFormat(typeof(DateTimeFormatInfo)) as DateTimeFormatInfo;
+        if (numberFormat is null && dateTimeFormat is null)
+            return null;
+
+        // The formats that the provider does not have are the ones of the current culture, as for the IFormattable types of the BCL
+        var culture = (CultureInfo)CultureInfo.CurrentCulture.Clone();
+        if (numberFormat is not null)
+        {
+            culture.NumberFormat = numberFormat;
+        }
+
+        if (dateTimeFormat is not null)
+        {
+            culture.DateTimeFormat = dateTimeFormat;
+        }
+
+        return culture;
+    }
+
+    /// <summary>Formats a value using its converter, except for the converters of the BCL that drop the seconds.</summary>
+    private static string? ConvertToString(TypeConverter converter, object input, IFormatProvider? provider)
+    {
+        // Compare the exact types: a derived converter may use another format
+        var type = converter.GetType();
+
+        // The type has no converter of its own. A provider that is not a culture can have formats that only this type knows.
+        if (type == typeof(TypeConverter) && provider is not null and not CultureInfo && input is IFormattable formattable)
+            return formattable.ToString(format: null, provider);
+
+        var culture = GetCulture(input, provider);
+        return input switch
+        {
+            DateTime dateTime when type == typeof(DateTimeConverter) && dateTime.TimeOfDay != TimeSpan.Zero => dateTime.ToString(culture),
+            DateTimeOffset dateTimeOffset when type == typeof(DateTimeOffsetConverter) && dateTimeOffset.TimeOfDay != TimeSpan.Zero => dateTimeOffset.ToString(culture),
+            TimeOnly time when type == typeof(TimeOnlyConverter) => time.ToString("T", culture),
+            _ => (string?)converter.ConvertTo(context: null, culture, input, typeof(string)),
+        };
     }
 
     private static bool IsNullOrEmptyString(object? input)
@@ -248,7 +348,7 @@ public class DefaultConverter : IConverter
         return true;
     }
 
-    /// <summary>Converts various types (Guid, DateTimeOffset, TimeSpan) to byte arrays.</summary>
+    /// <summary>Converts various types (Guid, DateTimeOffset, TimeSpan) to byte arrays. The bytes of a DateTimeOffset are the ones of its <see cref="DateTimeOffset.DateTime"/>: they do not have the offset.</summary>
     /// <param name="input">The value to convert.</param>
     /// <param name="provider">An object that provides culture-specific formatting information.</param>
     /// <param name="value">When this method returns, contains the byte array representation if conversion succeeded.</param>
@@ -437,7 +537,7 @@ public class DefaultConverter : IConverter
     /// <returns><see langword="true"/> if the conversion succeeded; otherwise, <see langword="false"/>.</returns>
     protected virtual bool TryConvert(int lcid, IFormatProvider? provider, [NotNullWhen(returnValue: true)] out CultureInfo? value)
     {
-        if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows() && lcid > 0)
         {
             try
             {
@@ -455,21 +555,45 @@ public class DefaultConverter : IConverter
 
     protected virtual bool TryConvert(object? input, IFormatProvider? provider, out DateTimeOffset value)
     {
+        // The text of a DateTime has neither its kind nor the fractions of a second
+        if (input is DateTime dateTime)
+            return TryCreate(dateTime, out value);
+
         if (DateTimeOffset.TryParse(Convert.ToString(input, provider), provider, DateTimeStyles.None, out value))
             return true;
 
         if (TryConvert(input, provider, out DateTime dt))
-        {
-            value = new DateTimeOffset(dt);
-            return true;
-        }
+            return TryCreate(dt, out value);
 
         value = DateTimeOffset.MinValue;
         return false;
+
+        static bool TryCreate(DateTime dateTime, out DateTimeOffset value)
+        {
+            // The instant can be out of range, near the limits of DateTime
+            if (dateTime.Kind is not DateTimeKind.Utc)
+            {
+                var utcTicks = dateTime.Ticks - TimeZoneInfo.Local.GetUtcOffset(dateTime).Ticks;
+                if (utcTicks < DateTime.MinValue.Ticks || utcTicks > DateTime.MaxValue.Ticks)
+                {
+                    value = DateTimeOffset.MinValue;
+                    return false;
+                }
+            }
+
+            value = new DateTimeOffset(dateTime);
+            return true;
+        }
     }
 
     protected virtual bool TryConvert(object? input, IFormatProvider? provider, out TimeSpan value)
     {
+        if (input is TimeOnly time)
+        {
+            value = time.ToTimeSpan();
+            return true;
+        }
+
         if (TimeSpan.TryParse(Convert.ToString(input, provider), provider, out value))
             return true;
 
@@ -693,6 +817,13 @@ public class DefaultConverter : IConverter
         {
             value = DateTime.MinValue;
             return false;
+        }
+
+        // The text of a DateTimeOffset does not have the fractions of a second
+        if (input is DateTimeOffset dateTimeOffset)
+        {
+            value = dateTimeOffset.LocalDateTime;
+            return true;
         }
 
         if (input is not string)
@@ -938,6 +1069,27 @@ public class DefaultConverter : IConverter
             return false;
         }
 
+        switch (input)
+        {
+            // The conversion to long rounds these numbers
+            case double number:
+                value = number != 0;
+                return true;
+
+            case float number:
+                value = number != 0;
+                return true;
+
+            case decimal number:
+                value = number != 0;
+                return true;
+
+            // The number of a character is its code
+            case char character:
+                input = character.ToString();
+                break;
+        }
+
         if (TryConvert(input, typeof(long), provider, out var b))
         {
             value = (long)b! != 0;
@@ -952,7 +1104,7 @@ public class DefaultConverter : IConverter
         if (string.Equals(bools, "Y", StringComparison.Ordinal) ||
             string.Equals(bools, "YES", StringComparison.Ordinal) ||
             string.Equals(bools, "T", StringComparison.Ordinal) ||
-            bools.StartsWith("TRUE", StringComparison.Ordinal))
+            string.Equals(bools, "TRUE", StringComparison.Ordinal))
         {
             value = true;
             return true;
@@ -961,7 +1113,7 @@ public class DefaultConverter : IConverter
         return string.Equals(bools, "N", StringComparison.Ordinal) ||
             string.Equals(bools, "NO", StringComparison.Ordinal) ||
             string.Equals(bools, "F", StringComparison.Ordinal) ||
-            bools.StartsWith("FALSE", StringComparison.Ordinal);
+            string.Equals(bools, "FALSE", StringComparison.Ordinal);
     }
 
     protected virtual bool TryConvert(object? input, Type conversionType, IFormatProvider? provider, out object? value)
@@ -1138,7 +1290,7 @@ public class DefaultConverter : IConverter
                     var tc = TypeDescriptor.GetConverter(inputType);
                     if (tc is not null && tc.CanConvertTo(typeof(string)))
                     {
-                        value = (string?)tc.ConvertTo(context: null, provider as CultureInfo, input, typeof(string));
+                        value = ConvertToString(tc, input, provider);
                         return true;
                     }
                 }
@@ -1261,7 +1413,7 @@ public class DefaultConverter : IConverter
                             return false;
 
                         case TypeCode.SByte:
-                            value = new[] { unchecked((byte)input) };
+                            value = new[] { unchecked((byte)(sbyte)input) };
                             return true;
 
                         case TypeCode.String:
@@ -1299,18 +1451,11 @@ public class DefaultConverter : IConverter
         try
         {
             ctConverter = TypeDescriptor.GetConverter(conversionType);
-            if (ctConverter is not null && ctConverter.CanConvertFrom(inputType) && !NumberConverterRejects(ctConverter, input as string, provider as CultureInfo))
+            if (ctConverter is not null && ctConverter.CanConvertFrom(inputType) && !TypeConverterRejects(ctConverter, conversionType, input as string, provider as CultureInfo))
             {
-                if (provider is CultureInfo cultureInfo)
-                {
-                    value = ctConverter.ConvertFrom(context: null, cultureInfo, input);
-                }
-                else
-                {
-                    value = ctConverter.ConvertFrom(input);
-                }
-
-                return true;
+                value = provider is CultureInfo cultureInfo ? ctConverter.ConvertFrom(context: null, cultureInfo, input) : ctConverter.ConvertFrom(input);
+                if (IsConverted(value, conversionType))
+                    return true;
             }
         }
         catch
@@ -1324,7 +1469,8 @@ public class DefaultConverter : IConverter
             if (inputConverter is not null && inputConverter.CanConvertTo(conversionType))
             {
                 value = inputConverter.ConvertTo(context: null, provider as CultureInfo, input, conversionType);
-                return true;
+                if (IsConverted(value, conversionType))
+                    return true;
             }
         }
         catch
@@ -1338,10 +1484,11 @@ public class DefaultConverter : IConverter
             if (ctConverter is not null && input is not string && ctConverter.CanConvertFrom(typeof(string)))
             {
                 var text = Convert.ToString(input, provider);
-                if (!NumberConverterRejects(ctConverter, text, provider as CultureInfo))
+                if (!TypeConverterRejects(ctConverter, conversionType, text, provider as CultureInfo))
                 {
                     value = ctConverter.ConvertFrom(context: null, provider as CultureInfo, text!);
-                    return true;
+                    if (IsConverted(value, conversionType))
+                        return true;
                 }
             }
         }
@@ -1362,7 +1509,7 @@ public class DefaultConverter : IConverter
     /// <param name="conversionType">The type to convert to.</param>
     /// <param name="provider">An object that provides culture-specific formatting information.</param>
     /// <param name="value">When this method returns, contains the converted value if an implicit conversion operator was found and succeeded.</param>
-    /// <returns><see langword="true"/> if an implicit conversion operator was found and succeeded; otherwise, <see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> if an implicit conversion operator was found and did not throw; otherwise, <see langword="false"/>.</returns>
     protected virtual bool TryConvertUsingImplicitConverter(object? input, Type conversionType, IFormatProvider? provider, out object? value)
     {
         var op = GetImplicitConversion(input, conversionType);
@@ -1372,8 +1519,17 @@ public class DefaultConverter : IConverter
             return false;
         }
 
-        value = op.Invoke(null, [input]);
-        return true;
+        try
+        {
+            value = op.Invoke(obj: null, BindingFlags.DoNotWrapExceptions, binder: null, [input], culture: null);
+            return true;
+        }
+        catch
+        {
+            // The operator cannot convert the value
+            value = default;
+            return false;
+        }
     }
 
     private static MethodInfo? GetImplicitConversion(object? input, Type conversionType)

@@ -78,7 +78,7 @@ public static class ConvertUtilities
         return true;
     }
 
-    /// <summary>Attempts to convert an input value to the specified type using the default converter and invariant culture.</summary>
+    /// <summary>Attempts to convert an input value to the specified type using the default converter and the current culture.</summary>
     /// <typeparam name="T">The target type to convert to.</typeparam>
     /// <param name="input">The value to convert.</param>
     /// <param name="value">When this method returns, contains the converted value if the conversion succeeded, or the default value if the conversion failed.</param>
@@ -88,7 +88,7 @@ public static class ConvertUtilities
         return TryChangeType(DefaultConverter, input, provider: null, out value);
     }
 
-    /// <summary>Attempts to convert an input value to the specified type using a custom converter and invariant culture.</summary>
+    /// <summary>Attempts to convert an input value to the specified type using a custom converter and the current culture.</summary>
     /// <typeparam name="T">The target type to convert to.</typeparam>
     /// <param name="converter">The converter to use for the conversion.</param>
     /// <param name="input">The value to convert.</param>
@@ -101,7 +101,7 @@ public static class ConvertUtilities
         return TryChangeType(converter, input, provider: null, out value);
     }
 
-    /// <summary>Attempts to convert an input value to a specified type using the default converter and invariant culture.</summary>
+    /// <summary>Attempts to convert an input value to a specified type using the default converter and the current culture.</summary>
     /// <param name="input">The value to convert.</param>
     /// <param name="conversionType">The type to convert to.</param>
     /// <param name="value">When this method returns, contains the converted value if the conversion succeeded, or null if the conversion failed.</param>
@@ -111,7 +111,7 @@ public static class ConvertUtilities
         return TryChangeType(DefaultConverter, input, conversionType, provider: null, out value);
     }
 
-    /// <summary>Attempts to convert an input value to a specified type using a custom converter and invariant culture.</summary>
+    /// <summary>Attempts to convert an input value to a specified type using a custom converter and the current culture.</summary>
     /// <param name="converter">The converter to use for the conversion.</param>
     /// <param name="input">The value to convert.</param>
     /// <param name="conversionType">The type to convert to.</param>
@@ -149,7 +149,7 @@ public static class ConvertUtilities
         return converter.TryChangeType(input, conversionType, provider, out value);
     }
 
-    /// <summary>Converts an input value to a specified type using the default converter, or returns null if conversion fails.</summary>
+    /// <summary>Converts an input value to a specified type using the default converter and the current culture, or returns null if conversion fails.</summary>
     /// <param name="input">The value to convert.</param>
     /// <param name="conversionType">The type to convert to.</param>
     /// <returns>The converted value if conversion succeeded; otherwise, <see langword="null"/>.</returns>
@@ -158,7 +158,7 @@ public static class ConvertUtilities
         return ChangeType(DefaultConverter, input, conversionType);
     }
 
-    /// <summary>Converts an input value to a specified type using a custom converter, or returns null if conversion fails.</summary>
+    /// <summary>Converts an input value to a specified type using a custom converter and the current culture, or returns null if conversion fails.</summary>
     /// <param name="converter">The converter to use for the conversion.</param>
     /// <param name="input">The value to convert.</param>
     /// <param name="conversionType">The type to convert to.</param>
@@ -172,7 +172,7 @@ public static class ConvertUtilities
         return ChangeType(converter, input, conversionType, defaultValue: null, provider: null);
     }
 
-    /// <summary>Converts an input value to a specified type using the default converter, or returns a default value if conversion fails.</summary>
+    /// <summary>Converts an input value to a specified type using the default converter and the current culture, or returns a default value if conversion fails.</summary>
     /// <param name="input">The value to convert.</param>
     /// <param name="conversionType">The type to convert to.</param>
     /// <param name="defaultValue">The value to return if conversion fails.</param>
@@ -182,7 +182,7 @@ public static class ConvertUtilities
         return ChangeType(DefaultConverter, input, conversionType, defaultValue, provider: null);
     }
 
-    /// <summary>Converts an input value to a specified type using a custom converter, or returns a default value if conversion fails.</summary>
+    /// <summary>Converts an input value to a specified type using a custom converter and the current culture, or returns a default value if conversion fails.</summary>
     /// <param name="converter">The converter to use for the conversion.</param>
     /// <param name="input">The value to convert.</param>
     /// <param name="conversionType">The type to convert to.</param>
@@ -232,7 +232,7 @@ public static class ConvertUtilities
         return defaultValue;
     }
 
-    /// <summary>Converts an input value to the specified type using the default converter, or returns the default value of the type if conversion fails.</summary>
+    /// <summary>Converts an input value to the specified type using the default converter and the current culture, or returns the default value of the type if conversion fails.</summary>
     /// <typeparam name="T">The target type to convert to.</typeparam>
     /// <param name="input">The value to convert.</param>
     /// <returns>The converted value if conversion succeeded; otherwise, the default value of <typeparamref name="T"/>.</returns>
@@ -241,7 +241,7 @@ public static class ConvertUtilities
         return ChangeType<T>(DefaultConverter, input);
     }
 
-    /// <summary>Converts an input value to the specified type using a custom converter, or returns the default value of the type if conversion fails.</summary>
+    /// <summary>Converts an input value to the specified type using a custom converter and the current culture, or returns the default value of the type if conversion fails.</summary>
     /// <typeparam name="T">The target type to convert to.</typeparam>
     /// <param name="converter">The converter to use for the conversion.</param>
     /// <param name="input">The value to convert.</param>
@@ -253,7 +253,7 @@ public static class ConvertUtilities
         return ChangeType(converter, input, default(T), provider: null);
     }
 
-    /// <summary>Converts an input value to the specified type using the default converter, or returns a default value if conversion fails.</summary>
+    /// <summary>Converts an input value to the specified type using the default converter and the current culture, or returns a default value if conversion fails.</summary>
     /// <typeparam name="T">The target type to convert to.</typeparam>
     /// <param name="input">The value to convert.</param>
     /// <param name="defaultValue">The value to return if conversion fails.</param>
@@ -263,7 +263,7 @@ public static class ConvertUtilities
         return ChangeType(DefaultConverter, input, defaultValue, provider: null);
     }
 
-    /// <summary>Converts an input value to the specified type using a custom converter, or returns a default value if conversion fails.</summary>
+    /// <summary>Converts an input value to the specified type using a custom converter and the current culture, or returns a default value if conversion fails.</summary>
     /// <typeparam name="T">The target type to convert to.</typeparam>
     /// <param name="converter">The converter to use for the conversion.</param>
     /// <param name="input">The value to convert.</param>

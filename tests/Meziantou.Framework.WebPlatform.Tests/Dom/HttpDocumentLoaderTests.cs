@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Dom;
@@ -234,8 +235,13 @@ public sealed class HttpDocumentLoaderTests
         Assert.Null(await DocumentLoader.Create(client).LoadAsync(new DocumentRequest("https://example.com/"), TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task BrowsingContext_BlockedResponses_CloseTheirConnections()
+    [Theory]
+    [InlineData("fetch(url).catch(() => {})", "", false)]
+    [InlineData("load(Object.assign(document.createElement('script'), { crossOrigin: 'anonymous', src: url }))", "", false)]
+    [InlineData("load(Object.assign(document.createElement('img'), { src: url }))", "Cross-Origin-Resource-Policy: same-origin\r\n", false)]
+    [InlineData("new Promise(resolve => { const xhr = new XMLHttpRequest(); xhr.open('GET', url, false); try { xhr.send() } catch { } resolve() })", "", false)]
+    [InlineData("load(Object.assign(document.createElement('img'), { src: url }))", "Location: /end\r\n", true)]
+    public async Task BrowsingContext_BlockedResponses_CloseTheirConnections(string load, string headers, bool redirect)
     {
         // The responses without Access-Control-Allow-Origin have a body that is not received: the page needs their connections
         using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
@@ -260,7 +266,7 @@ public sealed class HttpDocumentLoaderTests
                             var stream = connection.GetStream();
                             var buffer = new byte[4096];
                             _ = await stream.ReadAsync(buffer, stop.Token);
-                            await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 100000000\r\n\r\nbody"u8.ToArray(), stop.Token);
+                            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {(redirect ? "302 Found" : "200 OK")}\r\nContent-Type: text/plain\r\n{headers}Content-Length: 100000000\r\n\r\nbody"), stop.Token);
 
                             // The client closes the connection
                             while (await stream.ReadAsync(buffer, stop.Token) > 0)
@@ -283,9 +289,15 @@ public sealed class HttpDocumentLoaderTests
         using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = DocumentLoader.Create(client), ScriptEngine = engine });
         var document = context.Navigate("http://localhost/", _ => $$"""
             <script>
+              function load(element) {
+                document.documentElement.append(element);
+                return new Promise(resolve => { element.onload = element.onerror = resolve; });
+              }
+
               (async () => {
-                for (let i = 0; i < 6; i++) {
-                  try { await fetch('http://127.0.0.1:{{port}}/' + i); } catch { }
+                for (let i = 0; i < {{(redirect ? 1 : 6)}}; i++) {
+                  const url = 'http://127.0.0.1:{{port}}/' + i;
+                  await {{load}};
                 }
 
                 document.title = 'done';
@@ -295,7 +307,9 @@ public sealed class HttpDocumentLoaderTests
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(1));
         await context.EventLoop.RunUntilAsync(() => document.Title == "done", timeout.Token);
-        Assert.Equal(6, Volatile.Read(ref acceptedConnections));
+
+        // (the redirect is followed until the limit of the fetch standard, 20 redirects)
+        Assert.Equal(redirect ? 21 : 6, Volatile.Read(ref acceptedConnections));
         while (Volatile.Read(ref openConnections) > 0)
         {
             await Task.Delay(5, timeout.Token);

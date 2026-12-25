@@ -1019,7 +1019,8 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         // The application listens on a Unix socket: the test does not have to find a free port
         var socketPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")[..12] + ".sock");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var application = RunExampleAsync(["--urls", "http://unix:" + socketPath], stop.Token);
+        // (the path starts with a slash, which Kestrel removes on Windows: http://unix:/C:/...)
+        var application = RunExampleAsync(["--urls", "http://unix:" + (OperatingSystem.IsWindows() ? "/" : "") + socketPath], stop.Token);
         try
         {
             for (var i = 0; i < 600 && !File.Exists(socketPath) && !application.IsCompleted; i++)

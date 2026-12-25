@@ -1417,11 +1417,12 @@ public static class MarkdownHtmlRenderer
         public void EnsureNewLine() => Cr();
 
         // The container whose tightness the paragraphs of a block follow: the paragraphs of a tight list have no <p>, as the ones
-        // of its custom containers in Markdig
+        // of its custom containers in Markdig. The paragraphs of a definition do not follow the list around it: only the one that is
+        // alone in the definition has no <p>, which WriteDefinitionList writes.
         private static MarkdownSyntaxNode? GetParagraphContainer(MarkdownBlockSyntax block)
         {
             var parent = (MarkdownSyntaxNode?)block.Parent;
-            while (parent is MarkdownCustomContainerSyntax or MarkdownDefinitionItemSyntax or MarkdownDefinitionListSyntax or MarkdownFigureSyntax)
+            while (parent is MarkdownCustomContainerSyntax or MarkdownFigureSyntax)
             {
                 parent = (MarkdownSyntaxNode?)parent.Parent;
             }

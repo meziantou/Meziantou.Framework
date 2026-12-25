@@ -227,26 +227,19 @@ internal sealed partial class HtmlTreeBuilder
 
             case TagId.A:
             {
-                for (var i = _activeFormatting.Count - 1; i >= 0; i--)
+                var previousIndex = _activeFormatting.GetLastAfterMarker("a");
+                if (previousIndex >= 0)
                 {
-                    var entry = _activeFormatting[i];
-                    if (entry.IsMarker)
-                        break;
-
-                    if (entry.Element!.IsHtml(TagId.A))
+                    ParseError("unexpected-start-tag-implies-end-tag");
+                    var element = _activeFormatting[previousIndex].Element!;
+                    RunAdoptionAgencyAlgorithm(tag);
+                    var index = _activeFormatting.IndexOf(element);
+                    if (index >= 0)
                     {
-                        ParseError("unexpected-start-tag-implies-end-tag");
-                        var element = entry.Element;
-                        RunAdoptionAgencyAlgorithm(tag);
-                        var index = IndexOfActiveFormattingElement(element);
-                        if (index >= 0)
-                        {
-                            _activeFormatting.RemoveAt(index);
-                        }
-
-                        RemoveFromOpenElements(element);
-                        break;
+                        _activeFormatting.RemoveAt(index);
                     }
+
+                    RemoveFromOpenElements(element);
                 }
 
                 ReconstructActiveFormattingElements();
@@ -841,7 +834,7 @@ internal sealed partial class HtmlTreeBuilder
     private void RunAdoptionAgencyAlgorithm(HtmlTagToken token)
     {
         var subject = token.Name;
-        if (CurrentNode.IsHtmlNamespace && CurrentNode.LocalName == subject && IndexOfActiveFormattingElement(CurrentNode) < 0)
+        if (CurrentNode.IsHtmlNamespace && CurrentNode.LocalName == subject && _activeFormatting.IndexOf(CurrentNode) < 0)
         {
             PopCurrentNode();
             return;
@@ -850,19 +843,7 @@ internal sealed partial class HtmlTreeBuilder
         for (var outerLoopCounter = 0; outerLoopCounter < 8; outerLoopCounter++)
         {
             // Find the formatting element
-            var formattingElementIndex = -1;
-            for (var i = _activeFormatting.Count - 1; i >= 0; i--)
-            {
-                var entry = _activeFormatting[i];
-                if (entry.IsMarker)
-                    break;
-
-                if (entry.Element!.LocalName == subject)
-                {
-                    formattingElementIndex = i;
-                    break;
-                }
-            }
+            var formattingElementIndex = _activeFormatting.GetLastAfterMarker(subject);
 
             if (formattingElementIndex < 0)
             {
@@ -911,7 +892,7 @@ internal sealed partial class HtmlTreeBuilder
                     PopCurrentNode();
                 }
 
-                _activeFormatting.Remove(formattingEntry);
+                _activeFormatting.RemoveAt(_activeFormatting.IndexOf(formattingElement));
 
                 // The usual end of a formatting element (e.g. <a href="...">...</a>): its token is in no other entry of the
                 // list, so the tokenizer reuses it (and its attributes) for the next tags
@@ -942,7 +923,7 @@ internal sealed partial class HtmlTreeBuilder
                 if (ReferenceEquals(node, formattingElement))
                     break;
 
-                var nodeFormattingIndex = IndexOfActiveFormattingElement(node);
+                var nodeFormattingIndex = _activeFormatting.IndexOf(node);
                 if (innerLoopCounter > 3 && nodeFormattingIndex >= 0)
                 {
                     _activeFormatting.RemoveAt(nodeFormattingIndex);
@@ -962,7 +943,7 @@ internal sealed partial class HtmlTreeBuilder
 
                 var nodeToken = _activeFormatting[nodeFormattingIndex].Token!;
                 var newElement = CreateElementForToken(nodeToken, Namespaces.Html, commonAncestor);
-                _activeFormatting[nodeFormattingIndex] = new FormattingEntry(newElement, nodeToken);
+                _activeFormatting.Replace(nodeFormattingIndex, newElement);
                 _openElements.Replace(nodeIndex, newElement);
                 node = newElement;
 
@@ -995,14 +976,14 @@ internal sealed partial class HtmlTreeBuilder
             var newFormattingElement = CreateElementForToken(formattingEntry.Token!, Namespaces.Html, furthestBlock);
 
             // Replace the formatting element in the list at the bookmark position
-            var oldIndex = _activeFormatting.IndexOf(formattingEntry);
+            var oldIndex = _activeFormatting.IndexOf(formattingElement);
             if (oldIndex < bookmark)
             {
                 bookmark--;
             }
 
             _activeFormatting.RemoveAt(oldIndex);
-            _activeFormatting.Insert(Math.Min(bookmark, _activeFormatting.Count), new FormattingEntry(newFormattingElement, formattingEntry.Token));
+            _activeFormatting.Insert(Math.Min(bookmark, _activeFormatting.Count), newFormattingElement, formattingEntry);
 
             RemoveFromOpenElements(formattingElement);
             var furthestBlockStackIndex = _openElements.IndexOf(furthestBlock);

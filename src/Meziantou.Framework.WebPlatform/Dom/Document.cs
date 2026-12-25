@@ -296,6 +296,9 @@ public partial class Document : Node
     /// </summary>
     internal int TreeVersion { get; private set; }
 
+    /// <summary>Incremented when a node is removed from its parent (also to be moved): the ancestors of the nodes do not change otherwise.</summary>
+    internal int RemovalVersion { get; private set; }
+
     /// <summary>
     /// Incremented when an <c>id</c> or a <c>name</c> attribute of an element of the document changes: with the elements of a
     /// collection, it invalidates its named properties (see <see cref="HtmlCollection"/>), which only depend on these attributes.
@@ -326,6 +329,11 @@ public partial class Document : Node
     internal void IncrementTreeVersion(Node parent, Node child, bool removed)
     {
         TreeVersion++;
+        if (removed)
+        {
+            RemovalVersion++;
+        }
+
         if (child.IsElement && ReferenceEquals(parent, this))
         {
             _elementChildCount += removed ? -1 : 1;

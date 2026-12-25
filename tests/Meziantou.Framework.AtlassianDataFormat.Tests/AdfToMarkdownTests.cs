@@ -1363,6 +1363,9 @@ public sealed class AdfToMarkdownTests
     [InlineData("xftp://example.com/", @"xftp\://example.com/")]
     [InlineData("httpx://example.com/", "httpx://example.com/")]
     [InlineData("https:/example.com/", "https:/example.com/")]
+    [InlineData("http:", "http:")]
+    [InlineData("http:/", "http:/")]
+    [InlineData("http://", @"http\://")]
     [InlineData("awww.example.com/", "awww.example.com/")]
     [InlineData("hotel:+123", "hotel:+123")]
     public void ExtendedAutolinkInTextIsEscaped(string text, string expected)

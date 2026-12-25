@@ -229,7 +229,9 @@ public static partial class WebPlatformFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetWebVttFileSeeds() => GetSeeds("webvtt").Select((seed, index) => seed with { Data = (byte[])[(byte)index, .. seed.Data] });
 
-    [FuzzTarget("webplatform-canvas-drawables")]
+    // The limit of the campaigns (eng/run-fuzz.ps1), instead of the 10 s of the tests: some inputs lay out 10,000 columns
+    // several times, which can take more than 10 s on a CI agent that runs several fuzz projects at once
+    [FuzzTarget("webplatform-canvas-drawables", TimeoutMs = 30_000)]
     [FuzzSeedSource(nameof(GetCanvasDrawableSeeds))]
     [FuzzDictionary(nameof(CanvasDrawablesTokens))]
     internal static void WebplatformCanvasDrawables(string text) => CanvasDrawElements(text);

@@ -371,6 +371,8 @@ internal sealed class HeifMetaBox
                 itemLength += extentLength;
                 item.Extents.Add(((long)(baseOffset + extentOffset), (long)extentLength));
             }
+
+            item.DataLength = (long)itemLength;
         }
     }
 

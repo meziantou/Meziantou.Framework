@@ -616,6 +616,92 @@ public sealed class AvifContainerConformanceTests
     }
 
     [Theory]
+    [InlineData("avif/metadata-exif-xmp-icc", "empty extent")]
+    [InlineData("avif/metadata-exif-xmp-icc", "empty extents")]
+    [InlineData("avif/metadata-exif-xmp-icc", "no extent")]
+    [InlineData("avif/metadata-exif-xmp-icc", "no location")]
+    [InlineData("avif/sequence-file-meta-exif-xmp", "empty extent")]
+    [InlineData("avif/sequence-file-meta-exif-xmp", "empty extents")]
+    [InlineData("avif/sequence-file-meta-exif-xmp", "no extent")]
+    [InlineData("avif/sequence-file-meta-exif-xmp", "no location")]
+    [InlineData("avif/sequence-track-meta-exif-xmp", "empty extent")]
+    [InlineData("avif/sequence-track-meta-exif-xmp", "empty extents")]
+    [InlineData("avif/sequence-track-meta-exif-xmp", "no extent")]
+    [InlineData("avif/sequence-track-meta-exif-xmp", "no location")]
+    public void MetadataItemsWithoutDataAreIgnored(string id, string form)
+    {
+        // Some tools that remove the metadata of a file keep the items and write a length of 0 in their
+        // locations: https://github.com/meziantou/Meziantou.Framework/issues/8986
+        var source = GoldenCorpus.Default.Get(id).ReadInput();
+        var builder = HeifFileBuilder.From(source);
+        foreach (var item in builder.Items.Concat(builder.Tracks.SelectMany(track => track.MetaItems)).Where(item => item.Type is "Exif" or "mime"))
+        {
+            item.Data = [];
+            item.ExtentLengths.Clear();
+            item.Storage = form is "no location" ? HeifFileBuilder.ItemStorage.None : HeifFileBuilder.ItemStorage.MediaData;
+            item.ExtentOverride = form switch
+            {
+                "empty extent" => [(64, 0)],
+                "empty extents" => [(64, 0), (64, 0)],
+                "no extent" => [],
+                _ => null,
+            };
+        }
+
+        var data = builder.Build();
+        using var expected = Image.Load(source);
+        using var actual = Image.Load(data);
+        Assert.NotNull(expected.Metadata.ExifProfile);
+        Assert.NotNull(expected.Metadata.XmpProfile);
+        Assert.Null(actual.Metadata.ExifProfile);
+        Assert.Null(actual.Metadata.XmpProfile);
+        Assert.Equal(expected.Metadata.IccProfile?.Data.ToArray(), actual.Metadata.IccProfile?.Data.ToArray());
+        Assert.Equal(expected.PixelFormat, actual.PixelFormat);
+        Assert.Equal(expected.Frames.Count, actual.Frames.Count);
+        for (var i = 0; i < expected.Frames.Count; i++)
+        {
+            Assert.Equal(GetPixels(expected, i), GetPixels(actual, i));
+        }
+
+        var info = Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan });
+        Assert.Null(info.Metadata.ExifProfile);
+        Assert.Null(info.Metadata.XmpProfile);
+
+        static byte[] GetPixels(Image image, int frame)
+        {
+            var bytes = new byte[image.Width * image.Height * PixelFormats.GetBytesPerPixel(image.PixelFormat)];
+            image.Frames[frame].CopyPixelBytesTo(bytes);
+            return bytes;
+        }
+    }
+
+    [Fact]
+    public void EmptyExtentsOfAMetadataItemThatHasDataAreIgnored()
+    {
+        var source = GoldenCorpus.Default.Get("avif/metadata-exif-xmp-icc").ReadInput();
+        var builder = HeifFileBuilder.From(source);
+        var exif = builder.Items.Single(item => item.Type is "Exif");
+        exif.Storage = HeifFileBuilder.ItemStorage.MediaData;
+        exif.ExtentLengths.Clear();
+        exif.ExtentLengths.Add(0);
+        exif.ExtentLengths.Add(exif.Data.Length);
+        exif.ExtentLengths.Add(0);
+        var data = builder.Build();
+        Assert.Equal([0, exif.Data.Length, 0], ReferenceHeif.Parse(data).Items.Single(item => item.Type is "Exif").Extents.Select(extent => (int)extent.Length));
+        using var expected = Image.Load(source);
+        using var actual = Image.Load(data);
+        Assert.Equal(expected.Metadata.ExifProfile!.Data.ToArray(), actual.Metadata.ExifProfile!.Data.ToArray());
+    }
+
+    [Fact]
+    public void ImageItemWithoutDataIsInvalidContent()
+    {
+        var builder = HeifFileBuilder.From(GoldenCorpus.Default.Get("avif/metadata-exif-xmp-icc").ReadInput());
+        builder.GetItem(builder.PrimaryItemId!.Value).ExtentOverride = [(64, 0)];
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(builder.Build()).Dispose());
+    }
+
+    [Theory]
     [InlineData(long.MaxValue, 1L)]
     [InlineData((long.MaxValue / 2) + 1, (long.MaxValue / 2) + 1)]
     public void ItemWhoseExtentLengthsAddUpPastTheLargestLengthIsInvalidContent(long firstLength, long secondLength)

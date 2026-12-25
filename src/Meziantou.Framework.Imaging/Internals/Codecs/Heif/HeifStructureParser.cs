@@ -711,6 +711,10 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             var extentLength = length;
             if (extentLength is 0)
             {
+                // Metadata may be partly removed: the other extents of the item have data
+                if (isMetadata && item.ConstructionMethod is 0)
+                    continue;
+
                 // The whole 'idat' box; a file extent without length has no end
                 if (item.ConstructionMethod is not 1 || item.Extents.Count is not 1)
                     throw _binding.Invalid("an item has no data.");
@@ -1459,6 +1463,10 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         var meta = HeifMetaBox.Parse(metaPayload, _binding, _context.CancellationToken);
         foreach (var item in meta.Items.Values.OrderBy(item => item.Id))
         {
+            // An item whose metadata were removed
+            if (item.IsEmpty)
+                continue;
+
             if (item.Type is HeifFormat.Exif)
             {
                 _sequenceExif ??= item;

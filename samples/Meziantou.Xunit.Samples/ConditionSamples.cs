@@ -46,7 +46,7 @@ public static class ConditionSamples
 
     #region ConditionalTestAttributeBase_CustomAttribute
     // A condition you use in many places, under a name of your own
-    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false)]
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
     public sealed class RunOnLinuxCIAttribute : ConditionalTestAttributeBase
     {
         public RunOnLinuxCIAttribute()

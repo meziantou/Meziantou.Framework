@@ -1,0 +1,14 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+
+  <PropertyGroup>
+    <!-- Checks that the attributes detect the globalization mode of the process -->
+    <GlobalizationSensitive>true</GlobalizationSensitive>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Meziantou.Xunit.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Meziantou.Xunit/Meziantou.Xunit.csproj" />
+  </ItemGroup>
+
+</Project>

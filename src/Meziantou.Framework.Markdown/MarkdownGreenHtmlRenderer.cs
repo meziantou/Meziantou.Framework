@@ -60,6 +60,9 @@ internal static partial class MarkdownGreenHtmlRenderer
 
     internal sealed partial class GreenWriter : IDisposable
     {
+        // The characters that end the language of an info string, or that are not written as they are
+        private static readonly SearchValues<char> InfoStringSpecialCharacters = SearchValues.Create("\\& \t");
+
         private readonly MarkdownParseOptions _options;
         private readonly MarkdownHtmlRendererOptions _rendererOptions;
         private readonly MarkdownRenderingLimits _limits;
@@ -194,6 +197,20 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
         }
 
+        // The end tag of a block, with the line ending that follows it: nothing else can be between them
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void AppendEndTag(string tagWithLineEnding)
+        {
+            if (_plainText)
+            {
+                Cr();
+                return;
+            }
+
+            _firstInContainer = false;
+            _output.Append(tagWithLineEnding);
+        }
+
         // Before a block that starts on a new line only when it is not the first block of a custom container, which is written just
         // after the <div>, or of a definition, after the <dd>: a paragraph, a heading, a thematic break, HTML. In a definition, a
         // paragraph starts on a new line when the definition list is not the first block of its container.
@@ -239,7 +256,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 if (IsBlock(slot))
                 {
                     _isFirstBlock = true;
-                    WriteBlock(slot, position, GetRedChild(red, slot, 0));
+                    WriteChildBlock(slot, position, GetRedChild(red, slot, 0));
                 }
 
                 return;
@@ -255,12 +272,41 @@ internal static partial class MarkdownGreenHtmlRenderer
                 if (IsBlock(child))
                 {
                     _isFirstBlock = isFirst;
-                    WriteBlock(child, position, (MarkdownSyntaxNode?)redChildren?.GetNodeSlot(i));
+                    WriteChildBlock(child, position, (MarkdownSyntaxNode?)redChildren?.GetNodeSlot(i));
                     isFirst = false;
                 }
 
                 position += child.FullWidth;
             }
+        }
+
+        // The most common blocks are written without going through WriteBlock: a call that is not inlined costs as much as writing a short
+        // paragraph, and inlining them in WriteBlock would make the frames of the nested blocks larger
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void WriteChildBlock(GreenNode block, int position, MarkdownSyntaxNode? red)
+        {
+            if (_nodeAttributes is null && red is null && !_plainText)
+            {
+                if (block.RawKind == (int)SyntaxKind.Paragraph)
+                {
+                    WriteParagraph(block, position, red: null);
+                    return;
+                }
+
+                if (block.RawKind == (int)SyntaxKind.AtxHeading)
+                {
+                    WriteHeading(block, position, red: null);
+                    return;
+                }
+
+                if (block.RawKind == (int)SyntaxKind.FencedCodeBlock)
+                {
+                    WriteCodeBlock(block, position);
+                    return;
+                }
+            }
+
+            WriteBlock(block, position, red);
         }
 
         private void WriteBlock(GreenNode block, int position, MarkdownSyntaxNode? red)
@@ -294,8 +340,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                     Cr();
                     WriteQuotedBlocks(block, position, red);
                     Cr();
-                    _markup.Append("</blockquote>");
-                    Cr();
+                    AppendEndTag("</blockquote>\n");
                     break;
 
                 case SyntaxKind.List:
@@ -328,8 +373,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                     WriteAlertStart(block, position);
                     WriteQuotedBlocks(block, position, red);
                     Cr();
-                    _markup.Append("</div>");
-                    Cr();
+                    AppendEndTag("</div>\n");
                     break;
 
                 case SyntaxKind.CustomContainer:
@@ -338,8 +382,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                     _firstInContainer = true;
                     WriteBlocks(block, position, red);
                     _firstInContainer = false;
-                    _markup.Append("</div>");
-                    Cr();
+                    AppendEndTag("</div>\n");
                     break;
 
                 case SyntaxKind.DefinitionList:
@@ -352,16 +395,14 @@ internal static partial class MarkdownGreenHtmlRenderer
                     AppendTag("<figure>", block, position);
                     _markup.Append('\n');
                     WriteBlocks(block, position, red);
-                    _markup.Append("</figure>");
-                    Cr();
+                    AppendEndTag("</figure>\n");
                     break;
 
                 case SyntaxKind.FigureCaption:
                     Cr();
                     AppendTag("<figcaption>", block, position);
                     WriteInlines(block, position, red);
-                    _markup.Append("</figcaption>");
-                    Cr();
+                    AppendEndTag("</figcaption>\n");
                     break;
 
                 case SyntaxKind.Footer:
@@ -403,6 +444,10 @@ internal static partial class MarkdownGreenHtmlRenderer
                 WriteInlines(paragraph, position, red, start: 0, end: int.MaxValue, keepTrailingLineBreak: true);
                 AppendFootnoteBackLinks();
             }
+            else if (paragraph.GetSlot(0) is { RawKind: (int)SyntaxKind.TextToken } text)
+            {
+                WriteTextToken((GreenToken)text, position);
+            }
             else
             {
                 WriteInlines(paragraph, position, red);
@@ -416,8 +461,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 
             if (!tight)
             {
-                _markup.Append("</p>");
-                Cr();
+                AppendEndTag("</p>\n");
             }
         }
 
@@ -449,8 +493,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             _firstInContainer = false;
             _inTightList = inTightList;
             _inFooter = inFooter;
-            _markup.Append("</footer>");
-            Cr();
+            AppendEndTag("</footer>\n");
         }
 
         private void WriteHeading(GreenNode heading, int position, MarkdownSyntaxNode? red)
@@ -476,11 +519,20 @@ internal static partial class MarkdownGreenHtmlRenderer
                 AppendPragmaAnchor(anchor);
             }
 
-            WriteInlines(heading, position, red, start: 0, end: int.MaxValue, keepTrailingLineBreak: true);
-            _markup.Append("</h").Append((char)('0' + level)).Append('>');
-            Cr();
+            if (heading.GetSlot(0) is { IsList: true } slot)
+            {
+                WriteInlineList(slot, position, red, start: 0, slot.SlotCount, keepTrailingLineBreak: true);
+            }
+            else
+            {
+                WriteInlines(heading, position, red, start: 0, end: int.MaxValue, keepTrailingLineBreak: true);
+            }
+
+            _markup.Append("</h").Append((char)('0' + level));
+            AppendEndTag(">\n");
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static int GetHeadingLevel(GreenNode heading, bool isSetext)
         {
             var slot = heading.GetSlot(0);
@@ -588,8 +640,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             Cr();
-            _markup.Append("</dl>");
-            Cr();
+            AppendEndTag("</dl>\n");
         }
 
         private void WriteDefinitionItem(GreenNode item, int position, MarkdownSyntaxNode? red, bool isFirstBlock)
@@ -613,8 +664,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 {
                     AppendTag("<dt>", child, childPosition);
                     WriteInlines(child, childPosition, GetRedChild(red, slot, i));
-                    _markup.Append("</dt>");
-                    Cr();
+                    AppendEndTag("</dt>\n");
                 }
                 else if (child.RawKind == (int)SyntaxKind.DefinitionMarkerToken)
                 {
@@ -640,8 +690,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             if (blockCount == 1 && blankLineCount == 0 && singleBlock!.RawKind == (int)SyntaxKind.Paragraph)
             {
                 WriteUnwrappedParagraph(singleBlock, singleBlockPosition, GetRedChild(red, slot, singleBlockIndex));
-                _markup.Append("</dd>");
-                Cr();
+                AppendEndTag("</dd>\n");
                 return;
             }
 
@@ -691,10 +740,14 @@ internal static partial class MarkdownGreenHtmlRenderer
                     var item = slot.IsList ? slot.GetSlot(i)! : slot;
                     if (item.RawKind == (int)SyntaxKind.ListItem)
                     {
-                        WriteListItemStart(item, position);
+                        AppendTag("<li>", item, position);
+                        if (FindTaskMarker(item) is { } taskMarker)
+                        {
+                            WriteCheckbox(item, taskMarker);
+                        }
+
                         WriteBlocks(item, position, GetRedChild(red, slot, i));
-                        _markup.Append("</li>");
-                        Cr();
+                        AppendEndTag("</li>\n");
                     }
 
                     position += item.FullWidth;
@@ -761,14 +814,35 @@ internal static partial class MarkdownGreenHtmlRenderer
             return true;
         }
 
-        private void WriteListItemStart(GreenNode item, int position)
+        // The marker of a task is before the blocks of the item
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static GreenToken? FindTaskMarker(GreenNode item)
         {
-            AppendTag("<li>", item, position);
-            if (FindDirectToken(item, SyntaxKind.TaskListItemMarkerToken) is not { } taskToken)
+            if (item.GetSlot(0) is not { IsList: true } slot)
             {
-                return;
+                return null;
             }
 
+            var count = slot.SlotCount;
+            for (var i = 0; i < count; i++)
+            {
+                var child = slot.GetSlot(i)!;
+                if (child.RawKind == (int)SyntaxKind.TaskListItemMarkerToken)
+                {
+                    return (GreenToken)child;
+                }
+
+                if (!child.IsToken)
+                {
+                    break;
+                }
+            }
+
+            return null;
+        }
+
+        private void WriteCheckbox(GreenNode item, GreenToken taskToken)
+        {
             // The checkbox starts the first paragraph, or the item when it starts with another block
             var isChecked = taskToken.Text[1] != ' ';
             var checkbox = (_plainText, isChecked) switch
@@ -824,10 +898,10 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             AppendCode(code, soft: false);
-            _markup.Append("</code></pre>");
-            Cr();
+            AppendEndTag("</code></pre>\n");
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private ReadOnlySpan<char> GetCodeLanguage(GreenNode code)
         {
             if (FindLeadingToken(code, SyntaxKind.InfoStringToken, stopAt: SyntaxKind.CodeLineToken) is not { } infoToken)
@@ -836,6 +910,11 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             var info = infoToken.Text.AsSpan();
+            if (!info.ContainsAny(InfoStringSpecialCharacters))
+            {
+                return info;
+            }
+
             if (info.ContainsAny('\\', '&'))
             {
                 info = MarkdownText.Unescape(info, Scratch);
@@ -845,6 +924,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             return space < 0 ? info : info[..space];
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void AppendCode(GreenNode code, bool soft)
         {
             var slot = code.GetSlot(0);
@@ -1302,7 +1382,12 @@ internal static partial class MarkdownGreenHtmlRenderer
                     position += child.FullWidth;
                     if (child.RawKind == (int)SyntaxKind.TableCell)
                     {
-                        if (isPipeTable)
+                        if (isPipeTable && child.GetSlot(0) is { RawKind: (int)SyntaxKind.TextToken } text)
+                        {
+                            // The most common cell is a text
+                            AppendEscaped(((GreenToken)text).Text);
+                        }
+                        else if (isPipeTable)
                         {
                             WritePipeTableCell(child, childPosition, GetRedChild(red, slot!, index));
                         }
@@ -1370,13 +1455,6 @@ internal static partial class MarkdownGreenHtmlRenderer
         {
             if (cell.GetSlot(0) is not { } slot)
             {
-                return;
-            }
-
-            // The most common cell is a text
-            if (slot.RawKind == (int)SyntaxKind.TextToken)
-            {
-                AppendEscaped(((GreenToken)slot).Text);
                 return;
             }
 
@@ -1686,9 +1764,13 @@ internal static partial class MarkdownGreenHtmlRenderer
             {
                 WriteTextToken((GreenToken)slot, position);
             }
-            else
+            else if (slot.IsToken || slot.RawKind == (int)SyntaxKind.GenericAttributes)
             {
                 WriteSingleInline(slot, position, red, keepTrailingLineBreak: false);
+            }
+            else
+            {
+                WriteInline(slot, position, GetRedChild(red, slot, 0));
             }
         }
 
@@ -2090,7 +2172,16 @@ internal static partial class MarkdownGreenHtmlRenderer
         private void WriteCodeSpan(GreenNode code, int position)
         {
             AppendTag("<code>", code, position);
-            AppendEscaped(GetCode(code));
+            if (!_nodeInTableCell && code.GetSlot(0) is { IsList: true, SlotCount: 3 } slot && slot.GetSlot(1) is { RawKind: not (int)SyntaxKind.LineEndingToken } token && ((GreenToken)token).Text is [not ' ', ..] text)
+            {
+                // The most common code is on one line and does not start with a space, which could be removed
+                AppendEscaped(text);
+            }
+            else
+            {
+                AppendEscaped(GetCode(code));
+            }
+
             _markup.Append("</code>");
         }
 
@@ -2688,9 +2779,23 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         // The identifier of a heading of the document, or null when it has none. The headings are most often written in the order of
         // the text: the one after the last heading is searched first.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private string? GetHeadingId(int position)
         {
-            var headings = _document.Headings ?? GetHeadings(_document);
+            // The headings are most often written in order
+            var index = _headingIndex;
+            if (_document.Headings is { } headings && (uint)index < (uint)headings.Length && headings[index].Position == position)
+            {
+                _headingIndex = index + 1;
+                return headings[index].Id;
+            }
+
+            return FindHeadingId(position);
+        }
+
+        private string? FindHeadingId(int position)
+        {
+            var headings = GetHeadings(_document);
             var index = _headingIndex;
             if (index >= headings.Length || headings[index].Position != position)
             {
@@ -3548,17 +3653,13 @@ internal static partial class MarkdownGreenHtmlRenderer
 
             for (var i = 0; i < slot.SlotCount; i++)
             {
-                if (slot.GetSlot(i) is not GreenToken tok)
+                var child = slot.GetSlot(i)!;
+                if (child.RawKind == (int)kind)
                 {
-                    continue;
+                    return (GreenToken)child;
                 }
 
-                if (tok.RawKind == (int)kind)
-                {
-                    return tok;
-                }
-
-                if (tok.RawKind == (int)stopAt)
+                if (child.RawKind == (int)stopAt)
                 {
                     break;
                 }
@@ -3572,9 +3673,9 @@ internal static partial class MarkdownGreenHtmlRenderer
             var current = node;
             while (current is not null)
             {
-                if (current is GreenToken token)
+                if (current.IsToken)
                 {
-                    return token;
+                    return (GreenToken)current;
                 }
 
                 if (current.IsList)
@@ -3605,9 +3706,9 @@ internal static partial class MarkdownGreenHtmlRenderer
             var current = node;
             while (current is not null)
             {
-                if (current is GreenToken token)
+                if (current.IsToken)
                 {
-                    return token;
+                    return (GreenToken)current;
                 }
 
                 if (current.IsList)
@@ -3701,7 +3802,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             for (var i = 0; i < count; i++)
             {
                 var child = slot.GetSlot(i);
-                if (child is not { RawKind: (int)SyntaxKind.ListItem })
+                if (child is not { RawKind: (int)SyntaxKind.ListItem } || HasOnlyParagraph(child))
                 {
                     continue;
                 }
@@ -4107,6 +4208,35 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             return HasBlankLineInCustomContainers(container, quoteDepth, lastIsExempt: false) || HasBlankLineInDefinitionLists(container, quoteDepth, lastIsExempt: false);
+        }
+
+        // Most items are a paragraph, which has none of the blank lines that make a list loose
+        private static bool HasOnlyParagraph(GreenNode item)
+        {
+            if (item.GetSlot(0) is not { IsList: true } slot)
+            {
+                return false;
+            }
+
+            var hasParagraph = false;
+            var count = slot.SlotCount;
+            for (var i = 0; i < count; i++)
+            {
+                var child = slot.GetSlot(i)!;
+                if (child.IsToken)
+                {
+                    continue;
+                }
+
+                if (hasParagraph || child.RawKind != (int)SyntaxKind.Paragraph)
+                {
+                    return false;
+                }
+
+                hasParagraph = true;
+            }
+
+            return hasParagraph;
         }
 
         private static bool IsBlankLineBetweenNodes(GreenNode previous, GreenNode next, int quoteDepth)

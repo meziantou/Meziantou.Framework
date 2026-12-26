@@ -19,7 +19,7 @@ internal sealed class MarkdownRenderingLimits(int sourceLength)
     private long _autocompletedCells;
 
     /// <summary>Gets the macro expansions of the formulas.</summary>
-    public LatexMacroBudget Macros { get; } = new();
+    public LatexMacroBudget Macros => field ??= new LatexMacroBudget();
 
     /// <summary>
     /// Counts what a link or an image copies, and returns whether it is within the limit: the destination and the title of the

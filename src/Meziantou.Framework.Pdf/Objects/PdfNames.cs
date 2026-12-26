@@ -126,6 +126,7 @@ internal static class PdfNames
     public static readonly PdfName Info = Add("Info");
     public static readonly PdfName Interpolate = Add("Interpolate");
     public static readonly PdfName ItalicAngle = Add("ItalicAngle");
+    public static readonly PdfName BrotliDecode = Add("BrotliDecode");
     public static readonly PdfName JBIG2Decode = Add("JBIG2Decode");
     public static readonly PdfName JPXDecode = Add("JPXDecode");
     public static readonly PdfName K = Add("K");

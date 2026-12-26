@@ -9,7 +9,7 @@ A fully managed PDF library for .NET, written from ISO 32000-2 (PDF 2.0): read, 
   seekable stream is read on demand (`PdfDocument.OpenSeekable`), without copying the file to memory, so that a file
   can be larger than 2 GB; the encrypted payload of PDF 2.0 unencrypted wrapper documents (`PdfDocument.EncryptedPayload`)
 - **Filters**: `FlateDecode` and `LZWDecode` (with the PNG and TIFF predictors), `ASCIIHexDecode`, `ASCII85Decode`,
-  `RunLengthDecode`, `CCITTFaxDecode` (Group 3 and Group 4), `JBIG2Decode` (generic, refinement, text and halftone
+  `RunLengthDecode`, `CCITTFaxDecode` (Group 3 and Group 4), `BrotliDecode` (without shared dictionaries), `JBIG2Decode` (generic, refinement, text and halftone
   regions, symbol and pattern dictionaries, arithmetic, MMR and Huffman coding); `DCTDecode` and `JPXDecode` through the
   codecs of `Meziantou.Framework.Imaging` (with the `/ColorTransform` of `DCTDecode`); the damaged data of a stream gives
   the bytes decoded before the damage
@@ -546,7 +546,7 @@ size).
   `Indexed`, `Separation` and `DeviceN`; `DeviceCMYK` is converted with a CMYK profile
 - **Images**: every filter (`DCTDecode` and `JPXDecode` through the codecs of Imaging, CMYK JPEG images included,
   `CCITTFaxDecode`, `JBIG2Decode`), 1 to 16 bits per component, `/Decode`, stencil masks, explicit masks, color key
-  masks and soft masks, inline images
+  masks and soft masks, inline images; a reduced image is the average of its pixels
 - **Shadings and patterns**: functions (sampled, exponential, stitching, PostScript calculator), the seven shading
   types, shading patterns and colored and uncolored tiling patterns
 - **Transparency**: constant alpha, the blend modes, transparency groups (isolated or not, knockout or not, the soft

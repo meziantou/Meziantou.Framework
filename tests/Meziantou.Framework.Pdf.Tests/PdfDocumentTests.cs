@@ -7321,6 +7321,7 @@ public sealed class PdfDocumentTests
 
     [Theory]
     [InlineData("Form", "", "/Filter /LZWDecode", "LZWDecode")]
+    [InlineData("Form", ";", "/Filter /BrotliDecode", "BrotliDecode")] // An empty Brotli stream
     [InlineData("Form", "", "/Ref << >>", "Ref")]
     [InlineData("Form", "", "/Subtype2 /PS", "Subtype2")]
     [InlineData("Form", "", "/OPI << >>", "OPI")]

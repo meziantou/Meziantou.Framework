@@ -200,6 +200,67 @@ public sealed class PdfFilterTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(100_000)]
+    public void BrotliRoundTrip(int length)
+    {
+        byte[] data = [.. Enumerable.Range(0, length).Select(i => (byte)(i * i % 251))];
+        var stream = new PdfStream(new PdfDictionary { [PdfNames.Filter] = PdfNames.BrotliDecode });
+        stream.SetEncodedData(EncodeBrotli(data));
+
+        Assert.Equal(data, stream.GetDecodedData());
+        Assert.Equal(data, BrotliFilter.Decode(EncodeBrotli(data), parameters: null, length));
+        if (length > 1)
+        {
+            Assert.Throws<PdfResourceLimitException>(() => BrotliFilter.Decode(EncodeBrotli(data), parameters: null, length - 1));
+        }
+    }
+
+    [Fact]
+    public void BrotliWithAPredictor()
+    {
+        var parameters = new PdfDictionary { [PdfNames.Predictor] = PdfInteger.Get(2), [PdfNames.Columns] = PdfInteger.Get(3) };
+        var stream = new PdfStream(new PdfDictionary { [PdfNames.Filter] = PdfNames.BrotliDecode, [PdfNames.DecodeParms] = parameters });
+        stream.SetEncodedData(EncodeBrotli([10, 5, 5]));
+
+        Assert.Equal(new byte[] { 10, 15, 20 }, stream.GetDecodedData());
+    }
+
+    [Fact]
+    public void BrotliKeepsTheDataBeforeDamage()
+    {
+        // Data that does not compress
+        byte[] data = [.. Enumerable.Range(0, 6250).SelectMany(i => System.Security.Cryptography.SHA256.HashData(BitConverter.GetBytes(i)))];
+        var encoded = EncodeBrotli(data);
+
+        var decoded = BrotliFilter.Decode(encoded.AsMemory(0, encoded.Length / 2), parameters: null, Limit);
+
+        Assert.True(decoded.Length is > 0 and < 200_000);
+        Assert.True(data.AsSpan().StartsWith(decoded));
+        Assert.Throws<InvalidPdfContentException>(() => BrotliFilter.Decode(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, parameters: null, Limit));
+    }
+
+    [Fact]
+    public void BrotliWithASharedDictionaryIsNotSupported()
+    {
+        var parameters = new PdfDictionary { [PdfName.Create("D")] = new PdfStream() };
+
+        Assert.Throws<UnsupportedPdfFeatureException>(() => BrotliFilter.Decode(EncodeBrotli([1]), parameters, Limit));
+    }
+
+    private static byte[] EncodeBrotli(byte[] data)
+    {
+        using var output = new MemoryStream();
+        using (var brotli = new BrotliStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            brotli.Write(data);
+        }
+
+        return output.ToArray();
+    }
+
+    [Theory]
     [InlineData(3)]
     [InlineData(4294967304)]
     public void PredictorBitsPerComponentMustBeValid(long bitsPerComponent)

@@ -55,7 +55,7 @@ public sealed class MorphologyPrimitive : FilterPrimitive
 
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
-        context.GetInput(0).Values.CopyTo(result.Values);
+        context.Processor.Copy(context.GetInput(0), result, result.Bounds);
         var processor = context.Processor;
         var bounds = result.Bounds;
         var radiusX = (int)Math.Min(Math.Floor((RadiusX * processor.ScaleX) + 0.5), bounds.Width);
@@ -63,7 +63,7 @@ public sealed class MorphologyPrimitive : FilterPrimitive
         var isDilate = Operator == FilterMorphologyOperator.Dilate;
         Apply(processor, result, radiusX, isDilate, horizontal: true);
         Apply(processor, result, radiusY, isDilate, horizontal: false);
-        FilterGraphContext.ClearOutside(result, subregion);
+        processor.ClearOutside(result, subregion);
     }
 
     /// <summary>
@@ -78,26 +78,31 @@ public sealed class MorphologyPrimitive : FilterPrimitive
 
         var bounds = surface.Bounds;
         var padded = (horizontal ? bounds.Width : bounds.Height) + (2 * radius);
-        using var buffer = ResampleWeights.Rent<float>(processor.Scope, 12L * padded);
-        ApplyAxis(surface.Values, bounds.Width, bounds.Height, radius, isDilate, horizontal, unsafe(MemoryMarshal.Cast<byte, Vector128<float>>(buffer.Span)), processor.CancellationToken);
+        var workers = processor.GetWorkerCount(bounds);
+        using var buffer = ResampleWeights.Rent<float>(processor.Scope, 12L * padded * workers, clear: false);
+        EffectWorkers.Run(horizontal ? bounds.Height : bounds.Width, horizontal ? bounds.Width : bounds.Height, workers, (Processor: processor, Surface: surface, Radius: radius, IsDilate: isDilate, IsHorizontal: horizontal, Buffer: buffer, Length: 3 * padded), static (state, start, end, worker) =>
+        {
+            var bounds = state.Surface.Bounds;
+            var scratch = unsafe(MemoryMarshal.Cast<byte, Vector128<float>>(state.Buffer.Span)).Slice(worker * state.Length, state.Length);
+            ApplyAxis(state.Surface.Values, bounds.Width, bounds.Height, state.Radius, state.IsDilate, state.IsHorizontal, start, end, scratch, state.Processor.CancellationToken);
+        });
     }
 
     /// <summary>
     /// The morphology of <see cref="Apply"/> on the colors multiplied by their alpha of an image of <paramref name="width"/> by
-    /// <paramref name="height"/> pixels: the four components of a pixel are compared at once. <paramref name="buffer"/> holds
+    /// <paramref name="height"/> pixels, on its lines from <paramref name="firstLine"/> to <paramref name="endLine"/>: the four components of a pixel are compared at once. <paramref name="buffer"/> holds
     /// 3 times the length of a line plus <c>2 r</c> vectors. <see cref="ApplyAxisScalar"/> is its reference.
     /// </summary>
-    internal static void ApplyAxis(Span<float> values, int width, int height, int radius, bool isDilate, bool horizontal, Span<Vector128<float>> buffer, CancellationToken cancellationToken)
+    internal static void ApplyAxis(Span<float> values, int width, int height, int radius, bool isDilate, bool horizontal, int firstLine, int endLine, Span<Vector128<float>> buffer, CancellationToken cancellationToken)
     {
         var length = horizontal ? width : height;
-        var lines = horizontal ? height : width;
         var window = (2 * radius) + 1;
         var padded = length + (2 * radius);
         var line = buffer[..padded];
         var prefix = buffer.Slice(padded, padded);
         var suffix = buffer.Slice(2 * padded, padded);
         var stride = horizontal ? 4 : 4 * width;
-        for (var index = 0; index < lines; index++)
+        for (var index = firstLine; index < endLine; index++)
         {
             if ((index & 15) == 0)
             {

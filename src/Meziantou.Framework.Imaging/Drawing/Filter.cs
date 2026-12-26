@@ -35,13 +35,12 @@ public abstract class Filter
     /// <param name="frame">The frame of the layer.</param>
     /// <param name="storage">The storage of the frame.</param>
     /// <param name="bounds">The pixels to filter.</param>
-    /// <param name="row">A row of at least <paramref name="bounds"/>.Width pixels the pixels are read through.</param>
-    internal virtual void ApplyToLayer(FilterProcessor processor, ImageFrame frame, PixelStorage storage, Rectangle bounds, Span<Rgba64> row)
+    internal virtual void ApplyToLayer(FilterProcessor processor, ImageFrame frame, PixelStorage storage, Rectangle bounds)
     {
-        using var surface = new FilterSurface(processor.Scope, bounds);
-        FilterProcessor.Read(frame, storage, surface, row);
+        using var surface = new FilterSurface(processor.Scope, bounds, clear: false);
+        processor.Read(frame, storage, surface);
         Apply(processor, surface);
-        FilterProcessor.Write(surface, storage, bounds);
+        processor.Write(surface, storage, bounds);
     }
 
     /// <summary>Gets how far, in the drawing, the filter moves what it filters: along x and along y.</summary>

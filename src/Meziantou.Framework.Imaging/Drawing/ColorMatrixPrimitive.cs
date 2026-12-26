@@ -39,7 +39,7 @@ public sealed class ColorMatrixPrimitive : FilterPrimitive
 
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
-        FilterGraphContext.Copy(context.GetInput(0), result, subregion);
+        context.Processor.Copy(context.GetInput(0), result, subregion);
         context.Processor.ApplyColorMatrix(result, Matrix, subregion);
     }
 }

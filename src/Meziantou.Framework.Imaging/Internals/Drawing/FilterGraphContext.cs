@@ -125,13 +125,7 @@ internal sealed class FilterGraphContext : IDisposable
         {
             // The primitives read the drawing on the pixels of the results only
             _ownedSource = new FilterSurface(_processor.Scope, Bounds);
-            _ownedSource.Values.Clear();
-            var area = Rectangle.Intersect(Bounds, target.Bounds);
-            for (var y = area.Top; y < area.Bottom; y++)
-            {
-                target.Values.Slice(target.IndexOf(area.Left, y), 4 * area.Width).CopyTo(_ownedSource.Values[_ownedSource.IndexOf(area.Left, y)..]);
-            }
-
+            _processor.Copy(target, _ownedSource, Rectangle.Intersect(Bounds, target.Bounds));
             _source = _ownedSource;
         }
 
@@ -139,7 +133,7 @@ internal sealed class FilterGraphContext : IDisposable
         // the canvas does not read
         if (ReadsSource && Rectangle.Intersect(_source.Bounds, Region) != _source.Bounds)
         {
-            ClearOutside(_source, Region);
+            _processor.ClearOutside(_source, Region);
         }
 
         for (var index = 0; index < _primitives.Count; index++)
@@ -153,10 +147,11 @@ internal sealed class FilterGraphContext : IDisposable
             var space = primitive.IsColorSpaceNeutral
                 ? (primitive.InputCount > 0 ? GetEntry(primitive.GetInput(0), index).Space : FilterColorSpace.Srgb)
                 : primitive.ColorSpace;
-            var result = new FilterSurface(_processor.Scope, Bounds);
+            var result = new FilterSurface(_processor.Scope, Bounds, clear: false);
             try
             {
                 var area = Rectangle.Intersect(subregion, SurfaceBounds);
+                _processor.ClearOutside(result, primitive.WritesEveryPixel ? area : Rectangle.Empty);
                 if (!area.IsEmpty)
                 {
                     primitive.Evaluate(this, result, area);
@@ -183,17 +178,8 @@ internal sealed class FilterGraphContext : IDisposable
 
         _current = null;
         var output = GetSurface(ref _results[^1], FilterColorSpace.Srgb);
-        if (Bounds == target.Bounds)
-        {
-            output.Values.CopyTo(target.Values);
-            return;
-        }
-
-        target.Values.Clear();
-        for (var y = Bounds.Top; y < Bounds.Bottom; y++)
-        {
-            output.GetRow(y).CopyTo(target.Values[target.IndexOf(Bounds.Left, y)..]);
-        }
+        _processor.ClearOutside(target, Bounds);
+        _processor.Copy(output, target, Bounds);
     }
 
     /// <summary>Gets an input of the primitive being computed, in the colors it computes with (in its own colors for a primitive whose colors make no difference).</summary>
@@ -230,35 +216,6 @@ internal sealed class FilterGraphContext : IDisposable
         }
 
         return (red, green, blue, alpha);
-    }
-
-    /// <summary>Makes the pixels of a surface outside a rectangle transparent.</summary>
-    public static void ClearOutside(FilterSurface surface, Rectangle area)
-    {
-        var bounds = surface.Bounds;
-        area = Rectangle.Intersect(area, bounds);
-        for (var y = bounds.Top; y < bounds.Bottom; y++)
-        {
-            var row = surface.GetRow(y);
-            if (area.IsEmpty || y < area.Top || y >= area.Bottom)
-            {
-                row.Clear();
-                continue;
-            }
-
-            row[..(4 * (area.Left - bounds.Left))].Clear();
-            row[(4 * (area.Right - bounds.Left))..].Clear();
-        }
-    }
-
-    /// <summary>Copies the pixels of a rectangle of a surface to another surface of the same bounds.</summary>
-    public static void Copy(FilterSurface source, FilterSurface target, Rectangle area)
-    {
-        for (var y = area.Top; y < area.Bottom; y++)
-        {
-            var offset = source.IndexOf(area.Left, y);
-            source.Values.Slice(offset, 4 * area.Width).CopyTo(target.Values[offset..]);
-        }
     }
 
     public void Dispose()
@@ -361,7 +318,7 @@ internal sealed class FilterGraphContext : IDisposable
 
             if (entry.Linear is null)
             {
-                entry.Linear = new FilterSurface(_processor.Scope, Bounds);
+                entry.Linear = new FilterSurface(_processor.Scope, Bounds, clear: false);
                 Convert(_source!, entry.Linear, decode: true);
             }
 
@@ -373,14 +330,20 @@ internal sealed class FilterGraphContext : IDisposable
             // Black has the same colors in both spaces
             if (entry.Srgb is null)
             {
-                entry.Srgb = new FilterSurface(_processor.Scope, Bounds);
-                var source = _source!.Values;
-                var target = entry.Srgb.Values;
-                target.Clear();
-                for (var i = 3; i < source.Length; i += 4)
+                entry.Srgb = new FilterSurface(_processor.Scope, Bounds, clear: false);
+                _processor.ForRows(Bounds, (Source: _source!, Target: entry.Srgb), static (state, top, bottom) =>
                 {
-                    target[i] = source[i];
-                }
+                    for (var y = top; y < bottom; y++)
+                    {
+                        var source = state.Source.GetRow(y);
+                        var target = state.Target.GetRow(y);
+                        for (var i = 0; i < source.Length; i += 4)
+                        {
+                            target[i] = target[i + 1] = target[i + 2] = 0;
+                            target[i + 3] = source[i + 3];
+                        }
+                    }
+                });
             }
 
             return entry.Srgb;
@@ -391,7 +354,7 @@ internal sealed class FilterGraphContext : IDisposable
             return surface;
 
         var other = space == FilterColorSpace.Srgb ? entry.Linear! : entry.Srgb!;
-        surface = new FilterSurface(_processor.Scope, Bounds);
+        surface = new FilterSurface(_processor.Scope, Bounds, clear: false);
         Convert(other, surface, decode: space == FilterColorSpace.LinearRgb);
         SetSurface(ref entry, space, surface);
         return surface;
@@ -411,16 +374,23 @@ internal sealed class FilterGraphContext : IDisposable
 
     /// <summary>Converts the colors of a surface between sRGB and linear light, the alpha unchanged.</summary>
     private void Convert(FilterSurface source, FilterSurface target, bool decode)
+        => _processor.ForRows(Bounds, (Processor: _processor, Source: source, Target: target, IsDecoding: decode), static (state, top, bottom) =>
+        {
+            for (var y = top; y < bottom; y++)
+            {
+                if ((y & 15) == 0)
+                {
+                    state.Processor.CancellationToken.ThrowIfCancellationRequested();
+                }
+
+                ConvertRow(state.Source.GetRow(y), state.Target.GetRow(y), state.IsDecoding);
+            }
+        });
+
+    private static void ConvertRow(ReadOnlySpan<float> from, Span<float> to, bool decode)
     {
-        var from = source.Values;
-        var to = target.Values;
         for (var i = 0; i < from.Length; i += 4)
         {
-            if ((i & 0xFFFF) == 0)
-            {
-                _processor.CancellationToken.ThrowIfCancellationRequested();
-            }
-
             double alpha = from[i + 3];
             if (!(alpha > 0))
             {

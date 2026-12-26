@@ -28,18 +28,25 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// written reach it, and only where the blur of the area reaches. The working storage is rented before a pixel
 /// changes, from the allocation scope of the image, and kept until the session ends.
 /// </para>
+/// <para>
+/// <b>Workers.</b> The rows of an area of at least <see cref="MinPixelsForParallelPaint"/> pixels are split between up
+/// to <see cref="ImageConfiguration.MaxDegreeOfParallelism"/> workers (<see cref="EffectWorkers"/>), by batches of rows of the
+/// result: the workers blur along themselves the rows the batch needs that the ring does not have, wait for one another,
+/// then compute and write the rows of the batch. The ring holds a batch more than the rows of a blur by one worker. Every
+/// sum is made by one worker, in the order of the weights: the pixels are those of one worker.
+/// </para>
 /// </remarks>
 internal sealed partial class DrawingSession
 {
     private const double BlurRoundingOffset = 0.5 + (1.0 / 1048576);
 
+    /// <summary>The number of pixels of the result per worker between two times the workers of a blur wait for one another.</summary>
+    private const long MinBlurPixelsPerWorker = 32 * 1024;
+
     private PooledBuffer? _blurWeights;
     private long _blurWeightCapacity;
     private PooledBuffer? _blurRing;
     private long _blurRingCapacity;
-    private PooledBuffer? _blurScratch;
-    private PooledBuffer? _blurPixels;
-    private PooledBuffer? _blurColors;
     private PooledBuffer? _blurCoverage;
     private PooledBuffer? _blurRows;
     private long _blurRowCapacity;
@@ -128,9 +135,9 @@ internal sealed partial class DrawingSession
             _blurWeightCapacity = taps;
         }
 
-        // The blurred rows a row of the result needs: no more than the pixels have
-        var rows = Math.Min(taps, bounds.Height);
-        var ring = rows * area.Width * 4;
+        var workers = GetEffectWorkerCount(area.Width, area.Height);
+        var rows = GetBlurRingRows(taps, bounds, area, workers);
+        var ring = (long)rows * area.Width * 4;
         if (ring > _blurRingCapacity)
         {
             _blurRing?.Dispose();
@@ -149,14 +156,8 @@ internal sealed partial class DrawingSession
             _blurRowCapacity = rows;
         }
 
-        _blurScratch ??= ResampleWeights.Rent<double>(scope, 8L * Width);
-        _blurPixels ??= ResampleWeights.Rent<Rgba64>(scope, 2L * Width);
-        _blurColors ??= ResampleWeights.Rent<ushort>(scope, 4L * Width);
+        EnsureEffectScratch(workers, EffectRows.Blur);
         EnsureFullCoverageRow();
-        if (_clipDepth != 0)
-        {
-            EnsureCoverageRow();
-        }
     }
 
     /// <summary>Rents the row of full coverages that pixels are replaced with, when the session has none yet.</summary>
@@ -181,50 +182,101 @@ internal sealed partial class DrawingSession
     {
         var radius = GaussianKernel.GetRadius(sigma);
         var taps = (2 * radius) + 1;
-        var width = area.Width;
-        var weights = unsafe(MemoryMarshal.Cast<byte, double>(_blurWeights!.Span))[..taps];
-        GaussianKernel.Fill(sigma, weights);
-        var ringRows = Math.Min(taps, bounds.Height);
-        var ring = unsafe(MemoryMarshal.Cast<byte, float>(_blurRing!.Span));
-        var ringIndexes = unsafe(MemoryMarshal.Cast<byte, int>(_blurRows!.Span))[..ringRows];
-        ringIndexes.Fill(int.MinValue);
+        GaussianKernel.Fill(sigma, unsafe(MemoryMarshal.Cast<byte, double>(_blurWeights!.Span))[..taps]);
 
         // The pixel of the bounds the first weight of the first pixel of the area applies to, and the pixels of a row
         // the blur along it reads: beyond the bounds, those on their edges
         var firstColumn = area.Left - radius - bounds.Left;
         var readColumn = Math.Clamp(firstColumn, 0, bounds.Width - 1);
-        var readCount = Math.Clamp(firstColumn + width + taps - 2, 0, bounds.Width - 1) - readColumn + 1;
-        var scratch = unsafe(MemoryMarshal.Cast<byte, double>(_blurScratch!.Span));
-        var premultiplied = scratch[..(4 * readCount)];
-        var sums = scratch.Slice(4 * Width, 4 * width);
-        var pixels = unsafe(MemoryMarshal.Cast<byte, Rgba64>(_blurPixels!.Span));
-        var source = pixels[..readCount];
-        var samples = pixels.Slice(Width, width);
-        var colors = unsafe(MemoryMarshal.Cast<byte, ushort>(_blurColors!.Span))[..(4 * width)];
-        ReadOnlySpan<uint> full = unsafe(MemoryMarshal.Cast<byte, uint>(_blurCoverage!.Span))[..width];
+        var readCount = Math.Clamp(firstColumn + area.Width + taps - 2, 0, bounds.Width - 1) - readColumn + 1;
+        var workers = GetEffectWorkerCount(area.Width, area.Height);
+        var pass = new BlurPass(frame, storage, bounds, area, radius, GetBlurRingRows(taps, bounds, area, workers), firstColumn, readColumn, readCount, applyClip && _clipDepth != 0);
+
+        // The rows of a batch are written once the rows they need are blurred along themselves, which reads no row that was
+        // written: those come before all the rows still to read
+        var batch = workers == 1 ? 1 : GetBlurBatchRows(area.Width, workers);
+        var next = Math.Max(area.Top - radius, bounds.Top);
+        for (var y = area.Top; y < area.Bottom; y += batch)
+        {
+            var end = Math.Min(y + batch, area.Bottom);
+            var readEnd = Math.Min(end + radius, bounds.Bottom);
+            EffectWorkers.Run(readEnd - next, area.Width, workers, (Session: this, Pass: pass, First: next), static (state, start, end, worker) => state.Session.ReadBlurRows(state.Pass, state.First + start, state.First + end, worker));
+            next = Math.Max(next, readEnd);
+            EffectWorkers.Run(end - y, area.Width, workers, (Session: this, Pass: pass, First: y), static (state, start, end, worker) => state.Session.WriteBlurRows(state.Pass, state.First + start, state.First + end, worker));
+        }
+    }
+
+    /// <summary>Gets the number of blurred rows that are kept: those the rows of a batch of the result need, and no more than the pixels have.</summary>
+    private static int GetBlurRingRows(long taps, Rectangle bounds, Rectangle area, int workers)
+        => (int)Math.Min(workers == 1 ? taps : taps - 1 + GetBlurBatchRows(area.Width, workers), bounds.Height);
+
+    /// <summary>Gets the number of rows of the result that several workers compute between two times they wait for one another.</summary>
+    private static int GetBlurBatchRows(int width, int workers)
+        => EffectWorkers.TestIgnoreMinimumSize ? workers + 1 : (int)Math.Max(((workers * MinBlurPixelsPerWorker) - 1) / width, 0) + 1;
+
+    /// <summary>Blurs rows of the pixels along themselves, into their slots of the ring.</summary>
+    private void ReadBlurRows(in BlurPass pass, int first, int end, int worker)
+    {
+        var width = pass.Area.Width;
+        var weights = unsafe(MemoryMarshal.Cast<byte, double>(_blurWeights!.Span))[..((2 * pass.Radius) + 1)];
+        var ring = unsafe(MemoryMarshal.Cast<byte, float>(_blurRing!.Span));
+        var hasOpacity = unsafe(MemoryMarshal.Cast<byte, int>(_blurRows!.Span))[..pass.RingRows];
+        var scratch = _effectScratch[worker]!;
+        var premultiplied = scratch.BlurValues[..(4 * pass.ReadCount)];
+        var source = scratch.BlurPixels[..pass.ReadCount];
 
         // In linear light, the light of every 16-bit sample of each channel; none on the stored values
-        var transfer = _transfer;
-        var curves = _curves;
-        var isLinear = transfer != 0 || curves is not null;
         ReadOnlySpan<double> decodeRed = default;
         ReadOnlySpan<double> decodeGreen = default;
         ReadOnlySpan<double> decodeBlue = default;
-        if (curves is not null)
+        if (_curves is { } curves)
         {
             decodeRed = curves.GetDecode16(0);
             decodeGreen = curves.GetDecode16(1);
             decodeBlue = curves.GetDecode16(2);
         }
-        else if (isLinear)
+        else if (_transfer != 0)
         {
-            decodeRed = decodeGreen = decodeBlue = CicpTransfer.GetDecode16(transfer);
+            decodeRed = decodeGreen = decodeBlue = CicpTransfer.GetDecode16(_transfer);
         }
+
+        for (var row = first; row < end; row++)
+        {
+            if ((row & 15) == 0)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var slot = (row - pass.Bounds.Top) % pass.RingRows;
+            pass.Frame.ReadRgba64(pass.Storage, row, pass.Bounds.Left + pass.ReadColumn, source);
+            hasOpacity[slot] = BlurRow(source, premultiplied, weights, pass.FirstColumn - pass.ReadColumn, ring.Slice(slot * width * 4, width * 4), decodeRed, decodeGreen, decodeBlue) ? 1 : 0;
+        }
+    }
+
+    /// <summary>Computes rows of the result from the rows of the ring, and writes them.</summary>
+    private void WriteBlurRows(in BlurPass pass, int first, int end, int worker)
+    {
+        var bounds = pass.Bounds;
+        var area = pass.Area;
+        var width = area.Width;
+        var ringRows = pass.RingRows;
+        var taps = (2 * pass.Radius) + 1;
+        ReadOnlySpan<double> weights = unsafe(MemoryMarshal.Cast<byte, double>(_blurWeights!.Span))[..taps];
+        ReadOnlySpan<float> ring = unsafe(MemoryMarshal.Cast<byte, float>(_blurRing!.Span));
+        ReadOnlySpan<int> hasOpacity = unsafe(MemoryMarshal.Cast<byte, int>(_blurRows!.Span))[..ringRows];
+        ReadOnlySpan<uint> full = unsafe(MemoryMarshal.Cast<byte, uint>(_blurCoverage!.Span))[..width];
+        var scratch = _effectScratch[worker]!;
+        var sums = scratch.BlurValues.Slice(4 * Width, 4 * width);
+        var samples = scratch.BlurPixels.Slice(Width, width);
+        var colors = scratch.Colors[..(4 * width)];
+        var transfer = _transfer;
+        var curves = _curves;
+        var isLinear = transfer != 0 || curves is not null;
 
         // The rows of the ring a row of the result adds, and their weights: added a group at a time
         Span<int> offsets = stackalloc int[BlurKernels.MaxSummedRows];
         Span<double> rowWeights = stackalloc double[BlurKernels.MaxSummedRows];
-        for (var y = area.Top; y < area.Bottom; y++)
+        for (var y = first; y < end; y++)
         {
             if ((y & 15) == 0)
             {
@@ -235,25 +287,14 @@ internal sealed partial class DrawingSession
             var count = 0;
             for (var tap = 0; tap < taps; tap++)
             {
-                var row = y - radius + tap;
+                var row = y - pass.Radius + tap;
                 row = row < bounds.Top ? bounds.Top : row >= bounds.Bottom ? bounds.Bottom - 1 : row;
 
-                // The row of the pixels blurred along itself: read when a row of the result first needs it, which is
-                // before any row that was written reaches it
-                var slot = (row - bounds.Top) % ringRows;
-                var blurred = ring.Slice(slot * width * 4, width * 4);
-                if (ringIndexes[slot] != row && ringIndexes[slot] != ~row)
-                {
-                    frame.ReadRgba64(storage, row, bounds.Left + readColumn, source);
-                    ringIndexes[slot] = BlurRow(source, premultiplied, weights, firstColumn - readColumn, blurred, decodeRed, decodeGreen, decodeBlue) ? row : ~row;
-                }
-
                 // A row without any opacity where it is read adds nothing
-                if (ringIndexes[slot] != row)
+                var slot = (row - bounds.Top) % ringRows;
+                if (hasOpacity[slot] == 0)
                     continue;
 
-                // The taps of a row of the result read different rows, each in its own slot of the ring (or the same
-                // row twice at the edges): reading the rows of the next taps leaves those of the group as they are
                 offsets[count] = slot * width * 4;
                 rowWeights[count] = weights[tap];
                 if (++count == offsets.Length)
@@ -295,19 +336,19 @@ internal sealed partial class DrawingSession
                 }
             }
 
-            frame.ConvertDrawingColors(samples, colors);
+            pass.Frame.ConvertDrawingColors(samples, colors);
             var column = area.Left;
             var run = full;
             ReadOnlySpan<ushort> paint = colors;
-            if (applyClip && _clipDepth != 0)
+            if (pass.IsClipped)
             {
-                if (!ApplyClip(y, ref column, ref run, out var skipped))
+                if (!ApplyClip(y, ref column, ref run, out var skipped, GetEffectClipRow(worker)))
                     continue;
 
                 paint = paint.Slice(skipped * 4, run.Length * 4);
             }
 
-            frame.CompositePixels(storage, y, column, run, new DrawingSource(paint, CompositeMode.Source));
+            pass.Frame.CompositePixels(pass.Storage, y, column, run, new DrawingSource(paint, CompositeMode.Source));
         }
     }
 
@@ -369,14 +410,24 @@ internal sealed partial class DrawingSession
     {
         _blurWeights?.Dispose();
         _blurRing?.Dispose();
-        _blurScratch?.Dispose();
-        _blurPixels?.Dispose();
-        _blurColors?.Dispose();
         _blurCoverage?.Dispose();
         _blurRows?.Dispose();
-        _blurWeights = _blurRing = _blurScratch = _blurPixels = _blurColors = _blurCoverage = _blurRows = null;
+        _blurWeights = _blurRing = _blurCoverage = _blurRows = null;
         _blurWeightCapacity = 0;
         _blurRingCapacity = 0;
         _blurRowCapacity = 0;
     }
+    /// <summary>The blur of an area of a frame.</summary>
+    /// <param name="Frame">The frame.</param>
+    /// <param name="Storage">Its storage, held by the session.</param>
+    /// <param name="Bounds">The pixels that can be read.</param>
+    /// <param name="Area">The pixels that are blurred.</param>
+    /// <param name="Radius">The number of weights on each side of a pixel.</param>
+    /// <param name="RingRows">The number of rows of the ring.</param>
+    /// <param name="FirstColumn">The pixel of the bounds the first weight of the first pixel of the area applies to.</param>
+    /// <param name="ReadColumn">The first pixel of the bounds that is read.</param>
+    /// <param name="ReadCount">The number of pixels of a row that are read.</param>
+    /// <param name="IsClipped">Whether the pixels are replaced in proportion to the coverage of the clip.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct BlurPass(ImageFrame Frame, PixelStorage Storage, Rectangle Bounds, Rectangle Area, int Radius, int RingRows, int FirstColumn, int ReadColumn, int ReadCount, bool IsClipped);
 }

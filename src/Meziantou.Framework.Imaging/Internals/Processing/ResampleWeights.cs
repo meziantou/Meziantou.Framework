@@ -191,15 +191,18 @@ internal sealed class ResampleWeights : IDisposable
         _windows.Dispose();
     }
 
-    /// <summary>Rents a zeroed buffer of <paramref name="count"/> elements from the scope (temporary operation storage).</summary>
+    /// <summary>
+    /// Rents a buffer of <paramref name="count"/> elements from the scope (temporary operation storage), zeroed unless
+    /// <paramref name="clear"/> is <see langword="false"/>: every element is then written before it is read.
+    /// </summary>
     /// <exception cref="ImageResourceLimitException">The buffer exceeds the allocation limit or the maximum buffer length.</exception>
-    internal static PooledBuffer Rent<T>(AllocationScope scope, long count)
+    internal static PooledBuffer Rent<T>(AllocationScope scope, long count, bool clear = true)
         where T : unmanaged
     {
         if (!CheckedSizes.TryMultiply(Math.Max(count, 1), Unsafe.SizeOf<T>(), out var bytes) || bytes > CheckedSizes.MaxBufferLength)
             throw new ImageResourceLimitException(ImageResourceLimitKind.LiveAllocationBytes, scope.Limit, bytes);
 
-        return scope.Rent((int)bytes, AllocationKind.Temporary, clear: true);
+        return scope.Rent((int)bytes, AllocationKind.Temporary, clear);
     }
 
     /// <summary>

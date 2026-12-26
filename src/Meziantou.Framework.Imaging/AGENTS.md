@@ -1873,6 +1873,19 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   applied when the layer is drawn); ending it is `DrawImage` of that image at the origin, with the operator and the
   opacity of the layer. A layer whose callback throws is not drawn. Anything that composites must use the current
   `_frames` and go through `ApplyClip`, so that it works in a layer without knowing it.
+- The blurs, the shadows, the color matrices and the filter primitives of a session share their passes between workers
+  (`EffectWorkers.Run`, `FilterProcessor.ForRows`): chunks of whole lines (rows, or strips of 8 columns for the vertical
+  passes of `FilterProcessor`), taken by the workers in any order, for passes over at least 131,072 pixels, with at most
+  one worker per 32,768 pixels: with less, the workers of a sequence of short passes wait for one another for longer
+  than they compute when the cores are busy (a color matrix, which is one pass, keeps the 65,536 pixels of `RowBands`).
+  A running sum starts again on each line, so a chunk never changes the order of its additions: never split a line. What
+  a pass reads must not be what it writes, unless a line only reads itself. Prepare on the calling thread what the
+  primitives share (`context.GetInput`, `GetColor`, `ChargeConvolution`), and rent there the scratch of every worker
+  (`EnsureEffectScratch`, `FilterProcessor.Reserve`). With one worker, `Run` calls the callback without a closure: keep
+  the callbacks static, with a state. The callback of an `ImagePrimitive` runs on the calling thread.
+- A `FilterSurface` rented with `clear: false` holds the pixels of another image: every pixel must be written before it
+  is read. The result of a primitive is not cleared in its subregion unless `WritesEveryPixel` is `false`.
+  `ParallelEffectsGiveThePixelsOfOneWorker` draws on dirty buffers: add every new effect and primitive to its scenes.
 - A shadow (`DrawingSession.Shadows.cs`) is a layer whose alpha is blurred, moved and painted before the layer is
   drawn: the layer covers a margin around the bounds of the clip (the reach of the blur and of the offset), and the
   blur reads beyond it as its edge pixels (a shape that leaves the canvas keeps its shadow along the edge). The
@@ -2307,8 +2320,7 @@ thin public types over its `FontFace`.
   `Convolve`, the blurs (`GaussianBlur`, `BoxBlur`, `MedianBlur`, and `PercentileFilter`, which shares the median's
   plan), `Sharpen`, `DetectEdges`, `BilateralFilter` and `RadialBlur` (every pixel computed alone from a
   `WorkingFrameCopy`), the `Pixelate`, `OilPaint` and
-  `Flatten` effects (`EffectScratch`), the color matrices of a drawing session outside a clip (`ApplyColorMatrix`, a row of
-  colors per worker), `CloneAs` from or to a floating-point format (the integer conversions cost about a copy), the `ImageSimilarity` metrics (SSIM, PSNR, SSIMULACRA 2, Butteraugli, at every
+  `Flatten` effects (`EffectScratch`), the blurs, the shadows and the filters of a drawing session (`EffectWorkers`), `CloneAs` from or to a floating-point format (the integer conversions cost about a copy), the `ImageSimilarity` metrics (SSIM, PSNR, SSIMULACRA 2, Butteraugli, at every
   `SimilarityPrecision`) and the
   codec work listed below are parallel, and their result must not depend on the worker count (`ParallelConvolutionTests`,
   `ImageSimilarityTests.Metrics_DoNotDependOnTheWorkerCount`: a frame needs 65,536 pixels to get several workers). Split

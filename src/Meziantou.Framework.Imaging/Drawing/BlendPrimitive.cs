@@ -46,17 +46,22 @@ public sealed class BlendPrimitive : FilterPrimitive
 
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
-        var source = context.GetInput(0).Values;
-        var backdrop = context.GetInput(1).Values;
+        var processor = context.Processor;
+        processor.ForRows(subregion, (Primitive: this, Processor: processor, Source: context.GetInput(0), Backdrop: context.GetInput(1), Result: result, Area: subregion), static (state, top, bottom) =>
+            state.Primitive.EvaluateRows(state.Processor, state.Source.Values, state.Backdrop.Values, state.Result, state.Area, top, bottom));
+    }
+
+    private void EvaluateRows(FilterProcessor processor, ReadOnlySpan<float> source, ReadOnlySpan<float> backdrop, FilterSurface result, Rectangle subregion, int top, int bottom)
+    {
         var values = result.Values;
         Span<double> sourceColor = stackalloc double[3];
         Span<double> backdropColor = stackalloc double[3];
         Span<double> blended = stackalloc double[3];
-        for (var y = subregion.Top; y < subregion.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             if ((y & 63) == 0)
             {
-                context.Processor.CancellationToken.ThrowIfCancellationRequested();
+                processor.CancellationToken.ThrowIfCancellationRequested();
             }
 
             var offset = result.IndexOf(subregion.Left, y);

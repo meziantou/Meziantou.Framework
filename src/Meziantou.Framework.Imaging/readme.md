@@ -593,7 +593,7 @@ images of at least 65,536 pixels:
 
 - split into row bands: resizes, transformations, convolutions, blurs, medians and percentile filters, unsharp masks, the
   bilateral filter and the radial blurs, the `Pixelate`, `OilPaint` and `Flatten` effects, the color matrices
-  (`ApplyColorMatrix`, and `FilterBackdrop` outside a clip), the conversions of floating-point pixels (`CloneAs`), and
+  (`ApplyColorMatrix`), the conversions of floating-point pixels (`CloneAs`), and
   the `ImageSimilarity` comparisons (SSIM, PSNR, SSIMULACRA 2, Butteraugli, at every precision), and the HDR rendition
   of a gain map (`GainMapMetadata.Apply`, `AuxiliaryImageCollection.DecodeHdr`);
 - decoded and encoded: the MCU rows of JPEG frames (the inverse and forward DCT, the conversions; the entropy coding
@@ -606,10 +606,13 @@ images of at least 65,536 pixels:
   such rows for its large still images), and the post-processing filters of AVIF images (by row bands);
 - drawn: the shapes, images and layers whose rows may cover at least 131,072 pixels, by batches of rows while the
   calling thread sweeps the next rows: with antialiasing, the sweep only finds where the boundary of each row is, and
-  the workers compute the coverages of the row from it and composite it (texts, clip masks, shadows, blurs and filters
-  stay sequential, and so do the rectangles on whole pixels and the shapes drawn without antialiasing that are painted
-  with an opaque solid color, or a solid color with `CompositeMode.Source`, without clip or opacity: they are written as
-  fast as their coverages would be handed to the workers).
+  the workers compute the coverages of the row from it and composite it (texts and clip masks stay sequential, and so do
+  the rectangles on whole pixels and the shapes drawn without antialiasing that are painted with an opaque solid color,
+  or a solid color with `CompositeMode.Source`, without clip or opacity: they are written as fast as their coverages
+  would be handed to the workers);
+- drawn by chunks of rows or of columns: the blurs (`Blur`, `BlurBackdrop`), the shadows (`Shadow`, `InnerShadow`) and the
+  filters (`Filter`, `FilterBackdrop`, `BackdropLayer`, with every primitive of a `FilterGraph`), when they compute at least
+  131,072 pixels (65,536 for a single color matrix). The callback of an `ImagePrimitive` runs on the calling thread.
 
 The results are identical to the sequential ones: the same pixels, the same encoded bytes, and the same error (the one
 of the first unit that fails, a cancellation first). A worker writes only its own rows, and the floating-point sums of

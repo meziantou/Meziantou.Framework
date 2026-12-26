@@ -78,14 +78,19 @@ public sealed class CompositePrimitive : FilterPrimitive
 
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
-        var a = context.GetInput(0).Values;
-        var b = context.GetInput(1).Values;
+        var processor = context.Processor;
+        processor.ForRows(subregion, (Primitive: this, Processor: processor, First: context.GetInput(0), Second: context.GetInput(1), Result: result, Area: subregion), static (state, top, bottom) =>
+            state.Primitive.EvaluateRows(state.Processor, state.First.Values, state.Second.Values, state.Result, state.Area, top, bottom));
+    }
+
+    private void EvaluateRows(FilterProcessor processor, ReadOnlySpan<float> a, ReadOnlySpan<float> b, FilterSurface result, Rectangle subregion, int top, int bottom)
+    {
         var values = result.Values;
-        for (var y = subregion.Top; y < subregion.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             if ((y & 63) == 0)
             {
-                context.Processor.CancellationToken.ThrowIfCancellationRequested();
+                processor.CancellationToken.ThrowIfCancellationRequested();
             }
 
             var offset = result.IndexOf(subregion.Left, y);

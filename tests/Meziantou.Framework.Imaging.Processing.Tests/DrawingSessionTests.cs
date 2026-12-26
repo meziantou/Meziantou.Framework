@@ -1010,6 +1010,410 @@ public sealed class DrawingSessionTests
         }
     }
 
+    private static readonly string[] ParallelEffectNames =
+    [
+        "blur", "large-blur", "linear-light-blur", "clipped-blur", "blur-backdrop", "clipped-blur-backdrop", "shadow", "clipped-shadow", "sharp-shadow", "inner-shadow",
+        "color-matrix", "color-matrix-backdrop", "clipped-color-matrix-backdrop", "weights-filter", "weights-filter-clamp", "boxes-filter", "boxes-filter-repeat",
+        "drop-shadow-filter", "shadow-only-filter", "far-shadow-filter", "color-matrix-filter", "quantize-filter", "filter-chain", "backdrop-layer",
+        "blend", "color-matrix-primitive", "component-transfer", "composite", "arithmetic-composite", "convolution", "convolution-alpha", "diffuse-lighting", "specular-lighting",
+        "displacement", "drop-shadow-primitive", "flood", "blur-primitive", "image-primitive", "merge", "morphology", "offset", "tile", "turbulence", "stitched-turbulence", "subregions",
+    ];
+
+    public static TheoryData<string, PixelFormat> ParallelEffects()
+    {
+        var data = new TheoryData<string, PixelFormat>();
+        foreach (var effect in ParallelEffectNames)
+        {
+            data.Add(effect, PixelFormat.Rgba32);
+        }
+
+        foreach (var format in new[] { PixelFormat.Rgb24, PixelFormat.Gray8, PixelFormat.Rgba64, PixelFormat.RgbaFloat })
+        {
+            foreach (var effect in new[] { "blur", "blur-backdrop", "shadow", "inner-shadow", "color-matrix", "color-matrix-backdrop", "boxes-filter", "backdrop-layer" })
+            {
+                data.Add(effect, format);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ParallelEffects))]
+    public void ParallelEffectsGiveThePixelsOfOneWorker(string effect, PixelFormat format)
+    {
+        // The passes are shared whatever their size, by chunks of a line: the images are small, and some have fewer lines
+        // than workers
+        foreach (var (width, height) in new[] { (97, 71), (131, 5), (3, 90) })
+        {
+            var expected = RenderParallelEffect(effect, format, width, height, workers: 1, new SlabPool(), out var sequentialPasses);
+            Assert.Equal(0, sequentialPasses);
+            foreach (var workers in new[] { 2, 3, 8, 16 })
+            {
+                // The buffers of the second image hold what the first one left in them: what is not cleared must be written
+                var pool = new SlabPool();
+                RenderParallelEffect(effect, format, width + 1, height + 1, workers, pool, out _);
+                var pixels = RenderParallelEffect(effect, format, width, height, workers, pool, out var passes);
+                Assert.True(passes > 0, $"{effect} {width}x{height} with {workers} workers was computed on the calling thread only.");
+                Assert.True(expected.AsSpan().SequenceEqual(pixels), $"{effect} {width}x{height} with {workers} workers differs.");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("blur")]
+    [InlineData("blur-backdrop")]
+    [InlineData("shadow")]
+    [InlineData("inner-shadow")]
+    [InlineData("color-matrix-backdrop")]
+    [InlineData("weights-filter")]
+    [InlineData("boxes-filter")]
+    [InlineData("backdrop-layer")]
+    [InlineData("specular-lighting")]
+    public void LargeParallelEffectsGiveThePixelsOfOneWorker(string effect)
+    {
+        var expected = RenderParallelEffect(effect, PixelFormat.Rgba32, 613, 509, workers: 1, new SlabPool(), out _, ignoreMinimumSize: false);
+        foreach (var workers in new[] { 2, 7 })
+        {
+            var pixels = RenderParallelEffect(effect, PixelFormat.Rgba32, 613, 509, workers, new SlabPool(), out var passes, ignoreMinimumSize: false);
+            Assert.True(passes > 0, $"{effect} with {workers} workers was computed on the calling thread only.");
+            Assert.True(expected.AsSpan().SequenceEqual(pixels), $"{effect} with {workers} workers differs.");
+        }
+    }
+
+    [Fact]
+    public void ParallelEffectsPaintEveryFrame()
+    {
+        byte[][] Render(int workers)
+        {
+            using var image = new Image<Rgba32>(90, 60, new Rgba32(200, 220, 255), new ImageConfiguration { MaxDegreeOfParallelism = workers });
+            image.AppendFrame();
+            image.Frames[1].Draw(static canvas => canvas.Fill(new SolidBrush(new Rgba32(10, 200, 30))), Ct);
+            EffectWorkers.TestIgnoreMinimumSize = true;
+            try
+            {
+                foreach (var effect in new[] { "blur-backdrop", "blur", "shadow", "inner-shadow", "color-matrix-backdrop", "backdrop-layer" })
+                {
+                    image.Draw(canvas => DrawParallelEffect(canvas, effect, 90, 60), Ct);
+                }
+            }
+            finally
+            {
+                EffectWorkers.TestIgnoreMinimumSize = false;
+            }
+
+            return [Bytes(image.Frames[0]), Bytes(image.Frames[1])];
+        }
+
+        var expected = Render(1);
+        Assert.Equal(expected, Render(4));
+    }
+
+    [Theory]
+    [InlineData(1, 4096, 4096, 1)]
+    [InlineData(8, 512, 255, 1)]
+    [InlineData(8, 0, 100, 1)]
+    [InlineData(8, 512, 256, 4)]
+    [InlineData(8, 1024, 768, 8)]
+    [InlineData(3, 4096, 4096, 3)]
+    public void TheNumberOfWorkersOfAnEffectIsBoundedByItsPixelsAndTheConfiguration(int maxDegreeOfParallelism, int width, int height, int expected)
+        => Assert.Equal(expected, EffectWorkers.GetWorkerCount(width, height, maxDegreeOfParallelism));
+
+    [Fact]
+    public void SmallEffectsAreComputedOnTheCallingThread()
+    {
+        foreach (var effect in ParallelEffectNames)
+        {
+            RenderParallelEffect(effect, PixelFormat.Rgba32, 97, 71, workers: 8, new SlabPool(), out var passes, ignoreMinimumSize: false);
+            Assert.Equal(0, passes, message: effect);
+        }
+    }
+
+    // Not an outer shadow: it is a paint of its own, and the drawing over it is another one, which rents after it
+    [Theory]
+    [InlineData("blur")]
+    [InlineData("clipped-blur-backdrop")]
+    [InlineData("inner-shadow")]
+    [InlineData("clipped-color-matrix-backdrop")]
+    [InlineData("weights-filter")]
+    [InlineData("boxes-filter")]
+    [InlineData("morphology")]
+    public void AnAllocationFailureAtAnyRentalOfAParallelEffectLeavesTheImageUnchanged(string effect)
+    {
+        var configuration = new ImageConfiguration { MaxDegreeOfParallelism = 4 };
+        var completed = false;
+        for (var failing = 0; !completed; failing++)
+        {
+            Assert.True(failing < 128, "Too many rentals for one effect");
+            var pool = new SlabPool();
+            using var image = new Image<Rgba32>(configuration, new Size(97, 71), new AllocationScope(configuration.Limits, pool), layoutOptions: null);
+            image.Draw(DrawParallelEffectBackdrop, Ct);
+            var pixels = DrawingTestSupport.ReadSamples(image.Frames[0]);
+            var live = image.Owner.Scope.LiveBytes;
+            var rentals = 0;
+            pool.RentFailureInjector = _ => rentals++ == failing ? new InjectedAllocationFailureException() : null;
+            EffectWorkers.TestIgnoreMinimumSize = true;
+            try
+            {
+                image.Draw(canvas => DrawParallelEffect(canvas, effect, 97, 71), Ct);
+                completed = true;
+            }
+            catch (InjectedAllocationFailureException)
+            {
+                Assert.Equal(pixels, DrawingTestSupport.ReadSamples(image.Frames[0]));
+            }
+            finally
+            {
+                EffectWorkers.TestIgnoreMinimumSize = false;
+            }
+
+            pool.RentFailureInjector = null;
+            Assert.Equal(live, image.Owner.Scope.LiveBytes);
+            Assert.Equal(0, image.Owner.ActiveLeaseCount);
+        }
+    }
+
+    [Fact]
+    public void ParallelEffectsAreCanceledAndReleaseTheirScratch()
+    {
+        foreach (var effect in new[] { "blur", "blur-backdrop", "shadow", "weights-filter", "boxes-filter", "specular-lighting", "turbulence" })
+        {
+            using var cancellation = new CancellationTokenSource();
+            using var image = new Image<Rgba32>(97, 71, new ImageConfiguration { MaxDegreeOfParallelism = 4 });
+            var live = image.Owner.Scope.LiveBytes;
+            EffectWorkers.TestIgnoreMinimumSize = true;
+            EffectWorkers.TestPassObserver = _ => cancellation.Cancel();
+            try
+            {
+                Assert.Throws<OperationCanceledException>(() => image.Draw(canvas => DrawParallelEffect(canvas, effect, 97, 71), cancellation.Token));
+            }
+            finally
+            {
+                EffectWorkers.TestPassObserver = null;
+                EffectWorkers.TestIgnoreMinimumSize = false;
+            }
+
+            Assert.Equal(live, image.Owner.Scope.LiveBytes);
+            Assert.Equal(0, image.Owner.ActiveLeaseCount);
+            image.Draw(static canvas => canvas.Fill(White), Ct);
+        }
+    }
+
+    /// <summary>Renders an effect on an image of a pixel format, and gives its bytes and the number of passes that workers shared.</summary>
+    private static byte[] RenderParallelEffect(string effect, PixelFormat format, int width, int height, int workers, SlabPool pool, out int passes, bool ignoreMinimumSize = true)
+    {
+        var configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers };
+        var scope = new AllocationScope(configuration.Limits, pool);
+        var size = new Size(width, height);
+        using Image image = format switch
+        {
+            PixelFormat.Rgba32 => new Image<Rgba32>(configuration, size, scope, layoutOptions: null),
+            PixelFormat.Rgb24 => new Image<Rgb24>(configuration, size, scope, layoutOptions: null),
+            PixelFormat.Gray8 => new Image<Gray8>(configuration, size, scope, layoutOptions: null),
+            PixelFormat.Rgba64 => new Image<Rgba64>(configuration, size, scope, layoutOptions: null),
+            PixelFormat.RgbaFloat => new Image<RgbaFloat>(configuration, size, scope, layoutOptions: null),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, "The format is not a format of the parallel effects."),
+        };
+        image.Draw(DrawParallelEffectBackdrop, Ct);
+        var count = 0;
+        EffectWorkers.TestIgnoreMinimumSize = ignoreMinimumSize;
+        EffectWorkers.TestPassObserver = passWorkers =>
+        {
+            Assert.InRange(passWorkers, 2, workers);
+            count++;
+        };
+
+        try
+        {
+            image.Draw(canvas => DrawParallelEffect(canvas, effect, width, height), Ct);
+        }
+        finally
+        {
+            EffectWorkers.TestPassObserver = null;
+            EffectWorkers.TestIgnoreMinimumSize = false;
+        }
+
+        passes = count;
+        return Bytes(image.Frames[0]);
+    }
+
+    private static void DrawParallelEffectBackdrop(DrawingCanvas canvas)
+    {
+        canvas.Fill(new LinearGradientBrush(new PointD(0, 0), new PointD(canvas.Width, canvas.Height), [new GradientStop(0, new Rgba32(255, 10, 0, 90)), new GradientStop(0.5, new Rgba32(30, 200, 250)), new GradientStop(1, new Rgba32(0, 250, 90, 230))]));
+        for (var x = 0; x < canvas.Width; x += 11)
+        {
+            canvas.FillRectangle(new SolidBrush(new Rgba32((byte)(x * 5), 40, (byte)(255 - x), 170)), new RectangleD(x, 0, 4.5, canvas.Height));
+        }
+    }
+
+    private static void DrawParallelEffect(DrawingCanvas canvas, string effect, int width, int height)
+    {
+        var center = new PointD(width / 2.0, height / 2.0);
+        var region = new VectorPathBuilder().AddEllipse(center, width * 0.42, height * 0.45).Build();
+        var color = new Rgba32(20, 40, 160, 200);
+        var offset = new PointD(3.4, -2.6);
+        var gamma = new ComponentTransferPrimitive { Red = TransferFunction.CreateGamma(1, 0.7, 0), Green = TransferFunction.CreateTable(0.1, 0.9, 0.4), Alpha = TransferFunction.CreateLinear(0.9, 0) };
+        switch (effect)
+        {
+            case "blur":
+                canvas.Blur(2.7, DrawShape);
+                break;
+            case "large-blur":
+                canvas.Blur(14, DrawShape);
+                break;
+            case "linear-light-blur":
+                canvas.Compositing(CompositingSpace.LinearSrgb, inner => inner.Blur(2.7, DrawShape));
+                break;
+            case "clipped-blur":
+                canvas.Clip(region, inner => inner.Blur(2.7, DrawShape));
+                break;
+            case "blur-backdrop":
+                canvas.BlurBackdrop(3.1);
+                break;
+            case "clipped-blur-backdrop":
+                canvas.Clip(region, static inner => inner.BlurBackdrop(3.1));
+                break;
+            case "shadow":
+                canvas.Shadow(color, offset, 2.2, DrawShape);
+                break;
+            case "clipped-shadow":
+                canvas.Clip(region, inner => inner.Shadow(color, offset, 2.2, DrawShape));
+                break;
+            case "sharp-shadow":
+                canvas.Shadow(color, offset, 0.4, DrawShape);
+                break;
+            case "inner-shadow":
+                canvas.InnerShadow(color, offset, 2.2, DrawShape);
+                break;
+            case "color-matrix":
+                canvas.Filter(ColorMatrix.CreateHueRotation(70), DrawShape);
+                break;
+            case "color-matrix-backdrop":
+                canvas.FilterBackdrop(ColorMatrix.CreateSepia(0.8));
+                break;
+            case "clipped-color-matrix-backdrop":
+                canvas.Clip(region, static inner => inner.FilterBackdrop(ColorMatrix.CreateSepia(0.8)));
+                break;
+            case "weights-filter":
+                canvas.Filter(new BlurFilter(1.3, 0.8), DrawShape);
+                break;
+            case "weights-filter-clamp":
+                canvas.Filter(new BlurFilter(1.3) { EdgeMode = FilterEdgeMode.Duplicate }, DrawShape);
+                break;
+            case "boxes-filter":
+                canvas.Filter(new BlurFilter(5.2, 3.7), DrawShape);
+                break;
+            case "boxes-filter-repeat":
+                canvas.Filter(new BlurFilter(5.2) { EdgeMode = FilterEdgeMode.Wrap }, DrawShape);
+                break;
+            case "drop-shadow-filter":
+                canvas.Filter(new DropShadowFilter(color, offset, 2.4), DrawShape);
+                break;
+            case "shadow-only-filter":
+                canvas.Filter(new DropShadowFilter(color, offset, 1.1) { ShadowOnly = true }, DrawShape);
+                break;
+            case "far-shadow-filter":
+                canvas.Filter(new DropShadowFilter(color, new PointD(3000.5, 1.25), 2.4), inner =>
+                {
+                    DrawShape(inner);
+                    inner.FillRectangle(new SolidBrush(new Rgba32(250, 90, 10)), new RectangleD(-3000, 0, width * 0.8, height * 0.9));
+                });
+                break;
+            case "color-matrix-filter":
+                canvas.Filter(new ColorMatrixFilter(ColorMatrix.CreateSaturation(0.2)), DrawShape);
+                break;
+            case "quantize-filter":
+                canvas.Filter(new QuantizeFilter(7), DrawShape);
+                break;
+            case "filter-chain":
+                canvas.Filter(new FilterChain(new BlurFilter(2.5), new ColorMatrixFilter(ColorMatrix.CreateHueRotation(120)), new DropShadowFilter(color, offset, 1)), DrawShape);
+                break;
+            case "backdrop-layer":
+                canvas.BackdropLayer(new BlurFilter(3.3), new RectangleD(1, 1, width - 2, height - 2), 0.8, DrawShape);
+                break;
+            case "blend":
+                Graph(canvas, gamma, new BlendPrimitive(BlendMode.SoftLight, FilterInput.SourceGraphic));
+                break;
+            case "color-matrix-primitive":
+                Graph(canvas, new ColorMatrixPrimitive(ColorMatrix.CreateHueRotation(40)));
+                break;
+            case "component-transfer":
+                Graph(canvas, gamma);
+                break;
+            case "composite":
+                Graph(canvas, new OffsetPrimitive(offset), new CompositePrimitive(FilterCompositeOperator.Xor, FilterInput.SourceGraphic));
+                break;
+            case "arithmetic-composite":
+                Graph(canvas, new OffsetPrimitive(offset), new CompositePrimitive(FilterCompositeOperator.Arithmetic, FilterInput.SourceGraphic) { K1 = 0.4, K2 = 0.5, K3 = 0.3, K4 = 0.05 });
+                break;
+            case "convolution":
+                Graph(canvas, new ConvolveMatrixPrimitive(3, 2, [0.2, -1, 0.4, 0.3, 2, -0.6]) { Bias = 0.1 });
+                break;
+            case "convolution-alpha":
+                Graph(canvas, new ConvolveMatrixPrimitive(2, 3, [0.2, -1, 0.4, 0.3, 2, -0.6]) { PreserveAlpha = true, EdgeMode = FilterEdgeMode.Wrap });
+                break;
+            case "diffuse-lighting":
+                Graph(canvas, new DiffuseLightingPrimitive(new DistantLight(40, 50), new Rgba32(255, 240, 200)) { Input = FilterInput.SourceAlpha, SurfaceScale = 6 });
+                break;
+            case "specular-lighting":
+                Graph(canvas, new GaussianBlurPrimitive(2) { Input = FilterInput.SourceAlpha }, new SpecularLightingPrimitive(new PointLight(width * 0.3, 4, 30), new Rgba32(255, 240, 200)) { SurfaceScale = 6, SpecularExponent = 9 });
+                break;
+            case "displacement":
+                Graph(canvas, new DisplacementMapPrimitive(17, FilterInput.SourceGraphic) { XChannel = FilterChannel.Red, YChannel = FilterChannel.Blue });
+                break;
+            case "drop-shadow-primitive":
+                Graph(canvas, new DropShadowPrimitive(color, offset, 2.6, 1.2));
+                break;
+            case "flood":
+                Graph(canvas, new FloodPrimitive(color));
+                break;
+            case "blur-primitive":
+                Graph(canvas, new GaussianBlurPrimitive(2.6, 1.2) { EdgeMode = FilterEdgeMode.Mirror });
+                break;
+            case "image-primitive":
+                Graph(canvas, new ImagePrimitive(DrawShape), new OffsetPrimitive(offset));
+                break;
+            case "merge":
+                Graph(canvas, new OffsetPrimitive(offset), new MergePrimitive(FilterInput.SourceAlpha, FilterInput.Previous, FilterInput.SourceGraphic));
+                break;
+            case "morphology":
+                Graph(canvas, new MorphologyPrimitive(FilterMorphologyOperator.Dilate, 2, 3), new MorphologyPrimitive(FilterMorphologyOperator.Erode, 4, 1));
+                break;
+            case "offset":
+                Graph(canvas, new OffsetPrimitive(offset));
+                break;
+            case "tile":
+                Graph(canvas, new OffsetPrimitive(default) { Subregion = new RectangleD(width * 0.3, height * 0.3, 14, 9) }, new TilePrimitive());
+                break;
+            case "turbulence":
+                Graph(canvas, new TurbulencePrimitive(FilterTurbulenceType.Turbulence, 0.05, 0.08, 3, 11));
+                break;
+            case "stitched-turbulence":
+                Graph(canvas, new TurbulencePrimitive(FilterTurbulenceType.FractalNoise, 0.05, 0.08, 2, 3) { StitchTiles = true });
+                break;
+            case "subregions":
+                // Results that cover a part of the surfaces, or nothing: the other pixels are transparent
+                Graph(
+                    canvas,
+                    new FloodPrimitive(color) { Subregion = new RectangleD(width * 0.2, height * 0.1, width * 0.5, height * 0.6) },
+                    new GaussianBlurPrimitive(3) { Subregion = new RectangleD(width * 0.1, 0, width * 0.7, height * 0.5) },
+                    new DisplacementMapPrimitive(9, FilterInput.SourceGraphic) { Input = FilterInput.SourceGraphic, Subregion = new RectangleD(width * 0.4, height * 0.2, width, height) },
+                    new FloodPrimitive(color) { Subregion = new RectangleD(-50, -50, 10, 10) },
+                    new MergePrimitive(FilterInput.FromResult(3), FilterInput.FromResult(1), FilterInput.FromResult(2)) { Subregion = new RectangleD(0, 0, width * 0.9, height * 0.8) });
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(effect), effect, "Unknown effect.");
+        }
+
+        void Graph(DrawingCanvas canvas, params FilterPrimitive[] primitives) => canvas.Filter(new FilterGraph(primitives), DrawShape);
+
+        void DrawShape(DrawingCanvas inner)
+        {
+            inner.FillEllipse(new LinearGradientBrush(new PointD(0, 0), new PointD(width, height), [new GradientStop(0, new Rgba32(250, 200, 0)), new GradientStop(1, new Rgba32(120, 0, 200, 120))]), center, width * 0.46, height * 0.44);
+            inner.FillRectangle(new SolidBrush(new Rgba32(0, 90, 40, 180)), new RectangleD(-2, height * 0.4, width * 0.7, 6.5));
+        }
+    }
+
     /// <summary>Renders a scene on an image of a pixel format, and gives its bytes and the number of batches that workers composited.</summary>
     private static byte[] RenderParallelScene(string scene, PixelFormat format, int width, int height, int workers, out int batches)
     {

@@ -60,21 +60,31 @@ public sealed class DisplacementMapPrimitive : FilterPrimitive
     // The color of a value left by the running sums of a blur is anything, and so is where it moves a pixel from
     internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => !isAfterReach && GetLeast(inputs) == FilterLocality.Local ? FilterLocality.Local : FilterLocality.Everywhere;
 
+    // The pixels the primitive has nothing for are left as they are
+    internal override bool WritesEveryPixel => false;
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         var input = context.GetInput(0);
         var map = context.GetInput(1, ColorSpace);
         var edges = Rectangle.Intersect(context.GetInputSubregion(0), input.Bounds);
-        var scaleX = Scale * context.Processor.ScaleX;
-        var scaleY = Scale * context.Processor.ScaleY;
+        var processor = context.Processor;
+        processor.ForRows(subregion, (Primitive: this, Processor: processor, Input: input, Map: map, Edges: edges, Result: result, Area: subregion), static (state, top, bottom) =>
+            state.Primitive.EvaluateRows(state.Processor, state.Input, state.Map, state.Edges, state.Result, state.Area, top, bottom));
+    }
+
+    private void EvaluateRows(FilterProcessor processor, FilterSurface input, FilterSurface map, Rectangle edges, FilterSurface result, Rectangle subregion, int top, int bottom)
+    {
+        var scaleX = Scale * processor.ScaleX;
+        var scaleY = Scale * processor.ScaleY;
         var source = input.Values;
         var colors = map.Values;
         var values = result.Values;
-        for (var y = subregion.Top; y < subregion.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             if ((y & 63) == 0)
             {
-                context.Processor.CancellationToken.ThrowIfCancellationRequested();
+                processor.CancellationToken.ThrowIfCancellationRequested();
             }
 
             for (var x = subregion.Left; x < subregion.Right; x++)

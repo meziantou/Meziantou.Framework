@@ -69,7 +69,7 @@ public sealed class GaussianBlurPrimitive : FilterPrimitive
 
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
-        context.GetInput(0).Values.CopyTo(result.Values);
+        context.Processor.Copy(context.GetInput(0), result, result.Bounds);
         var processor = context.Processor;
         var edges = processor.Edges;
         var extent = processor.Extent;
@@ -84,6 +84,6 @@ public sealed class GaussianBlurPrimitive : FilterPrimitive
             processor.Extent = extent;
         }
 
-        FilterGraphContext.ClearOutside(result, subregion);
+        processor.ClearOutside(result, subregion);
     }
 }

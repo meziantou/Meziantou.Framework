@@ -38,15 +38,21 @@ public sealed class OffsetPrimitive : FilterPrimitive
 
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
-        var input = context.GetInput(0);
-        var (dx, dy) = context.Processor.MapVector(Offset);
+        var processor = context.Processor;
+        processor.ForRows(subregion, (Processor: processor, Input: context.GetInput(0), Vector: processor.MapVector(Offset), Result: result, Area: subregion), static (state, top, bottom) =>
+            MoveRows(state.Processor, state.Input, state.Vector, state.Result, state.Area, top, bottom));
+    }
+
+    private static void MoveRows(FilterProcessor processor, FilterSurface input, (double X, double Y) vector, FilterSurface result, Rectangle subregion, int top, int bottom)
+    {
+        var (dx, dy) = vector;
         var values = result.Values;
         Span<double> color = stackalloc double[4];
-        for (var y = subregion.Top; y < subregion.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             if ((y & 63) == 0)
             {
-                context.Processor.CancellationToken.ThrowIfCancellationRequested();
+                processor.CancellationToken.ThrowIfCancellationRequested();
             }
 
             for (var x = subregion.Left; x < subregion.Right; x++)

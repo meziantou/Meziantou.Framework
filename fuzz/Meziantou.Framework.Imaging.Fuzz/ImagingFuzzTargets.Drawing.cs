@@ -267,6 +267,107 @@ public static partial class ImagingFuzzTargets
     }
 
     /// <summary>
+    /// The blurs, the shadows and the filters are computed by several workers when they are large: they must give the pixels
+    /// of one worker, bit for bit, whatever the number of workers and the number of lines each of them computes. The passes
+    /// are shared whatever their size (<see cref="EffectWorkers.TestIgnoreMinimumSize"/>). The input is a byte of format, a
+    /// byte of workers (2 to 17) and a byte of effect, then the bytes the generator reads its choices from: the size, the
+    /// backdrop, the filter, the shapes.
+    /// </summary>
+    [FuzzTarget("imaging-parallel-effect")]
+    [FuzzSeedSource(nameof(GetDrawingEffectSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ParallelEffectTarget(byte formatByte, byte workersByte, byte effect, ReadOnlySpan<byte> data)
+    {
+        var bytes = data.ToArray();
+        var format = DrawableFormats[formatByte % DrawableFormats.Length];
+        var expected = Render(workers: 1);
+        var actual = Render(2 + (workersByte & 15));
+
+        // The scratch of the workers may exceed a limit that the one of one worker does not
+        if (expected is not null && actual is not null)
+        {
+            FuzzAssert.True(expected.AsSpan().SequenceEqual(actual), $"The effect of {2 + (workersByte & 15)} workers differs from the one of one worker ({format}, effect {effect % 7})");
+        }
+
+        byte[]? Render(int workers)
+        {
+            var input = new DrawingInput(bytes);
+            var width = input.Next(1, 120);
+            var height = input.Next(1, 90);
+            using var image = CreateDrawingImage(format, width, height, new ImageConfiguration { MaxDegreeOfParallelism = workers }, input);
+            var filter = CreateDrawingFilter(input);
+            var clip = new RectangleD((input.NextDouble() * 1.2 * width) - (0.2 * width), (input.NextDouble() * 1.2 * height) - (0.2 * height), input.NextDouble() * width, input.NextDouble() * height);
+            var isClipped = input.Chance(50);
+            var shape = new RectangleD((input.NextDouble() * 1.4 * width) - (0.2 * width), (input.NextDouble() * 1.4 * height) - (0.2 * height), input.NextDouble() * width, input.NextDouble() * height);
+            var color = CreateDrawingColor(input);
+            var otherColor = CreateDrawingColor(input);
+            var offset = new PointD((input.NextDouble() - 0.5) * 20, (input.NextDouble() - 0.5) * 20);
+            var blur = input.Chance(20) ? 5 + (input.NextDouble() * 20) : input.NextDouble() * 5;
+            var matrix = ColorMatrix.CreateHueRotation(input.NextDouble() * 360);
+            var space = (CompositingSpace)input.Next(2);
+            EffectWorkers.TestIgnoreMinimumSize = true;
+            try
+            {
+                image.Draw(canvas => canvas.Compositing(space, inner =>
+                {
+                    if (isClipped)
+                    {
+                        inner.Clip(new VectorPathBuilder().AddEllipse(new PointD(clip.X + (clip.Width / 2), clip.Y + (clip.Height / 2)), clip.Width / 2, clip.Height / 2).Build(), Paint);
+                    }
+                    else
+                    {
+                        Paint(inner);
+                    }
+                }));
+            }
+            catch (ImageResourceLimitException)
+            {
+                return null;
+            }
+            finally
+            {
+                EffectWorkers.TestIgnoreMinimumSize = false;
+            }
+
+            return GetPixelBytes(image.Frames[0]);
+
+            void Paint(DrawingCanvas canvas)
+            {
+                switch (effect % 7)
+                {
+                    case 0:
+                        canvas.Blur(blur, DrawShape);
+                        break;
+                    case 1:
+                        canvas.Shadow(otherColor, offset, blur, DrawShape);
+                        break;
+                    case 2:
+                        canvas.InnerShadow(otherColor, offset, blur, DrawShape);
+                        break;
+                    case 3:
+                        canvas.BlurBackdrop(blur);
+                        break;
+                    case 4:
+                        canvas.FilterBackdrop(matrix);
+                        break;
+                    case 5:
+                        canvas.BackdropLayer(filter, clip, 0.75, DrawShape);
+                        break;
+                    default:
+                        canvas.Filter(filter, DrawShape);
+                        break;
+                }
+            }
+
+            void DrawShape(DrawingCanvas canvas)
+            {
+                canvas.FillEllipse(color, new PointD(shape.X, shape.Y), shape.Width, shape.Height);
+                canvas.FillRectangle(otherColor, shape);
+            }
+        }
+    }
+
+    /// <summary>
     /// After the events of a height, the sweep passes quickly over the edges whose winding number did not change and
     /// computes again only the crossings of the pairs of neighbors that are new or that cross: the coverages must be those
     /// of the walk that updates every edge and every pair it passes (<see cref="CoverageRasterizer.WalksEveryEdge"/>), bit

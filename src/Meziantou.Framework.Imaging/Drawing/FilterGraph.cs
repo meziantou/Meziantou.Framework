@@ -83,21 +83,21 @@ public sealed class FilterGraph : Filter
         context.Run(surface);
     }
 
-    internal override void ApplyToLayer(FilterProcessor processor, ImageFrame frame, PixelStorage storage, Rectangle bounds, Span<Rgba64> row)
+    internal override void ApplyToLayer(FilterProcessor processor, ImageFrame frame, PixelStorage storage, Rectangle bounds)
     {
         // The result is transparent beyond the pixels of the context (the region when the drawing is read, the pixels the
         // subregions cover otherwise): only those are read and computed, which keeps a small region of a large layer in
         // the buffer pool
         using var context = new FilterGraphContext(processor, bounds, _primitives, Region);
-        using (var surface = new FilterSurface(processor.Scope, context.Bounds))
+        using (var surface = new FilterSurface(processor.Scope, context.Bounds, clear: false))
         {
             if (context.ReadsSource)
             {
-                FilterProcessor.Read(frame, storage, surface, row);
+                processor.Read(frame, storage, surface);
             }
 
             context.Run(surface);
-            FilterProcessor.Write(surface, storage, context.Bounds);
+            processor.Write(surface, storage, context.Bounds);
         }
 
         FilterProcessor.Clear(storage, bounds, context.Bounds);

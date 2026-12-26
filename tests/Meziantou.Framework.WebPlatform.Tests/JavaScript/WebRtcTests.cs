@@ -1519,6 +1519,9 @@ public sealed class WebRtcTests : IDisposable
         Assert.Empty(_errors.Select(error => error.Message));
         Assert.Equal("InvalidStateError|sender,RTCEncodedVideoFrame,key,true,4,2,video/VP8|receiver,RTCEncodedVideoFrame,key,true,4,2,video/VP8", document.Title);
 
+        // The worker posts its message before it writes the frame: the page creates the decoder when it receives the written frame
+        await _contexts.WaitUntilAsync(() => codecs.CreatedCodecs >= 2, () => "The codecs are not created: " + codecs.CreatedCodecs);
+
         // The codecs are released with the page
         Assert.Equal((2, 0), (codecs.CreatedCodecs, codecs.DisposedCodecs));
         context.Dispose();

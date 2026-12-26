@@ -1448,8 +1448,23 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [InlineData("<script>addEventListener('x', () => { for(;;); }); setTimeout(() => dispatchEvent(new Event('x')))</script>")]
     public void Limits_AreReportedAndThePageGoesOn(string html, string expected = "The script exceeded its time limit")
     {
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(300), MemoryLimit = 64 * 1024 * 1024 });
-        var document = Load(html + "<script>document.title = 'next'; Promise.resolve().then(() => document.title += ' microtask')</script>", engine);
+        // The timeout is wall-clock time, which the other scripts of the page can exceed too on a busy machine: it is only set
+        // while the endless code runs. The code that exceeds the memory limit has no timeout, which it could reach first.
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null, MemoryLimit = 64 * 1024 * 1024 });
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = engine,
+            TimeProvider = _clock,
+            ConsoleMessage = (_, _) => engine.Engine.Options.Timeout = TimeSpan.FromMilliseconds(300),
+            UnhandledScriptError = (_, error) =>
+            {
+                engine.Engine.Options.Timeout = null;
+                _errors.Add(error);
+            },
+        });
+        html = html.Replace("for(;;);", "console.log('endless'); for(;;);", StringComparison.Ordinal);
+        var document = context.Navigate("https://example.com/", _ => html + "<script>document.title = 'next'; Promise.resolve().then(() => document.title += ' microtask')</script>");
+        _contexts.EventLoop.RunUntilIdle();
         _clock.Advance(TimeSpan.FromMilliseconds(10));
         _contexts.EventLoop.RunUntilIdle();
 
@@ -1463,8 +1478,8 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [Fact]
     public void Limits_InAMicrotask_DoNotStopTheOtherMicrotasks()
     {
-        // (long enough for the other scripts on a busy machine, which are not the ones the test stops)
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2) });
+        // The limit is a number of statements: the other scripts of the page could exceed a timeout too on a busy machine
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TestScriptEngines.DefaultTimeout, MaxStatements = 100_000 });
         var document = Load("""
             <p></p><iframe srcdoc="<script>top.errors = []; onerror = message => { top.errors.push('frame:' + message); }</script>"></iframe>
             <script>
@@ -1487,7 +1502,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             """, engine);
         _clock.Advance(TimeSpan.FromMilliseconds(10));
         _contexts.EventLoop.RunUntilIdle();
-        Assert.Equal("first|Error: The script exceeded its time limit|job|third|last|frame:Error: The script exceeded its time limit", document.Title);
+        Assert.Equal("first|Error: The script exceeded its statement limit|job|third|last|frame:Error: The script exceeded its statement limit", document.Title);
     }
 
     [Theory]

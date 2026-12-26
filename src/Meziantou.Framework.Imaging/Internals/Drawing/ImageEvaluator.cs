@@ -131,13 +131,14 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
     private bool _isNearest;
     private bool _isBicubic;
 
-    // The rectangle of the image the positions are brought into, when an image is drawn from a rectangle of its pixels
-    // that is not made of whole pixels
+    // The rectangle of the image the positions are brought into, when an image is drawn from a rectangle of its pixels,
+    // and whether it is made of whole pixels: those of the region
     private bool _hasDomain;
     private double _domainLeft;
     private double _domainTop;
     private double _domainRight;
     private double _domainBottom;
+    private bool _isDomainWhole;
     private bool _isReduced;
     private double _spanX;
     private double _spanY;
@@ -466,15 +467,11 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
             return colors;
         }
 
-        if (_isShifted && !_hasDomain && !_isBicubic && !_isProjective && !_isReduced && TryEvaluateShifted(y, x, colors))
+        if (_isShifted && (!_hasDomain || _isDomainWhole) && !_isBicubic && !_isProjective && !_isReduced && TryEvaluateShifted(y, x, colors))
             return colors;
 
         var samples = Samples[..count];
-        if (_hasDomain)
-        {
-            EvaluateInDomain(y, x, samples);
-        }
-        else if (_isBicubic)
+        if (_isBicubic)
         {
             EvaluateBicubic(y, x, samples);
         }
@@ -893,7 +890,7 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
         where TAccumulator : struct, IAccumulator
     {
         var centerY = y + 0.5;
-        var v = _inverse.TransformY(x + 0.5, centerY);
+        var v = GetRowPosition(x + 0.5, centerY);
         Split(v, out var row, out var fy);
         var hasRow0 = TryWrap(row, _top, _regionHeight, _wrapModeY, out var row0);
         var hasRow1 = false;
@@ -914,7 +911,7 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
         var second = hasRow1 ? LoadRow(row1, hasRow0 ? row0 : row1) : default;
         for (var i = 0; i < samples.Length; i++)
         {
-            var u = _inverse.TransformX(x + i + 0.5, centerY);
+            var u = GetColumnPosition(x + i + 0.5, centerY);
             Split(u, out var column, out var fx);
             var hasColumn0 = TryWrap(column, _left, _regionWidth, _wrapModeX, out var column0);
             var hasColumn1 = false;
@@ -969,7 +966,7 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
         for (var i = 0; i < samples.Length; i++)
         {
             var centerX = x + i + 0.5;
-            samples[i] = Interpolate(_inverse.TransformX(centerX, centerY), _inverse.TransformY(centerX, centerY));
+            samples[i] = Interpolate(GetColumnPosition(centerX, centerY), GetRowPosition(centerX, centerY));
         }
     }
 
@@ -1002,12 +999,12 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
                 var spanY = Math.Min(Math.Sqrt((vx * vx) + (vy * vy)), _regionHeight);
                 if (spanX > 1 || spanY > 1)
                 {
-                    samples[i] = Reduce(u, v, Math.Max(spanX, 1), Math.Max(spanY, 1));
+                    samples[i] = Reduce(LimitColumn(u), LimitRow(v), Math.Max(spanX, 1), Math.Max(spanY, 1));
                     continue;
                 }
             }
 
-            samples[i] = Interpolate(u, v);
+            samples[i] = Interpolate(LimitColumn(u), LimitRow(v));
         }
     }
 
@@ -1020,6 +1017,7 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
     public void SetDomain(RectangleD domain)
     {
         _hasDomain = true;
+        _isDomainWhole = domain.Left == _left && domain.Top == _top && domain.Right == (long)_left + _regionWidth && domain.Bottom == (long)_top + _regionHeight;
         if (_isNearest)
         {
             _domainLeft = domain.Left;
@@ -1033,18 +1031,21 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
         (_domainTop, _domainBottom) = domain.Height >= 1 ? (domain.Top + 0.5, domain.Bottom - 0.5) : ((domain.Top + domain.Bottom) / 2, (domain.Top + domain.Bottom) / 2);
     }
 
-    /// <summary>Evaluates a run whose positions are brought into the rectangle of <see cref="SetDomain"/>: each pixel on its own.</summary>
-    private void EvaluateInDomain(int y, int x, Span<Rgba64> samples)
-    {
-        var centerY = y + 0.5;
-        for (var i = 0; i < samples.Length; i++)
-        {
-            var centerX = x + i + 0.5;
-            var u = Math.Clamp(_inverse.TransformX(centerX, centerY), _domainLeft, _domainRight);
-            var v = Math.Clamp(_inverse.TransformY(centerX, centerY), _domainTop, _domainBottom);
-            samples[i] = _isBicubic ? Bicubic(u, v) : _isReduced ? Reduce(u, v, _spanX, _spanY) : Interpolate(u, v);
-        }
-    }
+    /// <summary>Gets the horizontal position in the image a position of the canvas comes from, brought into the rectangle of <see cref="SetDomain"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private double GetColumnPosition(double x, double y) => LimitColumn(_inverse.TransformX(x, y));
+
+    /// <summary>Gets the vertical position in the image a position of the canvas comes from, brought into the rectangle of <see cref="SetDomain"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private double GetRowPosition(double x, double y) => LimitRow(_inverse.TransformY(x, y));
+
+    /// <summary>Brings a horizontal position in the image into the rectangle of <see cref="SetDomain"/>, when there is one.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private double LimitColumn(double u) => _hasDomain ? Math.Clamp(u, _domainLeft, _domainRight) : u;
+
+    /// <summary>Brings a vertical position in the image into the rectangle of <see cref="SetDomain"/>, when there is one.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private double LimitRow(double v) => _hasDomain ? Math.Clamp(v, _domainTop, _domainBottom) : v;
 
     /// <summary>Evaluates a run with the cubic filter: each pixel at its position, placed by the transformation, affine or projective.</summary>
     private void EvaluateBicubic(int y, int x, Span<Rgba64> samples)
@@ -1074,7 +1075,7 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
                 v = _inverse.TransformY(centerX, centerY);
             }
 
-            samples[i] = Bicubic(u, v);
+            samples[i] = Bicubic(LimitColumn(u), LimitRow(v));
         }
     }
 
@@ -1416,7 +1417,7 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
         }
 
         var centerY = y + 0.5;
-        var v = Limit(_inverse.TransformY(x + 0.5, centerY));
+        var v = Limit(GetRowPosition(x + 0.5, centerY));
         GetSupport(v, _spanY, out var firstRow, out var lastRow);
         var buffer = unsafe(MemoryMarshal.Cast<byte, double>(_sums!.Span));
         var sums = buffer[..(4 * count)];
@@ -1468,7 +1469,7 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
         var lastColumn = -1;
         for (var i = 0; i < count; i++)
         {
-            var u = Limit(_inverse.TransformX(x + i + 0.5, centerY));
+            var u = Limit(GetColumnPosition(x + i + 0.5, centerY));
             GetSupport(u, _spanX, out var first, out var last);
             if (tapCount + ((long)last - first + 1) > weights.Length)
                 return false;
@@ -1638,7 +1639,7 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
     private void ReduceRowsScalar(int y, int x, Span<Rgba64> samples)
     {
         var centerY = y + 0.5;
-        var v = Limit(_inverse.TransformY(x + 0.5, centerY));
+        var v = Limit(GetRowPosition(x + 0.5, centerY));
         GetSupport(v, _spanY, out var firstRow, out var lastRow);
         var sums = unsafe(MemoryMarshal.Cast<byte, double>(_sums!.Span))[..(samples.Length * ValuesPerSum)];
         sums.Clear();
@@ -1658,7 +1659,7 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
             var lastColumn = -1;
             for (; end < samples.Length; end++)
             {
-                var u = Limit(_inverse.TransformX(x + end + 0.5, centerY));
+                var u = Limit(GetColumnPosition(x + end + 0.5, centerY));
                 GetSupport(u, _spanX, out var first, out var last);
                 if (end > start && tapCount + (last - first + 1) > weights.Length)
                     break;
@@ -1742,7 +1743,7 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
         for (var i = 0; i < samples.Length; i++)
         {
             var centerX = x + i + 0.5;
-            samples[i] = Reduce(_inverse.TransformX(centerX, centerY), _inverse.TransformY(centerX, centerY), _spanX, _spanY);
+            samples[i] = Reduce(GetColumnPosition(centerX, centerY), GetRowPosition(centerX, centerY), _spanX, _spanY);
         }
     }
 

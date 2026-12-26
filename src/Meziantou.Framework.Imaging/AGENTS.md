@@ -1860,6 +1860,8 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   is not reduced; when it is, `ReduceRows` and `ReducePixels` add the same terms in the same order (rows, then
   columns), so that the row-by-row path and the pixel-by-pixel one give the same bits: keep them in step.
   `ReduceRows` computes the columns of the pixels of a run and their weights once, not once per row of the image.
+  A rectangle of an image (`SetDomain`) takes the same paths: every position goes through `LimitColumn` and `LimitRow`
+  (`GetColumnPosition`, `GetRowPosition`), projective ones too, so a new path must use them.
 - A clip is a stack of levels in the session (`DrawingSession.Clipping.cs`): bounds in whole pixels and, unless the clip
   is a rectangle of whole pixels, a mask of coverages rasterized once, when the clip starts, by the same rasterizer.
   Draw calls multiply their coverage by the mask row by row (`ApplyClip`), into a row of the session: they rent nothing.

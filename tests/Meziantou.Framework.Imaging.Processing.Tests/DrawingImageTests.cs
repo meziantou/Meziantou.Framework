@@ -734,6 +734,130 @@ public sealed class DrawingImageTests
     }
 
     [Fact]
+    public void ARectangleOfAnImagePaintsTheColorsAtThePositionsBroughtIntoIt()
+    {
+        // The whole image, whole pixels of it and fractions of pixels, reduced, moved and enlarged by powers of two (the
+        // positions are exact): each pixel of the canvas gets the color computed on its own, as the contract of the evaluation says
+        var random = new Random(20261226);
+        ImageSampling[] samplings = [ImageSampling.Nearest, ImageSampling.Bilinear, ImageSampling.Smooth, ImageSampling.Box];
+        PixelFormat[] formats = [PixelFormat.Rgba32, PixelFormat.Bgra32, PixelFormat.Rgb24, PixelFormat.Gray8, PixelFormat.La16, PixelFormat.Rgba64, PixelFormat.Gray16];
+        double[] scales = [0.25, 0.5, 1, 2];
+        foreach (var format in formats)
+        {
+            foreach (var sampling in samplings)
+            {
+                for (var kind = 0; kind < 3; kind++)
+                {
+                    Check(format, sampling, kind);
+                }
+            }
+        }
+
+        void Check(PixelFormat format, ImageSampling sampling, int kind)
+        {
+            using var source = DrawingTestSupport.CreateRandom(format, 32, 24, random.Next);
+            using var colors = source.CloneAs<Rgba64>();
+            var region = kind switch
+            {
+                0 => new RectangleD(0, 0, 32, 24),
+                1 => new RectangleD(random.Next(12), random.Next(8), 4 * random.Next(1, 6), 4 * random.Next(1, 5)),
+                _ => new RectangleD(random.Next(1, 48) / 4.0, random.Next(1, 32) / 4.0, 4 * random.Next(1, 6), 4 * random.Next(1, 5)),
+            };
+            var (scaleX, scaleY) = (scales[random.Next(scales.Length)], scales[random.Next(scales.Length)]);
+            var destination = new RectangleD(random.Next(-3, 6), random.Next(-3, 6), region.Width * scaleX, region.Height * scaleY);
+            using var expected = new Image<Rgba64>(40, 30);
+            using var actual = new Image<Rgba64>(40, 30);
+            actual.Draw(canvas => canvas.DrawImage(source.Frames[0], region, destination, sampling), Ct);
+            expected.Draw(
+                canvas =>
+                {
+                    for (var y = Math.Max(0, (int)destination.Top); y < Math.Min(30, destination.Bottom); y++)
+                    {
+                        for (var x = Math.Max(0, (int)destination.Left); x < Math.Min(40, destination.Right); x++)
+                        {
+                            var u = ((x + 0.5 - destination.X) / scaleX) + region.X;
+                            var v = ((y + 0.5 - destination.Y) / scaleY) + region.Y;
+                            canvas.FillRectangle(GetColor(colors.Frames[0], region, sampling, u, v, 1 / scaleX, 1 / scaleY), new RectangleD(x, y, 1, 1));
+                        }
+                    }
+                },
+                Ct);
+            Assert.Equal(DrawingTestSupport.ReadSamples(expected.Frames[0]), DrawingTestSupport.ReadSamples(actual.Frames[0]));
+        }
+
+        static Rgba64 GetColor(ImageFrame<Rgba64> source, RectangleD region, ImageSampling sampling, double u, double v, double spanX, double spanY)
+        {
+            // The pixels the region touches; those around them are the nearest ones
+            var (left, right) = ((int)Math.Floor(region.Left), (int)Math.Ceiling(region.Right) - 1);
+            var (top, bottom) = ((int)Math.Floor(region.Top), (int)Math.Ceiling(region.Bottom) - 1);
+            if (sampling == ImageSampling.Nearest)
+                return source[Math.Clamp((int)Math.Floor(u), left, right), Math.Clamp((int)Math.Floor(v), top, bottom)];
+
+            u = Math.Clamp(u, region.Left + 0.5, region.Right - 0.5);
+            v = Math.Clamp(v, region.Top + 0.5, region.Bottom - 0.5);
+            var isReduced = sampling != ImageSampling.Bilinear && (spanX > 1 || spanY > 1);
+            (spanX, spanY) = isReduced ? (Math.Max(spanX, 1), Math.Max(spanY, 1)) : (1, 1);
+            var isBox = isReduced && sampling == ImageSampling.Box;
+            double alpha = 0, red = 0, green = 0, blue = 0, total = 0;
+            for (var row = (int)Math.Floor(v - spanY) - 1; row <= v + spanY + 1; row++)
+            {
+                for (var column = (int)Math.Floor(u - spanX) - 1; column <= u + spanX + 1; column++)
+                {
+                    var weight = GetWeight(column, u, spanX, isBox) * GetWeight(row, v, spanY, isBox);
+                    var color = source[Math.Clamp(column, left, right), Math.Clamp(row, top, bottom)];
+                    total += weight;
+                    alpha += weight * color.A;
+                    red += weight * color.A * color.R;
+                    green += weight * color.A * color.G;
+                    blue += weight * color.A * color.B;
+                }
+            }
+
+            // The weights are multiples of powers of two: the sums are exact
+            var resultAlpha = Round(alpha / total);
+            return resultAlpha == 0 ? default : new Rgba64(Round(red / alpha), Round(green / alpha), Round(blue / alpha), resultAlpha);
+        }
+
+        static double GetWeight(int index, double position, double span, bool isBox)
+            => Math.Max(0, isBox ? Math.Min(index + 1, position + (span / 2)) - Math.Max(index, position - (span / 2)) : 1 - (Math.Abs(index + 0.5 - position) / span));
+
+        static ushort Round(double value) => (ushort)Math.Floor(value + 0.5 + (1.0 / 1048576));
+    }
+
+    [Theory]
+    [InlineData(ImageSampling.Nearest)]
+    [InlineData(ImageSampling.Bilinear)]
+    [InlineData(ImageSampling.Smooth)]
+    [InlineData(ImageSampling.Box)]
+    [InlineData(ImageSampling.Bicubic)]
+    public void ARectangleOfAnImageIsDrawnInPerspective(ImageSampling sampling)
+    {
+        // The whole image as a rectangle of it is the image, but on its edges, where the positions stay half a pixel inside
+        using var source = DrawingTestSupport.CreateRandom(PixelFormat.Rgba32, 40, 40, new Random(3).Next);
+        var view = new ProjectiveTransform(1, 0, 0.004, 0, 1, 0.003, 5, 3, 1);
+        var destination = new RectangleD(4, 4, 40, 40);
+        using var expected = new Image<Rgba32>(60, 60);
+        using var actual = new Image<Rgba32>(60, 60);
+        expected.Draw(canvas => canvas.Transform(view, inner => inner.DrawImage(source.Frames[0], destination, sampling)), Ct);
+        actual.Draw(canvas => canvas.Transform(view, inner => inner.DrawImage(source.Frames[0], new RectangleD(0, 0, 40, 40), destination, sampling)), Ct);
+        Assert.True(view.TryInvert(out var inverse));
+        var compared = 0;
+        for (var y = 0; y < 60; y++)
+        {
+            for (var x = 0; x < 60; x++)
+            {
+                if (inverse.TryTransform(new PointD(x + 0.5, y + 0.5), out var position) && position.X is > 6 and < 42 && position.Y is > 6 and < 42)
+                {
+                    Assert.Equal(expected.Frames[0][x, y], actual.Frames[0][x, y]);
+                    compared++;
+                }
+            }
+        }
+
+        Assert.True(compared > 500);
+    }
+
+    [Fact]
     public void ARectangleOfAnImageThatIsNotMadeOfWholePixelsKeepsItsSamplesInside()
     {
         // A rectangle of whole pixels: the positions brought to [left + 1/2, right - 1/2] read what the extended pixels of

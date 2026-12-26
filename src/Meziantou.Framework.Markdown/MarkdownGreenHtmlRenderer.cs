@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.Language.InternalSyntax;
+using Meziantou.Framework.Markdown.Mathematics;
 using Meziantou.Framework.Markdown.Parsing;
 using Meziantou.Framework.Markdown.Syntax.InternalSyntax;
 using static Meziantou.Framework.Markdown.MarkdownGreenDocument;
@@ -26,7 +27,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 {
     public static bool CanRender(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool plainText)
     {
-        if (plainText || !rendererOptions.NodeRenderers.IsEmpty || tree.Container is not null)
+        if (plainText || !rendererOptions.NodeRenderers.IsEmpty)
         {
             return false;
         }
@@ -36,13 +37,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             return false;
         }
 
-        var disallowed = MarkdownRareKinds.GridTable | MarkdownRareKinds.Extension;
-        if (rendererOptions.MathRendering != MarkdownMathRendering.Latex)
-        {
-            disallowed |= MarkdownRareKinds.Math;
-        }
-
-        return (root.RareKinds & disallowed) == MarkdownRareKinds.None;
+        return (root.RareKinds & MarkdownRareKinds.Extension) == MarkdownRareKinds.None;
     }
 
     public static string Render(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool unreferencedFootnotes = false)
@@ -126,6 +121,8 @@ internal static partial class MarkdownGreenHtmlRenderer
         // The checkbox of a task list item, which its first paragraph starts with
         private string? _pendingCheckbox;
 
+        private readonly bool _writesMathML;
+
         public GreenWriter(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, MarkdownRenderingLimits limits, bool writesUnreferencedFootnotes)
         {
             var options = tree.Options;
@@ -148,6 +145,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             _mediaLinks = extensions.HasFlag(MarkdownExtensions.MediaLinks);
             _genericAttributes = extensions.HasFlag(MarkdownExtensions.GenericAttributes);
             _hasLinkRel = !string.IsNullOrWhiteSpace(rendererOptions.LinkRel);
+            _writesMathML = rendererOptions.MathRendering is not MarkdownMathRendering.Latex;
         }
 
         private PooledStringBuilder Scratch => _scratch ??= new PooledStringBuilder(128);
@@ -305,6 +303,10 @@ internal static partial class MarkdownGreenHtmlRenderer
 
                 case SyntaxKind.Table:
                     WriteGfmTable(block, position, red);
+                    break;
+
+                case SyntaxKind.GridTable:
+                    WriteGridTable(block, position);
                     break;
 
                 case SyntaxKind.PipeTable:
@@ -914,12 +916,60 @@ internal static partial class MarkdownGreenHtmlRenderer
         private void WriteMathBlock(GreenNode math, int position)
         {
             Cr();
+            if (_writesMathML)
+            {
+                var builder = Scratch;
+                builder.Clear();
+                AppendMathLines(math, builder);
+                WriteMathML(math, position, builder.ToString(), block: true);
+                Cr();
+                return;
+            }
+
             _markup.Append("<div");
             AppendAttributes(GetAttributes(math, position), leadingClasses: "math");
             _markup.Append(">\n\\[\n");
             AppendLines(math, SyntaxKind.MathLineToken);
             _markup.Append("\\]</div>");
             Cr();
+        }
+
+        // The formula is converted before it is written
+        private void WriteMathML(GreenNode node, int position, string math, bool block)
+        {
+            var span = TextSpan.FromBounds(position + node.GetLeadingTriviaWidth(), position + node.FullWidth - node.GetTrailingTriviaWidth());
+            var nodes = LatexMathParser.Parse(math, _rendererOptions.MathRendering is MarkdownMathRendering.MathMLStrict, span, block, _limits.Macros);
+            _markup.Append("<math");
+            AppendAttributes(GetAttributes(node, position), leadingClasses: "math", renderedAttributes: MathAttributes);
+            _markup.Append(block ? " display=\"block\">" : ">");
+            foreach (var child in nodes)
+            {
+                MathMLWriter.Write(_output, child);
+            }
+
+            _markup.Append("</math>");
+        }
+
+        private static void AppendMathLines(GreenNode math, PooledStringBuilder builder)
+        {
+            if (math.GetSlot(0) is { } slot)
+            {
+                var count = slot.IsList ? slot.SlotCount : 1;
+                for (var i = 0; i < count; i++)
+                {
+                    if (GetChild(slot, i) is GreenToken { RawKind: (int)SyntaxKind.MathLineToken } token)
+                    {
+                        // The columns of a tab that a container took part of are spaces of the line
+                        if (token is SyntaxTokenWithValue<int> { TypedValue: var virtualSpaces })
+                        {
+                            builder.Append(' ', virtualSpaces);
+                        }
+
+                        builder.Append(MarkdownText.TrimLineEnding(token.Text));
+                        builder.Append('\n');
+                    }
+                }
+            }
         }
 
         // The lines of a block of math or of a syntax extension
@@ -1495,8 +1545,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 
             foreach (var width in widths)
             {
-                var rounded = Math.Round(width * 100, MidpointRounding.ToEven) / 100;
-                _markup.Append("<col style=\"width:").Append(rounded.ToString("0.##", CultureInfo.InvariantCulture)).Append("%\" />\n");
+                AppendColumnWidth(width);
             }
         }
 
@@ -1869,6 +1918,12 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         private void WriteMathInline(GreenNode math, int position)
         {
+            if (_writesMathML)
+            {
+                WriteMathML(math, position, FindDirectToken(math, SyntaxKind.MathTextToken) is { } mathToken ? GetTokenText(mathToken, Scratch).ToString() : "", block: false);
+                return;
+            }
+
             _markup.Append("<span");
             AppendAttributes(GetAttributes(math, position), leadingClasses: "math");
             _markup.Append(">\\(");
@@ -2561,7 +2616,8 @@ internal static partial class MarkdownGreenHtmlRenderer
             return headings.GetValueOrDefault(normalizedLabel);
         }
 
-        // The headings of a document and their identifiers, sorted by position
+        // The headings of a document and their identifiers, sorted by position. The headings of the content of the cells of the grid
+        // tables get their identifiers with the ones of the document of the table, which they are unique with.
         private MarkdownGreenHeading[] GetHeadings(MarkdownGreenDocument document)
         {
             if (document.Headings is { } existing)
@@ -2569,61 +2625,95 @@ internal static partial class MarkdownGreenHtmlRenderer
                 return existing;
             }
 
-            // The text of the headings is read with the options of the document, and they are in no cell of a table
-            var currentDocument = _document;
-            var nodeInTableCell = _nodeInTableCell;
-            _document = document;
-            _nodeInTableCell = false;
+            var outermost = GetOutermostDocument(document);
+            if (outermost.Headings is null)
+            {
+                CollectHeadings(outermost);
+            }
+
+            if (document.Headings is null)
+            {
+                // The document is made from the content of a cell, such as an edit of it: it is not in the document of the table
+                CollectHeadings(document);
+            }
+
+            return document.Headings!;
+        }
+
+        private void CollectHeadings(MarkdownGreenDocument document)
+        {
             var collector = new HeadingCollector();
+            var headings = new List<MarkdownGreenHeading>();
             if (document.Root is { } root)
             {
                 collector.AddExplicitIds(document);
-                CollectHeadings(root, position: 0, collector);
+                CollectHeadings(document, root, position: 0, headings, collector);
                 if (collector.HasFootnotes)
                 {
-                    collector.Headings.Sort((left, right) => left.Position.CompareTo(right.Position));
+                    headings.Sort((left, right) => left.Position.CompareTo(right.Position));
                 }
             }
 
-            _document = currentDocument;
-            _nodeInTableCell = nodeInTableCell;
-            var headings = collector.Headings.ToArray();
-            document.Headings = headings;
-            return headings;
+            // The headings of the cells of an edited cell are read again when they are written alone
+            if (document.Container is null)
+            {
+                foreach (var (cell, cellHeadings) in collector.CellHeadings)
+                {
+                    cell.Headings = cellHeadings;
+                }
+            }
+
+            document.Headings = headings.ToArray();
         }
 
         private sealed class HeadingCollector
         {
             private readonly HashSet<string> _used = new(StringComparer.Ordinal);
             private Dictionary<string, int>? _lastSuffixes;
-            private Dictionary<MarkdownGreenNodeKey, string>? _explicitIds;
+            private Dictionary<(MarkdownGreenDocument Document, MarkdownGreenNodeKey Heading), string>? _explicitIds;
 
             /// <summary>Gets or sets a value indicating whether the footnotes are read, where the first one is.</summary>
             public bool HasFootnotes { get; set; }
 
-            public List<MarkdownGreenHeading> Headings { get; } = [];
+            /// <summary>Gets the headings of the content of the cells of the grid tables.</summary>
+            public List<(MarkdownGreenDocument Document, MarkdownGreenHeading[] Headings)> CellHeadings { get; } = [];
 
             // The ids of the generic attributes of the elements, which the generated identifiers are unique with. The id of the last
             // attributes of an element wins.
             public void AddExplicitIds(MarkdownGreenDocument document)
             {
-                if (document.Root is not { } root || (root.RareKinds & MarkdownRareKinds.GenericAttributes) == MarkdownRareKinds.None || !document.Options.Extensions.HasFlag(MarkdownExtensions.GenericAttributes))
+                AddExplicitIdsOf(document);
+                if (_explicitIds is not null)
+                {
+                    _used.UnionWith(_explicitIds.Values);
+                }
+            }
+
+            private void AddExplicitIdsOf(MarkdownGreenDocument document)
+            {
+                if (document.Root is not { } root || !document.Options.Extensions.HasFlag(MarkdownExtensions.GenericAttributes))
                 {
                     return;
                 }
 
-                foreach (var item in GetGenericAttributes(document).Items)
+                if ((root.RareKinds & MarkdownRareKinds.GenericAttributes) != MarkdownRareKinds.None)
                 {
-                    if (item.Attributes.Id is { } id)
+                    foreach (var item in GetGenericAttributes(document).Items)
                     {
-                        (_explicitIds ??= [])[item.Target] = id;
+                        if (item.Attributes.Id is { } id)
+                        {
+                            (_explicitIds ??= [])[(document, item.Target)] = id;
+                        }
                     }
                 }
 
-                _used.UnionWith(_explicitIds?.Values ?? Enumerable.Empty<string>());
+                foreach (var cell in GetCellDocuments(document))
+                {
+                    AddExplicitIdsOf(cell);
+                }
             }
 
-            public string? GetExplicitId(GreenNode heading, int position) => _explicitIds?.GetValueOrDefault(new MarkdownGreenNodeKey(heading, position));
+            public string? GetExplicitId(MarkdownGreenDocument document, GreenNode heading, int position) => _explicitIds?.GetValueOrDefault((document, new MarkdownGreenNodeKey(heading, position)));
 
             // An identifier that no other heading has: the suffixes below the last one used for the same text are all taken
             public string CreateUniqueId(string id)
@@ -2648,7 +2738,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
         }
 
-        private void CollectHeadings(GreenNode container, int position, HeadingCollector collector)
+        private void CollectHeadings(MarkdownGreenDocument document, GreenNode container, int position, List<MarkdownGreenHeading> headings, HeadingCollector collector)
         {
             if (container.GetSlot(0) is not { } slot)
             {
@@ -2663,7 +2753,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 var kind = (SyntaxKind)child.RawKind;
                 if (kind is SyntaxKind.AtxHeading or SyntaxKind.SetextHeading)
                 {
-                    collector.Headings.Add(new MarkdownGreenHeading(child, position, collector.GetExplicitId(child, position) ?? CreateHeadingId(child, collector)));
+                    headings.Add(new MarkdownGreenHeading(child, position, collector.GetExplicitId(document, child, position) ?? CreateHeadingId(document, child, collector)));
                 }
                 else if (kind == SyntaxKind.FootnoteDefinition)
                 {
@@ -2676,28 +2766,48 @@ internal static partial class MarkdownGreenHtmlRenderer
                             var footnote = GetChild(slot, j);
                             if (footnote.RawKind == (int)SyntaxKind.FootnoteDefinition)
                             {
-                                CollectHeadings(footnote, footnotePosition, collector);
+                                CollectHeadings(document, footnote, footnotePosition, headings, collector);
                             }
 
                             footnotePosition += footnote.FullWidth;
                         }
                     }
                 }
+                else if (kind == SyntaxKind.GridTable)
+                {
+                    foreach (var cell in GetCellDocuments(document, child, position))
+                    {
+                        var cellHeadings = new List<MarkdownGreenHeading>();
+                        if (cell.Root is { } root)
+                        {
+                            CollectHeadings(cell, root, position: 0, cellHeadings, collector);
+                        }
+
+                        collector.CellHeadings.Add((cell, cellHeadings.ToArray()));
+                    }
+                }
                 else if (IsBlockContainer(kind))
                 {
-                    CollectHeadings(child, position, collector);
+                    CollectHeadings(document, child, position, headings, collector);
                 }
 
                 position += child.FullWidth;
             }
         }
 
-        private string CreateHeadingId(GreenNode heading, HeadingCollector collector)
+        private string CreateHeadingId(MarkdownGreenDocument document, GreenNode heading, HeadingCollector collector)
         {
+            // The text of a heading is read with the options of its document, and it is in no cell of a table of GFM
+            var currentDocument = _document;
+            var nodeInTableCell = _nodeInTableCell;
+            _document = document;
+            _nodeInTableCell = false;
             var builder = Scratch;
             builder.Clear();
             AppendIdentifierText(heading, 0, int.MaxValue, builder);
-            var id = HeadingIdentifier.Create(builder.AsSpan(), _document.Options.AutoIdentifierOptions);
+            var id = HeadingIdentifier.Create(builder.AsSpan(), document.Options.AutoIdentifierOptions);
+            _document = currentDocument;
+            _nodeInTableCell = nodeInTableCell;
             return collector.CreateUniqueId(id.Length == 0 ? "section" : id);
         }
 

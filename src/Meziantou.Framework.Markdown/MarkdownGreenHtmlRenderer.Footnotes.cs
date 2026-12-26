@@ -89,9 +89,9 @@ internal static partial class MarkdownGreenHtmlRenderer
                 var nodeInTableCell = _nodeInTableCell;
                 _nodeInTableCell = false;
                 AddFootnoteReferences(document, definitions, footnotes);
-                if (document != _document)
+                if (document != _document && _document.Root is { } root)
                 {
-                    AddFootnoteReferences(_document, definitions, footnotes);
+                    AddFootnoteReferences(_document, root, position: 0, definitions, footnotes);
                 }
 
                 _nodeInTableCell = nodeInTableCell;
@@ -191,6 +191,20 @@ internal static partial class MarkdownGreenHtmlRenderer
             if (node.RawKind == (int)SyntaxKind.FootnoteReference && definitions.TryGetValue(Scanners.NormalizeLabel(ReadFootnoteLabel(node)), out var definition))
             {
                 footnotes.AddReference(document, position, definition.Node, definition.Position);
+            }
+
+            if (node.RawKind == (int)SyntaxKind.GridTable)
+            {
+                // The references in the cells are read where the table is
+                foreach (var cell in GetCellDocuments(document, node, position))
+                {
+                    if (cell.Root is { } root)
+                    {
+                        AddFootnoteReferences(cell, root, position: 0, definitions, footnotes);
+                    }
+                }
+
+                return;
             }
 
             if (node.GetSlot(0) is not { } slot)

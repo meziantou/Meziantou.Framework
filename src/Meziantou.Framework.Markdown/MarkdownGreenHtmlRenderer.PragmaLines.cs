@@ -73,6 +73,10 @@ internal static partial class MarkdownGreenHtmlRenderer
                 {
                     AddRows(block, position);
                 }
+                else if (kind == SyntaxKind.GridTable)
+                {
+                    AddGridParts(block, position);
+                }
                 else if (IsBlockContainer(kind))
                 {
                     Visit(block, position);
@@ -93,6 +97,28 @@ internal static partial class MarkdownGreenHtmlRenderer
                         }
 
                         position += child.FullWidth;
+                    }
+                }
+            }
+
+            private void AddGridParts(GreenNode node, int position)
+            {
+                var table = GetGridTable(writer._document, node, position);
+                var firstLine = source.GetLine(table.SpanStart).LineNumber;
+                foreach (var row in table.Rows)
+                {
+                    AddGridPart(row, row.LineIndex);
+                    foreach (var cell in row.Cells)
+                    {
+                        AddGridPart(cell, cell.LineIndex);
+                    }
+                }
+
+                void AddGridPart(object part, int lineIndex)
+                {
+                    if (lineIndex >= 0 && _lines.Add(firstLine + lineIndex))
+                    {
+                        (writer._pragmaGridParts ??= [])[part] = GetPragmaLineId(firstLine + lineIndex);
                     }
                 }
             }

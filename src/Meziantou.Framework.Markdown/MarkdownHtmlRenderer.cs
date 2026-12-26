@@ -1958,7 +1958,7 @@ public static class MarkdownHtmlRenderer
             Markup.Append(block ? " display=\"block\">" : ">");
             foreach (var child in nodes)
             {
-                MathMLWriter.Write(this, child);
+                MathMLWriter.Write(_output, child);
             }
 
             Markup.Append("</math>");

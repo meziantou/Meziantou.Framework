@@ -68,8 +68,9 @@ public sealed class MarkdownGridTableSyntax : MarkdownBlockSyntax
             return new MarkdownGridTableCell(cell.ColumnIndex, cell.ColumnSpan, cell.RowSpan, text, outer, cell.IsClosed, cell.Segments.Count > 0 ? cell.Segments[0].Line : -1, depth, segments);
         })], row.Line)).ToImmutableArray();
         layout = new Layout(columns, rows);
-        _layout = layout;
-        return layout;
+
+        // The trees of the content of the cells are the same for every thread
+        return Interlocked.CompareExchange(ref _layout, layout, comparand: null) ?? layout;
     }
 
     // The node and the nodes below it in the order of the text, with, after each grid table, the nodes of the content of its

@@ -19,6 +19,7 @@ internal static partial class MarkdownGreenHtmlRenderer
         private static readonly string[] ListAttributesWithStart = ["start"];
         private static readonly string[] ListAttributesWithTypeAndStart = ["type", "start"];
         private static readonly string[] FrameAttributes = ["src"];
+        private static readonly string[] MathAttributes = ["display", "xmlns"];
         private static readonly string[] LinkAttributes = ["href"];
         private static readonly string[] LinkAttributesWithTitle = ["href", "title"];
         private static readonly string[] LinkAttributesWithRel = ["href", "rel"];

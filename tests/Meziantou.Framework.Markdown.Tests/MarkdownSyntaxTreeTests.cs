@@ -7120,4 +7120,34 @@ public sealed class MarkdownSyntaxTreeTests
         var html = AllHtmlRenderers.ToHtmlWithGreenRenderer("[a]: b\nc\n\nd\n==\n\n# {#e}\n", new() { Extensions = MarkdownExtensions.GenericAttributes }, new() { PragmaLines = true });
         Assert.Equal("<p id=\"pragma-line-0\">c</p>\n<h1 id=\"pragma-line-4\">d</h1>\n<a id=\"pragma-line-6\"></a>\n<h1 id=\"e\"></h1>\n", html);
     }
+
+    [Fact]
+    public void GreenRendererWritesTheGridTables()
+    {
+        var html = AllHtmlRenderers.ToHtmlWithGreenRenderer("# a\n\n+-----+\n| # a |\n+-----+\n| [^1]|\n+-----+\n\n[^1]: b\n", new() { Extensions = MarkdownExtensions.Advanced });
+        Assert.Contains("<td><h1 id=\"a-1\">a</h1>\n</td>", html, StringComparison.Ordinal);
+        Assert.Contains("<td><a id=\"fnref:1\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a></td>", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(MarkdownMathRendering.MathML)]
+    [InlineData(MarkdownMathRendering.MathMLStrict)]
+    public void GreenRendererWritesMathML(MarkdownMathRendering rendering)
+    {
+        var html = AllHtmlRenderers.ToHtmlWithGreenRenderer("$x$\n\n$$\ny\n$$\n", new() { Extensions = MarkdownExtensions.Advanced }, new() { MathRendering = rendering });
+        Assert.Equal("<p><math class=\"math\"><mi>x</mi></math></p>\n<math class=\"math\" display=\"block\"><mi>y</mi></math>\n", html);
+    }
+
+    [Fact]
+    public void ThreadsThatRenderTheSameTreeWriteTheSameHtml()
+    {
+        var text = Repeat("# a {.b}\n\n+-----+\n| # a |\n+-----+\n| [^1]|\n+-----+\n\n", 20) + "[^1]: b\n";
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced };
+        var expected = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, options));
+        for (var i = 0; i < 20; i++)
+        {
+            var tree = MarkdownSyntaxTree.ParseText(text, options);
+            Parallel.For(0, 4, _ => Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree)));
+        }
+    }
 }

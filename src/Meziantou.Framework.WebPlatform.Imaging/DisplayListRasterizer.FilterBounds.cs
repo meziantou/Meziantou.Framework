@@ -104,6 +104,10 @@ internal sealed partial class DisplayListRasterizer
                         result.Add(ended.Index, drawn);
                     }
 
+                    // A transparent layer draws nothing, even when its bounds are not known (e.g. an element that crosses the plane of the viewer)
+                    if (endedLayer.Opacity <= 0)
+                        break;
+
                     if (endedLayer.BackdropFilters is { Length: > 0 })
                     {
                         scope.Bounds.IsUnknown = true;

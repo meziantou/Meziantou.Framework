@@ -1440,6 +1440,26 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Fact]
+    public void Filter_ATransparentChildWithoutBoundsDoesNotChangeTheShadow()
+    {
+        // The child crosses the plane of the viewer: its bounds are not known, but it draws nothing
+        const string Style = "<!DOCTYPE html><style>body { margin: 0; perspective: 300px } div { position: absolute; will-change: transform } .f { width: 200px; height: 200px; transform: rotateY(50deg); perspective: 100px; filter: drop-shadow(20px 20px black) } .detail { top: 20px; left: 20px; width: 100px; height: 100px; background: repeating-linear-gradient(90deg, green 0 4px, white 4px 8px) } .inf { top: 0; left: 0; width: 2000px; height: 100px; background: green; transform: rotateY(70deg); opacity: 0 }</style>";
+        using var expected = _pages.Load(Style + "<div class=f><div class=detail></div></div>", width: 240, height: 200).TakeScreenshot();
+        using var actual = _pages.Load(Style + "<div class=f><div class=inf></div><div class=detail></div></div>", width: 240, height: 200).TakeScreenshot();
+        var differences = 0;
+        for (var y = 0; y < 200; y++)
+        {
+            for (var x = 0; x < 240; x++)
+            {
+                differences += expected.GetPixel(x, y) == actual.GetPixel(x, y) ? 0 : 1;
+            }
+        }
+
+        Assert.Equal(0, differences);
+        Assert.NotEqual(Colors.White, expected.GetPixel(100, 80));
+    }
+
+    [Fact]
     public void Filter_TheShadowsOfTheFragmentsOfAnInlineBoxAreNotCut()
     {
         // The two lines of the inline box are filtered as one group: the shadow of the second one is within its bounds

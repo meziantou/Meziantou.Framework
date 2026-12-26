@@ -4626,6 +4626,33 @@ public sealed partial class SerializerTests : SerializerTestsBase
     }
 
     [Fact]
+    public void HttpContent_CompressedContentTooLarge()
+    {
+        using var output = new MemoryStream();
+        using (var compressionStream = new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        {
+            var buffer = new byte[1024 * 1024];
+            for (var i = 0; i < 100; i++)
+            {
+                compressionStream.Write(buffer);
+            }
+
+            compressionStream.WriteByte(0);
+        }
+
+        using var content = new ByteArrayContent(output.ToArray());
+        content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("text/plain");
+        content.Headers.ContentEncoding.Add("gzip");
+
+        AssertSerialization(content, $"""
+            Headers:
+              Content-Type: text/plain
+              Content-Encoding: gzip
+            Value: {Convert.ToBase64String(output.ToArray())}
+            """);
+    }
+
+    [Fact]
     public void HttpContent_UnknownContentEncoding()
     {
         using var content = new ByteArrayContent([1, 2, 3]);

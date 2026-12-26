@@ -92,3 +92,5 @@ Assert.Equal("""
 ## Content
 
 The content is written with its headers and its value. A content that can be read as text is written as text, through the formatter of its media type when there is one; other content, such as an image, is written as Base64. The parts of a multipart content are written as a list.
+
+A text content compressed with gzip, deflate or Brotli (the `Content-Encoding` header) is decompressed first. When it has more than 100 MiB once decompressed, or when its encoding is not supported, the compressed bytes are written as Base64.

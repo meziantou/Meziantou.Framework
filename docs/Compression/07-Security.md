@@ -17,11 +17,19 @@ A link that already exists where a file is extracted is replaced by the file, so
 
 On Windows, the characters that a file name cannot contain (`< > : " | ? *` and the control characters) are replaced with `_`. The entry `file.txt:stream` is then extracted to `file.txt_stream`, and not to an alternate data stream of `file.txt`.
 
+A path of more than 32,767 characters, which no operating system supports, throws a `PathTooLongException`, which is an `IOException`. The limit of the system is often lower, and throws the same exception.
+
 ## Links
 
 - The symbolic links whose target is inside the directory are created. On Windows, the kind of a link, to a file or to a directory, is the one of its target, even when the target comes after the link in the archive.
 - The hard links are created as hard links to the file that was extracted for their target, so they do not use more space on the disk. The content is copied instead when the file system does not support hard links, and when the target is a file that existed before the extraction, so that changing the extracted file does not change yours. With [ArchiveReader.WriteEntryToDirectory](cref:Meziantou.Framework.Compression.ArchiveReader.WriteEntryToDirectory), which extracts one entry at a time, the hard links are always copies.
 - The file copies of RAR are always copies.
+
+## Mark of the Web
+
+On Windows, a downloaded file has a [Mark of the Web](../Win32/10-MarkOfTheWeb.md), which makes Windows warn the user before opening the file, and Office block its macros. The library does not copy the mark of an archive to the files it extracts: they look like files created on the computer, even when the archive was downloaded.
+
+When users open the extracted files, mark them yourself with the `Meziantou.Framework.Win32.MarkOfTheWeb` package: read the zone of the archive with [GetFileZoneIdentifier](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneIdentifier), then call [SetFileZone](cref:Meziantou.Framework.Win32.MarkOfTheWeb.SetFileZone) on each extracted file, before you make the files available. An archive that your application downloads has no mark, unless your application adds it: use [UrlZone.Internet](cref:Meziantou.Framework.Win32.UrlZone.Internet) for its files.
 
 ## Failed extractions and permissions
 

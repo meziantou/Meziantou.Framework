@@ -261,6 +261,8 @@ public static partial class CompressionFuzzTargets
             ("hardlink-outside", [(TarEntryType.HardLink, "b.txt", "../sentinel.txt")]),
             ("hardlink-existing", [(TarEntryType.HardLink, "b.txt", ExtractionExistingFile)]),
             ("hardlink-through-link", [(TarEntryType.HardLink, "b.txt", ExtractionExistingLink + "/file.txt")]),
+            ("through-nested-link", [(TarEntryType.Directory, "a/b", ""), (TarEntryType.SymbolicLink, "a/b/link", "../.."), (TarEntryType.RegularFile, "a/b/link/c/evil.txt", "")]),
+            ("symlink-missing-directories", [(TarEntryType.SymbolicLink, "link", "a/b/c/d/../../../../../outside"), (TarEntryType.SymbolicLink, "link2", "a/b/c/d")]),
         ];
 
         foreach (var (name, entries) in archives)

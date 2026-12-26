@@ -1652,6 +1652,31 @@ public sealed class ArchiveFileTests
         Assert.Empty(Directory.GetFileSystemEntries(destination));
     }
 
+    [Theory]
+    [InlineData("name")]
+    [InlineData("symbolic link")]
+    [InlineData("hard link")]
+    public void ExtractToDirectory_RejectsLongPathsWithoutCopyingThemForEachDirectory(string kind)
+    {
+        var path = string.Concat(Enumerable.Repeat("a/", 100_000)) + "f";
+        System.Formats.Tar.TarEntry entry = kind switch
+        {
+            "name" => new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, path),
+            "symbolic link" => new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.SymbolicLink, "link") { LinkName = path },
+            _ => new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.HardLink, "link") { LinkName = path },
+        };
+
+        using var directory = new ExtractionDirectory();
+        using var archive = ArchiveFile.Open(new MemoryStream(CreateTar(entry)));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.ThrowsAny<IOException>(() => archive.ExtractToDirectory(directory.Path));
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        // A copy of the path for each directory takes 20 GB
+        Assert.True(allocated < 200_000_000, $"{allocated} bytes are allocated");
+        Assert.Empty(Directory.GetFileSystemEntries(directory.Path));
+    }
+
     [Fact]
     public void ExtractToDirectory_ALinkReplacesAFileAndAFileReplacesALink()
     {

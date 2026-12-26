@@ -26,6 +26,9 @@ internal sealed class ArchiveExtractor
     // Windows follows at most 63 links in a path
     private const int MaxLinkDepth = 63;
 
+    // The maximum of Windows. Linux and macOS have a lower one.
+    private const int MaxPathLength = 32767;
+
     private const UnixFileMode OwnerPermissions = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     private readonly string _root;
@@ -295,6 +298,7 @@ internal sealed class ArchiveExtractor
         if (!IsUnderRoot(path))
             throw new IOException($"The entry '{name}' would be extracted outside of the destination directory.");
 
+        EnsurePathLength(path);
         EnsureNoLinkInPath(path, name);
         return path;
     }
@@ -326,16 +330,36 @@ internal sealed class ArchiveExtractor
     /// archive could otherwise write through a link it created before: a link <c>b</c> to <c>.</c>, a link <c>a</c> to
     /// <c>b/..</c> (inside of the directory as text), then a file <c>a/evil</c> is written next to the directory.
     /// </summary>
+    /// <remarks>
+    /// The path is checked from the root, up to the first name that does not exist: nothing exists under it. An archive
+    /// can declare a name of hundreds of thousands of directories, so the path must not be copied for each one of them.
+    /// </remarks>
     private void EnsureNoLinkInPath(string path, string entryName)
     {
-        var directory = Path.GetDirectoryName(path);
-        while (directory is not null && directory.Length > _root.Length)
+        var position = _rootPrefix.Length;
+        while (true)
         {
+            var length = path.AsSpan(position).IndexOf(Path.DirectorySeparatorChar);
+            if (length < 0)
+                return;
+
+            position += length;
+            var directory = path[..position];
             if (new FileInfo(directory).LinkTarget is not null)
                 throw new IOException($"The entry '{entryName}' would be extracted through the link '{directory}'.");
 
-            directory = Path.GetDirectoryName(directory);
+            if (!ExtractedFile.TryGetAttributes(directory, out _))
+                return;
+
+            position++;
         }
+    }
+
+    /// <summary>Rejects a path that no operating system supports, before anything enumerates its directories.</summary>
+    private static void EnsurePathLength(string path)
+    {
+        if (path.Length > MaxPathLength)
+            throw new PathTooLongException($"The path of an entry has {path.Length} characters, which is more than the maximum, {MaxPathLength}.");
     }
 
     private bool IsUnderRoot(string path) => path.Length > _rootPrefix.Length && path.StartsWith(_rootPrefix, PathComparison);
@@ -504,12 +528,15 @@ internal sealed class ArchiveExtractor
                 continue;
             }
 
-            current = Path.GetFullPath(Path.Join(current, component));
-            if (!IsRootOrUnderRoot(current))
+            // The system can change a name (Windows removes the dots and the spaces at its end). The name is normalized under
+            // the root and not under the current directory, so that a long target is not copied for each of its names.
+            var normalized = Path.GetFullPath(Path.Join(_root, component));
+            if (!IsRootOrUnderRoot(normalized))
                 throw new IOException($"The symbolic link '{path}' points outside of the destination directory, to '{target}'.");
 
-            if (isRealDirectory)
+            if (isRealDirectory && IsUnderRoot(normalized))
             {
+                current = Path.Join(current, normalized.AsSpan(_rootPrefix.Length));
                 isRealDirectory = Directory.Exists(current) && new DirectoryInfo(current).LinkTarget is null;
             }
         }
@@ -539,6 +566,7 @@ internal sealed class ArchiveExtractor
     private bool TryCreateHardLink(ArchiveEntry entry, string path, string target, out string source)
     {
         source = GetHardLinkSource(entry, target, out var isExtracted);
+        EnsurePathLength(source);
         EnsureNoLinkInPath(source, entry.FullName);
         if (new FileInfo(source).LinkTarget is not null)
             throw new IOException($"The hard link '{entry.FullName}' points to the link '{target}'.");

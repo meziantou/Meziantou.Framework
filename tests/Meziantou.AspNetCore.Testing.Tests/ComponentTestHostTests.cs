@@ -1326,6 +1326,26 @@ public sealed class ComponentTestHostTests
         Assert.Equal("Error: render failed", boundary.Markup);
     }
 
+    [Fact]
+    public async Task WaitForAsync_ReportsAnExceptionThrownDuringTheEvaluationOfTheCondition()
+    {
+        await using var host = new ComponentTestHost();
+        var component = await host.RenderAsync(builder =>
+        {
+            builder.OpenElement(0, "button");
+            builder.AddAttribute(1, "onclick", EventCallback.Factory.Create(this, () => throw new InvalidOperationException("handler failed")));
+            builder.CloseElement();
+        });
+
+        // The exception is reported after the wait looked for exceptions, as when a handler fails on another thread
+        var exception = await Assert.ThrowsAsync<ComponentException>(() => host.WaitForAsync(() =>
+        {
+            component.Find("button").DispatchEvent(new Event("click", new EventInit { Bubbles = true }));
+            return true;
+        }));
+        Assert.Equal("handler failed", exception.Message);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

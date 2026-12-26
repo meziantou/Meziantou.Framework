@@ -144,6 +144,33 @@ public sealed class UnitFormatter
     /// <returns>The text of the range.</returns>
     public string FormatRange(decimal start, decimal end) => PackageNumberFormat.FormatRange(_record, PackageNumberFormat.ToIntlDecimal(start), PackageNumberFormat.ToIntlDecimal(end));
 
+    /// <summary>
+    /// Gets the pattern of the unit in a plural form, to give it to code that formats the numbers itself: "{0} km/h". <c>{0}</c> is the place of the number.
+    /// The pattern has none when the form has no number, such as the one of 1 and 2 in Arabic.
+    /// </summary>
+    /// <param name="category">The plural form of the number, from <see cref="PluralRules.Get(string, PluralRuleType)"/> with <see cref="Locale"/>. A form that the language does not have is <see cref="PluralCategory.Other"/>.</param>
+    /// <returns>The pattern.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="category"/> is not valid.</exception>
+    /// <remarks>
+    /// A negative number has its minus sign in the place of the number, except with the symbol of the percent: the place of the sign then depends on the locale
+    /// ("-%5" in Turkish), and the pattern is the one of the positive numbers.
+    /// </remarks>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Globalization.Units.Tests/UnitFormatterTests.cs" ref:region="UnitFormatter_Patterns" ref:dedent="true">
+    /// var days = UnitFormatter.Get("ru", "day", UnitDisplay.Long);
+    /// Assert.Equal("{0} день", days.GetPattern(PluralCategory.One));
+    /// Assert.Equal("{0} дня", days.GetPattern(PluralCategory.Few));
+    /// Assert.Equal("{0} дней", days.GetPattern(PluralCategory.Many));
+    /// </code>
+    /// </example>
+    public string GetPattern(PluralCategory category)
+    {
+        if (category is < PluralCategory.Other or > PluralCategory.Many)
+            throw new ArgumentOutOfRangeException(nameof(category), category, "The plural category is not valid.");
+
+        return NumberFormatter.GetUnitDisplayPattern(_record, PluralSelection.GetName(category));
+    }
+
     internal static string GetDisplayName(UnitDisplay display) => display switch
     {
         UnitDisplay.Long => "long",

@@ -166,7 +166,11 @@ internal static class CldrGenerator
     private static readonly (string Package, CldrCategory[] Categories, string[] Sections, Dictionary<CldrCategory, Func<string, bool>>? Filters)[] Packages =
     [
         ("Meziantou.Framework.Globalization.Lists", [CldrCategory.Misc], ["aliases"], null),
-        ("Meziantou.Framework.Globalization.DisplayNames", [CldrCategory.DisplayNames], ["aliases"], null),
+        ("Meziantou.Framework.Globalization.DisplayNames", [CldrCategory.DisplayNames, CldrCategory.Currencies], ["aliases"], new()
+        {
+            // The names of the currencies, without their symbols and their plural forms ("US dollars")
+            [CldrCategory.Currencies] = static path => path.EndsWith("/displayName", StringComparison.Ordinal),
+        }),
         ("Meziantou.Framework.Globalization.Units", [CldrCategory.Numbers, CldrCategory.Units, CldrCategory.Misc], ["aliases", "numberingSystems"], null),
         ("Meziantou.Framework.Globalization.RelativeTime", [CldrCategory.Numbers, CldrCategory.Fields], ["aliases", "numberingSystems"], null),
         ("Meziantou.Framework.Globalization.Locales", [CldrCategory.Numbers], ["aliases", "bcp47", "calendarPreferenceData", "numberingSystems", "scriptMetadata", "timeData", "weekData"], null),

@@ -94,6 +94,51 @@ public static class RelativeTimeFuzzTargets
     }
 
     /// <summary>
+    /// The input is a byte that picks the locale and the style, a byte that picks the unit, then a number of eighths, which are exact in base 2 and in base 10.
+    /// The pattern of the tense and the plural form of the number, filled with the number, makes its text, and the phrases replace the text of the integers.
+    /// </summary>
+    [FuzzTarget("relative-time-patterns", MaxLength = 4)]
+    [FuzzSeedSource(nameof(GetPatternSeeds))]
+    internal static void Patterns(byte options, byte unitOption, short eighths)
+    {
+        // The numbers below 1000 have no group separator
+        if (eighths is <= -8000 or >= 8000)
+            return;
+
+        var style = (RelativeTimeStyle)(options % 3);
+        var unit = (RelativeTimeUnit)(unitOption % 8);
+        var formatter = RelativeTimeFormatter.Get(FuzzReader.Pick(Locales, (byte)(options / 3)) + "-u-nu-latn", style);
+        var auto = RelativeTimeFormatter.Get(formatter.Locale + "-u-nu-latn", style, RelativeTimeNumeric.Auto);
+        var value = eighths / 8d;
+        var number = Math.Abs(eighths) / 8m;
+        var formatted = formatter.Format(value, unit);
+
+        var category = PluralRules.Get(formatter.Locale).Select(number);
+        var pattern = formatter.GetPattern(unit, eighths < 0 ? RelativeTimeTense.Past : RelativeTimeTense.Future, category);
+        var parts = pattern.Split("{0}");
+        FuzzAssert.True(parts.Length <= 2, $"The pattern '{pattern}' has several numbers");
+        if (parts.Length == 1)
+        {
+            FuzzAssert.Equal(pattern, formatted, "The pattern without a number is not the text");
+        }
+        else
+        {
+            FuzzAssert.True(formatted.StartsWith(parts[0], StringComparison.Ordinal) && formatted.EndsWith(parts[1], StringComparison.Ordinal), $"'{formatted}' does not have the pattern '{pattern}'");
+            var actual = formatted[parts[0].Length..^parts[1].Length];
+            var expected = number.ToString(CultureInfo.InvariantCulture);
+            FuzzAssert.Equal(expected.Length, actual.Length, $"'{formatted}' does not have the number {expected}");
+            for (var i = 0; i < expected.Length; i++)
+            {
+                // The decimal separator is the one of the locale
+                FuzzAssert.True(expected[i] == '.' ? !char.IsAsciiDigit(actual[i]) : actual[i] == expected[i], $"'{formatted}' does not have the number {expected}");
+            }
+        }
+
+        var phrase = eighths % 8 == 0 ? formatter.GetPhrase(eighths / 8, unit) : null;
+        FuzzAssert.Equal(phrase ?? formatted, auto.Format(value, unit), "The phrase is not the text of the number");
+    }
+
+    /// <summary>
     /// The input is the language tag of the locale. Every text has a locale, the root when it is not a well-formed tag, and the formatter does not depend on
     /// the spelling of the tag: its case, its separators and its private subtags change nothing, and the locale of a formatter gives the same texts.
     /// </summary>
@@ -133,6 +178,15 @@ public static class RelativeTimeFuzzTargets
         for (var i = 0; i < Numbers.Length; i++)
         {
             yield return FuzzSeed.FromText($"number-{i}", [(byte)(i * 13)], Numbers[i]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPatternSeeds()
+    {
+        short[] eighths = [0, 8, -8, 16, -16, 24, -24, 12, -4, 40, -88, 168, 7999, -7999, 8000];
+        for (var i = 0; i < eighths.Length; i++)
+        {
+            yield return ($"eighths-{i}", [(byte)(i * 7), (byte)i, .. BitConverter.GetBytes(eighths[i])]);
         }
     }
 

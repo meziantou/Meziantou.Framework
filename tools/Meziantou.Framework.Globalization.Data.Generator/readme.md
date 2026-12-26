@@ -20,7 +20,8 @@ packages, so that they compute the same results on every operating system and in
   subsets of the CLDR data of Intl that each package needs, in the format of the engine's files, and `Data/CldrPackageData.g.cs`, the
   version of the CLDR data. The packages read them with the reader of `common/Cldr`, which the engine shares. A package takes whole
   categories of the locale data and whole sections of the supplemental data; a filter keeps only some paths of a category (the Dates
-  package keeps the names of the regions, for the time zone names, but not the names of the languages).
+  package keeps the names of the regions, for the time zone names, but not the names of the languages, and the DisplayNames package
+  keeps the names of the currencies, but not their symbols).
 - `src/Meziantou.Framework.Globalization.{Locales,Dates}/Data/tzdb.bin`: copies of the engine's time zone database, for the time
   zones of the regions and the time zones of the dates.
 - `tests/Meziantou.Framework.Globalization.{Lists,DisplayNames,Units,RelativeTime,Locales,Dates}.Tests/IcuTexts.br`: the texts of

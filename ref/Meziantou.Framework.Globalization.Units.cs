@@ -88,5 +88,6 @@ namespace Meziantou.Framework.Globalization
         public string FormatRange(long start, long end) => throw null;
         public static Meziantou.Framework.Globalization.UnitFormatter Get(System.Globalization.CultureInfo culture, string unit, Meziantou.Framework.Globalization.UnitDisplay display = Meziantou.Framework.Globalization.UnitDisplay.Short, Meziantou.Framework.Globalization.NumberDigits? digits = null) => throw null;
         public static Meziantou.Framework.Globalization.UnitFormatter Get(string locale, string unit, Meziantou.Framework.Globalization.UnitDisplay display = Meziantou.Framework.Globalization.UnitDisplay.Short, Meziantou.Framework.Globalization.NumberDigits? digits = null) => throw null;
+        public string GetPattern(Meziantou.Framework.Globalization.PluralCategory category) => throw null;
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 
@@ -49,7 +50,10 @@ internal sealed unsafe partial class Machine
             case Op.StructGetU:
             {
                 ref var slot = ref stack[sp - 1];
-                var structure = (GcStruct?)slot.R ?? throw Traps.NullStructureReference();
+                var structure = (GcStruct?)slot.R;
+                if (structure is null)
+                    Traps.Throw(Traps.NullStructureReference());
+
                 var value = structure.Get(ins.I0);
                 if (ins.Op != Op.StructGet)
                 {
@@ -70,7 +74,10 @@ internal sealed unsafe partial class Machine
             case Op.StructSet:
             {
                 sp -= 2;
-                var structure = (GcStruct?)stack[sp].R ?? throw Traps.NullStructureReference();
+                var structure = (GcStruct?)stack[sp].R;
+                if (structure is null)
+                    Traps.Throw(Traps.NullStructureReference());
+
                 structure.Set(ins.I0, in stack[sp + 1]);
                 break;
             }
@@ -117,7 +124,7 @@ internal sealed unsafe partial class Machine
                 var data = instance.Data[ins.I0];
                 var size = (ulong)type.Element.Type.StorageSize;
                 if (offset + (count * size) > (ulong)data.Length)
-                    throw Traps.OutOfBoundsMemory();
+                    Traps.Throw(Traps.OutOfBoundsMemory());
 
                 var array = CreateArray(instance.GetObjectType(ins.I1), CheckArrayLength(count));
                 array.InitializeFromBytes(0, data.Span[(int)offset..], (int)count);
@@ -133,7 +140,7 @@ internal sealed unsafe partial class Machine
                 var offset = (uint)stack[sp - 1].A;
                 var elements = instance.Elements[ins.I0];
                 if ((ulong)offset + count > (ulong)elements.Length)
-                    throw Traps.OutOfBoundsTable();
+                    Traps.Throw(Traps.OutOfBoundsTable());
 
                 var array = CreateArray(instance.GetObjectType(ins.I1), CheckArrayLength(count));
                 array.CopyFrom(elements.AsSpan((int)offset, (int)count), 0);
@@ -149,9 +156,12 @@ internal sealed unsafe partial class Machine
             {
                 sp--;
                 var index = (uint)stack[sp].A;
-                var array = (GcArray?)stack[sp - 1].R ?? throw Traps.NullArrayReference();
+                var array = (GcArray?)stack[sp - 1].R;
+                if (array is null)
+                    Traps.Throw(Traps.NullArrayReference());
+
                 if (index >= (uint)array.Length)
-                    throw Traps.OutOfBoundsArray();
+                    Traps.Throw(Traps.OutOfBoundsArray());
 
                 stack[sp - 1] = array.Get((int)index, ins.Op == Op.ArrayGetS);
                 break;
@@ -160,10 +170,13 @@ internal sealed unsafe partial class Machine
             case Op.ArraySet:
             {
                 sp -= 3;
-                var array = (GcArray?)stack[sp].R ?? throw Traps.NullArrayReference();
+                var array = (GcArray?)stack[sp].R;
+                if (array is null)
+                    Traps.Throw(Traps.NullArrayReference());
+
                 var index = (uint)stack[sp + 1].A;
                 if (index >= (uint)array.Length)
-                    throw Traps.OutOfBoundsArray();
+                    Traps.Throw(Traps.OutOfBoundsArray());
 
                 array.Set((int)index, stack[sp + 2]);
                 break;
@@ -172,7 +185,10 @@ internal sealed unsafe partial class Machine
             case Op.ArrayLen:
             {
                 ref var slot = ref stack[sp - 1];
-                var array = (GcArray?)slot.R ?? throw Traps.NullArrayReference();
+                var array = (GcArray?)slot.R;
+                if (array is null)
+                    Traps.Throw(Traps.NullArrayReference());
+
                 slot = new Slot { A = array.Length };
                 break;
             }
@@ -180,11 +196,14 @@ internal sealed unsafe partial class Machine
             case Op.ArrayFill:
             {
                 sp -= 4;
-                var array = (GcArray?)stack[sp].R ?? throw Traps.NullArrayReference();
+                var array = (GcArray?)stack[sp].R;
+                if (array is null)
+                    Traps.Throw(Traps.NullArrayReference());
+
                 var offset = (uint)stack[sp + 1].A;
                 var count = (uint)stack[sp + 3].A;
                 if ((ulong)offset + count > (ulong)array.Length)
-                    throw Traps.OutOfBoundsArray();
+                    Traps.Throw(Traps.OutOfBoundsArray());
 
                 array.Fill((int)offset, (int)count, stack[sp + 2]);
                 CheckInterrupt();
@@ -194,13 +213,19 @@ internal sealed unsafe partial class Machine
             case Op.ArrayCopy:
             {
                 sp -= 5;
-                var destination = (GcArray?)stack[sp].R ?? throw Traps.NullArrayReference();
+                var destination = (GcArray?)stack[sp].R;
+                if (destination is null)
+                    Traps.Throw(Traps.NullArrayReference());
+
                 var destinationOffset = (uint)stack[sp + 1].A;
-                var source = (GcArray?)stack[sp + 2].R ?? throw Traps.NullArrayReference();
+                var source = (GcArray?)stack[sp + 2].R;
+                if (source is null)
+                    Traps.Throw(Traps.NullArrayReference());
+
                 var sourceOffset = (uint)stack[sp + 3].A;
                 var count = (uint)stack[sp + 4].A;
                 if ((ulong)destinationOffset + count > (ulong)destination.Length || (ulong)sourceOffset + count > (ulong)source.Length)
-                    throw Traps.OutOfBoundsArray();
+                    Traps.Throw(Traps.OutOfBoundsArray());
 
                 destination.CopyFrom(source, (int)sourceOffset, (int)destinationOffset, (int)count);
                 CheckInterrupt();
@@ -210,17 +235,20 @@ internal sealed unsafe partial class Machine
             case Op.ArrayInitData:
             {
                 sp -= 4;
-                var array = (GcArray?)stack[sp].R ?? throw Traps.NullArrayReference();
+                var array = (GcArray?)stack[sp].R;
+                if (array is null)
+                    Traps.Throw(Traps.NullArrayReference());
+
                 var destinationOffset = (uint)stack[sp + 1].A;
                 var sourceOffset = (uint)stack[sp + 2].A;
                 var count = (uint)stack[sp + 3].A;
                 if ((ulong)destinationOffset + count > (ulong)array.Length)
-                    throw Traps.OutOfBoundsArray();
+                    Traps.Throw(Traps.OutOfBoundsArray());
 
                 var data = instance.Data[ins.I0];
                 var size = (ulong)array.DefinedType.Element.Type.StorageSize;
                 if (sourceOffset + (count * size) > (ulong)data.Length)
-                    throw Traps.OutOfBoundsMemory();
+                    Traps.Throw(Traps.OutOfBoundsMemory());
 
                 array.InitializeFromBytes((int)destinationOffset, data.Span[(int)sourceOffset..], (int)count);
                 CheckInterrupt();
@@ -230,16 +258,19 @@ internal sealed unsafe partial class Machine
             case Op.ArrayInitElem:
             {
                 sp -= 4;
-                var array = (GcArray?)stack[sp].R ?? throw Traps.NullArrayReference();
+                var array = (GcArray?)stack[sp].R;
+                if (array is null)
+                    Traps.Throw(Traps.NullArrayReference());
+
                 var destinationOffset = (uint)stack[sp + 1].A;
                 var sourceOffset = (uint)stack[sp + 2].A;
                 var count = (uint)stack[sp + 3].A;
                 if ((ulong)destinationOffset + count > (ulong)array.Length)
-                    throw Traps.OutOfBoundsArray();
+                    Traps.Throw(Traps.OutOfBoundsArray());
 
                 var elements = instance.Elements[ins.I0];
                 if ((ulong)sourceOffset + count > (ulong)elements.Length)
-                    throw Traps.OutOfBoundsTable();
+                    Traps.Throw(Traps.OutOfBoundsTable());
 
                 array.CopyFrom(elements.AsSpan((int)sourceOffset, (int)count), (int)destinationOffset);
 
@@ -257,7 +288,7 @@ internal sealed unsafe partial class Machine
                 var count = (uint)stack[sp + 2].A;
                 var data = instance.Data[ins.I1];
                 if ((ulong)source + count > (ulong)data.Length)
-                    throw Traps.OutOfBoundsMemory();
+                    Traps.Throw(Traps.OutOfBoundsMemory());
 
                 var pointer = memory.GetRange(destination, count);
                 data.Span.Slice((int)source, (int)count).CopyTo(new Span<byte>(pointer, (int)count));
@@ -306,7 +337,7 @@ internal sealed unsafe partial class Machine
                 var count = (uint)stack[sp + 2].A;
                 var elements = instance.Elements[ins.I1];
                 if ((ulong)source + count > (ulong)elements.Length || destination > table.Size || count > table.Size - destination)
-                    throw Traps.OutOfBoundsTable();
+                    Traps.Throw(Traps.OutOfBoundsTable());
 
                 Array.Copy(elements, source, table.Elements, (long)destination, count);
                 CheckInterrupt();
@@ -326,7 +357,7 @@ internal sealed unsafe partial class Machine
                 var source = Address(sourceTable, stack[sp + 1].A);
                 var count = destinationTable.Info.Is64 && sourceTable.Info.Is64 ? (ulong)stack[sp + 2].A : (uint)stack[sp + 2].A;
                 if (source > sourceTable.Size || count > sourceTable.Size - source || destination > destinationTable.Size || count > destinationTable.Size - destination)
-                    throw Traps.OutOfBoundsTable();
+                    Traps.Throw(Traps.OutOfBoundsTable());
 
                 Array.Copy(sourceTable.Elements, (long)source, destinationTable.Elements, (long)destination, (long)count);
                 CheckInterrupt();
@@ -356,7 +387,7 @@ internal sealed unsafe partial class Machine
                 var value = stack[sp + 1].R;
                 var count = Address(table, stack[sp + 2].A);
                 if (destination > table.Size || count > table.Size - destination)
-                    throw Traps.OutOfBoundsTable();
+                    Traps.Throw(Traps.OutOfBoundsTable());
 
                 Array.Fill(table.Elements, value, (int)destination, (int)count);
                 CheckInterrupt();
@@ -383,10 +414,10 @@ internal sealed unsafe partial class Machine
                 var size = ins.Op == Op.MemoryAtomicWait32 ? 4 : 8;
                 var pointer = memory.GetAtomicAddress(Address(memory, slot.A), (ulong)ins.L0, size);
                 if (!memory.Info.Shared)
-                    throw Traps.ExpectedSharedMemory();
+                    Traps.Throw(Traps.ExpectedSharedMemory());
 
                 if (!_store.Options.AllowBlockingWaits || OperatingSystem.IsBrowser())
-                    throw Traps.CannotWait();
+                    Traps.Throw(Traps.CannotWait());
 
                 // The stack can be replaced by the action that interrupts the wait
                 Action? checkInterrupt = _store.Options.CheckInterrupt is null ? null : CheckInterruptSlow;
@@ -429,7 +460,7 @@ internal sealed unsafe partial class Machine
                 ref var slot = ref stack[sp - 1];
                 var index = Address(table, slot.A);
                 if (index >= table.Size)
-                    throw Traps.OutOfBoundsTable();
+                    Traps.Throw(Traps.OutOfBoundsTable());
 
                 slot.R = table.Elements[(int)index];
                 break;
@@ -441,7 +472,7 @@ internal sealed unsafe partial class Machine
                 var table = instance.Tables[ins.I0];
                 var index = Address(table, stack[sp].A);
                 if (index >= table.Size)
-                    throw Traps.OutOfBoundsTable();
+                    Traps.Throw(Traps.OutOfBoundsTable());
 
                 table.Elements[(int)index] = stack[sp + 1].R;
                 break;
@@ -574,7 +605,7 @@ internal sealed unsafe partial class Machine
 
             case Op.RefAsNonNull:
                 if (stack[sp - 1].R is null)
-                    throw Traps.NullReference();
+                    Traps.Throw(Traps.NullReference());
 
                 break;
 
@@ -590,7 +621,7 @@ internal sealed unsafe partial class Machine
             case Op.RefCast:
             case Op.RefCastNull:
                 if (!RuntimeTypes.Matches(stack[sp - 1].R, (WasmHeapKind)ins.I0, instance.GetHeapType(ins.I1), ins.Flags != 0))
-                    throw Traps.CastFailure();
+                    Traps.Throw(Traps.CastFailure());
 
                 break;
 
@@ -609,7 +640,11 @@ internal sealed unsafe partial class Machine
             case Op.I31GetU:
             {
                 ref var slot = ref stack[sp - 1];
-                var value = ((WasmI31Reference?)slot.R ?? throw Traps.NullI31Reference()).Value;
+                var reference = (WasmI31Reference?)slot.R;
+                if (reference is null)
+                    Traps.Throw(Traps.NullI31Reference());
+
+                var value = reference.Value;
                 slot.A = ins.Op == Op.I31GetS ? value : value & 0x7FFF_FFFF;
                 slot.R = null;
                 break;
@@ -622,10 +657,16 @@ internal sealed unsafe partial class Machine
                     break;
                 }
 
-                throw new InvalidOperationException("Unknown instruction " + OpNames.GetName(ins.Op));
+                ThrowUnknownInstruction(in ins);
+                break;
         }
     }
 #pragma warning restore MA0051
+
+    // Not in ExecuteExtended: see Traps.Throw
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowUnknownInstruction(in Instr ins) => throw new InvalidOperationException("Unknown instruction " + OpNames.GetName(ins.Op));
 
     // The number of bytes of GC objects that the machine allocates until the next sample (see GcObjectsEstimator); the first
     // object initializes it
@@ -742,7 +783,7 @@ internal sealed unsafe partial class Machine
     internal static int CheckArrayLength(uint length)
     {
         if (length > MaxArrayLength)
-            throw Traps.ArrayTooLarge();
+            Traps.Throw(Traps.ArrayTooLarge());
 
         return (int)length;
     }

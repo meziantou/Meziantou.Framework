@@ -488,7 +488,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
     {
         var pointer = GetAddress(address, offset, size);
         if (((address + offset) & (ulong)(size - 1)) != 0)
-            throw Traps.UnalignedAtomic();
+            Traps.Throw(Traps.UnalignedAtomic());
 
         return pointer;
     }
@@ -498,7 +498,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
     {
         var size = ByteLength;
         if (address > size || length > size - address)
-            throw Traps.OutOfBoundsMemory();
+            Traps.Throw(Traps.OutOfBoundsMemory());
 
         return Base + address;
     }

@@ -121,6 +121,33 @@ public sealed class PrintTests : IDisposable
     }
 
     [Fact]
+    public void RenderPagesAsPng_HasThePixelsOfRenderPages()
+    {
+        var context = _pages.Load("""
+            <style>@page { size: 100px 80px; margin: 10px }</style>
+            <div style='height: 20px; background: linear-gradient(to right, red, rgba(0, 0, 255, 0.3))'>Text</div>
+            <div style='break-before: page; height: 20px; background: rgba(0, 128, 0, 0.5)'></div>
+            """);
+        var options = new ScreenshotOptions { OmitBackground = true };
+
+        var expected = context.RenderPages(options: options);
+        try
+        {
+            var actual = context.RenderPagesAsPng(options: options);
+            Assert.Equal(2, actual.Count);
+            for (var i = 0; i < actual.Count; i++)
+            {
+                using var page = Image.Load<Rgba32>(actual[i]);
+                ScreenshotAssert.SamePixels(expected[i], page);
+            }
+        }
+        finally
+        {
+            DisposeAll(expected);
+        }
+    }
+
+    [Fact]
     public void RenderPages_Landscape()
     {
         var context = _pages.Load("<p>a</p>");

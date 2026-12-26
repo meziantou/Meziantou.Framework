@@ -56,6 +56,9 @@ public class ScreenshotBenchmarks
         return image.Width;
     }
 
+    [Benchmark]
+    public int TakeScreenshotAsPng_LongDocument() => _longDocumentContext!.TakeScreenshotAsPng().Length;
+
     /// <summary>A long article: a grid with a navigation column, sections of paragraphs, floats, tables, cards with rounded borders and shadows.</summary>
     private static string CreateLongDocument(int sections)
     {

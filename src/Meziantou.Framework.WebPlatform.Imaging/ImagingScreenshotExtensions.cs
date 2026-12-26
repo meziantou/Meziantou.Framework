@@ -1,6 +1,7 @@
 using Meziantou.Framework.Imaging;
 using JpegChromaSubsampling = Meziantou.Framework.Imaging.Formats.JpegChromaSubsampling;
 using JpegEncoder = Meziantou.Framework.Imaging.Formats.JpegEncoder;
+using PngEncoder = Meziantou.Framework.Imaging.Formats.PngEncoder;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -335,13 +336,23 @@ public static class ImagingScreenshotExtensions
         }
     }
 
+    /// <summary>Encodes the pixels as a PNG image with an alpha channel, 8 bits per channel (the array can be longer than the pixels: it can be rented).</summary>
+    internal static byte[] EncodePng(byte[] pixels, int width, int height)
+    {
+        // The lowest effort that compresses the data: the default one takes several times longer on photos, for files about 15% smaller
+        using var image = Image.ImportPixelBytes<Rgba32>(pixels.AsSpan(0, width * height * 4), width, height, width * 4, ImagingImageDecoder.Configuration);
+        using var stream = new MemoryStream();
+        image.Save(stream, new PngEncoder { Effort = 1 });
+        return stream.ToArray();
+    }
+
     private static byte[] EncodePngAndReturn(byte[] pixels, int width, int height)
     {
         var measure = WebPlatformTelemetry.StartImageEncode(WebPlatformTelemetry.ImagePurposeScreenshot, width, height);
         Exception? exception = null;
         try
         {
-            return PngEncoder.Encode(width, height, pixels.AsSpan(0, width * height * 4));
+            return EncodePng(pixels, width, height);
         }
         catch (Exception ex)
         {

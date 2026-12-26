@@ -128,7 +128,7 @@ public static class ImagingPrintExtensions
         for (var i = 0; i < pages.Count; i++)
         {
             var (pixels, width, height) = pages[i];
-            result[i] = PngEncoder.Encode(width, height, pixels);
+            result[i] = ImagingScreenshotExtensions.EncodePng(pixels, width, height);
         }
 
         return result;

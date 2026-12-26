@@ -70,6 +70,9 @@ internal sealed class WarpGeometry
     /// <summary>Gets a value indicating whether both transformations are affine (<c>W</c> is 1 everywhere).</summary>
     public bool IsAffine { get; }
 
+    /// <summary>Gets the transformation from the canvas to the source, when it is affine.</summary>
+    public AffineTransform AffineInverse => _affineInverse;
+
     /// <summary>Gets the horizontal widening of the kernels of an affine transformation.</summary>
     public double ScaleX { get; } = 1;
 

@@ -1,4 +1,5 @@
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging.Fuzz;
 
@@ -127,6 +128,108 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.Equal(before, Snapshot(image), "Skew estimation changed the image");
         FuzzAssert.True(double.IsFinite(angle) && Math.Abs(angle) <= options.MaxAngle, $"The angle {angle} is beyond {options.MaxAngle}");
         FuzzAssert.Equal(angle, image.Frames[0].EstimateSkew(options), "Two skew estimates of the same frame differ");
+    }
+
+    /// <summary>
+    /// <see cref="ImageProcessingExtensions.Transform(Image, AffineTransform, TransformOptions?, CancellationToken)"/> of an
+    /// image of 8-bit samples: the vectorized filters, and the one of the pixels whose kernel is inside the source, give the pixels of
+    /// the scalar filter, bit for bit. The input is a byte of width (1 to 40), one of height (1 to 40), a byte of options
+    /// (bits 0 and 1: the filter, bit 2: the canvas, bit 3: an opaque image, bits 4 and 5: a rotation, a skew, a translation
+    /// or any matrix, bits 6 and 7: the pixel type), the coefficients as bytes, then the pixels, repeated.
+    /// </summary>
+    [FuzzTarget("imaging-warp")]
+    [FuzzSeedSource(nameof(GetWarpSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void WarpTarget(byte widthByte, byte heightByte, byte optionsByte, ReadOnlySpan<byte> data)
+    {
+        var width = 1 + (widthByte % 40);
+        var height = 1 + (heightByte % 40);
+        var options = new TransformOptions
+        {
+            Filter = FuzzReader.Pick([ResamplingFilter.Bilinear, ResamplingFilter.Bicubic, ResamplingFilter.Lanczos3, ResamplingFilter.Bilinear], (byte)(optionsByte & 3)),
+            CanvasMode = (optionsByte & 4) == 0 ? TransformCanvasMode.Keep : TransformCanvasMode.Expand,
+
+            // The formats without alpha need an opaque background
+            BackgroundColor = optionsByte < 0x40 ? default : new Rgba64(40000, 40000, 40000, ushort.MaxValue),
+        };
+        var first = ReadPoint(ref data, 1);
+        var second = ReadPoint(ref data, 1 / 16.0);
+        AffineTransform transform;
+        switch ((optionsByte >> 4) & 3)
+        {
+            case 0:
+                transform = AffineTransform.CreateRotation(first.X + second.X).Then(AffineTransform.CreateTranslation(first.Y / 8, second.Y));
+                break;
+            case 1:
+                transform = new AffineTransform(1, second.X / 8, first.X / 64, 1, first.Y / 8, second.Y);
+                break;
+            case 2:
+                transform = AffineTransform.CreateTranslation(first.X + second.X, first.Y / 4 + second.Y);
+                break;
+            default:
+                transform = new AffineTransform(first.X / 32, first.Y / 32, second.X, second.Y, width / 2.0, height / 2.0);
+                break;
+        }
+
+        var pixels = new Rgba32[width * height];
+        for (var i = 0; i < pixels.Length && !data.IsEmpty; i++)
+        {
+            byte Next(ReadOnlySpan<byte> values, int channel) => (byte)(values[((i * 4) + channel) % values.Length] + (i / values.Length));
+            pixels[i] = new Rgba32(Next(data, 0), Next(data, 1), Next(data, 2), (optionsByte & 8) != 0 ? byte.MaxValue : Next(data, 3));
+        }
+
+        using Image expected = (optionsByte >> 6) switch
+        {
+            1 => Image.ImportPixelData<Rgb24>(Array.ConvertAll(pixels, pixel => new Rgb24(pixel.R, pixel.G, pixel.B)), width, height),
+            2 => Image.ImportPixelData<Gray8>(Array.ConvertAll(pixels, pixel => new Gray8(pixel.G)), width, height),
+            _ => Image.ImportPixelData<Rgba32>(pixels, width, height),
+        };
+        using var actual = expected.Clone();
+        Exception? failure = null;
+        Resampler.TestForceScalar = true;
+        try
+        {
+            expected.Transform(transform, options);
+        }
+        catch (Exception ex) when (ex is ArgumentException or ImageResourceLimitException)
+        {
+            failure = ex;
+        }
+        finally
+        {
+            Resampler.TestForceScalar = false;
+        }
+
+        try
+        {
+            actual.Transform(transform, options);
+            FuzzAssert.True(failure is null, $"Only the scalar filter fails: {failure?.Message}");
+        }
+        catch (Exception ex) when (ex is ArgumentException or ImageResourceLimitException)
+        {
+            FuzzAssert.Equal(failure?.Message, ex.Message, "The scalar filter does not fail in the same way");
+        }
+
+        FuzzAssert.Equal(Snapshot(expected), Snapshot(actual), $"The pixels of {transform} with {options.Filter} are not those of the scalar filter");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetWarpSeeds()
+    {
+        // Rotations, a skew (whole rows of pixel centers), translations by whole and partial pixels, and a reduction
+        byte[] pixels = [10, 20, 30, 255, 200, 100, 0, 128, 5, 250, 90, 0, 77, 66, 55, 1, 255, 255, 255];
+        yield return ("rotate-bilinear", [30, 25, 0, 3, 0, 0, 0, .. pixels]);
+        yield return ("rotate-bicubic", [30, 25, 5, 30, 4, 1, 1, .. pixels]);
+        yield return ("rotate-opaque", [39, 39, 0x0D, 200, 0, 5, 0, .. pixels]);
+        yield return ("rotate-rgb", [30, 25, 0x45, 30, 4, 1, 1, .. pixels]);
+        yield return ("rotate-rgb-bilinear", [30, 25, 0x40, 3, 0, 0, 0, .. pixels]);
+        yield return ("rotate-gray", [30, 25, 0x85, 30, 4, 1, 1, .. pixels]);
+        yield return ("rotate-gray-bilinear", [30, 25, 0x80, 3, 0, 0, 0, .. pixels]);
+        yield return ("skew-gray", [30, 25, 0x91, 20, 0, 0, 0, .. pixels]);
+        yield return ("skew", [30, 25, 0x11, 20, 0, 0, 0, .. pixels]);
+        yield return ("translate-whole", [20, 20, 0x21, 1, 4, 0, 0, .. pixels]);
+        yield return ("translate-partial", [20, 20, 0x20, 1, 1, 3, 0, .. pixels]);
+        yield return ("reduce", [30, 30, 0x35, 16, 0, 0, 8, .. pixels]);
+        yield return ("one-pixel", [0, 0, 0x05, 45, 0, 0, 0, 1, 2, 3, 4]);
     }
 
     private static PointD ReadPoint(ref ReadOnlySpan<byte> data, double scale)

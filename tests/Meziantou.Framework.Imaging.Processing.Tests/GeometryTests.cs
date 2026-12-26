@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Tests;
 
 public sealed class GeometryTests
@@ -340,6 +342,74 @@ public sealed class GeometryTests
         Assert.Equal(AffineTransform.Identity, none);
         Assert.False(AffineTransform.CreateScale(0, 1).TryInvert(out _));
         Assert.Equal(0, AffineTransform.CreateScale(0, 1).Determinant);
+    }
+
+    [Theory]
+    [InlineData(ResamplingFilter.Bilinear)]
+    [InlineData(ResamplingFilter.Bicubic)]
+    [InlineData(ResamplingFilter.Lanczos3)]
+    public void AffineTransformsGiveThePixelsOfTheScalarFilter(ResamplingFilter filter)
+    {
+        // Among them, those whose points are on rows, on columns or on both of pixel centers, where a kernel reads a pixel less
+        AffineTransform[] transforms =
+        [
+            AffineTransform.CreateRotation(3),
+            AffineTransform.CreateRotation(45),
+            AffineTransform.CreateRotation(-170.5),
+            new(1, 0, 0.25, 1, 0, 0),
+            new(1, 0.4, 0, 1, 0, 0),
+            AffineTransform.CreateTranslation(3, -2),
+            AffineTransform.CreateTranslation(0.5, 2),
+            AffineTransform.CreateTranslation(1e-15, 1 - 1e-15),
+            AffineTransform.CreateScale(1.7, 1.2),
+            AffineTransform.CreateScale(0.6, 1.2),
+        ];
+        foreach (var (width, height) in new[] { (1, 1), (2, 5), (4, 4), (5, 3), (31, 23) })
+        {
+            foreach (var isOpaque in new[] { false, true })
+            {
+                var pixels = new Rgba32[width * height];
+                for (var i = 0; i < pixels.Length; i++)
+                {
+                    pixels[i] = new Rgba32((byte)(i * 37), (byte)(i * 91), (byte)(i * 151), isOpaque ? byte.MaxValue : (byte)(i * 53));
+                }
+
+                using var image = Image.ImportPixelData<Rgba32>(pixels, width, height);
+                using var rgb = Image.ImportPixelData<Rgb24>(Array.ConvertAll(pixels, pixel => new Rgb24(pixel.R, pixel.G, pixel.B)), width, height);
+                using var gray = Image.ImportPixelData<Gray8>(Array.ConvertAll(pixels, pixel => new Gray8(pixel.G)), width, height);
+                foreach (var transform in transforms)
+                {
+                    foreach (var canvasMode in new[] { TransformCanvasMode.Keep, TransformCanvasMode.Expand })
+                    {
+                        var options = new TransformOptions { Filter = filter, CanvasMode = canvasMode };
+                        Assert.Equal(Transform(image, transform, options, forceScalar: true), Transform(image, transform, options, forceScalar: false));
+
+                        // The formats without alpha need an opaque background
+                        options = new TransformOptions { Filter = filter, CanvasMode = canvasMode, BackgroundColor = new Rgba64(40000, 40000, 40000, ushort.MaxValue) };
+                        Assert.Equal(Transform(rgb, transform, options, forceScalar: true), Transform(rgb, transform, options, forceScalar: false));
+                        Assert.Equal(Transform(gray, transform, options, forceScalar: true), Transform(gray, transform, options, forceScalar: false));
+                    }
+                }
+            }
+        }
+
+        static byte[] Transform<TPixel>(Image<TPixel> image, AffineTransform transform, TransformOptions options, bool forceScalar)
+            where TPixel : unmanaged
+        {
+            Resampler.TestForceScalar = forceScalar;
+            try
+            {
+                using var result = image.Clone();
+                result.Transform(transform, options, Ct);
+                var bytes = new byte[result.Width * result.Height * System.Runtime.CompilerServices.Unsafe.SizeOf<TPixel>()];
+                result.Frames[0].CopyPixelBytesTo(bytes);
+                return bytes;
+            }
+            finally
+            {
+                Resampler.TestForceScalar = false;
+            }
+        }
     }
 
     [Fact]

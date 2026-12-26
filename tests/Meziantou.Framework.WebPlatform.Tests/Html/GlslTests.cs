@@ -565,6 +565,21 @@ public sealed class GlslTests
         AssertColor(new Vector4(13, 15, 9, 4), RunFragmentColor(program));
     }
 
+    [Theory]
+    [InlineData("vec4 f(float x) { if (x < 1.0) { return vec4(x); } }", "o = f(gl_FragCoord.x);")]
+    [InlineData("", "switch (int(gl_FragCoord.x)) { case 0: vec4 v = vec4(gl_FragCoord.x); default: o = v; }")]
+    [InlineData("", "switch (int(gl_FragCoord.x)) { case 0: float a = 1.0; case 1: vec4 v = vec4(gl_FragCoord.x), w = vec4(a); default: o = v + w - a; }")]
+    public void Run_UndefinedValuesAreNotTheOnesOfThePreviousInvocation(string declarations, string statements)
+    {
+        // The value of a function that ends without a return statement, and a variable whose declaration is skipped by a label
+        var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(0); }", $"#version 300 es\nprecision highp float; out vec4 o; {declarations} void main() {{ {statements} }}", WebGL2);
+        AssertColor(Vector4.Zero, Run(5));
+        AssertColor(new Vector4(0.5f), Run(0.5f));
+        AssertColor(Vector4.Zero, Run(5));
+
+        Vector4 Run(float x) => program.RunFragment([], new GlslFragmentInput(new Vector4(x, 0.5f, 0.5f, 1), FrontFacing: true, Vector2.Zero), new TestEnvironment()).Colors[0];
+    }
+
     [Fact]
     public void Run_DeclarationsInTheConditionsOfTheLoops()
     {

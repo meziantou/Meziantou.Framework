@@ -5164,6 +5164,37 @@ public sealed class DrawingSessionTests
         }
     }
 
+    [Theory]
+    [InlineData(0, 150, 1, 1)]
+    [InlineData(0, -150, 1, 1)]
+    [InlineData(150, 0, 1, 1)]
+    [InlineData(-150, 0, 1, 1)]
+    [InlineData(150, -150, -1, 1)]
+    [InlineData(150, -150, 1, -1)]
+    public void TheLayerOfADropShadowOnlyGrowsOnTheSideTheShadowIsCastFrom(double x, double y, int scaleX, int scaleY)
+    {
+        // A square out of the canvas casts its shadow on the center of it. The next shadows are cast from beyond the drawing:
+        // their layers need a side of the canvas more in one direction only, and the largest of them stays within the limit
+        var green = new Rgba32(0, 255, 0);
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 72 * 1024 * 1024 } };
+        using var image = new Image<Rgba32>(200, 200, configuration);
+        image.Draw(canvas => canvas.Transform(new AffineTransform(scaleX, 0, 0, scaleY, 100, 100), centered => Draw(centered, 8)), Ct);
+        Assert.Equal(green, image.Frames[0][100, 100]);
+        Assert.Equal(default, image.Frames[0][120, 120]);
+
+        void Draw(DrawingCanvas canvas, int depth) => canvas.Filter(new DropShadowFilter(green, new PointD(x, y), 0), layer =>
+        {
+            if (depth == 1)
+            {
+                layer.FillRectangle(new Rgba32(255, 0, 0), new RectangleD(-5 - x, -5 - y, 10, 10));
+            }
+            else
+            {
+                Draw(layer, depth - 1);
+            }
+        });
+    }
+
     [Fact]
     public void AShadowCastFromFartherThanTheCanvasIsCastFromAWindowOfItsOwn()
     {

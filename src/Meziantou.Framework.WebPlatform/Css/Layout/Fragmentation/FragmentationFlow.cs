@@ -949,6 +949,14 @@ internal sealed class FragmentationFlow
         // contents that overflow a box whose block size does not follow them are in a parallel flow, not in the flow of the strip
         if (flow.ContentEnd >= stripBlockSize - Epsilon || flow._parallelFloatEnd < stripBlockSize - Epsilon)
         {
+            if (separatedFloats is { HasInputs: true } && flow.GetLastInFlowEnd(children, stripSize, writingDirection) is var inFlowEnd && inFlowEnd < stripBlockSize - Epsilon)
+            {
+                // The space beside the floats after the in-flow content: each fragmentainer has its part of it (as for a box that
+                // contains floats, see VisitBox), so that the ends of the floats fragmented apart, and the floats placed after
+                // them, are at different positions
+                flow.AddCandidate(new BreakCandidate(inFlowEnd, inFlowEnd, BreakAppeal.Perfect) { RangeEnd = stripBlockSize, IncludesRangeStart = inFlowEnd > Epsilon, IsInFloat = true }, context);
+            }
+
             flow.ContentEnd = Math.Max(flow.ContentEnd, stripBlockSize);
         }
 
@@ -1864,6 +1872,11 @@ internal sealed class FragmentationFlow
 
         item.IsFloat = true;
         item.CountsForTrack = false;
+        if (_root._pushedFloats is { } pushed && pushed.TryGetValue(box.Box, out var push) && !push.IsDeferred)
+        {
+            item.PushedLeadingEnd = item.IsMonolithic ? bottom : GetLeadingMonolithicEnd(box, top);
+        }
+
         var group = new ParallelGroup(box, [top], [top])
         {
             Avoid = context.Avoid,
@@ -3293,6 +3306,21 @@ internal sealed class FragmentationFlow
         return end;
     }
 
+    /// <summary>Returns the block-end edge of the lowest in-flow box of the children of the strip, or 0: the floats inside it may end after it.</summary>
+    private double GetLastInFlowEnd(ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection)
+    {
+        var end = 0d;
+        foreach (var child in children)
+        {
+            if (child is not BoxFragment { Box.IsOutOfFlow: true } and not BoxFragment { Box.IsOutsideMarker: true })
+            {
+                end = Math.Max(end, GetBlockRange(child, stripSize, writingDirection, parentTop: 0).Bottom);
+            }
+        }
+
+        return end;
+    }
+
     /// <summary>
     /// Adds the break opportunities between two items of a column flex container that are apart: as in Blink, the items keep
     /// their offsets in the container after a break, so their margins are not truncated (a break may occur anywhere in them),
@@ -3444,7 +3472,7 @@ internal sealed class FragmentationFlow
 
         (_floats ??= []).Add(extent);
         (_root._allFloats ??= []).Add(extent);
-        if (isSeparated || !ReferenceEquals(this, _root))
+        if (!ReferenceEquals(this, _root))
         {
             _root._parallelFloatEnd = Math.Max(_root._parallelFloatEnd, extent.ExclusionEnd);
         }
@@ -4425,6 +4453,9 @@ internal sealed class ParallelItem(FragmentationFlow flow)
     /// <summary>The block-end edge of the first content of the box when it is monolithic and nothing precedes it, else NaN: it is placed with the box when the box fits in the fragmentainer.</summary>
     public double LeadingMonolithicEnd { get; set; } = double.NaN;
 
+    /// <summary>The block-end edge of the first content of a float that was pushed to the next fragmentainer (see <see cref="FloatPush"/>) when it is monolithic, else NaN: the float does not start in a fragmentainer where this content does not fit.</summary>
+    public double PushedLeadingEnd { get; set; } = double.NaN;
+
     /// <summary>Whether a break inside the item violates <c>break-inside: avoid</c>.</summary>
     public bool Avoid { get; set; }
 
@@ -4508,6 +4539,9 @@ internal sealed class ParallelItem(FragmentationFlow flow)
 
     /// <summary>Whether the flow of the item was broken in the current fragmentainer by a slice of its monolithic content (the state of the breaker).</summary>
     public bool IsMonolithicSlice { get; set; }
+
+    /// <summary>Whether the last break of the flow slices monolithic content, of the flow or of the parallel flows in it (e.g. a line of a flex item in a cell).</summary>
+    public bool SlicesContent { get; set; }
 
     /// <summary>The offset in the current fragmentainer of the end of the monolithic contents of a box that overflow it (see <see cref="IsDefiniteBox"/>), or of the end of an item that overflows it (the item ends there; the other items of its track do not), else 0.</summary>
     public double OverflowExtent { get; set; }

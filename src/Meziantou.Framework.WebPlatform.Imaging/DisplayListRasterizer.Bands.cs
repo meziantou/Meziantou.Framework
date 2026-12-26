@@ -152,7 +152,7 @@ internal sealed partial class DisplayListRasterizer
                     CopyRows(source, top, frame, 0, bottom - top);
                 }
 
-                Rasterize(backend, frame, top == 0 ? displayList : displayList.WithTransform(DisplayMatrix.Translation(0, -top)), colorSpace);
+                Rasterize(backend, frame, top == 0 ? displayList : displayList.WithTransform(DisplayMatrix.Translation(0, -top)), colorSpace, wholeBitmap: count < height ? new Rectangle(0, -top, width, height) : null);
                 write(frame, row - top, row, count);
                 row += count;
                 error = null;

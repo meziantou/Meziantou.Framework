@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tasks of the open day</title>
+<style>
+  /* The tasks of an event, in rows of flex containers beside a cell that spans them (the team). The first page ends in a line of a row, and
+     the cell of the team has no better break there than before its bottom padding: the page breaks before this row, instead of printing one
+     half of its line at the end of the page and the other half at the start of the next one. The sizes are in px: the position of the page breaks matters
+     (found while fixing https://github.com/meziantou/Meziantou.Framework/issues/9003) */
+  @page { size: 460px 210px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 20px; orphans: 1; widows: 1 }
+  table { border-spacing: 0; width: 420px }
+  td { padding: 0 0 24px; width: 210px; vertical-align: top }
+  .task { padding: 16px 0 0 }
+  .line { display: flex; align-items: flex-end }
+</style>
+</head>
+<body>
+<table>
+<tr><td rowspan="7"><div class="line"><div>Team of the morning<br>Alice Martin<br>Boris Laurent<br>Chloe Petit<br>David Moreau<br>Emma Roux<br>Felix Garnier<br>Gina Faure</div></div></td><td class="task"><div class="line"><div>Reception, badges and maps</div></div></td></tr>
+<tr><td class="task"><div class="line"><div>Cloakroom, first floor</div></div></td></tr>
+<tr><td class="task"><div class="line"><div>Coffee, garden side</div></div></td></tr>
+<tr><td class="task"><div class="line"><div>Projector, blue room</div></div></td></tr>
+<tr><td class="task"><div class="line"><div>Microphones, main hall</div></div></td></tr>
+<tr><td class="task"><div class="line"><div>Lunch tickets, terrace</div></div></td></tr>
+<tr><td class="task"><div class="line"><div>Badges, back entrance</div></div></td></tr>
+</table>
+</body>
+</html>

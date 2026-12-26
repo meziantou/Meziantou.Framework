@@ -483,17 +483,48 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.Contains(Items(document).OfType<DrawPathItem>(), item => ReferenceEquals(item.Source, document.GetElementById("r")));
     }
 
-    [Fact(DisableParallelization = true)]
-    public void Marker_ElementsPaintedByAMarkerInItsOwnContentAreLimited()
+    [Theory]
+    [InlineData("<marker id=m><path id=r d='M0 0L4 2L0 4z' marker-mid='url(#m)' /></marker><polyline points='10,30 20,40 30,30' marker-mid='url(#m)' />", 2)]
+    [InlineData("<polyline points='10,30 20,40 30,30' marker-mid='url(#m)'><marker id=m><path id=r d='M0 0L4 2L0 4z' /></marker></polyline>", 2)]
+    [InlineData("<marker id=m><path id=r d='M0 0L4 2L0 4z' marker-mid='url(#n)' /></marker><marker id=n><path d='M0 0L4 2L0 4z' marker-mid='url(#m)' /></marker><polyline points='10,30 20,40 30,30' marker-mid='url(#m)' />", 4)]
+    [InlineData("<marker id=m><path id=r d='M0 0L4 2L0 4z' fill='url(#p)' /></marker><pattern id=p width=10 height=10 patternUnits=userSpaceOnUse><path d='M0 0L4 2L0 4z' marker-mid='url(#m)' /></pattern><polyline points='10,30 20,40 30,30' marker-mid='url(#m)' />", 2)]
+    public void Marker_ReferenceCycleIsIgnored(string elements, int expectedCount)
     {
-        // The path of the marker has 10 vertices whose marker-mid is the marker: 8^16 instances under the depth limit of the markers
+        // The reference to the marker being painted is invalid (also when the content of the marker inherits it): else, each vertex of a
+        // path of its content paints the content again
+        var document = Parse($"<svg width=100 height=100 style='display: block'>{elements}</svg>");
+        var items = Items(document).OfType<DrawPathItem>().ToArray();
+        Assert.Equal(expectedCount, items.Length);
+        Assert.Single(items, item => ReferenceEquals(item.Source, document.GetElementById("r")));
+    }
+
+    [Fact]
+    public void Marker_TileWithACycleIsNotReusedOutsideOfTheCycle()
+    {
+        // The reference of the pattern to the marker is only invalid in the content of the marker
         var document = Parse("""
             <svg width=100 height=100 style='display: block'>
-              <marker id=m markerUnits=userSpaceOnUse markerWidth=10 markerHeight=10><path d='M0 0 L1 0 L2 0 L3 0 L4 0 L5 0 L6 0 L7 0 L8 0 L9 0' fill=none stroke=black marker-mid='url(#m)'/></marker>
-              <path d='M10 10 L20 10 L30 10' fill=none stroke=black marker-mid='url(#m)'/>
+              <marker id=m markerUnits=userSpaceOnUse><rect width=5 height=5 fill='url(#p) rgb(1, 1, 1)'/></marker>
+              <pattern id=p width=10 height=10 patternUnits=userSpaceOnUse><path d='M0 0L4 2L0 4z' marker-start='url(#m)'/></pattern>
+              <path d='M10 10h20' marker-start='url(#m)'/><rect width=50 height=50 fill='url(#p)'/><path d='M10 30h20' marker-start='url(#m)'/>
             </svg>
             """);
-        var count = CpuTimeBudget.Run("Painting a marker in its own content", TimeSpan.FromSeconds(5), () => Items(document).OfType<DrawPathItem>().Count());
+        var tiles = Items(document).OfType<DrawPathItem>().Where(item => item.Source is SvgElement { LocalName: "rect" }).Select(item => GetTile(item).Items.ToArray().OfType<DrawPathItem>().Count());
+        Assert.Equal([1, 2, 1], tiles);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Marker_ElementsPaintedByNestedMarkersAreLimited()
+    {
+        // The path of each marker has 8 vertices whose marker-mid is the previous marker: 8^10 instances
+        var markers = new StringBuilder("<marker id=m0 markerUnits=userSpaceOnUse><path d='M0 0h1' fill=none stroke=black /></marker>");
+        for (var i = 1; i <= 10; i++)
+        {
+            markers.Append(CultureInfo.InvariantCulture, $"<marker id=m{i} markerUnits=userSpaceOnUse markerWidth=10 markerHeight=10><path d='M0 0 L1 0 L2 0 L3 0 L4 0 L5 0 L6 0 L7 0 L8 0 L9 0' fill=none stroke=black marker-mid='url(#m{i - 1})'/></marker>");
+        }
+
+        var document = Parse($"<svg width=100 height=100 style='display: block'>{markers}<path d='M10 10 L20 10 L30 10' fill=none stroke=black marker-mid='url(#m10)'/></svg>");
+        var count = CpuTimeBudget.Run("Painting nested markers", TimeSpan.FromSeconds(5), () => Items(document).OfType<DrawPathItem>().Count());
         Assert.InRange(count, 10_000, 100_001);
     }
 

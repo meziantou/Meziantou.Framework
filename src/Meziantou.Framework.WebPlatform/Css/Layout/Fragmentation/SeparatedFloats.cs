@@ -27,7 +27,14 @@ internal sealed class SeparatedFloats
     internal const int MaxSeparations = 8;
 
     /// <summary>The maximum number of layouts of the strip for the ends of the floats: the end of a float changes the position of the next ones.</summary>
-    internal const int MaxEndUpdates = 16;
+    internal const int MaxEndUpdates = 32;
+
+    /// <summary>
+    /// The number of layouts after which the ends of the floats only move down. The position of a float changes the block size of the
+    /// balanced columns, which changes the end of the float before it, and its position again: some of these layouts alternate and are
+    /// never stable. The space after a float may then be larger than necessary, but the next float is not over it.
+    /// </summary>
+    private const int MaxFreeEndUpdates = 16;
 
     private readonly HashSet<ContainerBox> _boxes = [];
 
@@ -149,6 +156,11 @@ internal sealed class SeparatedFloats
                 // of its content)
                 var floatEnd = item.EndIndex > floatMap.Map(item.Start).Index && double.IsFinite(start) ? start - extentMap.GetOffsetIn(item.EndIndex, start) + item.EndOffset + (extent.End - extent.BorderBoxEnd) : extent.End;
                 shift = (end > start + Epsilon ? Math.Min(floatEnd, end) : floatEnd) - extent.End;
+            }
+
+            if (_endUpdates >= MaxFreeEndUpdates)
+            {
+                shift = Math.Max(shift, GetEndShift(box));
             }
 
             if (Math.Abs(shift - GetEndShift(box)) > Epsilon)

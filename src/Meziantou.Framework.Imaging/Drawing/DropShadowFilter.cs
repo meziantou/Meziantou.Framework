@@ -46,6 +46,13 @@ public sealed class DropShadowFilter : Filter
 
     internal override (double X, double Y) GetReach() => (GaussianKernel.GetRadius(Sigma) + Math.Abs(Offset.X), GaussianKernel.GetRadius(Sigma) + Math.Abs(Offset.Y));
 
+    // The shadow of a pixel comes from the other side of the offset
+    internal override (double Left, double Top, double Right, double Bottom) GetMargins()
+    {
+        var radius = GaussianKernel.GetRadius(Sigma);
+        return (radius + Math.Max(Offset.X, 0), radius + Math.Max(Offset.Y, 0), radius + Math.Max(-Offset.X, 0), radius + Math.Max(-Offset.Y, 0));
+    }
+
     // The shadow is blurred with transparent edges; its offset is interpolated between two pixels: one step
     internal override int GetLocalSteps(bool isAfterReach) => 1;
 

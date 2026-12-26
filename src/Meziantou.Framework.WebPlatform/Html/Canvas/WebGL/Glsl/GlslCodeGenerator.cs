@@ -1088,7 +1088,13 @@ internal sealed partial class GlslCodeGenerator
             }
 
             machine.DrawBudget.Charge(function.Cost);
-            function.Body();
+            if (function.Body() != GlslFlow.Return && returnCount > 0)
+            {
+                // The result is undefined when the function ends without a return statement: it is zero, as the uninitialized
+                // variables, not the result of the previous call, which may be the one of another invocation
+                Array.Clear(m, returnAddress, returnCount);
+            }
+
             for (var i = 0; i < outputArray.Length; i++)
             {
                 var (target, parameter, count, _) = outputArray[i];
@@ -1366,6 +1372,10 @@ internal sealed partial class GlslCodeGenerator
         var selector = Compile(statement.Selector);
         var statements = new List<GlslExec>();
         var labels = new Dictionary<int, int>();
+
+        // The variables declared in the switch, without the ones of its nested blocks: a label after a declaration jumps over it
+        var skippedVariables = new List<(int Address, int Count)>();
+        var declaredVariables = new List<(int Address, int Count)>();
         var defaultIndex = -1;
         var outerWork = _work;
         _work = 0;
@@ -1376,6 +1386,8 @@ internal sealed partial class GlslCodeGenerator
             if (child is GlslCaseStatement label)
             {
                 BeginPart();
+                skippedVariables.AddRange(declaredVariables);
+                declaredVariables.Clear();
                 if (label.Value is { } value)
                     labels.TryAdd(value, chargeIndex);
                 else
@@ -1386,6 +1398,17 @@ internal sealed partial class GlslCodeGenerator
 
             var jumpCount = _jumpCount;
             statements.Add(CompileStatement(child) ?? (static () => GlslFlow.Normal));
+            if (child is GlslDeclarationStatement declaration)
+            {
+                foreach (var (variable, _) in declaration.Declarations)
+                {
+                    if (variable.ConstantValue is null)
+                    {
+                        declaredVariables.Add((GetAddress(variable), variable.Type.SlotCount));
+                    }
+                }
+            }
+
             if (jumpCount != _jumpCount)
             {
                 BeginPart();
@@ -1394,8 +1417,12 @@ internal sealed partial class GlslCodeGenerator
 
         EndPart();
         _work = outerWork + 1;
+        foreach (var (_, count) in skippedVariables)
+            _work += GetCopyWork(count);
+
         var machine = _machine;
         var execs = statements.ToArray();
+        var skipped = skippedVariables.ToArray();
         var eval = selector.Eval;
         var address = selector.Address;
         return () =>
@@ -1409,6 +1436,10 @@ internal sealed partial class GlslCodeGenerator
 
             if (start < 0)
                 return GlslFlow.Normal;
+
+            // (they are zero, as the uninitialized variables, not the values of the previous invocation)
+            foreach (var (variableAddress, count) in skipped)
+                Array.Clear(machine.Memory, variableAddress, count);
 
             for (var i = start; i < execs.Length; i++)
             {

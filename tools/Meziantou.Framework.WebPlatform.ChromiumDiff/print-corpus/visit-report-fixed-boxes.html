@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Report of the site visit</title>
+<style>
+  /* A form whose areas have a fixed height: the findings overflow their area, which itself overflows the area of the building, and
+     continue in the second page, which is wider than the first one. The contacts are in a float after these areas, longer than a page:
+     it starts with the second page and breaks between its lines at the end of the page
+     (https://github.com/meziantou/Meziantou.Framework/issues/9002) */
+  @page { size: 560px 240px; margin: 20px }
+  @page :first { margin-right: 220px }
+  body { margin: 0; font-size: 13px; line-height: 20px }
+  h1 { font-size: 16px; line-height: 20px; margin: 0 0 20px }
+  p { margin: 0 }
+  .building { height: 60px }
+  .photo { height: 100px }
+  .findings { height: 40px }
+  .access { height: 100px; margin: 0 0 0 180px }
+  .contacts { float: left; width: 130px; margin-left: 180px }
+</style>
+</head>
+<body>
+<h1>Report of the site visit</h1>
+<div class="building">
+<div class="photo">North warehouse</div>
+<div class="findings">
+<p>
+Roof dry<br>
+Gutters blocked<br>
+Two tiles missing<br>
+Door seal worn<br>
+Lamp out in aisle 4<br>
+Rack 7 bent<br>
+Floor marks faded<br>
+Exit clear<br>
+Alarm tested<br>
+Drain cleaned
+</p>
+</div>
+</div>
+<p class="access">Key at the desk</p>
+<div class="contacts">
+Anna, keys<br>
+Bilal, alarm<br>
+Carla, roof<br>
+Denis, racks<br>
+Elena, lights<br>
+Farid, floor<br>
+Greta, drains<br>
+Hugo, doors<br>
+Irene, safety<br>
+Jonas, forklift<br>
+Karin, stock<br>
+Louis, night shift<br>
+Maria, first aid<br>
+Nils, deliveries<br>
+Olga, insurance
+</div>
+</body>
+</html>

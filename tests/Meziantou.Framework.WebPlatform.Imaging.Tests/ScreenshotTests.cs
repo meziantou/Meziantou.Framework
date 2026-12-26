@@ -6,6 +6,7 @@ using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Media;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Tests;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.Imaging;
 
@@ -1397,6 +1398,76 @@ public sealed class ScreenshotTests : IDisposable
         actual.Frames[0].CopyPixelDataTo(actualPixels);
         var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
         Assert.True(index == expectedPixels.Length, index == expectedPixels.Length ? "" : $"The pixel ({index % width}, {index / width}) differs: {expectedPixels[index]}, {actualPixels[index]}");
+    }
+
+    [Theory]
+    [InlineData("<div class=t style='border-radius: 30px; background: teal; outline: 6px solid orange; outline-offset: 5px'></div>")]
+    [InlineData("<div class=t style='border: 9px dashed purple; border-radius: 50px; opacity: 0.7'></div>")]
+    [InlineData("<div class=t style='font: 40px sans-serif; -webkit-text-stroke: 2px navy'>S8g&amp;</div>")]
+    [InlineData("<div class=t style='font: 40px sans-serif'><div style='opacity: 0.5'>S8g&amp;<div style='mix-blend-mode: multiply; border-radius: 40%; background: gold'>O</div></div></div>")]
+    public void FullPage_BandsHaveThePixelsOfTheCurvesInPerspective(string html)
+    {
+        // The curves are cut into chords for their size where they are seen: in each band, as in the whole bitmap
+        var context = _pages.Load("<style>.t { position: absolute; left: 40px; top: 20px; width: 120px; height: 120px; transform: perspective(80px) rotateX(60deg) rotateZ(10deg); transform-origin: top }</style>" + html, width: 240, height: 180);
+        var backend = (ImagingRenderingBackend)context.Options.RenderingBackend!;
+        var displayList = context.Document.PaintScreenshot(transparentCanvas: false, fullPage: false)!;
+        using var expected = new Image<Rgba64>(240, 180);
+        using var actual = new Image<Rgba64>(240, 180);
+        DisplayListRasterizer.Rasterize(backend, expected.Frames[0], displayList, RenderingColorSpace.Srgb);
+        DisplayListRasterizer.RasterizeInBands<Rgba64>(backend, source: null, 240, 180, displayList, RenderingColorSpace.Srgb, (frame, frameRow, row, count) => DisplayListRasterizer.CopyRows(frame, frameRow, (ImageFrame<Rgba64>)actual.Frames[0], row, count), maxBandHeight: 17);
+        var expectedPixels = new Rgba64[240 * 180];
+        var actualPixels = new Rgba64[240 * 180];
+        expected.Frames[0].CopyPixelDataTo(expectedPixels);
+        actual.Frames[0].CopyPixelDataTo(actualPixels);
+        var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
+        Assert.True(index == expectedPixels.Length, index == expectedPixels.Length ? "" : $"The pixel ({index % 240}, {index / 240}) differs: {expectedPixels[index]}, {actualPixels[index]}");
+    }
+
+    [Theory]
+    [InlineData("0 -160px", "0 -160px")]
+    [InlineData("0 -600px", "0 -600px")]
+    [InlineData("0 160px", "0 -160px")]
+    [InlineData("-9000px 0", "9000px 0")]
+    [InlineData("70px 90px", "0 -160px")]
+    public void NestedDropShadows_TakeATimeAndAMemoryThatDoNotGrowWithTheDistanceOfTheShadows(string first, string second)
+    {
+        // The layer of each shadow would be larger than the one it is drawn on by the offset, or its content drawn twice
+        const int Depth = 24;
+        var boxes = string.Concat(Enumerable.Range(0, Depth).Select(i => $"<div style='position: absolute; width: 100px; height: 32px; margin: 2px; background: rgb(10 40 40 / 70%); filter: drop-shadow({(i % 2 == 0 ? first : second)} 2px red)'>"));
+        var context = _pages.Load("<!DOCTYPE html><style>body { margin: 0 }</style>" + boxes + string.Concat(Enumerable.Repeat("</div>", Depth)), width: 200, height: 180);
+        using var screenshot = CpuTimeBudget.Run("Drawing nested shadows", TimeSpan.FromSeconds(30), () => context.TakeScreenshot());
+        Assert.NotEqual(Colors.White, screenshot.GetPixel(50, 20));
+    }
+
+    [Fact]
+    public void Filter_ATransparentChildWithoutBoundsDoesNotChangeTheShadow()
+    {
+        // The child crosses the plane of the viewer: its bounds are not known, but it draws nothing
+        const string Style = "<!DOCTYPE html><style>body { margin: 0; perspective: 300px } div { position: absolute; will-change: transform } .f { width: 200px; height: 200px; transform: rotateY(50deg); perspective: 100px; filter: drop-shadow(20px 20px black) } .detail { top: 20px; left: 20px; width: 100px; height: 100px; background: repeating-linear-gradient(90deg, green 0 4px, white 4px 8px) } .inf { top: 0; left: 0; width: 2000px; height: 100px; background: green; transform: rotateY(70deg); opacity: 0 }</style>";
+        using var expected = _pages.Load(Style + "<div class=f><div class=detail></div></div>", width: 240, height: 200).TakeScreenshot();
+        using var actual = _pages.Load(Style + "<div class=f><div class=inf></div><div class=detail></div></div>", width: 240, height: 200).TakeScreenshot();
+        var differences = 0;
+        for (var y = 0; y < 200; y++)
+        {
+            for (var x = 0; x < 240; x++)
+            {
+                differences += expected.GetPixel(x, y) == actual.GetPixel(x, y) ? 0 : 1;
+            }
+        }
+
+        Assert.Equal(0, differences);
+        Assert.NotEqual(Colors.White, expected.GetPixel(100, 80));
+    }
+
+    [Fact]
+    public void Filter_TheShadowsOfTheFragmentsOfAnInlineBoxAreNotCut()
+    {
+        // The two lines of the inline box are filtered as one group: the shadow of the second one is within its bounds
+        var context = _pages.Load("<!DOCTYPE html><style>body { margin: 0; font: 20px/30px sans-serif } b { display: inline-block; width: 40px; height: 20px; background: blue }</style><span style='filter: drop-shadow(100px 0 0 lime)'><b></b><br><b></b></span>", width: 200, height: 80);
+        using var screenshot = context.TakeScreenshot();
+        var lines = Enumerable.Range(0, 80).Count(y => screenshot.GetPixel(120, y) == Colors.Lime);
+        Assert.Equal(lines, Enumerable.Range(0, 80).Count(y => screenshot.GetPixel(20, y) == Colors.Blue));
+        Assert.Equal(40, lines);
     }
 
     [Fact]

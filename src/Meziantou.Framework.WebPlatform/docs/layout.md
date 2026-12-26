@@ -3063,7 +3063,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     that spans the next tracks and starts in one of them, e.g. aligned at the end of its grid area, does not keep them out of
     the fragmentainer: their items start there); as in
     Blink, it starts that fragmentainer when its position is before its start (the track grew with monolithic content that
-    overflowed the previous one: its offset is truncated). An item that starts before its track (a negative margin) starts with the track, at a negative offset when the track starts a fragmentainer.
+    overflowed the previous one: its offset is truncated). An item that is pushed, or whose offset is truncated, starts after the
+    edges repeated by the boxes around its container (`ParallelGroup.CloneStartEdges`, e.g. a table header). An item that starts before its track (a negative margin) starts with the track, at a negative offset when the track starts a fragmentainer.
     A monolithic item that overflows the fragmentainer ends its track after it (the flow does not break beside it; the items
     whose block size follows the track end with it), unless another item of the track continues in the next fragmentainer
     (its contents, or its definite block size, which is broken at the end of the fragmentainer): the track is then broken
@@ -3182,7 +3183,10 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     (`FragmentationFlow.AddSeparatedFloat`), in the pages, in the columns, and in the columns of the nested multi-column
     containers. Its breaks and the ones of the content are at other positions of the strip, so the float ends beside another
     position of the content than in the strip: its exclusion ends there (`SeparatedFloats.GetEndShift`, not after the content of its
-    last fragmentainer), and the strip is laid out again until these ends are stable (16 times at most). As in Blink, a float
+    last fragmentainer), and the strip is laid out again until these ends are stable (32 times at most; after 16 times, the
+    ends only move down: the layouts of balanced columns may alternate, and the next float must not be over the previous one). The
+    flow of a multi-column container continues beside its floats after its in-flow content, as the box that contains them does in the
+    pages, so that each column has its own positions of the strip there. As in Blink, a float
     fragmented apart whose first break violates `orphans`, `widows` or an `avoid` value is pushed. The floats whose lines are
     aligned with the content, or that no break of the content crosses, stay in the flow of their containing block. A float
     with `box-decoration-break: clone`, a multi-column float, and a float that the flow is shifted below (see the next item)
@@ -3201,8 +3205,9 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   - A break in the empty block size of a float at a position where the in-flow content has a possible break is that break
     (between two line boxes: with their `orphans` and `widows`).
   - As in Blink, a float that continues in a fragmentainer after a break is placed again at its start: its fragment there is
-    moved toward its side, beside the floats of the same side that also continue there before it (the floats that ended no
-    longer push it; the content beside it is not laid out again).
+    moved toward its side, beside the floats of the same side that also continue there before it in the block formatting
+    context, in its parent or in another box (`FragmentSlicer.ResumedFloats`; the floats that ended no longer push it; the
+    content beside it is not laid out again).
 - **Repeated table headers and footers** ([CSS Tables 3](https://drafts.csswg.org/css-tables-3/#repeated-headers), as in
   Blink in the columns, the only browser that implements them there; `RepeatedSections`): the `table-header-group` and the
   `table-footer-group` of a table that have `break-inside: avoid` and are not taller than a quarter of the fragmentainer
@@ -5995,7 +6000,8 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   (`auto`, `auto-start-reverse`, angles), `markerUnits` (with a non-scaling stroke, the stroke width is divided by the scale
   of the transform to the host coordinates, as in the browsers), `markerWidth`/`markerHeight`, `viewBox`, `refX`/`refY` (also the
   keywords), the clip of the viewport when the content overflows it; the content is painted with the marker as context
-  element. The `marker` shorthand sets the three properties.
+  element. The `marker` shorthand sets the three properties. A marker referenced from its own content is not painted there (a
+  reference cycle, `IsPaintedMarker`), as in Chromium: the properties are inherited by the content of the marker.
 - **Texts** (`PaintSvgText`): the glyphs of the characters of `SvgTextLayout` (`SvgTextCharacter.Shaped`/`GlyphStart`/
   `GlyphCount`/`IsUpright`/`BaselineOffset`), in runs of the characters of an element with the same axes and font
   (`BuildSvgGlyphRuns`: a frame whose x axis is the direction of the line for the sideways glyphs, the physical x axis of the upright

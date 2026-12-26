@@ -63,6 +63,9 @@ internal sealed partial class DrawingSession
     // The pixels of the canvas in the frame of the session: the frame, unless it is the image of a layer that holds pixels
     // beyond the canvas
     private Rectangle _canvasBounds;
+
+    // The canvas that this one is a part of, in the pixels of this one, or null: the curves are cut as they are on it
+    private Rectangle? _wholeCanvas;
     private double _originY;
 
     // A session on the image of a layer of a rectangle, whose transformation starts with the translation to that image
@@ -177,12 +180,31 @@ internal sealed partial class DrawingSession
         _projection = transform;
 
         // A pixel around the canvas is seen: what covers part of a pixel on the edge
-        _projectionView = new ProjectiveView(transform, -1, -1, Width + 1, Height + 1, reach: 0);
+        _projectionView = CreateView(transform);
         _hasTransform = false;
         _transform = default;
         _transformMatrix = default;
-        _transformScale = GetLocalScale(transform);
+        _transformScale = GetLocalScale(_wholeCanvas is { } whole ? transform.Then(AffineTransform.CreateTranslation(-whole.Left, -whole.Top)) : transform);
     }
+
+    /// <summary>
+    /// Declares that the canvas is a part of another one (a band of its rows): the curves under a transformation are cut
+    /// as they are on the whole canvas, so that the part has the pixels of the whole canvas. Called before the first transformation.
+    /// </summary>
+    /// <param name="whole">The rectangle of the whole canvas, in the pixels of this one.</param>
+    internal void SetWholeCanvas(Rectangle whole) => _wholeCanvas = whole;
+
+    /// <summary>Gives the session of the image of a layer, at a position of the canvas, the whole canvas of this one.</summary>
+    private void InheritWholeCanvas(DrawingSession session, int left, int top)
+    {
+        if (_wholeCanvas is { } whole)
+        {
+            session._wholeCanvas = new Rectangle(whole.X - left, whole.Y - top, whole.Width, whole.Height);
+        }
+    }
+
+    private ProjectiveView CreateView(in ProjectiveTransform transform)
+        => _wholeCanvas is { } whole ? ProjectiveView.CreateForPart(transform, whole) : new ProjectiveView(transform, -1, -1, Width + 1, Height + 1, reach: 0);
 
     /// <summary>
     /// Gets the factor a projective transformation enlarges the drawing by where <c>W</c> is the one of the origin: the
@@ -276,7 +298,7 @@ internal sealed partial class DrawingSession
     private bool UsesProjectiveGeometry => _isProjective || (_clipsGeometry && _hasTransform);
 
     /// <summary>Gets the transformation of the geometry and the part of the canvas that is seen, when <see cref="UsesProjectiveGeometry"/>.</summary>
-    private ProjectiveView GeometryView => _isProjective ? _projectionView : new ProjectiveView(_transform, -1, -1, Width + 1, Height + 1, reach: 0);
+    private ProjectiveView GeometryView => _isProjective ? _projectionView : CreateView(_transform);
 
     /// <summary>Gets the sink of a fill whose shape is given in the coordinates of the drawing.</summary>
     private PathSink BeginFill() => BeginFill(BeginDeviceFill());

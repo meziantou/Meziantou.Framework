@@ -170,6 +170,9 @@ internal static partial class ColumnBreaker
         /// <summary>Whether the break slices monolithic content that does not fit in an empty page (see <see cref="FragmentationFlow.SlicesMonolithicContent"/>).</summary>
         public bool IsMonolithicSlice { get; init; }
 
+        /// <summary>Whether the break slices monolithic content, of the flow (see <see cref="IsMonolithicSlice"/>) or of its parallel flows.</summary>
+        public bool SlicesContent { get; init; }
+
         /// <summary>
         /// Whether parallel flows of the flow continue after the break (e.g. the items of a grid or flex container that is the
         /// box of the flow): the position of the break can be the end of the flow while its contents are not all placed.
@@ -696,7 +699,7 @@ internal static partial class ColumnBreaker
 
                 if (isItemUnfinished || itemAppeal != BreakAppeal.Perfect)
                 {
-                    _penalties.Add((item.Start, item.Group?.Sequence ?? int.MaxValue, itemAppeal, isItemUnfinished, item.IsMonolithicSlice && !item.IsFlowDone));
+                    _penalties.Add((item.Start, item.Group?.Sequence ?? int.MaxValue, itemAppeal, isItemUnfinished, item.SlicesContent && !item.IsFlowDone));
                 }
             }
 
@@ -1042,18 +1045,21 @@ internal static partial class ColumnBreaker
 
                 // The whole flow is pushed to the next fragmentainer (also the content that does not fit below the floats of
                 // the fragmentainer, see ApplyFloatShift; and an item at its start that is pushed alone, see StartBreakAppeal)
+                // (an item starts the next fragmentainer after the edges that the boxes around its container repeat there, e.g. a table
+                // header)
+                var pushedStartEdges = _canBreakBefore ? _flow.OwnerItem?.Group?.CloneStartEdges ?? 0 : 0;
                 if (_isItemPushedFromStart)
                 {
-                    perfect ??= new BreakCandidate(_position, _position, BreakAppeal.Perfect);
+                    perfect ??= new BreakCandidate(_position, _position, BreakAppeal.Perfect) { CloneStartEdges = pushedStartEdges };
                 }
                 else if (_shift <= Epsilon && _canBreakBefore && BreaksBeforeAsLastResort)
                 {
                     // (a break before the first content of a row: only when the item cannot be broken)
-                    lastResort ??= new BreakCandidate(_position, _position, BreakAppeal.LastResort);
+                    lastResort ??= new BreakCandidate(_position, _position, BreakAppeal.LastResort) { CloneStartEdges = pushedStartEdges };
                 }
                 else if (_canBreakBefore || _shift > Epsilon)
                 {
-                    perfect ??= new BreakCandidate(_position, _position, BreakAppeal.Perfect);
+                    perfect ??= new BreakCandidate(_position, _position, BreakAppeal.Perfect) { CloneStartEdges = pushedStartEdges };
                 }
             }
 
@@ -1067,6 +1073,7 @@ internal static partial class ColumnBreaker
             BreakCandidate next;
             BreakAppeal appeal;
             var isMonolithicSlice = false;
+            var slicesContent = false;
             if (forced is { } forcedBreak)
             {
                 (next, appeal) = (forcedBreak, BreakAppeal.Perfect);
@@ -1087,6 +1094,7 @@ internal static partial class ColumnBreaker
             else if (lastResort is { } lastResortBreak)
             {
                 (next, appeal) = (lastResortBreak, BreakAppeal.LastResort);
+                slicesContent = isLastResortSliced;
             }
             else if (_flow.SlicesMonolithicContent && FindFirstValid(_flow, _candidateIndex, _position, Math.Min(_end, blockedFrom), _overflowStart, _overflowEnd, blockSize) is { } nextBreak && _flow.GetContentEndBefore(nextBreak) <= _position + Epsilon)
             {
@@ -1228,7 +1236,7 @@ internal static partial class ColumnBreaker
                 _flow.AddMonolithicSlice(_index);
             }
 
-            return new AdvanceResult(IsFinished: false, position, displayOffset, appeal, shortage) { ContentEnd = endBeforeBreak + next.CloneEndEdges, IsMonolithicSlice = isMonolithicSlice, HasUnfinishedFlows = hasUnfinishedBoxes };
+            return new AdvanceResult(IsFinished: false, position, displayOffset, appeal, shortage) { ContentEnd = endBeforeBreak + next.CloneEndEdges, IsMonolithicSlice = isMonolithicSlice, SlicesContent = slicesContent || isMonolithicSlice, HasUnfinishedFlows = hasUnfinishedBoxes };
 
             // Asks to fragment apart the floats whose content prevents a break that fits after the one that is taken instead
             void RequestSeparatedFloats(double taken)
@@ -1681,7 +1689,11 @@ internal static partial class ColumnBreaker
                     // follows its group in the content, as the boxes without block size of the flow, see Commit and IsBeforeBreakAt)
                     var flowStartOffset = GetOffset(flowStart) - spillover;
                     var isEmptyAtEnd = item.End - item.Start <= Epsilon && flowStartOffset <= blockSize + Epsilon;
-                    if (flowStartOffset >= blockSize - Epsilon && !isEmptyAtEnd && (flowStart > _position + Epsilon || isShiftedStart))
+
+                    // (a float that was pushed to the next fragmentainer is at the position where that fragmentainer starts, which may also
+                    // be the end of the content of the flow in this one, above its end: the float does not start in what remains of it)
+                    var isPushedFloat = flowStart >= _end - Epsilon && item.PushedLeadingEnd - item.Start + flowStartOffset > blockSize + Epsilon;
+                    if ((flowStartOffset >= blockSize - Epsilon || isPushedFloat) && !isEmptyAtEnd && (flowStart > _position + Epsilon || isShiftedStart))
                     {
                         _hasShiftedItems |= isShiftedStart;
 
@@ -1702,36 +1714,44 @@ internal static partial class ColumnBreaker
                     // (its track grew with monolithic content that overflowed that fragmentainer) starts it: its offset is truncated
                     // (also an item that was pushed alone from the start of a previous one, see StartBreakAppeal)
                     var wasPushed = item.IsPushedBeforeBalance || (item.PushedGeneration == _generation && item.PushedIndex < _index);
+                    // (after the edges that the boxes around it repeat there, e.g. a table header)
                     item.PushShift = item.BalanceResume?.PushShift ?? 0;
+                    var truncatedOrigin = item.Start - group.CloneStartEdges;
+                    var isTruncated = false;
                     if (item.BalanceResume is null && item.Start < _position - Epsilon && (item.Start > group.TrackStarts[track] + Epsilon || wasPushed))
                     {
                         // (the box of the item is displaced from the flow of its container: its block-end edge follows)
-                        item.PushShift = origin - item.Start;
-                        origin = item.Start;
+                        item.PushShift = origin - truncatedOrigin;
+                        origin = truncatedOrigin;
+                        isTruncated = true;
                     }
                     else if (item.BalanceResume is null && flowStart < _position - Epsilon && item.DeferredGeneration == _generation)
                     {
                         // (an item of a track without block size at the end of the previous fragmentainer, which does not start in it, e.g.
                         // a cell that spans the next rows: the gap after the track is truncated at the break. The box of the item still
                         // ends with its last track when it grows with its contents)
-                        item.PushShift = item.CanGrow ? 0 : origin - item.Start;
-                        origin = item.Start;
+                        item.PushShift = item.CanGrow ? 0 : origin - truncatedOrigin;
+                        origin = truncatedOrigin;
+                        isTruncated = true;
                     }
 
                     // As in Blink, an item at the start of a track that starts the fragmentainer, in a container that started in a
                     // previous one, may be pushed alone when the break before it is a possible break (see StartBreakAppeal)
+                    // (an item at the start of the content of the fragmentainer, after the repeated edges, is not pushed again to the next one)
                     var offset = item.Start - origin;
-                    var isResumedStart = StartBreakAppeal == BreakAppeal.Perfect && !item.BreaksBeforeAsLastResort && Math.Abs(offset) <= Epsilon
+                    var pushOffset = isTruncated ? 0 : offset;
+                    var isResumedStart = StartBreakAppeal == BreakAppeal.Perfect && !item.BreaksBeforeAsLastResort && Math.Abs(pushOffset) <= Epsilon
                         && group.TrackStarts[track] <= _position + Epsilon && group.Start < _position - Epsilon;
 
                     // An item with break-inside: avoid that can be pushed alone and does not fit is pushed (also when it has no
-                    // content to push: its box would be broken)
-                    if (((item.CanBreakBefore && offset > Epsilon) || isResumedStart) && item.Avoid && item.Nested is null && GetItemEndOffset(item) > blockSize + Epsilon)
+                    // content to push: its box would be broken). It does not fit when it covers the edges that the boxes around it repeat at
+                    // the end, e.g. a table footer
+                    if (((item.CanBreakBefore && pushOffset > Epsilon) || isResumedStart) && item.Avoid && item.Nested is null && GetItemEndOffset(item) > blockSize - group.CloneEndEdges + Epsilon)
                     {
                         item.PushedGeneration = _generation;
                         item.PushedIndex = _index;
                         _hasDeferredItems = true;
-                        _isItemPushedFromStart |= !(item.CanBreakBefore && offset > Epsilon) && group.StartingItems[track].Count == 1;
+                        _isItemPushedFromStart |= !(item.CanBreakBefore && pushOffset > Epsilon) && group.StartingItems[track].Count == 1;
                         continue;
                     }
 
@@ -1772,9 +1792,9 @@ internal static partial class ColumnBreaker
                         // (a new generation: the parallel flows of the item start again when the item does, after a break before it)
                         // (the box of an item without block size at the end of the fragmentainer stays in it, but there is no room for the
                         // contents that overflow it: they start the next fragmentainer, as in Blink)
-                        var isContentAfterEnd = isEmptyAtEnd && offset > Epsilon && flowStartOffset >= blockSize - Epsilon;
-                        var canBreakBefore = (item.CanBreakBefore && offset > Epsilon) || isResumedStart || isContentAfterEnd;
-                        var cursor = new FlowCursor(item.Flow, item.Map, GetForcedBreakBefore(item.Flow, item.Start, breaksAtStart: offset > Epsilon), item.Flow.ContentEnd, _index, item.Flow.NextGeneration(), canBreakBefore, includesStart: true) { BreaksBeforeAsLastResort = item.BreaksBeforeAsLastResort };
+                        var isContentAfterEnd = isEmptyAtEnd && pushOffset > Epsilon && flowStartOffset >= blockSize - Epsilon;
+                        var canBreakBefore = (item.CanBreakBefore && pushOffset > Epsilon) || isResumedStart || isContentAfterEnd;
+                        var cursor = new FlowCursor(item.Flow, item.Map, GetForcedBreakBefore(item.Flow, item.Start, breaksAtStart: pushOffset > Epsilon), item.Flow.ContentEnd, _index, item.Flow.NextGeneration(), canBreakBefore, includesStart: true) { BreaksBeforeAsLastResort = item.BreaksBeforeAsLastResort };
                         cursor.SetOrigin(origin);
                         // (the pages slice the monolithic content that does not fit in the page instead: SlicesMonolithicContent)
                         if (!isContentAfterEnd && !item.CanGrow && !double.IsNaN(item.LeadingMonolithicEnd) && GetItemEndOffset(item) <= blockSize + Epsilon
@@ -1921,6 +1941,7 @@ internal static partial class ColumnBreaker
             item.Appeal = result.Appeal == BreakAppeal.Forced || (result.Appeal == BreakAppeal.OrphansWidows && !item.IsDefiniteBox) ? BreakAppeal.Perfect : result.Appeal;
             item.AdvancedIndex = _index;
             item.IsMonolithicSlice = result.IsMonolithicSlice;
+            item.SlicesContent = result.SlicesContent;
             if (item.IsDefiniteBox && !item.CanGrow && item.Map?.GetCloneRestart(_index) is { } restart)
             {
                 // The edges repeated in the middle of the page do not consume the block size of the box

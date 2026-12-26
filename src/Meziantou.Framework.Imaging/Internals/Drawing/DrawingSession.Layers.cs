@@ -318,6 +318,7 @@ internal sealed partial class DrawingSession
             // The image is moved from the canvas: the largest coordinate is checked where its pixels are on the canvas
             session._originX = _originX + left;
             session._originY = _originY + top;
+            InheritWholeCanvas(session, left, top);
             session._clipsGeometry = _clipsGeometry;
             session._isLayerFrame = true;
             session._tracksDrawn = true;
@@ -385,6 +386,7 @@ internal sealed partial class DrawingSession
             InheritRendering(session);
             session._originX = _originX + left;
             session._originY = _originY + top;
+            InheritWholeCanvas(session, left, top);
             session._clipsGeometry = _clipsGeometry;
             session._isLayerFrame = true;
             session._canvasBounds = new Rectangle(_canvasBounds.X - left, _canvasBounds.Y - top, _canvasBounds.Width, _canvasBounds.Height);

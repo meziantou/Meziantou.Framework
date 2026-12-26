@@ -5,6 +5,7 @@ using AffineTransform = Meziantou.Framework.Imaging.AffineTransform;
 using D = Meziantou.Framework.Imaging.Drawing;
 using ImageFrame = Meziantou.Framework.Imaging.ImageFrame;
 using PointD = Meziantou.Framework.Imaging.PointD;
+using Rectangle = Meziantou.Framework.Imaging.Rectangle;
 using RectangleD = Meziantou.Framework.Imaging.RectangleD;
 
 namespace Meziantou.Framework.WebPlatform.Imaging;
@@ -54,7 +55,13 @@ internal sealed partial class DisplayListRasterizer
     /// the frame are skipped unless <paramref name="cull"/> is false (the pixels are the same); returns the number of drawings and
     /// of scopes of clips that were skipped.
     /// </summary>
-    public static int Rasterize(ImagingRenderingBackend backend, ImageFrame frame, DisplayList displayList, RenderingColorSpace colorSpace, bool cull = true)
+    /// <param name="backend">The backend.</param>
+    /// <param name="frame">The frame.</param>
+    /// <param name="displayList">The display list.</param>
+    /// <param name="colorSpace">The color space of the pixels.</param>
+    /// <param name="cull">Whether the drawings outside of the frame are skipped.</param>
+    /// <param name="wholeBitmap">The bitmap that the frame is a band of, in the pixels of the frame, or null: the band has the pixels of the bitmap.</param>
+    public static int Rasterize(ImagingRenderingBackend backend, ImageFrame frame, DisplayList displayList, RenderingColorSpace colorSpace, bool cull = true, Rectangle? wholeBitmap = null)
     {
         var floatTarget = frame.PixelFormat is Meziantou.Framework.Imaging.PixelFormat.RgbaFloat or Meziantou.Framework.Imaging.PixelFormat.RgbaHalf;
         var wideTarget = frame.PixelFormat is not Meziantou.Framework.Imaging.PixelFormat.Rgba32;
@@ -64,7 +71,15 @@ internal sealed partial class DisplayListRasterizer
             rasterizer.EnableCulling(frame.Width, frame.Height);
         }
 
-        frame.Draw((rasterizer, displayList), static (canvas, state) => state.rasterizer.Draw(canvas, state.displayList, DisplayMatrix.Identity));
+        frame.Draw((rasterizer, displayList, wholeBitmap), static (canvas, state) =>
+        {
+            if (state.wholeBitmap is { } whole)
+            {
+                canvas.GetSession().SetWholeCanvas(whole);
+            }
+
+            state.rasterizer.Draw(canvas, state.displayList, DisplayMatrix.Identity);
+        });
         return rasterizer._culledCount;
     }
 
@@ -670,12 +685,22 @@ internal sealed partial class DisplayListRasterizer
             return;
         }
 
-        // Under a 3D transform, the filter is applied on an image of the plane of the element, the part of the plane the clip
-        // shows, which is unbounded near the horizon (its image would be too coarse to show anything): the clip is limited to
-        // the bounds of the drawings with the reach of the filters (WPT css/css-transforms/preserve3d-and-filter-with-perspective.html)
-        if (filter is not null && _transform3DDepth > 0 && item.Bounds is { } filteredBounds && item.Filters is { } displayFilters && DisplayFilter.GetReach(displayFilters, filteredBounds) is { } filterRegion)
+        // The clip is limited to what the layer can draw (see DisplayListRasterizer.FilterBounds.cs). Under a 3D transform, the filter is
+        // applied on an image of the plane of the element, the part of the plane the clip shows, which is unbounded near the horizon:
+        // its image would be too coarse to show anything (WPT css/css-transforms/preserve3d-and-filter-with-perspective.html)
+        // Under a rotation, the bounds of the clip would move the pixels of that image: only the filters nested in it are limited
+        if (filter is not null && !ChangesBackdropWithTransparentSource(composite) && (_transform3DDepth > 0 || !canvas.GetSession().HasFilterPlane) && GetFilterRegion(item) is { } filterRegion)
         {
-            canvas.Clip(ToRectangle(filterRegion), (rasterizer: this, item, filter, opacity, composite, blend), static (c, state) => state.rasterizer.DrawFilteredLayer(c, state.item, state.filter, state.opacity, state.composite, state.blend));
+            canvas.Clip(ToRectangle(filterRegion), (rasterizer: this, item, filter, opacity, composite, blend), static (c, state) =>
+            {
+                if (c.GetSession().IsClipEmpty)
+                {
+                    state.rasterizer.SkipScope();
+                    return;
+                }
+
+                state.rasterizer.DrawFilteredLayer(c, state.item, state.filter, state.opacity, state.composite, state.blend);
+            });
             return;
         }
 
@@ -706,6 +731,19 @@ internal sealed partial class DisplayListRasterizer
         canvas.Layer(opacity, (start: ScopeStart, filter), static (c, state) => state.start.Rewind().RunFiltered(c, state.filter), composite, blend, D.LayerOpacity.Group);
     }
 
+    /// <summary>
+    /// The number of layers drawn again, in the content that a shadow already draws again, for the shadows cast from beyond the
+    /// margin of their layer: nested shadows can each draw their content twice, 2^depth times for the innermost one. The shadows
+    /// over this limit are not cast.
+    /// </summary>
+    private const int MaxNestedRepeatedLayers = 1_000;
+
+    /// <summary>The number of layers counted by <see cref="MaxNestedRepeatedLayers"/>.</summary>
+    private int _nestedRepeatedLayerCount;
+
+    /// <summary>Whether the content of a shadow is being drawn again.</summary>
+    private bool _isRepeating;
+
     /// <summary>Draws the rest of the scope filtered by a filter (unfiltered when it is null).</summary>
     private void RunFiltered(D.DrawingCanvas canvas, D.Filter? filter)
     {
@@ -716,8 +754,39 @@ internal sealed partial class DisplayListRasterizer
         }
 
         var index = _index;
-        canvas.Filter(filter, ScopeStart, static (c, start) => start.Rewind().RunScope(c));
+        canvas.Filter(filter, ScopeStart, static (c, start) => RunFilterPass(c, start));
         EnsureConsumed(index);
+    }
+
+    /// <summary>Draws the items of a filtered layer: once for the layer, then again for the window of a shadow cast from beyond its margin.</summary>
+    private static void RunFilterPass(D.DrawingCanvas canvas, ScopeCursor start)
+    {
+        // The first pass moves the walker to the end of the scope
+        var rasterizer = start.Rasterizer;
+        var isRepeated = rasterizer._index != start.Index;
+        start.Rewind();
+        if (!isRepeated)
+        {
+            rasterizer.RunScope(canvas);
+            return;
+        }
+
+        if (rasterizer._isRepeating && ++rasterizer._nestedRepeatedLayerCount > MaxNestedRepeatedLayers)
+        {
+            rasterizer.SkipScope();
+            return;
+        }
+
+        var wasRepeating = rasterizer._isRepeating;
+        rasterizer._isRepeating = true;
+        try
+        {
+            rasterizer.RunScope(canvas);
+        }
+        finally
+        {
+            rasterizer._isRepeating = wasRepeating;
+        }
     }
 
     /// <summary>

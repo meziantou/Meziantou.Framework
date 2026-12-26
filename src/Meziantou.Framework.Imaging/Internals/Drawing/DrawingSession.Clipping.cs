@@ -209,6 +209,19 @@ internal sealed partial class DrawingSession
     private static bool Multiply(ReadOnlySpan<uint> coverage, ReadOnlySpan<uint> mask, Span<uint> product)
         => CoverageKernels.Multiply(coverage, mask, product);
 
+    /// <summary>Gets a value indicating whether the current clip lets no pixel through: nothing that is drawn is visible.</summary>
+    internal bool IsClipEmpty
+    {
+        get
+        {
+            GetClipBounds(out var left, out var top, out var right, out var bottom, out _);
+            return !(right > left && bottom > top);
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the current transformation turns, skews or projects the drawing: a filter is then applied on an image of the plane of the drawing, whose pixels start at the bounds of the clip.</summary>
+    internal bool HasFilterPlane => _isProjective || (_hasTransform && (_transform.M12 != 0 || _transform.M21 != 0));
+
     /// <summary>Gets the pixels the current clip can let through, and the depth of the mask that gives their coverage, or -1.</summary>
     private void GetClipBounds(out int left, out int top, out int right, out int bottom, out int maskLevel)
     {

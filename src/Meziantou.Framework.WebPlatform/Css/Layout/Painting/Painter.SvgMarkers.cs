@@ -17,6 +17,9 @@ internal sealed partial class Painter
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
     private readonly record struct SvgMarkerVertex(SvgPoint Point, double Angle, double StartAngle);
 
+    /// <summary>The markers whose content is being painted, with the tile of a pattern they are painted in.</summary>
+    private List<(SvgMarkerElement Marker, PatternTile? Tile)>? _activeMarkers;
+
     /// <summary>
     /// Paints the markers of a shape (https://svgwg.org/svg2-draft/painting.html#MarkerProperties): marker-start at its first
     /// vertex, marker-mid at the other vertices, marker-end at its last vertex.
@@ -32,6 +35,7 @@ internal sealed partial class Painter
         if (start is null && mid is null && end is null)
             return;
 
+        _patternTile?.AddReferences(new Element?[] { start, mid, end }.OfType<Element>());
         var vertices = GetMarkerVertices(commands);
         if (vertices.Count == 0)
             return;
@@ -40,11 +44,33 @@ internal sealed partial class Painter
         for (var i = 0; i < vertices.Count; i++)
         {
             var marker = i == 0 ? start : i == vertices.Count - 1 ? end : mid;
-            if (marker is not null)
+            if (marker is not null && !IsPaintedMarker(marker))
             {
                 PaintSvgMarker(marker, vertices[i], isStart: i == 0, strokeWidth, toGroup, context, contextPaints);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the content of a marker is being painted: a reference to the marker forms a cycle, which is invalid
+    /// (https://svgwg.org/svg2-draft/linking.html#TermInvalidReference). The marker properties are inherited, so the content of a
+    /// marker that is in a shape with this marker references it.
+    /// </summary>
+    private bool IsPaintedMarker(SvgMarkerElement marker)
+    {
+        if (_activeMarkers is null)
+            return false;
+
+        foreach (var (activeMarker, tile) in _activeMarkers)
+        {
+            if (ReferenceEquals(activeMarker, marker))
+            {
+                SetDependsOnParents(tile);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Returns the marker element referenced by a marker property of an element, or null.</summary>
@@ -102,16 +128,26 @@ internal sealed partial class Painter
             AddSvgClipRect(new PhysicalRect(0, 0, width, height), frameToGroup.Then(_svgBuilderTransform));
         }
 
-        PaintSvgChildren(marker, markerStyle, viewBoxTransform.Then(frameToGroup), context with
+        var activeMarkers = _activeMarkers ??= [];
+        activeMarkers.Add((marker, _patternTile));
+        try
         {
-            IsResourceContent = true,
-            UseInstanceRoot = null,
-            ParentStyle = null,
-            UseSize = default,
-            Source = null,
-            ContextPaints = contextPaints,
-            Depth = context.Depth + 1,
-        });
+            PaintSvgChildren(marker, markerStyle, viewBoxTransform.Then(frameToGroup), context with
+            {
+                IsResourceContent = true,
+                UseInstanceRoot = null,
+                ParentStyle = null,
+                UseSize = default,
+                Source = null,
+                ContextPaints = contextPaints,
+                Depth = context.Depth + 1,
+            });
+        }
+        finally
+        {
+            activeMarkers.RemoveAt(activeMarkers.Count - 1);
+        }
+
         _builder.RestoreTo(saveCount);
     }
 

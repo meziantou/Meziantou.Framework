@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Work orders</title>
+<style>
+  /* A table of work orders with a header repeated on each page. The steps of an order are beside the box where the client signs, at the
+     bottom of the cell (align-items: flex-end), which is not split between two pages (break-inside: avoid). The box does not fit at the end of the first page: it is
+     at the start of the next one, below the repeated header, not over it. The sizes are in px: the position of the page breaks matters
+     (found while fixing https://github.com/meziantou/Meziantou.Framework/issues/9003) */
+  @page { size: 460px 240px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 20px; orphans: 1; widows: 1 }
+  table { border-spacing: 0; width: 420px }
+  td, th { padding: 0; text-align: left; vertical-align: top }
+  .order { display: flex; align-items: flex-end }
+  .steps { width: 220px }
+  .signature { break-inside: avoid; width: 180px }
+</style>
+</head>
+<body>
+<table>
+<thead><tr><th>Work orders of the week</th></tr></thead>
+<tbody>
+<tr><td><div class="order"><div class="steps">Order 114, kitchen<br>Shut the water off<br>Remove the old sink</div><div class="signature">Signed by the client<br>Date</div></div></td></tr>
+<tr><td><div class="order"><div class="steps">Order 115, bathroom<br>Shut the water off<br>Remove the old tiles<br>Dry the wall<br>Seal the corners<br>Lay the new tiles<br>Fill the joints<br>Clean the floor</div><div class="signature">Signed by the client<br>Date<br>Name in capitals<br>Remarks</div></div></td></tr>
+<tr><td><div class="order"><div class="steps">Order 116, garage<br>Replace the lamp</div><div class="signature">Signed by the client<br>Date</div></div></td></tr>
+</tbody>
+</table>
+</body>
+</html>

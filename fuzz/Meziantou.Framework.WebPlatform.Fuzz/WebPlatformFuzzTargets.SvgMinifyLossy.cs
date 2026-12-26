@@ -182,7 +182,9 @@ public static partial class WebPlatformFuzzTargets
             var result = new List<int>();
             foreach (var use in document.GetElementsByTagNameNS(Namespaces.Svg, "use"))
             {
-                if ((use.GetAttribute("href") ?? use.GetAttribute("xlink:href"))?.Trim(' ', '\t', '\n', '\f', '\r') is not ['#', _, ..] href || document.GetElementById(href[1..]) is not { } target)
+                // (a reference to an element that is not an SVG element is invalid, the use element draws nothing:
+                // https://svgwg.org/svg2-draft/struct.html#UseElement)
+                if ((use.GetAttribute("href") ?? use.GetAttribute("xlink:href"))?.Trim(' ', '\t', '\n', '\f', '\r') is not ['#', _, ..] href || document.GetElementById(href[1..]) is not { NamespaceUri: Namespaces.Svg } target)
                     continue;
 
                 if (!counts.TryGetValue(target, out var count))
@@ -309,7 +311,7 @@ public static partial class WebPlatformFuzzTargets
             if (name is "begin" or "end" && isAnimation)
                 return value.Split(';').Where(item => !item.Contains('\\', StringComparison.Ordinal) && item.IndexOf('.', StringComparison.Ordinal) is var dot && dot >= 0 && !string.IsNullOrWhiteSpace(item[(dot + 1)..])).Select(item => item[..item.IndexOf('.', StringComparison.Ordinal)].Trim(' ', '\t', '\n', '\f', '\r'));
 
-            if (name is "values" or "to" or "from" or "by" && isAnimation && element.GetAttribute("attributeName")?.Trim() is "href" or "xlink:href")
+            if (name is "values" or "to" or "from" or "by" && isAnimation && element.GetAttribute("attributeName")?.Trim(' ', '\t', '\n', '\f', '\r') is "href" or "xlink:href")
                 return value.Split(';').SelectMany(item => GetFragment(item.Trim(' ', '\t', '\n', '\f', '\r')));
 
             // The ARIA attributes whose value is an ID reference or a list of ID references (https://w3c.github.io/aria/): url(#a) is the identifier "url(#a)"

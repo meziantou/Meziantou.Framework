@@ -2559,7 +2559,17 @@ internal sealed partial class LayoutEngine
         {
             var child = children[i];
             if (child is BoxFragment { Box.IsOutOfFlow: true } or BoxFragment { Box.IsOutsideMarker: true })
+            {
+                // (a float after a box whose content overflows it past the break, which is in the page too: it is beside that content, as
+                // the boxes below)
+                if (overflowingBox is not null && parent is not null && child is BoxFragment { Box.IsOutOfFlow: true }
+                    && FragmentationFlow.GetBlockRange(child, parentSize, writingDirection, parentTop).Bottom > position + BreakAnchorEpsilon)
+                {
+                    return null;
+                }
+
                 continue;
+            }
 
             var (top, bottom, _) = FragmentationFlow.GetBlockRange(child, parentSize, writingDirection, parentTop);
 

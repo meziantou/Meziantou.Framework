@@ -58,6 +58,12 @@ internal sealed class FragmentSlicer
     /// </summary>
     private int _firstAfterSpanners;
 
+    /// <summary>The floats of the block formatting context of the fragment that is sliced (see <see cref="GetResumedFloatShift"/>).</summary>
+    private ResumedFloats _resumedFloats = new();
+
+    /// <summary>The line-left edge of the border box of the fragment that is sliced in its block formatting context.</summary>
+    private double _lineLeft;
+
     /// <param name="flow">The strip.</param>
     /// <param name="map">The breaks of the content of the fragmentation context root.</param>
     /// <param name="fragmentainers">The fragmentainers.</param>
@@ -124,6 +130,7 @@ internal sealed class FragmentSlicer
         }
 
         var noOpenOffsets = new double[_fragmentainers.Count];
+        var stripInlineSize = _writingDirection.ToLogical(stripSize).Inline;
         var siblingEnd = 0;
         foreach (var child in children)
         {
@@ -159,6 +166,7 @@ internal sealed class FragmentSlicer
                 childEnd = separatedItem.IsBoxDone ? (separatedItem.EndIndex, separatedItem.EndOffset) : null;
             }
 
+            _lineLeft = GetLineLeft(inline, _writingDirection.ToLogical(child.Size).Inline, stripInlineSize, _writingDirection);
             var slices = SliceAll(child, top, bottom, childMap, childMap, childEnd, minFirst: isOutOfFlow ? 0 : Math.Max(_firstAfterSpanners, siblingEnd), cap: _fragmentainers.Count - 1, noOpenOffsets, spannerBoxes, childStart);
             if (!isOutOfFlow)
             {
@@ -167,7 +175,10 @@ internal sealed class FragmentSlicer
             for (var index = slices.First; index <= slices.Last; index++)
             {
                 var (fragment, blockOffset) = slices.Fragments[index - slices.First];
-                result[index].Add(new PlacedFragment(fragment, new LogicalOffset(inline + slices.GetInlineShift(index), blockOffset)));
+                var floatShift = index > slices.First && child is BoxFragment { Box: { IsOutOfFlow: true, Style.Layout.IsFloating: true } } resumedFloat
+                    ? GetResumedFloatShift(_resumedFloats, index, resumedFloat, inline, _writingDirection, stripInlineSize, default, parentLineLeft: 0)
+                    : 0;
+                result[index].Add(new PlacedFragment(fragment, new LogicalOffset(inline + slices.GetInlineShift(index) + floatShift, blockOffset)));
             }
         }
 
@@ -175,57 +186,60 @@ internal sealed class FragmentSlicer
     }
 
     /// <summary>
+    /// The floats of a block formatting context that continue in each fragmentainer after a break, in the order of the document,
+    /// with the line-left and line-right edges of their margin boxes from the line-left edge of the root of the context.
+    /// </summary>
+    private sealed class ResumedFloats
+    {
+        public Dictionary<int, List<(FloatSide Side, double LineLeft, double LineRight)>> ByFragmentainer { get; } = [];
+    }
+
+    /// <summary>
     /// Returns the inline shift of the fragment of a float that continues in a fragmentainer after a break: as in Blink, the
     /// float is placed again at the start of the fragmentainer, beside the floats of the same side that continue there before
-    /// it (the floats that ended in the previous fragmentainers no longer push it; it is never moved away from its side).
+    /// it in the block formatting context, in its parent or in another box (the floats that ended in the previous fragmentainers
+    /// no longer push it; it is never moved away from its side).
     /// </summary>
-    private static double GetResumedFloatShift(BoxFragment parent, BoxFragment child, double childInline, int index, ref Dictionary<int, List<(bool StartSide, double MarginStart, double MarginEnd)>>? resumedFloats)
+    /// <param name="floats">The floats of the block formatting context that continue in the fragmentainers.</param>
+    /// <param name="index">The fragmentainer.</param>
+    /// <param name="child">The float.</param>
+    /// <param name="childInline">The inline offset of the float in its parent.</param>
+    /// <param name="writingDirection">The writing mode of the parent.</param>
+    /// <param name="parentInlineSize">The inline size of the border box of the parent.</param>
+    /// <param name="parentEdges">The borders and the paddings of the parent.</param>
+    /// <param name="parentLineLeft">The line-left edge of the border box of the parent in the block formatting context.</param>
+    private static double GetResumedFloatShift(ResumedFloats floats, int index, BoxFragment child, double childInline, WritingDirection writingDirection, double parentInlineSize, LogicalSides<double> parentEdges, double parentLineLeft)
     {
-        var writingDirection = parent.WritingDirection;
-        var content = writingDirection.ToLogical(parent.Border.Add(parent.Padding));
-        var contentStart = content.InlineStart;
-        var contentEnd = writingDirection.ToLogical(parent.Size).Inline - content.InlineEnd;
         var margin = writingDirection.ToLogical(child.Margin);
         var inlineSize = writingDirection.ToLogical(child.Size).Inline;
+        var isRightToLeft = writingDirection.IsRightToLeft;
+        var (contentLeft, contentRight) = isRightToLeft ? (parentEdges.InlineEnd, parentEdges.InlineStart) : (parentEdges.InlineStart, parentEdges.InlineEnd);
+        var (marginLeft, marginRight) = isRightToLeft ? (margin.InlineEnd, margin.InlineStart) : (margin.InlineStart, margin.InlineEnd);
+        var left = parentLineLeft + GetLineLeft(childInline, inlineSize, parentInlineSize, writingDirection) - marginLeft;
+        var right = left + marginLeft + inlineSize + marginRight;
         var side = ExclusionSpace.GetFloatSide(child.Box.Style.Layout.Float, writingDirection);
-        var startSide = (side == FloatSide.LineLeft) != writingDirection.IsRightToLeft;
-        resumedFloats ??= [];
-        if (!resumedFloats.TryGetValue(index, out var placed))
+        if (!floats.ByFragmentainer.TryGetValue(index, out var placed))
         {
-            resumedFloats[index] = placed = [];
+            floats.ByFragmentainer[index] = placed = [];
         }
 
-        double shift;
-        if (startSide)
+        var edge = side is FloatSide.LineLeft ? parentLineLeft + contentLeft : parentLineLeft + parentInlineSize - contentRight;
+        foreach (var other in placed)
         {
-            var edge = contentStart;
-            foreach (var other in placed)
+            if (other.Side == side)
             {
-                if (other.StartSide)
-                {
-                    edge = Math.Max(edge, other.MarginEnd);
-                }
+                edge = side is FloatSide.LineLeft ? Math.Max(edge, other.LineRight) : Math.Min(edge, other.LineLeft);
             }
-
-            shift = Math.Min(0, edge + margin.InlineStart - childInline);
-        }
-        else
-        {
-            var edge = contentEnd;
-            foreach (var other in placed)
-            {
-                if (!other.StartSide)
-                {
-                    edge = Math.Min(edge, other.MarginStart);
-                }
-            }
-
-            shift = Math.Max(0, edge - margin.InlineEnd - inlineSize - childInline);
         }
 
-        placed.Add((startSide, childInline + shift - margin.InlineStart, childInline + shift + inlineSize + margin.InlineEnd));
-        return shift;
+        var shift = side is FloatSide.LineLeft ? Math.Min(0, edge - left) : Math.Max(0, edge - right);
+        placed.Add((side, left + shift, right + shift));
+        return isRightToLeft ? -shift : shift;
     }
+
+    /// <summary>Returns the offset of the line-left edge of a child from the one of its parent.</summary>
+    private static double GetLineLeft(double childInline, double childInlineSize, double parentInlineSize, WritingDirection parentWritingDirection)
+        => parentWritingDirection.IsRightToLeft ? parentInlineSize - childInline - childInlineSize : childInline;
 
     /// <summary>
     /// Returns the fragments of a monolithic fragment (a monolithic box, a line box) that the pages slice (see
@@ -599,8 +613,17 @@ internal sealed class FragmentSlicer
             }
         }
 
-        // The floats that continue in each fragmentainer (placed again at its start, see GetResumedFloatShift)
-        Dictionary<int, List<(bool StartSide, double MarginStart, double MarginEnd)>>? resumedFloats = null;
+        // The floats that continue in each fragmentainer (placed again at its start, see GetResumedFloatShift) are the ones of the
+        // block formatting context
+        var outerResumedFloats = _resumedFloats;
+        var lineLeft = _lineLeft;
+        if (box.Box.Parent is not { } parentBox || BlockFormattingContext.EstablishesNewFormattingContext(box.Box, WritingDirection.FromStyle(parentBox.Style.Layout)))
+        {
+            _resumedFloats = new ResumedFloats();
+            lineLeft = 0;
+        }
+
+        var parentEdges = writingDirection.ToLogical(box.Border.Add(box.Padding));
         for (var i = 0; i < children.Length; i++)
         {
             var child = children[i];
@@ -707,6 +730,8 @@ internal sealed class FragmentSlicer
                 childMinFirst = Math.Max(childMinFirst, Math.Min(siblingEnd, Math.Max(first, childCap)));
             }
 
+            _lineLeft = lineLeft + GetLineLeft(childInline, writingDirection.ToLogical(child.Size).Inline, inlineSize, writingDirection);
+
             // (an absolutely positioned child that is fragmented apart is not placed after the edges that the boxes around it repeat)
             var slices = SliceAll(child, childTop, childBottom, childMap, childOutOfFlowMap, childEnd, childStart is null ? childMinFirst : 0, childCap, childStart is null ? childOpenOffsets : (_noOpenOffsets ??= new double[_fragmentainers.Count]), spannerBoxes, childStart, isInFlowContent || (isInFlow && clone) ? childCloseOffsets : null);
             if (isInFlowContent && ReferenceEquals(childMap, map))
@@ -723,7 +748,7 @@ internal sealed class FragmentSlicer
                 }
 
                 var (childFragment, childOffset) = slices.Fragments[index - slices.First];
-                var floatShift = isFloat && index > slices.First ? GetResumedFloatShift(box, (BoxFragment)child, childInline, index, ref resumedFloats) : 0;
+                var floatShift = isFloat && index > slices.First ? GetResumedFloatShift(_resumedFloats, index, (BoxFragment)child, childInline, writingDirection, inlineSize, parentEdges, lineLeft) : 0;
                 list.Add((childFragment, childInline + slices.GetInlineShift(index) + floatShift, childOffset, isInFlow));
             }
 
@@ -743,6 +768,7 @@ internal sealed class FragmentSlicer
         }
 
         (_clonedStartEdges, _clonedEndEdges) = (outerStartEdges, outerEndEdges);
+        _resumedFloats = outerResumedFloats;
 
         // https://drafts.csswg.org/css-break-3/#break-decoration: the edges of the box at the breaks
         var blockStart = _writingDirection.BlockStart;

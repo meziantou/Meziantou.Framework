@@ -3752,6 +3752,83 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Fact]
+    public void Pages_FloatPushedToTheNextColumnDoesNotStartAboveTheEndOfTheColumns()
+    {
+        // The last float has no room beside the three other ones: it is below the third one, which continues in the second page. It is
+        // not over the third one at the start of the second column, nor a few pixels above the end of the first one, where the end of
+        // the page would cut its first line
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 60px; line-height: 13px }</style>
+            <div style='height: 56px'></div>
+            <div style='columns: 2; column-gap: 0'>
+              <div style='padding-top: 3px'><div class=l style='padding-top: 5px'>{{ExpandLineRanges("f0-34")}}</div><div class=l style='padding-top: 13px'>{{ExpandLineRanges("g0-21")}}</div><div style='height: 40px; margin: 4px 0'></div></div>
+              <div style='padding-top: 3px'><div class=l style='padding-top: 1px'>{{ExpandLineRanges("t0-19")}}</div><div style='float: right; width: 60px'>{{ExpandLineRanges("u0-20")}}</div><p style='margin: 2px 0'></p></div>
+            </div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 195, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.EndsWith(" u0-7@1:140,52 u8-20@1:340,0", GetLineRanges(session.GetPages()), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<div style='height: 20px'><div style='height: 40px'></div><div style='height: 10px'>t0-6</div></div><div style='height: 30px'></div><div class=l>f0-12</div>", "f0-4@1:0,0 f5-9@2:0,0 f10-12@3:0,0 t0-0@0:0,40 t1-5@1:0,0 t6-6@2:0,0")]
+    [InlineData("<div style='height: 20px'><div style='height: 40px'></div><div style='height: 10px'>t0-6</div></div><div style='height: 30px'></div><div class=l>f0-12</div><p>u0-7</p>", "f0-4@1:0,0 f5-9@2:0,0 f10-12@3:0,0 t0-0@0:0,40 t1-5@1:0,0 t6-6@2:0,0 u0-4@1:50,0 u5-7@2:50,0")]
+    [InlineData("<div style='height: 20px'><div style='height: 40px'></div><div style='height: 10px'>t0-6</div></div><div style='height: 30px'></div><div class=l>f0-0</div>", "f0-0@1:0,0 t0-0@0:0,40 t1-5@1:0,0 t6-6@2:0,0")]
+    public void Pages_FloatAfterTheContentThatOverflowsTwoBoxesAcrossABreakToAnotherInlineSizeIsPrintedOnce(string html, string expected)
+    {
+        // The second page has the content that overflows the two boxes and the float: the float is at the start of the page, whether a
+        // paragraph follows it or not, and it breaks between its lines at the end of the pages
+        var document = Parse($$"""
+            <style>
+              @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+              body { orphans: 1; widows: 1 } p { margin: 0 } .l { float: left; width: 50px }
+            </style>
+            {{ExpandLineRanges(html)}}
+            """);
+        using var session = document.BeginPrint(Options);
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("<div><div class=l>f0-7</div></div><div><div class=l>g0-7</div></div>", "f0-4@0:0,0 f5-7@1:0,0 g0-4@0:50,0 g5-7@1:50,0")]
+    [InlineData("<div><div class=l>f0-7</div></div><div><div class=l>g0-7</div></div><section><div class=l>u0-12</div></section>", "f0-4@0:0,0 f5-7@1:0,0 g0-4@0:50,0 g5-7@1:50,0 u0-4@0:100,0 u5-9@1:100,0 u10-12@2:0,0")]
+    [InlineData("<div><div class=l>f0-2</div></div><div><div class=l>g0-7</div></div>", "f0-2@0:0,0 g0-4@0:50,0 g5-7@1:0,0")]
+    [InlineData("<div><div class=r>f0-7</div></div><div style='margin: 0 10px'><div class=r>g0-7</div></div>", "f0-4@0:350,0 f5-7@1:350,0 g0-4@0:300,0 g5-7@1:300,0")]
+    [InlineData("<div><div class=l>f0-7</div></div><div style='margin-left: 10px'><div class=l>g0-7</div></div>", "f0-4@0:0,0 f5-7@1:0,0 g0-4@0:50,0 g5-7@1:50,0")]
+    [InlineData("<div style='direction: rtl'><div><div class=l>f0-7</div></div><div style='margin: 0 10px'><div class=l>g0-7</div></div></div>", "f0-4@0:30,0 f5-7@1:30,0 g0-4@0:80,0 g5-7@1:80,0")]
+    [InlineData("<div style='direction: rtl'><div><div class=r>f0-7</div></div><div style='margin: 0 10px; direction: ltr'><div class=r>g0-7</div></div></div>", "f0-4@0:380,0 f5-7@1:380,0 g0-4@0:300,0 g5-7@1:300,0")]
+    [InlineData("<div><div class=l>f0-7</div></div><div style='overflow: hidden'><div class=l>g0-7</div><div><div class=l>u0-7</div></div></div>", "f0-4@0:0,0 f5-7@1:0,0 g0-4@0:50,0 g5-7@1:50,0 u0-4@0:100,0 u5-7@1:100,0")]
+    [InlineData("<div style='columns: 2; column-gap: 0; column-fill: auto; height: 50px'><div class=l>f0-7</div><div><div class=l>g0-7</div></div></div>", "f0-4@0:0,0 f5-7@0:200,0 g0-4@0:50,0 g5-7@0:250,0")]
+    [InlineData("<div style='columns: 2; column-gap: 0; column-fill: auto; height: 50px'><div class=l>f0-2</div><div class=l>g0-7</div></div>", "f0-2@0:0,0 g0-4@0:50,0 g5-7@0:200,0")]
+    public void Pages_FloatContinuesBesideTheFloatsOfTheOtherBoxes(string html, string expected)
+    {
+        // The rest of a float in a page (or in a column) is beside the rest of the floats before it in the block formatting context, which may
+        // be in another box, and takes the place of the ones that ended in the previous page
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 50px } .r { float: right; width: 50px }</style>
+            {{ExpandLineRanges(html)}}
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("columns: 2", "<div><div class=l style='line-height: 11px'>f0-35</div></div><p>t0-13</p><div><div class=l>u0-2</div><div class=l>v0-2</div></div>", " u0-2@0:260,57 v0-2@0:320,57")]
+    [InlineData("columns: 2", "<div><div class=r style='line-height: 11px'>f0-35</div></div><p>t0-13</p><div><div class=r>u0-2</div><div class=r>v0-2</div></div>", " u0-2@0:280,57 v0-2@0:220,57")]
+    [InlineData("columns: 2; column-fill: auto", "<div><div class=l style='line-height: 13px'>f0-24</div><div class=l style='line-height: 13px'>g0-15</div>t0-1</div><div><div class=l style='line-height: 13px'>u0-19</div><div class=l>v0-11</div></div>", " v0-9@1:260,0 v10-11@2:0,0")]
+    [InlineData("columns: 2; column-fill: auto", "<div><div class=l style='line-height: 13px'>f0-24</div><div class=l style='line-height: 13px'>g0-15</div>t0-1</div><div><div class=l style='line-height: 13px'>u0-19</div><div class=r>v0-11</div></div>", " v0-9@1:340,0 v10-11@2:140,0")]
+    public void Pages_FloatThatStartsAfterTheTextOfTheColumnsIsNotOverTheOtherFloats(string style, string html, string expected)
+    {
+        // The floats continue in the next columns after the end of the text: the next float is beside them, or below the ones that end first
+        // when it has no room
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 60px } .r { float: right; width: 60px } p { margin: 7px 0 }</style>
+            <div style="column-gap: 0; {{style}}">{{ExpandLineRanges(html)}}</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 100, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.EndsWith(expected, GetLineRanges(session.GetPages()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Pages_FloatNotAlignedWithTheTextIsNotRepeatedInAPageOfAnotherWidth()
     {
         // The float and the text beside it continue in the second page, which is narrower: the content of the page keeps the layout
@@ -3932,9 +4009,51 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(expected, GetLineRanges(session.GetPages()));
     }
 
+    [Theory]
+    [InlineData(2, "<tr><td>u0-2</td></tr><tr><td rowspan=2>t0-1</td></tr><tr></tr>", "t0-1@1:2,12 u0-2@0:2,14")]
+    [InlineData(2, "<tr><td>u0-2</td></tr><tr><td rowspan=2>t0-5</td></tr><tr></tr>", "t0-2@1:2,12 t3-5@2:2,12 u0-2@0:2,14")]
+    [InlineData(0, "<tr><td><div class=i><div>u0-5</div><div class=a>t0-2</div></div></td></tr>", "t0-2@1:50,10 u0-2@0:0,10 u3-5@1:0,10")]
+    [InlineData(0, "<tr><td><div class=i><div>u0-2</div><div class=a>t0-1</div></div></td></tr><tfoot><tr><td></td></tr></tfoot>", "t0-1@1:50,10 u0-1@0:0,10 u2-2@1:0,10")]
+    [InlineData(0, "<tr><td><div class=i><div>u0-4</div><div style='line-height: 20px'>t0</div></div></td></tr>", "t0-0@1:50,15 u0-2@0:0,10 u3-4@1:0,10")]
+    [InlineData(0, "<tr><td><div class=i><div>u0-4</div><div class=a>t0-3</div></div></td></tr><tfoot><tr><td></td></tr></tfoot>", "t0-1@1:50,10 t2-3@2:50,10 u0-1@0:0,10 u2-3@1:0,10 u4-4@2:0,10")]
+    public void Pages_CellsAndItemsPushedToAPageFollowTheRepeatedHeader(int spacing, string rows, string expected)
+    {
+        // The cell of a row without height at the end of the page, and the item of a flex container that does not fit at the end of the page
+        // (nor before the repeated footer), or whose first line does not fit: they start in the second page, below the repeated header.
+        // An item taller than the space between the header and the footer is broken there, instead of being pushed again
+        var document = Parse($$"""
+            <style>
+              body { orphans: 1; widows: 1 } td { padding: 0; width: 100px; vertical-align: top } thead td, tfoot td { height: 10px }
+              .i { display: flex; align-items: flex-end } .i div { width: 50px } .a { break-inside: avoid }
+            </style>
+            <table style='border-spacing: {{spacing.ToString(CultureInfo.InvariantCulture)}}px'><thead><tr><td></td></tr></thead>{{ExpandLineRanges(rows)}}</table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 46, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("<div>t0</div>")]
+    [InlineData("<div class=i><div>t0</div></div>")]
+    [InlineData("<div class=i><div class=i><div>t0</div></div></div>")]
+    public void Pages_LineOfAnItemBesideASpanningCellIsNotSliced(string content)
+    {
+        // The end of the first page is in the line of the second row. The cell that spans the rows has no better break than before its padding:
+        // the page breaks before the second row, also when the line is in nested flex items
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } table { border-spacing: 0 } td { padding: 0; width: 50px; vertical-align: top } .i { display: flex }</style>
+            <table>
+            <tr><td rowspan=2 style='padding-bottom: 20px'><div class=i><div>{{ExpandLineRanges("f0-3")}}</div></div></td><td style='height: 20px'>u0</td></tr>
+            <tr><td style='padding-top: 25px'>{{content}}</td></tr>
+            </table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 200, PageHeight = 50, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal("f0-3@0:0,0 t0-0@1:50,25 u0-0@0:50,0", GetLineRanges(session.GetPages()));
+    }
+
     /// <summary>Replaces the ranges of lines of an HTML fragment with the lines: <c>f0-2</c> with the lines <c>f0</c>, <c>f1</c> and <c>f2</c> (see <see cref="GetLineRanges"/>).</summary>
     private static string ExpandLineRanges(string html)
-        => Regex.Replace(html, "(?<prefix>[fgtu])[0-9]+-(?<last>[0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups["last"].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups["prefix"].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
+        => Regex.Replace(html, "(?<prefix>[fgtuv])[0-9]+-(?<last>[0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups["last"].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups["prefix"].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
 
     /// <summary>
     /// Returns the ranges of consecutive 10px lines of the pages, whose text is a letter and a number: <c>f0-8@1:50,5</c> is

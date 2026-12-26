@@ -11,7 +11,7 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// the pages, to the container (the pages, columns filled one after the other or balanced, columns of a definite height), and to
 /// blocks of one or two floats (their sides, their padding, their line height, their number of lines, whether they are in a box)
 /// followed by lines of text. Each line is printed exactly once, inside its page: the float and the text break each between
-/// their own lines.
+/// their own lines. No float covers another one: neither where it starts, nor where it continues after a break.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -27,7 +27,8 @@ public static partial class WebPlatformFuzzTargets
         byte Next(ReadOnlySpan<byte> input) => position < input.Length ? input[position++] : (byte)0;
 
         var height = 80 + (Next(data) % 128);
-        var containerStyle = (Next(data) % 4) switch
+        var container = Next(data) % 4;
+        var containerStyle = container switch
         {
             0 => "",
             1 => "columns: 2; column-gap: 0; column-fill: auto",
@@ -78,9 +79,10 @@ public static partial class WebPlatformFuzzTargets
         context.EventLoop.RunUntilIdle();
         using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = height });
         var printed = new HashSet<string>(StringComparer.Ordinal);
+        var floats = new List<(int Page, PhysicalOffset Offset, PhysicalSize Size)>();
         foreach (var page in session.GetPages())
         {
-            Visit(page.Content, page.Index, top: 0);
+            Visit(page.Content, page.Index, PhysicalOffset.Zero);
         }
 
         FuzzAssert.Equal(expected.Count, printed.Count, $"the number of lines printed: {markup}");
@@ -95,9 +97,26 @@ public static partial class WebPlatformFuzzTargets
             }
         }
 
-        void Visit(Fragment fragment, int index, double top)
+        void VisitFloat(BoxFragment fragment, int index, PhysicalOffset offset)
         {
-            top += fragment.Offset.Y;
+            foreach (var (page, otherOffset, otherSize) in floats)
+            {
+                FuzzAssert.True(page != index || Math.Min(offset.X + fragment.Size.Width, otherOffset.X + otherSize.Width) - Math.Max(offset.X, otherOffset.X) <= PagedInlineSizeTolerance || Math.Min(offset.Y + fragment.Size.Height, otherOffset.Y + otherSize.Height) - Math.Max(offset.Y, otherOffset.Y) <= PagedInlineSizeTolerance,
+                    string.Create(CultureInfo.InvariantCulture, $"a float at {offset.X},{offset.Y} covers another float at {otherOffset.X},{otherOffset.Y} in the page {index}: {markup}"));
+            }
+
+            floats.Add((index, offset, fragment.Size));
+        }
+
+        void Visit(Fragment fragment, int index, PhysicalOffset origin)
+        {
+            origin += fragment.Offset;
+            var top = origin.Y;
+            if (fragment is BoxFragment { Box: { IsOutOfFlow: true, Style.Layout.IsFloating: true } } box)
+            {
+                VisitFloat(box, index, origin);
+            }
+
             if (fragment is TextFragment text && text.Run.Data[text.Start..text.End].Trim() is { Length: > 0 } line)
             {
                 FuzzAssert.True(printed.Add(line), $"the line {line} is printed twice: {markup}");
@@ -106,7 +125,7 @@ public static partial class WebPlatformFuzzTargets
 
             foreach (var child in fragment.ChildrenSpan)
             {
-                Visit(child, index, top);
+                Visit(child, index, origin);
             }
         }
     }
@@ -119,6 +138,8 @@ public static partial class WebPlatformFuzzTargets
             var name = "paged-float-lines-" + container.ToString(CultureInfo.InvariantCulture);
             yield return (name, [20, container, 0, 0, 0x01, 5, 29, 47]);
             yield return (name + "-both-sides", [20, container, 0, 0, 0x21, 5, 11, 3, 24, 47]);
+            yield return (name + "-same-side", [20, container, 0, 1, 0x41, 0, 39, 0, 0x01, 0, 39, 30]);
+            yield return (name + "-below-the-others", [115, container, 56, 1, 0x63, 5, 34, 13, 21, 4, 0x61, 1, 19, 0, 20, 0]);
             yield return (name + "-in-box", [20, container, 10, 1, 0x41, 5, 29, 40, 0x09, 0xE5, 12, 30]);
         }
     }

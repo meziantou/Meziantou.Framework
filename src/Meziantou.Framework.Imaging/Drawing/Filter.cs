@@ -48,6 +48,16 @@ public abstract class Filter
     internal abstract (double X, double Y) GetReach();
 
     /// <summary>
+    /// Gets how far, in the drawing, what the filter reads can be on each side of a pixel: its reach (<see cref="GetReach"/>)
+    /// on the four sides, unless the filter moves what it filters one way.
+    /// </summary>
+    internal virtual (double Left, double Top, double Right, double Bottom) GetMargins()
+    {
+        var (x, y) = GetReach();
+        return (x, y, x, y);
+    }
+
+    /// <summary>
     /// Gets the number of steps of a filter that leaves transparent the pixels beyond its reach (<see cref="GetReach"/>)
     /// from the pixels that are not transparent, when it reads transparent pixels beyond the canvas, and that gives
     /// the pixels within it from those pixels alone: such a filter can be applied to those pixels only.

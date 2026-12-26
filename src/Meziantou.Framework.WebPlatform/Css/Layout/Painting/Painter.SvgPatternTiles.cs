@@ -32,7 +32,7 @@ internal sealed partial class Painter
     /// <param name="parent">The tile whose content is being painted, or null.</param>
     private sealed class PatternTile(List<Element> chain, PatternTile? parent, SvgContextPaints? contextPaints, SvgMaskElement[] activeMasks)
     {
-        private HashSet<Element>? _patterns;
+        private HashSet<Element>? _references;
 
         public List<Element> Chain { get; } = chain;
 
@@ -54,22 +54,22 @@ internal sealed partial class Painter
         /// <summary>Whether the content uses the paints of the context element (<c>context-fill</c>, <c>context-stroke</c>).</summary>
         public bool DependsOnContextPaints { get; set; }
 
-        /// <summary>Whether a reference of the content is invalid because it forms a cycle with a pattern that contains the tile.</summary>
+        /// <summary>Whether a reference of the content is invalid because it forms a cycle with a pattern or a marker that contains the tile.</summary>
         public bool DependsOnParents { get; set; }
 
-        /// <summary>The patterns and their templates referenced by the content: one of them forms a cycle in the content of a pattern that contains it.</summary>
-        public IReadOnlySet<Element>? Patterns => _patterns;
+        /// <summary>The patterns, their templates and the markers referenced by the content: one of them forms a cycle in the content of a pattern or of a marker that contains it.</summary>
+        public HashSet<Element>? References => _references;
 
-        public void AddPatterns(IEnumerable<Element> patterns) => (_patterns ??= []).UnionWith(patterns);
+        public void AddReferences(IEnumerable<Element> references) => (_references ??= []).UnionWith(references);
 
         /// <summary>Adds a tile painted in the content of this one.</summary>
         public void AddNestedTile(PatternTile tile)
         {
             NestedTilesSize += tile.Size;
             DependsOnContextPaints |= tile.DependsOnContextPaints;
-            if (tile.Patterns is { } patterns)
+            if (tile.References is { } references)
             {
-                AddPatterns(patterns);
+                AddReferences(references);
             }
         }
     }
@@ -77,22 +77,26 @@ internal sealed partial class Painter
     /// <summary>Whether a pattern or one of its templates is being painted: a reference to the pattern forms a cycle.</summary>
     private bool IsPaintedPattern(List<Element> chain)
     {
-        _patternTile?.AddPatterns(chain);
+        _patternTile?.AddReferences(chain);
         for (var painted = _patternTile; painted is not null; painted = painted.Parent)
         {
             if (!painted.Chain.Exists(chain.Contains))
                 continue;
 
-            // The tiles in the content of this one would not have the cycle elsewhere
-            for (var tile = _patternTile; !ReferenceEquals(tile, painted); tile = tile!.Parent)
-            {
-                tile!.DependsOnParents = true;
-            }
-
+            SetDependsOnParents(painted);
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>Marks the tiles painted in the content of a tile (all the tiles being painted when it is null): elsewhere, they would not have the cycle that was found.</summary>
+    private void SetDependsOnParents(PatternTile? container)
+    {
+        for (var tile = _patternTile; !ReferenceEquals(tile, container); tile = tile!.Parent)
+        {
+            tile!.DependsOnParents = true;
+        }
     }
 
     /// <summary>
@@ -154,13 +158,16 @@ internal sealed partial class Painter
             if (tile.ActiveMasks.Length != (_activeMasks?.Count ?? 0) || !Array.TrueForAll(tile.ActiveMasks, mask => _activeMasks!.Contains(mask)))
                 return false;
 
-            for (var painted = _patternTile; painted is not null && tile.Patterns is not null; painted = painted.Parent)
+            if (tile.References is null)
+                return true;
+
+            for (var painted = _patternTile; painted is not null; painted = painted.Parent)
             {
-                if (painted.Chain.Exists(tile.Patterns.Contains))
+                if (painted.Chain.Exists(tile.References.Contains))
                     return false;
             }
 
-            return true;
+            return _activeMarkers is null || !_activeMarkers.Exists(active => tile.References.Contains(active.Marker));
         }
     }
 }

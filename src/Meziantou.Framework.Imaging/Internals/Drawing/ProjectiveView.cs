@@ -72,20 +72,32 @@ internal readonly struct ProjectiveView
     // The largest factor: MaxScale, or the one of a transformation that is the same everywhere
     private readonly double _maxScale;
 
+    // The position of the canvas on the one that the factor is computed for: 0 unless the canvas is a part of another one
+    private readonly double _offsetX;
+    private readonly double _offsetY;
+
     public ProjectiveView(in ProjectiveTransform transform, double left, double top, double right, double bottom, double reach)
         : this(transform, left, top, right, bottom, reach, reach)
     {
     }
 
     public ProjectiveView(in ProjectiveTransform transform, double left, double top, double right, double bottom, double reach, double endReach)
-        : this(transform, left, top, right, bottom, reach, endReach, outlineAcross: -1, outlineAlong: 0, isCurveDrawn: false, MaxScale)
+        : this(transform, left, top, right, bottom, reach, endReach, outlineAcross: -1, outlineAlong: 0, isCurveDrawn: false, MaxScale, offsetX: 0, offsetY: 0)
     {
     }
 
-    private ProjectiveView(in ProjectiveTransform transform, double left, double top, double right, double bottom, double reach, double endReach, double outlineAcross, double outlineAlong, bool isCurveDrawn, double maxScale)
+    /// <summary>Creates the view of a canvas that holds a part of another one: its curves are cut as the ones of the whole canvas are.</summary>
+    /// <param name="transform">The transformation to the pixels of the canvas.</param>
+    /// <param name="whole">The rectangle of the whole canvas, in the pixels of the canvas.</param>
+    public static ProjectiveView CreateForPart(in ProjectiveTransform transform, Rectangle whole)
+        => new(transform, whole.Left - 1.0, whole.Top - 1.0, whole.Right + 1.0, whole.Bottom + 1.0, reach: 0, endReach: 0, outlineAcross: -1, outlineAlong: 0, isCurveDrawn: false, MaxScale, -whole.Left, -whole.Top);
+
+    private ProjectiveView(in ProjectiveTransform transform, double left, double top, double right, double bottom, double reach, double endReach, double outlineAcross, double outlineAlong, bool isCurveDrawn, double maxScale, double offsetX, double offsetY)
     {
         _isCurveDrawn = isCurveDrawn;
         _maxScale = maxScale;
+        _offsetX = offsetX;
+        _offsetY = offsetY;
         _outlineAcross = outlineAcross;
         _outlineAlong = outlineAlong;
         Transform = transform;
@@ -96,8 +108,23 @@ internal readonly struct ProjectiveView
         Reach = reach;
         EndReach = endReach;
         IsFlat = transform.IsFlat;
+
+        // The bound depends on the origin of the canvas: it is the one of the whole canvas
+        var (m11, m12, m21, m22) = (transform.M11, transform.M12, transform.M21, transform.M22);
+        if (offsetX != 0 || offsetY != 0)
+        {
+            m11 += offsetX * transform.M13;
+            m21 += offsetX * transform.M23;
+            m12 += offsetY * transform.M13;
+            m22 += offsetY * transform.M23;
+            left += offsetX;
+            right += offsetX;
+            top += offsetY;
+            bottom += offsetY;
+        }
+
         var distance = Math.Sqrt(Math.Max(Math.Max((left * left) + (top * top), (right * right) + (top * top)), Math.Max((left * left) + (bottom * bottom), (right * right) + (bottom * bottom))));
-        _numerator = PathFlattener.GetLargestRadius(transform.M11, transform.M12, transform.M21, transform.M22) + (distance * Math.Sqrt((transform.M13 * transform.M13) + (transform.M23 * transform.M23)));
+        _numerator = PathFlattener.GetLargestRadius(m11, m12, m21, m22) + (distance * Math.Sqrt((transform.M13 * transform.M13) + (transform.M23 * transform.M23)));
     }
 
     public ProjectiveTransform Transform { get; }
@@ -129,7 +156,7 @@ internal readonly struct ProjectiveView
     /// <param name="margin">The distance on the canvas around the rectangle that is seen.</param>
     /// <param name="reach">The distance in the plane around a curve.</param>
     /// <param name="endReach">The distance in the plane around the ends of a curve.</param>
-    public ProjectiveView Inflate(double margin, double reach, double endReach) => new(Transform, Left - margin, Top - margin, Right + margin, Bottom + margin, Reach + reach, EndReach + endReach, outlineAcross: -1, outlineAlong: 0, isCurveDrawn: false, _maxScale);
+    public ProjectiveView Inflate(double margin, double reach, double endReach) => new(Transform, Left - margin, Top - margin, Right + margin, Bottom + margin, Reach + reach, EndReach + endReach, outlineAcross: -1, outlineAlong: 0, isCurveDrawn: false, _maxScale, _offsetX, _offsetY);
 
     /// <summary>
     /// Gets the same view of the stroke of a pen whose outline, around the inside of a curve, is at a distance from the
@@ -139,16 +166,16 @@ internal readonly struct ProjectiveView
     /// <param name="across">The distance along the normals of the curve: half the width of the pen.</param>
     /// <param name="along">The distance along the tangents: the square caps of the dashes that end inside the curve, 0 otherwise.</param>
     /// <param name="isCurveDrawn">Whether the curve itself is drawn too, as the border of a fill or of a clip.</param>
-    public ProjectiveView WithOutline(double across, double along, bool isCurveDrawn = false) => new(Transform, Left, Top, Right, Bottom, Reach, EndReach, across, along, isCurveDrawn, _maxScale);
+    public ProjectiveView WithOutline(double across, double along, bool isCurveDrawn = false) => new(Transform, Left, Top, Right, Bottom, Reach, EndReach, across, along, isCurveDrawn, _maxScale, _offsetX, _offsetY);
 
     /// <summary>
     /// Gets the same view of an affine transformation, whose factor is the same everywhere: it is not limited to
     /// <see cref="MaxScale"/>, so that what is seen of a curve is cut as finely as the whole curve would be.
     /// </summary>
-    public ProjectiveView WithoutMaxScale() => new(Transform, Left, Top, Right, Bottom, Reach, EndReach, _outlineAcross, _outlineAlong, _isCurveDrawn, double.MaxValue);
+    public ProjectiveView WithoutMaxScale() => new(Transform, Left, Top, Right, Bottom, Reach, EndReach, _outlineAcross, _outlineAlong, _isCurveDrawn, double.MaxValue, _offsetX, _offsetY);
 
     /// <summary>Gets the same view of the shape of what is drawn itself, with nothing around it.</summary>
-    public ProjectiveView WithoutReach() => new(Transform, Left, Top, Right, Bottom, reach: 0);
+    public ProjectiveView WithoutReach() => new(Transform, Left, Top, Right, Bottom, reach: 0, endReach: 0, outlineAcross: -1, outlineAlong: 0, isCurveDrawn: false, MaxScale, _offsetX, _offsetY);
 
     /// <summary>Gets a bound of the factor by which the transformation enlarges a length in the part of a rectangle of the plane that is seen, with <see cref="Reach"/> around it.</summary>
     public double GetScale(double minX, double minY, double maxX, double maxY) => GetScaleWithReach(minX, minY, maxX, maxY, Reach);

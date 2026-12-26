@@ -207,6 +207,10 @@ public sealed partial class PdfPage
         var createdLength = 0L;
         foreach (var stream in GetContentStreams())
         {
+            // The filter is only for the image XObjects (7.4.7): the data is a bitmap, which can be large, and no operator
+            if (skipUndecodable && stream.Filters.Contains(PdfNames.JBIG2Decode))
+                continue;
+
             var limit = stream.DecodeLimits.MaxDecodedStreamLength;
             ref var total = ref ReferenceEquals(stream.DecodeLimits, PdfDecodeLimits.Default) ? ref createdLength : ref loadedLength;
             if (!decoded.TryGetValue(stream, out var data))

@@ -136,6 +136,7 @@ internal static class PdfFilterPipeline
             {
                 "FlateDecode" => Predictor.Decode(DecodeFlate(input, limit, limits, source ?? dictionary), filterParameters, limit),
                 "LZWDecode" => Predictor.Decode(LzwFilter.Decode(input.Span, (int)(filterParameters?.GetInteger(PdfNames.EarlyChange, 1) ?? 1), limit), filterParameters, limit),
+                "BrotliDecode" => Predictor.Decode(BrotliFilter.Decode(input, filterParameters, limit), filterParameters, limit),
                 "ASCIIHexDecode" => AsciiHexFilter.Decode(input.Span, limit),
                 "ASCII85Decode" => Ascii85Filter.Decode(input.Span, limit),
                 "RunLengthDecode" => RunLengthFilter.Decode(input.Span, limit),

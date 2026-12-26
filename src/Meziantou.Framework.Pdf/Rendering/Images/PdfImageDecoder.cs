@@ -20,6 +20,12 @@ internal static class PdfImageDecoder
     // The samples of an image of several components, unpacked
     private const long MaxSamples = 256_000_000;
 
+    // The pixels of a mask, reduced to MaxPixels when it has more: a mask of 1 bit per pixel is often much larger than its image
+    private const long MaxMaskPixels = 4 * MaxPixels;
+
+    // The pixels of a compressed image that has more than MaxPixels, once reduced: the decoders need several bytes of working memory for each
+    private const long MaxReducedPixels = 32_000_000;
+
     // The pixels an image can declare when its data holds less than a quarter of them (LacksData)
     private const long MaxPixelsWithoutData = 16L * 1024 * 1024;
 
@@ -121,9 +127,14 @@ internal static class PdfImageDecoder
     {
         var options = new ImageDecodeOptions
         {
-            Configuration = cache.Options.Configuration ?? ImageConfiguration.Default,
+            Configuration = cache.ContentImageConfiguration,
             CmykConversion = GetCmykConversion(dictionary),
         };
+
+        if (GetReducedOptions(data, options, cache) is { } reducedOptions)
+        {
+            options = reducedOptions;
+        }
 
         if (DecodeCompressedSamples(data, dictionary, resources, cache, options, isJpx) is { } converted)
             return converted;
@@ -132,7 +143,7 @@ internal static class PdfImageDecoder
         var image = Image.Load<Rgba32>(data, options);
         try
         {
-            cache.Charge(image.Width * image.Height / 1024);
+            cache.Charge((long)image.Width * image.Height / 1024);
             ApplyEmbeddedOpacity(image, dictionary, isJpx);
             ApplyMasks(image, dictionary, cache, RemoveMatte(image, dictionary, resources, cache));
         }
@@ -143,6 +154,31 @@ internal static class PdfImageDecoder
         }
 
         return Finish(image, dictionary, cache);
+    }
+
+    /// <summary>
+    /// Gets the options that decode an image of more than <see cref="MaxPixels"/> at a lower resolution (<see cref="MaxReducedPixels"/>),
+    /// or <see langword="null"/> when the image is decoded at its full resolution.
+    /// </summary>
+    private static ImageDecodeOptions? GetReducedOptions(byte[] data, ImageDecodeOptions options, RenderCache cache)
+    {
+        if (cache.ReducedImageConfiguration is not { } configuration)
+            return null;
+
+        var info = Image.Identify(data, new ImageIdentifyOptions { Configuration = configuration });
+        var pixels = (long)info.Width * info.Height;
+        if (pixels <= MaxPixels)
+            return null;
+
+        var denominator = 2;
+        while ((long)Reduce(info.Width, denominator) * Reduce(info.Height, denominator) > MaxReducedPixels)
+        {
+            denominator *= 2;
+        }
+
+        // The whole file is read, even if fewer pixels are computed
+        cache.Charge(pixels / 256);
+        return new ImageDecodeOptions { Configuration = configuration, CmykConversion = options.CmykConversion, ScaleDenominator = denominator };
     }
 
     /// <summary>
@@ -159,7 +195,7 @@ internal static class PdfImageDecoder
     private static DecodedImage? DecodeCompressedSamples(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, ImageDecodeOptions options, bool isJpx)
     {
         // Imaging also reads the files of other formats that have a wrong filter: they are drawn as they are
-        var info = Image.Identify(data);
+        var info = Image.Identify(data, new ImageIdentifyOptions { Configuration = options.Configuration });
         if (info.Format != (isJpx ? ImageFormat.Jpeg2000 : ImageFormat.Jpeg))
             return null;
 
@@ -203,8 +239,12 @@ internal static class PdfImageDecoder
         if (isCmyk && colorKey is null && decode is [1, 0, 1, 0, 1, 0, 1, 0] && GetMatte(dictionary, out _) is null && ConvertsInks(colorSpace, options.CmykConversion!, info.Metadata.IccProfile))
             return null;
 
-        if ((long)info.Width * info.Height > Math.Min(MaxPixels, MaxSamples / components))
-            throw new PdfResourceLimitException($"The image is {info.Width} x {info.Height} pixels");
+        // A reduced image has averages of the samples, which are neither the indexes of colors nor the samples a color key masks
+        if (options.ScaleDenominator > 1 && (colorKey is not null || colorSpace.IsIndexed))
+            throw new PdfResourceLimitException($"The image is {info.Width} x {info.Height} pixels") { IsImageLimit = true };
+
+        if ((long)Reduce(info.Width, options.ScaleDenominator) * Reduce(info.Height, options.ScaleDenominator) > Math.Min(MaxPixels, MaxSamples / components))
+            throw new PdfResourceLimitException($"The image is {info.Width} x {info.Height} pixels") { IsImageLimit = true };
 
         if (colorKey is not null && info.BitsPerComponent != 8)
         {
@@ -401,7 +441,7 @@ internal static class PdfImageDecoder
             return null;
 
         if ((long)width * height > MaxPixels)
-            throw new PdfResourceLimitException($"The image is {width} x {height} pixels");
+            throw new PdfResourceLimitException($"The image is {width} x {height} pixels") { IsImageLimit = true };
 
         var isStencil = dictionary.GetBoolean(PdfName.Create("ImageMask"));
         var bitsPerComponent = isStencil ? 1 : (int)dictionary.GetInteger(PdfNames.BitsPerComponent, 8);
@@ -430,7 +470,7 @@ internal static class PdfImageDecoder
                 }
             }
 
-            return new DecodedImage(Track(cache, Image.ImportPixelData<Rgba32>(stencil, width, height, configuration: cache.Options.Configuration)), isStencil: true, interpolate);
+            return new DecodedImage(Track(cache, Image.ImportPixelData<Rgba32>(stencil, width, height, configuration: cache.ContentImageConfiguration)), isStencil: true, interpolate);
         }
 
         var colorSpaceObject = dictionary.GetResolved(PdfNames.ColorSpace);
@@ -462,7 +502,7 @@ internal static class PdfImageDecoder
         var components = colorSpace.ComponentCount;
         var sampleCount = (long)width * height * components;
         if (sampleCount > MaxSamples)
-            throw new PdfResourceLimitException($"The image has {sampleCount} samples");
+            throw new PdfResourceLimitException($"The image has {sampleCount} samples") { IsImageLimit = true };
 
         cache.Charge(sampleCount / 256);
         var rowBytes = (((long)width * components * bitsPerComponent) + 7) / 8;
@@ -475,7 +515,7 @@ internal static class PdfImageDecoder
         // A soft mask of a higher resolution keeps it: the matte is removed from the colors scaled to the mask
         var matteAtMaskSize = matte is not null && (softMask!.Dictionary.GetInteger(PdfNames.Width, 0) > width || softMask.Dictionary.GetInteger(PdfNames.Height, 0) > height);
         var alpha = matte is not null && matte.Length == components && !matteAtMaskSize ? DecodeMaskSamples(softMask!, cache, width, height, stencil: false) : null;
-        var image = new Image<Rgba32>(width, height, cache.Options.Configuration);
+        var image = new Image<Rgba32>(width, height, cache.ContentImageConfiguration);
         try
         {
             image.Frames[0].ProcessPixelRows(rows =>
@@ -875,6 +915,8 @@ internal static class PdfImageDecoder
     {
         var maskWidth = (int)Math.Clamp(mask.Dictionary.GetInteger(PdfNames.Width, 0), 0, int.MaxValue);
         var maskHeight = (int)Math.Clamp(mask.Dictionary.GetInteger(PdfNames.Height, 0), 0, int.MaxValue);
+        var reduction = GetMaskReduction(maskWidth, maskHeight);
+        (maskWidth, maskHeight) = (Reduce(maskWidth, reduction), Reduce(maskHeight, reduction));
         var width = Math.Max(image.Width, maskWidth);
         var height = Math.Max(image.Height, maskHeight);
         if ((width != image.Width || height != image.Height) && (long)width * height <= MaxPixels)
@@ -883,6 +925,26 @@ internal static class PdfImageDecoder
             image.Resize(new ResizeOptions(width, height) { Mode = ResizeMode.Stretch });
         }
     }
+
+    /// <summary>
+    /// Gets how many times the sides of a mask are divided to have at most <see cref="MaxPixels"/>: 1 for a mask that is
+    /// not larger. A mask that cannot be read must not be ignored, as its image would hide what is under it.
+    /// </summary>
+    private static int GetMaskReduction(int width, int height)
+    {
+        if ((long)width * height > MaxMaskPixels)
+            throw new PdfResourceLimitException($"The mask is {width} x {height} pixels") { IsImageLimit = true };
+
+        var reduction = 1;
+        while ((long)Reduce(width, reduction) * Reduce(height, reduction) > MaxPixels)
+        {
+            reduction++;
+        }
+
+        return reduction;
+    }
+
+    private static int Reduce(int length, int reduction) => (int)(((long)length + reduction - 1) / reduction);
 
     /// <summary>Applies the soft mask or the explicit mask of an image (8.9.6) to the alpha of its pixels; the alpha of the soft mask when it was decoded already.</summary>
     private static void ApplyMasks(Image<Rgba32> image, PdfDictionary dictionary, RenderCache cache, byte[]? softMaskAlpha)
@@ -943,8 +1005,10 @@ internal static class PdfImageDecoder
         var dictionary = mask.Dictionary;
         var maskWidth = (int)Math.Clamp(dictionary.GetInteger(PdfNames.Width, 0), 0, int.MaxValue);
         var maskHeight = (int)Math.Clamp(dictionary.GetInteger(PdfNames.Height, 0), 0, int.MaxValue);
-        if (maskWidth == 0 || maskHeight == 0 || (long)maskWidth * maskHeight > MaxPixels)
+        if (maskWidth == 0 || maskHeight == 0)
             return null;
+
+        var reduction = GetMaskReduction(maskWidth, maskHeight);
 
         byte[] values;
         var decode = RenderFunction.ReadNumbers(dictionary.Get<PdfArray>(PdfNames.Decode));
@@ -954,7 +1018,7 @@ internal static class PdfImageDecoder
         if (filters.Count > 0 && filters[^1].Value is "DCTDecode" or "JPXDecode")
         {
             var data = PdfFilterPipeline.Decode(mask, stopBeforeImageFilters: true, out _);
-            using var image = Image.Load<Gray8>(data, new ImageDecodeOptions { Configuration = cache.Options.Configuration ?? ImageConfiguration.Default });
+            using var image = Image.Load<Gray8>(data, new ImageDecodeOptions { Configuration = cache.ContentImageConfiguration });
             maskWidth = image.Width;
             maskHeight = image.Height;
             var gray = new Gray8[maskWidth * maskHeight];
@@ -983,7 +1047,6 @@ internal static class PdfImageDecoder
 
             var maxValue = (1 << bitsPerComponent) - 1;
             var rowBytes = (((long)maskWidth * bitsPerComponent) + 7) / 8;
-            values = new byte[maskWidth * maskHeight];
 
             // The alpha of every sample value, computed once up to 8 bits per component
             var table = bitsPerComponent <= 8 ? new byte[maxValue + 1] : null;
@@ -995,13 +1058,28 @@ internal static class PdfImageDecoder
                 }
             }
 
-            for (var y = 0; y < maskHeight; y++)
+            if (reduction > 1)
             {
-                for (var x = 0; x < maskWidth; x++)
+                cache.Charge((long)maskWidth * maskHeight / 256);
+                values = ReduceMask(maskWidth, maskHeight, reduction, (x, y) => ReadValue(x, y));
+                (maskWidth, maskHeight) = (Reduce(maskWidth, reduction), Reduce(maskHeight, reduction));
+            }
+            else
+            {
+                values = new byte[maskWidth * maskHeight];
+                for (var y = 0; y < maskHeight; y++)
                 {
-                    var sample = ReadSample(data, y * rowBytes, x, bitsPerComponent);
-                    values[(y * maskWidth) + x] = table is not null ? table[sample] : ToMaskValue(sample, maxValue, low, high, stencil);
+                    for (var x = 0; x < maskWidth; x++)
+                    {
+                        values[(y * maskWidth) + x] = ReadValue(x, y);
+                    }
                 }
+            }
+
+            byte ReadValue(int x, int y)
+            {
+                var sample = ReadSample(data, y * rowBytes, x, bitsPerComponent);
+                return table is not null ? table[sample] : ToMaskValue(sample, maxValue, low, high, stencil);
             }
         }
 
@@ -1029,6 +1107,36 @@ internal static class PdfImageDecoder
             var value = Decode(sample, maxValue, low, high);
             return stencil ? (value < 0.5 ? (byte)255 : (byte)0) : RenderColorSpace.ToByte(value);
         }
+    }
+
+    /// <summary>Reads the values of a mask larger than <see cref="MaxPixels"/> as the averages of squares of them.</summary>
+    private static byte[] ReduceMask(int width, int height, int reduction, Func<int, int, byte> readValue)
+    {
+        var reducedWidth = Reduce(width, reduction);
+        var result = new byte[reducedWidth * Reduce(height, reduction)];
+        var sums = new int[reducedWidth];
+        for (var top = 0; top < height; top += reduction)
+        {
+            sums.AsSpan().Clear();
+            var bottom = Math.Min(height, top + reduction);
+            for (var y = top; y < bottom; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    sums[x / reduction] += readValue(x, y);
+                }
+            }
+
+            var row = result.AsSpan(top / reduction * reducedWidth, reducedWidth);
+            for (var x = 0; x < row.Length; x++)
+            {
+                // The squares at the right and at the bottom can be cut
+                var count = (Math.Min(width, (x + 1) * reduction) - (x * reduction)) * (bottom - top);
+                row[x] = (byte)((sums[x] + (count / 2)) / count);
+            }
+        }
+
+        return result;
     }
 
     private static int ReadSample(byte[] data, long rowStart, int index, int bitsPerComponent)

@@ -36,7 +36,7 @@ public sealed class PdfRenderSession : IDisposable
         ArgumentNullException.ThrowIfNull(document);
         Document = document;
         Options = options ?? PdfRenderOptions.Default;
-        _cache = new RenderCache(Options);
+        _cache = new RenderCache(Options) { ReducesLargeImages = true };
     }
 
     /// <summary>Gets the document whose pages are rendered.</summary>

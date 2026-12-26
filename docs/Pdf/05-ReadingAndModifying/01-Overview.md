@@ -17,6 +17,7 @@ var text = document.Pages[0].ExtractText();
 
 - Cross-reference tables and streams, hybrid files, object streams, incremental updates and linearized files.
 - Every standard filter of the streams: `FlateDecode` and `LZWDecode` (with their predictors), `ASCIIHexDecode`, `ASCII85Decode`, `RunLengthDecode`, `CCITTFaxDecode`, `JBIG2Decode`, and `DCTDecode` and `JPXDecode` through the codecs of `Meziantou.Framework.Imaging`.
+- `BrotliDecode` (with its predictors), an extension of PDF 2.0 that the PDF Association publishes. The raw dictionaries (`/D`) are supported, except for the data whose first bytes are encoded in a way that depends on the end of the dictionary, which is common for binary data compressed at the highest levels: decoding it throws an `UnsupportedPdfFeatureException`. The serialized dictionaries of RFC 9841 are not supported. PDF/A does not allow `BrotliDecode`: the conversion to PDF/A compresses these streams with `FlateDecode`.
 - Encrypted documents of the standard security handler, with the user or the owner password.
 - Damaged files: a file whose cross-reference information is wrong is repaired by scanning it, a stream whose length is wrong ends where its data ends, and the damaged data of a filter (`FlateDecode`, `ASCII85Decode`, `ASCIIHexDecode`, a truncated row of a predictor) gives the bytes decoded before the damage. [Diagnostics](cref:Meziantou.Framework.Pdf.PdfDocument.Diagnostics) lists what was repaired.
 

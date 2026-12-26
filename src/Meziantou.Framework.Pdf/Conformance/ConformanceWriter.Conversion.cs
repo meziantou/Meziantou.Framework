@@ -57,7 +57,7 @@ internal static partial class ConformanceWriter
         GenerateFieldAppearances(document, Change);
         FixAnnotations(document, conformance, Change, violations);
         FixEmbeddedFiles(document, conformance, Change);
-        ReencodeLzwStreams(document, Change, violations);
+        ReencodeForbiddenStreams(document, Change, violations);
         FixInlineImages(document, Change, violations);
         FixResources(document, Change);
         if (part == 1)
@@ -646,8 +646,8 @@ internal static partial class ConformanceWriter
         }
     }
 
-    /// <summary>Decodes the streams encoded with <c>LZWDecode</c>, which PDF/A-2 does not allow (ISO 19005-2, 6.1.7.2): the writer compresses them with <c>FlateDecode</c>.</summary>
-    private static void ReencodeLzwStreams(PdfDocument document, Action<string> change, List<string> violations)
+    /// <summary>Decodes the streams encoded with <c>LZWDecode</c> or <c>BrotliDecode</c>, which PDF/A-2 does not allow (ISO 19005-2, 6.1.7.2): the writer compresses them with <c>FlateDecode</c>.</summary>
+    private static void ReencodeForbiddenStreams(PdfDocument document, Action<string> change, List<string> violations)
     {
         foreach (var reference in document.Objects.GetReferences().ToList())
         {
@@ -661,8 +661,10 @@ internal static partial class ConformanceWriter
                 continue;
             }
 
-            if (value is not PdfStream stream || !PdfFilterPipeline.GetFilterNames(stream.Dictionary).Any(name => name.Value is "LZWDecode" or "LZW"))
+            if (value is not PdfStream stream || PdfFilterPipeline.GetFilterNames(stream.Dictionary).FirstOrDefault(name => name.Value is "LZWDecode" or "LZW" or "BrotliDecode") is not { } forbidden)
                 continue;
+
+            var forbiddenFilter = forbidden == PdfNames.BrotliDecode ? "BrotliDecode" : "LZWDecode";
 
             try
             {
@@ -676,11 +678,11 @@ internal static partial class ConformanceWriter
                     stream.SetData(data);
                 }
 
-                change("Decoded the LZWDecode streams: they are compressed with FlateDecode");
+                change($"Decoded the {forbiddenFilter} streams: they are compressed with FlateDecode");
             }
             catch (PdfException)
             {
-                violations.Add("A stream encoded with LZWDecode cannot be decoded");
+                violations.Add($"A stream encoded with {forbiddenFilter} cannot be decoded");
             }
         }
     }

@@ -22,4 +22,7 @@ public sealed class PdfResourceLimitException : PdfException
         : base(message, innerException)
     {
     }
+
+    /// <summary>Gets a value indicating whether the limit is the one of an image, which the renderer skips, and not one of the page or of the document.</summary>
+    internal bool IsImageLimit { get; init; }
 }

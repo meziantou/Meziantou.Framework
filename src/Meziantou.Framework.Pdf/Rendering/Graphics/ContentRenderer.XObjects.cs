@@ -282,9 +282,11 @@ internal sealed partial class ContentRenderer
             return;
         }
 
-        _cache.Charge(((long)image.Width * image.Height / 1024) + 1);
-
-        var sampling = image.Interpolate || IsDownscaled(transform) ? ImageSampling.Bilinear : ImageSampling.Nearest;
+        // A reduced image: every pixel counts, so that thin lines do not disappear and screens do not alias. All the pixels
+        // of the image are read each time it is drawn
+        var isDownscaled = IsDownscaled(transform);
+        _cache.Charge(((long)image.Width * image.Height / (isDownscaled ? 64 : 1024)) + 1);
+        var sampling = isDownscaled ? ImageSampling.Box : image.Interpolate ? ImageSampling.Bilinear : ImageSampling.Nearest;
         if (image.IsStencil)
         {
             // A stencil mask: the fill color (or pattern) painted through the alpha of the mask

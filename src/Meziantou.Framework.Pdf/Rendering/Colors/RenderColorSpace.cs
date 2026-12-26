@@ -25,6 +25,9 @@ internal abstract class RenderColorSpace
     /// <summary>Gets whether <see cref="ToRgb(ReadOnlySpan{double}, Span{byte})"/> converts many colors faster than one color at a time (an ICC profile).</summary>
     public virtual bool ConvertsInBatches => false;
 
+    /// <summary>Gets a value indicating whether the component is the index of a color, so that an average of several values has no meaning.</summary>
+    public virtual bool IsIndexed => false;
+
     /// <summary>
     /// Gets the transform that converts the components to sRGB as 8-bit samples, 0 and 255 being the ends of the range 0 to 1,
     /// or <see langword="null"/> when the color space needs the components as numbers.
@@ -513,6 +516,8 @@ internal abstract class RenderColorSpace
         private readonly double[] _baseRange = baseSpace.GetDefaultDecode(8);
 
         public override int ComponentCount => 1;
+
+        public override bool IsIndexed => true;
 
         public override double[] GetDefaultDecode(int bitsPerComponent) => [0, (1 << bitsPerComponent) - 1];
 

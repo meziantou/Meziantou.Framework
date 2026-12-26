@@ -423,7 +423,7 @@ internal static partial class ConformanceWriter
 
     /// <summary>
     /// Checks the streams of the document (ISO 19005-1, 6.1.7, 6.1.10 and 6.2.4 to 6.2.7; ISO 19005-2, 6.1.7 and 6.2.9;
-    /// ISO 19005-4, 6.1.6 and 6.2.8): their data is in the file and is not encoded with <c>LZWDecode</c>, nor with
+    /// ISO 19005-4, 6.1.6 and 6.2.8): their data is in the file and is not encoded with <c>LZWDecode</c> or <c>BrotliDecode</c>, nor with
     /// <c>JPXDecode</c> in PDF/A-1, and the XObjects have none of the entries PDF/A does not allow.
     /// </summary>
     private static void CheckStreams(PdfDocument document, int part, List<string> errors)
@@ -444,6 +444,10 @@ internal static partial class ConformanceWriter
                 if (filter == PdfNames.LZWDecode || filter == PdfNames.LZW)
                 {
                     errors.Add($"PDF/A-{part} does not allow the LZWDecode filter ({what})");
+                }
+                else if (filter == PdfNames.BrotliDecode)
+                {
+                    errors.Add($"PDF/A-{part} does not allow the BrotliDecode filter, which is not in the PDF specification ({what})");
                 }
                 else if (part == 1 && filter == PdfNames.JPXDecode)
                 {

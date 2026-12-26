@@ -912,18 +912,21 @@ internal sealed class HttpCacheEntryBody
 /// <summary>
 /// The rest of a body that arrives over time (<see cref="DocumentResource.RemainingContentBytes"/>) of a response that the
 /// <see cref="HttpCache"/> stores: the chunks are kept as they are read, and the complete body is given to the callback at
-/// the end of the body (a body that fails, that is not fully read or that is too long is not stored).
+/// the end of the body (a body that fails, that is not fully read or that is too long is not stored). The length of the body
+/// is 0 when it is unknown.
 /// </summary>
-internal sealed class HttpCacheBody(ReadOnlyMemory<byte> first, IAsyncEnumerable<ReadOnlyMemory<byte>> remaining, Action<byte[]> store) : IDiscardableBody
+internal sealed class HttpCacheBody(ReadOnlyMemory<byte> first, IAsyncEnumerable<ReadOnlyMemory<byte>> remaining, long expectedLength, Action<byte[]> store) : IDiscardableBody, IReusableChunksBody
 {
     public void Discard() => ResponseBodies.Discard(remaining);
 
     public void DetachFromPage() => (remaining as IDiscardableBody)?.DetachFromPage();
 
+    public void ReuseChunks() => (remaining as IReusableChunksBody)?.ReuseChunks();
+
     public async IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default)
     {
-        ReceivedBytesBuffer? body = new();
-        body.Write(first.Span);
+        var body = expectedLength > HttpCache.MaxBodyLength ? null : new ReceivedBytesBuffer(expectedLength);
+        body?.Write(first.Span);
         await foreach (var chunk in remaining.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             // A body that is too long is not stored: the bytes received so far are released

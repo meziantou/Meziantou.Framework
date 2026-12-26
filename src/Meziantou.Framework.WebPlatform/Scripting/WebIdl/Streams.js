@@ -3694,8 +3694,9 @@
   }
 
   // https://streams.spec.whatwg.org/#readablestream-read-all-bytes: the chunks must be Uint8Array objects. The steps are
-  // callbacks (a promise resolved with the bytes would look up their 'then' property)
-  function readAllBytes(stream, successSteps, failureSteps) {
+  // callbacks (a promise resolved with the bytes would look up their 'then' property). When asParts is true, the bytes given to
+  // successSteps are the list of their consecutive parts, unless their text could exceed the maximum length of a string.
+  function readAllBytes(stream, successSteps, failureSteps, asParts) {
     const reader = acquireReadableStreamDefaultReader(stream);
     const parts = createList();
     const partLengths = createList();
@@ -3704,6 +3705,7 @@
     // The small chunks are copied to a part of the result, whose size grows, instead of a new object for each one
     const MaxSmallChunkLength = 4096;
     const MaxPartLength = 65536;
+    const MaxTextLength = 0x3FFFFFDF;
     let part;
     let partCapacity = 0;
     let partLength = 0;
@@ -3742,11 +3744,15 @@
       let bytes;
       try {
         endPart();
-        bytes = new Uint8Array_(length);
-        let offset = 0;
-        for (let i = 0; i < parts.length; i++) {
-          apply(typedArraySet, bytes, [parts[i], offset]);
-          offset += partLengths[i];
+        if (asParts === true && length <= MaxTextLength) {
+          bytes = parts;
+        } else {
+          bytes = new Uint8Array_(length);
+          let offset = 0;
+          for (let i = 0; i < parts.length; i++) {
+            apply(typedArraySet, bytes, [parts[i], offset]);
+            offset += partLengths[i];
+          }
         }
       } catch (e) {
         failureSteps(e);

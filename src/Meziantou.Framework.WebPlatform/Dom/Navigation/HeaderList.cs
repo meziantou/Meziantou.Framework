@@ -130,4 +130,31 @@ internal static class HeaderList
 
     /// <summary>https://fetch.spec.whatwg.org/#ok-status</summary>
     public static bool IsOkStatus(int status) => status is >= 200 and <= 299;
+
+    /// <summary>Whether the body of a response was encoded with a content coding (the loader returns the decoded body).</summary>
+    public static bool HasContentCoding(IReadOnlyList<KeyValuePair<string, string>> headers)
+        => Get(headers, "Content-Encoding") is { Length: > 0 } contentEncoding && !InfraAscii.EqualsIgnoreAsciiCase(contentEncoding.Trim(), "identity");
+
+    /// <summary>
+    /// https://fetch.spec.whatwg.org/#content-length-header: 0 when the header is missing or invalid. The length of a response
+    /// with a content coding is the length of the encoded body, while the received bytes are decoded: as in the browsers, the
+    /// length is then not computable (0).
+    /// </summary>
+    public static long GetContentLength(IReadOnlyList<KeyValuePair<string, string>> headers)
+    {
+        if (HasContentCoding(headers))
+            return 0;
+
+        if (GetDecodeAndSplit(headers, "Content-Length") is not { Count: > 0 } values)
+            return 0;
+
+        var first = values[0];
+        foreach (var value in values)
+        {
+            if (value != first)
+                return 0;
+        }
+
+        return long.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out var length) ? length : 0;
+    }
 }

@@ -291,6 +291,91 @@ internal static class FetchBodyParsing
     /// <summary>https://encoding.spec.whatwg.org/#utf-8-decode</summary>
     public static string DecodeUtf8(ReadOnlySpan<byte> bytes) => DecodeUtf8WithoutBom(bytes.StartsWith("\U0000FEFF"u8) ? bytes[3..] : bytes);
 
+    /// <summary>
+    /// Decodes consecutive parts as <see cref="DecodeUtf8"/> decodes the array of all their bytes, which is
+    /// not created.
+    /// </summary>
+    public static string DecodeUtf8Parts(IReadOnlyList<ReadOnlyMemory<byte>> parts)
+    {
+        if (parts is [var single])
+            return DecodeUtf8(single.Span);
+
+        // The parts are cut where a sequence starts. A sequence that continues in the next part is moved to a part of its own
+        var segments = new List<ReadOnlyMemory<byte>>(parts.Count);
+        var pending = Array.Empty<byte>();
+        foreach (var part in parts)
+        {
+            var bytes = part;
+            if (pending.Length > 0)
+            {
+                var count = 0;
+                while (count < bytes.Length && IsUtf8Continuation(bytes.Span[count]) && pending.Length + count < 4)
+                {
+                    count++;
+                }
+
+                pending = [.. pending, .. bytes.Span[..count]];
+                bytes = bytes[count..];
+
+                // All the bytes of the part continue the sequence, which can also continue in the next one
+                if (bytes.IsEmpty && pending.Length < 4)
+                    continue;
+
+                segments.Add(pending);
+                pending = [];
+            }
+
+            var end = bytes.Length;
+            for (var i = bytes.Length - 1; i >= 0 && i >= bytes.Length - 3; i--)
+            {
+                var value = bytes.Span[i];
+                if (IsUtf8Continuation(value))
+                    continue;
+
+                if (value >= 0xC0)
+                {
+                    end = i;
+                }
+
+                break;
+            }
+
+            if (end > 0)
+            {
+                segments.Add(bytes[..end]);
+            }
+
+            pending = bytes[end..].ToArray();
+        }
+
+        if (pending.Length > 0)
+        {
+            segments.Add(pending);
+        }
+
+        // The byte order mark is a sequence, so it is in one segment
+        if (segments.Count > 0 && segments[0].Span.StartsWith("\U0000FEFF"u8))
+        {
+            segments[0] = segments[0][3..];
+        }
+
+        var length = 0;
+        foreach (var segment in segments)
+        {
+            length = checked(length + System.Text.Encoding.UTF8.GetCharCount(segment.Span));
+        }
+
+        return string.Create(length, segments, static (output, segments) =>
+        {
+            foreach (var segment in segments)
+            {
+                output = output[System.Text.Encoding.UTF8.GetChars(segment.Span, output)..];
+            }
+        });
+    }
+
+    private static bool IsUtf8Continuation(byte value) => (value & 0xC0) == 0x80;
+
     /// <summary>https://encoding.spec.whatwg.org/#utf-8-decode-without-bom: a byte order mark is kept (a U+FEFF character).</summary>
     private static string DecodeUtf8WithoutBom(ReadOnlySpan<byte> bytes) => System.Text.Encoding.UTF8.GetString(bytes);
 }

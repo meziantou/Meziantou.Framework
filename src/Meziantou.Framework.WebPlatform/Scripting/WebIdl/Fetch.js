@@ -258,10 +258,11 @@
   }
 
   // Reads all the bytes of a body that is not unusable, which is then used: a task calls onBytes(bytes, isOwned, state) or onError(error).
-  // isOwned is false when the bytes are the source of the body, which must not be changed nor given to the page.
-  function readBytes(body, onBytes, onError, state) {
+  // isOwned is false when the bytes are the source of the body, which must not be changed nor given to the page. When asParts
+  // is true, the bytes of a stream can be the list of their consecutive parts, which utf8Decode() decodes without joining them.
+  function readBytes(body, onBytes, onError, state, asParts) {
     if (body.stream !== null) {
-      streams.readAllBytes(body.stream, (bytes) => hooks.queueTask(() => onBytes(bytes, true, state)), (e) => hooks.queueTask(() => onError(e)));
+      streams.readAllBytes(body.stream, (bytes) => hooks.queueTask(() => onBytes(bytes, true, state)), (e) => hooks.queueTask(() => onError(e)), asParts);
       return;
     }
 
@@ -412,8 +413,8 @@
   const isUnusable = (record) => record.body !== null && isBodyUnusable(record.body);
 
   // https://fetch.spec.whatwg.org/#concept-body-consume-body: the bytes are processed by a task (https://fetch.spec.whatwg.org/#body-fully-read).
-  // convert(record, bytes, isOwned) returns the value of the promise.
-  function consumeBody(record, convert) {
+  // convert(record, bytes, isOwned) returns the value of the promise. The bytes can be a list of parts when asParts is true (see readBytes).
+  function consumeBody(record, convert, asParts) {
     const body = record.body;
 
     // A body whose stream is errored (e.g. an aborted fetch) is rejected with the error, even when it is locked
@@ -428,7 +429,7 @@
     }
 
     try {
-      readBytes(body, resolveWithBody, deferred.reject, deferred);
+      readBytes(body, resolveWithBody, deferred.reject, deferred, asParts === true);
     } catch (e) {
       deferred.reject(e);
     }
@@ -514,14 +515,14 @@
       },
       json() {
         try {
-          return consumeBody(thisRecord(this, kind), convertToJson);
+          return consumeBody(thisRecord(this, kind), convertToJson, true);
         } catch (e) {
           return promiseRejectedWith(e);
         }
       },
       text() {
         try {
-          return consumeBody(thisRecord(this, kind), convertToText);
+          return consumeBody(thisRecord(this, kind), convertToText, true);
         } catch (e) {
           return promiseRejectedWith(e);
         }

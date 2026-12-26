@@ -258,7 +258,7 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
     /// canceled (even if the sequence is never enumerated). A body longer than the limit is an <see cref="IOException"/>
     /// (a network error).
     /// </summary>
-    private sealed class ResponseChunks : IAsyncEnumerable<ReadOnlyMemory<byte>>
+    private sealed class ResponseChunks : IAsyncEnumerable<ReadOnlyMemory<byte>>, IReusableChunksBody
     {
         private const int MinimumChunkLength = 8 * 1024;
         private const int MaximumChunkLength = 64 * 1024;
@@ -266,6 +266,7 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
         private readonly HttpResponseMessage _response;
         private readonly long _maxLength;
         private readonly CancellationTokenRegistration _registration;
+        private bool _reusesChunks;
 
         public ResponseChunks(HttpResponseMessage response, long maxLength, CancellationToken requestCancellationToken)
         {
@@ -273,6 +274,8 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
             _maxLength = maxLength;
             _registration = requestCancellationToken.Register(static state => ((HttpResponseMessage)state!).Dispose(), response);
         }
+
+        public void ReuseChunks() => _reusesChunks = true;
 
         public IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default) => new Enumerator(this, Read(cancellationToken).GetAsyncEnumerator(cancellationToken));
 
@@ -293,13 +296,18 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
 
                 if (count < buffer.Length)
                 {
-                    yield return buffer.AsMemory(0, count).ToArray();
+                    var chunk = buffer.AsMemory(0, count);
+                    yield return _reusesChunks ? chunk : chunk.ToArray();
                 }
                 else
                 {
-                    // The data arrives faster than it is read: the next chunk can be larger
                     yield return buffer;
-                    buffer = new byte[Math.Min(buffer.Length * 2, MaximumChunkLength)];
+
+                    // The data arrives faster than it is read: the next chunk can be larger
+                    if (!_reusesChunks || buffer.Length < MaximumChunkLength)
+                    {
+                        buffer = new byte[Math.Min(buffer.Length * 2, MaximumChunkLength)];
+                    }
                 }
             }
         }

@@ -23,6 +23,7 @@ internal sealed class FetchBodyReader
         _first = first;
         _remaining = remaining;
         _cancellationToken = cancellationToken;
+        (remaining as IReusableChunksBody)?.ReuseChunks();
     }
 
     /// <summary>Returns a reader of the body of a response whose body arrives over time, or null when the body is complete.</summary>
@@ -36,7 +37,8 @@ internal sealed class FetchBodyReader
     public long Length => Interlocked.Read(ref _length);
 
     /// <summary>
-    /// Returns the next chunk of the body (never empty), or null at the end of the body. The task fails with an
+    /// Returns the next chunk of the body (never empty), or null at the end of the body. The memory of the chunk can be reused
+    /// for the next one: the caller copies the bytes that it keeps before it calls the method again. The task fails with an
     /// <see cref="OperationCanceledException"/> when the fetch is aborted or the reader is canceled, and with another
     /// exception when the body fails (e.g. the connection is closed before the end of the body).
     /// </summary>

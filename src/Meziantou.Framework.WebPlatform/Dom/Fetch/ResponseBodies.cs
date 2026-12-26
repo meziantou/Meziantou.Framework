@@ -16,6 +16,19 @@ internal interface IDiscardableBody : IAsyncEnumerable<ReadOnlyMemory<byte>>
     }
 }
 
+/// <summary>
+/// The rest of the body of a response whose chunks can share their memory. By default, the chunks are never changed: the
+/// application can read the body (a download, a loader that wraps another one) and keep them.
+/// </summary>
+internal interface IReusableChunksBody
+{
+    /// <summary>
+    /// Lets the body reuse the memory of a chunk for the next one: the caller reads the body, and does not use a chunk once it
+    /// asks for the next one. It must be called before the body is enumerated.
+    /// </summary>
+    void ReuseChunks();
+}
+
 /// <summary>Discards the bodies of the responses that are not used (e.g. a response blocked by the CORS check).</summary>
 internal static class ResponseBodies
 {
@@ -60,7 +73,7 @@ internal static class ResponseBodies
 /// was never enumerated, so that the loader closes the connection. The source is disposed once the body is read. Closing the page
 /// cancels it too, until <paramref name="pageRegistration"/> is disposed.
 /// </summary>
-internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> body, CancellationTokenSource cancellation, CancellationTokenRegistration pageRegistration) : IDiscardableBody
+internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> body, CancellationTokenSource cancellation, CancellationTokenRegistration pageRegistration) : IDiscardableBody, IReusableChunksBody
 {
     private int _isEnumerated;
 
@@ -91,6 +104,8 @@ internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> 
     }
 
     public void DetachFromPage() => _ = pageRegistration.Unregister();
+
+    public void ReuseChunks() => (body as IReusableChunksBody)?.ReuseChunks();
 
     /// <summary>Cancels the request of a closed page, unless its body was read meanwhile (the source is then disposed).</summary>
     public static void Cancel(CancellationTokenSource cancellation)

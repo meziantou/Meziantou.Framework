@@ -1012,6 +1012,23 @@ public sealed class RegExpMatcherTests
     }
 
     /// <summary>
+    /// The minimum of the quantifier is clamped to 2^31 - 1: the program does not run the iterations that match the empty
+    /// string, and the unoptimized program, which runs them all, stops at the limit of the backtracking stack.
+    /// </summary>
+    [Fact]
+    public void Exec_HugeMinimumOfEmptyIterations_DoesNotFillTheStack()
+    {
+        const string Pattern = "(\u03C3+(?<n1>(?:){27777777777777777777771,}))]";
+        var optimized = RegExpProgram.Compile(Pattern, RegExpFlags.None, out _)!;
+        var unoptimized = RegExpProgram.CompileUnoptimized(Pattern, RegExpFlags.None, out _)!;
+
+        Assert.Equal([1, 4, 1, 3, 3, 3], optimized.Exec("C\u03C3\u03C3]", 0, sticky: false, engine: null));
+        Assert.Null(optimized.Exec("C\u03C3kb", 0, sticky: false, engine: null));
+        var exception = Assert.Throws<InvalidOperationException>(() => unoptimized.Exec("C\u03C3\u03C3]", 0, sticky: false, engine: null));
+        Assert.Equal(RegExpRunner.StackLimitMessage, exception.Message);
+    }
+
+    /// <summary>
     /// Compares the programs with and without the shortcuts of the matchers (<see cref="RegExpProgram.CompileUnoptimized"/>)
     /// on the patterns and the subjects of the corpora, from several positions, with and without the sticky mode.
     /// </summary>

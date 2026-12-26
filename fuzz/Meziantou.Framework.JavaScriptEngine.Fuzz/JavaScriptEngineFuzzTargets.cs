@@ -439,17 +439,37 @@ public static partial class JavaScriptEngineFuzzTargets
 
             foreach (var sticky in (ReadOnlySpan<bool>)[false, true])
             {
-                int[]? expected;
+                int[]? expected = null;
                 int[]? actual;
+                var hasExpected = true;
                 try
                 {
-                    expected = unoptimized.Exec(subject, start, sticky, engine);
+                    try
+                    {
+                        expected = unoptimized.Exec(subject, start, sticky, engine);
+                    }
+                    catch (InvalidOperationException exception) when (exception.Message == RegExpRunner.StackLimitMessage)
+                    {
+                        // The unoptimized program runs every mandatory iteration, even the ones that match the empty string:
+                        // the 2^31 - 1 iterations of (?:){2147483647,} exceed the limit of the backtracking stack, which the
+                        // optimized program does not reach. There is nothing to compare its match with.
+                        hasExpected = false;
+                    }
+
                     actual = optimized.Exec(subject, start, sticky, engine);
                 }
                 catch (JsTerminationException)
                 {
                     return; // a match that exceeds the time limit
                 }
+                catch (InvalidOperationException exception) when (!hasExpected && exception.Message == RegExpRunner.StackLimitMessage)
+                {
+                    return; // both programs exceed the limit; when only the optimized one does, it is a failure
+                }
+
+                // The other positions would fill the stack again
+                if (!hasExpected)
+                    return;
 
                 if (expected is null ? actual is not null : actual is null || !expected.AsSpan().SequenceEqual(actual))
                 {

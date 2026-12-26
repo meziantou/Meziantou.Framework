@@ -58,9 +58,9 @@ public static class MarkdownHtmlRenderer
         ArgumentNullException.ThrowIfNull(tree);
 
         var rendererOptions = options ?? MarkdownHtmlRendererOptions.Default;
-        if (MarkdownGreenHtmlRenderer.CanRender(tree, rendererOptions, plainText))
+        if (MarkdownGreenHtmlRenderer.CanRender(tree, rendererOptions))
         {
-            return MarkdownGreenHtmlRenderer.Render(tree, rendererOptions);
+            return MarkdownGreenHtmlRenderer.Render(tree, rendererOptions, plainText);
         }
 
         using var writer = Write(tree, options, plainText);
@@ -140,6 +140,14 @@ public static class MarkdownHtmlRenderer
     {
         // The limits depend on the length of the text, which is not the same: the documents get the ones of the longest
         var length = Math.Max(tree.GetText().Length, other.GetText().Length);
+        var rendererOptions = MarkdownHtmlRendererOptions.Default;
+        if (MarkdownGreenHtmlRenderer.CanRender(tree, rendererOptions) && MarkdownGreenHtmlRenderer.CanRender(other, rendererOptions))
+        {
+            using var greenWriter = MarkdownGreenHtmlRenderer.Write(tree, rendererOptions, plainText: false, unreferencedFootnotes: true, length);
+            using var otherGreenWriter = MarkdownGreenHtmlRenderer.Write(other, rendererOptions, plainText: false, unreferencedFootnotes: true, length);
+            return EqualsIgnoringLineEndings(greenWriter.Written, otherGreenWriter.Written);
+        }
+
         using var writer = Write(tree, options: null, plainText: false, unreferencedFootnotes: true, length);
         using var otherWriter = Write(other, options: null, plainText: false, unreferencedFootnotes: true, length);
         return EqualsIgnoringLineEndings(writer.Written, otherWriter.Written);

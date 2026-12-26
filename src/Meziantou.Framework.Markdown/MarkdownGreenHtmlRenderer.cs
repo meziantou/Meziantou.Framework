@@ -25,9 +25,9 @@ namespace Meziantou.Framework.Markdown;
 /// </remarks>
 internal static partial class MarkdownGreenHtmlRenderer
 {
-    public static bool CanRender(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool plainText)
+    public static bool CanRender(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions)
     {
-        if (plainText || !rendererOptions.NodeRenderers.IsEmpty)
+        if (!rendererOptions.NodeRenderers.IsEmpty)
         {
             return false;
         }
@@ -40,17 +40,25 @@ internal static partial class MarkdownGreenHtmlRenderer
         return (root.RareKinds & MarkdownRareKinds.Extension) == MarkdownRareKinds.None;
     }
 
-    public static string Render(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool unreferencedFootnotes = false)
+    /// <summary>Returns the HTML, or the plain text: the text of the HTML, without its tags and its HTML, and not escaped.</summary>
+    public static string Render(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool plainText = false, bool unreferencedFootnotes = false)
     {
-        using var writer = Write(tree, rendererOptions, unreferencedFootnotes);
+        using var writer = Write(tree, rendererOptions, plainText, unreferencedFootnotes, tree.GetText().Length);
         return writer.ToString();
     }
 
-    // Writes the HTML into a writer that the caller disposes
-    private static GreenWriter Write(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool unreferencedFootnotes)
+    /// <summary>Writes the HTML, or the plain text, into a writer that the caller disposes.</summary>
+    /// <param name="tree">The document.</param>
+    /// <param name="rendererOptions">How to write the HTML.</param>
+    /// <param name="plainText">Whether to write the plain text.</param>
+    /// <param name="unreferencedFootnotes">
+    /// Whether to also write the content of the footnotes that are not referred to, after the list of the footnotes: two documents
+    /// whose footnotes differ only there render as the same HTML otherwise.
+    /// </param>
+    /// <param name="limitLength">The length of the text that the limits of the rendering are for.</param>
+    public static GreenWriter Write(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool plainText, bool unreferencedFootnotes, int limitLength)
     {
-        var length = tree.GetText().Length;
-        var writer = new GreenWriter(tree, rendererOptions, new MarkdownRenderingLimits(length), unreferencedFootnotes);
+        var writer = new GreenWriter(tree, rendererOptions, new MarkdownRenderingLimits(limitLength), plainText, unreferencedFootnotes);
         try
         {
             writer.WriteDocument();
@@ -64,7 +72,8 @@ internal static partial class MarkdownGreenHtmlRenderer
         }
     }
 
-    internal sealed partial class GreenWriter : IDisposable
+    internal sealed partial class GreenWriter
+ : IDisposable
     {
         private readonly MarkdownParseOptions _options;
         private readonly MarkdownHtmlRendererOptions _rendererOptions;
@@ -73,8 +82,9 @@ internal static partial class MarkdownGreenHtmlRenderer
         private PooledStringBuilder? _scratch;
         private PooledStringBuilder? _urlScratch;
 
-        // Where the text that is not content goes: the tags, the attributes and the HTML
+        // Where the text that is not content goes: the tags, the attributes and the HTML. Plain text does not write it.
         private readonly PooledStringBuilder _markup;
+        private readonly bool _plainText;
 
         private readonly bool _tagFilter;
         private readonly bool _hardLineBreaks;
@@ -123,7 +133,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         private readonly bool _writesMathML;
 
-        public GreenWriter(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, MarkdownRenderingLimits limits, bool writesUnreferencedFootnotes)
+        public GreenWriter(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, MarkdownRenderingLimits limits, bool plainText, bool writesUnreferencedFootnotes)
         {
             var options = tree.Options;
             _document = tree.GetRoot().GreenDocument;
@@ -135,7 +145,8 @@ internal static partial class MarkdownGreenHtmlRenderer
             // The HTML is longer than the Markdown: the buffer starts at up to twice its length, so that it is rarely copied
             var sourceLength = tree.GetText().Length;
             _output = new PooledStringBuilder(sourceLength + Math.Min(sourceLength, 1 << 20) + 16);
-            _markup = _output;
+            _plainText = plainText;
+            _markup = plainText ? new PooledStringBuilder(256) : _output;
 
             var extensions = options.Extensions;
             _tagFilter = extensions.HasFlag(MarkdownExtensions.TagFilter);
@@ -145,7 +156,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             _mediaLinks = extensions.HasFlag(MarkdownExtensions.MediaLinks);
             _genericAttributes = extensions.HasFlag(MarkdownExtensions.GenericAttributes);
             _hasLinkRel = !string.IsNullOrWhiteSpace(rendererOptions.LinkRel);
-            _writesMathML = rendererOptions.MathRendering is not MarkdownMathRendering.Latex;
+            _writesMathML = !plainText && rendererOptions.MathRendering is not MarkdownMathRendering.Latex;
         }
 
         private PooledStringBuilder Scratch => _scratch ??= new PooledStringBuilder(128);
@@ -159,6 +170,11 @@ internal static partial class MarkdownGreenHtmlRenderer
         public void Dispose()
         {
             _output.Dispose();
+            if (_plainText)
+            {
+                _markup.Dispose();
+            }
+
             _scratch?.Dispose();
             _urlScratch?.Dispose();
         }
@@ -166,13 +182,17 @@ internal static partial class MarkdownGreenHtmlRenderer
         public void WriteDocument()
         {
             CollectAttributes();
-            if (_rendererOptions.PragmaLines)
+            if (_rendererOptions.PragmaLines && !_plainText)
             {
                 CollectPragmaLines();
             }
 
             WriteBlocks(_document.Root!, position: 0, red: null);
             WriteFootnotes();
+            if (_plainText)
+            {
+                Cr();
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -256,6 +276,12 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         private void WriteBlock(GreenNode block, int position, MarkdownSyntaxNode? red)
         {
+            if (_plainText)
+            {
+                // What is discarded does not grow with the document
+                _markup.Clear();
+            }
+
             if (_nodeAttributes is not null && TryWriteSpecialBlock(block, position))
             {
                 return;
@@ -759,7 +785,13 @@ internal static partial class MarkdownGreenHtmlRenderer
 
             // The checkbox starts the first paragraph, or the item when it starts with another block
             var isChecked = taskToken.Text[1] != ' ';
-            var checkbox = isChecked ? "<input checked=\"\" disabled=\"\" type=\"checkbox\"> " : "<input disabled=\"\" type=\"checkbox\"> ";
+            var checkbox = (_plainText, isChecked) switch
+            {
+                (true, true) => "[x] ",
+                (true, false) => "[ ] ",
+                (false, true) => "<input checked=\"\" disabled=\"\" type=\"checkbox\"> ",
+                (false, false) => "<input disabled=\"\" type=\"checkbox\"> ",
+            };
             if (GetFirstBlock(item) is { RawKind: (int)SyntaxKind.Paragraph })
             {
                 _pendingCheckbox = checkbox;
@@ -1281,10 +1313,35 @@ internal static partial class MarkdownGreenHtmlRenderer
                     }
                 }
 
+                AppendPlainTextCellSeparator();
                 _markup.Append(closeTag);
             }
 
+            AppendPlainTextRowSeparator();
             _markup.Append("</tr>\n");
+        }
+
+        // Plain text has a space after each cell of a table, so that the text of a cell is not merged with the next one, and a line
+        // ending after each row
+        private void AppendPlainTextCellSeparator()
+        {
+            if (_plainText)
+            {
+                _output.Append(' ');
+            }
+        }
+
+        private void AppendPlainTextRowSeparator()
+        {
+            if (_plainText)
+            {
+                // What is discarded does not grow with the document
+                _markup.Clear();
+                if (_output.Length > 0 && _output.LastChar != '\n')
+                {
+                    _output.Append('\n');
+                }
+            }
         }
 
         private void WriteGfmTableCell(GreenNode cell, int position, MarkdownSyntaxNode? red)
@@ -1725,12 +1782,13 @@ internal static partial class MarkdownGreenHtmlRenderer
                     break;
 
                 case SyntaxKind.SmartyPantToken:
-                    _output.Append(GetSmartyPantHtml(token));
+                    var smartyPant = GetSmartyPantHtml(token);
+                    _output.Append(_plainText ? MarkdownHtmlRenderer.Writer.GetSmartyPantText(smartyPant) : smartyPant);
                     break;
 
                 case SyntaxKind.LineEndingToken when !_hardLineBreaks:
-                    // A line ending after a line ending, which only generic attributes separate, is not written
-                    if (_output.Length == 0 || _output.LastChar != '\n')
+                    // A line ending after a line ending, which only generic attributes separate, is not written. Plain text does not start with one.
+                    if (_output.Length == 0 ? !_plainText : _output.LastChar != '\n')
                     {
                         _output.Append('\n');
                     }
@@ -1739,7 +1797,11 @@ internal static partial class MarkdownGreenHtmlRenderer
 
                 case SyntaxKind.HardLineBreakToken or SyntaxKind.LineEndingToken:
                     _markup.Append("<br />");
-                    _output.Append('\n');
+                    if (!_plainText || _output.Length == 0 || _output.LastChar != '\n')
+                    {
+                        _output.Append('\n');
+                    }
+
                     break;
             }
         }
@@ -2128,7 +2190,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 return;
             }
 
-            if (_mediaLinks)
+            if (_mediaLinks && !_plainText)
             {
                 var url = destination.ToString();
                 if (TryWriteMedia(url, image, position))
@@ -2201,14 +2263,14 @@ internal static partial class MarkdownGreenHtmlRenderer
             {
                 destination = definition.Destination;
                 title = definition.Title;
-                return _limits.TryAddReference(definition.Destination.Length + (definition.Title?.Length ?? 0));
+                return _plainText || _limits.TryAddReference(definition.Destination.Length + (definition.Title?.Length ?? 0));
             }
 
             title = null;
             if (GetHeadingIdByLabel(label) is { } headingId)
             {
                 destination = !isImage && _rendererOptions.IdPrefix is { Length: > 0 } idPrefix ? "#" + idPrefix + headingId : MarkdownText.Unescape("#" + headingId);
-                return _limits.TryAddReference(headingId.Length);
+                return _plainText || _limits.TryAddReference(headingId.Length);
             }
 
             destination = [];
@@ -2953,7 +3015,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 {
                     // The default replacements are entities, which an attribute can have as they are
                     var smartyPant = GetSmartyPantHtml((GreenToken)child);
-                    if (smartyPant.AsSpan().ContainsAny('<', '>', '"'))
+                    if (_plainText || smartyPant.AsSpan().ContainsAny('<', '>', '"'))
                     {
                         AppendEscaped(MarkdownHtmlRenderer.Writer.GetSmartyPantText(smartyPant));
                     }
@@ -2975,7 +3037,11 @@ internal static partial class MarkdownGreenHtmlRenderer
                 }
                 else if (child.RawKind == (int)SyntaxKind.RawHtml)
                 {
-                    AppendEscaped(GetRawHtml(child));
+                    // Plain text has no HTML, even in the text of an image
+                    if (!_plainText)
+                    {
+                        AppendEscaped(GetRawHtml(child));
+                    }
                 }
                 else
                 {
@@ -3384,13 +3450,42 @@ internal static partial class MarkdownGreenHtmlRenderer
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void AppendEscaped(scoped ReadOnlySpan<char> text) => _output.AppendHtmlEscaped(text);
+        private void AppendEscaped(scoped ReadOnlySpan<char> text)
+        {
+            if (_plainText)
+            {
+                AppendWithoutNullCharacters(text);
+            }
+            else
+            {
+                _output.AppendHtmlEscaped(text);
+            }
+        }
+
+        // Plain text is written as it is
+        private void AppendWithoutNullCharacters(scoped ReadOnlySpan<char> text)
+        {
+            while (text.IndexOf('\0') is >= 0 and var index)
+            {
+                _output.Append(text[..index]);
+                _output.Append('\uFFFD');
+                text = text[(index + 1)..];
+            }
+
+            _output.Append(text);
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void AppendAttributeEscaped(scoped ReadOnlySpan<char> text) => _markup.AppendHtmlEscaped(text);
 
         private void AppendSoftEscaped(scoped ReadOnlySpan<char> text)
         {
+            if (_plainText)
+            {
+                AppendWithoutNullCharacters(text);
+                return;
+            }
+
             while (!text.IsEmpty)
             {
                 var index = text.IndexOfAny(MarkdownHtmlRenderer.SoftEscapedCharacters);

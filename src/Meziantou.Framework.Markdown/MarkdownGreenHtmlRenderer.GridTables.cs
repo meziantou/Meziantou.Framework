@@ -167,6 +167,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                     WriteGridTableCell(cell, row.IsHeader, columns[Math.Min(cell.ColumnIndex, columns.Length - 1)].Alignment);
                 }
 
+                AppendPlainTextRowSeparator();
                 _markup.Append("</tr>\n");
             }
 
@@ -213,13 +214,14 @@ internal static partial class MarkdownGreenHtmlRenderer
             AppendAlignmentAttribute(alignment);
             _markup.Append('>');
             WriteCellContent(cell);
+            AppendPlainTextCellSeparator();
             _markup.Append(isHeader ? "</th>\n" : "</td>\n");
         }
 
         // The content of a cell is a document, which another writer writes
         private void WriteCellContent(MarkdownGridTableCell cell)
         {
-            using var writer = new GreenWriter(cell.Content, _rendererOptions, _limits, writesUnreferencedFootnotes: false) { _footnotes = _footnotes };
+            using var writer = new GreenWriter(cell.Content, _rendererOptions, _limits, _plainText, writesUnreferencedFootnotes: false) { _footnotes = _footnotes };
             try
             {
                 writer.WriteAsCell();

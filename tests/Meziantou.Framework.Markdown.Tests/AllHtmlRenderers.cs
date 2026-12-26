@@ -41,6 +41,7 @@ internal static class AllHtmlRenderers
         if (options is null || options.NodeRenderers.IsEmpty)
         {
             Assert.Equal(ToHtmlFromNodes(tree, options), html, "The renderer of the green nodes differs from the renderer of the syntax nodes");
+            Assert.Equal(MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options, plainText: true), MarkdownPlainTextRenderer.ToPlainText(tree, options), "The plain text of the green nodes differs from the plain text of the syntax nodes");
 
             // The converter reads a text, and the tree of an edit can differ from the tree of its text
             _ = ToHtml(tree.GetRoot().ToFullString(), tree.Options, options);
@@ -80,7 +81,7 @@ internal static class AllHtmlRenderers
     public static void AssertUsesTheFastRenderers(string markdown, MarkdownParseOptions parseOptions)
     {
         var options = MarkdownHtmlRendererOptions.Default;
-        Assert.True(MarkdownGreenHtmlRenderer.CanRender(MarkdownSyntaxTree.ParseText(markdown, parseOptions), options, plainText: false));
+        Assert.True(MarkdownGreenHtmlRenderer.CanRender(MarkdownSyntaxTree.ParseText(markdown, parseOptions), options));
 
         using var elements = new TreeBuffer(256);
         BlockParser.Parse(markdown, parseOptions, elements);
@@ -91,7 +92,7 @@ internal static class AllHtmlRenderers
     /// <summary>Asserts that the renderer of the green nodes writes a text, and returns the HTML.</summary>
     public static string ToHtmlWithGreenRenderer(string markdown, MarkdownParseOptions parseOptions, MarkdownHtmlRendererOptions? options = null)
     {
-        Assert.True(MarkdownGreenHtmlRenderer.CanRender(MarkdownSyntaxTree.ParseText(markdown, parseOptions), options ?? MarkdownHtmlRendererOptions.Default, plainText: false));
+        Assert.True(MarkdownGreenHtmlRenderer.CanRender(MarkdownSyntaxTree.ParseText(markdown, parseOptions), options ?? MarkdownHtmlRendererOptions.Default));
         return ToHtml(markdown, parseOptions, options);
     }
 

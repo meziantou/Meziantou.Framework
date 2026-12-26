@@ -47,7 +47,7 @@ public sealed class MarkdownGridTableCell
     public string Text { get; }
 
     /// <summary>Gets the content of the cell: its text, parsed with the options of the table, whose reference links can use the definitions of the tree of the table.</summary>
-    public MarkdownSyntaxTree Content => _content ??= MarkdownSyntaxTree.ParseCell(Text, _table, _isClosed, _depth);
+    public MarkdownSyntaxTree Content => _content ?? Interlocked.CompareExchange(ref _content, MarkdownSyntaxTree.ParseCell(Text, _table, _isClosed, _depth), comparand: null) ?? _content;
 
     /// <summary>
     /// Gets the position in the text of the tree of the table of a position in <see cref="Text"/>, the text of

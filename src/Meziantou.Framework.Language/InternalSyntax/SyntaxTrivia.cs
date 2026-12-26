@@ -7,7 +7,7 @@ internal sealed class SyntaxTrivia : GreenNode
         : base(rawKind, text.Length)
     {
         Text = text;
-        SetFlags(NodeFlags.IsNotMissing);
+        SetFlags(NodeFlags.IsNotMissing | NodeFlags.IsTrivia);
     }
 
     private SyntaxTrivia(int rawKind, string text, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
@@ -15,15 +15,11 @@ internal sealed class SyntaxTrivia : GreenNode
     {
         Text = text;
         FullWidth = text.Length;
-        SetFlags(NodeFlags.IsNotMissing);
+        SetFlags(NodeFlags.IsNotMissing | NodeFlags.IsTrivia);
     }
 
     public string Text { get; }
 
-    public override bool IsTrivia => true;
-    public override int Width => FullWidth;
-    public override int GetLeadingTriviaWidth() => 0;
-    public override int GetTrailingTriviaWidth() => 0;
     internal override string? TerminalText => Text;
     internal override object? GetValue() => Text;
 

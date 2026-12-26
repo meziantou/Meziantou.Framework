@@ -28,6 +28,9 @@ public readonly struct ChildSyntaxList : IReadOnlyList<SyntaxNodeOrToken>, IEqua
         Count = CountChildren(node.Green);
     }
 
+    // The node that the children are the ones of
+    internal SyntaxNode? Node => _node;
+
     public int Count { get; }
 
     public SyntaxNodeOrToken this[int index]
@@ -103,7 +106,7 @@ public readonly struct ChildSyntaxList : IReadOnlyList<SyntaxNodeOrToken>, IEqua
 
         if (!greenChild.IsList)
         {
-            if (node.GetNodeSlot(slotIndex) is { } red)
+            if (!greenChild.IsToken && node.GetNodeSlot(slotIndex) is { } red)
                 return red;
 
             return new SyntaxNodeOrToken(node, greenChild, node.GetChildPosition(slotIndex), index);
@@ -196,7 +199,7 @@ public readonly struct ChildSyntaxList : IReadOnlyList<SyntaxNodeOrToken>, IEqua
                 var slotGreen = _slotGreen!;
                 if (!slotGreen.IsList)
                 {
-                    if (node.GetNodeSlot(_slot) is { } red)
+                    if (!slotGreen.IsToken && node.GetNodeSlot(_slot) is { } red)
                         return red;
 
                     return new SyntaxNodeOrToken(node, slotGreen, _position, _index);

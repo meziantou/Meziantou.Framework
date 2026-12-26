@@ -104,7 +104,44 @@ public sealed class ExtensionSpecTests
         var tree = MarkdownSyntaxTree.ParseText(example.Markdown, GetOptions(extensions));
 
         Assert.Equal(example.Markdown, tree.GetRoot().ToFullString());
-        Assert.Equal(Compact(example.Html), Compact(MarkdownHtmlRenderer.ToHtml(tree)), $"{file}, example {number} ({example.Section}), with {extensions}");
+        Assert.Equal(Compact(example.Html), Compact(AllHtmlRenderers.ToHtml(tree)), $"{file}, example {number} ({example.Section}), with {extensions}");
+    }
+
+    [Theory]
+    [MemberData(nameof(SupportedExamples))]
+    public void TheDirectRendererWritesTheExamplesThatItSupports(string file, int number, string extensions)
+    {
+        var example = LoadExamples(file)[number - 1];
+        var options = GetOptions(extensions)!;
+        var tree = MarkdownSyntaxTree.ParseText(example.Markdown, options);
+
+        // When the direct renderer refuses a construct that it supports, the renderer of the green nodes writes the document, and
+        // comparing the renderers checks nothing. Remove a construct from this list when the direct renderer supports it.
+        var isSupported = (options.Extensions & (MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization)) == MarkdownExtensions.None
+            && !tree.GetRoot().DescendantNodes().Any(static node => node is MarkdownGenericAttributesSyntax or MarkdownGridTableSyntax or MarkdownFootnoteDefinitionSyntax or MarkdownFootnoteReferenceSyntax or MarkdownAbbreviationDefinitionSyntax or MarkdownAbbreviationSyntax);
+
+        Assert.Equal(isSupported, AllHtmlRenderers.UsesTheDirectRenderer(example.Markdown, options), $"{file}, example {number} ({example.Section}), with {extensions}");
+    }
+
+    public static TheoryData<string, int> Examples()
+    {
+        var data = new TheoryData<string, int>();
+        foreach (var (file, _) in Specifications)
+        {
+            foreach (var example in LoadExamples(file))
+            {
+                data.Add(file, example.Number);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Examples))]
+    public void TheRenderersWriteTheSameHtmlWithOtherOptions(string file, int number)
+    {
+        AllHtmlRenderers.AssertSameHtmlWithOtherOptions(LoadExamples(file)[number - 1].Markdown);
     }
 
     [Theory]

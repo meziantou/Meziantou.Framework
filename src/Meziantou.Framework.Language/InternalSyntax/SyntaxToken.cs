@@ -3,7 +3,7 @@ namespace Meziantou.Framework.Language.InternalSyntax;
 /// <summary>A terminal of the grammar, together with the trivia that surrounds it.</summary>
 /// <remarks>
 /// Trivia is held as a single child: nothing, one trivium, or a list. That keeps
-/// <see cref="GetLeadingTriviaWidth"/> an O(1) read, which is what makes a node's span O(1) as well.
+/// <see cref="GreenNode.GetLeadingTriviaWidth"/> an O(1) read, which is what makes a node's span O(1) as well.
 /// </remarks>
 internal class SyntaxToken : GreenNode
 {
@@ -14,19 +14,29 @@ internal class SyntaxToken : GreenNode
         LeadingTrivia = leadingTrivia;
         TrailingTrivia = trailingTrivia;
 
-        AdjustFlagsAndWidth(leadingTrivia);
-        AdjustFlagsAndWidth(trailingTrivia);
-        FullWidth += text.Length;
+        var flags = NodeFlags.IsToken | NodeFlags.ContainsToken;
+        if (!isMissing)
+        {
+            flags |= NodeFlags.IsNotMissing;
+        }
 
-        // Trivia is never missing and passes IsNotMissing up, so a missing token has to take the flag back off.
-        if (isMissing)
+        var fullWidth = text.Length;
+        if (leadingTrivia is not null)
         {
-            ClearFlags(NodeFlags.IsNotMissing);
+            _leadingTriviaWidth = leadingTrivia.FullWidth;
+            fullWidth += _leadingTriviaWidth;
+            flags |= leadingTrivia.Flags & (NodeFlags.ContainsDiagnostics | NodeFlags.ContainsAnnotations | NodeFlags.ContainsSkippedText);
         }
-        else
+
+        if (trailingTrivia is not null)
         {
-            SetFlags(NodeFlags.IsNotMissing);
+            _trailingTriviaWidth = trailingTrivia.FullWidth;
+            fullWidth += _trailingTriviaWidth;
+            flags |= trailingTrivia.Flags & (NodeFlags.ContainsDiagnostics | NodeFlags.ContainsAnnotations | NodeFlags.ContainsSkippedText);
         }
+
+        FullWidth = fullWidth;
+        SetFlags(flags);
     }
 
     protected SyntaxToken(int rawKind, string text, GreenNode? leadingTrivia, GreenNode? trailingTrivia, bool isMissing, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
@@ -36,19 +46,29 @@ internal class SyntaxToken : GreenNode
         LeadingTrivia = leadingTrivia;
         TrailingTrivia = trailingTrivia;
 
-        AdjustFlagsAndWidth(leadingTrivia);
-        AdjustFlagsAndWidth(trailingTrivia);
-        FullWidth += text.Length;
+        var flags = NodeFlags.IsToken | NodeFlags.ContainsToken;
+        if (!isMissing)
+        {
+            flags |= NodeFlags.IsNotMissing;
+        }
 
-        // Trivia is never missing and passes IsNotMissing up, so a missing token has to take the flag back off.
-        if (isMissing)
+        var fullWidth = text.Length;
+        if (leadingTrivia is not null)
         {
-            ClearFlags(NodeFlags.IsNotMissing);
+            _leadingTriviaWidth = leadingTrivia.FullWidth;
+            fullWidth += _leadingTriviaWidth;
+            flags |= leadingTrivia.Flags & (NodeFlags.ContainsDiagnostics | NodeFlags.ContainsAnnotations | NodeFlags.ContainsSkippedText);
         }
-        else
+
+        if (trailingTrivia is not null)
         {
-            SetFlags(NodeFlags.IsNotMissing);
+            _trailingTriviaWidth = trailingTrivia.FullWidth;
+            fullWidth += _trailingTriviaWidth;
+            flags |= trailingTrivia.Flags & (NodeFlags.ContainsDiagnostics | NodeFlags.ContainsAnnotations | NodeFlags.ContainsSkippedText);
         }
+
+        FullWidth = fullWidth;
+        SetFlags(flags);
     }
 
     /// <summary>Gets the token exactly as it was spelled in the source.</summary>
@@ -60,10 +80,6 @@ internal class SyntaxToken : GreenNode
     public GreenNode? LeadingTrivia { get; }
     public GreenNode? TrailingTrivia { get; }
 
-    public sealed override bool IsToken => true;
-    public sealed override int Width => Text.Length;
-    public sealed override int GetLeadingTriviaWidth() => LeadingTrivia?.FullWidth ?? 0;
-    public sealed override int GetTrailingTriviaWidth() => TrailingTrivia?.FullWidth ?? 0;
     internal sealed override string? TerminalText => Text;
     internal override object? GetValue() => Text;
 

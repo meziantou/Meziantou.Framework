@@ -7,4 +7,8 @@ internal enum MarkdownRareKinds : byte
     None = 0,
     GenericAttributes = 1 << 0,
     GridTable = 1 << 1,
+    Footnote = 1 << 2,
+    Abbreviation = 1 << 3,
+    Extension = 1 << 4,
+    Math = 1 << 5,
 }

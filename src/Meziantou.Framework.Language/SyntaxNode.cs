@@ -730,7 +730,7 @@ public abstract class SyntaxNode
         var result = field;
         if (result is null)
         {
-            if (Green.GetSlot(slot) is not { } green)
+            if (Green.GetSlot(slot) is not { IsToken: false } green)
                 return null;
 
             Interlocked.CompareExchange(ref field, (T)green.CreateRed(this, position), null);

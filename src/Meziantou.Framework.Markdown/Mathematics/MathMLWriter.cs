@@ -5,29 +5,29 @@ namespace Meziantou.Framework.Markdown.Mathematics;
 internal static class MathMLWriter
 {
     // The depth of the tree is bounded by the nesting limit of the parser
-    public static void Write(MarkdownHtmlRenderer.Writer writer, MathMLNode node)
+    public static void Write(PooledStringBuilder builder, MathMLNode node)
     {
-        writer.AppendMarkup("<");
-        writer.AppendMarkup(node.Name);
-        writer.AppendMarkup(node.Attributes);
-        writer.AppendMarkup(">");
+        builder.Append("<");
+        builder.Append(node.Name);
+        builder.Append(node.Attributes);
+        builder.Append(">");
         if (node.Text is not null)
         {
-            WriteText(writer, node.Text);
+            WriteText(builder, node.Text);
         }
 
         foreach (var child in node.Children)
         {
-            Write(writer, child);
+            Write(builder, child);
         }
 
-        writer.AppendMarkup("</");
-        writer.AppendMarkup(node.Name);
-        writer.AppendMarkup(">");
+        builder.Append("</");
+        builder.Append(node.Name);
+        builder.Append(">");
     }
 
     // The characters that XML does not allow, such as the control characters, are replaced: the MathML is well-formed
-    private static void WriteText(MarkdownHtmlRenderer.Writer writer, ReadOnlySpan<char> text)
+    private static void WriteText(PooledStringBuilder builder, ReadOnlySpan<char> text)
     {
         var start = 0;
         for (var i = 0; i < text.Length; i++)
@@ -43,11 +43,11 @@ internal static class MathMLWriter
                 continue;
             }
 
-            writer.AppendEscaped(text[start..i]);
-            writer.AppendEscaped("\uFFFD");
+            builder.AppendHtmlEscaped(text[start..i]);
+            builder.AppendHtmlEscaped("\uFFFD");
             start = i + 1;
         }
 
-        writer.AppendEscaped(text[start..]);
+        builder.AppendHtmlEscaped(text[start..]);
     }
 }

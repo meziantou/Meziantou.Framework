@@ -543,4 +543,55 @@ public sealed class SyntaxTreeInvariantTests
         // Building the text again for each token allocates more than 200 MB
         Assert.InRange(allocated, 0, 20_000_000);
     }
+
+    [Fact]
+    public void SyntaxList_FourChildren_ComputesOffsetsAndFindsSlots()
+    {
+        var t0 = TestGreen.Token(TestSyntaxKind.IdentifierToken, "a");
+        var t1 = TestGreen.Token(TestSyntaxKind.IdentifierToken, "bb");
+        var t2 = TestGreen.Token(TestSyntaxKind.IdentifierToken, "ccc");
+        var t3 = TestGreen.Token(TestSyntaxKind.IdentifierToken, "dddd");
+
+        var list = (InternalSyntax.SyntaxList)InternalSyntax.SyntaxList.ListNonNull([t0, t1, t2, t3])!;
+        Assert.Equal(4, list.SlotCount);
+        Assert.Equal(10, list.FullWidth);
+        Assert.Equal(0, list.GetSlotOffset(0));
+        Assert.Equal(1, list.GetSlotOffset(1));
+        Assert.Equal(3, list.GetSlotOffset(2));
+        Assert.Equal(6, list.GetSlotOffset(3));
+        Assert.Equal(0, list.FindSlotIndexContainingOffset(0));
+        Assert.Equal(1, list.FindSlotIndexContainingOffset(1));
+        Assert.Equal(1, list.FindSlotIndexContainingOffset(2));
+        Assert.Equal(2, list.FindSlotIndexContainingOffset(5));
+        Assert.Equal(3, list.FindSlotIndexContainingOffset(6));
+        Assert.Equal(3, list.FindSlotIndexContainingOffset(9));
+
+        var concatenated = (InternalSyntax.SyntaxList)InternalSyntax.SyntaxList.Concat(
+            InternalSyntax.SyntaxList.ListNonNull([t0, t1]),
+            InternalSyntax.SyntaxList.ListNonNull([t2, t3]))!;
+        Assert.Equal(4, concatenated.SlotCount);
+        Assert.Equal(10, concatenated.FullWidth);
+
+        var withAnnotation = list.SetAnnotations([new SyntaxAnnotation("k", "v")]);
+        Assert.True(withAnnotation.ContainsAnnotations);
+        Assert.Equal(4, withAnnotation.SlotCount);
+    }
+
+    [Fact]
+    public void SyntaxList_ManyChildren_ConcurrentLazyOffsetsAreConsistent()
+    {
+        var items = Enumerable.Range(1, 20).Select(i => (GreenNode)TestGreen.Token(TestSyntaxKind.IdentifierToken, new string('x', i))).ToArray();
+        var list = (InternalSyntax.SyntaxList)InternalSyntax.SyntaxList.ListNonNull(items)!;
+
+        Parallel.For(0, 16, _ =>
+        {
+            var running = 0;
+            for (var i = 0; i < items.Length; i++)
+            {
+                Assert.Equal(running, list.GetSlotOffset(i));
+                Assert.Equal(i, list.FindSlotIndexContainingOffset(running));
+                running += items[i].FullWidth;
+            }
+        });
+    }
 }

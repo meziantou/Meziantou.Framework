@@ -28,15 +28,24 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         _engine.Dispose();
     }
 
-    private Document Load(string html, JavaScriptScriptEngine? engine = null, DocumentLoader? loader = null, XsltOptions? xslt = null)
+    /// <param name="stopTimeoutOnError">Whether the engine has no timeout anymore after the first error: the timeout is wall-clock time, so the scripts that follow the one that a test stops could exceed it too on a busy machine.</param>
+    private Document Load(string html, JavaScriptScriptEngine? engine = null, DocumentLoader? loader = null, XsltOptions? xslt = null, bool stopTimeoutOnError = false)
     {
+        engine ??= _engine;
         var context = _contexts.Create(new BrowsingContextOptions
         {
-            ScriptEngine = engine ?? _engine,
+            ScriptEngine = engine,
             DocumentLoader = loader,
             Xslt = xslt ?? XsltOptions.Default,
             TimeProvider = _clock,
-            UnhandledScriptError = (_, error) => _errors.Add(error),
+            UnhandledScriptError = (_, error) =>
+            {
+                _errors.Add(error);
+                if (stopTimeoutOnError)
+                {
+                    engine.Engine.Options.Timeout = null;
+                }
+            },
         });
 
         var document = context.Navigate("https://example.com/", _ => html);
@@ -167,9 +176,8 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.Empty(_errors);
 
         // Without limits, the timeout of the script engine interrupts the transformation: the script is terminated
-        // (long enough for the other scripts on a busy machine, which are not the ones the test stops)
         using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2) });
-        document = Load(Script, engine, xslt: new XsltOptions { MaxSteps = long.MaxValue, MaxOutputNodes = long.MaxValue, Timeout = null });
+        document = Load(Script, engine, xslt: new XsltOptions { MaxSteps = long.MaxValue, MaxOutputNodes = long.MaxValue, Timeout = null }, stopTimeoutOnError: true);
         Assert.Equal("|next", document.Title);
         Assert.NotEmpty(_errors);
     }
@@ -186,7 +194,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             """;
 
         using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(200) });
-        var document = CpuTimeBudget.Run("Evaluating an XPath expression that exceeds the script timeout", TimeSpan.FromSeconds(10), () => Load(script, engine));
+        var document = CpuTimeBudget.Run("Evaluating an XPath expression that exceeds the script timeout", TimeSpan.FromSeconds(10), () => Load(script, engine, stopTimeoutOnError: true));
         Assert.Equal("|next", document.Title);
         Assert.NotEmpty(_errors);
     }
@@ -209,7 +217,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             """;
 
         using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = reason is JsTerminationReason.Timeout ? TimeSpan.FromMilliseconds(500) : null, MemoryLimit = reason is JsTerminationReason.MemoryLimit ? 128 * 1024 * 1024 : null });
-        var document = CpuTimeBudget.Run("Evaluating an XPath expression that exceeds the limits of the script", TimeSpan.FromSeconds(10), () => Load(script, engine));
+        var document = CpuTimeBudget.Run("Evaluating an XPath expression that exceeds the limits of the script", TimeSpan.FromSeconds(10), () => Load(script, engine, stopTimeoutOnError: true));
         Assert.Equal("|next", document.Title);
         Assert.Equal(reason, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
     }
@@ -225,7 +233,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             """;
 
         using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(200), MemoryLimit = null });
-        var document = Load(Script, engine);
+        var document = Load(Script, engine, stopTimeoutOnError: true);
         Assert.Equal("|next", document.Title);
         Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
     }
@@ -664,7 +672,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     public void Timeout_StopsTheScript()
     {
         using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(100) });
-        var document = Load("<script>while (true) {}</script><script>document.title = 'next'</script>", engine);
+        var document = Load("<script>while (true) {}</script><script>document.title = 'next'</script>", engine, stopTimeoutOnError: true);
         Assert.Equal("next", document.Title);
         Assert.NotEmpty(_errors);
     }
@@ -784,7 +792,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [Fact]
     public void Callbacks_DoNotRunTheTrapsOfTheProxies()
     {
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(5) });
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TestScriptEngines.DefaultTimeout });
         var document = Load("""
             <p id=target></p>
             <script>
@@ -1533,13 +1541,14 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             Timeout = null,
             MemoryLimit = reason is JsTerminationReason.MemoryLimit ? MemoryLimit : null,
         });
-        var document = Load("<script>document.title = 'loaded'; addEventListener('x', () => { stream.readable.getReader().read(); stream.writable.getWriter().write(data); document.title = 'written'; });</script>", engine);
+        var document = Load("<script>document.title = 'loaded'; addEventListener('x', () => { stream.readable.getReader().read(); stream.writable.getWriter().write(data); document.title = 'written'; dispatchEvent(new Event('written')); });</script>", engine, stopTimeoutOnError: true);
 
         // The first stream loads the scripts of the streams, which takes time: the limit must only stop the decompression
         TestScriptEngines.Evaluate(engine, document.DefaultView!, $"globalThis.stream = new DecompressionStream('{format}'); globalThis.data = Uint8Array.fromBase64('{Convert.ToBase64String([.. compressed])}')");
         if (reason is JsTerminationReason.Timeout)
         {
-            engine.Engine.Options.Timeout = TimeSpan.FromMilliseconds(200);
+            // The decompression starts after the listener: on a busy machine, the timeout could stop the listener too
+            document.DefaultView!.AddEventListener("written", _ => engine.Engine.Options.Timeout = TimeSpan.FromMilliseconds(200));
         }
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -1572,6 +1581,11 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             UnhandledScriptError = (_, error) =>
             {
                 _errors.Add(error);
+                if (error.TerminationException is not null)
+                {
+                    engine.Engine.Options.Timeout = null;
+                }
+
                 if (error.Message.Contains("operation started", StringComparison.Ordinal))
                 {
                     cancellation.CancelAfter(TimeSpan.FromMilliseconds(500));
@@ -1582,13 +1596,13 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         // The operating system can find the primes of a long key before the timeout, by chance: its generation only ends with the test
         context.EventLoop.RsaKeyGenerator.GenerateKey = _ => _endlessRsaGeneration.Task.GetAwaiter().GetResult();
 
-        // The timeout stops the operation, and the page goes on. It is set once the scripts of the Web Crypto API are loaded, as
-        // their first evaluation can be long on a busy machine.
+        // The timeout stops the operation, and the page goes on. It is only set for the operation: the other
+        // scripts of the page, and the first evaluation of the ones of the Web Crypto API, can be long on a busy machine.
         var document = await context.NavigateAsync("https://example.com/", _ => "<p></p>", TestContext.Current.CancellationToken);
-        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"{Key} setTimeout(async () => {{ setTimeout(() => {{ document.title += ' timer'; }}); document.title = 'started'; await crypto.subtle.{operation}; document.title = 'ended'; }}, 100); key('PBKDF2').then(() => {{ document.title = 'loaded'; }})");
+        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"{Key} setTimeout(async () => {{ setTimeout(() => {{ document.title += ' timer'; }}); document.title = 'started'; dispatchEvent(new Event('started')); await crypto.subtle.{operation}; document.title = 'ended'; }}, 100); key('PBKDF2').then(() => {{ document.title = 'loaded'; }})");
         await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         Assert.Equal("loaded", document.Title);
-        engine.Engine.Options.Timeout = TimeSpan.FromSeconds(2);
+        document.DefaultView!.AddEventListener("started", _ => engine.Engine.Options.Timeout = TimeSpan.FromSeconds(2));
         _clock.Advance(TimeSpan.FromMilliseconds(100));
         await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         _clock.Advance(TimeSpan.FromMilliseconds(10));
@@ -1597,7 +1611,6 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
 
         // The token of the event loop stops it too: the operation fails
-        engine.Engine.Options.Timeout = null;
         document = await context.NavigateAsync("https://example.com/", _ => "<p></p>", TestContext.Current.CancellationToken);
         TestScriptEngines.Evaluate(engine, document.DefaultView!, $"{Key} setTimeout(async () => {{ const started = () => {{ reportError('operation started'); return crypto.subtle; }}; try {{ await started().{operation}; }} catch (e) {{ document.title = e.name; }} }})");
         _clock.Advance(TimeSpan.FromMilliseconds(10));
@@ -1643,7 +1656,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [Fact]
     public async Task Limits_RsaKeyGeneration_TheAbandonedOnesOnlyDelayTheirPage()
     {
-        const string Generate = "crypto.subtle.generateKey({ name: 'RSA-PSS', hash: 'SHA-256', modulusLength: 1024, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign'])";
+        const string Generate = "(console.log('generate'), crypto.subtle.generateKey({ name: 'RSA-PSS', hash: 'SHA-256', modulusLength: 1024, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign']))";
 
         // Web Crypto is used once before the generation: its initialization does not count in the timeout of the generation
         const string WarmUp = "crypto.subtle.digest('SHA-256', new Uint8Array(1))";
@@ -1656,10 +1669,12 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             else onmessage = e => e.data === 'generate' ? {{Generate}} : {{WarmUp}}.then(() => e.source.postMessage(''));
             """) { Headers = [new("Content-Type", "text/javascript")] };
 
-        // (long enough for the other scripts on a busy machine, which are not the ones the test stops)
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2) });
+        // The timeout is only set for the generations: on a busy machine, the scripts that load the page and its workers could exceed
+        // it too. Each worker has its engine, whose options are changed on its thread.
+        TimeSpan? generationTimeout = TimeSpan.FromSeconds(2);
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
         var errorCount = 0;
-        using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine, DocumentLoader = loader, UnhandledScriptError = (_, _) => Interlocked.Increment(ref errorCount) });
+        using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine, DocumentLoader = loader, ConsoleMessage = (_, _) => ((JavaScriptScriptEngine)ScriptEngine.RunningEngine!).Engine.Options.Timeout = generationTimeout, UnhandledScriptError = (_, _) => Interlocked.Increment(ref errorCount) });
 
         using var rsa = RSA.Create(1024);
         var parameters = rsa.ExportParameters(includePrivateParameters: true);
@@ -1697,6 +1712,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             {
                 TestScriptEngines.Evaluate(engine, document.DefaultView!, targets[i] + ".postMessage('generate')");
                 await WaitUntilAsync(context, () => Volatile.Read(ref errorCount) == i + 1);
+                engine.Engine.Options.Timeout = null;
                 Assert.Equal(i + 1, Volatile.Read(ref startedGenerations));
             }
 
@@ -1708,13 +1724,14 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             Assert.Equal(NativeRsaKeyGenerator.MaxConcurrentGenerations, Volatile.Read(ref startedGenerations));
 
             // Another page does not wait
-            using var otherEngine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(20) });
+            using var otherEngine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TestScriptEngines.DefaultTimeout });
             var otherDocument = Load($"<script>{Generate}.then(key => document.title = key.privateKey.algorithm.modulusLength)</script>", otherEngine);
             await _contexts.WaitUntilAsync(() => otherDocument.Title.Length > 0, () => string.Join(", ", _errors.Select(error => error.Message)));
             Assert.Equal("1024", otherDocument.Title);
 
-            // The page generates a key again. It has more time than the generations that the test stops: it must not be stopped on a busy machine
-            engine.Engine.Options.Timeout = TimeSpan.FromSeconds(20);
+            // The page generates a key again, without timeout: it must not be stopped on a busy machine
+            engine.Engine.Options.Timeout = null;
+            generationTimeout = null;
             generationsCanEnd.Set();
             TestScriptEngines.Evaluate(engine, document.DefaultView!, $"setTimeout(() => {Generate}.then(() => document.title = 'generated'))");
             await WaitUntilAsync(context, () => document.Title == "generated");

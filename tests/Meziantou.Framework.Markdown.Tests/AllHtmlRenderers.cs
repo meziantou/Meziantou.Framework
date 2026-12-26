@@ -88,5 +88,12 @@ internal static class AllHtmlRenderers
         Assert.True(MarkdownDirectHtmlRenderer.CanRender(elements, options));
     }
 
+    /// <summary>Asserts that the renderer of the green nodes writes a text, and returns the HTML.</summary>
+    public static string ToHtmlWithGreenRenderer(string markdown, MarkdownParseOptions parseOptions, MarkdownHtmlRendererOptions? options = null)
+    {
+        Assert.True(MarkdownGreenHtmlRenderer.CanRender(MarkdownSyntaxTree.ParseText(markdown, parseOptions), options ?? MarkdownHtmlRendererOptions.Default, plainText: false));
+        return ToHtml(markdown, parseOptions, options);
+    }
+
     private static string ToHtmlFromNodes(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options) => MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options);
 }

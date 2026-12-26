@@ -30,18 +30,12 @@ internal static partial class MarkdownGreenHtmlRenderer
             return false;
         }
 
-        var extensions = tree.Options.Extensions;
-        if ((extensions & (MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization)) != MarkdownExtensions.None)
-        {
-            return false;
-        }
-
         if (tree.GetRoot().Green is not MarkdownNode root)
         {
             return false;
         }
 
-        var disallowed = MarkdownRareKinds.GenericAttributes | MarkdownRareKinds.GridTable | MarkdownRareKinds.Abbreviation | MarkdownRareKinds.Extension;
+        var disallowed = MarkdownRareKinds.GridTable | MarkdownRareKinds.Abbreviation | MarkdownRareKinds.Extension;
         if (rendererOptions.MathRendering != MarkdownMathRendering.Latex)
         {
             disallowed |= MarkdownRareKinds.Math;
@@ -172,6 +166,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         public void WriteDocument()
         {
+            CollectAttributes();
             WriteBlocks(_document.Root!, position: 0, red: null);
             WriteFootnotes();
         }
@@ -263,7 +258,11 @@ internal static partial class MarkdownGreenHtmlRenderer
             switch ((SyntaxKind)block.RawKind)
             {
                 case SyntaxKind.Paragraph:
-                    WriteParagraph(block, position, red);
+                    if (_nodeAttributes is null || GetAttributes(block, position) is not { IsAttributesParagraph: true })
+                    {
+                        WriteParagraph(block, position, red);
+                    }
+
                     break;
 
                 case SyntaxKind.AtxHeading or SyntaxKind.SetextHeading:
@@ -272,7 +271,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 
                 case SyntaxKind.ThematicBreak:
                     CrUnlessFirstInContainer();
-                    _markup.Append("<hr />");
+                    AppendTag("<hr />", block, position);
                     Cr();
                     break;
 
@@ -439,7 +438,11 @@ internal static partial class MarkdownGreenHtmlRenderer
             CrUnlessFirstInContainer();
             _markup.Append("<h").Append((char)('0' + level));
             var id = _autoIdentifiers ? GetHeadingId(position) : null;
-            if (id is not null)
+            if (_nodeAttributes is not null)
+            {
+                AppendAttributes(GetAttributes(heading, position), id: id);
+            }
+            else if (id is not null)
             {
                 _markup.Append(" id=\"");
                 AppendPrefixedId(id);
@@ -500,13 +503,9 @@ internal static partial class MarkdownGreenHtmlRenderer
         {
             var kind = GetAlertKind(alert);
             Cr();
-            _markup.Append("<div class=\"markdown-alert markdown-alert-");
-            foreach (var c in kind)
-            {
-                _markup.Append(char.ToLowerInvariant(c));
-            }
-
-            _markup.Append("\">\n");
+            _markup.Append("<div");
+            AppendAttributes(GetAttributes(alert, position), leadingClasses: "markdown-alert markdown-alert-" + kind.ToString().ToLowerInvariant());
+            _markup.Append(">\n");
             if (MarkdownHtmlRenderer.AlertTitlesLookup.TryGetValue(kind, out var title))
             {
                 _markup.Append(title).Append('\n');
@@ -535,15 +534,9 @@ internal static partial class MarkdownGreenHtmlRenderer
         {
             Cr();
             var name = FindDirectToken(container, SyntaxKind.InfoStringToken) is { } infoToken ? MarkdownText.Unescape(infoToken.Text.AsSpan(), Scratch) : [];
-            if (name.IsEmpty)
-            {
-                _markup.Append("<div>");
-                return;
-            }
-
-            _markup.Append("<div class=\"");
-            AppendAttributeEscaped(name);
-            _markup.Append("\">");
+            _markup.Append("<div");
+            AppendAttributes(GetAttributes(container, position), trailingClasses: name, hasTrailingClasses: !name.IsEmpty);
+            _markup.Append('>');
         }
 
         // The terms, then the blocks of the definition in <dd>, where a paragraph alone is written without <p>
@@ -729,6 +722,17 @@ internal static partial class MarkdownGreenHtmlRenderer
                 _markup.Append(" start=\"").Append(start).Append('"');
             }
 
+            if (_nodeAttributes is not null)
+            {
+                AppendAttributes(GetAttributes(list, position), renderedAttributes: (type.Length > 0, start != 1) switch
+                {
+                    (true, true) => ListAttributesWithTypeAndStart,
+                    (true, false) => ListAttributesWithType,
+                    (false, true) => ListAttributesWithStart,
+                    _ => [],
+                });
+            }
+
             _markup.Append('>');
             Cr();
             return true;
@@ -764,14 +768,22 @@ internal static partial class MarkdownGreenHtmlRenderer
             {
                 // A diagram is its code, where only < and & are escaped, in the element that its script reads
                 var isMermaid = language[0] == 'm';
-                _markup.Append(isMermaid ? "<pre class=\"mermaid\">" : "<div class=\"nomnoml\">");
+                _markup.Append(isMermaid ? "<pre" : "<div");
+                AppendAttributes(GetAttributes(code, position), trailingClasses: language, hasTrailingClasses: true);
+                _markup.Append('>');
                 AppendCode(code, soft: true);
                 _markup.Append(isMermaid ? "</pre>" : "</div>");
                 Cr();
                 return;
             }
 
-            if (language.IsEmpty)
+            if (_nodeAttributes is not null)
+            {
+                _markup.Append("<pre><code");
+                AppendAttributes(GetAttributes(code, position), trailingClasses: language.IsEmpty ? null : string.Concat("language-", language), hasTrailingClasses: !language.IsEmpty);
+                _markup.Append('>');
+            }
+            else if (language.IsEmpty)
             {
                 _markup.Append("<pre><code>");
             }
@@ -893,7 +905,9 @@ internal static partial class MarkdownGreenHtmlRenderer
         private void WriteMathBlock(GreenNode math, int position)
         {
             Cr();
-            _markup.Append("<div class=\"math\">\n\\[\n");
+            _markup.Append("<div");
+            AppendAttributes(GetAttributes(math, position), leadingClasses: "math");
+            _markup.Append(">\n\\[\n");
             AppendLines(math, SyntaxKind.MathLineToken);
             _markup.Append("\\]</div>");
             Cr();
@@ -1356,11 +1370,30 @@ internal static partial class MarkdownGreenHtmlRenderer
             var pipes = new List<int>();
             var isFirst = true;
             var lastTrailingLength = 0;
-            AppendRowSpan(delimiterRow, ref isFirst, ref lastTrailingLength, sb, pipes);
-            var text = sb.AsSpan()[..(sb.Length - lastTrailingLength)].ToString();
+            List<(int Start, int End)>? attributes = null;
+            AppendRowSpan(delimiterRow, ref isFirst, ref lastTrailingLength, sb, pipes, ref attributes);
+            var characters = sb.AsSpan()[..(sb.Length - lastTrailingLength)];
+            string text;
+            if (attributes is null)
+            {
+                text = characters.ToString();
+            }
+            else
+            {
+                // The generic attributes of the row, and the text before them in their cell, are not part of its cells
+                var blanked = characters.ToArray();
+                var blanker = new PipeTableScanner.AttributesBlanker();
+                foreach (var (start, end) in attributes)
+                {
+                    blanker.Blank(blanked, start, Math.Min(end, blanked.Length));
+                }
+
+                text = new string(blanked);
+            }
+
             return PipeTableScanner.ReadColumns(text, 0, text.Length, pipes, hasLineEnd: true);
 
-            static void AppendRowSpan(GreenNode node, ref bool isFirst, ref int lastTrailingLength, PooledStringBuilder sb, List<int> pipes)
+            static void AppendRowSpan(GreenNode node, ref bool isFirst, ref int lastTrailingLength, PooledStringBuilder sb, List<int> pipes, ref List<(int Start, int End)>? attributes)
             {
                 if (node is GreenToken token)
                 {
@@ -1402,7 +1435,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 
                 if (!s.IsList)
                 {
-                    AppendRowSpan(s, ref isFirst, ref lastTrailingLength, sb, pipes);
+                    AppendRowSpan(s, ref isFirst, ref lastTrailingLength, sb, pipes, ref attributes);
                     return;
                 }
 
@@ -1410,7 +1443,12 @@ internal static partial class MarkdownGreenHtmlRenderer
                 {
                     if (s.GetSlot(i) is { } child)
                     {
-                        AppendRowSpan(child, ref isFirst, ref lastTrailingLength, sb, pipes);
+                        var start = sb.Length;
+                        AppendRowSpan(child, ref isFirst, ref lastTrailingLength, sb, pipes, ref attributes);
+                        if (child.RawKind == (int)SyntaxKind.GenericAttributes)
+                        {
+                            (attributes ??= []).Add((start + child.GetLeadingTriviaWidth(), sb.Length - lastTrailingLength));
+                        }
                     }
                 }
             }
@@ -1776,6 +1814,10 @@ internal static partial class MarkdownGreenHtmlRenderer
                     AppendHtml(GetRawHtml(inline));
                     break;
 
+                case SyntaxKind.Abbreviation:
+                    WriteAbbreviation(inline);
+                    break;
+
                 case SyntaxKind.FootnoteReference:
                     WriteFootnoteReference(position);
                     break;
@@ -1784,6 +1826,24 @@ internal static partial class MarkdownGreenHtmlRenderer
                     WriteMathInline(inline, position);
                     break;
             }
+        }
+
+        private void WriteAbbreviation(GreenNode abbreviation)
+        {
+            var builder = Scratch;
+            builder.Clear();
+            AppendPlainText(abbreviation, 0, int.MaxValue, builder);
+            if (!GetAbbreviations(_document).GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(builder.AsSpan(), out var title) || !_limits.TryAddAbbreviation(title))
+            {
+                AppendEscaped(builder.AsSpan());
+                return;
+            }
+
+            _markup.Append("<abbr title=\"");
+            AppendAttributeEscaped(title);
+            _markup.Append("\">");
+            AppendEscaped(builder.AsSpan());
+            _markup.Append("</abbr>");
         }
 
         // The inlines are between the two delimiters
@@ -1800,7 +1860,9 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         private void WriteMathInline(GreenNode math, int position)
         {
-            _markup.Append("<span class=\"math\">\\(");
+            _markup.Append("<span");
+            AppendAttributes(GetAttributes(math, position), leadingClasses: "math");
+            _markup.Append(">\\(");
             if (FindDirectToken(math, SyntaxKind.MathTextToken) is { } token)
             {
                 AppendEscaped(GetTokenText(token, Scratch));
@@ -2015,7 +2077,13 @@ internal static partial class MarkdownGreenHtmlRenderer
 
             _markup.Append("<img src=\"");
             AppendNormalizedUrl(destination);
-            _markup.Append("\" alt=\"");
+            _markup.Append('"');
+            if (_nodeAttributes is not null)
+            {
+                AppendAttributes(GetAttributes(image, position), renderedAttributes: string.IsNullOrEmpty(title) ? ImageAttributes : ImageAttributesWithTitle);
+            }
+
+            _markup.Append(" alt=\"");
             WriteAltText(image, 1, closeIndex);
             _markup.Append('"');
             AppendTitle(title);
@@ -2113,30 +2181,6 @@ internal static partial class MarkdownGreenHtmlRenderer
 
                 position += child.FullWidth;
             }
-        }
-
-        // The attributes of a link after its destination: its target, its title and its rel
-        private void AppendLinkAttributes(GreenNode link, int position, string? title, bool optionsRel, bool openInNewWindow)
-        {
-            if (openInNewWindow)
-            {
-                _markup.Append(" target=\"_blank\"");
-            }
-
-            AppendTitle(title);
-            if (optionsRel && _hasLinkRel)
-            {
-                _markup.Append(" rel=\"");
-                AppendAttributeEscaped(_rendererOptions.LinkRel);
-                _markup.Append('"');
-            }
-        }
-
-        // Appends the start tag of an element, with its attributes before the >
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void AppendTag(string tag, GreenNode node, int position)
-        {
-            _markup.Append(tag);
         }
 
         // A URL that starts with a scheme
@@ -2389,6 +2433,52 @@ internal static partial class MarkdownGreenHtmlRenderer
             definitions.Add(label, new MarkdownGreenLinkDefinition(MarkdownText.Unescape(destination), ReadTitle(GetTokensText(slot, 0, slot.SlotCount, SyntaxKind.LinkTitleToken))));
         }
 
+        // The title of each abbreviation of a document: the last definition of a label wins. The content of a cell of a grid table does
+        // not use the definitions of the document of the table.
+        private static Dictionary<string, string> GetAbbreviations(MarkdownGreenDocument document)
+        {
+            if (document.Abbreviations is { } existing)
+            {
+                return existing;
+            }
+
+            var abbreviations = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (document.Root is { } root)
+            {
+                CollectAbbreviations(root, abbreviations);
+            }
+
+            document.Abbreviations = abbreviations;
+            return abbreviations;
+        }
+
+        private static void CollectAbbreviations(MarkdownNode container, Dictionary<string, string> abbreviations)
+        {
+            if ((container.RareKinds & MarkdownRareKinds.Abbreviation) == 0 || container.GetSlot(0) is not { } slot)
+            {
+                return;
+            }
+
+            var count = slot.IsList ? slot.SlotCount : 1;
+            for (var i = 0; i < count; i++)
+            {
+                if (GetChild(slot, i) is not MarkdownNode child)
+                {
+                    continue;
+                }
+
+                if (child.RawKind == (int)SyntaxKind.AbbreviationDefinition)
+                {
+                    var label = Scanners.NormalizeAbbreviationLabel(FindDirectToken(child, SyntaxKind.AbbreviationLabelToken)?.Text ?? "");
+                    abbreviations[label] = FindDirectToken(child, SyntaxKind.AbbreviationTextToken)?.Text ?? "";
+                }
+                else if (IsBlockContainer((SyntaxKind)child.RawKind))
+                {
+                    CollectAbbreviations(child, abbreviations);
+                }
+            }
+        }
+
         // The identifier of a heading of the document, or null when it has none. The headings are most often written in the order of
         // the text: the one after the last heading is searched first.
         private string? GetHeadingId(int position)
@@ -2478,6 +2568,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             var collector = new HeadingCollector();
             if (document.Root is { } root)
             {
+                collector.AddExplicitIds(document);
                 CollectHeadings(root, position: 0, collector);
                 if (collector.HasFootnotes)
                 {
@@ -2496,11 +2587,34 @@ internal static partial class MarkdownGreenHtmlRenderer
         {
             private readonly HashSet<string> _used = new(StringComparer.Ordinal);
             private Dictionary<string, int>? _lastSuffixes;
+            private Dictionary<MarkdownGreenNodeKey, string>? _explicitIds;
 
             /// <summary>Gets or sets a value indicating whether the footnotes are read, where the first one is.</summary>
             public bool HasFootnotes { get; set; }
 
             public List<MarkdownGreenHeading> Headings { get; } = [];
+
+            // The ids of the generic attributes of the elements, which the generated identifiers are unique with. The id of the last
+            // attributes of an element wins.
+            public void AddExplicitIds(MarkdownGreenDocument document)
+            {
+                if (document.Root is not { } root || (root.RareKinds & MarkdownRareKinds.GenericAttributes) == 0 || !document.Options.Extensions.HasFlag(MarkdownExtensions.GenericAttributes))
+                {
+                    return;
+                }
+
+                foreach (var item in GetGenericAttributes(document).Items)
+                {
+                    if (item.Attributes.Id is { } id)
+                    {
+                        (_explicitIds ??= [])[item.Target] = id;
+                    }
+                }
+
+                _used.UnionWith(_explicitIds?.Values ?? Enumerable.Empty<string>());
+            }
+
+            public string? GetExplicitId(GreenNode heading, int position) => _explicitIds?.GetValueOrDefault(new MarkdownGreenNodeKey(heading, position));
 
             // An identifier that no other heading has: the suffixes below the last one used for the same text are all taken
             public string CreateUniqueId(string id)
@@ -2540,7 +2654,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 var kind = (SyntaxKind)child.RawKind;
                 if (kind is SyntaxKind.AtxHeading or SyntaxKind.SetextHeading)
                 {
-                    collector.Headings.Add(new MarkdownGreenHeading(child, position, CreateHeadingId(child, collector)));
+                    collector.Headings.Add(new MarkdownGreenHeading(child, position, collector.GetExplicitId(child, position) ?? CreateHeadingId(child, collector)));
                 }
                 else if (kind == SyntaxKind.FootnoteDefinition)
                 {
@@ -2947,29 +3061,20 @@ internal static partial class MarkdownGreenHtmlRenderer
                     }
 
                     _markup.Append("<iframe src=\"");
-                    AppendNormalizedUrl(iframeUrl.AsSpan());
+                    AppendNormalizedUrl(iframeUrl);
                     _markup.Append('"');
-                    AppendMediaClasses(mediaOptions.Class, host.Class);
-                    if (!string.IsNullOrEmpty(mediaOptions.Width))
-                    {
-                        _markup.Append(" width=\"");
-                        AppendAttributeEscaped(mediaOptions.Width);
-                        _markup.Append('"');
-                    }
-
-                    if (!string.IsNullOrEmpty(mediaOptions.Height))
-                    {
-                        _markup.Append(" height=\"");
-                        AppendAttributeEscaped(mediaOptions.Height);
-                        _markup.Append('"');
-                    }
-
-                    _markup.Append(" frameborder=\"0\"");
+                    var frameAttributes = GetAttributes(image, position)?.Clone() ?? new NodeAttributes();
+                    frameAttributes.AddProperty("width", mediaOptions.Width, ifNotEmpty: true);
+                    frameAttributes.AddProperty("height", mediaOptions.Height, ifNotEmpty: true);
+                    frameAttributes.AddClass(mediaOptions.Class);
+                    frameAttributes.AddClass(host.Class);
+                    frameAttributes.AddProperty("frameborder", "0");
                     if (host.AllowFullScreen)
                     {
-                        _markup.Append(" allowfullscreen=\"\"");
+                        frameAttributes.AddProperty("allowfullscreen", value: null);
                     }
 
+                    AppendAttributes(frameAttributes, renderedAttributes: FrameAttributes);
                     _markup.Append("></iframe>");
                     return true;
                 }
@@ -2985,22 +3090,20 @@ internal static partial class MarkdownGreenHtmlRenderer
             var isAudio = mimeType.StartsWith("audio", StringComparison.Ordinal);
             var tag = isAudio ? "audio" : "video";
             _markup.Append('<').Append(tag);
-            AppendMediaClasses(mediaOptions.Class, null);
-            _markup.Append(" width=\"");
-            AppendAttributeEscaped(mediaOptions.Width ?? "");
-            _markup.Append('"');
+            var mediaAttributes = GetAttributes(image, position)?.Clone() ?? new NodeAttributes();
+            mediaAttributes.AddProperty("width", mediaOptions.Width);
             if (!isAudio)
             {
-                _markup.Append(" height=\"");
-                AppendAttributeEscaped(mediaOptions.Height ?? "");
-                _markup.Append('"');
+                mediaAttributes.AddProperty("height", mediaOptions.Height);
             }
 
             if (mediaOptions.AddControls)
             {
-                _markup.Append(" controls=\"\"");
+                mediaAttributes.AddProperty("controls", value: null);
             }
 
+            mediaAttributes.AddClass(mediaOptions.Class);
+            AppendAttributes(mediaAttributes);
             _markup.Append("><source type=\"");
             AppendAttributeEscaped(mimeType);
             _markup.Append("\" src=\"");
@@ -3009,33 +3112,6 @@ internal static partial class MarkdownGreenHtmlRenderer
             return true;
 
             static bool IsHttpOrHttps(Uri uri) => uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
-        }
-
-        private void AppendMediaClasses(string? class1, string? class2)
-        {
-            var has1 = !string.IsNullOrEmpty(class1);
-            var has2 = !string.IsNullOrEmpty(class2);
-            if (!has1 && !has2)
-            {
-                return;
-            }
-
-            _markup.Append(" class=\"");
-            if (has1)
-            {
-                AppendAttributeEscaped(class1);
-                if (has2)
-                {
-                    _markup.Append(' ');
-                }
-            }
-
-            if (has2)
-            {
-                AppendAttributeEscaped(class2);
-            }
-
-            _markup.Append('"');
         }
 
         private void AppendNormalizedUrl(ReadOnlySpan<char> uri)
@@ -3220,6 +3296,9 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsBlock(GreenNode node) => node.RawKind is >= (int)SyntaxKind.Document and <= (int)SyntaxKind.ExtensionBlock;
+
+        // Whether the syntax nodes of a kind are blocks: the document and the parts of the tables are not
+        private static bool IsBlockSyntax(SyntaxKind kind) => kind is > SyntaxKind.Document and <= SyntaxKind.ExtensionBlock and not (SyntaxKind.TableHeaderRow or SyntaxKind.TableDelimiterRow or SyntaxKind.TableRow or SyntaxKind.TableCell);
 
         private static bool IsBlockContainer(SyntaxKind kind) => kind is SyntaxKind.Document or SyntaxKind.BlockQuote or SyntaxKind.Alert or SyntaxKind.List or SyntaxKind.ListItem or SyntaxKind.FootnoteDefinition or SyntaxKind.CustomContainer or SyntaxKind.DefinitionList or SyntaxKind.DefinitionItem or SyntaxKind.Figure or SyntaxKind.Footer or SyntaxKind.ExtensionBlock;
 

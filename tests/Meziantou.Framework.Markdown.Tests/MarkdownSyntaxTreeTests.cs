@@ -7097,4 +7097,19 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.NotNull(greenHtml);
         Assert.Equal(greenHtml, directHtml);
     }
+
+    [Theory]
+    [InlineData("# A {#x .k title=v}\n", "<h1 id=\"x\" class=\"k\" title=\"v\">A</h1>\n")]
+    [InlineData("{.k}\n\n- a\n", "<ul class=\"k\">\n<li>a</li>\n</ul>\n")]
+    public void GreenRendererWritesTheExtensions(string text, string expected)
+    {
+        Assert.Equal(expected, AllHtmlRenderers.ToHtmlWithGreenRenderer(text, new() { Extensions = MarkdownExtensions.Advanced }));
+    }
+
+    [Fact]
+    public void GreenRendererWritesTheAttributesOfBootstrapAndOfTheDirectionOfTheText()
+    {
+        var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced | MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization };
+        Assert.Equal("<div class=\"markdown-alert markdown-alert-note alert alert-primary\" role=\"alert\" dir=\"rtl\">", AllHtmlRenderers.ToHtmlWithGreenRenderer("> [!NOTE]\n> \u05D0\n", options).Split('\n')[0]);
+    }
 }

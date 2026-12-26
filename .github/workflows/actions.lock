@@ -62,11 +62,11 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/create-github-app-token@v3.5.0'
         - 'actions/setup-dotnet@v6.1.0'
-    '.github/workflows/update-hsts-preload.yml':
+    '.github/workflows/update-globalization-data.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/create-github-app-token@v3.5.0'
         - 'actions/setup-dotnet@v6.1.0'
-    '.github/workflows/update-javascript-engine-data.yml':
+    '.github/workflows/update-hsts-preload.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/create-github-app-token@v3.5.0'
         - 'actions/setup-dotnet@v6.1.0'

@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 
@@ -21,28 +22,55 @@ internal sealed class IcuLibrary
         _suffix = "_" + majorVersion;
     }
 
-    /// <summary>Loads the libraries of the archive "icu4c-*-Win64-*.zip" of a release, extracted in a directory.</summary>
+    /// <summary>Gets the name of the binaries of the current platform in data-versions.json.</summary>
+    public static string GetPlatformName()
+    {
+        if (RuntimeInformation.ProcessArchitecture is Architecture.X64)
+        {
+            if (OperatingSystem.IsWindows())
+                return "windows";
+
+            if (OperatingSystem.IsLinux())
+                return "linux";
+        }
+
+        throw new PlatformNotSupportedException("The expected texts of ICU are generated on Windows or Linux (x64), with the binaries of the release of ICU");
+    }
+
+    /// <summary>Loads the libraries of the archive of a release for the current platform, extracted in a directory.</summary>
     public static IcuLibrary Load(byte[] archive, string version, FullPath directory)
     {
-        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture is not Architecture.X64)
-            throw new PlatformNotSupportedException("The expected texts of ICU are generated on Windows (x64), with the binaries of the release of ICU");
-
         var majorVersion = version.Split('.')[0];
         Directory.CreateDirectory(directory);
-        using (var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read))
+
+        // In the order of their dependencies: a library already loaded is found by its name
+        string[] fileNames;
+        if (OperatingSystem.IsWindows())
         {
-            foreach (var name in (string[])["icudt", "icuuc", "icuin"])
+            fileNames = [$"icudt{majorVersion}.dll", $"icuuc{majorVersion}.dll", $"icuin{majorVersion}.dll"];
+            using var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read);
+            foreach (var fileName in fileNames)
             {
-                var fileName = name + majorVersion + ".dll";
-                var entry = zip.Entries.Single(entry => entry.Name == fileName);
-                entry.ExtractToFile(directory / fileName, overwrite: true);
+                zip.Entries.Single(entry => entry.Name == fileName).ExtractToFile(directory / fileName, overwrite: true);
+            }
+        }
+        else
+        {
+            fileNames = [$"libicudata.so.{version}", $"libicuuc.so.{version}", $"libicui18n.so.{version}"];
+            using var gzip = new GZipStream(new MemoryStream(archive), CompressionMode.Decompress);
+            using var reader = new TarReader(gzip);
+            while (reader.GetNextEntry() is { } entry)
+            {
+                if (entry.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile && fileNames.Contains(Path.GetFileName(entry.Name), StringComparer.Ordinal))
+                {
+                    entry.ExtractToFile(directory / Path.GetFileName(entry.Name), overwrite: true);
+                }
             }
         }
 
-        // In the order of their dependencies: a library already loaded is found by its name
-        NativeLibrary.Load(directory / $"icudt{majorVersion}.dll");
-        var common = NativeLibrary.Load(directory / $"icuuc{majorVersion}.dll");
-        return new IcuLibrary(common, NativeLibrary.Load(directory / $"icuin{majorVersion}.dll"), majorVersion);
+        NativeLibrary.Load(directory / fileNames[0]);
+        var common = NativeLibrary.Load(directory / fileNames[1]);
+        return new IcuLibrary(common, NativeLibrary.Load(directory / fileNames[2]), majorVersion);
     }
 
     /// <summary>Gets the function that has the name of a delegate type.</summary>

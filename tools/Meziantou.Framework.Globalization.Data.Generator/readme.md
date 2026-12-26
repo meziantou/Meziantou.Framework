@@ -36,7 +36,7 @@ The versions are pinned, with the SHA-256 of the downloaded files, in `data-vers
 | `cldr-json` | `cldr-<version>-json-full.zip` of unicode-org/cldr-json | locales.bin, supplemental.bin, plural rules |
 | `cldr-common` | `https://unicode.org/Public/cldr/<version>/cldr-common-<version>.zip` (the CLDR XML) | collation.bin |
 | `ucd` | `PropList.txt` of the UCD of the version of UCA of the CLDR release | collation.bin (Unified_Ideograph) |
-| `icu` | `icu4c-<version>-Win64-MSVC2026.zip` of the release of unicode-org/icu, and the version of its CLDR data | IcuTexts.br |
+| `icu` | the binaries of ICU4C for Windows and Linux (x64) of the release of unicode-org/icu, and the version of its CLDR data | IcuTexts.br |
 
 The downloaded files are cached in `artifacts/globalization-data/` (ignored by git; the SHA-256 is checked on every
 use) and never committed. `cldr` and `cldr-common` must be the same CLDR release (a test checks it).
@@ -119,12 +119,16 @@ runtime (`CldrLocale`) and compares it with cldr-json; any difference fails the 
 
 The engine and the packages share the code of `common/Cldr` and the data of this tool, so comparing them with each other
 does not find the defects of either. ICU4C is another implementation, and a version of ICU has the data of a version of the
-CLDR. The `icu` step loads the libraries of the Windows build of ICU (x64), formats the same values in every locale
+CLDR. The `icu` step loads the libraries of the Windows or Linux build of ICU (x64), formats the same values in every locale
 (`Icu/IcuExpectedTexts.cs` has the cases), and writes the texts in the test projects, compressed with Brotli. It does not
-run by default, because it needs Windows x64.
+run by default, because it needs Windows or Linux x64.
 
-The versions of the CLDR must be the same. The tests fail when the packages move to another one: set the `version`, the
-`cldr` and the `sha256` of `icu` in `data-versions.json` to the release of ICU that has this CLDR, then run the step. The step
+The versions of the CLDR must be the same, and the tests fail when they are not. So `--update` takes the latest release of
+ICU, and moves the CLDR to the version that this release has, not to the latest one: a new release of the CLDR waits for the
+release of ICU that has it, usually a few weeks. The data of ICU gives only the major version of the CLDR, so the exact one is
+read from `tools/cldr/cldr-to-icu/pom.xml` of the tag of ICU (`cldr-code.version`).
+
+When `--update` moves the pin of `icu`, run the `icu` step to generate the texts. The step
 uses the CLDR data compiled into this tool: when the `cldr` step of the same run updates the files, the tool stops before the
 `icu` step, and must be run again. Each test lists the differences with ICU that are not defects, with their reasons, and
 fails when one of them disappears.
@@ -135,14 +139,14 @@ fails when one of them disappears.
 dotnet run --project tools/Meziantou.Framework.Globalization.Data.Generator [-- [--update] [--verify] [tzdb] [cldr] [icu]]
 ```
 
-- `tzdb`, `cldr`, `icu`: the data to generate (`tzdb` and `cldr` by default; `icu` needs Windows x64). The CLDR
+- `tzdb`, `cldr`, `icu`: the data to generate (`tzdb` and `cldr` by default; `icu` needs Windows or Linux x64). The CLDR
   step takes about 30 seconds once the files are downloaded (about 120 MB the first time).
-- `--update`: moves the pins to the latest releases (tzdata, CLDR, cldr-json, and the UCD of the UCA version of the
-  CLDR release) before generating.
+- `--update`: moves the pins to the latest releases of tzdata and ICU, and to the releases of CLDR, cldr-json and the UCD that
+  match this ICU, before generating.
 - `--verify`: compiles the same source with the `zic` of the system (`zic -b fat`) and compares the transitions of
   every zone and link until 2037 with the ones the engine computes from the generated data (requires `zic`, e.g. on
   macOS or Linux).
 
 The exit code is 0 when the files are up to date, 1 when they were updated, any other value on failure (3 when the
-verification fails, 4 when the `icu` step must be run again with the new CLDR data). The `update-javascript-engine-data` workflow runs `--update --verify` every week and opens a pull
-request. `eng/update-all.cs` does not run this tool: downloading the CLDR releases on every run would be too slow.
+verification fails, 4 when the `icu` step must be run again with the new CLDR data). The `update-globalization-data` workflow runs `--update --verify` every week, then the
+`icu` step when the files changed, and opens a pull request. `eng/update-all.cs` does not run this tool: downloading the CLDR releases on every run would be too slow.

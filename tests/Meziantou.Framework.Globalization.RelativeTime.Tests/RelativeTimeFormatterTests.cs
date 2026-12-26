@@ -210,7 +210,7 @@ public sealed class RelativeTimeFormatterTests
         Assert.Equal("arab", RelativeTimeFormatter.Get("ar-EG").NumberingSystem);
         Assert.Equal("latn", RelativeTimeFormatter.Get("ar-EG-u-nu-latn").NumberingSystem);
         Assert.Same(RelativeTimeFormatter.Get("fr-FR"), RelativeTimeFormatter.Get("fr"));
-        Assert.Equal("49.0.0", RelativeTimeFormatter.CldrVersion);
+        Assert.Equal(IcuTexts.CldrVersion, RelativeTimeFormatter.CldrVersion);
     }
 
     [Fact]

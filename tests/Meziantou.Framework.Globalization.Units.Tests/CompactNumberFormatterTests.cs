@@ -65,7 +65,7 @@ public sealed class CompactNumberFormatterTests
         Assert.Equal(CompactDisplay.Long, formatter.Display);
         Assert.Null(formatter.Digits);
         Assert.Same(CompactNumberFormatter.Get("fr-FR"), CompactNumberFormatter.Get("fr"));
-        Assert.Equal("49.0.0", CompactNumberFormatter.CldrVersion);
+        Assert.Equal(IcuTexts.CldrVersion, CompactNumberFormatter.CldrVersion);
         Assert.Throws<ArgumentNullException>(() => CompactNumberFormatter.Get((string)null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => CompactNumberFormatter.Get("en", (CompactDisplay)2));
         Assert.Throws<ArgumentOutOfRangeException>(() => CompactNumberFormatter.Get("en", digits: new NumberDigits { MaximumFractionDigits = 101 }));

@@ -6,6 +6,9 @@ namespace Meziantou.Framework.Globalization.Data.Generator.Icu;
 
 // The functions of the C API of ICU that IcuExpectedTexts calls. char16_t* is char[], which is blittable with CharSet.Unicode, and const char* is LPStr.
 [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+internal delegate void uloc_setDefault([MarshalAs(UnmanagedType.LPStr)] string localeId, ref int status);
+
+[UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
 internal delegate int uloc_forLanguageTag([MarshalAs(UnmanagedType.LPStr)] string languageTag, byte[] localeId, int capacity, out int parsedLength, ref int status);
 
 [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]

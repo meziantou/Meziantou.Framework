@@ -1,7 +1,7 @@
 # Moves the sources of the maps (tools/Meziantou.Framework.Geo.Maps.Tool/data-versions.json) to their latest versions,
-# generates the projects of the map packages again (src/Meziantou.Framework.Geo.Maps.Data), and opens a pull request
-# with what changed. A project gets a new version only when its map changes; merging the pull request publishes these
-# packages, through the create_nuget job of publish.yml.
+# generates the projects of the map packages again (src/Meziantou.Framework.Geo.Maps.Data), and merges what changed to
+# main, once the projects build and pack and the tests pass. A project gets a new version only when its map changes; the
+# merge publishes these packages, through the create_nuget job of publish.yml.
 on:
   workflow_dispatch:
   schedule:
@@ -38,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          # The branch is pushed with the token of the GitHub App ($/.github/actions/open-pull-request)
+          # The commit is merged to main with the token of the GitHub App ($/.github/actions/push-to-main)
           persist-credentials: false
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
@@ -74,8 +74,6 @@ jobs:
           }
 
           $after = Get-Content $env:PinsPath -Raw | ConvertFrom-Json
-          $branch = "update-geo-maps-data"
-          $title = "Update the map packages"
 
           # The public API of the projects of the regions that no longer exist
           foreach ($file in Get-ChildItem ref -Filter "Meziantou.Framework.Geo.Maps.Data.*.cs") {
@@ -84,34 +82,37 @@ jobs:
             }
           }
 
-          # The projects are built, which also writes their public API to ref/, then packed, with the layers update-projects
-          # wrote, which checks their hashes. The pull request is a draft when this or the tests fail.
+          # The merge does not wait for the checks of the pull request, and it publishes the packages: a failure of the
+          # build, the pack or the tests below must fail the run, before anything is pushed.
+          # The build of the projects builds this tool without restoring it, to write their public API to ref/
+          dotnet build src/Meziantou.Framework.PublicApiGenerator.Tool/Meziantou.Framework.PublicApiGenerator.Tool.csproj -mt --configuration Release
+          if ($LASTEXITCODE -ne 0) { throw "Meziantou.Framework.PublicApiGenerator.Tool failed to build (exit code $LASTEXITCODE)" }
+
+          # The projects are packed with the layers update-projects wrote, which checks their hashes. The solution is in the
+          # repository (artifacts/ is ignored by git): NuGet looks for global.json, which has the version of
+          # Meziantou.NET.Sdk, from the folder of the solution
           $projects = Get-ChildItem $env:MapsDirectory -Filter *.csproj -Recurse -Depth 1 | Sort-Object FullName
-          $solution = Join-Path $env:RUNNER_TEMP "maps.slnx"
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          $solution = Join-Path $PWD "artifacts/maps.slnx"
           (@("<Solution>") + ($projects | ForEach-Object { "  <Project Path=`"$($_.FullName)`" />" }) + @("</Solution>")) -join "`n" | Set-Content $solution
           dotnet build $solution -mt --configuration Release /p:PublicApiGeneratorGenerateOnBuild=true
-          $buildPassed = $LASTEXITCODE -eq 0
-          if ($buildPassed) {
-            dotnet pack $solution -mt --configuration Release --no-build --output (Join-Path $env:RUNNER_TEMP "map-packages")
-            $buildPassed = $LASTEXITCODE -eq 0
-          }
+          if ($LASTEXITCODE -ne 0) { throw "The projects of the maps failed to build (exit code $LASTEXITCODE)" }
+          dotnet pack $solution -mt --configuration Release --no-build --output (Join-Path $env:RUNNER_TEMP "map-packages")
+          if ($LASTEXITCODE -ne 0) { throw "The projects of the maps failed to pack (exit code $LASTEXITCODE)" }
 
           # The projects are part of eng/Trimmable and of the solution files
           dotnet run ./eng/update-all.cs -- --step trimmable --step slnx --step bom
           if ($LASTEXITCODE -ne 0) { throw "update-all failed with exit code $LASTEXITCODE" }
 
           dotnet test --project "$PWD/tests/Meziantou.Framework.Geo.Maps.Tool.Tests/Meziantou.Framework.Geo.Maps.Tool.Tests.csproj" -mt --configuration Release
-          $testsPassed = $LASTEXITCODE -eq 0
-          $passed = $buildPassed -and $testsPassed
+          if ($LASTEXITCODE -ne 0) { throw "The tests of Meziantou.Framework.Geo.Maps.Tool failed (exit code $LASTEXITCODE)" }
 
           git config --global user.email "git@meziantou.net"
           git config --global user.name "meziantou"
           git add --all -- $env:PinsPath $env:MapsDirectory ref slnx eng/Trimmable Meziantou.Framework.slnx
-          # An unchanged tree must never reach the force-push of the branch: it would reset the shared branch and wipe
-          # the diff of a pull request that is already open
+          if ($LASTEXITCODE -ne 0) { throw "git add failed with exit code $LASTEXITCODE" }
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) { throw "git reported a change of the maps but nothing is staged" }
-          git commit -m $title
 
           $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           $changes = @()
@@ -125,33 +126,19 @@ jobs:
 
           # update-projects writes "  add  <id> <version>", "  update  <id> <version>" and "  remove  <id>"
           $projectChanges = @($updateOutput | Where-Object { $_ -match '^\s+(add|update|remove)\s+\S+' } | ForEach-Object { "- $($_.Trim() -replace '\s+', ' ')" })
-          $summary = @($updateOutput | Where-Object { $_ -like "Map projects:*" })
-          $changes += $summary
-          $status = if ($passed) {
-            "The projects build and pack, and the Meziantou.Framework.Geo.Maps.Tool tests pass. Merging this pull request publishes the packages whose version changed."
-          } elseif (-not $buildPassed) {
-            "**Some projects fail to build or pack**. See the output of the run."
-          } else {
-            "**The Meziantou.Framework.Geo.Maps.Tool tests fail**. See the test output of the run."
-          }
-          $details = if ($projectChanges.Count -gt 0) { "<details><summary>Projects</summary>`n`n$($projectChanges -join "`n")`n`n</details>" } else { "" }
-          $body = "$title`n`n$($changes -join "`n")`n`n$details`n`n$status`n`nCreated by: $runUrl"
-
-          $body | Set-Content -Path (Join-Path $env:RUNNER_TEMP "pull-request-body.md")
+          $changes += @($updateOutput | Where-Object { $_ -like "Map projects:*" } | ForEach-Object { "- $_" })
+          $changes += $projectChanges
+          git commit -m "Update the map packages" -m ($changes -join "`n") -m "Created by: $runUrl"
+          if ($LASTEXITCODE -ne 0) { throw "git commit failed with exit code $LASTEXITCODE" }
           "updated=true" >> $env:GITHUB_OUTPUT
-          "branch=$branch" >> $env:GITHUB_OUTPUT
-          "title=$title" >> $env:GITHUB_OUTPUT
-          "draft=$(if ($passed) { 'false' } else { 'true' })" >> $env:GITHUB_OUTPUT
         env:
           # The tools read the GitHub API with it: anonymous calls share the rate limit of the runner
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Open a pull request
+      # Publishing the packages is done by publish.yml, which runs on the push to main
+      - name: Push to main
         if: steps.update.outputs.updated == 'true'
-        uses: $/.github/actions/open-pull-request
+        uses: $/.github/actions/push-to-main
         with:
-          branch: ${{ steps.update.outputs.branch }}
-          title: ${{ steps.update.outputs.title }}
-          body-file: ${{ runner.temp }}/pull-request-body.md
-          draft: ${{ steps.update.outputs.draft }}
+          branch: generated/update-geo-maps-data
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.VectorGraphics;
 
 /// <summary>Walks the elements of a scene.</summary>
@@ -35,7 +37,12 @@ internal static class SceneTree
     /// the uses that the scene does not draw otherwise, each once: a content inside another one is written with it, so it
     /// is not detached itself.
     /// </summary>
-    public static WalkResult Walk(SceneElement root)
+    /// <param name="root">The element to walk.</param>
+    /// <param name="onlyReferenceable">
+    /// <see langword="true"/> to only give, in <c>Elements</c>, the elements that have an identifier when no element of the
+    /// scene refers to another one: a large drawing, whose elements seldom have one, is not copied to a list.
+    /// </param>
+    public static WalkResult Walk(SceneElement root, bool onlyReferenceable = false)
     {
         var elements = new List<SceneElement>();
         var clipElements = new List<SceneElement>();
@@ -47,10 +54,12 @@ internal static class SceneTree
         SceneGraph? graph = null;
 
         // The state of Visit, reused by its calls
-        var stack = new Stack<(SceneElement Element, bool IsClip)>();
+        var stack = new Stack<VisitFrame>();
         var contents = new List<(SceneElement Element, bool IsClip)>();
         var scratch = new List<SceneElement>();
         Visit(root);
+        if (onlyReferenceable && uses.Count > 0)
+            return Walk(root);
 
         // The contents of the uses the scene does not draw, then the contents of their own uses, in the order they are found.
         // The elements the scene draws are only needed when it has uses.
@@ -109,11 +118,21 @@ internal static class SceneTree
         void Visit(SceneElement start, bool rootOnce = false)
         {
             stack.Clear();
-            stack.Push((start, false));
+            stack.Push(new VisitFrame(start, IsClip: false, Children: null));
             var isStart = true;
-            while (stack.TryPop(out var item))
+            while (stack.TryPop(out var frame))
             {
-                var (element, isClip) = item;
+                var (element, isClip) = (frame.Element, frame.IsClip);
+                if (frame.Children is { } siblings)
+                {
+                    // The next child of a group; the group stays on the stack until its last child, so a large group is not copied
+                    element = siblings[frame.NextChild];
+                    if (frame.NextChild + 1 < siblings.Count)
+                    {
+                        stack.Push(frame with { NextChild = frame.NextChild + 1 });
+                    }
+                }
+
                 if (rootOnce && !isStart && ReferenceEquals(element, start))
                     continue;
 
@@ -125,7 +144,11 @@ internal static class SceneTree
                 }
                 else
                 {
-                    elements.Add(element);
+                    if (!onlyReferenceable || element.Id is not null)
+                    {
+                        elements.Add(element);
+                    }
+
                     if (element is SceneUse use)
                     {
                         uses.Add(use.Content);
@@ -160,26 +183,22 @@ internal static class SceneTree
                 }
 
                 // The contents are pushed from the last one: the clipping paths, the other contents, the children, then
-                // the content of a use of a clipping path. The children are pushed directly, so a large group is not copied.
+                // the content of a use of a clipping path.
                 // A use of a clipping path is written inline: its content is geometry too (its texts need their fonts).
                 // Each one is followed once, so a use in its own content stops.
                 if (isClip && element is SceneUse clipUse && clipUses.Add(clipUse) && !(graph ??= new SceneGraph(followUses: true)).IsCircular(clipUse))
                 {
-                    stack.Push((clipUse.Content, true));
+                    stack.Push(new VisitFrame(clipUse.Content, IsClip: true, Children: null));
                 }
 
-                if (element is SceneGroup group)
+                if (element is SceneGroup { Children: { Count: > 0 } children })
                 {
-                    var children = group.Children;
-                    for (var i = children.Count - 1; i >= 0; i--)
-                    {
-                        stack.Push((children[i], isClip));
-                    }
+                    stack.Push(new VisitFrame(element, isClip, children));
                 }
 
                 for (var i = contents.Count - 1; i >= 0; i--)
                 {
-                    stack.Push(contents[i]);
+                    stack.Push(new VisitFrame(contents[i].Element, contents[i].IsClip, Children: null));
                 }
             }
         }
@@ -309,4 +328,8 @@ internal static class SceneTree
             }
         }
     }
+
+    /// <summary>An element to visit, or the next child to visit of a group when <paramref name="Children"/> is not <see langword="null"/>.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct VisitFrame(SceneElement Element, bool IsClip, IList<SceneElement>? Children, int NextChild = 0);
 }

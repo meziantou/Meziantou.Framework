@@ -1423,6 +1423,10 @@ public sealed class SvgSceneRendererTests
         Assert.Equal((10.0, 0.0), (half.Commands[2].X, half.Commands[2].Y));
         Assert.Equal(5, new PathBuilder().MoveTo(0, 0).ArcTo(5, 5, 0, largeArc: false, sweep: false, 10, 0).Build().ToCubicCurves().Commands[1].Y, 1e-9);
 
+        // Nothing to convert: the path is immutable, so it is its own copy
+        var cubic = new PathBuilder().MoveTo(0, 0).CubicTo(1, 1, 2, 2, 3, 0).LineTo(4, 4).Close().Build();
+        Assert.Same(cubic, cubic.ToCubicCurves());
+
         // Radii too small are scaled up, a radius of 0 gives a line, and an arc that ends where it starts is omitted
         Assert.Equal(-5, new PathBuilder().MoveTo(0, 0).ArcTo(1, 1, 0, largeArc: false, sweep: true, 10, 0).Build().ToCubicCurves().Commands[1].Y, 1e-9);
         Assert.Equal("M0,0 L10,0", new PathBuilder().MoveTo(0, 0).ArcTo(0, 5, 0, largeArc: false, sweep: true, 10, 0).Build().ToCubicCurves().ToString());

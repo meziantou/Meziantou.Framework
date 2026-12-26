@@ -313,9 +313,31 @@ internal sealed partial class CodeGenerator
         }
     }
 
+    /// <summary>
+    /// The number of slots to allocate with the object of a literal, or 0 when the shapes size them well enough: the first
+    /// slots of an object are at most <see cref="Shape.MaxExpectedSlotCount"/>, then their array is copied each time it is full.
+    /// </summary>
+    private static int GetLiteralSlotCount(ObjectExpression obj)
+    {
+        if (obj.Properties.Count is <= Shape.MaxExpectedSlotCount or > Shape.MaxPropertyCount)
+            return 0;
+
+        var count = 0;
+        foreach (var node in obj.Properties)
+        {
+            // The indexes are elements, not slots. The other nodes may add any number of properties, or none
+            if (node is Property { Computed: false, Key: Identifier } property && (property.Shorthand || GetStaticKeyName(property.Key) != "__proto__"))
+            {
+                count++;
+            }
+        }
+
+        return count > Shape.MaxExpectedSlotCount ? count : 0;
+    }
+
     private void EmitObject(ObjectExpression obj)
     {
-        _builder.Emit(OpCode.NewObject);
+        _builder.Emit(OpCode.NewObject, GetLiteralSlotCount(obj));
         foreach (var node in obj.Properties)
         {
             if (node is SpreadElement spread)

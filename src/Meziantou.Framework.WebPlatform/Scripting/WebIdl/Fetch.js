@@ -40,10 +40,19 @@
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
 
   function createRecord(object, kind) {
-    const record = ObjectCreate(null);
-    record.kind = kind;
-    record.object = object;
-    record.realm = realm;
+    const record = {
+      __proto__: null,
+      kind,
+      object,
+      realm,
+
+      // Set by the callers: an object that has all its properties from the start does not grow its storage
+      request: undefined,
+      response: undefined,
+      body: undefined,
+      headers: undefined,
+      signal: undefined,
+    };
     setInternals(internals, object, record);
     return record;
   }
@@ -172,9 +181,11 @@
   // https://fetch.spec.whatwg.org/#responseinit
   function convertResponseInit(value) {
     const dictionary = convertDictionary(value, 'ResponseInit');
-    const init = ObjectCreate(null);
-    init.status = 200;
-    init.statusText = '';
+    const init = {
+      __proto__: null,
+      status: 200,
+      statusText: '',
+    };
     if (dictionary === undefined) return init;
     let member = dictionary.headers;
     if (member !== undefined) init.headers = convertHeadersInit(member);
@@ -201,13 +212,15 @@
   // whether it is disturbed and locked. failRead is the function that fails the reading of the bytes in progress (see readBytes), called by a task.
   // endSteps are called once, when the body is entirely read, canceled or errored (see onBodyEnd).
   function createBody(stream, source, length) {
-    const body = ObjectCreate(null);
-    body.stream = stream;
-    body.source = source;
-    body.length = length;
-    body.used = false;
-    body.failRead = null;
-    body.endSteps = null;
+    const body = {
+      __proto__: null,
+      stream,
+      source,
+      length,
+      used: false,
+      failRead: null,
+      endSteps: null,
+    };
     return body;
   }
 
@@ -544,39 +557,41 @@
 
   // https://fetch.spec.whatwg.org/#concept-request
   function createRequest(url) {
-    const request = ObjectCreate(null);
-    request.method = 'GET';
-    request.urlList = [url];
-    request.headerList = [];
-    request.unsafeRequest = false;
-    request.body = null;
-    request.priority = 'auto';
-    request.origin = 'client';
-    request.referrer = 'client';
-    request.referrerPolicy = '';
-    request.mode = 'no-cors';
-    request.useCorsPreflight = false;
-    request.credentials = 'same-origin';
-    request.cache = 'default';
-    request.redirect = 'follow';
-    request.integrity = '';
-    request.keepalive = false;
-    request.reloadNavigation = false;
-    request.historyNavigation = false;
-    request.duplex = 'half';
+    const request = {
+      __proto__: null,
+      method: 'GET',
+      urlList: [url],
+      headerList: [],
+      unsafeRequest: false,
+      body: null,
+      priority: 'auto',
+      origin: 'client',
+      referrer: 'client',
+      referrerPolicy: '',
+      mode: 'no-cors',
+      useCorsPreflight: false,
+      credentials: 'same-origin',
+      cache: 'default',
+      redirect: 'follow',
+      integrity: '',
+      keepalive: false,
+      reloadNavigation: false,
+      historyNavigation: false,
+      duplex: 'half',
 
-    // https://wicg.github.io/local-network-access/#request-target-ip-address-space: "public" is the value of a request without target
-    request.targetAddressSpace = 'public';
-    request.blob = null;
-    request.destination = '';
+      // https://wicg.github.io/local-network-access/#request-target-ip-address-space: "public" is the value of a request without target
+      targetAddressSpace: 'public',
+      blob: null,
+      destination: '',
 
-    // Whether the URL of the request is potentially dangling markup (the URL record keeps it, its serialization does not)
-    request.danglingMarkup = false;
+      // Whether the URL of the request is potentially dangling markup (the URL record keeps it, its serialization does not)
+      danglingMarkup: false,
 
-    // The request of a fetch event: the token of the host that keeps its origin, its mode "navigate", the URLs of its
-    // redirects and the data of its navigation. The host ignores the origin and the mode "navigate" of a request without
-    // token (a request of the page).
-    request.fetchEvent = null;
+      // The request of a fetch event: the token of the host that keeps its origin, its mode "navigate", the URLs of its
+      // redirects and the data of its navigation. The host ignores the origin and the mode "navigate" of a request without
+      // token (a request of the page).
+      fetchEvent: null,
+    };
     return request;
   }
 
@@ -643,30 +658,33 @@
       // Step 12: window
       if (initDict.window !== undefined && initDict.window !== null) throw new TypeError_("Failed to construct 'Request': The 'window' member must be null");
 
-      // Step 12: the new request
+      // Step 12: the new request, which is the one created above for a URL
       const inputHeaderList = inputRecord === undefined ? [] : hooks.headerList(inputRecord.headers);
-      const newRequest = createRequest(request.urlList[request.urlList.length - 1]);
-      newRequest.method = request.method;
-      newRequest.urlList = copyList(request.urlList);
-      newRequest.unsafeRequest = true;
-      newRequest.priority = request.priority;
-      newRequest.origin = request.origin;
-      newRequest.referrer = request.referrer;
-      newRequest.referrerPolicy = request.referrerPolicy;
-      newRequest.mode = request.mode;
-      newRequest.credentials = request.credentials;
-      newRequest.cache = request.cache;
-      newRequest.redirect = request.redirect;
-      newRequest.integrity = request.integrity;
-      newRequest.keepalive = request.keepalive;
-      newRequest.targetAddressSpace = request.targetAddressSpace;
-      newRequest.reloadNavigation = request.reloadNavigation;
-      newRequest.historyNavigation = request.historyNavigation;
-      newRequest.useCorsPreflight = request.useCorsPreflight;
-      newRequest.blob = request.blob;
-      newRequest.danglingMarkup = request.danglingMarkup;
-      newRequest.fetchEvent = request.fetchEvent;
-      request = newRequest;
+      if (inputRecord !== undefined) {
+        const newRequest = createRequest(request.urlList[request.urlList.length - 1]);
+        newRequest.method = request.method;
+        newRequest.urlList = copyList(request.urlList);
+        newRequest.priority = request.priority;
+        newRequest.origin = request.origin;
+        newRequest.referrer = request.referrer;
+        newRequest.referrerPolicy = request.referrerPolicy;
+        newRequest.mode = request.mode;
+        newRequest.credentials = request.credentials;
+        newRequest.cache = request.cache;
+        newRequest.redirect = request.redirect;
+        newRequest.integrity = request.integrity;
+        newRequest.keepalive = request.keepalive;
+        newRequest.targetAddressSpace = request.targetAddressSpace;
+        newRequest.reloadNavigation = request.reloadNavigation;
+        newRequest.historyNavigation = request.historyNavigation;
+        newRequest.useCorsPreflight = request.useCorsPreflight;
+        newRequest.blob = request.blob;
+        newRequest.danglingMarkup = request.danglingMarkup;
+        newRequest.fetchEvent = request.fetchEvent;
+        request = newRequest;
+      }
+
+      request.unsafeRequest = true;
 
       // Step 13
       const initIsEmpty = ownKeys(initDict).length === 0;
@@ -843,21 +861,23 @@
 
   // https://fetch.spec.whatwg.org/#concept-response
   function createResponse() {
-    const response = ObjectCreate(null);
-    response.type = 'default';
-    response.urlList = [];
-    response.status = 200;
-    response.statusText = '';
-    response.body = null;
-    // The data of the internal response used by the cross-origin resource policy check of the Cache API
-    response.requestIncludesCredentials = true;
-    response.crossOriginResourcePolicy = null;
-    // The internal response of an opaque response (its status, headers and body), kept for the fetches answered by a service worker
-    response.internal = null;
-    // The state of the body of the internal response, when it arrives over time (see drainInternalBody), or null
-    response.internalBody = null;
-    // The headers of the internal response of a CORS response, when the filtered response hides some of them
-    response.internalHeaders = null;
+    const response = {
+      __proto__: null,
+      type: 'default',
+      urlList: [],
+      status: 200,
+      statusText: '',
+      body: null,
+      // The data of the internal response used by the cross-origin resource policy check of the Cache API
+      requestIncludesCredentials: true,
+      crossOriginResourcePolicy: null,
+      // The internal response of an opaque response (its status, headers and body), kept for the fetches answered by a service worker
+      internal: null,
+      // The state of the body of the internal response, when it arrives over time (see drainInternalBody), or null
+      internalBody: null,
+      // The headers of the internal response of a CORS response, when the filtered response hides some of them
+      internalHeaders: null,
+    };
     return response;
   }
 
@@ -987,10 +1007,12 @@
   // read (or failed, e.g. the fetch was aborted), after endSteps. Without waiters, the reading pauses after
   // maxBufferedInternalBodyLength bytes, and the first waiter (e.g. cache.put() or respondWith()) resumes it.
   function drainInternalBody(reader, internal, endSteps) {
-    const state = ObjectCreate(null);
-    state.done = false;
-    state.error = null;
-    state.waiters = createList();
+    const state = {
+      __proto__: null,
+      done: false,
+      error: null,
+      waiters: createList(),
+    };
     let paused = false;
     state.resume = () => {
       if (paused) {
@@ -1050,12 +1072,14 @@
   // response is entirely read, canceled or errored): a page can use one signal for all its requests. Until then, the state
   // only keeps what the abort needs: the body of a response that the page dropped without reading it can be collected.
   function createFetchState(deferred, request, signal) {
-    const state = ObjectCreate(null);
-    state.deferred = deferred;
-    state.request = request;
-    state.responseBody = null;
-    state.controller = null;
-    state.aborted = false;
+    const state = {
+      __proto__: null,
+      deferred,
+      request,
+      responseBody: null,
+      controller: null,
+      aborted: false,
+    };
     state.end = hooks.addAbortAlgorithm(signal, () => {
       state.aborted = true;
       const reason = apply(abortSignalReason, signal, []);
@@ -1081,27 +1105,29 @@
   // The request given to the fetch algorithm of the library
   function serializeRequestForFetch(requestRecord, bodyBytes) {
     const request = requestRecord.request;
-    const serialized = ObjectCreate(null);
-    serialized.method = request.method;
-    serialized.urlList = request.urlList;
-    serialized.headers = hooks.headerList(requestRecord.headers);
-    serialized.body = bodyBytes;
-    serialized.bodyHasSource = request.body === null || request.body.source !== null;
-    serialized.mode = request.mode;
-    serialized.credentials = request.credentials;
-    serialized.cache = request.cache;
-    serialized.redirect = request.redirect;
-    serialized.referrer = request.referrer;
-    serialized.referrerPolicy = request.referrerPolicy;
-    serialized.useCorsPreflight = request.useCorsPreflight;
-    serialized.keepalive = request.keepalive;
-    serialized.targetAddressSpace = request.targetAddressSpace;
-    serialized.integrity = request.integrity;
-    serialized.blob = request.blob;
-    serialized.danglingMarkup = request.danglingMarkup;
-    serialized.destination = request.destination;
-    serialized.origin = request.origin;
-    serialized.fetchEvent = request.fetchEvent;
+    const serialized = {
+      __proto__: null,
+      method: request.method,
+      urlList: request.urlList,
+      headers: hooks.headerList(requestRecord.headers),
+      body: bodyBytes,
+      bodyHasSource: request.body === null || request.body.source !== null,
+      mode: request.mode,
+      credentials: request.credentials,
+      cache: request.cache,
+      redirect: request.redirect,
+      referrer: request.referrer,
+      referrerPolicy: request.referrerPolicy,
+      useCorsPreflight: request.useCorsPreflight,
+      keepalive: request.keepalive,
+      targetAddressSpace: request.targetAddressSpace,
+      integrity: request.integrity,
+      blob: request.blob,
+      danglingMarkup: request.danglingMarkup,
+      destination: request.destination,
+      origin: request.origin,
+      fetchEvent: request.fetchEvent,
+    };
     return serialized;
   }
 
@@ -1255,35 +1281,39 @@
 
   cacheSupport.serializeRequest = (record) => {
     const request = record.request;
-    const serialized = ObjectCreate(null);
-    serialized.method = request.method;
-    serialized.url = request.urlList[request.urlList.length - 1];
-    serialized.headers = hooks.headerList(record.headers);
-    serialized.mode = request.mode;
-    serialized.credentials = request.credentials;
-    serialized.cache = request.cache;
-    serialized.redirect = request.redirect;
-    serialized.integrity = request.integrity;
-    serialized.referrer = request.referrer;
-    serialized.referrerPolicy = request.referrerPolicy;
-    serialized.reloadNavigation = request.reloadNavigation;
-    serialized.historyNavigation = request.historyNavigation;
+    const serialized = {
+      __proto__: null,
+      method: request.method,
+      url: request.urlList[request.urlList.length - 1],
+      headers: hooks.headerList(record.headers),
+      mode: request.mode,
+      credentials: request.credentials,
+      cache: request.cache,
+      redirect: request.redirect,
+      integrity: request.integrity,
+      referrer: request.referrer,
+      referrerPolicy: request.referrerPolicy,
+      reloadNavigation: request.reloadNavigation,
+      historyNavigation: request.historyNavigation,
+    };
     return serialized;
   };
 
   cacheSupport.serializeResponse = (record, body) => {
     const response = record.response;
-    const serialized = ObjectCreate(null);
-    serialized.type = response.type;
-    serialized.status = response.status;
-    serialized.statusText = response.statusText;
-    serialized.headers = hooks.headerList(record.headers);
-    serialized.urlList = copyList(response.urlList);
-    serialized.requestIncludesCredentials = response.requestIncludesCredentials;
-    serialized.crossOriginResourcePolicy = response.crossOriginResourcePolicy;
-    serialized.body = body;
-    serialized.internal = response.internal;
-    serialized.internalHeaders = response.internalHeaders;
+    const serialized = {
+      __proto__: null,
+      type: response.type,
+      status: response.status,
+      statusText: response.statusText,
+      headers: hooks.headerList(record.headers),
+      urlList: copyList(response.urlList),
+      requestIncludesCredentials: response.requestIncludesCredentials,
+      crossOriginResourcePolicy: response.crossOriginResourcePolicy,
+      body,
+      internal: response.internal,
+      internalHeaders: response.internalHeaders,
+    };
     return serialized;
   };
 

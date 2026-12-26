@@ -400,7 +400,7 @@ internal enum OpCode
 
     // ---- Objects and properties ---------------------------------------------------------------------------------------
 
-    /// <summary>-> object</summary>
+    /// <summary>-> object: slotCount (the number of properties to allocate at once, or 0 to let the shapes decide)</summary>
     NewObject,
 
     /// <summary>-> array</summary>

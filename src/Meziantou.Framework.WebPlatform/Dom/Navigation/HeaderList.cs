@@ -14,8 +14,11 @@ internal static class HeaderList
     {
         string? result = null;
         StringBuilder? builder = null;
-        foreach (var (headerName, value) in headers)
+
+        // The header lists are read many times per request: the enumerator of an interface would be allocated each time
+        for (var i = 0; i < headers.Count; i++)
         {
+            var (headerName, value) = headers[i];
             if (!InfraAscii.EqualsIgnoreAsciiCase(headerName, name))
                 continue;
 

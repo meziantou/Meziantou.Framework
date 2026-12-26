@@ -74,39 +74,39 @@ internal static class ReferrerPolicies
     /// <summary>https://w3c.github.io/webappsec-referrer-policy/#determine-requests-referrer, given the referrer source.</summary>
     public static string? DetermineReferrer(UrlRecord referrerSource, UrlRecord currentUrl, string policy)
     {
-        if (StripUrl(referrerSource, originOnly: false) is not { } referrerUrl)
+        // The local schemes (https://fetch.spec.whatwg.org/#local-scheme) are not sent
+        if (referrerSource.Scheme is "about" or "blob" or "data")
             return null;
 
-        var referrerOrigin = StripUrl(referrerSource, originOnly: true)!;
-        var serializedReferrerUrl = referrerUrl.Serialize();
-        if (serializedReferrerUrl.Length > MaxReferrerUrlLength)
-        {
-            serializedReferrerUrl = referrerOrigin.Serialize();
-        }
-
-        var serializedReferrerOrigin = referrerOrigin.Serialize();
-        var isDowngrade = IsPotentiallyTrustworthy(referrerUrl) && !IsPotentiallyTrustworthy(currentUrl);
-        var isSameOrigin = IsSameOrigin(referrerUrl, currentUrl);
+        // The user name, the password and the fragment that are stripped from the URL do not matter for these checks
+        var isDowngrade = IsPotentiallyTrustworthy(referrerSource) && !IsPotentiallyTrustworthy(currentUrl);
+        var isSameOrigin = IsSameOrigin(referrerSource, currentUrl);
         return policy switch
         {
             "no-referrer" => null,
-            "origin" => serializedReferrerOrigin,
-            "unsafe-url" => serializedReferrerUrl,
-            "strict-origin" => isDowngrade ? null : serializedReferrerOrigin,
-            "same-origin" => isSameOrigin ? serializedReferrerUrl : null,
-            "origin-when-cross-origin" => isSameOrigin ? serializedReferrerUrl : serializedReferrerOrigin,
-            "no-referrer-when-downgrade" => isDowngrade ? null : serializedReferrerUrl,
-            _ => isSameOrigin ? serializedReferrerUrl : isDowngrade ? null : serializedReferrerOrigin,
+            "origin" => SerializeReferrerOrigin(referrerSource),
+            "unsafe-url" => SerializeReferrerUrl(referrerSource),
+            "strict-origin" => isDowngrade ? null : SerializeReferrerOrigin(referrerSource),
+            "same-origin" => isSameOrigin ? SerializeReferrerUrl(referrerSource) : null,
+            "origin-when-cross-origin" => isSameOrigin ? SerializeReferrerUrl(referrerSource) : SerializeReferrerOrigin(referrerSource),
+            "no-referrer-when-downgrade" => isDowngrade ? null : SerializeReferrerUrl(referrerSource),
+            _ => isSameOrigin ? SerializeReferrerUrl(referrerSource) : isDowngrade ? null : SerializeReferrerOrigin(referrerSource),
         };
     }
 
-    /// <summary>https://w3c.github.io/webappsec-referrer-policy/#strip-url</summary>
-    private static UrlRecord? StripUrl(UrlRecord url, bool originOnly)
+    /// <summary>The serialization of a referrer URL without its credentials and fragment, or of its origin when it is too long.</summary>
+    private static string SerializeReferrerUrl(UrlRecord url)
     {
-        // The local schemes (https://fetch.spec.whatwg.org/#local-scheme) are not sent
-        if (url.Scheme is "about" or "blob" or "data")
-            return null;
+        var strippedUrl = url.IncludesCredentials ? StripUrl(url, originOnly: false) : url;
+        var result = strippedUrl.Serialize(excludeFragment: true);
+        return result.Length > MaxReferrerUrlLength ? SerializeReferrerOrigin(url) : result;
+    }
 
+    private static string SerializeReferrerOrigin(UrlRecord url) => StripUrl(url, originOnly: true).Serialize();
+
+    /// <summary>https://w3c.github.io/webappsec-referrer-policy/#strip-url</summary>
+    private static UrlRecord StripUrl(UrlRecord url, bool originOnly)
+    {
         var result = url.Clone();
         result.Username = "";
         result.Password = "";
@@ -124,6 +124,10 @@ internal static class ReferrerPolicies
 
     private static bool IsSameOrigin(UrlRecord a, UrlRecord b)
     {
+        // The tuple origins are compared without serializing them
+        if (a.Scheme is "http" or "https" && b.Scheme is "http" or "https")
+            return a.Scheme == b.Scheme && a.Port == b.Port && a.Host == b.Host;
+
         var origin = a.SerializeOrigin();
         return origin != "null" && origin == b.SerializeOrigin();
     }

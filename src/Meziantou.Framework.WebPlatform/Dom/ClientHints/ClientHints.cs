@@ -322,30 +322,44 @@ internal static class ClientHints
     private static string? SerializeString(string? value)
     {
         value ??= "";
-        var result = new StringBuilder(value.Length + 2).Append('"');
+        if (!IsStructuredFieldString(value))
+            return null;
+
+        if (value.AsSpan().IndexOfAny('"', '\\') < 0)
+            return string.Concat("\"", value, "\"");
+
+        var result = new StringBuilder(value.Length + 4);
+        AppendString(result, value);
+        return result.ToString();
+    }
+
+    private static bool IsStructuredFieldString(string value) => !value.AsSpan().ContainsAnyExceptInRange(' ', '~');
+
+    private static void AppendString(StringBuilder builder, string value)
+    {
+        builder.Append('"');
         foreach (var c in value)
         {
-            if (c is < ' ' or > '~')
-                return null;
-
             if (c is '"' or '\\')
             {
-                result.Append('\\');
+                builder.Append('\\');
             }
 
-            result.Append(c);
+            builder.Append(c);
         }
 
-        return result.Append('"').ToString();
+        builder.Append('"');
     }
 
     /// <summary>https://wicg.github.io/ua-client-hints/#create-a-brand-version-list: a list of strings with a <c>v</c> parameter.</summary>
     private static string? SerializeBrands(IReadOnlyList<NavigatorUABrandVersion> brands)
     {
-        var result = new StringBuilder();
-        foreach (var brand in brands)
+        var result = StringBuilderCache.Acquire();
+        for (var i = 0; i < brands.Count; i++)
         {
-            if (SerializeString(brand.Brand) is not { } name || SerializeString(brand.Version) is not { } version)
+            var name = brands[i].Brand ?? "";
+            var version = brands[i].Version ?? "";
+            if (!IsStructuredFieldString(name) || !IsStructuredFieldString(version))
                 continue;
 
             if (result.Length > 0)
@@ -353,10 +367,13 @@ internal static class ClientHints
                 result.Append(", ");
             }
 
-            result.Append(name).Append(";v=").Append(version);
+            AppendString(result, name);
+            result.Append(";v=");
+            AppendString(result, version);
         }
 
-        return result.Length == 0 ? null : result.ToString();
+        var value = StringBuilderCache.GetStringAndRelease(result);
+        return value.Length == 0 ? null : value;
     }
 
     /// <summary>https://wicg.github.io/ua-client-hints/#sec-ch-ua-form-factors: a list of strings, in lexical order.</summary>

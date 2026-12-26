@@ -9,7 +9,7 @@ The `Meziantou.Framework.Globalization.*` packages write dates, lists, measures,
 
 - **Select the plural form** of a number, to choose the text that goes with it: "1 plik", "3 pliki", "5 plików". See [Plural rules](03-PluralRules/01-Overview.md).
 - **Format lists**: "apples, pears, and plums", "pommes, poires ou prunes". See [Lists](04-Lists/01-Overview.md).
-- **Get the names** of languages, regions, scripts and calendars in any language: "Allemagne", "anglais britannique". See [Display names](05-DisplayNames/01-Overview.md).
+- **Get the names** of languages, regions, scripts, currencies and calendars in any language: "Allemagne", "anglais britannique". See [Display names](05-DisplayNames/01-Overview.md).
 - **Format measures, compact numbers and durations**: "42.5 km/h", "1.2K", "1 hr, 30 min". See [Units](06-Units/01-Overview.md).
 - **Format relative times**: "in 3 days", "yesterday", "il y a 2 heures". See [Relative time](07-RelativeTime/01-Overview.md).
 - **Get the conventions of a locale**: the first day of the week, the weekend, the hour cycle, and the canonical form of its language tag. See [Locales](08-Locales/01-Overview.md).
@@ -27,7 +27,7 @@ The `Meziantou.Framework.Globalization.*` packages write dates, lists, measures,
 | `Meziantou.Framework.Globalization.Locales` | [Locale](cref:Meziantou.Framework.Globalization.Locale) | [Locales](08-Locales/01-Overview.md) |
 | `Meziantou.Framework.Globalization.Dates` | [DateTimeFormatter](cref:Meziantou.Framework.Globalization.DateTimeFormatter) | [Dates and times](09-Dates/01-Overview.md) |
 
-Each package contains only the data it needs: install only the ones you use. Their sizes differ a lot: the lists add a few dozen kilobytes to your application, the display names about 3 MB and the dates about 3.7 MB. The types of all the packages are in the `Meziantou.Framework.Globalization` namespace.
+Each package contains only the data it needs: install only the ones you use. Their sizes differ a lot: the lists add a few dozen kilobytes to your application, the display names about 4 MB and the dates about 3.7 MB. The types of all the packages are in the `Meziantou.Framework.Globalization` namespace.
 
 ## Where the data comes from
 

@@ -87,6 +87,9 @@ internal delegate int uldn_regionDisplayName(nint names, [MarshalAs(UnmanagedTyp
 internal delegate int uldn_scriptDisplayName(nint names, [MarshalAs(UnmanagedType.LPStr)] string script, [In, Out] char[] result, int capacity, ref int status);
 
 [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+internal delegate int uldn_keyValueDisplayName(nint names, [MarshalAs(UnmanagedType.LPStr)] string key, [MarshalAs(UnmanagedType.LPStr)] string value, [In, Out] char[] result, int capacity, ref int status);
+
+[UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
 internal delegate void uldn_close(nint names);
 
 [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]

@@ -4,8 +4,8 @@
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Globalization</RootNamespace>
     <Version>1.0.0</Version>
-    <Description>Get the names of languages, regions, scripts and calendars in hundreds of locales, with the data of the Unicode CLDR ("Allemagne", "British English"). The result does not depend on ICU, on the operating system or on the UI culture.</Description>
-    <PackageTags>globalization, internationalization, i18n, localization, display names, language names, country names, cldr, unicode</PackageTags>
+    <Description>Get the names of languages, regions, scripts, currencies and calendars in hundreds of locales, with the data of the Unicode CLDR ("Allemagne", "British English"). The result does not depend on ICU, on the operating system or on the UI culture.</Description>
+    <PackageTags>globalization, internationalization, i18n, localization, display names, language names, country names, currency names, cldr, unicode</PackageTags>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 

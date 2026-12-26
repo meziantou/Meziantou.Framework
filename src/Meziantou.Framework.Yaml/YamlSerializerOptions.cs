@@ -371,7 +371,7 @@ public sealed record YamlSerializerOptions
 
     /// <summary>
     /// Gets or sets the maximum length of a tag of the YAML input, with the prefix of its <c>%TAG</c> directive, and of such a
-    /// prefix, in UTF-8 bytes before the URI escapes are decoded.
+    /// prefix, in UTF-8 bytes once the URI escapes are decoded.
     /// </summary>
     /// <remarks>
     /// <para>A value of <c>0</c> uses the default limit of 1024.</para>

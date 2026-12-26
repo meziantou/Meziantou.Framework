@@ -201,6 +201,26 @@ public sealed class YamlObjectCreationHandlingTests
         Assert.Equal([1, 2, 4], Read<PopulateWithConstructorModel>(yaml, useSourceGeneration, options)!.Numbers);
     }
 
+    // The merged mapping also gives the value of a parameter
+    [Theory]
+    [InlineData("<<: {Items: [[1]], Values: [2]}\nItems: [[3]]\n", 2)]
+    [InlineData("Items: [[3]]\n<<: {Items: [[1]], Values: [2]}\n", 2)]
+    [InlineData("<<: {Items: [[1]], Values: [2]}\nItems: [[3]]\nValues: [4]\n", 4)]
+    [InlineData("<<: {<<: {Items: [], Values: [2]}}\nItems: [[3]]\n", 2)]
+    public void Populate_WithAParameterizedConstructor_MergedParameter(string yaml, int expectedValue)
+    {
+        foreach (var useSourceGeneration in new[] { false, true })
+        {
+            var value = Read<PopulateNestedWithConstructorModel>(yaml, useSourceGeneration)!;
+            Assert.Equal([3], Assert.Single(value.Items));
+            Assert.Equal([expectedValue], value.Values);
+
+            // A parameter rejects a value of another type, merged or not
+            var exception = Assert.Throws<YamlException>(() => Read<PopulateNestedWithConstructorModel>(yaml.Replace("Values: [", "Name: [", StringComparison.Ordinal), useSourceGeneration));
+            Assert.Contains("Expected a Scalar token", exception.Message, StringComparison.Ordinal);
+        }
+    }
+
     // The alias is read after the node of its anchor
     [Theory]
     [InlineData(false)]

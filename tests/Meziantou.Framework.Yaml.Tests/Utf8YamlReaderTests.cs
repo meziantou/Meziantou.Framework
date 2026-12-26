@@ -306,6 +306,11 @@ public sealed class Utf8YamlReaderTests
     [InlineData("!!aa x", 20)]
     [InlineData("%TAG !e! tag:example,2000:\n--- !e!abc x", 20)]
     [InlineData("%TAG ! tag:example,2000:\n--- !abc x", 20)]
+    [InlineData("!%21%2Caaa x", 6)]
+    [InlineData("!<!%21%2Caaa> x", 6)]
+    [InlineData("!!%C3%A9 x", 20)]
+    [InlineData("%TAG !e! tag:%65xample,2000:\n--- !e!%61bc x", 20)]
+    [InlineData("%TAG !e! tag:%65xample,2000:\n--- x", 17)]
     public void Read_MaxTagLength(string yaml, int length)
     {
         var utf8 = Encoding.UTF8.GetBytes(yaml);
@@ -320,6 +325,52 @@ public sealed class Utf8YamlReaderTests
             {
             }
         }
+    }
+
+    // An escape can be cut at the end of a block: the limit does not depend on it
+    [Fact]
+    public void Read_MaxTagLength_CountsTheEscapesCutBetweenBlocks()
+    {
+        var utf8 = "!%21%2C%C3%A9 x\n"u8.ToArray();
+        for (var blockLength = 1; blockLength < utf8.Length; blockLength++)
+        {
+            Assert.True(Read(utf8, blockLength, maxTagLength: 5));
+            Assert.False(Read(utf8, blockLength, maxTagLength: 4));
+        }
+
+        static bool Read(byte[] utf8, int blockLength, int maxTagLength)
+        {
+            var reader = new Utf8YamlReader(utf8.AsSpan(0, blockLength), isFinalBlock: false, new Utf8YamlReaderState(new Utf8YamlReaderOptions { MaxTagLength = maxTagLength }));
+            try
+            {
+                while (reader.Read())
+                {
+                }
+
+                var last = new Utf8YamlReader(utf8.AsSpan((int)reader.BytesConsumed), isFinalBlock: true, reader.CurrentState);
+                while (last.Read())
+                {
+                }
+
+                return true;
+            }
+            catch (YamlException ex)
+            {
+                Assert.Contains("tag is longer", ex.Message, StringComparison.Ordinal);
+                return false;
+            }
+        }
+    }
+
+    // A tag made of invalid escapes only is too long as soon as a third of its bytes is
+    [Fact]
+    public void Read_MaxTagLength_InvalidEscapes()
+    {
+        var exception = Assert.Throws<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes("!" + new string('%', 4000) + " x\n")));
+        Assert.Contains("tag is longer", exception.Message, StringComparison.Ordinal);
+
+        exception = Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes("!" + new string('%', 2000) + " x\n")));
+        Assert.Contains("Invalid URI escape", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

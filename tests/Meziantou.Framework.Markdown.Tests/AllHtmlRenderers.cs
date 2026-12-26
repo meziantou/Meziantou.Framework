@@ -4,8 +4,8 @@ namespace Meziantou.Framework.Markdown.Tests;
 
 /// <summary>
 /// Renders a document with every implementation of the HTML renderer, and asserts that they write the same HTML:
-/// the renderer of the syntax nodes, <see cref="MarkdownGreenHtmlRenderer"/>, which <see cref="MarkdownHtmlRenderer"/> uses, and <see cref="MarkdownDirectHtmlRenderer"/>, which
-/// <see cref="MarkdownConverter"/> uses when it can. The tests render with this class instead of calling the renderers, except
+/// <see cref="MarkdownGreenHtmlRenderer"/>, which <see cref="MarkdownHtmlRenderer"/> uses, without a node renderer and with one that
+/// writes no node, and <see cref="MarkdownDirectHtmlRenderer"/>, which <see cref="MarkdownConverter"/> uses when it can. The tests render with this class instead of calling the renderers, except
 /// the ones that measure the time, the memory or the stack of a rendering.
 /// </summary>
 internal static class AllHtmlRenderers
@@ -39,8 +39,8 @@ internal static class AllHtmlRenderers
         // A node renderer can count its calls
         if (options is null || options.NodeRenderers.IsEmpty)
         {
-            Assert.Equal(ToHtmlFromNodes(tree, options), html, "The renderer of the green nodes differs from the renderer of the syntax nodes");
-            Assert.Equal(MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options, plainText: true), MarkdownPlainTextRenderer.ToPlainText(tree, options), "The plain text of the green nodes differs from the plain text of the syntax nodes");
+            Assert.Equal(ToHtmlWithNodeRenderer(tree, options), html, "A node renderer that writes no node changes the HTML");
+            Assert.Equal(MarkdownPlainTextRenderer.ToPlainText(tree, WithNodeRenderer(options)), MarkdownPlainTextRenderer.ToPlainText(tree, options), "A node renderer that writes no node changes the plain text");
 
             // The converter reads a text, and the tree of an edit can differ from the tree of its text
             _ = ToHtml(tree.GetRoot().ToFullString(), tree.Options, options);
@@ -56,9 +56,8 @@ internal static class AllHtmlRenderers
         if (options is null || options.NodeRenderers.IsEmpty)
         {
             var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
-            var expected = ToHtmlFromNodes(tree, options);
-            Assert.Equal(expected, html, "The direct renderer differs from the renderer of the syntax nodes");
-            Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree, options), "The renderer of the green nodes differs from the renderer of the syntax nodes");
+            Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree, options), html, "The direct renderer differs from the renderer of the green nodes");
+            Assert.Equal(ToHtmlWithNodeRenderer(tree, options), html, "A node renderer that writes no node changes the HTML");
         }
 
         return html;
@@ -86,5 +85,13 @@ internal static class AllHtmlRenderers
         Assert.True(MarkdownDirectHtmlRenderer.CanRender(elements, options));
     }
 
-    private static string ToHtmlFromNodes(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options) => MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options);
+    /// <summary>Returns the HTML of a tree, whose nodes are offered to a node renderer that writes none of them.</summary>
+    public static string ToHtmlWithNodeRenderer(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options = null) => MarkdownHtmlRenderer.ToHtml(tree, WithNodeRenderer(options));
+
+    private static MarkdownHtmlRendererOptions WithNodeRenderer(MarkdownHtmlRendererOptions? options) => (options ?? MarkdownHtmlRendererOptions.Default) with { NodeRenderers = [new DecliningNodeRenderer()] };
+
+    private sealed class DecliningNodeRenderer : MarkdownHtmlNodeRenderer
+    {
+        public override bool TryWrite(MarkdownSyntaxNode node, MarkdownHtmlWriter writer) => false;
+    }
 }

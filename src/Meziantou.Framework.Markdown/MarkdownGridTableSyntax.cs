@@ -73,29 +73,6 @@ public sealed class MarkdownGridTableSyntax : MarkdownBlockSyntax
         return Interlocked.CompareExchange(ref _layout, layout, comparand: null) ?? layout;
     }
 
-    // The node and the nodes below it in the order of the text, with, after each grid table, the nodes of the content of its
-    // cells, row by row: the nodes of the document that Markdig reads, as it reads the cells as blocks of the document
-    internal static IEnumerable<SyntaxNode> DescendantNodesAndSelfAndCellNodes(SyntaxNode node)
-    {
-        foreach (var descendant in node.DescendantNodesAndSelf())
-        {
-            yield return descendant;
-            if (descendant is MarkdownGridTableSyntax table)
-            {
-                foreach (var row in table.Rows)
-                {
-                    foreach (var cell in row.Cells)
-                    {
-                        foreach (var cellNode in DescendantNodesAndSelfAndCellNodes(cell.Content.GetRoot()))
-                        {
-                            yield return cellNode;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     public override void Accept(MarkdownSyntaxVisitor visitor)
     {
         ArgumentNullException.ThrowIfNull(visitor);

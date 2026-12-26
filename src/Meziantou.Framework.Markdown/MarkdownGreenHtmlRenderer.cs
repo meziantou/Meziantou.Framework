@@ -18,6 +18,7 @@ namespace Meziantou.Framework.Markdown;
 /// <summary>
 /// HTML renderer that walks the immutable <see cref="GreenNode"/> tree directly without materializing red
 /// <see cref="SyntaxNode"/> wrappers, <see cref="Language.SyntaxToken"/> structs, or <see cref="ImmutableArray{T}"/> caches.
+/// The node renderers of the options, and the layout of the grid tables, are the only ones that need the syntax nodes.
 /// </summary>
 /// <remarks>
 /// A green node has no position, and the same instance can be at several places of the document. The writer computes the position
@@ -57,8 +58,7 @@ internal static partial class MarkdownGreenHtmlRenderer
         }
     }
 
-    internal sealed partial class GreenWriter
- : IDisposable
+    internal sealed partial class GreenWriter : IDisposable
     {
         private readonly MarkdownParseOptions _options;
         private readonly MarkdownHtmlRendererOptions _rendererOptions;
@@ -1768,7 +1768,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 
                 case SyntaxKind.SmartyPantToken:
                     var smartyPant = GetSmartyPantHtml(token);
-                    _output.Append(_plainText ? MarkdownHtmlRenderer.Writer.GetSmartyPantText(smartyPant) : smartyPant);
+                    _output.Append(_plainText ? MarkdownHtmlRenderer.GetSmartyPantText(smartyPant) : smartyPant);
                     break;
 
                 case SyntaxKind.LineEndingToken when !_hardLineBreaks:
@@ -3041,7 +3041,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                     var smartyPant = GetSmartyPantHtml((GreenToken)child);
                     if (_plainText || smartyPant.AsSpan().ContainsAny('<', '>', '"'))
                     {
-                        AppendEscaped(MarkdownHtmlRenderer.Writer.GetSmartyPantText(smartyPant));
+                        AppendEscaped(MarkdownHtmlRenderer.GetSmartyPantText(smartyPant));
                     }
                     else
                     {
@@ -3345,7 +3345,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             var isSafe = !uri.ContainsAnyExcept(MarkdownHtmlRenderer.UriSafeCharacters) || (!escapeNonAscii && MarkdownHtmlRenderer.IsSafeExceptNonAscii(uri));
             if (isSafe)
             {
-                if (_rendererOptions.AllowedUrlSchemes is { } allowedSchemes && !MarkdownHtmlRenderer.Writer.IsAllowedUrl(uri, allowedSchemes))
+                if (_rendererOptions.AllowedUrlSchemes is { } allowedSchemes && !MarkdownHtmlRenderer.IsAllowedUrl(uri, allowedSchemes))
                 {
                     return;
                 }
@@ -3358,7 +3358,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             sb.Clear();
             AppendPercentEncoded(uri, escapeNonAscii, sb);
             var normalized = sb.AsSpan();
-            if (_rendererOptions.AllowedUrlSchemes is { } schemes && !MarkdownHtmlRenderer.Writer.IsAllowedUrl(normalized, schemes))
+            if (_rendererOptions.AllowedUrlSchemes is { } schemes && !MarkdownHtmlRenderer.IsAllowedUrl(normalized, schemes))
             {
                 return;
             }
@@ -3380,7 +3380,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             var isSafe = !uri.ContainsAnyExcept(MarkdownHtmlRenderer.UriSafeCharacters) || (!escapeNonAscii && MarkdownHtmlRenderer.IsSafeExceptNonAscii(uri));
             if (isSafe)
             {
-                if (_rendererOptions.AllowedUrlSchemes is { } allowedSchemes && !MarkdownHtmlRenderer.Writer.IsAllowedUrl(uri, allowedSchemes))
+                if (_rendererOptions.AllowedUrlSchemes is { } allowedSchemes && !MarkdownHtmlRenderer.IsAllowedUrl(uri, allowedSchemes))
                 {
                     return;
                 }
@@ -3393,7 +3393,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             sb.Clear();
             AppendPercentEncoded(str.AsSpan(), escapeNonAscii, sb);
             var normalized = sb.AsSpan();
-            if (_rendererOptions.AllowedUrlSchemes is { } schemes && !MarkdownHtmlRenderer.Writer.IsAllowedUrl(normalized, schemes))
+            if (_rendererOptions.AllowedUrlSchemes is { } schemes && !MarkdownHtmlRenderer.IsAllowedUrl(normalized, schemes))
             {
                 return;
             }
@@ -3474,7 +3474,7 @@ internal static partial class MarkdownGreenHtmlRenderer
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void AppendEscaped(scoped ReadOnlySpan<char> text)
+        internal void AppendEscaped(scoped ReadOnlySpan<char> text)
         {
             if (_plainText)
             {

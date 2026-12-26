@@ -11,7 +11,7 @@ internal static partial class MarkdownGreenHtmlRenderer
     // renderer: each block and each inline is offered to the renderers. A renderer can write any node, of this document or not, with
     // MarkdownHtmlWriter: what the writer knows of the nodes around a node, which it computes on its way down, is then read from the
     // ancestors of the node.
-    internal sealed partial class GreenWriter : INodeWriter
+    internal sealed partial class GreenWriter
     {
         // The document of the nodes that are in no document
         private static readonly MarkdownGreenDocument NoDocument = MarkdownSyntaxTree.ParseText("").GetRoot().GreenDocument;
@@ -287,21 +287,19 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
         }
 
-        MarkdownHtmlRendererOptions INodeWriter.RendererOptions => _rendererOptions;
+        internal MarkdownHtmlRendererOptions RendererOptions => _rendererOptions;
 
-        bool INodeWriter.PlainText => _plainText;
+        internal bool PlainText => _plainText;
 
-        void INodeWriter.AppendEscaped(ReadOnlySpan<char> text) => AppendEscaped(text);
+        internal void AppendMarkup(ReadOnlySpan<char> html) => _markup.Append(html);
 
-        void INodeWriter.AppendMarkup(ReadOnlySpan<char> html) => _markup.Append(html);
+        internal void AppendAttributeValue(ReadOnlySpan<char> value) => AppendAttributeEscaped(value);
 
-        void INodeWriter.AppendAttributeValue(ReadOnlySpan<char> value) => AppendAttributeEscaped(value);
+        internal void AppendUrl(string url) => AppendNormalizedUrl(url);
 
-        void INodeWriter.AppendUrl(string url) => AppendNormalizedUrl(url);
+        internal void EnsureNewLine() => Cr();
 
-        void INodeWriter.EnsureNewLine() => Cr();
-
-        void INodeWriter.AppendNodeAttributes(MarkdownSyntaxNode node, string? classes)
+        internal void AppendNodeAttributes(MarkdownSyntaxNode node, string? classes)
         {
             // The most common node is the one that is offered: its document is known
             var isInMainDocument = ReferenceEquals(node, _offeredNode) ? ReferenceEquals(_document, _mainDocument) : ReferenceEquals(node.FirstAncestorOrSelf<MarkdownDocumentSyntax>()?.GreenDocument, _mainDocument);
@@ -309,7 +307,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             AppendAttributes(attributes, trailingClasses: classes, hasTrailingClasses: classes is not null);
         }
 
-        void INodeWriter.WriteBlock(MarkdownBlockSyntax block)
+        internal void WriteBlock(MarkdownBlockSyntax block)
         {
             var surroundings = GetSurroundings();
             try
@@ -323,7 +321,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
         }
 
-        void INodeWriter.WriteDefault(MarkdownSyntaxNode node)
+        internal void WriteDefault(MarkdownSyntaxNode node)
         {
             var surroundings = GetSurroundings();
             var previous = _defaultNode;
@@ -349,7 +347,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
         }
 
-        void INodeWriter.WriteInlineSequence(IEnumerable<SyntaxNodeOrToken> inlines)
+        internal void WriteInlineSequence(IEnumerable<SyntaxNodeOrToken> inlines)
         {
             var surroundings = GetSurroundings();
             try

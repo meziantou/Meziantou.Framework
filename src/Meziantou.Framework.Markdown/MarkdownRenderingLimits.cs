@@ -14,7 +14,6 @@ internal sealed class MarkdownRenderingLimits(int sourceLength)
 
     // The characters that the references, and the abbreviations, copy from their definitions
     private readonly long _maximumCopiedLength = Math.Max(100_000, sourceLength);
-    private readonly Dictionary<SyntaxNode, int> _definitionLengths = [];
     private long _referenceLength;
     private long _abbreviationLength;
     private long _autocompletedCells;
@@ -26,32 +25,9 @@ internal sealed class MarkdownRenderingLimits(int sourceLength)
     /// Counts what a link or an image copies, and returns whether it is within the limit: the destination and the title of the
     /// definition of a reference, or the identifier of the heading that it links to. An inline link copies nothing.
     /// </summary>
-    public bool TryAddReference(MarkdownLinkSyntax link)
-    {
-        var target = link.Definition ?? (MarkdownBlockSyntax?)link.Heading;
-        if (target is null)
-        {
-            return true;
-        }
-
-        // The length is read once: reading it for each reference would build the strings that the limit avoids
-        if (!_definitionLengths.TryGetValue(target, out var length))
-        {
-            length = target switch
-            {
-                MarkdownLinkReferenceDefinitionSyntax definition => definition.Destination.Length + (definition.Title?.Length ?? 0),
-                MarkdownHeadingSyntax heading => heading.Identifier?.Length ?? 0,
-                _ => 0,
-            };
-            _definitionLengths.Add(target, length);
-        }
-
-        return TryAdd(ref _referenceLength, length);
-    }
-
-    /// <summary>Counts the title of an abbreviation, and returns whether it is within the limit.</summary>
     public bool TryAddReference(int length) => TryAdd(ref _referenceLength, length);
 
+    /// <summary>Counts the title of an abbreviation, and returns whether it is within the limit.</summary>
     public bool TryAddAbbreviation(string title) => TryAdd(ref _abbreviationLength, title.Length);
 
     /// <summary>Counts the empty cells that complete the short rows of a pipe table. The rows of a table that would exceed the limit are not completed.</summary>

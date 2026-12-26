@@ -2606,7 +2606,7 @@ internal static class MarkdownDirectHtmlRenderer
                         var smartyPant = _rendererOptions.SmartyPants.GetValueOrDefault(pant) ?? MarkdownHtmlRendererOptions.DefaultSmartyPants[pant];
                         if (smartyPant.AsSpan().ContainsAny('<', '>', '"'))
                         {
-                            AppendEscaped(MarkdownHtmlRenderer.Writer.GetSmartyPantText(smartyPant));
+                            AppendEscaped(MarkdownHtmlRenderer.GetSmartyPantText(smartyPant));
                         }
                         else
                         {
@@ -3094,7 +3094,7 @@ internal static class MarkdownDirectHtmlRenderer
             var isSafe = !uri.ContainsAnyExcept(MarkdownHtmlRenderer.UriSafeCharacters) || (!escapeNonAscii && MarkdownHtmlRenderer.IsSafeExceptNonAscii(uri));
             if (isSafe)
             {
-                if (_rendererOptions.AllowedUrlSchemes is { } allowedSchemes && !MarkdownHtmlRenderer.Writer.IsAllowedUrl(uri, allowedSchemes))
+                if (_rendererOptions.AllowedUrlSchemes is { } allowedSchemes && !MarkdownHtmlRenderer.IsAllowedUrl(uri, allowedSchemes))
                 {
                     return;
                 }
@@ -3107,7 +3107,7 @@ internal static class MarkdownDirectHtmlRenderer
             sb.Clear();
             AppendPercentEncoded(uri, escapeNonAscii, sb);
             var normalized = sb.AsSpan();
-            if (_rendererOptions.AllowedUrlSchemes is { } schemes && !MarkdownHtmlRenderer.Writer.IsAllowedUrl(normalized, schemes))
+            if (_rendererOptions.AllowedUrlSchemes is { } schemes && !MarkdownHtmlRenderer.IsAllowedUrl(normalized, schemes))
             {
                 return;
             }
@@ -3128,7 +3128,7 @@ internal static class MarkdownDirectHtmlRenderer
             var isSafe = !uri.ContainsAnyExcept(MarkdownHtmlRenderer.UriSafeCharacters) || (!escapeNonAscii && MarkdownHtmlRenderer.IsSafeExceptNonAscii(uri));
             if (isSafe)
             {
-                if (_rendererOptions.AllowedUrlSchemes is { } allowedSchemes && !MarkdownHtmlRenderer.Writer.IsAllowedUrl(uri, allowedSchemes))
+                if (_rendererOptions.AllowedUrlSchemes is { } allowedSchemes && !MarkdownHtmlRenderer.IsAllowedUrl(uri, allowedSchemes))
                 {
                     return;
                 }
@@ -3141,7 +3141,7 @@ internal static class MarkdownDirectHtmlRenderer
             sb.Clear();
             AppendPercentEncoded(str.AsSpan(), escapeNonAscii, sb);
             var normalized = sb.AsSpan();
-            if (_rendererOptions.AllowedUrlSchemes is { } schemes && !MarkdownHtmlRenderer.Writer.IsAllowedUrl(normalized, schemes))
+            if (_rendererOptions.AllowedUrlSchemes is { } schemes && !MarkdownHtmlRenderer.IsAllowedUrl(normalized, schemes))
             {
                 return;
             }

@@ -88,12 +88,5 @@ internal static class AllHtmlRenderers
         Assert.True(MarkdownDirectHtmlRenderer.CanRender(elements, options));
     }
 
-    // A node renderer that declines every node changes nothing, but only the renderer of the syntax nodes calls it
-    private static string ToHtmlFromNodes(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options)
-        => MarkdownHtmlRenderer.ToHtml(tree, (options ?? MarkdownHtmlRendererOptions.Default) with { NodeRenderers = [new DecliningRenderer()] });
-
-    private sealed class DecliningRenderer : MarkdownHtmlNodeRenderer
-    {
-        public override bool TryWrite(MarkdownSyntaxNode node, MarkdownHtmlWriter writer) => false;
-    }
+    private static string ToHtmlFromNodes(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options) => MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options);
 }

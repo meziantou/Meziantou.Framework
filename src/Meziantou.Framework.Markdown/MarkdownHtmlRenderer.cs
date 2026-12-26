@@ -67,6 +67,14 @@ public static class MarkdownHtmlRenderer
         return writer.ToString();
     }
 
+    // The HTML, or the plain text, that the renderer of the syntax nodes writes: the reference that the tests and the fuzz targets
+    // compare the other renderers with
+    internal static string RenderWithSyntaxNodes(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options, bool plainText = false, bool unreferencedFootnotes = false)
+    {
+        using var writer = Write(tree, options, plainText, unreferencedFootnotes);
+        return writer.ToString();
+    }
+
     internal static bool TryGetMimeType(IReadOnlyDictionary<string, string> extensionToMimeType, ReadOnlySpan<char> extension, [NotNullWhen(true)] out string? mimeType)
     {
         if (extensionToMimeType is FrozenDictionary<string, string> frozen && frozen.TryGetAlternateLookup<ReadOnlySpan<char>>(out var lookup))

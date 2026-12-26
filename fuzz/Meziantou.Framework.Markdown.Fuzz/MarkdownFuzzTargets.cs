@@ -52,9 +52,7 @@ public static class MarkdownFuzzTargets
         IdPrefix = "u-",
     };
 
-    private static readonly MarkdownHtmlRendererOptions DecliningRendererOptions = new() { NodeRenderers = [new DecliningNodeRenderer()] };
     private static readonly MarkdownHtmlRendererOptions FastRendererOptions = RendererOptions with { PragmaLines = false };
-    private static readonly MarkdownHtmlRendererOptions FastRendererDecliningOptions = FastRendererOptions with { NodeRenderers = [new DecliningNodeRenderer()] };
 
     private static readonly MarkdownParseOptions[] FastRendererParseOptions =
     [
@@ -105,7 +103,6 @@ public static class MarkdownFuzzTargets
     // browser reads it, independently of the renderer. Raw HTML is disabled: the filter does not apply to it.
     private static readonly ImmutableArray<string> AllowedUrlSchemes = ["http", "https", "mailto"];
     private static readonly MarkdownHtmlRendererOptions FastRendererAllowedUrlOptions = new() { AllowedUrlSchemes = AllowedUrlSchemes, LinkRel = "nofollow" };
-    private static readonly MarkdownHtmlRendererOptions FastRendererAllowedUrlDecliningOptions = FastRendererAllowedUrlOptions with { NodeRenderers = [new DecliningNodeRenderer()] };
     private static readonly MarkdownParseOptions[] UrlFilterParseOptions = [MarkdownParseOptions.GitHubFlavored with { DisableHtml = true }, AllExtensionsWithoutHtml];
     private static readonly MarkdownHtmlRendererOptions UnfilteredUrlOptions = new() { LinkRel = "nofollow", PragmaLines = true };
     private static readonly MarkdownHtmlRendererOptions FilteredUrlOptions = UnfilteredUrlOptions with { AllowedUrlSchemes = AllowedUrlSchemes };
@@ -154,17 +151,17 @@ public static class MarkdownFuzzTargets
         var parseOptions = FastRendererParseOptions[data.Length % FastRendererParseOptions.Length];
         var tree = MarkdownSyntaxTree.ParseText(text, parseOptions);
 
-        AssertFastRenderersMatchRed(text, tree, parseOptions, MarkdownHtmlRendererOptions.Default, DecliningRendererOptions);
+        AssertFastRenderersMatchRed(text, tree, parseOptions, MarkdownHtmlRendererOptions.Default);
 
-        var (customOptions, customRedOptions) = (data.Length / FastRendererParseOptions.Length) % 2 == 0
-            ? (FastRendererOptions, FastRendererDecliningOptions)
-            : (FastRendererAllowedUrlOptions, FastRendererAllowedUrlDecliningOptions);
-        AssertFastRenderersMatchRed(text, tree, parseOptions, customOptions, customRedOptions);
+        var customOptions = (data.Length / FastRendererParseOptions.Length) % 2 == 0
+            ? FastRendererOptions
+            : FastRendererAllowedUrlOptions;
+        AssertFastRenderersMatchRed(text, tree, parseOptions, customOptions);
     }
 
-    private static void AssertFastRenderersMatchRed(string text, MarkdownSyntaxTree tree, MarkdownParseOptions parseOptions, MarkdownHtmlRendererOptions rendererOptions, MarkdownHtmlRendererOptions redOptions)
+    private static void AssertFastRenderersMatchRed(string text, MarkdownSyntaxTree tree, MarkdownParseOptions parseOptions, MarkdownHtmlRendererOptions rendererOptions)
     {
-        var redHtml = MarkdownHtmlRenderer.ToHtml(tree, redOptions);
+        var redHtml = MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, rendererOptions);
         var greenHtml = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
         var greenCachedHtml = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
         var directHtml = MarkdownConverter.ToHtml(text, parseOptions, rendererOptions);
@@ -637,7 +634,7 @@ public static class MarkdownFuzzTargets
             }
         }
 
-        AssertFastRenderersMatchRed(text, tree, options, MarkdownHtmlRendererOptions.Default, DecliningRendererOptions);
+        AssertFastRenderersMatchRed(text, tree, options, MarkdownHtmlRendererOptions.Default);
 
         // The media links write the iframe elements themselves
         var defaultHtml = MarkdownHtmlRenderer.ToHtml(tree);
@@ -1078,7 +1075,7 @@ public static class MarkdownFuzzTargets
     private static void CheckReparse(MarkdownSyntaxTree tree, string text)
     {
         var html = MarkdownHtmlRenderer.ToHtml(tree);
-        var redHtml = MarkdownHtmlRenderer.ToHtml(tree, DecliningRendererOptions);
+        var redHtml = MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options: null);
         FuzzAssert.True(html == redHtml, $"The green renderer output on an edited tree differs from the red renderer: {FuzzAssert.Format(text)}");
         var reparsed = MarkdownSyntaxTree.ParseText(tree.GetRoot().ToFullString(), tree.Options);
         FuzzAssert.True(MarkdownHtmlRenderer.ToHtml(reparsed) == html, $"The tree of an edit does not render as its text: {FuzzAssert.Format(text)}");

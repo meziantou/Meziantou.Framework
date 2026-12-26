@@ -6771,11 +6771,6 @@ public sealed class MarkdownSyntaxTreeTests
         public override bool TryConvert(ref MarkdownParagraphConvertContext context) => handler(ref context);
     }
 
-    private sealed class DecliningHtmlNodeRenderer : MarkdownHtmlNodeRenderer
-    {
-        public override bool TryWrite(MarkdownSyntaxNode node, MarkdownHtmlWriter writer) => false;
-    }
-
     [Theory]
     [InlineData(MarkdownExtensions.None)]
     [InlineData(MarkdownExtensions.GitHubFlavored)]
@@ -6867,8 +6862,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         foreach (var rendererOptions in rendererOptionSets)
         {
-            var redOptions = rendererOptions with { NodeRenderers = [new DecliningHtmlNodeRenderer()] };
-            var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, redOptions);
+            var expectedRed = MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, rendererOptions);
             var greenFirst = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
             var greenCached = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
             var direct = MarkdownConverter.ToHtml(markdown, parseOptions, rendererOptions);
@@ -6901,8 +6895,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         foreach (var rendererOptions in optionSets)
         {
-            var redOptions = rendererOptions with { NodeRenderers = [new DecliningHtmlNodeRenderer()] };
-            var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, redOptions);
+            var expectedRed = MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, rendererOptions);
             var fromTree = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
             var fromConverter = MarkdownConverter.ToHtml(markdown, parseOptions, rendererOptions);
 
@@ -6917,7 +6910,7 @@ public sealed class MarkdownSyntaxTreeTests
         var markdown = string.Join("\n\n", Enumerable.Range(1, 30).Select(i => $"## Section {i % 5}\n\nLink to [Section {i % 5}] and [ref-{i}].\n\n[ref-{i}]: https://example.com/{i} \"Title {i}\""));
         var parseOptions = new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced };
         var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
-        var expected = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+        var expected = MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options: null);
 
         var results = new string[16];
         Parallel.For(0, results.Length, i =>
@@ -6939,7 +6932,7 @@ public sealed class MarkdownSyntaxTreeTests
         foreach (var parseOptions in new[] { MarkdownParseOptions.GitHubFlavored, new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced } })
         {
             var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
-            var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+            var expectedRed = MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options: null);
             var green = MarkdownHtmlRenderer.ToHtml(tree);
             var direct = MarkdownConverter.ToHtml(markdown, parseOptions);
 
@@ -6962,7 +6955,7 @@ public sealed class MarkdownSyntaxTreeTests
             PipeTableOptions = new MarkdownPipeTableOptions { InferColumnWidthsFromSeparator = true },
         };
         var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
-        var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+        var expectedRed = MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options: null);
         var green = MarkdownHtmlRenderer.ToHtml(tree);
         var direct = MarkdownConverter.ToHtml(markdown, parseOptions);
 
@@ -6981,7 +6974,7 @@ public sealed class MarkdownSyntaxTreeTests
         };
         var markdown = "# [ a ](x) [ a ](y)\n\nSee [[ a ](x) [ a ](y)].\n";
         var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
-        var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+        var expectedRed = MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options: null);
         Assert.Equal(expectedRed, MarkdownHtmlRenderer.ToHtml(tree));
         Assert.Equal(expectedRed, MarkdownConverter.ToHtml(markdown, parseOptions));
 
@@ -6990,7 +6983,7 @@ public sealed class MarkdownSyntaxTreeTests
         var heading = root.ChildNodes().OfType<MarkdownHeadingSyntax>().First();
         var editedRoot = root.InsertNodesAfter(heading, [heading]);
         var editedTree = (MarkdownSyntaxTree)headingTree.WithRoot(editedRoot);
-        var editedRed = MarkdownHtmlRenderer.ToHtml(editedTree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+        var editedRed = MarkdownHtmlRenderer.RenderWithSyntaxNodes(editedTree, options: null);
         var editedGreen = MarkdownHtmlRenderer.ToHtml(editedTree);
 
         Assert.Contains("id=\"section\"", editedRed, StringComparison.Ordinal);
@@ -7020,8 +7013,7 @@ public sealed class MarkdownSyntaxTreeTests
         if (extensions == MarkdownExtensions.PipeTables)
         {
             var editedTree = (MarkdownSyntaxTree)tree.WithRoot(editedRoot);
-            var expectedRed = AllHtmlRenderers.ToHtml(editedTree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
-            Assert.Equal(expectedRed, AllHtmlRenderers.ToHtml(editedTree));
+            Assert.Equal(MarkdownHtmlRenderer.RenderWithSyntaxNodes(editedTree, options: null), AllHtmlRenderers.ToHtml(editedTree));
         }
     }
 
@@ -7062,8 +7054,7 @@ public sealed class MarkdownSyntaxTreeTests
         foreach (var (markdown, parseOptions, rendererOptions) in cases)
         {
             var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
-            var redOptions = rendererOptions with { NodeRenderers = [new DecliningHtmlNodeRenderer()] };
-            var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, redOptions);
+            var expectedRed = MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, rendererOptions);
 
             Assert.Equal(expectedRed, MarkdownHtmlRenderer.ToHtml(tree, rendererOptions));
             Assert.Equal(expectedRed, MarkdownConverter.ToHtml(markdown, parseOptions, rendererOptions));

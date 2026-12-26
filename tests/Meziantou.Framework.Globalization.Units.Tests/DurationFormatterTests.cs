@@ -84,7 +84,7 @@ public sealed class DurationFormatterTests
         Assert.Equal(DurationStyle.Narrow, formatter.Style);
         Assert.Equal(2, formatter.FractionalDigits);
         Assert.Same(DurationFormatter.Get("fr-FR"), DurationFormatter.Get("fr"));
-        Assert.Equal("49.0.0", DurationFormatter.CldrVersion);
+        Assert.Equal(IcuTexts.CldrVersion, DurationFormatter.CldrVersion);
         Assert.Throws<ArgumentNullException>(() => DurationFormatter.Get((string)null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => DurationFormatter.Get("en", (DurationStyle)4));
         Assert.Throws<ArgumentOutOfRangeException>(() => DurationFormatter.Get("en", fractionalDigits: 10));

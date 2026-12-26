@@ -173,7 +173,7 @@ public sealed class UnitFormatterTests
     {
         Assert.Contains("kilometer", UnitFormatter.SupportedUnits);
         Assert.Equal(45, UnitFormatter.SupportedUnits.Count);
-        Assert.Equal("49.0.0", UnitFormatter.CldrVersion);
+        Assert.Equal(IcuTexts.CldrVersion, UnitFormatter.CldrVersion);
     }
 
     [Fact]

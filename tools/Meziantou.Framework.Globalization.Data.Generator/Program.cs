@@ -16,7 +16,7 @@ using Meziantou.Framework.Globalization.Data.Generator.Icu;
 // - cldr: Intl/Data/*.bin from cldr-json (locale and supplemental data) and the CLDR XML release (collation), and the
 //   plural rules of Meziantou.Framework.Globalization.PluralRules from cldr-json
 // - icu: tests/Meziantou.Framework.Globalization.*.Tests/IcuTexts.br, the texts of ICU that the tests of the packages expect. It
-//   does not run by default: it requires Windows (x64), and the release of ICU that has the CLDR version of the packages
+//   does not run by default: it requires Windows or Linux (x64), and this tool must be built with the CLDR data of the packages
 // Exit code: 0 when the files are up to date, 1 when they were updated, any other value on failure.
 var update = false;
 var verify = false;
@@ -63,14 +63,17 @@ if (update)
         pinsUpdated |= await UpdatePinAsync(pins, "tzdata", await GetLatestTzdataVersionAsync(), GetTzdataUrl);
     }
 
-    var latestCldr = await GetLatestCldrVersionAsync();
+    // The CLDR data moves with ICU, whose texts the tests of the packages expect: a new release of CLDR waits for the release of ICU that has it
+    var icuRelease = await IcuRelease.GetLatestAsync();
+    var latestCldr = icuRelease.CldrTag;
     pinsUpdated |= await UpdatePinAsync(pins, "cldr", latestCldr, GetWindowsZonesUrl);
     if (steps.Contains("cldr"))
     {
-        pinsUpdated |= await UpdatePinAsync(pins, "cldr-json", await GetLatestCldrJsonVersionAsync(), CldrGenerator.GetCldrJsonUrl);
+        pinsUpdated |= await UpdatePinAsync(pins, "cldr-json", icuRelease.CldrJsonVersion, CldrGenerator.GetCldrJsonUrl);
         pinsUpdated |= await UpdatePinAsync(pins, "cldr-common", CldrGenerator.GetCldrCommonVersion(latestCldr), CldrGenerator.GetCldrCommonUrl);
         var common = await Downloads.DownloadCachedAsync(CldrGenerator.GetCldrCommonUrl((string)pins["cldr-common"]!["version"]!), (string)pins["cldr-common"]!["sha256"]!, downloadCache);
         pinsUpdated |= await UpdatePinAsync(pins, "ucd", CldrGenerator.GetUcaVersion(common), CldrGenerator.GetPropListUrl);
+        pinsUpdated |= icuRelease.UpdatePin(pins);
     }
 
     if (pinsUpdated)
@@ -104,12 +107,39 @@ if (steps.Contains("cldr"))
     }
 }
 
+updated |= await UpdateDocumentationAsync();
+
 if (steps.Contains("icu"))
 {
     updated |= await IcuExpectedTexts.RunAsync(root, pins, downloadCache) == 1;
 }
 
 return updated ? 1 : 0;
+
+// The table of the versions of the data, which a test of the engine checks
+async Task<bool> UpdateDocumentationAsync()
+{
+    var path = root / "docs" / "JavaScriptEngine" / "11-DataAndOutputDifferences.md";
+    var content = await File.ReadAllTextAsync(path);
+    var result = content;
+    foreach (var (name, pin) in new[] { ("CLDR", "cldr-json"), ("Unicode Collation Algorithm", "ucd"), ("IANA time zone database", "tzdata") })
+    {
+        var start = "| " + name + " | ";
+        var index = result.IndexOf(start, StringComparison.Ordinal);
+        if (index < 0)
+            throw new InvalidDataException($"The row '{name}' is missing in {path}");
+
+        index += start.Length;
+        result = string.Concat(result.AsSpan(0, index), (string)pins[pin]!["version"]!, result.AsSpan(result.IndexOf(" |", index, StringComparison.Ordinal)));
+    }
+
+    if (result == content)
+        return false;
+
+    await File.WriteAllTextAsync(path, result);
+    Console.WriteLine($"Updated {path}");
+    return true;
+}
 
 async Task<int> RunTzdbAsync()
 {
@@ -212,18 +242,6 @@ static async Task<string> GetLatestTzdataVersionAsync()
         .ThenBy(version => version.Length - 4)
         .ThenBy(version => version, StringComparer.Ordinal)
         .Last();
-}
-
-static async Task<string> GetLatestCldrJsonVersionAsync()
-{
-    var json = await SharedHttpClient.InstanceWithAutoRedirect.GetStringAsync("https://api.github.com/repos/unicode-org/cldr-json/releases/latest");
-    return (string)JsonNode.Parse(json)!["tag_name"]!;
-}
-
-static async Task<string> GetLatestCldrVersionAsync()
-{
-    var json = await SharedHttpClient.InstanceWithAutoRedirect.GetStringAsync("https://api.github.com/repos/unicode-org/cldr/releases/latest");
-    return (string)JsonNode.Parse(json)!["tag_name"]!;
 }
 
 static Dictionary<string, string> ExtractTarGz(byte[] archive)

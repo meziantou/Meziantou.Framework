@@ -177,7 +177,7 @@ public sealed class ListFormatterTests
     [Fact]
     public void CldrVersion()
     {
-        Assert.Equal("49.0.0", ListFormatter.CldrVersion);
+        Assert.Equal(IcuTexts.CldrVersion, ListFormatter.CldrVersion);
     }
 
     [Fact]

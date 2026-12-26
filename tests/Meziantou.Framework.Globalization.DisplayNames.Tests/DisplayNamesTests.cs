@@ -172,7 +172,7 @@ public sealed class DisplayNamesTests
     [Fact]
     public void CldrVersion()
     {
-        Assert.Equal("49.0.0", DisplayNames.CldrVersion);
+        Assert.Equal(IcuTexts.CldrVersion, DisplayNames.CldrVersion);
     }
 
     [Fact]

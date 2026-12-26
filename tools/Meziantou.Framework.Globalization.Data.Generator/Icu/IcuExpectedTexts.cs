@@ -27,18 +27,24 @@ internal sealed class IcuExpectedTexts(IcuLibrary icu)
     // Tags that are not the name of a locale: the regions of Bokmål
     private static readonly string[] AdditionalLocales = ["nb-NO", "nb-SJ"];
 
-    public static string GetUrl(string version) => $"https://github.com/unicode-org/icu/releases/download/release-{version}/icu4c-{version}-Win64-MSVC2026.zip";
-
     public static async Task<int> RunAsync(FullPath root, JsonObject pins, FullPath downloadCache)
     {
         var version = (string)pins["icu"]!["version"]!;
         var cldrVersion = (string)pins["icu"]!["cldr"]!;
         var embeddedVersion = CldrData.EmbeddedCldrJsonVersion;
         if (cldrVersion != embeddedVersion)
-            throw new InvalidOperationException($"ICU {version} has the data of CLDR {cldrVersion}, but the packages have the one of CLDR {embeddedVersion}: update the version, the CLDR version and the SHA-256 of ICU in data-versions.json");
+            throw new InvalidOperationException($"ICU {version} has the data of CLDR {cldrVersion}, but the packages have the one of CLDR {embeddedVersion}: update the data with --update");
 
-        var archive = await Downloads.DownloadCachedAsync(GetUrl(version), (string)pins["icu"]!["sha256"]!, downloadCache);
-        var texts = new IcuExpectedTexts(IcuLibrary.Load(archive, version, downloadCache / ("icu-" + version)));
+        var binaries = pins["icu"]![IcuLibrary.GetPlatformName()]!;
+        var archive = await Downloads.DownloadCachedAsync(IcuRelease.GetDownloadUrl(version, (string)binaries["file"]!), (string)binaries["sha256"]!, downloadCache);
+        var icu = IcuLibrary.Load(archive, version, downloadCache / ("icu-" + version));
+
+        // ICU uses the data of its default locale, the one of the operating system, for the locales that it does not have (cop)
+        var status = 0;
+        icu.Get<uloc_setDefault>()("en_US", ref status);
+        IcuLibrary.Check(status, "uloc_setDefault");
+
+        var texts = new IcuExpectedTexts(icu);
         var locales = CldrData.Default.Locales.AvailableLocales.Concat(AdditionalLocales).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
 
         var updated = false;

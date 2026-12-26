@@ -36,20 +36,31 @@ jobs:
           # an empty update.
           dotnet build tools/Meziantou.Framework.Globalization.Data.Generator -mt --configuration Release
           if ($LASTEXITCODE -ne 0) {
-            throw "The JavaScript engine data generator failed to build (exit code $LASTEXITCODE)"
+            throw "The globalization data generator failed to build (exit code $LASTEXITCODE)"
           }
 
-          # --update moves the pinned tzdata, CLDR, cldr-json and UCD releases (tools/Meziantou.Framework.Globalization.Data.Generator/data-versions.json)
-          # to the latest ones before generating. --verify compares the result with the zic of the runner.
+          # --update moves the pinned tzdata and ICU releases (tools/Meziantou.Framework.Globalization.Data.Generator/data-versions.json)
+          # to the latest ones, and the CLDR, cldr-json and UCD releases to the ones of this ICU, before generating. --verify compares the result with the zic of the runner.
           dotnet run --project tools/Meziantou.Framework.Globalization.Data.Generator --configuration Release --no-build -- --update --verify
           # The generator reports its result through the exit code: 0 when the files were already up to
           # date, 1 when it updated them. Any other code is a failure and must not be committed.
           if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 1) {
-            throw "The JavaScript engine data generator failed with exit code $LASTEXITCODE"
+            throw "The globalization data generator failed with exit code $LASTEXITCODE"
           }
           if ($LASTEXITCODE -eq 1) {
-            $branch = "update-javascript-engine-data"
-            $title = "Update the time zone database and the CLDR data of Meziantou.Framework.JavaScriptEngine"
+            $branch = "update-globalization-data"
+            $title = "Update the time zone database, the CLDR data and the texts of ICU"
+
+            # The texts of ICU that the tests expect. The tool is built again: this step uses the CLDR data compiled into it
+            dotnet build tools/Meziantou.Framework.Globalization.Data.Generator -mt --configuration Release
+            if ($LASTEXITCODE -ne 0) {
+              throw "The globalization data generator failed to build with the new data (exit code $LASTEXITCODE)"
+            }
+
+            dotnet run --project tools/Meziantou.Framework.Globalization.Data.Generator --configuration Release --no-build -- icu
+            if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 1) {
+              throw "The generation of the texts of ICU failed with exit code $LASTEXITCODE"
+            }
 
             # The pull request is opened as a draft when the tests fail with the new data
             dotnet test --project "$PWD/tests/Meziantou.Framework.JavaScriptEngine.Tests/Meziantou.Framework.JavaScriptEngine.Tests.csproj" -mt --configuration Release

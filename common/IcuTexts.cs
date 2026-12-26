@@ -14,6 +14,16 @@ internal static class IcuTexts
 {
     private const int MaximumReportedDifferences = 100;
 
+    /// <summary>Gets the version of the CLDR of ICU, which the packages must have.</summary>
+    public static string CldrVersion
+    {
+        get
+        {
+            using var reader = Open();
+            return ReadFields(reader)[0];
+        }
+    }
+
     /// <inheritdoc cref="AssertSameTexts(string, Func{string, string[], string?}, Func{string, string}?, ReadOnlySpan{KnownDifference})"/>
     public static void AssertSameTexts(string cldrVersion, Func<string, string[], string?> format, params ReadOnlySpan<KnownDifference> knownDifferences)
         => AssertSameTexts(cldrVersion, format, normalizeIcuText: null, knownDifferences);
@@ -29,7 +39,7 @@ internal static class IcuTexts
         var versions = ReadFields(reader);
         if (versions[0] != cldrVersion)
         {
-            Assert.Fail($"The expected texts come from ICU {versions[1]}, which has the data of CLDR {versions[0]}, but the package has the data of CLDR {cldrVersion}. Update the version of ICU in data-versions.json, then run 'dotnet run --project tools/Meziantou.Framework.Globalization.Data.Generator -- icu'");
+            Assert.Fail($"The expected texts come from ICU {versions[1]}, which has the data of CLDR {versions[0]}, but the package has the data of CLDR {cldrVersion}. Run 'dotnet run --project tools/Meziantou.Framework.Globalization.Data.Generator -- --update', then the same command with 'icu'");
         }
 
         var cases = ReadFields(reader).Select(item => item.Split('|')).ToArray();

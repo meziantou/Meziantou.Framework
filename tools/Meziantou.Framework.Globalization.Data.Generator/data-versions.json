@@ -22,6 +22,13 @@
   "icu": {
     "version": "79.1",
     "cldr": "49.0.0",
-    "sha256": "c4ae1cbadb4187007f76f8b1bcf3a10deb699395ab3c74df01362bfdfa0f1ac2"
+    "windows": {
+      "file": "icu4c-79.1-Win64-MSVC2026.zip",
+      "sha256": "c4ae1cbadb4187007f76f8b1bcf3a10deb699395ab3c74df01362bfdfa0f1ac2"
+    },
+    "linux": {
+      "file": "icu4c-79.1-Ubuntu24.04-x64.tgz",
+      "sha256": "9ceb5bd2f8f876972ac2a48f6471ab10be45cf98d7d5db6d9fce055f4840e47f"
+    }
   }
 }

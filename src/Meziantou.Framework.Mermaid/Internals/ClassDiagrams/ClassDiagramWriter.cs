@@ -187,9 +187,10 @@ internal static class ClassDiagramWriter
         builder.AppendIndent(indent).Append("class ").Append(FormatName(item.Id));
         if (item.GenericType is { Length: > 0 } generic)
         {
+            // A %% between tildes does not start a comment, but the directives are removed wherever they are
             var text = "~" + generic + "~";
-            if (generic.AsSpan().IndexOfAny('\n', '\r') >= 0 || generic.Contains("%%", StringComparison.Ordinal) || ClassDiagramParser.FindGenericEnd(text, 0) != text.Length - 1)
-                throw new ArgumentException($"The generic type '{generic}' of '{item.Id}' cannot be written as Mermaid: it contains a line break or '%%', or its '~' are not balanced.", nameof(item));
+            if (generic.AsSpan().IndexOfAny('\n', '\r') >= 0 || generic.Contains("%%{", StringComparison.Ordinal) || ClassDiagramParser.FindGenericEnd(text, 0) != text.Length - 1)
+                throw new ArgumentException($"The generic type '{generic}' of '{item.Id}' cannot be written as Mermaid: it contains a line break or a directive, or its '~' are not balanced.", nameof(item));
 
             builder.Append(text);
         }

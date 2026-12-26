@@ -252,7 +252,7 @@ public sealed class ClassDiagramParserTests
             Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
         }
 
-        foreach (var genericType in new[] { "~", "a~b" })
+        foreach (var genericType in new[] { "~", "a~b", "%%{init: {}}%%" })
         {
             var diagram = new ClassDiagram();
             diagram.AddClass("n1").GenericType = genericType;
@@ -268,5 +268,20 @@ public sealed class ClassDiagramParserTests
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(interfaces));
         relation.FromEnd = ClassRelationEnd.Lollipop;
         Assert.IsType<ClassDiagramInterface>(Assert.Single(Parse(MermaidWriter.Write(interfaces)).Relations).From);
+    }
+
+    [Theory]
+    [InlineData("%%")]
+    [InlineData("a %% b")]
+    [InlineData("List~a%%~")]
+    public void GenericTypeWithPercentSigns(string genericType)
+    {
+        // Mermaid reads no comment between the tildes
+        var diagram = (ClassDiagram)MermaidDocument.Parse("classDiagram\nA~" + genericType + "~\nA : +int id").Content;
+        Assert.Equal(genericType, Assert.Single(diagram.Classes).GenericType);
+        var written = MermaidWriter.Write(diagram);
+        diagram = (ClassDiagram)MermaidDocument.Parse(written).Content;
+        Assert.Equal(genericType, Assert.Single(diagram.Classes).GenericType);
+        Assert.Equal(written, MermaidWriter.Write(diagram));
     }
 }

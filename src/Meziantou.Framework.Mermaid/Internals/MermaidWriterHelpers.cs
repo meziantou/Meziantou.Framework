@@ -57,7 +57,7 @@ internal static class MermaidWriterHelpers
         // so the next statement would become the value.
         if (content.AccessibleTitle is { } title && !string.IsNullOrWhiteSpace(title))
         {
-            builder.AppendIndent(indent).Append("accTitle: ").Append(SingleLine(title, nameof(content.AccessibleTitle))).Append('\n');
+            builder.AppendIndent(indent).Append("accTitle: ").Append(EncodeLine(title)).Append('\n');
         }
 
         if (content.Description is { } text && !string.IsNullOrWhiteSpace(text))
@@ -69,27 +69,21 @@ internal static class MermaidWriterHelpers
                 builder.AppendIndent(indent).Append("accDescr {\n");
                 foreach (var line in description.Split('\n'))
                 {
-                    builder.AppendIndent(indent + 1).Append(SingleLine(line, nameof(content.Description)).Replace("}", "#125;", StringComparison.Ordinal)).Append('\n');
+                    builder.AppendIndent(indent + 1).Append(EncodeLine(line).Replace("}", "#125;", StringComparison.Ordinal)).Append('\n');
                 }
 
                 builder.AppendIndent(indent).Append("}\n");
             }
             else
             {
-                builder.AppendIndent(indent).Append("accDescr: ").Append(SingleLine(description, nameof(content.Description))).Append('\n');
+                builder.AppendIndent(indent).Append("accDescr: ").Append(EncodeLine(description)).Append('\n');
             }
         }
     }
 
-    /// <summary>Encodes the value, and checks that it stays on its line. As in Mermaid, the value ends at the line feed only (a carriage return reads as one):
-    /// the other Unicode line breaks, such as U+2028, are part of the value.</summary>
-    private static string SingleLine(string value, string name)
-    {
-        if (value.AsSpan().IndexOfAny('\r', '\n') >= 0)
-            throw new ArgumentException($"The {name} cannot contain a line break in Mermaid.", name);
-
-        return MermaidText.EncodeEntities(value.Trim());
-    }
+    /// <summary>Encodes a value that stays on its line. As in Mermaid, the value ends at the line feed only (a carriage return reads as one), so these two
+    /// characters are entity codes: the other Unicode line breaks, such as U+2028, are part of the value.</summary>
+    private static string EncodeLine(string value) => MermaidText.EncodeEntities(value.Trim(), "\r\n");
 
     public static string YamlSingleQuoted(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
 

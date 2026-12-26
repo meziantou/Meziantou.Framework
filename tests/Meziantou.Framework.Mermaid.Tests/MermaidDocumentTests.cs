@@ -202,6 +202,33 @@ public sealed class MermaidDocumentTests
         Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
     }
 
+    [Theory]
+    [InlineData("flowchart LR\n    A\n")]
+    [InlineData("journey\n    section S\n      T: 5: Me\n")]
+    [InlineData("quadrantChart\n    A: [0.5, 0.5]\n")]
+    [InlineData("xychart-beta\n    bar [1, 2]\n")]
+    [InlineData("wardley-beta\ncomponent A [0.5, 0.5]\n")]
+    public void AccessibilityWithEncodedLineBreaks(string diagram)
+    {
+        var lines = diagram.Split('\n');
+        var text = lines[0] + "\naccTitle: A#13;B#10;C\naccDescr: D#13;E\n" + string.Join('\n', lines[1..]);
+        var written = MermaidWriter.Write(MermaidDocument.Parse(text).Content);
+        Assert.Contains("accTitle: A#13;B#10;C\n", written, StringComparison.Ordinal);
+        Assert.Contains("accDescr: D#13;E\n", written, StringComparison.Ordinal);
+        Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
+    }
+
+    [Fact]
+    public void AccessibilityWithLineBreaks()
+    {
+        var diagram = new FlowchartDiagram { AccessibleTitle = "A\rB\nC", Description = "D\r\nE\rF" };
+        diagram.AddNode("a");
+        var result = (FlowchartDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+
+        // The lines of a description are trimmed
+        Assert.Equal(("A\rB\nC", "D\nE\rF"), (result.AccessibleTitle, result.Description));
+    }
+
     [Fact]
     public void Write()
     {

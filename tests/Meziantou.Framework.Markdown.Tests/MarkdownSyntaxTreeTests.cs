@@ -6304,6 +6304,33 @@ public sealed class MarkdownSyntaxTreeTests
         }
     }
 
+    [Fact]
+    public void NodeRenderersWriteACellInAnotherOne()
+    {
+        var tree = MarkdownSyntaxTree.ParseText("| [ x ](u) |\n|---|\n\n| <br> |\n|---|\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables });
+        var html = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new CellInCellRenderer()] });
+
+        // The text of a link that starts a cell is trimmed in this cell only: the second table, in a cell of the first one, writes the
+        // link of the first one
+        Assert.StartsWith("<table>\n<thead>\n<tr>\n<th>\n<table>\n<thead>\n<tr>\n<th><a href=\"u\"> x </a></th>\n", html, StringComparison.Ordinal);
+    }
+
+    // Writes the second table instead of the link of the first one, and this link instead of the HTML of the second table
+    private sealed class CellInCellRenderer : MarkdownHtmlNodeRenderer
+    {
+        public override bool TryWrite(MarkdownSyntaxNode node, MarkdownHtmlWriter writer)
+        {
+            if (node is not (MarkdownLinkSyntax or MarkdownRawHtmlSyntax))
+            {
+                return false;
+            }
+
+            var tables = node.FirstAncestorOrSelf<MarkdownDocumentSyntax>()!.Blocks.OfType<MarkdownTableSyntax>().ToArray();
+            writer.WriteDefault(node is MarkdownLinkSyntax ? tables[1] : tables[0].DescendantNodes().OfType<MarkdownLinkSyntax>().First());
+            return true;
+        }
+    }
+
     private sealed class CommentAfterParagraphRenderer : MarkdownHtmlNodeRenderer
     {
         public override bool TryWrite(MarkdownSyntaxNode node, MarkdownHtmlWriter writer)

@@ -1176,6 +1176,11 @@ internal static partial class MarkdownGreenHtmlRenderer
         // A table without a delimiter row has no <thead>.
         private void WritePipeTable(GreenNode table, int position, MarkdownSyntaxNode? red)
         {
+            // A node renderer can write a table in a cell of another one, whose text that is trimmed is not trimmed in this one, nor after it
+            _trimmedStart = -1;
+            _trimmedEnd = -1;
+            _changesText = _inTableCell;
+
             if (table.GetSlot(0) is not { } slot)
             {
                 return;
@@ -1336,7 +1341,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             WriteInlines(cell, position, red);
             _inTableCell = false;
             _nodeInTableCell = false;
-            _changesText = false;
+            _changesText = _trimmedStart >= 0 || _trimmedEnd >= 0;
         }
 
         // A cell starts after its last hard line break: the inlines before it are not written. The text of a link at the start or at
@@ -1404,11 +1409,11 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             _trimmedDocument = _document;
-            _changesText = _trimmedStart >= 0 || _trimmedEnd >= 0;
+            _changesText = _inTableCell || _trimmedStart >= 0 || _trimmedEnd >= 0;
             WriteInlines(cell, position, red, start, end: int.MaxValue, keepTrailingLineBreak: false);
             _trimmedStart = -1;
             _trimmedEnd = -1;
-            _changesText = false;
+            _changesText = _inTableCell;
         }
 
         // Most texts have nothing to trim

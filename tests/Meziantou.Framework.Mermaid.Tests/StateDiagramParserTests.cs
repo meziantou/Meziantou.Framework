@@ -240,4 +240,17 @@ public sealed class StateDiagramParserTests
         two.AddTransition(two.AddState("start2", kind: StateKind.Start), b);
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(two));
     }
+
+    [Fact]
+    public void WriteRejectsTheEmptyLabels()
+    {
+        // The state is drawn without text, and Mermaid would show its identifier
+        var diagram = new StateDiagram();
+        diagram.AddState("a", string.Empty);
+        Assert.Throws<ArgumentException>("state", () => MermaidWriter.Write(diagram));
+        diagram.States[0].Label = null;
+        MermaidWriter.Write(diagram);
+        diagram.AddState("choice", string.Empty, StateKind.Choice);
+        MermaidWriter.Write(diagram);
+    }
 }

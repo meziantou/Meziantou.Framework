@@ -123,7 +123,12 @@ internal sealed class KanbanDiagramParser
 
                         break;
                     case "label":
-                        label = MermaidText.DecodePlain(text);
+                        // As in Mermaid, an empty label does not replace the text
+                        if (text.Length > 0)
+                        {
+                            label = MermaidText.DecodePlain(text);
+                        }
+
                         break;
                     case "icon":
                         _context.Warn(metadataStart, "The icons of the cards are not supported: they are ignored.");

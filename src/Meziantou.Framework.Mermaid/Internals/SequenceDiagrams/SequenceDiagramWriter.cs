@@ -145,7 +145,7 @@ internal static class SequenceDiagramWriter
     }
 
     private static bool IsDeclaredByItsFirstUse(SequenceParticipant participant) =>
-        participant.Kind is SequenceParticipantKind.Participant && !HasLabel(participant)
+        participant.Kind is SequenceParticipantKind.Participant && !HasLabel(participant) && participant.Label is not { IsEmpty: true }
         && !SequenceDiagramParser.IsDeclarable(participant.Id) && SequenceDiagramParser.IsValidMessageId(participant.Id);
 
     private static bool HasLabel(SequenceParticipant participant) => participant.Label is { IsEmpty: false } label && !string.Equals(label.Text, participant.Id, StringComparison.Ordinal);
@@ -433,6 +433,10 @@ internal static class SequenceDiagramWriter
 
     private static void WriteDeclaration(StringBuilder builder, SequenceParticipant participant, int indent, bool isCreated)
     {
+        // Mermaid has no empty alias: the participant would show its identifier instead of nothing
+        if (participant.Label is { IsEmpty: true })
+            throw new ArgumentException($"The participant '{participant.Id}' has an empty label, which cannot be written as Mermaid: use null to show its identifier.", nameof(participant));
+
         var hasAlias = HasLabel(participant);
         var hasType = participant.Kind is not (SequenceParticipantKind.Participant or SequenceParticipantKind.Actor);
         if ((hasAlias || hasType) && participant.Id.Contains(' ', StringComparison.Ordinal))

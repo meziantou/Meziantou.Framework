@@ -321,4 +321,18 @@ public sealed class SequenceDiagramParserTests
         block.Sections[0].Label = "label";
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("a@b")]
+    public void WriteRejectsTheEmptyLabels(string id)
+    {
+        // The participant is drawn without text, and Mermaid would show its identifier
+        var diagram = new SequenceDiagram();
+        var participant = diagram.AddParticipant(id, string.Empty);
+        diagram.AddMessage(participant, participant, "x");
+        Assert.Throws<ArgumentException>("participant", () => MermaidWriter.Write(diagram));
+        participant.Label = null;
+        MermaidWriter.Write(diagram);
+    }
 }

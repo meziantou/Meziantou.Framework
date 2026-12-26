@@ -205,8 +205,20 @@ internal static class FlowchartWriter
         if (!IsValidIdentifier(node.Id))
             throw new ArgumentException($"The identifier '{node.Id}' cannot be written as Mermaid.", nameof(node));
 
+        var label = node.Label;
+        if (NeedsShapeBeforeClasses(node))
+        {
+            // The text of the node separates its identifier from its classes: a:[a]:::b. The statement after it sets the shape
+            label ??= new DiagramText(node.Id);
+            foreach (var className in node.CssClasses)
+            {
+                ValidateClassSuffix(node, className);
+                builder.AppendIndent(indent).Append(node.Id).Append('[').Append(MermaidText.EncodeQuoted(label)).Append("]:::").Append(className).Append('\n');
+            }
+        }
+
         builder.AppendIndent(indent).Append(node.Id);
-        if (node.Label is null)
+        if (label is null)
         {
             if (node.Shape is not FlowchartNodeShape.Rectangle)
             {
@@ -215,7 +227,7 @@ internal static class FlowchartWriter
         }
         else
         {
-            var text = MermaidText.EncodeQuoted(node.Label);
+            var text = MermaidText.EncodeQuoted(label);
             var classic = node.Shape switch
             {
                 FlowchartNodeShape.Rectangle => ("[", "]"),
@@ -315,8 +327,25 @@ internal static class FlowchartWriter
 
     private static string QuoteAttribute(string value) => MermaidText.QuoteAttribute(value);
 
+    /// <summary>
+    /// Indicates whether the classes of a node are neither in a class statement, as its identifier contains a comma, nor just
+    /// after its identifier, as it ends with a colon: <c>a,b::::c</c> reads as <c>a,b</c>, then <c>:::</c>.
+    /// </summary>
+    private static bool NeedsShapeBeforeClasses(FlowchartElement element) =>
+        element is FlowchartNode && element.CssClasses.Count > 0 && element.Id.Contains(',', StringComparison.Ordinal) && element.Id.EndsWith(':', StringComparison.Ordinal);
+
+    private static void ValidateClassSuffix(FlowchartElement element, string className)
+    {
+        if (element is FlowchartSubgraph || className.Length is 0 || !className.All(c => char.IsLetterOrDigit(c) || c is '_' or '-'))
+            throw new ArgumentException($"The class '{className}' of '{element.Id}' cannot be written as Mermaid: the identifier contains a comma.", nameof(element));
+    }
+
     private static void WriteClasses(StringBuilder builder, FlowchartElement element)
     {
+        // The classes are written with the node
+        if (NeedsShapeBeforeClasses(element))
+            return;
+
         foreach (var className in element.CssClasses)
         {
             ValidateClassName(className);
@@ -324,9 +353,7 @@ internal static class FlowchartWriter
             // The class statement separates the identifiers by commas
             if (element.Id.Contains(',', StringComparison.Ordinal))
             {
-                if (element is FlowchartSubgraph || !className.All(c => char.IsLetterOrDigit(c) || c is '_' or '-'))
-                    throw new ArgumentException($"The class '{className}' of '{element.Id}' cannot be written as Mermaid: the identifier contains a comma.", nameof(element));
-
+                ValidateClassSuffix(element, className);
                 builder.Append("    ").Append(element.Id).Append(":::").Append(className).Append('\n');
                 continue;
             }

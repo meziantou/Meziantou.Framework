@@ -27,6 +27,9 @@ internal sealed class LayoutEdge(LayoutNode v, LayoutNode w)
 
     internal bool Reversed { get; set; }
 
+    /// <summary>Gets or sets a value that indicates whether <see cref="LayoutGraph.RemoveEdges"/> is removing the edge.</summary>
+    internal bool IsRemoved { get; set; }
+
     internal bool NestingEdge { get; set; }
 
     internal int LabelRank { get; set; } = int.MinValue;

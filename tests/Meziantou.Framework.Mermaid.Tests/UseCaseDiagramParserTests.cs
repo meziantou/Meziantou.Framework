@@ -198,4 +198,18 @@ public sealed class UseCaseDiagramParserTests
         diagram.Tables[0].Label = "title";
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
+
+    [Theory]
+    [InlineData("\u2028")]
+    [InlineData(" Core\tone >>")]
+    [InlineData("\u00A0")]
+    public void StereotypeWithWhiteSpaceAtItsEnds(string stereotype)
+    {
+        var diagram = new UseCaseDiagram();
+        diagram.AddUseCase("a").Stereotype = stereotype;
+        diagram.AddActor("b").Stereotype = stereotype;
+        var result = (UseCaseDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        Assert.Equal(stereotype, Assert.Single(result.UseCases).Stereotype);
+        Assert.Equal(stereotype, Assert.Single(result.Actors).Stereotype);
+    }
 }

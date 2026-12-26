@@ -128,7 +128,7 @@ public static class SvgSceneRenderer
         public void Write(Scene scene)
         {
             _scene = scene;
-            var walk = SceneTree.Walk(scene.Root);
+            var walk = SceneTree.Walk(scene.Root, onlyReferenceable: true);
             _detached = walk.Detached;
             _roots = walk.Roots;
             CollectIds(walk.Elements);
@@ -164,7 +164,7 @@ public static class SvgSceneRenderer
                 output.Write("</desc>\n");
             }
 
-            WriteDefinitions(scene.Root, walk.Elements.Count, options.EmbedFonts && scene.Fonts is { } fonts ? GetFontFaceRules(scene, fonts) : null);
+            WriteDefinitions(scene.Root, options.EmbedFonts && scene.Fonts is { } fonts ? GetFontFaceRules(scene, fonts) : null);
             if (_masks.Count > 0 || _patterns.Count > 0 || _markers.Count > 0 || _detached.Count > 0 || _clipPathDefinitions.Count > 0)
             {
                 // The content of a mask is in the coordinates of the parent of the masked element, on the whole plane
@@ -401,7 +401,7 @@ public static class SvgSceneRenderer
             }
         }
 
-        private void WriteDefinitions(SceneGroup root, int elementCount, string? fontFaceRules)
+        private void WriteDefinitions(SceneGroup root, string? fontFaceRules)
         {
             var definitions = new StringBuilder();
             if (!string.IsNullOrEmpty(fontFaceRules))
@@ -418,8 +418,7 @@ public static class SvgSceneRenderer
             var imageCount = 0;
             var imageReferences = new Dictionary<(SceneElement Content, SceneBounds Region), string>();
             var newImageReferences = new List<(string Id, string ContentId, SceneBounds Region)>();
-            // Most of the elements are visited: the set does not grow
-            var visited = new HashSet<SceneElement>(elementCount, ReferenceEqualityComparer.Instance);
+            var visited = new HashSet<SceneElement>(ReferenceEqualityComparer.Instance);
             var visitedClipPaths = new HashSet<SceneClipPath>(ReferenceEqualityComparer.Instance);
             var visitedClipContents = new HashSet<SceneElement>(ReferenceEqualityComparer.Instance);
             Visit(root);
@@ -440,7 +439,7 @@ public static class SvgSceneRenderer
             {
                 // The depth is the one of the groups of the application: an exception it can catch, not a stack overflow
                 RuntimeHelpers.EnsureSufficientExecutionStack();
-                if (!visited.Add(element))
+                if (HasNoDefinition(element) || !visited.Add(element))
                     return;
 
                 if (element is SceneShape shape)
@@ -522,6 +521,26 @@ public static class SvgSceneRenderer
                         Visit(child);
                     }
                 }
+            }
+
+            // Most of the elements of a drawing: visiting them does nothing, so they do not have to be in the set of the visited ones
+            static bool HasNoDefinition(SceneElement element)
+            {
+                if (element is SceneGroup || element.Filter is not null || element.ClippingPath is not null || element.Mask is not null)
+                    return false;
+
+                if (element is SceneShape shape && (HasDefinition(shape.Fill) || HasDefinition(shape.Stroke)))
+                    return false;
+
+                return element switch
+                {
+                    ScenePath path => path.MarkerStart is null && path.MarkerMid is null && path.MarkerEnd is null,
+                    SceneLine line => line.MarkerStart is null && line.MarkerEnd is null,
+                    SceneText text => text.Path is null && text.Spans.Count is 0 && !HasDefinition(text.Fill) && !HasDefinition(text.Stroke) && !HasDefinition(text.DecorationFill),
+                    _ => true,
+                };
+
+                static bool HasDefinition(ScenePaint? paint) => paint is PatternPaint or SceneGradientPaint;
             }
 
             // The paints of a text and of its spans

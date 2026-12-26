@@ -38,6 +38,7 @@ internal static class GitGraphDiagramRenderer
         private readonly Dictionary<string, (double Position, int Index)> _branchPositions = new(StringComparer.Ordinal);
         private readonly Dictionary<GitGraphHistoryCommit, LayoutPoint> _positions = new(ReferenceEqualityComparer.Instance);
         private readonly List<double> _lanes = [];
+        private Dictionary<string, List<int>>? _branchSequences;
         private double _maxPosition;
 
         public BoundsBuilder Bounds { get; } = new();
@@ -274,13 +275,38 @@ internal static class GitGraphDiagramRenderer
         {
             var commitBIsFurthest = IsVertical ? p1.X < p2.X : p1.Y < p2.Y;
             var branch = commitBIsFurthest ? commitB.Branch : commitA.Branch;
-            foreach (var commit in history.Commits)
+            if (commitB.Sequence - commitA.Sequence <= 1 || !GetBranchSequences().TryGetValue(branch, out var sequences))
+                return false;
+
+            // The first commit of the branch after commitA
+            var index = sequences.BinarySearch(commitA.Sequence + 1);
+            if (index < 0)
             {
-                if (commit.Sequence > commitA.Sequence && commit.Sequence < commitB.Sequence && commit.Branch == branch)
-                    return true;
+                index = ~index;
             }
 
-            return false;
+            return index < sequences.Count && sequences[index] < commitB.Sequence;
+        }
+
+        /// <summary>Gets the sequence numbers of the commits of each branch, in increasing order: the one of a commit is its index in the history.</summary>
+        private Dictionary<string, List<int>> GetBranchSequences()
+        {
+            if (_branchSequences is null)
+            {
+                _branchSequences = new(StringComparer.Ordinal);
+                foreach (var commit in history.Commits)
+                {
+                    if (!_branchSequences.TryGetValue(commit.Branch, out var sequences))
+                    {
+                        sequences = [];
+                        _branchSequences.Add(commit.Branch, sequences);
+                    }
+
+                    sequences.Add(commit.Sequence);
+                }
+            }
+
+            return _branchSequences;
         }
 
         private double FindLane(double y1, double y2, int depth = 0)

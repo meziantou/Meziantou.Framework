@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Diagrams.Layout;
 
 namespace Meziantou.Framework.Diagrams.Rendering;
@@ -13,6 +14,9 @@ internal sealed class SceneExtent(ITextMeasurer measurer)
     private double _maxX = double.NegativeInfinity;
     private double _maxY = double.NegativeInfinity;
 
+    // The subpath being measured: the list is reused for all the paths
+    private readonly List<(LayoutPoint Point, bool Smooth)> _polygon = [];
+
     /// <summary>
     /// Extends the rectangle a diagram gives for its content to what the content covers. The rectangle is the one of the
     /// boxes of the content: a side is moved only when the drawing goes past it by more than <paramref name="tolerance"/>, so
@@ -21,7 +25,7 @@ internal sealed class SceneExtent(ITextMeasurer measurer)
     public static SceneBounds Extend(SceneBounds bounds, SceneElement content, ITextMeasurer measurer, double tolerance)
     {
         var extent = new SceneExtent(measurer);
-        extent.Add(content, SceneTransform.Identity, clip: null);
+        extent.Add(content, SceneTransform.Identity, parentClip: null);
         if (!double.IsFinite(extent._minX) || !double.IsFinite(extent._minY) || !double.IsFinite(extent._maxX) || !double.IsFinite(extent._maxY))
             return bounds;
 
@@ -36,12 +40,24 @@ internal sealed class SceneExtent(ITextMeasurer measurer)
     public static SceneBounds GetPathBounds(PathData path)
     {
         var builder = new BoundsBuilder();
-        Walk(path, builder.Add);
+        var polygon = new List<(LayoutPoint Point, bool Smooth)>();
+        var reader = new PolygonReader(path);
+        while (reader.Read(polygon))
+        {
+            foreach (var (point, _) in polygon)
+            {
+                builder.Add(point);
+            }
+        }
+
         return builder.ToBounds();
     }
 
-    private void Add(SceneElement element, SceneTransform transform, SceneBounds? clip)
+    private void Add(SceneElement element, in SceneTransform parentTransform, in SceneBounds? parentClip)
     {
+        var transform = parentTransform;
+        var clip = parentClip;
+
         // The clip of a group is in the coordinates of its parent
         if (element is SceneGroup { Clip: { } groupClip })
         {
@@ -85,7 +101,7 @@ internal sealed class SceneExtent(ITextMeasurer measurer)
         }
     }
 
-    private void AddBox(SceneBounds box, double margin, SceneTransform transform, SceneBounds? clip)
+    private void AddBox(SceneBounds box, double margin, in SceneTransform transform, in SceneBounds? clip)
     {
         AddPoint(new(box.X - margin, box.Y - margin), transform, clip);
         AddPoint(new(box.Right + margin, box.Y - margin), transform, clip);
@@ -93,32 +109,37 @@ internal sealed class SceneExtent(ITextMeasurer measurer)
         AddPoint(new(box.X - margin, box.Bottom + margin), transform, clip);
     }
 
-    private void AddLine(LayoutPoint start, LayoutPoint end, double half, SceneTransform transform, SceneBounds? clip)
+    private void AddLine(LayoutPoint start, LayoutPoint end, double half, in SceneTransform transform, in SceneBounds? clip)
     {
         // The ends are cut square: the width goes only across the line
         var length = Geometry.Distance(start, end);
         var (acrossX, acrossY) = length > 0 ? (-(end.Y - start.Y) / length * half, (end.X - start.X) / length * half) : (0, 0);
-        foreach (var point in (ReadOnlySpan<LayoutPoint>)[start, end])
-        {
-            AddPoint(new(point.X + acrossX, point.Y + acrossY), transform, clip);
-            AddPoint(new(point.X - acrossX, point.Y - acrossY), transform, clip);
-        }
+        AddPoint(new(start.X + acrossX, start.Y + acrossY), transform, clip);
+        AddPoint(new(start.X - acrossX, start.Y - acrossY), transform, clip);
+        AddPoint(new(end.X + acrossX, end.Y + acrossY), transform, clip);
+        AddPoint(new(end.X - acrossX, end.Y - acrossY), transform, clip);
     }
 
-    private void AddPath(ScenePath path, SceneTransform transform, SceneBounds? clip)
+    private void AddPath(ScenePath path, in SceneTransform transform, in SceneBounds? clip)
     {
         var half = HalfStroke(path);
-        if (path.Fill is not null || half is 0)
+        var hasFill = path.Fill is not null || half is 0;
+        var polygon = _polygon;
+        var reader = new PolygonReader(path.Data);
+        while (reader.Read(polygon))
         {
-            Walk(path.Data, point => AddPoint(point, transform, clip));
-        }
+            if (hasFill)
+            {
+                foreach (var (point, _) in polygon)
+                {
+                    AddPoint(point, transform, clip);
+                }
+            }
 
-        if (half is 0)
-            return;
+            if (half is 0)
+                continue;
 
-        // The corners between straight segments are mitered; the curves are covered with half of the width around their extrema
-        foreach (var polygon in ToPolygons(path.Data))
-        {
+            // The corners between straight segments are mitered; the curves are covered with half of the width around their extrema
             var closed = polygon.Count > 2 && Geometry.Distance(polygon[0].Point, polygon[^1].Point) < 1e-9;
             for (var i = 1; i < polygon.Count; i++)
             {
@@ -137,7 +158,7 @@ internal sealed class SceneExtent(ITextMeasurer measurer)
         }
     }
 
-    private void AddMiter(LayoutPoint previous, LayoutPoint corner, LayoutPoint next, double half, double miterLimit, SceneTransform transform, SceneBounds? clip)
+    private void AddMiter(LayoutPoint previous, LayoutPoint corner, LayoutPoint next, double half, double miterLimit, in SceneTransform transform, in SceneBounds? clip)
     {
         var length1 = Geometry.Distance(previous, corner);
         var length2 = Geometry.Distance(corner, next);
@@ -160,7 +181,7 @@ internal sealed class SceneExtent(ITextMeasurer measurer)
         AddPoint(new(corner.X + (x / bisector * distance), corner.Y + (y / bisector * distance)), transform, clip);
     }
 
-    private void AddText(SceneText text, SceneTransform transform, SceneBounds? clip)
+    private void AddText(SceneText text, SceneTransform transform, in SceneBounds? clip)
     {
         var metrics = measurer.Measure(text.Text, text.Font);
         var width = text.MeasuredWidth > 0 ? text.MeasuredWidth : metrics.Width;
@@ -179,7 +200,7 @@ internal sealed class SceneExtent(ITextMeasurer measurer)
         AddBox(new SceneBounds(left, text.Y - metrics.Ascent, width, metrics.Ascent + metrics.Descent), margin: 0, transform, clip);
     }
 
-    private void AddPoint(LayoutPoint point, SceneTransform transform, SceneBounds? clip)
+    private void AddPoint(LayoutPoint point, in SceneTransform transform, in SceneBounds? clip)
     {
         var (x, y) = transform.Apply(point.X, point.Y);
         if (!double.IsFinite(x) || !double.IsFinite(y))
@@ -199,7 +220,7 @@ internal sealed class SceneExtent(ITextMeasurer measurer)
 
     private static double HalfStroke(SceneShape shape) => shape.Stroke is null || !(shape.StrokeWidth > 0) ? 0 : shape.StrokeWidth / 2;
 
-    private static SceneBounds Transform(SceneBounds bounds, SceneTransform transform)
+    private static SceneBounds Transform(SceneBounds bounds, in SceneTransform transform)
     {
         var builder = new BoundsBuilder();
         foreach (var (x, y) in (ReadOnlySpan<(double, double)>)[(bounds.X, bounds.Y), (bounds.Right, bounds.Y), (bounds.Right, bounds.Bottom), (bounds.X, bounds.Bottom)])
@@ -221,75 +242,75 @@ internal sealed class SceneExtent(ITextMeasurer measurer)
         return new SceneBounds(left, top, Math.Max(0, Math.Min(bounds.Right, second.Right) - left), Math.Max(0, Math.Min(bounds.Bottom, second.Bottom) - top));
     }
 
-    /// <summary>Visits the ends of the segments of a path and the extrema of its curves.</summary>
-    private static void Walk(PathData path, Action<LayoutPoint> visit)
+    /// <summary>Reads the subpaths of a path as the points that bound them: the ends of the segments, and the extrema of the curves.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct PolygonReader(PathData path)
     {
-        foreach (var polygon in ToPolygons(path))
-        {
-            foreach (var (point, _) in polygon)
-            {
-                visit(point);
-            }
-        }
-    }
+        private readonly IReadOnlyList<PathCommand> _commands = path.ToCubicCurves().Commands;
+        private int _index;
+        private LayoutPoint _position;
 
-    /// <summary>Converts the subpaths of a path to the points that bound them: the ends of the segments, and the extrema of the curves.</summary>
-    private static List<List<(LayoutPoint Point, bool Smooth)>> ToPolygons(PathData path)
-    {
-        var result = new List<List<(LayoutPoint Point, bool Smooth)>>();
-        List<(LayoutPoint Point, bool Smooth)>? current = null;
-        LayoutPoint position = default;
-        foreach (var command in path.ToCubicCurves().Commands)
+        /// <summary>Replaces the content of <paramref name="polygon"/> with the points of the next subpath.</summary>
+        /// <returns><see langword="false"/> when the path has no other subpath.</returns>
+        public bool Read(List<(LayoutPoint Point, bool Smooth)> polygon)
         {
-            var end = new LayoutPoint(command.X, command.Y);
-            switch (command.Kind)
+            polygon.Clear();
+            for (; _index < _commands.Count; _index++)
             {
-                case PathCommandKind.MoveTo:
-                    current = [(end, false)];
-                    result.Add(current);
-                    position = end;
-                    break;
+                var command = _commands[_index];
+                var end = new LayoutPoint(command.X, command.Y);
+                switch (command.Kind)
+                {
+                    case PathCommandKind.MoveTo:
+                        // The command starts the next subpath: it is read again
+                        if (polygon.Count > 0)
+                            return true;
 
-                case PathCommandKind.Close:
-                    if (current is not null)
-                    {
-                        position = current[0].Point;
-                        if (Geometry.Distance(current[^1].Point, position) > 1e-9)
+                        polygon.Add((end, false));
+                        _position = end;
+                        break;
+
+                    case PathCommandKind.Close:
+                        if (polygon.Count > 0)
                         {
-                            current.Add((position, false));
+                            _position = polygon[0].Point;
+                            if (Geometry.Distance(polygon[^1].Point, _position) > 1e-9)
+                            {
+                                polygon.Add((_position, false));
+                            }
+
+                            _index++;
+                            return true;
                         }
 
-                        current = null;
-                    }
+                        break;
 
-                    break;
+                    default:
+                        if (polygon.Count is 0)
+                        {
+                            polygon.Add((_position, false));
+                        }
 
-                default:
-                    if (current is null)
-                    {
-                        current = [(position, false)];
-                        result.Add(current);
-                    }
+                        if (command.Kind is PathCommandKind.CubicTo)
+                        {
+                            AddExtrema(polygon, _position, command);
+                            polygon.Add((end, true));
+                        }
+                        else if (Geometry.Distance(end, _position) > 1e-9)
+                        {
+                            polygon.Add((end, false));
+                        }
 
-                    if (command.Kind is PathCommandKind.CubicTo)
-                    {
-                        AddExtrema(current, position, command);
-                        current.Add((end, true));
-                    }
-                    else if (Geometry.Distance(end, position) > 1e-9)
-                    {
-                        current.Add((end, false));
-                    }
-
-                    position = end;
-                    break;
+                        _position = end;
+                        break;
+                }
             }
-        }
 
-        return result;
+            return polygon.Count > 0;
+        }
     }
 
-    private static void AddExtrema(List<(LayoutPoint Point, bool Smooth)> points, LayoutPoint start, PathCommand curve)
+    private static void AddExtrema(List<(LayoutPoint Point, bool Smooth)> points, LayoutPoint start, in PathCommand curve)
     {
         Span<double> parameters = stackalloc double[4];
         var count = FindExtrema(start.X, curve.X1, curve.X2, curve.X, parameters);

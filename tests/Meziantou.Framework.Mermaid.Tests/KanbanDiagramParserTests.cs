@@ -175,4 +175,11 @@ public sealed class KanbanDiagramParserTests
         var column = Assert.Single(diagram.Columns);
         Assert.Equal(("kanban2", "kanbanBoard", "%%{T}%%"), (column.Id, Assert.Single(column.Cards).Id, column.Cards[0].Ticket));
     }
+
+    [Fact]
+    public void EmptyLabelInTheMetadataKeepsTheText()
+    {
+        var diagram = (KanbanDiagram)MermaidDocument.Parse("kanban\n  a[Column]\n    b[Card]@{ label: '' }\n    c@{ label: '' }").Content;
+        Assert.Equal(["Card", null], Assert.Single(diagram.Columns).Cards.Select(card => card.Label?.Text));
+    }
 }

@@ -70,7 +70,7 @@ public sealed class CandlestickMark<T> : Mark<T>
         // On a continuous axis, half a step of room before the first candle and after the last one
         if (data.X is { IsContinuous: true } x)
         {
-            var values = x.Numbers.Where(value => !double.IsNaN(value)).Order().ToArray();
+            var values = BoxStatistics.ToSortedArray(x.Numbers.Where(value => !double.IsNaN(value)));
             var spacing = double.PositiveInfinity;
             for (var i = 1; i < values.Length; i++)
             {

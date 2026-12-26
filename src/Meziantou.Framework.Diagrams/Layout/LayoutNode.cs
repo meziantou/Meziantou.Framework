@@ -60,8 +60,14 @@ internal sealed class LayoutNode(int id)
 
     internal List<LayoutEdge>? SelfEdges { get; set; }
 
-    /// <summary>Gets or sets the index of the node in the layer matrix of the coordinate assignment, or -1 when it is not in it.</summary>
+    /// <summary>Gets or sets the index of the node in the arrays of the current step: the nodes of the graph for the ordering, the layer matrix (-1 when the node is not in it) for the coordinate assignment.</summary>
     internal int PositionIndex { get; set; }
+
+    /// <summary>Gets or sets a value that indicates whether <see cref="LayoutGraph.RemoveLeafNodes"/> is removing the node.</summary>
+    internal bool IsRemoved { get; set; }
+
+    /// <summary>Gets or sets a value that indicates whether <see cref="LayoutGraph.RemoveMarkedEdges"/> has edges of the node to remove.</summary>
+    internal bool HasRemovedEdges { get; set; }
 
     public bool IsDummy => Dummy is not DummyKind.None;
 

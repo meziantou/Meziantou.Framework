@@ -547,7 +547,8 @@ internal sealed partial class StateDiagramParser
 
     private StateDiagramState GetState(string id, int offset)
     {
-        if (_states.TryGetValue(id, out var state))
+        // The start and end states are in the dictionary, with identifiers that a text cannot name
+        if (_states.TryGetValue(id, out var state) && state.Kind is not (StateKind.Start or StateKind.End))
             return state;
 
         if (IsKeyword(id))

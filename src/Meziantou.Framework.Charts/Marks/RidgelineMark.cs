@@ -93,7 +93,7 @@ public sealed class RidgelineMark<T> : Mark<T>
         foreach (var rows in MarkData.GroupBy(data.Count, data.Y))
         {
             // An infinite value has no position on the axis and no density: it is ignored, as a missing value
-            var values = rows.Select(row => x.Numbers[row]).Where(double.IsFinite).Order().ToArray();
+            var values = BoxStatistics.ToSortedArray(rows.Select(row => x.Numbers[row]).Where(double.IsFinite));
             if (values.Length is 0 || data.Y.IsMissing(rows[0]))
                 continue;
 

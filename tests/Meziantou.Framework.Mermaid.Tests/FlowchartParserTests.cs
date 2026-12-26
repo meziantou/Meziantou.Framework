@@ -375,4 +375,25 @@ public sealed class FlowchartParserTests
         diagram.Subgraphs.Add(new FlowchartSubgraph("a"));
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
+
+    [Theory]
+    [InlineData("a,b:((Text)):::c1:::c2 --> d", "Text")]
+    [InlineData("a,b:@{ shape: doc, label: \"Text\" }:::c1:::c2", "Text")]
+    [InlineData("a,b:@{ shape: doc }:::c1:::c2", null)]
+    [InlineData("subgraph s\na,b:[Text]:::c1:::c2\nend", "Text")]
+    public void ClassesOfAnIdentifierWithACommaThatEndsWithAColon(string statements, string? label)
+    {
+        // a,b::::c1 reads as a,b then a class, and the class statement separates the identifiers by commas
+        var diagram = (FlowchartDiagram)MermaidDocument.Parse("flowchart TD\n" + statements).Content;
+        var node = GetNode(diagram);
+        Assert.Equal(label, node.Label?.Text);
+        var written = MermaidWriter.Write(diagram);
+        var result = (FlowchartDiagram)MermaidDocument.Parse(written).Content;
+        Assert.Equal(["c1", "c2"], GetNode(result).CssClasses);
+        Assert.Equal((node.Shape, label ?? "a,b:"), (GetNode(result).Shape, GetNode(result).Label?.Text));
+        Assert.Equal(diagram.ToSvg(), result.ToSvg());
+        Assert.Equal(written, MermaidWriter.Write(result));
+
+        static FlowchartNode GetNode(FlowchartDiagram diagram) => Assert.Single(diagram.Nodes.Concat(diagram.Subgraphs.SelectMany(subgraph => subgraph.Nodes)), node => node.Id is "a,b:");
+    }
 }

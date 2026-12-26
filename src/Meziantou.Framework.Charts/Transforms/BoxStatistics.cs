@@ -9,7 +9,7 @@ public static class BoxStatistics
     public static BoxSummary? Summarize(IEnumerable<double> values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var sorted = values.Where(value => !double.IsNaN(value)).Order().ToArray();
+        var sorted = ToSortedArray(values.Where(value => !double.IsNaN(value)));
         if (sorted.Length is 0)
             return null;
 
@@ -23,6 +23,14 @@ public static class BoxStatistics
         var upper = sorted.LastOrDefault(value => value <= q3 + fence, sorted[^1]);
         var outliers = sorted.Where(value => value < lower || value > upper).ToArray();
         return new BoxSummary(sorted.Length, q1, median, q3, lower, upper, outliers);
+    }
+
+    /// <summary>Copies values in increasing order. The comparisons of numbers are inlined in the sort of an array, unlike in the one of LINQ.</summary>
+    internal static double[] ToSortedArray(IEnumerable<double> values)
+    {
+        var sorted = values.ToArray();
+        Array.Sort(sorted);
+        return sorted;
     }
 
     /// <summary>Computes a quantile of sorted values, by linear interpolation between the closest ranks (R's type 7).</summary>

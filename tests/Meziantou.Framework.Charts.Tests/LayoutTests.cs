@@ -756,6 +756,16 @@ public sealed class LayoutTests
         Assert.Equal("1.23457E+15", NumberFormats.Default(1234567890123456));
         Assert.Equal("0", NumberFormats.Default(-0.0));
         Assert.Equal("NaN", NumberFormats.Default(double.NaN));
+
+        // The common numbers do not go through the custom format, whose text they have
+        foreach (var value in (double[])[0.1, 0.0999999, 0.100001, 0.123456789, 0.5, 1, 9.99999, 9.999999, 10, 12.5, 100.01, 999.999, 999.9999, 1000, 1000.5, 1234.56, 12345.6, 99999.95, 100_000, 654_321, 999_999, 999_999.5, 1e6, 1_234_567])
+        {
+            foreach (var number in (double[])[value, -value, Math.BitIncrement(value), Math.BitDecrement(value)])
+            {
+                Assert.Equal(NumberFormats.RoundSignificant(number, 6).ToString("#,##0.######", System.Globalization.CultureInfo.InvariantCulture), NumberFormats.Default(number));
+            }
+        }
+
         Assert.Equal("1.5k", NumberFormats.Si(1500));
         Assert.Equal("1M", NumberFormats.Si(999_950));
         Assert.Equal("-2M", NumberFormats.Si(-2e6));
@@ -906,20 +916,173 @@ public sealed class LayoutTests
         double[] x = [0, 10, 10, 0, 3, 3];
         double[] y = [0, 0, 10, 10, 3, 3];
         var tree = new ForceQuadtree(6);
-        Assert.True(tree.Build(x, y));
-        Assert.Equal((6, x.Average(), y.Average()), (tree.Cells[0].Count, tree.Cells[0].CenterX, tree.Cells[0].CenterY));
-        var leaves = 0;
-        foreach (var cell in tree.Cells)
+        Assert.True(tree.Build(x, y, strength: 1));
+        var root = tree.OrderedCells[0];
+        Assert.Equal((6.0, x.Average(), y.Average()), (root.Strength, root.Center[0], root.Center[1]));
+        Assert.Equal(tree.OrderedCells.Length, root.Next);
+
+        // A leaf is the only cell without another one before the next cell. The two nodes at the same place share one.
+        var leaves = new List<double>();
+        for (var i = 0; i < tree.OrderedCells.Length; i++)
         {
-            if (cell.FirstChild is 0)
+            var cell = tree.OrderedCells[i];
+            Assert.Equal(cell.Next == i + 1, cell.FirstNode >= 0);
+            Assert.Equal(cell.FirstNode >= 0 && cell.Strength > 1, cell.IsSharedLeaf);
+            if (cell.FirstNode >= 0)
             {
-                leaves += cell.Count;
+                leaves.Add(cell.Strength);
             }
         }
 
-        Assert.Equal(6, leaves);
+        Assert.Equal([1, 1, 1, 1, 2], leaves.Order());
         x[0] = double.NaN;
-        Assert.False(tree.Build(x, y));
+        Assert.False(tree.Build(x, y, strength: 1));
+    }
+
+    [Fact]
+    public void Force_TheForcesAreAddedInTheOrderOfTheNodesOrOfTheTree()
+    {
+        // The sums are the same to the last bit as the ones of the plain algorithm of d3, whatever the size of the vectors.
+        // The positions on a grid have nodes with the same x or y, whose jiggle comes from the generator, and coincident nodes.
+        var random = CirclePacking.CreateRandom();
+        foreach (var count in (int[])[0, 1, 2, 3, 5, 8, 9, 17, 40, ForceLayout.MaxExactCount, ForceLayout.MaxExactCount + 1, ForceLayout.MaxExactCount + 60])
+        {
+            foreach (var isGrid in (bool[])[false, true])
+            {
+                var layout = new ForceLayout(count, []);
+                for (var i = 0; i < count; i++)
+                {
+                    layout.X[i] = isGrid ? Math.Floor(random() * 12) * 0.75 : random() * 200;
+                    layout.Y[i] = isGrid ? Math.Floor(random() * 12) * 0.75 : random() * 200;
+                }
+
+                var (x, y) = (layout.X.ToArray(), layout.Y.ToArray());
+                layout.Tick();
+                var (expectedX, expectedY) = count > ForceLayout.MaxExactCount ? GetTreeForces(x, y, -30 * layout.Alpha) : GetExactForces(x, y, -30 * layout.Alpha);
+                Assert.Equal(expectedX.Select(value => value * 0.6), layout.VX);
+                Assert.Equal(expectedY.Select(value => value * 0.6), layout.VY);
+            }
+        }
+
+        static (double[] X, double[] Y) GetExactForces(double[] x, double[] y, double strength)
+        {
+            var jiggle = CirclePacking.CreateRandom();
+            var (forceX, forceY) = (new double[x.Length], new double[x.Length]);
+            for (var i = 0; i < x.Length; i++)
+            {
+                for (var j = i + 1; j < x.Length; j++)
+                {
+                    var (fx, fy) = GetForce(x[j] - x[i], y[j] - y[i], strength, jiggle);
+                    forceX[i] += fx;
+                    forceY[i] += fy;
+                    forceX[j] -= fx;
+                    forceY[j] -= fy;
+                }
+            }
+
+            return (forceX, forceY);
+        }
+
+        static (double[] X, double[] Y) GetTreeForces(double[] x, double[] y, double strength)
+        {
+            var jiggle = CirclePacking.CreateRandom();
+            var (forceX, forceY) = (new double[x.Length], new double[x.Length]);
+            var width = Math.Max(x.Max() - x.Min(), y.Max() - y.Min());
+            for (var i = 0; i < x.Length; i++)
+            {
+                Visit(i, [.. Enumerable.Range(0, x.Length)], x.Min(), y.Min(), width);
+            }
+
+            return (forceX, forceY);
+
+            void Visit(int node, int[] nodes, double cellX, double cellY, double cellWidth)
+            {
+                if (nodes.Length is 0)
+                    return;
+
+                var (centerX, centerY) = GetCenter(nodes, cellX, cellY, cellWidth);
+                var (dx, dy) = (centerX - x[node], centerY - y[node]);
+                if (cellWidth * cellWidth / 0.81 < (dx * dx) + (dy * dy))
+                {
+                    Add(node, dx, dy, strength * nodes.Length);
+                }
+                else if (IsLeaf(nodes))
+                {
+                    foreach (var other in nodes.Reverse().Where(other => other != node))
+                    {
+                        Add(node, x[other] - x[node], y[other] - y[node], strength);
+                    }
+                }
+                else
+                {
+                    foreach (var child in GetChildren(nodes, cellX, cellY, cellWidth))
+                    {
+                        Visit(node, child.Nodes, child.X, child.Y, cellWidth / 2);
+                    }
+                }
+            }
+
+            void Add(int node, double dx, double dy, double cellStrength)
+            {
+                var (fx, fy) = GetForce(dx, dy, cellStrength, jiggle);
+                forceX[node] += fx;
+                forceY[node] += fy;
+            }
+
+            bool IsLeaf(int[] nodes) => nodes.All(node => x[node] == x[nodes[0]] && y[node] == y[nodes[0]]);
+
+            IEnumerable<(int[] Nodes, double X, double Y)> GetChildren(int[] nodes, double cellX, double cellY, double cellWidth)
+            {
+                var half = cellWidth / 2;
+                return Enumerable.Range(0, 4).Select(child => (
+                    nodes.Where(node => ((x[node] >= cellX + half ? 1 : 0) + (y[node] >= cellY + half ? 2 : 0)) == child).ToArray(),
+                    cellX + ((child & 1) * half),
+                    cellY + ((child >> 1) * half)));
+            }
+
+            (double X, double Y) GetCenter(int[] nodes, double cellX, double cellY, double cellWidth)
+            {
+                var (sumX, sumY) = (0.0, 0.0);
+                if (IsLeaf(nodes))
+                {
+                    foreach (var node in nodes)
+                    {
+                        sumX += x[node];
+                        sumY += y[node];
+                    }
+                }
+                else
+                {
+                    foreach (var child in GetChildren(nodes, cellX, cellY, cellWidth).Where(child => child.Nodes.Length > 0))
+                    {
+                        var (childX, childY) = GetCenter(child.Nodes, child.X, child.Y, cellWidth / 2);
+                        sumX += childX * child.Nodes.Length;
+                        sumY += childY * child.Nodes.Length;
+                    }
+                }
+
+                return (sumX / nodes.Length, sumY / nodes.Length);
+            }
+        }
+
+        static (double X, double Y) GetForce(double x, double y, double strength, Func<double> jiggle)
+        {
+            var length = (x * x) + (y * y);
+            if (x is 0)
+            {
+                x = (jiggle() - 0.5) * 1e-6;
+                length += x * x;
+            }
+
+            if (y is 0)
+            {
+                y = (jiggle() - 0.5) * 1e-6;
+                length += y * y;
+            }
+
+            var weight = strength / (length < 1 ? Math.Sqrt(length) : length);
+            return (x * weight, y * weight);
+        }
     }
 
     [Fact]

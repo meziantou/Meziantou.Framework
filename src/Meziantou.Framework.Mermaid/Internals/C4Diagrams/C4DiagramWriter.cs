@@ -36,7 +36,7 @@ internal static class C4DiagramWriter
         }
 
         MermaidWriterHelpers.WriteAccessibility(builder, diagram, 1);
-        var written = new List<C4Item>();
+        var written = new OrderedDictionary<string, C4Item>(StringComparer.Ordinal);
         foreach (var element in diagram.Elements)
         {
             WriteElement(builder, element, 1, written);
@@ -50,7 +50,7 @@ internal static class C4DiagramWriter
         var pairs = new HashSet<(C4Item, C4Item)>();
         foreach (var relationship in diagram.Relationships)
         {
-            if (!written.Contains(relationship.From) || !written.Contains(relationship.To))
+            if (!IsWritten(relationship.From) || !IsWritten(relationship.To))
                 throw new ArgumentException("A relationship links an item that is not in the diagram.", nameof(diagram));
 
             if (!pairs.Add((relationship.From, relationship.To)))
@@ -84,7 +84,7 @@ internal static class C4DiagramWriter
             builder.Append(")\n");
         }
 
-        foreach (var item in written)
+        foreach (var item in written.Values)
         {
             if (item.Style is { } itemStyle && !MermaidStyle.IsEmpty(itemStyle with { Fill = null, TextColor = null, Stroke = null }))
                 throw new ArgumentException($"The style of '{item.Id}' can have only a fill, a text color and a stroke in Mermaid.", nameof(diagram));
@@ -120,9 +120,11 @@ internal static class C4DiagramWriter
             builder.Append("    UpdateLayoutConfig($c4ShapeInRow=\"").Append(diagram.ShapesPerRow.ToString(CultureInfo.InvariantCulture))
                 .Append("\", $c4BoundaryInRow=\"").Append(diagram.BoundariesPerRow.ToString(CultureInfo.InvariantCulture)).Append("\")\n");
         }
+
+        bool IsWritten(C4Item item) => written.TryGetValue(item.Id, out var other) && ReferenceEquals(other, item);
     }
 
-    private static void WriteElement(StringBuilder builder, C4Element element, int indent, List<C4Item> written)
+    private static void WriteElement(StringBuilder builder, C4Element element, int indent, OrderedDictionary<string, C4Item> written)
     {
         Add(element, written);
         if (element.Kind is C4ElementKind.Person && element.Shape is not C4ElementShape.Box)
@@ -163,7 +165,7 @@ internal static class C4DiagramWriter
         builder.Append(")\n");
     }
 
-    private static void WriteBoundary(StringBuilder builder, C4Boundary boundary, int indent, List<C4Item> written)
+    private static void WriteBoundary(StringBuilder builder, C4Boundary boundary, int indent, OrderedDictionary<string, C4Item> written)
     {
         if (indent > 64)
             throw new ArgumentException("The boundaries are nested too deeply.", nameof(boundary));
@@ -219,12 +221,10 @@ internal static class C4DiagramWriter
         builder.AppendIndent(indent).Append("}\n");
     }
 
-    private static void Add(C4Item item, List<C4Item> written)
+    private static void Add(C4Item item, OrderedDictionary<string, C4Item> written)
     {
-        if (written.Contains(item) || written.Any(other => string.Equals(other.Id, item.Id, StringComparison.Ordinal)))
+        if (!written.TryAdd(item.Id, item))
             throw new ArgumentException($"The identifier '{item.Id}' is used several times.", nameof(item));
-
-        written.Add(item);
     }
 
     /// <summary>Writes an alias, quoted when it has a character that ends a plain attribute.</summary>

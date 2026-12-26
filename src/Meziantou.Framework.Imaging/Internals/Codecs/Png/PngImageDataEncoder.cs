@@ -483,9 +483,18 @@ internal sealed class PngImageDataEncoder : IDisposable
 
     private Span<byte> FilterAdaptive(ReadOnlySpan<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel, int length)
     {
+        var filtered = _filtered!.RawBuffer.AsSpan(0, length + 1);
+        if (current.SequenceEqual(previous))
+        {
+            // The rows of flat drawings repeat (barcodes, charts, screenshots). Up only gives zeros: no filter costs less, and
+            // None is the only one before it, when the row itself is made of zeros (as with Sub, whose first pixel is the one of the row)
+            filtered[0] = current.ContainsAnyExcept((byte)0) ? PngFilters.Up : PngFilters.None;
+            filtered[1..].Clear();
+            return filtered;
+        }
+
         // The filter of the smallest cost, the lowest type on a tie. The costs come with the Paeth bytes, the slowest to
         // compute again; another winner is written over them
-        var filtered = _filtered!.RawBuffer.AsSpan(0, length + 1);
         Span<long> costs = stackalloc long[5];
         PngFilters.GetAdaptiveCosts(current, previous, bytesPerPixel, costs, filtered[1..]);
         byte best = PngFilters.None;

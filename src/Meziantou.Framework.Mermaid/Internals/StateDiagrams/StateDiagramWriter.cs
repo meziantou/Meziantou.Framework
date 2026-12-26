@@ -246,8 +246,17 @@ internal static class StateDiagramWriter
 
     private static void WriteLabel(StringBuilder builder, StateDiagramState state, string id, int indent)
     {
-        if (state.Label is not { IsEmpty: false } label)
+        if (state.Label is not { } label)
             return;
+
+        if (label.IsEmpty)
+        {
+            // Mermaid has no empty description: the state would show its identifier instead of nothing
+            if (state.Kind is StateKind.Normal)
+                throw new ArgumentException($"The state '{state.Id}' has an empty label, which cannot be written as Mermaid: use null to show its identifier.", nameof(state));
+
+            return;
+        }
 
         // A description without text is ignored: a label with blank lines is one description
         var lines = MermaidText.EncodePlain(label.Text).Split("<br>").Select(line => line.Trim()).ToList();

@@ -456,7 +456,9 @@ internal static partial class LayeredLayout
     /// <summary>Replaces the edges longer than one rank by chains of dummy nodes; the label of an edge becomes the dummy of its label rank.</summary>
     private static void Normalize(LayoutGraph graph)
     {
+        // The long edges are removed at the end, all at once: removing them one at a time is quadratic
         graph.DummyChains.Clear();
+        var removed = new List<LayoutEdge>();
         foreach (var edge in graph.Edges.ToArray())
         {
             var v = edge.V;
@@ -466,7 +468,8 @@ internal static partial class LayeredLayout
             if (wRank == vRank + 1)
                 continue;
 
-            graph.RemoveEdge(edge);
+            edge.IsRemoved = true;
+            removed.Add(edge);
             edge.Points = [];
             var first = true;
             for (vRank++; vRank < wRank; vRank++)
@@ -493,12 +496,13 @@ internal static partial class LayeredLayout
 
             graph.AddEdge(v, w).Weight = edge.Weight;
         }
+
+        graph.RemoveMarkedEdges(removed);
     }
 
     private static void Denormalize(LayoutGraph graph)
     {
         // The dummy nodes are removed at the end, all at once: removing them one at a time is quadratic
-        var dummies = new HashSet<LayoutNode>();
         foreach (var start in graph.DummyChains)
         {
             var node = start;
@@ -514,7 +518,7 @@ internal static partial class LayeredLayout
                 }
 
                 var next = node.OutEdges.Count > 0 ? node.OutEdges[0].W : null;
-                dummies.Add(node);
+                node.IsRemoved = true;
                 if (next is null)
                     break;
 
@@ -522,7 +526,7 @@ internal static partial class LayeredLayout
             }
         }
 
-        graph.RemoveLeafNodes(dummies.Contains);
+        graph.RemoveLeafNodes(node => node.IsRemoved);
         graph.DummyChains.Clear();
     }
 
@@ -812,7 +816,17 @@ internal static partial class LayeredLayout
                 // The separations between this node and the left and right borders are a part of the width. The ordering of the
                 // last rank of the graph can leave the bottom border node outside of them, but not the top one.
                 var border = cluster.BorderTop!;
-                border.Width = border.Width > 0 ? border.Width + missing : Math.Max(1, cluster.TitleWidth - (2 * graph.EdgeSeparation));
+                if (pass is 0)
+                {
+                    border.Width = Math.Max(1, cluster.TitleWidth - (2 * graph.EdgeSeparation));
+                }
+                else
+                {
+                    // When another rank is the widest one, the missing width is not what this node lacks: this node and its
+                    // separations from the two borders are at least as wide as the title
+                    border.Width = Math.Max(border.Width + missing, cluster.TitleWidth - graph.EdgeSeparation - (2 * graph.ClusterPadding));
+                }
+
                 changed = true;
             }
 

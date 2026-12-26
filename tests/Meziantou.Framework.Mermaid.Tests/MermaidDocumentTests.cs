@@ -202,6 +202,33 @@ public sealed class MermaidDocumentTests
         Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
     }
 
+    [Theory]
+    [InlineData("flowchart LR\n    A\n")]
+    [InlineData("journey\n    section S\n      T: 5: Me\n")]
+    [InlineData("quadrantChart\n    A: [0.5, 0.5]\n")]
+    [InlineData("xychart-beta\n    bar [1, 2]\n")]
+    [InlineData("wardley-beta\ncomponent A [0.5, 0.5]\n")]
+    public void AccessibilityWithEncodedLineBreaks(string diagram)
+    {
+        var lines = diagram.Split('\n');
+        var text = lines[0] + "\naccTitle: A#13;B#10;C\naccDescr: D#13;E\n" + string.Join('\n', lines[1..]);
+        var written = MermaidWriter.Write(MermaidDocument.Parse(text).Content);
+        Assert.Contains("accTitle: A#13;B#10;C\n", written, StringComparison.Ordinal);
+        Assert.Contains("accDescr: D#13;E\n", written, StringComparison.Ordinal);
+        Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
+    }
+
+    [Fact]
+    public void AccessibilityWithLineBreaks()
+    {
+        var diagram = new FlowchartDiagram { AccessibleTitle = "A\rB\nC", Description = "D\r\nE\rF" };
+        diagram.AddNode("a");
+        var result = (FlowchartDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+
+        // The lines of a description are trimmed
+        Assert.Equal(("A\rB\nC", "D\nE\rF"), (result.AccessibleTitle, result.Description));
+    }
+
     [Fact]
     public void Write()
     {
@@ -503,5 +530,116 @@ public sealed class MermaidDocumentTests
         var result = (FlowchartDiagram)MermaidDocument.Parse(written).Content;
         Assert.Same(DiagramTheme.Default, result.Theme);
         Assert.Equal((Text, "a\n" + Text, Text, Text), (result.AccessibleTitle, result.Description, result.Title, result.Nodes[0].Label?.Text));
+    }
+
+    [Theory]
+    [InlineData("flowchart node")]
+    [InlineData("flowchart subgraph")]
+    [InlineData("class")]
+    [InlineData("class namespace")]
+    [InlineData("state")]
+    [InlineData("composite state")]
+    [InlineData("entity")]
+    [InlineData("entity subgraph")]
+    [InlineData("actor")]
+    [InlineData("use case")]
+    [InlineData("use case boundary")]
+    [InlineData("use case table")]
+    [InlineData("block")]
+    [InlineData("participant")]
+    [InlineData("kanban column")]
+    [InlineData("kanban card")]
+    [InlineData("venn set")]
+    [InlineData("venn text")]
+    public void EmptyLabelsAreWrittenOrRejected(string name)
+    {
+        // An empty label shows nothing, and no label shows the identifier: writing one as the other changes the drawing
+        var diagram = CreateDiagramWithEmptyLabel(name);
+        string written;
+        try
+        {
+            written = MermaidWriter.Write(diagram);
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
+        Assert.Equal(diagram.ToSvg(), ((Diagram)MermaidDocument.Parse(written).Content).ToSvg());
+    }
+
+    private static Diagram CreateDiagramWithEmptyLabel(string name)
+    {
+        var flowchart = new FlowchartDiagram();
+        var classes = new ClassDiagram();
+        var states = new StateDiagram();
+        var entities = new ErDiagram();
+        var useCases = new UseCaseDiagram();
+        var blocks = new BlockDiagram();
+        var sequence = new SequenceDiagram();
+        var kanban = new KanbanDiagram();
+        var venn = new VennDiagram();
+        switch (name)
+        {
+            case "flowchart node":
+                flowchart.AddNode("a", string.Empty);
+                return flowchart;
+            case "flowchart subgraph":
+                flowchart.AddSubgraph("s", string.Empty).Nodes.Add(new FlowchartNode("a"));
+                return flowchart;
+            case "class":
+                classes.AddClass("a", string.Empty);
+                return classes;
+            case "class namespace":
+                classes.AddNamespace("n", string.Empty).Classes.Add(new ClassDiagramClass("a"));
+                return classes;
+            case "state":
+                states.AddState("a", string.Empty);
+                return states;
+            case "composite state":
+                var region = new StateDiagramRegion();
+                region.States.Add(new StateDiagramState("b"));
+                states.AddState("a", string.Empty).Regions.Add(region);
+                return states;
+            case "entity":
+                entities.AddEntity("a", string.Empty);
+                return entities;
+            case "entity subgraph":
+                entities.AddSubgraph("s", string.Empty).Entities.Add(new ErEntity("a"));
+                return entities;
+            case "actor":
+                useCases.AddActor("a", string.Empty);
+                return useCases;
+            case "use case":
+                useCases.AddUseCase("a", string.Empty);
+                return useCases;
+            case "use case boundary":
+                useCases.AddBoundary("s", string.Empty).Elements.Add(new UseCase("a"));
+                return useCases;
+            case "use case table":
+                useCases.AddTable("t", "{ \"a\": 1 }").Label = string.Empty;
+                return useCases;
+            case "block":
+                blocks.AddBlock("a", string.Empty);
+                return blocks;
+            case "participant":
+                sequence.AddParticipant("a", string.Empty);
+                return sequence;
+            case "kanban column":
+                kanban.AddColumn("a", string.Empty);
+                return kanban;
+            case "kanban card":
+                kanban.AddColumn("a").AddCard("b", string.Empty);
+                return kanban;
+            case "venn set":
+                venn.AddSet("a", string.Empty);
+                return venn;
+            case "venn text":
+                venn.AddSet("a");
+                venn.AddText(["a"], "b", string.Empty);
+                return venn;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(name));
+        }
     }
 }

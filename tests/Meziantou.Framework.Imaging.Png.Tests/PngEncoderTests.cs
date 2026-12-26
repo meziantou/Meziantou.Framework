@@ -1124,6 +1124,77 @@ public sealed class PngEncoderTests
     }
 
     [Theory]
+    [InlineData(PixelFormat.Gray8)]
+    [InlineData(PixelFormat.Rgb24)]
+    [InlineData(PixelFormat.Rgba64)]
+    public void AdaptiveFilteringOfRepeatedRowsPicksTheLowestFilterThatGivesZeros(PixelFormat format)
+    {
+        // Rows of zeros (first and later ones), rows equal to the previous one, a row of zeros but its last byte, and one
+        // that starts with a pixel of zeros. The noise keeps the layout of the pixels in the file the one of the format.
+        const int Columns = 21;
+        int[] kinds = [0, 0, 1, 1, 1, 0, 0, 2, 2, 0, 3, 3, 1, 1];
+        var bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
+        var random = new byte[Columns * bytesPerPixel];
+        FillRandom(random, seed: 11);
+        var rows = kinds.Select(kind =>
+        {
+            var row = new byte[Columns * bytesPerPixel];
+            if (kind is 1 or 3)
+            {
+                random.CopyTo(row, 0);
+            }
+
+            if (kind is 2)
+            {
+                row[^1] = 1;
+            }
+
+            if (kind is 3)
+            {
+                row.AsSpan(0, bytesPerPixel).Clear();
+            }
+
+            return row;
+        }).ToArray();
+
+        byte[] data = [.. rows.SelectMany(row => row)];
+        using var image = format switch
+        {
+            PixelFormat.Gray8 => (Image)Image.ImportPixelBytes<Gray8>(data, Columns, rows.Length),
+            PixelFormat.Rgb24 => Image.ImportPixelBytes<Rgb24>(data, Columns, rows.Length),
+            _ => Image.ImportPixelBytes<Rgba64>(data, Columns, rows.Length),
+        };
+        var png = Encode(image, new PngEncoder());
+        var reference = AssertDecodesIndependently(png, image, interlaced: false);
+
+        // The rows as the file has them: big-endian samples
+        var inflated = InflateImageData(reference);
+        Assert.HasCount(rows.Length * ((Columns * bytesPerPixel) + 1), inflated);
+        var types = reference.GetFilterTypes();
+        var previous = new byte[Columns * bytesPerPixel];
+        for (var y = 0; y < rows.Length; y++)
+        {
+            var row = rows[y];
+            if (format is PixelFormat.Rgba64)
+            {
+                for (var i = 0; i < row.Length; i += 2)
+                {
+                    (row[i], row[i + 1]) = (row[i + 1], row[i]);
+                }
+            }
+
+            Assert.Equal(SelectAdaptiveFilter(row, previous, bytesPerPixel), types[y]);
+            if (row.AsSpan().SequenceEqual(previous))
+            {
+                Assert.Equal(row.AsSpan().ContainsAnyExcept((byte)0) ? 2 : 0, types[y]);
+                Assert.False(inflated.AsSpan((y * (row.Length + 1)) + 1, row.Length).ContainsAnyExcept((byte)0));
+            }
+
+            previous = row;
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task LargeImagesAreStreamedInBoundedChunksWithoutBufferingTheImage(bool asynchronous)

@@ -77,7 +77,7 @@ public sealed class ViolinMark<T> : Mark<T>
         foreach (var rows in MarkData.GroupBy(data.Count, data.X))
         {
             // An infinite value has no position on the axis and no density: it is ignored, as a missing value
-            var values = rows.Select(row => y.Numbers[row]).Where(double.IsFinite).Order().ToArray();
+            var values = BoxStatistics.ToSortedArray(rows.Select(row => y.Numbers[row]).Where(double.IsFinite));
             if (values.Length is 0 || data.X.IsMissing(rows[0]))
                 continue;
 

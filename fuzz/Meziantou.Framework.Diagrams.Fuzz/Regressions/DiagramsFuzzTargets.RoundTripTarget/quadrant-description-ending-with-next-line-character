@@ -1,0 +1,20 @@
+---
+config:
+  quadrantChart:
+    chartWidth: 400
+    chartHeight: -1
+    pointRadius: 8
+    xAxissition: bottom
+    yAxisPosition: right
+    quadrantLabelFontSize: 20
+  themeVariables:
+    quadrant1Fill: "#ff153000"
+    quadrantPointFill: "#00ff00"
+    quadrant1TextFill: "ff0000"
+---
+quadrantChart
+  accTitle: Accessible
+  accDescr {
+    The first line
+    The second line
+  }

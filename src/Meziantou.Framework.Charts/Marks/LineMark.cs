@@ -65,12 +65,14 @@ public sealed class LineMark<T> : Mark<T>
                 continue;
 
             var color = GetStroke(context, data, rows[0]);
-            var builder = new PathBuilder();
             var segments = PointSeries.Split(context, data.X, y, rows);
+
+            // Except for the steps, a segment has a command for each point, and one to close it
+            var builder = new PathBuilder(segments.Sum(segment => segment.Count + (IsClosed(segment) ? 1 : 0)));
             foreach (var segment in segments)
             {
                 // A closed path of a single point is a dot, as its line has round caps: an isolated point is visible
-                CurveBuilder.Append(builder, segment.Select(point => point.Point).ToList(), Curve, closed: segment.Count is 1 || (Closed && segments.Count is 1), transposed: context.HasVerticalCurves);
+                CurveBuilder.Append(builder, segment.Select(point => point.Point).ToList(), Curve, closed: IsClosed(segment), transposed: context.HasVerticalCurves);
             }
 
             if (!builder.IsEmpty)
@@ -95,6 +97,8 @@ public sealed class LineMark<T> : Mark<T>
                     }
                 }
             }
+
+            bool IsClosed(List<((double X, double Y) Point, int Row)> segment) => segment.Count is 1 || (Closed && segments.Count is 1);
         }
     }
 }

@@ -127,8 +127,10 @@ public static partial class DiagramsFuzzTargets
         if (!MermaidDocument.TryParse(text, Options, out var document, out _))
             return;
 
+        // The written text can be longer than the limit of the input: a Gantt diagram repeats its date format in each date
         var written = MermaidWriter.Write(document.Content);
-        if (!MermaidDocument.TryParse(written, Options, out var reparsed, out var error))
+        var options = new MermaidParseOptions { MaxEdges = Options.MaxEdges, MaxNodes = Options.MaxNodes, MaxTextSize = Math.Max(Options.MaxTextSize, written.Length) };
+        if (!MermaidDocument.TryParse(written, options, out var reparsed, out var error))
         {
             FuzzAssert.Fail($"The text written from {FuzzAssert.Format(text)} does not read back: {error}\n{written}");
             return;
@@ -678,6 +680,15 @@ public static partial class DiagramsFuzzTargets
 
         var actual = GanttSchedule.Compute(diagram)[0].End;
         FuzzAssert.Equal(expected, actual, $"The task of {duration} hours from {start:O} excludes {string.Join(", ", diagram.Excludes)} and includes {string.Join(", ", diagram.Includes)}");
+
+        // The days of a chart are read in order, as the renderer does: only the listed ones are compared with the texts
+        var exclusions = new GanttExclusions(diagram);
+        var listedIndex = 0;
+        var firstDay = start.Date.AddDays(-20);
+        for (var day = firstDay; day < firstDay.AddDays(400); day = day.AddDays(1))
+        {
+            FuzzAssert.Equal(IsExcluded(day), exclusions.IsExcluded(day, ref listedIndex), $"The day {day:O} of a chart that excludes {string.Join(", ", diagram.Excludes)} and includes {string.Join(", ", diagram.Includes)}");
+        }
 
         bool IsExcluded(DateTime day)
         {

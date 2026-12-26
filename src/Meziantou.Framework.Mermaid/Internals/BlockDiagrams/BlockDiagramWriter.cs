@@ -22,7 +22,7 @@ internal static class BlockDiagramWriter
             builder.Append("    columns ").Append(columns.ToString(CultureInfo.InvariantCulture)).Append('\n');
         }
 
-        var written = new List<BlockDiagramBlock>();
+        var written = new OrderedDictionary<string, BlockDiagramBlock>(StringComparer.Ordinal);
         var visited = new HashSet<BlockDiagramItem>(ReferenceEqualityComparer.Instance);
         foreach (var item in diagram.Items)
         {
@@ -42,7 +42,7 @@ internal static class BlockDiagramWriter
             builder.Append("    classDef ").Append(name).Append(' ').Append(MermaidStyle.Format(style)).Append('\n');
         }
 
-        foreach (var block in written)
+        foreach (var block in written.Values)
         {
             if (block.CssClasses.Count is 0 && MermaidStyle.IsEmpty(block.Style))
                 continue;
@@ -66,7 +66,7 @@ internal static class BlockDiagramWriter
         }
     }
 
-    private static void WriteItem(StringBuilder builder, BlockDiagramItem item, int indent, List<BlockDiagramBlock> written, HashSet<BlockDiagramItem> visited)
+    private static void WriteItem(StringBuilder builder, BlockDiagramItem item, int indent, OrderedDictionary<string, BlockDiagramBlock> written, HashSet<BlockDiagramItem> visited)
     {
         if (!visited.Add(item))
             return;
@@ -85,10 +85,9 @@ internal static class BlockDiagramWriter
             case BlockDiagramComposite composite:
                 if (BlockDiagramParser.IsValidId(composite.Id))
                 {
-                    if (written.Any(other => string.Equals(other.Id, composite.Id, StringComparison.Ordinal)))
+                    if (!written.TryAdd(composite.Id, composite))
                         throw new ArgumentException($"The identifier '{composite.Id}' is used several times.", nameof(item));
 
-                    written.Add(composite);
                     builder.Append("block:").Append(composite.Id);
                     if (composite.Label is { IsEmpty: false } title)
                     {
@@ -146,12 +145,10 @@ internal static class BlockDiagramWriter
         }
     }
 
-    private static void Add(BlockDiagramBlock block, List<BlockDiagramBlock> written)
+    private static void Add(BlockDiagramBlock block, OrderedDictionary<string, BlockDiagramBlock> written)
     {
-        if (written.Any(other => string.Equals(other.Id, block.Id, StringComparison.Ordinal)))
+        if (!written.TryAdd(block.Id, block))
             throw new ArgumentException($"The identifier '{block.Id}' is used several times.", nameof(block));
-
-        written.Add(block);
     }
 
     private static void AppendSpan(StringBuilder builder, int span)

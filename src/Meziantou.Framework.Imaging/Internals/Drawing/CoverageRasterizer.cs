@@ -97,6 +97,9 @@ internal sealed class CoverageRasterizer : IDisposable
     /// <summary>The number of positions up to which the sweep line is shifted by a loop rather than by a copy (see <see cref="ShiftRight"/>).</summary>
     private const int MaxLoopShiftLength = 16;
 
+    /// <summary>The number of edges of the sweep line from which an edge takes the place of the one that ends where it starts: the edges of a shorter one are moved faster than the place is checked.</summary>
+    private const int MinReplaceLength = 8;
+
     /// <summary>The number of events of a row up to which they are sorted by insertion.</summary>
     private const int MaxInsertionSortLength = 16;
 
@@ -284,7 +287,8 @@ internal sealed class CoverageRasterizer : IDisposable
     /// <summary>
     /// Gets or sets a value indicating whether the walk after the events of a height updates every edge it passes and
     /// computes again when every pair of neighbors it passes crosses, as it did before it skipped those whose answer
-    /// cannot change (see <see cref="Walk"/>): the coverages are the same, bit for bit, which the tests check.
+    /// cannot change (see <see cref="Walk"/>), and removes the edges that end before it inserts those that start, as it did
+    /// before it replaced them (see <see cref="Replace"/>): the coverages are the same, bit for bit, which the tests check.
     /// </summary>
     internal bool WalksEveryEdge { get; set; }
 
@@ -1207,6 +1211,7 @@ internal sealed class CoverageRasterizer : IDisposable
         SortEvents(endKeys[..endCount], endSlots[..endCount]);
         var startIndex = 0;
         var endIndex = 0;
+        var walksEveryEdge = WalksEveryEdge;
         var y = top;
         while (true)
         {
@@ -1228,7 +1233,18 @@ internal sealed class CoverageRasterizer : IDisposable
                 _changeEventCount = 0;
                 while (endIndex < endCount && endKeys[endIndex] <= y)
                 {
-                    Remove(ref s, endSlots[endIndex++]);
+                    if (_lineCount >= MinReplaceLength && startIndex < startCount && startKeys[startIndex] <= y && !walksEveryEdge)
+                    {
+                        var candidateCount = startIndex + 1 < startCount && startKeys[startIndex + 1] <= y ? 2 : 1;
+                        if (RemoveOrReplace(ref s, endSlots[endIndex++], startSlots.Slice(startIndex, candidateCount), y))
+                        {
+                            startIndex++;
+                        }
+                    }
+                    else
+                    {
+                        Remove(ref s, endSlots[endIndex++]);
+                    }
                 }
 
                 while (startIndex < startCount && startKeys[startIndex] <= y)
@@ -1772,6 +1788,91 @@ internal sealed class CoverageRasterizer : IDisposable
             RecordChange((position << 2) | Removal, changedFirst, changedLast);
         }
 
+        CountEvent();
+    }
+
+    /// <summary>
+    /// Takes an edge that ends at the current height out of the sweep line, and puts an edge that starts there at its place
+    /// when it goes there, without moving the others: the next edge of a contour starts where one ends. The shapes have two
+    /// sides, so it is one of the first two edges to start.
+    /// </summary>
+    /// <param name="s">The state of the sweep.</param>
+    /// <param name="endSlot">The slot of the edge that ends.</param>
+    /// <param name="startSlots">The slots of the next edges that start at this height, one or two. The first one is the edge put in the sweep line, if any.</param>
+    /// <param name="y">The current height.</param>
+    /// <returns><see langword="true"/> when an edge was put in the sweep line.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool RemoveOrReplace(ref SweepSpans s, int endSlot, Span<int> startSlots, double y)
+    {
+        var position = FindPosition(ref s, endSlot, s.SlotEdges[endSlot].Y1);
+        for (var i = 0; i < startSlots.Length; i++)
+        {
+            if (IsPlace(ref s, position, startSlots[i], y))
+            {
+                (startSlots[0], startSlots[i]) = (startSlots[i], startSlots[0]);
+                Replace(ref s, endSlot, startSlots[0], position);
+                return true;
+            }
+        }
+
+        s.PositionHint[endSlot] = position;
+        Remove(ref s, endSlot);
+        return false;
+    }
+
+    /// <summary>
+    /// Tells whether an edge that starts at the current height goes to the position of an edge that ends there: it is after
+    /// the left neighbor of this edge, and before its right neighbor.
+    /// </summary>
+    private bool IsPlace(ref SweepSpans s, int position, int slot, double y)
+    {
+        var line = s.Line;
+        var slotEdges = s.SlotEdges;
+        ref readonly var edge = ref slotEdges[slot];
+        return (position is 0 || IsBeforeEdge(ref s, line[position - 1], in edge, slot, y))
+            && (position + 1 >= _lineCount || !IsBeforeEdge(ref s, line[position + 1], in edge, slot, y));
+
+        static bool IsBeforeEdge(ref SweepSpans s, int otherSlot, in DrawingEdge edge, int slot, double y)
+        {
+            ref readonly var other = ref s.SlotEdges[otherSlot];
+            return IsBefore(GetX(other, y), other.Slope, otherSlot, edge.X0, edge.Slope, slot, s.SlotEdge);
+        }
+    }
+
+    /// <summary>
+    /// Puts an edge that starts at the current height in the sweep line, at the position of an edge that ends there: what
+    /// <see cref="Remove"/> then <see cref="Insert"/> do when <see cref="IsPlace"/>.
+    /// </summary>
+    private void Replace(ref SweepSpans s, int endSlot, int startSlot, int position)
+    {
+        RecordBoundary(ref s, endSlot, s.SlotEdges[endSlot].Y1);
+        if (s.HeapPosition[endSlot] >= 0)
+        {
+            RemoveFromHeap(ref s, endSlot);
+        }
+
+        var line = s.Line;
+        s.FreeSlots[_freeCount++] = endSlot;
+        line[position] = startSlot;
+        s.PositionHint[startSlot] = position;
+        s.NeighborChanged[startSlot] = 1;
+        if (position > 0)
+        {
+            s.NeighborChanged[line[position - 1]] = 1;
+        }
+
+        // The edge, and the next one, which has a new left neighbor
+        var changedFirst = _changedFirst;
+        var changedLast = _changedLast;
+        _changedFirst = Math.Min(changedFirst, position);
+        _changedLast = Math.Max(changedLast, position + 1);
+        if (_changeEventCount != 0 || _changedLast - _changedFirst >= MinJumpingWalkSpan)
+        {
+            RecordChange((position << 2) | Removal, changedFirst, changedLast);
+            RecordChange((position << 2) | Insertion, changedFirst, changedLast);
+        }
+
+        CountEvent();
         CountEvent();
     }
 

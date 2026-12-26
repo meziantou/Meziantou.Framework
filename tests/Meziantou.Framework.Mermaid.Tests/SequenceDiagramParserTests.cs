@@ -249,6 +249,10 @@ public sealed class SequenceDiagramParserTests
     [InlineData("user@host->>B: hi", "user@host, B")]
     [InlineData("participant A\nuser@host->>B: hi\nparticipant C as Label\nC->>D: x", "A, user@host, B, C, D")]
     [InlineData("loop x\nNote over a@b: hi\nend\nbox X\nparticipant C\nend\nC->>+a@b: x", "a@b, C")]
+    [InlineData("link a@{ b: x\nparticipant C", "a@{ b, C")]
+    [InlineData("link a@b: x\nloop x\nautonumber\nC->>a@b: hi\nend", "a@b, C")]
+    [InlineData("link a@b: x\nparticipant C\ncreate participant D\nC->>D: hi\nlink e@f: x", "a@b, C, D, e@f")]
+    [InlineData("link a@b: x\ncreate participant D\na@b->>D: hi", "a@b, D")]
     public void NameThatCannotBeDeclaredIsWrittenInTheSteps(string statements, string expected)
     {
         // Mermaid reads the @ in a message or a note, but not in a declaration
@@ -261,17 +265,17 @@ public sealed class SequenceDiagramParserTests
     }
 
     [Fact]
-    public void NameThatCannotBeDeclaredNeedsAStep()
+    public void NameThatCannotBeDeclaredIsWrittenAsLinksWithoutAFirstUse()
     {
         var diagram = new SequenceDiagram();
         var a = diagram.AddParticipant("a@b");
-        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        Assert.Contains("\n    links a@b: {}\n", MermaidWriter.Write(diagram), StringComparison.Ordinal);
         var c = diagram.AddParticipant("c");
         diagram.AddMessage(c, a);
-        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        Assert.Contains("\n    links a@b: {}\n    participant c\n", MermaidWriter.Write(diagram), StringComparison.Ordinal);
         diagram.Steps.Clear();
         diagram.AddMessage(a, c);
-        MermaidWriter.Write(diagram);
+        Assert.DoesNotContain("links", MermaidWriter.Write(diagram), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -316,5 +320,55 @@ public sealed class SequenceDiagramParserTests
         MermaidWriter.Write(diagram);
         block.Sections[0].Label = "label";
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("a@b")]
+    public void WriteRejectsTheEmptyLabels(string id)
+    {
+        // The participant is drawn without text, and Mermaid would show its identifier
+        var diagram = new SequenceDiagram();
+        var participant = diagram.AddParticipant(id, string.Empty);
+        diagram.AddMessage(participant, participant, "x");
+        Assert.Throws<ArgumentException>("participant", () => MermaidWriter.Write(diagram));
+        participant.Label = null;
+        MermaidWriter.Write(diagram);
+    }
+
+    [Theory]
+    [InlineData("else\uFFFDE")]
+    [InlineData("else.x")]
+    [InlineData("end-user")]
+    [InlineData("Note\u00E9")]
+    [InlineData("accDescr{x")]
+    public void NamesThatStartWithAKeywordAreRejected(string name)
+    {
+        // As in Mermaid, a keyword ends before a character that is not an ASCII letter, a digit or _
+        Assert.False(MermaidDocument.TryParse($"sequenceDiagram\n{name}->>b: x", options: null, out _, out _));
+        Assert.False(MermaidDocument.TryParse($"sequenceDiagram\nb->>{name}: x", options: null, out _, out _));
+
+        // A declaration reads the whole name
+        var diagram = (SequenceDiagram)MermaidDocument.Parse($"sequenceDiagram\nparticipant {name}").Content;
+        var participant = Assert.Single(diagram.Participants);
+        Assert.Equal(name, participant.Id);
+        Assert.Contains("participant " + name, MermaidWriter.Write(diagram), StringComparison.Ordinal);
+        diagram.AddMessage(participant, participant, "x");
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
+
+    [Theory]
+    [InlineData("else_x")]
+    [InlineData("ending")]
+    [InlineData("link.x")]
+    [InlineData("title.x")]
+    [InlineData("accTitle.x")]
+    [InlineData("accDescr.x")]
+    public void NamesThatOnlyLookLikeAKeywordRoundTrip(string name)
+    {
+        var diagram = (SequenceDiagram)MermaidDocument.Parse($"sequenceDiagram\n{name}->>b: x\nb->>{name}: y").Content;
+        var result = (SequenceDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        Assert.Equal([name, "b"], result.Participants.Select(participant => participant.Id));
+        Assert.HasCount(2, result.Steps);
     }
 }

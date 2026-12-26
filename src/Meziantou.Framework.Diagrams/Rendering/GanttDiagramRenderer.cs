@@ -75,9 +75,10 @@ internal static class GanttDiagramRenderer
             var layer = group.Add(new SceneGroup { CssClass = "excludes" });
             DateTime? rangeStart = null;
             DateTime rangeEnd = default;
+            var listedIndex = 0;
             for (var day = minimum; day <= maximum; day = day.AddDays(1))
             {
-                if (exclusions.IsExcluded(day))
+                if (exclusions.IsExcluded(day, ref listedIndex))
                 {
                     rangeStart ??= day;
                     rangeEnd = day;

@@ -69,7 +69,7 @@ public sealed class GroupTransform : Transform
             GroupReducer.Mean => values.Average(),
             GroupReducer.Min => values.Min(),
             GroupReducer.Max => values.Max(),
-            GroupReducer.Median => BoxStatistics.Quantile([.. values.Order()], 0.5),
+            GroupReducer.Median => BoxStatistics.Quantile(BoxStatistics.ToSortedArray(values), 0.5),
             _ => values.Sum(),
         };
     }

@@ -3,7 +3,7 @@ namespace Meziantou.Framework.Charts;
 /// <summary>Projects the rows of a series to points, split into segments at the missing values.</summary>
 internal static class PointSeries
 {
-    public static List<List<((double X, double Y) Point, int Row)>> Split(RenderContext context, ChannelValues? x, ChannelValues? y, IEnumerable<int> rows)
+    public static List<List<((double X, double Y) Point, int Row)>> Split(RenderContext context, ChannelValues? x, ChannelValues? y, IReadOnlyList<int> rows)
     {
         var segments = new List<List<((double X, double Y) Point, int Row)>>();
         List<((double X, double Y) Point, int Row)>? current = null;
@@ -19,7 +19,8 @@ internal static class PointSeries
 
             if (current is null)
             {
-                current = [];
+                // Without missing values, the first segment has all the rows
+                current = segments.Count is 0 ? new(rows.Count) : [];
                 segments.Add(current);
             }
 

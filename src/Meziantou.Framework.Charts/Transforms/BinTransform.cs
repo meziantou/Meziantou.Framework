@@ -129,7 +129,7 @@ public sealed class BinTransform : Transform
 
     internal double[] ComputeEdges(double[] values, ChannelKind kind = ChannelKind.Number)
     {
-        var sorted = values.Where(value => !double.IsNaN(value)).Order().ToArray();
+        var sorted = BoxStatistics.ToSortedArray(values.Where(value => !double.IsNaN(value)));
         if (sorted.Length is 0)
             return [0, 1];
 

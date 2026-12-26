@@ -1,3 +1,6 @@
+using System.Numerics;
+using System.Runtime.Intrinsics;
+
 namespace Meziantou.Framework.Charts;
 
 /// <summary>
@@ -11,9 +14,6 @@ internal sealed class ForceLayout
 {
     // Under this number of nodes, the exact sum is as fast as the quadtree
     internal const int MaxExactCount = 256;
-
-    // The square of the Barnes–Hut theta, which is 0.9: the nodes of a cell narrower than theta times its distance count as a single one
-    private const double Theta2 = 0.81;
 
     private const double InitialRadius = 10;
     private static readonly double InitialAngle = Math.PI * (3 - Math.Sqrt(5));
@@ -142,81 +142,140 @@ internal sealed class ForceLayout
 
     private void ApplyManyBody()
     {
+        var strength = ManyBodyStrength * Alpha;
         if (_quadtree is null)
         {
-            ApplyManyBodyExactly();
+            ApplyManyBodyExactly(strength);
         }
-        else if (_quadtree.Build(X, Y))
+        else if (_quadtree.Build(X, Y, strength))
         {
-            ApplyManyBodyWithQuadtree(_quadtree);
-        }
-    }
-
-    private void ApplyManyBodyExactly()
-    {
-        var strength = ManyBodyStrength * Alpha;
-        for (var i = 0; i < _count; i++)
-        {
-            for (var j = i + 1; j < _count; j++)
-            {
-                // The force between two nodes moves them in opposite directions
-                var (x, y) = GetForce(X[j] - X[i], Y[j] - Y[i], strength);
-                VX[i] += x;
-                VY[i] += y;
-                VX[j] -= x;
-                VY[j] -= y;
-            }
+            ApplyManyBodyWithQuadtree(_quadtree, strength);
         }
     }
 
-    private void ApplyManyBodyWithQuadtree(ForceQuadtree quadtree)
+    private void ApplyManyBodyExactly(double strength)
     {
-        var strength = ManyBodyStrength * Alpha;
-        var stack = new Stack<int>();
         for (var i = 0; i < _count; i++)
         {
-            var (vx, vy) = (0.0, 0.0);
-            stack.Push(0);
-            while (stack.TryPop(out var index))
+            var (xi, yi) = (X[i], Y[i]);
+            var (vx, vy) = (VX[i], VY[i]);
+            var j = i + 1;
+            if (Vector.IsHardwareAccelerated)
             {
-                ref readonly var cell = ref quadtree.Cells[index];
-                if (cell.Count is 0)
-                    continue;
-
-                var x = cell.CenterX - X[i];
-                var y = cell.CenterY - Y[i];
-                if (cell.Width * cell.Width / Theta2 < (x * x) + (y * y))
+                for (; j <= _count - Vector<double>.Count; j += Vector<double>.Count)
                 {
-                    var (fx, fy) = GetForce(x, y, strength * cell.Count);
-                    vx += fx;
-                    vy += fy;
-                    continue;
-                }
-
-                if (cell.FirstChild > 0)
-                {
-                    for (var child = 3; child >= 0; child--)
+                    var x = new Vector<double>(X, j) - new Vector<double>(xi);
+                    var y = new Vector<double>(Y, j) - new Vector<double>(yi);
+                    if (Vector.EqualsAny(x, Vector<double>.Zero) || Vector.EqualsAny(y, Vector<double>.Zero))
                     {
-                        stack.Push(cell.FirstChild + child);
+                        // The jiggle of the nodes comes from a generator, in the order of the nodes
+                        for (var k = j; k < j + Vector<double>.Count; k++)
+                        {
+                            (vx, vy) = ApplyForce(k, xi, yi, vx, vy, strength);
+                        }
+
+                        continue;
                     }
 
-                    continue;
-                }
+                    var w = GetWeight((x * x) + (y * y), new Vector<double>(strength));
+                    x *= w;
+                    y *= w;
 
-                for (var node = cell.FirstNode; node >= 0; node = quadtree.NextNodes[node])
-                {
-                    if (node == i)
-                        continue;
+                    // The forces are added one after the other, so every machine computes the same values
+                    for (var k = 0; k < Vector<double>.Count; k++)
+                    {
+                        vx += x[k];
+                        vy += y[k];
+                    }
 
-                    var (fx, fy) = GetForce(X[node] - X[i], Y[node] - Y[i], strength);
-                    vx += fx;
-                    vy += fy;
+                    (new Vector<double>(VX, j) - x).CopyTo(VX, j);
+                    (new Vector<double>(VY, j) - y).CopyTo(VY, j);
                 }
             }
 
-            VX[i] += vx;
-            VY[i] += vy;
+            for (; j < _count; j++)
+            {
+                (vx, vy) = ApplyForce(j, xi, yi, vx, vy, strength);
+            }
+
+            VX[i] = vx;
+            VY[i] = vy;
         }
+    }
+
+    // The force between two nodes moves them in opposite directions
+    private (double VX, double VY) ApplyForce(int node, double otherX, double otherY, double otherVX, double otherVY, double strength)
+    {
+        var (x, y) = GetForce(X[node] - otherX, Y[node] - otherY, strength);
+        VX[node] -= x;
+        VY[node] -= y;
+        return (otherVX + x, otherVY + y);
+    }
+
+    private void ApplyManyBodyWithQuadtree(ForceQuadtree quadtree, double strength)
+    {
+        for (var i = 0; i < _count; i++)
+        {
+            var force = GetForce(quadtree, i, strength);
+            VX[i] += force[0];
+            VY[i] += force[1];
+        }
+    }
+
+    // The sum of the forces of the cells and of the nodes on a node, in the order of the tree: x and y are the elements of
+    // the vectors
+    private Vector128<double> GetForce(ForceQuadtree quadtree, int node, double strength)
+    {
+        var position = Vector128.Create(X[node], Y[node]);
+        var force = Vector128<double>.Zero;
+        var cells = quadtree.OrderedCells;
+        var index = 0;
+        while ((uint)index < (uint)cells.Length)
+        {
+            ref readonly var cell = ref cells[index];
+            var offset = cell.Center - position;
+            var squares = offset * offset;
+            var length = squares[0] + squares[1];
+            if (cell.SquaredReach < length)
+            {
+                if (length >= 1 && offset[0] != 0 && offset[1] != 0)
+                {
+                    force += offset * (cell.Strength / length);
+                    index = cell.Next;
+                    continue;
+                }
+
+                // The leaf of the node itself does not push it
+                if (cell.IsSharedLeaf || cell.FirstNode != node)
+                {
+                    force += GetForce(offset, cell.Strength);
+                    index = cell.Next;
+                    continue;
+                }
+            }
+
+            // The only node of a leaf is at its center: the force is the one of the cell, which is always far enough
+            if (cell.IsSharedLeaf)
+            {
+                for (var other = cell.FirstNode; other >= 0; other = quadtree.NextNodes[other])
+                {
+                    if (other != node)
+                    {
+                        force += GetForce(Vector128.Create(X[other], Y[other]) - position, strength);
+                    }
+                }
+            }
+
+            index++;
+        }
+
+        return force;
+    }
+
+    private Vector128<double> GetForce(Vector128<double> offset, double strength)
+    {
+        var (x, y) = GetForce(offset[0], offset[1], strength);
+        return Vector128.Create(x, y);
     }
 
     private (double X, double Y) GetForce(double x, double y, double strength)
@@ -242,6 +301,18 @@ internal sealed class ForceLayout
 
         var w = strength / l;
         return (x * w, y * w);
+    }
+
+    // The factor of the offsets, from their squared lengths, as GetForce
+    private static Vector<double> GetWeight(Vector<double> length, Vector<double> strength)
+    {
+        var isClose = Vector.LessThan(length, Vector<double>.One);
+        if (Vector.EqualsAny(isClose, Vector<long>.AllBitsSet))
+        {
+            length = Vector.ConditionalSelect(isClose, Vector.SquareRoot(length), length);
+        }
+
+        return strength / length;
     }
 
     private void ApplyCenter()

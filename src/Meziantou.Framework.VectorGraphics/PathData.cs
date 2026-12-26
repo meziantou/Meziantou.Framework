@@ -167,6 +167,10 @@ public sealed class PathData
     /// </remarks>
     public PathData ToCubicCurves()
     {
+        // Nothing to convert: the path does not change, so it is not copied
+        if (!HasCurvesToConvert())
+            return this;
+
         var commands = new List<PathCommand>(Commands.Count);
         var (x, y) = (0.0, 0.0);
         var (startX, startY) = (0.0, 0.0);
@@ -205,6 +209,17 @@ public sealed class PathData
         }
 
         return new([.. commands]);
+    }
+
+    private bool HasCurvesToConvert()
+    {
+        foreach (ref readonly var command in CommandSpan)
+        {
+            if (command.Kind is PathCommandKind.QuadraticTo or PathCommandKind.ArcTo)
+                return true;
+        }
+
+        return false;
     }
 
     // One cubic curve per quarter of a turn at most

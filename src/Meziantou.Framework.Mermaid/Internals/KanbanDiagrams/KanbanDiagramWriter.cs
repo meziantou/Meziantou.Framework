@@ -68,9 +68,13 @@ internal static class KanbanDiagramWriter
 
     private static void WriteItem(StringBuilder builder, int indent, string id, DiagramText? label, List<string>? metadata, IList<string> classes)
     {
+        // Mermaid has no empty label: the item would show its identifier instead of nothing
+        if (label is { IsEmpty: true })
+            throw new ArgumentException($"The item '{id}' has an empty label, which cannot be written as Mermaid: use null to show its identifier.", nameof(label));
+
         builder.Append(' ', indent);
         var text = label?.Text;
-        if (text is { Length: 0 } || string.Equals(text, id, StringComparison.Ordinal))
+        if (string.Equals(text, id, StringComparison.Ordinal))
         {
             text = null;
         }

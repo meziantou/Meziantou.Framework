@@ -4882,6 +4882,44 @@ public sealed class WasmRuntimeTests
         Assert.HasCount(20 * 65536, memory.Data);
     }
 
+    /// <summary>
+    /// The first collection frees the bytes of an unused memory: when a finalizer keeps them for the next one, the .NET heap can be full
+    /// of unused memories, and a small memory cannot be allocated.
+    /// </summary>
+    [Theory]
+    [InlineData("host")]
+    [InlineData("host-grown")]
+    [InlineData("instance")]
+    [InlineData("shared")]
+    public void Memory_Unused_IsFreedByTheFirstCollection(string kind)
+    {
+        using var runtime = new WasmRuntime();
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""(module (memory (export "memory") 1))"""));
+        var bytes = CreateUnusedMemory();
+        GC.Collect();
+        Assert.False(bytes.IsAlive);
+
+        // (the variables of a method that is not optimized keep their objects until it returns)
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        WeakReference CreateUnusedMemory()
+        {
+            using var store = runtime.CreateStore();
+            var memory = kind switch
+            {
+                "instance" => store.Instantiate(module).GetMemory("memory")!,
+                "shared" => store.CreateMemory(new WasmMemoryType(1, maximum: 2, shared: true)),
+                _ => store.CreateMemory(new WasmMemoryType(1, maximum: 2)),
+            };
+            if (kind is "host-grown")
+            {
+                memory.Grow(1);
+            }
+
+            // The objects that wait for their finalizer are alive too
+            return new WeakReference(memory.SharedBlock ?? (object)memory.Data, trackResurrection: true);
+        }
+    }
+
     /// <summary>The engine and WASI read the native memory: only the host needs an array.</summary>
     [Fact]
     public void Memory_LeaseOfTheEngine_KeepsTheNativeMemory()
@@ -4978,6 +5016,7 @@ public sealed class WasmRuntimeTests
             for (var i = 0; i < 50; i++)
             {
                 store.Instantiate(module);
+                store.CreateMemory(new WasmMemoryType(1, maximum: null));
             }
         }
     }

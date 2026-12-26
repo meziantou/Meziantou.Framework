@@ -33,9 +33,7 @@ internal sealed class ComponentStoreState : IDisposable
     private int _pendingHostOperations;
     private int _usedWorkers;
     private long _handles;
-    private long _collectedHandles;
     private long _errorContextsSize;
-    private long _collectedErrorContextsSize;
     private volatile bool _disposed;
 
 #if DEBUG
@@ -51,6 +49,9 @@ internal sealed class ComponentStoreState : IDisposable
     }
 
     public ManagedStore Store { get; }
+
+    /// <summary>What the instances that were collected still had.</summary>
+    public CollectedComponentResources CollectedResources { get; } = new();
 
     /// <summary>The token that is cancelled when the store is disposed (see <see cref="ComponentCallContext.StoreDisposedToken"/>).</summary>
     public CancellationToken DisposedToken { get; }
@@ -101,7 +102,7 @@ internal sealed class ComponentStoreState : IDisposable
         if (_handles >= Store.Options.MaxComponentHandles)
         {
             // The handles of the instances that were collected do not exist anymore
-            _handles -= Interlocked.Exchange(ref _collectedHandles, 0);
+            _handles -= CollectedResources.TakeHandles();
             ComponentTrap.ThrowIf(_handles >= Store.Options.MaxComponentHandles, "the components of the store have too many handles");
         }
 
@@ -116,7 +117,7 @@ internal sealed class ComponentStoreState : IDisposable
         var size = ErrorContextOverhead + ((long)errorContext.DebugMessage.Length * sizeof(char));
         if (_errorContextsSize + size > Store.Options.MaxComponentErrorContextsSize)
         {
-            _errorContextsSize -= Interlocked.Exchange(ref _collectedErrorContextsSize, 0);
+            _errorContextsSize -= CollectedResources.TakeErrorContextsSize();
             ComponentTrap.ThrowIf(_errorContextsSize + size > Store.Options.MaxComponentErrorContextsSize, "the error contexts of the store are too large");
         }
 
@@ -125,13 +126,6 @@ internal sealed class ComponentStoreState : IDisposable
     }
 
     public void ReleaseErrorContext(long size) => _errorContextsSize -= size;
-
-    /// <summary>Releases what an instance that is collected still has (called by its finalizer, on another thread).</summary>
-    public void ReleaseCollectedInstance(long handles, long errorContextsSize)
-    {
-        Interlocked.Add(ref _collectedHandles, handles);
-        Interlocked.Add(ref _collectedErrorContextsSize, errorContextsSize);
-    }
 
     // ------------------------------------------------------------------------------------------------------------
     // Resources of the host
@@ -1633,11 +1627,42 @@ internal sealed class ErrorContextHandle(ComponentErrorContext errorContext, lon
     public long Size { get; } = size;
 }
 
-/// <summary>The state of a component instance (canonical ABI "ComponentInstance").</summary>
+/// <summary>What the instances of a store that were collected still had. The methods can be called from any thread (the finalizers).</summary>
+internal sealed class CollectedComponentResources
+{
+    private long _handles;
+    private long _errorContextsSize;
+
+    public void Add(long handles, long errorContextsSize)
+    {
+        Interlocked.Add(ref _handles, handles);
+        Interlocked.Add(ref _errorContextsSize, errorContextsSize);
+    }
+
+    public long TakeHandles() => Interlocked.Exchange(ref _handles, 0);
+
+    public long TakeErrorContextsSize() => Interlocked.Exchange(ref _errorContextsSize, 0);
+}
+
+/// <summary>
+/// What a component instance uses of the limits of its store, given back when the instance is collected. The instance does not have a
+/// finalizer, which would keep all the objects that it references (its handles, and the memories they use) for one more collection.
+/// </summary>
 [SuppressMessage("Design", "MA0055:Do not use finalizer", Justification = "The store counts the handles of its instances, and does not reference the instances")]
+internal sealed class ComponentInstanceResources(CollectedComponentResources collected)
+{
+    ~ComponentInstanceResources() => collected.Add(Handles, ErrorContextsSize);
+
+    /// <summary>The number of handles and of threads.</summary>
+    public long Handles { get; set; }
+
+    /// <summary>The size of the error contexts.</summary>
+    public long ErrorContextsSize { get; set; }
+}
+
+/// <summary>The state of a component instance (canonical ABI "ComponentInstance").</summary>
 internal sealed class ComponentInstanceState
 {
-    private long _errorContextsSize;
     private ComponentThread? _exclusiveThread;
     private int _backpressure;
 
@@ -1651,13 +1676,15 @@ internal sealed class ComponentInstanceState
     public ComponentInstanceState(ComponentStoreState store)
     {
         Store = store;
+        Resources = new(store.CollectedResources);
         Handles = new(this);
         Threads = new(this);
     }
 
-    ~ComponentInstanceState() => Store.ReleaseCollectedInstance((long)Handles.Count + Threads.Count, _errorContextsSize);
-
     public ComponentStoreState Store { get; }
+
+    /// <summary>What the instance uses of the limits of the store.</summary>
+    public ComponentInstanceResources Resources { get; }
 
     /// <summary>The handles: resource handles, waitables, waitable sets and error contexts.</summary>
     public ComponentTable<object> Handles { get; }
@@ -1703,13 +1730,13 @@ internal sealed class ComponentInstanceState
     public int AddErrorContext(ComponentErrorContext errorContext)
     {
         var size = Store.CountErrorContext(errorContext);
-        _errorContextsSize += size;
+        Resources.ErrorContextsSize += size;
         return Handles.Add(new ErrorContextHandle(errorContext, size));
     }
 
     public void ReleaseErrorContext(ErrorContextHandle handle)
     {
-        _errorContextsSize -= handle.Size;
+        Resources.ErrorContextsSize -= handle.Size;
         Store.ReleaseErrorContext(handle.Size);
     }
 

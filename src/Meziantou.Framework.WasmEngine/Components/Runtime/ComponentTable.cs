@@ -9,9 +9,6 @@ internal sealed class ComponentTable<T>(ComponentInstanceState owner)
     private readonly List<T?> _array = [null];
     private readonly Stack<int> _free = new();
 
-    /// <summary>The number of items (the finalizer of the instance reads it).</summary>
-    public int Count { get; private set; }
-
     public T Get(long index)
     {
         if (index < 0 || index >= _array.Count || _array[(int)index] is not { } item)
@@ -38,7 +35,7 @@ internal sealed class ComponentTable<T>(ComponentInstanceState owner)
         if (_free.TryPop(out var index))
         {
             _array[index] = item;
-            Count++;
+            owner.Resources.Handles++;
             return index;
         }
 
@@ -50,7 +47,7 @@ internal sealed class ComponentTable<T>(ComponentInstanceState owner)
         }
 
         _array.Add(item);
-        Count++;
+        owner.Resources.Handles++;
         return index;
     }
 
@@ -59,7 +56,7 @@ internal sealed class ComponentTable<T>(ComponentInstanceState owner)
         var item = Get(index);
         _array[(int)index] = null;
         _free.Push((int)index);
-        Count--;
+        owner.Resources.Handles--;
         owner.Store.ReleaseHandle();
         return item;
     }

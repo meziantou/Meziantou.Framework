@@ -13,19 +13,17 @@ namespace Meziantou.Framework.WasmEngine;
 /// <see cref="Lease"/>). The bytes of a shared memory are a <see cref="WasmSharedMemoryBlock"/> reserved for the maximum size
 /// of the memory, which never moves.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "MA0055:Do not use finalizer", Justification = "The memory usage metric is decremented when the memory is collected")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "MA0055:Do not use finalizer", Justification = "The native memory is released when the memory is collected")]
 internal sealed unsafe class ManagedMemory : WasmMemory
 {
     /// <summary>The maximum number of bytes reserved after a memory that grows (see <see cref="TryGrow"/>).</summary>
     private const ulong MaxSpareBytes = 64 * 1024 * 1024;
 
-    private readonly WasmEngineTelemetry _telemetry;
     private readonly Lock _growLock = new();
     private ulong _maxByteLength;
 
-    // The size of the memories of the store that created the memory, and the part of this memory
-    private readonly ResourceBudget _budget;
-    private long _budgetSize;
+    // The part of this memory in the budget of the store that created it, and in the memory usage metric
+    private readonly MemoryAllotment _allotment;
 
     // The array that has the bytes given to the host, or null while the bytes of a memory that is not shared are native
     // memory. The bytes after the size of the memory are zeros, as nothing can write them
@@ -42,29 +40,27 @@ internal sealed unsafe class ManagedMemory : WasmMemory
     // The size of the memory when its native memory was released, or null (see Release)
     private ulong? _releasedByteLength;
     private WasmSharedMemoryBlock? _sharedBlock;
-    private long _reportedBytes;
     private ulong _byteLength;
 
     // The size of the native memory: the bytes after the size of the memory are zeros, as nothing can write them
     private ulong _nativeCapacity;
 
-    private ManagedMemory(ManagedStore? store, WasmMemoryType type, MemoryInfo info, WasmEngineTelemetry telemetry, ResourceBudget budget, ulong maxByteLength)
+    private ManagedMemory(ManagedStore? store, WasmMemoryType type, MemoryInfo info, MemoryAllotment allotment, ulong maxByteLength)
     {
         Store = store;
         Type = type;
         Info = info;
         Is64 = info.Is64;
-        _telemetry = telemetry;
-        _budget = budget;
+        _allotment = allotment;
         _maxByteLength = maxByteLength;
     }
 
-    ~ManagedMemory()
-    {
-        Release();
-        _telemetry.RecordMemoryUsage(-_reportedBytes, Info.Shared);
-        ReleaseBudget();
-    }
+    /// <summary>
+    /// Releases the native memory. The finalizer is suppressed when the bytes are an array or a shared memory block: it would keep
+    /// them for one more collection, so the GC could not free the bytes of the unused memories when the .NET heap is full, until
+    /// the finalizers run. The finalizer of <see cref="MemoryAllotment"/>, which does not reference the bytes, does the rest.
+    /// </summary>
+    ~ManagedMemory() => Release();
 
     /// <summary>The store of a memory that is not shared, or null.</summary>
     public ManagedStore? Store { get; }
@@ -166,8 +162,6 @@ internal sealed unsafe class ManagedMemory : WasmMemory
         }
     }
 
-    private void ReleaseBudget() => _budget.Remove(Interlocked.Exchange(ref _budgetSize, 0));
-
     public override ulong Size => (_releasedByteLength ?? ByteLength) / WasmMemoryType.PageSize;
 
     /// <summary>Creates a memory.</summary>
@@ -187,8 +181,8 @@ internal sealed unsafe class ManagedMemory : WasmMemory
         if (!budget.TryAddObject((long)initial))
             throw new WasmAllocationException("The memories of the store cannot be larger than " + store.Options.MaxTotalMemorySize + " bytes");
 
-        // The memory owns its part of the budget from now on: the finalizer gives it back when the bytes cannot be allocated
-        var memory = new ManagedMemory(info.Shared ? null : store, type, info, runtime.Telemetry, budget, maxByteLength) { _budgetSize = (long)initial };
+        // The allotment owns the part of the budget from now on: its finalizer gives it back when the bytes cannot be allocated
+        var memory = new ManagedMemory(info.Shared ? null : store, type, info, new MemoryAllotment(budget, (long)initial, runtime.Telemetry, info.Shared), maxByteLength);
         try
         {
             memory.Allocate(store, initial, useNativeMemory);
@@ -211,14 +205,14 @@ internal sealed unsafe class ManagedMemory : WasmMemory
 
             // An array has all its bytes
             var allocated = block is PinnedArraySharedMemoryBlock ? block.Capacity : block.ByteLength;
-            if (allocated > byteLength && !TryAddToBudget((long)(allocated - byteLength)))
+            if (allocated > byteLength && !_allotment.TryGrow((long)(allocated - byteLength)))
                 throw new WasmAllocationException("The memories of the store cannot be larger than " + store.Options.MaxTotalMemorySize + " bytes");
 
             Base = (byte*)block.Address;
             _sharedBlock = block;
-            _reportedBytes = (long)block.Capacity;
             _maxByteLength = Math.Min(_maxByteLength, block.Capacity / WasmMemoryType.PageSize * WasmMemoryType.PageSize);
-            _telemetry.RecordMemoryUsage(_reportedBytes, shared: true);
+            _allotment.SetUsage((long)block.Capacity);
+            GC.SuppressFinalize(this);
         }
         else if (useNativeMemory && byteLength > 0 && !Info.IsReadByHost)
         {
@@ -231,22 +225,8 @@ internal sealed unsafe class ManagedMemory : WasmMemory
         else
         {
             SetData(GC.AllocateArray<byte>(checked((int)byteLength), pinned: true), byteLength);
+            GC.SuppressFinalize(this);
         }
-    }
-
-    private bool TryAddToBudget(long size)
-    {
-        if (!_budget.TryGrow(size))
-            return false;
-
-        Interlocked.Add(ref _budgetSize, size);
-        return true;
-    }
-
-    private void RemoveFromBudget(long size)
-    {
-        Interlocked.Add(ref _budgetSize, -size);
-        _budget.Remove(size);
     }
 
     /// <summary>Sets the array of the bytes, which can have spare bytes after the memory.</summary>
@@ -260,9 +240,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
     {
         Base = address;
         Volatile.Write(ref _byteLength, length);
-        var delta = (long)length - _reportedBytes;
-        _reportedBytes = (long)length;
-        _telemetry.RecordMemoryUsage(delta, shared: false);
+        _allotment.SetUsage((long)length);
     }
 
     /// <summary>Allocates zeroed bytes: the pages of a large block are zeroed by the operating system when they are used.</summary>
@@ -296,6 +274,9 @@ internal sealed unsafe class ManagedMemory : WasmMemory
                 FreeReplacedNativeMemory(native);
                 GC.RemoveMemoryPressure((long)length);
                 Info.IsReadByHost = true;
+
+                // The memory has no native memory anymore, except the one of the leases, which is released at their end
+                GC.SuppressFinalize(this);
             }
 
             GC.KeepAlive(existing);
@@ -327,9 +308,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
             SetBytes(null, 0);
             NativeMemory.Free(native);
             GC.RemoveMemoryPressure((long)length);
-            ReleaseBudget();
-
-            // The size of the memory is already removed from the metric
+            _allotment.Release();
             GC.SuppressFinalize(this);
         }
     }
@@ -351,7 +330,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
 
                 // The bytes of an array are already in the budget
                 var added = _sharedBlock is PinnedArraySharedMemoryBlock ? 0 : (long)(delta * WasmMemoryType.PageSize);
-                if (!TryAddToBudget(added))
+                if (!_allotment.TryGrow(added))
                     return -1;
 
                 var grown = false;
@@ -363,7 +342,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
                 {
                     if (!grown)
                     {
-                        RemoveFromBudget(added);
+                        _allotment.Remove(added);
                     }
                 }
 
@@ -384,7 +363,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
             return -1;
 
         var newLength = length + (delta * WasmMemoryType.PageSize);
-        if (!TryAddToBudget((long)(newLength - length)))
+        if (!_allotment.TryGrow((long)(newLength - length)))
             return -1;
 
         try
@@ -399,7 +378,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
             }
             catch (OutOfMemoryException)
             {
-                RemoveFromBudget((long)(newLength - length));
+                _allotment.Remove((long)(newLength - length));
                 return -1;
             }
         }
@@ -530,7 +509,9 @@ internal sealed unsafe class ManagedMemory : WasmMemory
             throw new NotSupportedException("The memory is not shared");
 
         var pointer = GetAtomicAddress(address, 0, 4);
-        return AtomicWaiters.Notify((nint)pointer, count);
+        var notified = AtomicWaiters.Notify((nint)pointer, count);
+        GC.KeepAlive(this);
+        return notified;
     }
 
     public override WasmWaitResult AtomicWait(ulong address, long expected, int size, TimeSpan? timeout, WasmWaitSignal? signal = null)
@@ -539,7 +520,11 @@ internal sealed unsafe class ManagedMemory : WasmMemory
             throw new NotSupportedException("The memory is not shared");
 
         var pointer = GetAtomicAddress(address, 0, size);
-        return AtomicWaiters.Wait(pointer, expected, size, timeout, signal);
+        var result = AtomicWaiters.Wait(pointer, expected, size, timeout, signal);
+
+        // The bytes are freed when the memory is collected: the host may not use it during the wait
+        GC.KeepAlive(this);
+        return result;
     }
 
     internal void RaiseDataChanged() => OnDataChanged();

@@ -126,3 +126,53 @@ internal sealed class ResourceAllotment(StoreResources resources)
         _tableElements -= elements;
     }
 }
+
+/// <summary>
+/// The bytes of a memory in the budget of its store and in the memory usage metric, given back when the memory is collected. It does
+/// not reference the memory, whose bytes the GC can then free without waiting for a finalizer.
+/// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "MA0055:Do not use finalizer", Justification = "The bytes are given back when the memory is collected")]
+internal sealed class MemoryAllotment(ResourceBudget budget, long size, WasmEngineTelemetry telemetry, bool shared)
+{
+    private long _size = size;
+    private long _usage;
+
+    ~MemoryAllotment()
+    {
+        SetUsage(0);
+        budget.Remove(Interlocked.Exchange(ref _size, 0));
+    }
+
+    /// <summary>Adds bytes to the budget, or returns false when the limit is exceeded.</summary>
+    public bool TryGrow(long bytes)
+    {
+        if (!budget.TryGrow(bytes))
+            return false;
+
+        Interlocked.Add(ref _size, bytes);
+        return true;
+    }
+
+    /// <summary>Gives back bytes that could not be allocated.</summary>
+    public void Remove(long bytes)
+    {
+        Interlocked.Add(ref _size, -bytes);
+        budget.Remove(bytes);
+    }
+
+    /// <summary>Sets the bytes that the memory usage metric counts.</summary>
+    public void SetUsage(long bytes)
+    {
+        var delta = bytes - _usage;
+        _usage = bytes;
+        telemetry.RecordMemoryUsage(delta, shared);
+    }
+
+    /// <summary>Gives back all the bytes: the memory is released.</summary>
+    public void Release()
+    {
+        SetUsage(0);
+        budget.Remove(Interlocked.Exchange(ref _size, 0));
+        GC.SuppressFinalize(this);
+    }
+}

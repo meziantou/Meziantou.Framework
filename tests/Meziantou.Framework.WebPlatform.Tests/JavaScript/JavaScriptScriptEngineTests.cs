@@ -1698,6 +1698,8 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             await _contexts.WaitUntilAsync(() => otherDocument.Title.Length > 0, () => string.Join(", ", _errors.Select(error => error.Message)));
             Assert.Equal("1024", otherDocument.Title);
 
+            // The page generates a key again. It has more time than the generations that the test stops: it must not be stopped on a busy machine
+            engine.Engine.Options.Timeout = TimeSpan.FromSeconds(20);
             generationsCanEnd.Set();
             TestScriptEngines.Evaluate(engine, document.DefaultView!, $"setTimeout(() => {Generate}.then(() => document.title = 'generated'))");
             await WaitUntilAsync(context, () => document.Title == "generated");

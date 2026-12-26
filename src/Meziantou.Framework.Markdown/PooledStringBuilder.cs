@@ -110,6 +110,12 @@ internal sealed class PooledStringBuilder : IDisposable
         _length += value.Length;
     }
 
+    public void Remove(int index, int count)
+    {
+        _buffer.AsSpan(index + count, _length - index - count).CopyTo(_buffer.AsSpan(index));
+        _length -= count;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void AppendHtmlEscaped(ReadOnlySpan<char> text)
     {

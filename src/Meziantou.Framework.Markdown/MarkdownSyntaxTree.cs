@@ -44,28 +44,6 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
     // use: the ones of the tree and of the trees around it. They are read once for all the cells of the tree.
     private CellLabels? _cellLabels;
     private DocumentDefinitions? _definitions;
-    private GreenRenderCache? _greenRenderCache;
-
-    internal GreenRenderCache GetOrCreateGreenRenderCache()
-    {
-        return Volatile.Read(ref _greenRenderCache) ?? CreateCache();
-
-        GreenRenderCache CreateCache()
-        {
-            var cache = new GreenRenderCache();
-            return Interlocked.CompareExchange(ref _greenRenderCache, cache, comparand: null) ?? cache;
-        }
-    }
-
-    internal sealed class GreenRenderCache
-    {
-        public Dictionary<string, (string Destination, string? Title)>? Definitions;
-        public HeadingCache? Headings;
-    }
-
-    internal sealed record HeadingCache(
-        string[] Ids,
-        Dictionary<string, string>? ByLabel);
 
     private sealed record CellLabels(SharedLabels References, SharedLabels Footnotes);
 

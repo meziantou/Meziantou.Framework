@@ -50,6 +50,8 @@ internal sealed class MarkdownRenderingLimits(int sourceLength)
     }
 
     /// <summary>Counts the title of an abbreviation, and returns whether it is within the limit.</summary>
+    public bool TryAddReference(int length) => TryAdd(ref _referenceLength, length);
+
     public bool TryAddAbbreviation(string title) => TryAdd(ref _abbreviationLength, title.Length);
 
     /// <summary>Counts the empty cells that complete the short rows of a pipe table. The rows of a table that would exceed the limit are not completed.</summary>

@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -15,10 +14,14 @@ using SyntaxList = Meziantou.Framework.Language.InternalSyntax.SyntaxList;
 namespace Meziantou.Framework.Markdown;
 
 /// <summary>
-/// Fast HTML renderer that walks the immutable <see cref="GreenNode"/> tree directly without materializing red
+/// HTML renderer that walks the immutable <see cref="GreenNode"/> tree directly without materializing red
 /// <see cref="SyntaxNode"/> wrappers, <see cref="Language.SyntaxToken"/> structs, or <see cref="ImmutableArray{T}"/> caches.
 /// </summary>
-internal static class MarkdownGreenHtmlRenderer
+/// <remarks>
+/// A green node has no position, and the same instance can be at several places of the document. The writer computes the position
+/// of each node as it goes down the tree, and identifies a node by its position, never by its reference alone.
+/// </remarks>
+internal static partial class MarkdownGreenHtmlRenderer
 {
     public static bool CanRender(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool plainText, bool unreferencedFootnotes)
     {
@@ -49,73 +52,99 @@ internal static class MarkdownGreenHtmlRenderer
 
     public static string Render(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions)
     {
-        var root = tree.GetRoot().Green;
-        var writer = new GreenWriter(tree, root, rendererOptions);
+        using var writer = Write(tree, rendererOptions);
+        return writer.ToString();
+    }
+
+    // Writes the HTML into a writer that the caller disposes
+    private static GreenWriter Write(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions)
+    {
+        var length = tree.GetText().Length;
+        var writer = new GreenWriter(tree, rendererOptions, new MarkdownRenderingLimits(length));
         try
         {
-            writer.WriteBlocks(root);
-            return writer.ToString();
+            writer.WriteDocument();
+            return writer;
         }
-        finally
+        catch
         {
+            // A callback of the options can throw: the caller does not get the writer to dispose
             writer.Dispose();
+            throw;
         }
     }
 
-    private ref struct GreenWriter
+    internal sealed partial class GreenWriter : IDisposable
     {
-        private const long MaximumAutocompletedCells = 0x80000;
-
-        private readonly MarkdownSyntaxTree _tree;
-        private readonly GreenNode _document;
         private readonly MarkdownParseOptions _options;
         private readonly MarkdownHtmlRendererOptions _rendererOptions;
+        private readonly MarkdownRenderingLimits _limits;
         private readonly PooledStringBuilder _output;
         private PooledStringBuilder? _scratch;
         private PooledStringBuilder? _urlScratch;
+
+        // Where the text that is not content goes: the tags, the attributes and the HTML
+        private readonly PooledStringBuilder _markup;
 
         private readonly bool _tagFilter;
         private readonly bool _hardLineBreaks;
         private readonly bool _diagrams;
         private readonly bool _autoIdentifiers;
-        private readonly bool _autoLink;
         private readonly bool _mediaLinks;
         private readonly bool _genericAttributes;
         private readonly bool _hasLinkRel;
 
+        // The document of the nodes that are written
+        private MarkdownGreenDocument _document;
+
+        // Whether the next block is the first of a custom container, of a footer or of a definition
         private bool _firstInContainer;
         private bool _paragraphOnNewLineInDefinition;
+
+        // Whether the definition list that is written is the first block of its container
+        private bool _isFirstBlock;
+
+        // Whether the paragraphs are in a tight list or in a footer, where they have no <p>
         private bool _inTightList;
         private bool _inFooter;
-        private bool _inTableCell;
         private int _blockQuoteDepth;
-        private readonly long _maximumCopiedLength;
-        private long _referenceLength;
-        private long _autocompletedCells;
-        private string? _pendingCheckbox;
 
-        private Dictionary<string, (string Destination, string? Title)>? _definitions;
-        private Dictionary<string, string>? _headingsByLabel;
-        private string[]? _headingIds;
+        // The index after the one of the last heading that was written
         private int _headingIndex;
 
-        public GreenWriter(MarkdownSyntaxTree tree, GreenNode document, MarkdownHtmlRendererOptions rendererOptions)
+        // In a cell of a table, a pipe escaped by a backslash is a pipe, even in a code span or a link destination: for the text
+        // that the table writes, and for the nodes that are in a cell
+        private bool _inTableCell;
+        private bool _nodeInTableCell;
+
+        // The positions of the text tokens whose whitespace is trimmed at the start and at the end of a cell of a pipe table
+        private int _trimmedStart = -1;
+        private int _trimmedEnd = -1;
+
+        // Whether a text token is not always written as it is: it is in a cell, or some are trimmed
+        private bool _changesText;
+
+        // The checkbox of a task list item, which its first paragraph starts with
+        private string? _pendingCheckbox;
+
+        public GreenWriter(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, MarkdownRenderingLimits limits)
         {
-            _tree = tree;
-            _document = document;
             var options = tree.Options;
+            _document = tree.GetRoot().GreenDocument;
             _options = options;
             _rendererOptions = rendererOptions;
+            _limits = limits;
+
+            // The HTML is longer than the Markdown: the buffer starts at up to twice its length, so that it is rarely copied
             var sourceLength = tree.GetText().Length;
-            _maximumCopiedLength = Math.Max(100_000, sourceLength);
             _output = new PooledStringBuilder(sourceLength + Math.Min(sourceLength, 1 << 20) + 16);
+            _markup = _output;
 
             var extensions = options.Extensions;
             _tagFilter = extensions.HasFlag(MarkdownExtensions.TagFilter);
             _hardLineBreaks = extensions.HasFlag(MarkdownExtensions.HardLineBreaks);
             _diagrams = extensions.HasFlag(MarkdownExtensions.Diagrams);
             _autoIdentifiers = extensions.HasFlag(MarkdownExtensions.AutoIdentifiers);
-            _autoLink = _autoIdentifiers && options.AutoIdentifierOptions.HasFlag(MarkdownAutoIdentifierOptions.AutoLink);
             _mediaLinks = extensions.HasFlag(MarkdownExtensions.MediaLinks);
             _genericAttributes = extensions.HasFlag(MarkdownExtensions.GenericAttributes);
             _hasLinkRel = !string.IsNullOrWhiteSpace(rendererOptions.LinkRel);
@@ -125,13 +154,20 @@ internal static class MarkdownGreenHtmlRenderer
 
         private PooledStringBuilder UrlScratch => _urlScratch ??= new PooledStringBuilder(128);
 
-        public override readonly string ToString() => _output.ToString();
+        public ReadOnlySpan<char> Written => _output.AsSpan();
+
+        public override string ToString() => _output.ToString();
 
         public void Dispose()
         {
             _output.Dispose();
             _scratch?.Dispose();
             _urlScratch?.Dispose();
+        }
+
+        public void WriteDocument()
+        {
+            WriteBlocks(_document.Root!, position: 0, red: null);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -144,6 +180,9 @@ internal static class MarkdownGreenHtmlRenderer
             }
         }
 
+        // Before a block that starts on a new line only when it is not the first block of a custom container, which is written just
+        // after the <div>, or of a definition, after the <dd>: a paragraph, a heading, a thematic break, HTML. In a definition, a
+        // paragraph starts on a new line when the definition list is not the first block of its container.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void CrUnlessFirstInContainer(bool paragraph = false)
         {
@@ -159,7 +198,21 @@ internal static class MarkdownGreenHtmlRenderer
             Cr();
         }
 
-        public void WriteBlocks(GreenNode container, bool containerIsFirstBlock = true, bool inheritFirstBlock = false)
+        // The syntax node of a child: only the node renderers need the syntax nodes, and red is null when there is none
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static MarkdownSyntaxNode? GetRedChild(MarkdownSyntaxNode? red, GreenNode slot, int index) => red is null ? null : GetRedChildCore(red, slot, index);
+
+        private static MarkdownSyntaxNode? GetRedChildCore(MarkdownSyntaxNode red, GreenNode slot, int index)
+        {
+            if (red.GetNodeSlot(0) is not { } redSlot)
+            {
+                return null;
+            }
+
+            return (MarkdownSyntaxNode?)(slot.IsList ? redSlot.GetNodeSlot(index) : redSlot);
+        }
+
+        private void WriteBlocks(GreenNode container, int position, MarkdownSyntaxNode? red)
         {
             var slot = container.GetSlot(0);
             if (slot is null)
@@ -167,123 +220,69 @@ internal static class MarkdownGreenHtmlRenderer
                 return;
             }
 
-            if (slot is SyntaxList.WithManyChildren many)
-            {
-                var isFirst = true;
-                var children = many.Children;
-                for (var i = 0; i < children.Length; i++)
-                {
-                    var child = children[i];
-                    if (!child.IsToken)
-                    {
-                        WriteBlock(child, isFirstBlock: inheritFirstBlock ? containerIsFirstBlock : isFirst);
-                        isFirst = false;
-                    }
-                }
-
-                return;
-            }
-
             if (!slot.IsList)
             {
-                if (!slot.IsToken)
+                if (IsBlock(slot))
                 {
-                    WriteBlock(slot, isFirstBlock: inheritFirstBlock ? containerIsFirstBlock : true);
+                    _isFirstBlock = true;
+                    WriteBlock(slot, position, GetRedChild(red, slot, 0));
                 }
 
                 return;
             }
 
+            var children = (slot as SyntaxList.WithManyChildren)?.Children;
+            var redChildren = red?.GetNodeSlot(0);
+            var isFirst = true;
+            var count = slot.SlotCount;
+            for (var i = 0; i < count; i++)
             {
-                var isFirst = true;
-                var count = slot.SlotCount;
-                for (var i = 0; i < count; i++)
+                var child = children is not null ? children[i] : slot.GetSlot(i)!;
+                if (IsBlock(child))
                 {
-                    var child = slot.GetSlot(i);
-                    if (child is not null && !child.IsToken)
-                    {
-                        WriteBlock(child, isFirstBlock: inheritFirstBlock ? containerIsFirstBlock : isFirst);
-                        isFirst = false;
-                    }
+                    _isFirstBlock = isFirst;
+                    WriteBlock(child, position, (MarkdownSyntaxNode?)redChildren?.GetNodeSlot(i));
+                    isFirst = false;
                 }
+
+                position += child.FullWidth;
             }
         }
 
-        private void WriteBlock(GreenNode block, bool isFirstBlock)
+        private void WriteBlock(GreenNode block, int position, MarkdownSyntaxNode? red)
         {
             switch ((SyntaxKind)block.RawKind)
             {
                 case SyntaxKind.Paragraph:
-                {
-                    var tight = _inTightList || _inFooter;
-                    if (tight)
-                    {
-                        _firstInContainer = false;
-                    }
-                    else
-                    {
-                        CrUnlessFirstInContainer(paragraph: true);
-                        _output.Append("<p>");
-                    }
-
-                    if (_pendingCheckbox is not null)
-                    {
-                        _output.Append(_pendingCheckbox);
-                        _pendingCheckbox = null;
-                    }
-
-                    WriteInlines(block);
-
-                    if (_inFooter)
-                    {
-                        _firstInContainer = true;
-                    }
-
-                    if (!tight)
-                    {
-                        _output.Append("</p>");
-                        Cr();
-                    }
-
+                    WriteParagraph(block, position, red);
                     break;
-                }
 
                 case SyntaxKind.AtxHeading or SyntaxKind.SetextHeading:
-                    WriteHeading(block);
+                    WriteHeading(block, position, red);
                     break;
 
                 case SyntaxKind.ThematicBreak:
                     CrUnlessFirstInContainer();
-                    _output.Append("<hr />");
+                    _markup.Append("<hr />");
                     Cr();
                     break;
 
                 case SyntaxKind.BlockQuote:
-                {
                     Cr();
-                    _output.Append("<blockquote>");
+                    AppendTag("<blockquote>", block, position);
                     Cr();
-                    var prevTight = _inTightList;
-                    var prevFooter = _inFooter;
-                    _inTightList = false;
-                    _inFooter = false;
-                    _blockQuoteDepth++;
-                    WriteBlocks(block);
-                    _blockQuoteDepth--;
-                    _inTightList = prevTight;
-                    _inFooter = prevFooter;
+                    WriteQuotedBlocks(block, position, red);
                     Cr();
-                    _output.Append("</blockquote>");
+                    _markup.Append("</blockquote>");
                     Cr();
                     break;
-                }
 
                 case SyntaxKind.List:
-                    WriteList(block);
+                    WriteList(block, position, red);
                     break;
 
                 case SyntaxKind.FencedCodeBlock or SyntaxKind.IndentedCodeBlock:
-                    WriteCodeBlock(block);
+                    WriteCodeBlock(block, position);
                     break;
 
                 case SyntaxKind.HtmlBlock:
@@ -293,82 +292,145 @@ internal static class MarkdownGreenHtmlRenderer
                     break;
 
                 case SyntaxKind.Table:
-                    WriteGfmTable(block);
+                    WriteGfmTable(block, position, red);
                     break;
 
                 case SyntaxKind.PipeTable:
-                    WritePipeTable(block);
+                    WritePipeTable(block, position, red);
                     break;
 
                 case SyntaxKind.Alert:
-                    WriteAlert(block);
+                    WriteAlertStart(block, position);
+                    WriteQuotedBlocks(block, position, red);
+                    Cr();
+                    _markup.Append("</div>");
+                    Cr();
                     break;
 
                 case SyntaxKind.CustomContainer:
-                    WriteCustomContainer(block);
+                    // The first block is just after the <div>, and the </div> just after the last block
+                    WriteCustomContainerStart(block, position);
+                    _firstInContainer = true;
+                    WriteBlocks(block, position, red);
+                    _firstInContainer = false;
+                    _markup.Append("</div>");
+                    Cr();
                     break;
 
                 case SyntaxKind.DefinitionList:
-                    WriteDefinitionList(block, isFirstBlock);
+                    WriteDefinitionList(block, position, red);
                     break;
 
                 case SyntaxKind.Figure:
+                    // The </figure> is just after the last block
                     Cr();
-                    _output.Append("<figure>\n");
-                    WriteBlocks(block);
-                    _output.Append("</figure>");
+                    AppendTag("<figure>", block, position);
+                    _markup.Append('\n');
+                    WriteBlocks(block, position, red);
+                    _markup.Append("</figure>");
                     Cr();
                     break;
 
                 case SyntaxKind.FigureCaption:
                     Cr();
-                    _output.Append("<figcaption>");
-                    WriteInlines(block);
-                    _output.Append("</figcaption>");
+                    AppendTag("<figcaption>", block, position);
+                    WriteInlines(block, position, red);
+                    _markup.Append("</figcaption>");
                     Cr();
                     break;
 
                 case SyntaxKind.Footer:
-                {
-                    Cr();
-                    _output.Append("<footer>");
-                    var prevTight = _inTightList;
-                    var prevFooter = _inFooter;
-                    _inTightList = false;
-                    _inFooter = true;
-                    _firstInContainer = true;
-                    WriteBlocks(block);
-                    _firstInContainer = false;
-                    _inTightList = prevTight;
-                    _inFooter = prevFooter;
-                    _output.Append("</footer>");
-                    Cr();
+                    WriteFooter(block, position, red);
                     break;
-                }
 
                 case SyntaxKind.MathBlock:
-                    WriteMathBlock(block);
+                    WriteMathBlock(block, position);
                     break;
             }
         }
 
-        private void WriteHeading(GreenNode heading)
+        private void WriteParagraph(GreenNode paragraph, int position, MarkdownSyntaxNode? red)
         {
-            var isSetext = heading.RawKind == (int)SyntaxKind.SetextHeading;
-            var level = GetHeadingLevel(heading, isSetext);
-            CrUnlessFirstInContainer();
-            _output.Append("<h").Append((char)('0' + level));
-            if (_autoIdentifiers)
+            var tight = _inTightList || _inFooter;
+            if (tight)
             {
-                var id = GetNextHeadingId();
-                _output.Append(" id=\"");
-                AppendPrefixedId(id);
-                _output.Append('"');
+                _firstInContainer = false;
+            }
+            else
+            {
+                CrUnlessFirstInContainer(paragraph: true);
+                AppendTag("<p>", paragraph, position);
             }
 
-            _output.Append('>');
-            WriteInlines(heading, keepTrailingLineBreak: true, skippedKind: SyntaxKind.AtxHeadingMarkerToken, otherSkippedKind: SyntaxKind.AtxHeadingClosingSequenceToken, lastSkippedKind: SyntaxKind.SetextHeadingUnderlineToken);
-            _output.Append("</h").Append((char)('0' + level)).Append('>');
+            if (_pendingCheckbox is not null)
+            {
+                _output.Append(_pendingCheckbox);
+                _pendingCheckbox = null;
+            }
+
+            WriteInlines(paragraph, position, red);
+
+            // In a footer, a heading, a thematic break or HTML does not start on a new line after a paragraph
+            if (_inFooter)
+            {
+                _firstInContainer = true;
+            }
+
+            if (!tight)
+            {
+                _markup.Append("</p>");
+                Cr();
+            }
+        }
+
+        // The blocks of a block quote or of an alert, whose paragraphs do not follow the list around it
+        private void WriteQuotedBlocks(GreenNode quote, int position, MarkdownSyntaxNode? red)
+        {
+            var inTightList = _inTightList;
+            var inFooter = _inFooter;
+            _inTightList = false;
+            _inFooter = false;
+            _blockQuoteDepth++;
+            WriteBlocks(quote, position, red);
+            _blockQuoteDepth--;
+            _inTightList = inTightList;
+            _inFooter = inFooter;
+        }
+
+        private void WriteFooter(GreenNode footer, int position, MarkdownSyntaxNode? red)
+        {
+            // The first block is just after the <footer>, and the </footer> just after the last block
+            Cr();
+            AppendTag("<footer>", footer, position);
+            var inTightList = _inTightList;
+            var inFooter = _inFooter;
+            _inTightList = false;
+            _inFooter = true;
+            _firstInContainer = true;
+            WriteBlocks(footer, position, red);
+            _firstInContainer = false;
+            _inTightList = inTightList;
+            _inFooter = inFooter;
+            _markup.Append("</footer>");
+            Cr();
+        }
+
+        private void WriteHeading(GreenNode heading, int position, MarkdownSyntaxNode? red)
+        {
+            var level = GetHeadingLevel(heading, isSetext: heading.RawKind == (int)SyntaxKind.SetextHeading);
+            CrUnlessFirstInContainer();
+            _markup.Append("<h").Append((char)('0' + level));
+            var id = _autoIdentifiers ? GetHeadingId(position) : null;
+            if (id is not null)
+            {
+                _markup.Append(" id=\"");
+                AppendPrefixedId(id);
+                _markup.Append('"');
+            }
+
+            _markup.Append('>');
+            WriteInlines(heading, position, red, start: 0, end: int.MaxValue, keepTrailingLineBreak: true);
+            _markup.Append("</h").Append((char)('0' + level)).Append('>');
             Cr();
         }
 
@@ -416,11 +478,26 @@ internal static class MarkdownGreenHtmlRenderer
             }
         }
 
-        private void WriteAlert(GreenNode alert)
+        private void WriteAlertStart(GreenNode alert, int position)
         {
-            var alertKind = ReadOnlySpan<char>.Empty;
-            var slot = alert.GetSlot(0);
-            if (slot is not null)
+            var kind = GetAlertKind(alert);
+            Cr();
+            _markup.Append("<div class=\"markdown-alert markdown-alert-");
+            foreach (var c in kind)
+            {
+                _markup.Append(char.ToLowerInvariant(c));
+            }
+
+            _markup.Append("\">\n");
+            if (MarkdownHtmlRenderer.AlertTitlesLookup.TryGetValue(kind, out var title))
+            {
+                _markup.Append(title).Append('\n');
+            }
+        }
+
+        private static ReadOnlySpan<char> GetAlertKind(GreenNode alert)
+        {
+            if (alert.GetSlot(0) is { } slot)
             {
                 var count = slot.IsList ? slot.SlotCount : 1;
                 for (var i = 0; i < count; i++)
@@ -428,354 +505,285 @@ internal static class MarkdownGreenHtmlRenderer
                     var child = slot.IsList ? slot.GetSlot(i) : slot;
                     if (child is { RawKind: (int)SyntaxKind.Paragraph } && GetFirstDirectToken(child) is { RawKind: (int)SyntaxKind.AlertKindToken } token)
                     {
-                        alertKind = token.Text.AsSpan(2, token.Text.Length - 3);
-                        break;
+                        return token.Text.AsSpan(2, token.Text.Length - 3);
                     }
                 }
             }
 
+            return [];
+        }
+
+        private void WriteCustomContainerStart(GreenNode container, int position)
+        {
             Cr();
-            _output.Append("<div class=\"markdown-alert markdown-alert-");
-            for (var i = 0; i < alertKind.Length; i++)
+            var name = FindDirectToken(container, SyntaxKind.InfoStringToken) is { } infoToken ? MarkdownText.Unescape(infoToken.Text.AsSpan(), Scratch) : [];
+            if (name.IsEmpty)
             {
-                _output.Append(char.ToLowerInvariant(alertKind[i]));
+                _markup.Append("<div>");
+                return;
             }
 
-            _output.Append("\">\n");
-            if (MarkdownHtmlRenderer.AlertTitlesLookup.TryGetValue(alertKind, out var title))
+            _markup.Append("<div class=\"");
+            AppendAttributeEscaped(name);
+            _markup.Append("\">");
+        }
+
+        // The terms, then the blocks of the definition in <dd>, where a paragraph alone is written without <p>
+        private void WriteDefinitionList(GreenNode list, int position, MarkdownSyntaxNode? red)
+        {
+            var isFirstBlock = _isFirstBlock;
+            Cr();
+            AppendTag("<dl>", list, position);
+            _markup.Append('\n');
+            if (list.GetSlot(0) is { } slot)
             {
-                _output.Append(title).Append('\n');
+                var count = slot.IsList ? slot.SlotCount : 1;
+                for (var i = 0; i < count; i++)
+                {
+                    var item = slot.IsList ? slot.GetSlot(i)! : slot;
+                    if (item.RawKind == (int)SyntaxKind.DefinitionItem)
+                    {
+                        WriteDefinitionItem(item, position, GetRedChild(red, slot, i), isFirstBlock);
+                    }
+
+                    position += item.FullWidth;
+                }
             }
 
-            var prevTight = _inTightList;
-            var prevFooter = _inFooter;
-            _inTightList = false;
-            _inFooter = false;
-            _blockQuoteDepth++;
-            WriteBlocks(alert);
-            _blockQuoteDepth--;
-            _inTightList = prevTight;
-            _inFooter = prevFooter;
             Cr();
-            _output.Append("</div>");
+            _markup.Append("</dl>");
             Cr();
         }
 
-        private void WriteCustomContainer(GreenNode container)
+        private void WriteDefinitionItem(GreenNode item, int position, MarkdownSyntaxNode? red, bool isFirstBlock)
         {
-            Cr();
-            var infoToken = FindDirectToken(container, SyntaxKind.InfoStringToken);
-            if (infoToken is not null)
+            if (item.GetSlot(0) is not { } slot)
             {
-                var name = MarkdownText.Unescape(infoToken.Text.AsSpan(), Scratch);
-                if (!name.IsEmpty)
-                {
-                    _output.Append("<div class=\"");
-                    AppendAttributeEscaped(name);
-                    _output.Append("\">");
-                }
-                else
-                {
-                    _output.Append("<div>");
-                }
-            }
-            else
-            {
-                _output.Append("<div>");
+                return;
             }
 
-            _firstInContainer = true;
-            WriteBlocks(container);
-            _firstInContainer = false;
-            _output.Append("</div>");
-            Cr();
-        }
-
-        private void WriteDefinitionList(GreenNode list, bool isFirstBlockInContainer)
-        {
-            Cr();
-            _output.Append("<dl>\n");
-            var paragraphOnNewLine = !isFirstBlockInContainer;
-            var listSlot = list.GetSlot(0);
-            if (listSlot is not null)
+            var blankLineCount = 0;
+            var blockCount = 0;
+            GreenNode? singleBlock = null;
+            var singleBlockIndex = 0;
+            var singleBlockPosition = 0;
+            var childPosition = position;
+            var count = slot.IsList ? slot.SlotCount : 1;
+            for (var i = 0; i < count; i++)
             {
-                var itemCount = listSlot.IsList ? listSlot.SlotCount : 1;
-                for (var i = 0; i < itemCount; i++)
+                var child = slot.IsList ? slot.GetSlot(i)! : slot;
+                if (child.RawKind == (int)SyntaxKind.DefinitionTerm)
                 {
-                    var item = listSlot.IsList ? listSlot.GetSlot(i) : listSlot;
-                    if (item is not { RawKind: (int)SyntaxKind.DefinitionItem })
-                    {
-                        if (_autoIdentifiers && item is { IsToken: false })
-                        {
-                            _headingIndex += CountHeadings(item);
-                        }
-
-                        continue;
-                    }
-
-                    var itemSlot = item.GetSlot(0);
-                    if (itemSlot is null)
-                    {
-                        continue;
-                    }
-
-                    var blankLineCount = 0;
-                    var blockCount = 0;
-                    GreenNode? singleBlock = null;
-                    var childCount = itemSlot.IsList ? itemSlot.SlotCount : 1;
-                    for (var j = 0; j < childCount; j++)
-                    {
-                        var child = itemSlot.IsList ? itemSlot.GetSlot(j)! : itemSlot;
-                        if (child.RawKind == (int)SyntaxKind.DefinitionTerm)
-                        {
-                            _output.Append("<dt>");
-                            WriteInlines(child);
-                            _output.Append("</dt>");
-                            Cr();
-                        }
-                        else if (child.RawKind == (int)SyntaxKind.DefinitionMarkerToken)
-                        {
-                            blankLineCount = child is SyntaxTokenWithValue<int> intToken ? intToken.TypedValue : 0;
-                        }
-                        else if (!child.IsToken && child.RawKind is not ((int)SyntaxKind.LinkReferenceDefinition or (int)SyntaxKind.AbbreviationDefinition))
-                        {
-                            blockCount++;
-                            singleBlock = child;
-                        }
-                    }
-
-                    if (blockCount == 0 && blankLineCount == 0)
-                    {
-                        continue;
-                    }
-
-                    _output.Append("<dd>");
-                    if (blockCount == 1 && singleBlock!.RawKind == (int)SyntaxKind.Paragraph && blankLineCount == 0)
-                    {
-                        WriteInlines(singleBlock);
-                        _output.Append("</dd>");
-                        Cr();
-                        continue;
-                    }
-
-                    var prevTight = _inTightList;
-                    _inTightList = false;
-                    _firstInContainer = true;
-                    _paragraphOnNewLineInDefinition = paragraphOnNewLine;
-                    for (var j = 0; j < childCount; j++)
-                    {
-                        var child = itemSlot.IsList ? itemSlot.GetSlot(j)! : itemSlot;
-                        if (!child.IsToken && child.RawKind is not ((int)SyntaxKind.DefinitionTerm or (int)SyntaxKind.LinkReferenceDefinition or (int)SyntaxKind.AbbreviationDefinition))
-                        {
-                            WriteBlock(child, isFirstBlock: isFirstBlockInContainer);
-                        }
-                    }
-
-                    _inTightList = prevTight;
-                    _firstInContainer = false;
-                    _paragraphOnNewLineInDefinition = false;
+                    AppendTag("<dt>", child, childPosition);
+                    WriteInlines(child, childPosition, GetRedChild(red, slot, i));
+                    _markup.Append("</dt>");
                     Cr();
-                    _output.Append("</dd>\n");
                 }
+                else if (child.RawKind == (int)SyntaxKind.DefinitionMarkerToken)
+                {
+                    blankLineCount = child is SyntaxTokenWithValue<int> intToken ? intToken.TypedValue : 0;
+                }
+                else if (IsDefinitionBlock(child))
+                {
+                    blockCount++;
+                    singleBlock = child;
+                    singleBlockIndex = i;
+                    singleBlockPosition = childPosition;
+                }
+
+                childPosition += child.FullWidth;
             }
 
-            Cr();
-            _output.Append("</dl>");
-            Cr();
-        }
-
-        private void WriteList(GreenNode list)
-        {
-            Cr();
-            var listSlot = list.GetSlot(0);
-            GreenNode? firstItem = null;
-            if (listSlot is not null)
+            if (blockCount == 0 && blankLineCount == 0)
             {
-                if (!listSlot.IsList)
-                {
-                    if (listSlot.RawKind == (int)SyntaxKind.ListItem)
-                    {
-                        firstItem = listSlot;
-                    }
-                }
-                else
-                {
-                    for (var i = 0; i < listSlot.SlotCount; i++)
-                    {
-                        if (listSlot.GetSlot(i) is { RawKind: (int)SyntaxKind.ListItem } candidate)
-                        {
-                            firstItem = candidate;
-                            break;
-                        }
-                    }
-                }
+                return;
             }
 
-            var markerToken = firstItem is not null ? FindDirectToken(firstItem, SyntaxKind.ListMarkerToken) : null;
-            var markerText = markerToken?.Text ?? "";
-            var isOrdered = markerText.Length > 0 && markerText[0] is not ('-' or '+' or '*');
-            if (isOrdered)
+            AppendTag("<dd>", item, position);
+            if (blockCount == 1 && blankLineCount == 0 && singleBlock!.RawKind == (int)SyntaxKind.Paragraph)
             {
-                var orderedStyle = (MarkdownOrderedListStyle)(markerToken is SyntaxTokenWithValue<int> intToken ? intToken.TypedValue : 0);
-                var markerSpan = markerText.AsSpan(0, Math.Max(markerText.Length - 1, 0));
-                var startNumber = orderedStyle switch
-                {
-                    MarkdownOrderedListStyle.LowerAlpha or MarkdownOrderedListStyle.UpperAlpha => (markerSpan[0] | 0x20) - 'a' + 1,
-                    MarkdownOrderedListStyle.LowerRoman or MarkdownOrderedListStyle.UpperRoman => BlockParser.RomanToNumber(markerSpan),
-                    _ => int.Parse(markerSpan, CultureInfo.InvariantCulture),
-                };
-
-                _output.Append("<ol");
-                switch (orderedStyle)
-                {
-                    case MarkdownOrderedListStyle.LowerAlpha:
-                        _output.Append(" type=\"a\"");
-                        break;
-                    case MarkdownOrderedListStyle.UpperAlpha:
-                        _output.Append(" type=\"A\"");
-                        break;
-                    case MarkdownOrderedListStyle.LowerRoman:
-                        _output.Append(" type=\"i\"");
-                        break;
-                    case MarkdownOrderedListStyle.UpperRoman:
-                        _output.Append(" type=\"I\"");
-                        break;
-                }
-
-                if (startNumber != 1)
-                {
-                    _output.Append(" start=\"").Append(startNumber).Append('"');
-                }
-
-                _output.Append('>');
-            }
-            else
-            {
-                _output.Append("<ul>");
-            }
-
-            Cr();
-
-            var isTight = IsListTight(list, _blockQuoteDepth);
-            var prevTight = _inTightList;
-            var prevFooter = _inFooter;
-            _inTightList = isTight;
-            _inFooter = false;
-
-            if (listSlot is not null)
-            {
-                var count = listSlot.IsList ? listSlot.SlotCount : 1;
-                for (var i = 0; i < count; i++)
-                {
-                    var item = listSlot.IsList ? listSlot.GetSlot(i) : listSlot;
-                    if (item is { RawKind: (int)SyntaxKind.ListItem })
-                    {
-                        WriteListItem(item);
-                    }
-                    else if (_autoIdentifiers && item is { IsToken: false })
-                    {
-                        _headingIndex += CountHeadings(item);
-                    }
-                }
-            }
-
-            _inTightList = prevTight;
-            _inFooter = prevFooter;
-            Cr();
-            _output.Append(isOrdered ? "</ol>" : "</ul>");
-            Cr();
-        }
-
-        private void WriteListItem(GreenNode item)
-        {
-            _output.Append("<li>");
-            var itemSlot = item.GetSlot(0);
-            if (itemSlot is not null)
-            {
-                GreenToken? taskToken = null;
-                GreenNode? firstBlock = null;
-                var count = itemSlot.IsList ? itemSlot.SlotCount : 1;
-                for (var i = 0; i < count; i++)
-                {
-                    var child = itemSlot.IsList ? itemSlot.GetSlot(i)! : itemSlot;
-                    if (child.IsToken)
-                    {
-                        if (child.RawKind == (int)SyntaxKind.TaskListItemMarkerToken)
-                        {
-                            taskToken = (GreenToken)child;
-                        }
-                    }
-                    else if (firstBlock is null)
-                    {
-                        firstBlock = child;
-                        break;
-                    }
-                }
-
-                if (taskToken is not null)
-                {
-                    var checkbox = taskToken.Text[1] != ' '
-                        ? "<input checked=\"\" disabled=\"\" type=\"checkbox\"> "
-                        : "<input disabled=\"\" type=\"checkbox\"> ";
-                    if (firstBlock is { RawKind: (int)SyntaxKind.Paragraph })
-                    {
-                        _pendingCheckbox = checkbox;
-                    }
-                    else
-                    {
-                        _output.Append(checkbox);
-                    }
-                }
-
-                WriteBlocks(item);
-            }
-
-            _output.Append("</li>");
-            Cr();
-        }
-
-        private void WriteCodeBlock(GreenNode code)
-        {
-            var isFenced = code.RawKind == (int)SyntaxKind.FencedCodeBlock;
-            var language = ReadOnlySpan<char>.Empty;
-            if (isFenced)
-            {
-                var infoToken = FindLeadingToken(code, SyntaxKind.InfoStringToken, stopAt: SyntaxKind.CodeLineToken);
-                if (infoToken is not null)
-                {
-                    var rawInfo = infoToken.Text.AsSpan();
-                    var info = rawInfo.ContainsAny('\\', '&') ? MarkdownText.Unescape(rawInfo, Scratch) : rawInfo;
-                    var space = info.IndexOfAny(' ', '\t');
-                    language = space < 0 ? info : info[..space];
-                }
-            }
-
-            if (_diagrams && isFenced && (language.SequenceEqual("mermaid") || language.SequenceEqual("nomnoml")))
-            {
-                var isMermaid = language[0] == 'm';
-                Cr();
-                _output.Append(isMermaid ? "<pre class=\"mermaid\">" : "<div class=\"nomnoml\">");
-                AppendCode(code, soft: true);
-                _output.Append(isMermaid ? "</pre>" : "</div>");
+                WriteUnwrappedParagraph(singleBlock, singleBlockPosition, GetRedChild(red, slot, singleBlockIndex));
+                _markup.Append("</dd>");
                 Cr();
                 return;
             }
 
-            Cr();
-            if (!language.IsEmpty)
+            // The paragraphs of a definition do not follow the list around it
+            var inTightList = _inTightList;
+            var inFooter = _inFooter;
+            _inTightList = false;
+            _inFooter = false;
+            _firstInContainer = true;
+            _paragraphOnNewLineInDefinition = !isFirstBlock;
+            childPosition = position;
+            for (var i = 0; i < count; i++)
             {
-                _output.Append("<pre><code class=\"language-");
-                AppendAttributeEscaped(language);
-                _output.Append("\">");
+                var child = slot.IsList ? slot.GetSlot(i)! : slot;
+                if (IsDefinitionBlock(child))
+                {
+                    _isFirstBlock = isFirstBlock;
+                    WriteBlock(child, childPosition, GetRedChild(red, slot, i));
+                }
+
+                childPosition += child.FullWidth;
+            }
+
+            _inTightList = inTightList;
+            _inFooter = inFooter;
+            _firstInContainer = false;
+            _paragraphOnNewLineInDefinition = false;
+            Cr();
+            _markup.Append("</dd>\n");
+
+            // The definitions of links and of abbreviations are not in the definition
+            static bool IsDefinitionBlock(GreenNode child) => IsBlock(child) && child.RawKind is not ((int)SyntaxKind.DefinitionTerm or (int)SyntaxKind.LinkReferenceDefinition or (int)SyntaxKind.AbbreviationDefinition);
+        }
+
+        // The paragraph that is the only block of a grid cell or of a definition, which is written without <p>
+        private void WriteUnwrappedParagraph(GreenNode paragraph, int position, MarkdownSyntaxNode? red) => WriteInlines(paragraph, position, red);
+
+        private void WriteList(GreenNode list, int position, MarkdownSyntaxNode? red)
+        {
+            var isOrdered = WriteListStart(list, position);
+            var inTightList = _inTightList;
+            var inFooter = _inFooter;
+            _inTightList = IsListTight(list, _blockQuoteDepth);
+            _inFooter = false;
+            if (list.GetSlot(0) is { } slot)
+            {
+                var count = slot.IsList ? slot.SlotCount : 1;
+                for (var i = 0; i < count; i++)
+                {
+                    var item = slot.IsList ? slot.GetSlot(i)! : slot;
+                    if (item.RawKind == (int)SyntaxKind.ListItem)
+                    {
+                        WriteListItemStart(item, position);
+                        WriteBlocks(item, position, GetRedChild(red, slot, i));
+                        _markup.Append("</li>");
+                        Cr();
+                    }
+
+                    position += item.FullWidth;
+                }
+            }
+
+            _inTightList = inTightList;
+            _inFooter = inFooter;
+            Cr();
+            _markup.Append(isOrdered ? "</ol>" : "</ul>");
+            Cr();
+        }
+
+        private bool WriteListStart(GreenNode list, int position)
+        {
+            Cr();
+            var markerToken = FindChild(list, SyntaxKind.ListItem) is { } firstItem ? FindDirectToken(firstItem, SyntaxKind.ListMarkerToken) : null;
+            var markerText = markerToken?.Text ?? "";
+            var isOrdered = markerText.Length > 0 && markerText[0] is not ('-' or '+' or '*');
+            if (!isOrdered)
+            {
+                AppendTag("<ul>", list, position);
+                Cr();
+                return false;
+            }
+
+            var orderedStyle = (MarkdownOrderedListStyle)(markerToken is SyntaxTokenWithValue<int> intToken ? intToken.TypedValue : 0);
+            var number = markerText.AsSpan(0, Math.Max(markerText.Length - 1, 0));
+            var start = orderedStyle switch
+            {
+                MarkdownOrderedListStyle.LowerAlpha or MarkdownOrderedListStyle.UpperAlpha => (number[0] | 0x20) - 'a' + 1,
+                MarkdownOrderedListStyle.LowerRoman or MarkdownOrderedListStyle.UpperRoman => BlockParser.RomanToNumber(number),
+                _ => int.Parse(number, CultureInfo.InvariantCulture),
+            };
+
+            var type = orderedStyle switch
+            {
+                MarkdownOrderedListStyle.LowerAlpha => " type=\"a\"",
+                MarkdownOrderedListStyle.UpperAlpha => " type=\"A\"",
+                MarkdownOrderedListStyle.LowerRoman => " type=\"i\"",
+                MarkdownOrderedListStyle.UpperRoman => " type=\"I\"",
+                _ => "",
+            };
+
+            _markup.Append("<ol").Append(type);
+            if (start != 1)
+            {
+                _markup.Append(" start=\"").Append(start).Append('"');
+            }
+
+            _markup.Append('>');
+            Cr();
+            return true;
+        }
+
+        private void WriteListItemStart(GreenNode item, int position)
+        {
+            AppendTag("<li>", item, position);
+            if (FindDirectToken(item, SyntaxKind.TaskListItemMarkerToken) is not { } taskToken)
+            {
+                return;
+            }
+
+            // The checkbox starts the first paragraph, or the item when it starts with another block
+            var isChecked = taskToken.Text[1] != ' ';
+            var checkbox = isChecked ? "<input checked=\"\" disabled=\"\" type=\"checkbox\"> " : "<input disabled=\"\" type=\"checkbox\"> ";
+            if (GetFirstBlock(item) is { RawKind: (int)SyntaxKind.Paragraph })
+            {
+                _pendingCheckbox = checkbox;
             }
             else
             {
-                _output.Append("<pre><code>");
+                _output.Append(checkbox);
+            }
+        }
+
+        private void WriteCodeBlock(GreenNode code, int position)
+        {
+            var isFenced = code.RawKind == (int)SyntaxKind.FencedCodeBlock;
+            var language = isFenced ? GetCodeLanguage(code) : [];
+            Cr();
+            if (_diagrams && isFenced && (language.SequenceEqual("mermaid") || language.SequenceEqual("nomnoml")))
+            {
+                // A diagram is its code, where only < and & are escaped, in the element that its script reads
+                var isMermaid = language[0] == 'm';
+                _markup.Append(isMermaid ? "<pre class=\"mermaid\">" : "<div class=\"nomnoml\">");
+                AppendCode(code, soft: true);
+                _markup.Append(isMermaid ? "</pre>" : "</div>");
+                Cr();
+                return;
+            }
+
+            if (language.IsEmpty)
+            {
+                _markup.Append("<pre><code>");
+            }
+            else
+            {
+                _markup.Append("<pre><code class=\"language-");
+                AppendAttributeEscaped(language);
+                _markup.Append("\">");
             }
 
             AppendCode(code, soft: false);
-            _output.Append("</code></pre>");
+            _markup.Append("</code></pre>");
             Cr();
+        }
+
+        private ReadOnlySpan<char> GetCodeLanguage(GreenNode code)
+        {
+            if (FindLeadingToken(code, SyntaxKind.InfoStringToken, stopAt: SyntaxKind.CodeLineToken) is not { } infoToken)
+            {
+                return [];
+            }
+
+            var info = infoToken.Text.AsSpan();
+            if (info.ContainsAny('\\', '&'))
+            {
+                info = MarkdownText.Unescape(info, Scratch);
+            }
+
+            var space = info.IndexOfAny(' ', '\t');
+            return space < 0 ? info : info[..space];
         }
 
         private void AppendCode(GreenNode code, bool soft)
@@ -858,37 +866,44 @@ internal static class MarkdownGreenHtmlRenderer
             }
             else
             {
-                _output.AppendHtmlEscaped(line);
+                AppendEscaped(line);
             }
 
             _output.Append('\n');
         }
 
-        private void WriteMathBlock(GreenNode math)
+        private void WriteMathBlock(GreenNode math, int position)
         {
             Cr();
-            _output.Append("<div class=\"math\">\n\\[\n");
-            var slot = math.GetSlot(0);
-            if (slot is not null)
-            {
-                var count = slot.IsList ? slot.SlotCount : 1;
-                for (var i = 0; i < count; i++)
-                {
-                    if ((slot.IsList ? slot.GetSlot(i) : slot) is GreenToken { RawKind: (int)SyntaxKind.MathLineToken } token)
-                    {
-                        if (token is SyntaxTokenWithValue<int> intToken)
-                        {
-                            _output.Append(' ', intToken.TypedValue);
-                        }
+            _markup.Append("<div class=\"math\">\n\\[\n");
+            AppendLines(math, SyntaxKind.MathLineToken);
+            _markup.Append("\\]</div>");
+            Cr();
+        }
 
-                        AppendEscaped(MarkdownText.TrimLineEnding(token.Text));
-                        _output.Append('\n');
-                    }
-                }
+        // The lines of a block of math or of a syntax extension
+        private void AppendLines(GreenNode block, SyntaxKind lineKind)
+        {
+            if (block.GetSlot(0) is not { } slot)
+            {
+                return;
             }
 
-            _output.Append("\\]</div>");
-            Cr();
+            var count = slot.IsList ? slot.SlotCount : 1;
+            for (var i = 0; i < count; i++)
+            {
+                if ((slot.IsList ? slot.GetSlot(i) : slot) is GreenToken token && token.RawKind == (int)lineKind)
+                {
+                    // The columns of a tab that a container took part of are spaces of the line
+                    if (token is SyntaxTokenWithValue<int> intToken)
+                    {
+                        _output.Append(' ', intToken.TypedValue);
+                    }
+
+                    AppendEscaped(MarkdownText.TrimLineEnding(token.Text));
+                    _output.Append('\n');
+                }
+            }
         }
 
         private void AppendHtmlBlock(GreenNode html)
@@ -907,12 +922,12 @@ internal static class MarkdownGreenHtmlRenderer
                 {
                     if (!first)
                     {
-                        _output.Append('\n');
+                        _markup.Append('\n');
                     }
 
                     if (token is SyntaxTokenWithValue<int> { TypedValue: > 0 } spaced)
                     {
-                        _output.Append(' ', spaced.TypedValue);
+                        _markup.Append(' ', spaced.TypedValue);
                     }
 
                     AppendHtml(MarkdownText.TrimLineEnding(token.Text), followedByLineEnding: true);
@@ -921,98 +936,88 @@ internal static class MarkdownGreenHtmlRenderer
             }
         }
 
-        private void WriteGfmTable(GreenNode table)
+        private void WriteGfmTable(GreenNode table, int position, MarkdownSyntaxNode? red)
         {
-            var slot = table.GetSlot(0);
-            if (slot is null)
+            if (table.GetSlot(0) is not { } slot)
             {
                 return;
             }
 
-            GreenNode? headerRow = null;
-            GreenNode? delimiterRow = null;
-            var rowCount = slot.IsList ? slot.SlotCount : 1;
-            var firstBodyIndex = -1;
-            var rowIndex = 0;
-            for (var i = 0; i < rowCount; i++)
+            var (header, delimiter, firstBody) = FindTableRows(slot);
+            var alignments = GetGfmAlignments(delimiter >= 0 ? GetChild(slot, delimiter) : null);
+            var count = slot.IsList ? slot.SlotCount : 1;
+            long missingCells = 0;
+            for (var i = Math.Max(firstBody, 0); i < count; i++)
             {
-                var child = slot.IsList ? slot.GetSlot(i) : slot;
-                if (child is null || child.IsToken)
+                if (GetChild(slot, i) is { RawKind: (int)SyntaxKind.TableRow } row)
                 {
-                    continue;
-                }
-
-                if (child.RawKind == (int)SyntaxKind.TableHeaderRow)
-                {
-                    if (rowIndex == 0)
-                    {
-                        headerRow = child;
-                    }
-
-                    rowIndex++;
-                }
-                else if (child.RawKind == (int)SyntaxKind.TableDelimiterRow)
-                {
-                    if (rowIndex == 1)
-                    {
-                        delimiterRow = child;
-                    }
-
-                    rowIndex++;
-                }
-                else if (child.RawKind == (int)SyntaxKind.TableRow)
-                {
-                    if (firstBodyIndex < 0)
-                    {
-                        firstBodyIndex = i;
-                    }
-
-                    rowIndex++;
+                    missingCells += Math.Max(0, alignments.Length - CountCells(row));
                 }
             }
 
-            var alignments = GetGfmAlignments(delimiterRow);
+            var completeShortRows = _limits.TryCompleteTable(missingCells);
             Cr();
-            _output.Append("<table>\n<thead>\n");
-            if (headerRow is not null)
+            AppendTag("<table>", table, position);
+            _markup.Append("\n<thead>\n");
+            var hasBody = false;
+            for (var i = 0; i < count; i++)
             {
-                WriteGfmTableRow(headerRow, isHeader: true, alignments, alignments.Length);
+                var row = GetChild(slot, i);
+                if (i == header)
+                {
+                    WriteTableRow(row, position, GetRedChild(red, slot, i), isHeader: true, isPipeTable: false, alignments, alignments.Length);
+                    _markup.Append("</thead>\n");
+                }
+                else if (row.RawKind == (int)SyntaxKind.TableRow)
+                {
+                    if (!hasBody)
+                    {
+                        _markup.Append("<tbody>\n");
+                        hasBody = true;
+                    }
+
+                    WriteTableRow(row, position, GetRedChild(red, slot, i), isHeader: false, isPipeTable: false, alignments, completeShortRows ? alignments.Length : Math.Min(alignments.Length, CountCells(row)));
+                }
+
+                position += row.FullWidth;
             }
 
-            _output.Append("</thead>\n");
-            if (firstBodyIndex >= 0)
+            if (hasBody)
             {
-                long missingCells = 0;
-                for (var i = firstBodyIndex; i < rowCount; i++)
-                {
-                    var child = slot.IsList ? slot.GetSlot(i) : slot;
-                    if (child is { RawKind: (int)SyntaxKind.TableRow })
-                    {
-                        missingCells += Math.Max(0, alignments.Length - CountCells(child));
-                    }
-                }
-
-                var completeShortRows = !(missingCells > 0 && _autocompletedCells >= MaximumAutocompletedCells);
-                if (completeShortRows)
-                {
-                    _autocompletedCells += missingCells;
-                }
-
-                _output.Append("<tbody>\n");
-                for (var i = firstBodyIndex; i < rowCount; i++)
-                {
-                    var child = slot.IsList ? slot.GetSlot(i) : slot;
-                    if (child is { RawKind: (int)SyntaxKind.TableRow })
-                    {
-                        var cellCount = completeShortRows ? alignments.Length : Math.Min(alignments.Length, CountCells(child));
-                        WriteGfmTableRow(child, isHeader: false, alignments, cellCount);
-                    }
-                }
-
-                _output.Append("</tbody>\n");
+                _markup.Append("</tbody>\n");
             }
 
-            _output.Append("</table>\n");
+            _markup.Append("</table>\n");
+        }
+
+        // The indexes of the header row, which is the first row, of the delimiter row, which is the second one, and of the first row
+        // of the body, or -1
+        private static (int Header, int Delimiter, int FirstBody) FindTableRows(GreenNode slot)
+        {
+            var header = -1;
+            var delimiter = -1;
+            var firstBody = -1;
+            var rowIndex = 0;
+            var count = slot.IsList ? slot.SlotCount : 1;
+            for (var i = 0; i < count && firstBody < 0; i++)
+            {
+                switch ((SyntaxKind)GetChild(slot, i).RawKind)
+                {
+                    case SyntaxKind.TableHeaderRow:
+                        header = rowIndex++ == 0 ? i : header;
+                        break;
+
+                    case SyntaxKind.TableDelimiterRow:
+                        delimiter = rowIndex++ == 1 ? i : delimiter;
+                        break;
+
+                    case SyntaxKind.TableRow:
+                        firstBody = i;
+                        break;
+                }
+            }
+
+            return (header, delimiter, firstBody);
         }
 
         private static MarkdownTableAlignment[] GetGfmAlignments(GreenNode? delimiterRow)
@@ -1058,174 +1063,239 @@ internal static class MarkdownGreenHtmlRenderer
             return alignments;
         }
 
-        private void WriteGfmTableRow(GreenNode row, bool isHeader, MarkdownTableAlignment[] alignments, int cellCount)
+        // A pipe table that is not one of GFM: as many columns as its longest row has cells, or as its first row with
+        // UseHeaderForColumnCount, with the alignments of GFM. A column after the last column of the delimiter row has its alignment.
+        // A table without a delimiter row has no <thead>.
+        private void WritePipeTable(GreenNode table, int position, MarkdownSyntaxNode? red)
         {
-            var openTag = isHeader ? "<th" : "<td";
-            var closeTag = isHeader ? "</th>\n" : "</td>\n";
-            _output.Append("<tr>\n");
-            var rowSlot = row.GetSlot(0);
-            var rowChildCount = rowSlot is null ? 0 : (rowSlot.IsList ? rowSlot.SlotCount : 1);
-            var childIdx = 0;
-            for (var col = 0; col < cellCount; col++)
-            {
-                _output.Append(openTag);
-                AppendAlignmentAttribute(alignments[col]);
-                _output.Append('>');
-
-                GreenNode? cell = null;
-                while (childIdx < rowChildCount)
-                {
-                    var candidate = rowSlot!.IsList ? rowSlot.GetSlot(childIdx++) : (childIdx++ == 0 ? rowSlot : null);
-                    if (candidate is { RawKind: (int)SyntaxKind.TableCell })
-                    {
-                        cell = candidate;
-                        break;
-                    }
-                }
-
-                if (cell is not null)
-                {
-                    _inTableCell = true;
-                    WriteInlines(cell);
-                    _inTableCell = false;
-                }
-
-                _output.Append(closeTag);
-            }
-
-            _output.Append("</tr>\n");
-        }
-
-        private void WritePipeTable(GreenNode table)
-        {
-            var slot = table.GetSlot(0);
-            if (slot is null)
+            if (table.GetSlot(0) is not { } slot)
             {
                 return;
             }
 
             var pipeTableOptions = _options.PipeTableOptions;
-            GreenNode? headerRow = null;
-            GreenNode? delimiterRow = null;
-            var childCount = slot.IsList ? slot.SlotCount : 1;
-            var firstBodyIndex = -1;
-            var columnCount = 0;
-
-            var rowIndex = 0;
-            for (var i = 0; i < childCount; i++)
+            var (header, delimiter, firstBody) = FindTableRows(slot);
+            var columns = delimiter >= 0 ? GetPipeTableColumns(GetChild(slot, delimiter)) : null;
+            var alignments = columns is { Count: > 0 } ? new MarkdownTableAlignment[columns.Count] : [];
+            for (var i = 0; i < alignments.Length; i++)
             {
-                var child = slot.IsList ? slot.GetSlot(i) : slot;
-                if (child is null || child.IsToken)
-                {
-                    continue;
-                }
-
-                switch ((SyntaxKind)child.RawKind)
-                {
-                    case SyntaxKind.TableHeaderRow:
-                        if (rowIndex == 0)
-                        {
-                            headerRow = child;
-                            if (pipeTableOptions.UseHeaderForColumnCount)
-                            {
-                                columnCount = CountCells(child);
-                            }
-                            else
-                            {
-                                columnCount = Math.Max(columnCount, CountCells(child));
-                            }
-                        }
-
-                        rowIndex++;
-                        break;
-
-                    case SyntaxKind.TableDelimiterRow:
-                        if (rowIndex == 1)
-                        {
-                            delimiterRow = child;
-                        }
-
-                        rowIndex++;
-                        break;
-
-                    case SyntaxKind.TableRow:
-                        if (firstBodyIndex < 0)
-                        {
-                            firstBodyIndex = i;
-                            if (pipeTableOptions.UseHeaderForColumnCount && headerRow is null)
-                            {
-                                columnCount = CountCells(child);
-                            }
-                        }
-
-                        if (!pipeTableOptions.UseHeaderForColumnCount)
-                        {
-                            columnCount = Math.Max(columnCount, CountCells(child));
-                        }
-
-                        rowIndex++;
-                        break;
-                }
+                alignments[i] = columns![i].Alignment;
             }
 
-            long missingCells = 0;
-            if (headerRow is not null)
+            var count = slot.IsList ? slot.SlotCount : 1;
+            var columnCount = header >= 0 ? CountCells(GetChild(slot, header)) : 0;
+            if (pipeTableOptions.UseHeaderForColumnCount)
             {
-                missingCells += Math.Max(0, columnCount - CountCells(headerRow));
+                columnCount = header < 0 && firstBody >= 0 ? CountCells(GetChild(slot, firstBody)) : columnCount;
             }
-
-            if (firstBodyIndex >= 0)
+            else
             {
-                for (var i = firstBodyIndex; i < childCount; i++)
+                for (var i = Math.Max(firstBody, 0); i < count; i++)
                 {
-                    var child = slot.IsList ? slot.GetSlot(i) : slot;
-                    if (child is { RawKind: (int)SyntaxKind.TableRow })
+                    if (GetChild(slot, i) is { RawKind: (int)SyntaxKind.TableRow } row)
                     {
-                        missingCells += Math.Max(0, columnCount - CountCells(child));
+                        columnCount = Math.Max(columnCount, CountCells(row));
                     }
                 }
             }
 
-            var completeShortRows = missingCells <= MaximumAutocompletedCells - _autocompletedCells;
-            if (completeShortRows)
+            // The empty cells that complete the short rows are limited in the document: the rows of a table that would exceed the
+            // limit are not completed
+            long missingCells = header >= 0 ? Math.Max(0, columnCount - CountCells(GetChild(slot, header))) : 0;
+            for (var i = Math.Max(firstBody, 0); i < count; i++)
             {
-                _autocompletedCells += missingCells;
+                if (GetChild(slot, i) is { RawKind: (int)SyntaxKind.TableRow } row)
+                {
+                    missingCells += Math.Max(0, columnCount - CountCells(row));
+                }
             }
 
-            var columns = delimiterRow is not null ? GetPipeTableColumns(delimiterRow) : null;
+            var completeShortRows = _limits.TryCompletePipeTable(missingCells);
 
             Cr();
-            _output.Append("<table>\n");
+            AppendTag("<table>", table, position);
+            _markup.Append('\n');
             if (pipeTableOptions.InferColumnWidthsFromSeparator && columns is { Count: > 0 })
             {
                 WritePipeTableColumnWidths(columns);
             }
 
-            if (headerRow is not null)
+            var hasBody = false;
+            for (var i = 0; i < count; i++)
             {
-                _output.Append("<thead>\n");
-                var cellCount = completeShortRows ? columnCount : Math.Min(columnCount, CountCells(headerRow));
-                WritePipeTableRow(headerRow, isHeader: true, cellCount, columns);
-                _output.Append("</thead>\n");
-            }
-
-            if (firstBodyIndex >= 0)
-            {
-                _output.Append("<tbody>\n");
-                for (var i = firstBodyIndex; i < childCount; i++)
+                var row = GetChild(slot, i);
+                if (i == header || row.RawKind == (int)SyntaxKind.TableRow)
                 {
-                    var child = slot.IsList ? slot.GetSlot(i) : slot;
-                    if (child is { RawKind: (int)SyntaxKind.TableRow })
+                    var isHeader = i == header;
+                    if (isHeader || !hasBody)
                     {
-                        var cellCount = completeShortRows ? columnCount : Math.Min(columnCount, CountCells(child));
-                        WritePipeTableRow(child, isHeader: false, cellCount, columns);
+                        _markup.Append(isHeader ? "<thead>\n" : "<tbody>\n");
+                        hasBody = !isHeader;
+                    }
+
+                    WriteTableRow(row, position, GetRedChild(red, slot, i), isHeader, isPipeTable: true, alignments, completeShortRows ? columnCount : Math.Min(columnCount, CountCells(row)));
+                    if (isHeader)
+                    {
+                        _markup.Append("</thead>\n");
                     }
                 }
 
-                _output.Append("</tbody>\n");
+                position += row.FullWidth;
             }
 
-            _output.Append("</table>\n");
+            if (hasBody)
+            {
+                _markup.Append("</tbody>\n");
+            }
+
+            _markup.Append("</table>\n");
+        }
+
+        private void WriteTableRow(GreenNode row, int position, MarkdownSyntaxNode? red, bool isHeader, bool isPipeTable, MarkdownTableAlignment[] alignments, int cellCount)
+        {
+            var openTag = isHeader ? "<th" : "<td";
+            var closeTag = isHeader ? "</th>\n" : "</td>\n";
+            AppendTag("<tr>", row, position);
+            _markup.Append('\n');
+            var slot = row.GetSlot(0);
+            var childCount = slot is null ? 0 : slot.IsList ? slot.SlotCount : 1;
+            var childIndex = 0;
+            for (var column = 0; column < cellCount; column++)
+            {
+                _markup.Append(openTag);
+                if (alignments.Length > 0)
+                {
+                    AppendAlignmentAttribute(alignments[Math.Min(column, alignments.Length - 1)]);
+                }
+
+                _markup.Append('>');
+                while (childIndex < childCount)
+                {
+                    var index = childIndex++;
+                    var child = GetChild(slot!, index);
+                    var childPosition = position;
+                    position += child.FullWidth;
+                    if (child.RawKind == (int)SyntaxKind.TableCell)
+                    {
+                        if (isPipeTable)
+                        {
+                            WritePipeTableCell(child, childPosition, GetRedChild(red, slot!, index));
+                        }
+                        else
+                        {
+                            WriteGfmTableCell(child, childPosition, GetRedChild(red, slot!, index));
+                        }
+
+                        break;
+                    }
+                }
+
+                _markup.Append(closeTag);
+            }
+
+            _markup.Append("</tr>\n");
+        }
+
+        private void WriteGfmTableCell(GreenNode cell, int position, MarkdownSyntaxNode? red)
+        {
+            _inTableCell = true;
+            _nodeInTableCell = true;
+            _changesText = true;
+            WriteInlines(cell, position, red);
+            _inTableCell = false;
+            _nodeInTableCell = false;
+            _changesText = false;
+        }
+
+        // A cell starts after its last hard line break: the inlines before it are not written. The text of a link at the start or at
+        // the end of a cell is trimmed, and the text after the generic attributes that start the cell.
+        private void WritePipeTableCell(GreenNode cell, int position, MarkdownSyntaxNode? red)
+        {
+            if (cell.GetSlot(0) is not { } slot)
+            {
+                return;
+            }
+
+            // The most common cell is a text
+            if (slot is GreenToken { RawKind: (int)SyntaxKind.TextToken } text)
+            {
+                AppendEscaped(text.Text);
+                return;
+            }
+
+            var count = slot.IsList ? slot.SlotCount : 1;
+            var start = 0;
+            var firstContent = -1;
+            var firstContentPosition = position;
+            var childPosition = position;
+            for (var i = 0; i < count; i++)
+            {
+                var child = GetChild(slot, i);
+                if (child.RawKind == (int)SyntaxKind.HardLineBreakToken)
+                {
+                    start = i + 1;
+                }
+
+                if (firstContent < 0 && child.RawKind != (int)SyntaxKind.GenericAttributes)
+                {
+                    firstContent = i;
+                    firstContentPosition = childPosition;
+                }
+
+                if (i < count - 1)
+                {
+                    childPosition += child.FullWidth;
+                }
+            }
+
+            if (firstContent >= 0)
+            {
+                var first = GetChild(slot, firstContent);
+                if (firstContent > 0 && first is GreenToken { RawKind: (int)SyntaxKind.TextToken, Text: [var firstCharacter, ..] } && MayBePipeTableWhitespace(firstCharacter))
+                {
+                    _trimmedStart = firstContentPosition;
+                }
+                else if (first.RawKind == (int)SyntaxKind.Link && first.GetSlot(0) is { IsList: true } firstLink && firstLink.GetSlot(1) is GreenToken { RawKind: (int)SyntaxKind.TextToken, Text: [var firstLinkCharacter, ..] } && MayBePipeTableWhitespace(firstLinkCharacter))
+                {
+                    _trimmedStart = firstContentPosition + firstLink.GetSlot(0)!.FullWidth;
+                }
+            }
+
+            // The position is the one of the last child
+            if (GetChild(slot, count - 1) is { RawKind: (int)SyntaxKind.Link } last && last.GetSlot(0) is { IsList: true } lastLink)
+            {
+                var close = GetCloseIndex(lastLink);
+                if (close > 1 && lastLink.GetSlot(close - 1) is GreenToken { RawKind: (int)SyntaxKind.TextToken, Text: [.., var lastCharacter] } && MayBePipeTableWhitespace(lastCharacter))
+                {
+                    _trimmedEnd = childPosition + lastLink.GetSlotOffset(close - 1);
+                }
+            }
+
+            _changesText = _trimmedStart >= 0 || _trimmedEnd >= 0;
+            WriteInlines(cell, position, red, start, end: int.MaxValue, keepTrailingLineBreak: false);
+            _trimmedStart = -1;
+            _trimmedEnd = -1;
+            _changesText = false;
+        }
+
+        // Most texts have nothing to trim
+        private static bool MayBePipeTableWhitespace(char c) => c is <= ' ' or >= '\u00A0';
+
+        private static GreenNode GetChild(GreenNode slot, int index) => slot.IsList ? slot.GetSlot(index)! : slot;
+
+        // The index of the bracket that ends the text of a link, or 0
+        private static int GetCloseIndex(GreenNode linkSlot)
+        {
+            var count = linkSlot.SlotCount;
+            for (var i = 0; i < count; i++)
+            {
+                if (linkSlot.GetSlot(i)!.RawKind == (int)SyntaxKind.CloseBracketToken)
+                {
+                    return i;
+                }
+            }
+
+            return 0;
         }
 
         private static int CountCells(GreenNode row)
@@ -1361,122 +1431,7 @@ internal static class MarkdownGreenHtmlRenderer
             foreach (var width in widths)
             {
                 var rounded = Math.Round(width * 100, MidpointRounding.ToEven) / 100;
-                _output.Append("<col style=\"width:").Append(rounded.ToString("0.##", CultureInfo.InvariantCulture)).Append("%\" />\n");
-            }
-        }
-
-        private void WritePipeTableRow(GreenNode row, bool isHeader, int columnCount, List<(MarkdownTableAlignment Alignment, int DashCount)>? columns)
-        {
-            var openTag = isHeader ? "<th" : "<td";
-            var closeTag = isHeader ? "</th>\n" : "</td>\n";
-            var hasAlignments = columns is { Count: > 0 };
-            var alignmentCount = hasAlignments ? columns!.Count : 0;
-
-            _output.Append("<tr>\n");
-            var rowSlot = row.GetSlot(0);
-            var rowChildCount = rowSlot is null ? 0 : (rowSlot.IsList ? rowSlot.SlotCount : 1);
-            var childIdx = 0;
-
-            for (var col = 0; col < columnCount; col++)
-            {
-                _output.Append(openTag);
-                if (hasAlignments)
-                {
-                    AppendAlignmentAttribute(columns![Math.Min(col, alignmentCount - 1)].Alignment);
-                }
-
-                _output.Append('>');
-
-                GreenNode? cell = null;
-                while (childIdx < rowChildCount)
-                {
-                    var candidate = rowSlot!.IsList ? rowSlot.GetSlot(childIdx++) : (childIdx++ == 0 ? rowSlot : null);
-                    if (candidate is { RawKind: (int)SyntaxKind.TableCell })
-                    {
-                        cell = candidate;
-                        break;
-                    }
-                }
-
-                if (cell is not null)
-                {
-                    var cellSlot = cell.GetSlot(0);
-                    if (cellSlot is not null)
-                    {
-                        // Fast path: single plain text token cell (the overwhelmingly common case in pipe tables)
-                        if (cellSlot is GreenToken { RawKind: (int)SyntaxKind.TextToken } singleText)
-                        {
-                            AppendEscaped(singleText.Text);
-                        }
-                        else
-                        {
-                            WritePipeTableCellComplex(cell, cellSlot);
-                        }
-                    }
-                }
-
-                _output.Append(closeTag);
-            }
-
-            _output.Append("</tr>\n");
-        }
-
-        private void WritePipeTableCellComplex(GreenNode cell, GreenNode cellSlot)
-        {
-            var count = cellSlot.IsList ? cellSlot.SlotCount : 1;
-            var first = 0;
-            for (var j = 0; j < count; j++)
-            {
-                var child = cellSlot.IsList ? cellSlot.GetSlot(j)! : cellSlot;
-                if (child.RawKind == (int)SyntaxKind.HardLineBreakToken)
-                {
-                    first = j + 1;
-                }
-            }
-
-            if (first >= count)
-            {
-                return;
-            }
-
-            var firstChild = cellSlot.IsList ? cellSlot.GetSlot(0)! : cellSlot;
-            var lastChild = cellSlot.IsList ? cellSlot.GetSlot(count - 1)! : cellSlot;
-            var trimFirstLink = first == 0 && firstChild.RawKind == (int)SyntaxKind.Link;
-            var trimLastLink = lastChild.RawKind == (int)SyntaxKind.Link;
-
-            if (!trimFirstLink && !trimLastLink)
-            {
-                WriteInlines(cell, start: first);
-                return;
-            }
-
-            if (count == 1)
-            {
-                WriteLink(firstChild, isImage: false, trimStart: true, trimEnd: true);
-                return;
-            }
-
-            var middleStart = first;
-            var middleEnd = count;
-            if (trimFirstLink)
-            {
-                WriteLink(firstChild, isImage: false, trimStart: true, trimEnd: false);
-                middleStart = 1;
-            }
-
-            if (trimLastLink)
-            {
-                middleEnd = count - 1;
-            }
-
-            if (middleStart < middleEnd)
-            {
-                WriteInlines(cell, start: middleStart, end: middleEnd, keepTrailingLineBreak: trimLastLink);
-            }
-
-            if (trimLastLink)
-            {
-                WriteLink(lastChild, isImage: false, trimStart: false, trimEnd: true);
+                _markup.Append("<col style=\"width:").Append(rounded.ToString("0.##", CultureInfo.InvariantCulture)).Append("%\" />\n");
             }
         }
 
@@ -1486,153 +1441,163 @@ internal static class MarkdownGreenHtmlRenderer
             switch (alignment)
             {
                 case MarkdownTableAlignment.Center:
-                    _output.Append(" align=\"center\"");
+                    _markup.Append(" align=\"center\"");
                     break;
                 case MarkdownTableAlignment.Left:
-                    _output.Append(" align=\"left\"");
+                    _markup.Append(" align=\"left\"");
                     break;
                 case MarkdownTableAlignment.Right:
-                    _output.Append(" align=\"right\"");
+                    _markup.Append(" align=\"right\"");
                     break;
             }
         }
 
-        private void WriteInlines(GreenNode node, int start = 0, int end = int.MaxValue, bool keepTrailingLineBreak = false, SyntaxKind skippedKind = SyntaxKind.None, SyntaxKind otherSkippedKind = SyntaxKind.None, SyntaxKind lastSkippedKind = SyntaxKind.None)
+        // Writes the inlines from start to end, or to the last one, without the delimiters and the markers of the node.
+        // A line break that only attributes follow ends the text, and is not written, as a hard line break that ends the text, such as
+        // the one before a pipe table. In a heading, the line endings are text, and the links back to the references of a footnote
+        // come after the line break.
+        private void WriteInlines(GreenNode node, int position, MarkdownSyntaxNode? red)
         {
-            var slot = node.GetSlot(0);
-            if (slot is null)
+            if (node.GetSlot(0) is not { } slot)
             {
                 return;
             }
 
-            // Fast path: single child (very common for paragraphs, headings, emphasis, links, table cells)
-            if (!slot.IsList)
+            if (slot.IsList)
             {
-                if (start > 0 || end <= 0)
-                {
-                    return;
-                }
+                WriteInlineList(slot, position, red, start: 0, slot.SlotCount, keepTrailingLineBreak: false);
+            }
+            else if (slot.RawKind == (int)SyntaxKind.TextToken)
+            {
+                WriteTextToken((GreenToken)slot, position);
+            }
+            else
+            {
+                WriteSingleInline(slot, position, red, keepTrailingLineBreak: false);
+            }
+        }
 
-                if (slot.IsToken)
-                {
-                    var kind = (SyntaxKind)slot.RawKind;
-                    if (skippedKind != SyntaxKind.None && (kind == skippedKind || kind == otherSkippedKind || kind == lastSkippedKind))
-                    {
-                        return;
-                    }
-
-                    if (!keepTrailingLineBreak && (kind == SyntaxKind.HardLineBreakToken || (_genericAttributes && kind == SyntaxKind.LineEndingToken)))
-                    {
-                        return;
-                    }
-
-                    WriteToken((GreenToken)slot);
-                }
-                else
-                {
-                    WriteInline(slot);
-                }
-
+        private void WriteInlines(GreenNode node, int position, MarkdownSyntaxNode? red, int start, int end, bool keepTrailingLineBreak)
+        {
+            if (node.GetSlot(0) is not { } slot)
+            {
                 return;
             }
 
-            var count = Math.Min(slot.SlotCount, end);
+            if (slot.IsList)
+            {
+                WriteInlineList(slot, position, red, start, Math.Min(slot.SlotCount, end), keepTrailingLineBreak);
+            }
+            else if (start == 0 && end > 0)
+            {
+                WriteSingleInline(slot, position, red, keepTrailingLineBreak);
+            }
+        }
+
+        private void WriteSingleInline(GreenNode child, int position, MarkdownSyntaxNode? red, bool keepTrailingLineBreak)
+        {
+            if (child is GreenToken token)
+            {
+                if (keepTrailingLineBreak || !IsTrailingLineBreak(token.RawKind))
+                {
+                    WriteToken(token, position);
+                }
+            }
+            else if (child.RawKind != (int)SyntaxKind.GenericAttributes)
+            {
+                WriteInline(child, position, GetRedChild(red, child, 0));
+            }
+        }
+
+        private void WriteInlineList(GreenNode slot, int position, MarkdownSyntaxNode? red, int start, int count, bool keepTrailingLineBreak)
+        {
+            var children = (slot as SyntaxList.WithManyChildren)?.Children;
+            var redChildren = red?.GetNodeSlot(0);
             GreenToken? pendingLineBreak = null;
-            if (slot is SyntaxList.WithManyChildren many)
+            for (var i = 0; i < count; i++)
             {
-                var children = many.Children;
-                for (var i = start; i < count; i++)
+                var child = children is not null ? children[i] : slot.GetSlot(i)!;
+                var childPosition = position;
+                position += child.FullWidth;
+                if (i < start)
                 {
-                    var child = children[i];
-                    if (child.IsToken)
-                    {
-                        var kind = (SyntaxKind)child.RawKind;
-                        if (skippedKind != SyntaxKind.None && (kind == skippedKind || kind == otherSkippedKind || kind == lastSkippedKind))
-                        {
-                            continue;
-                        }
-
-                        if (pendingLineBreak is not null)
-                        {
-                            WriteToken(pendingLineBreak);
-                            pendingLineBreak = null;
-                        }
-
-                        if (!keepTrailingLineBreak && (kind == SyntaxKind.HardLineBreakToken || (_genericAttributes && kind == SyntaxKind.LineEndingToken)))
-                        {
-                            pendingLineBreak = (GreenToken)child;
-                        }
-                        else
-                        {
-                            WriteToken((GreenToken)child);
-                        }
-                    }
-                    else
-                    {
-                        if (pendingLineBreak is not null)
-                        {
-                            WriteToken(pendingLineBreak);
-                            pendingLineBreak = null;
-                        }
-
-                        WriteInline(child);
-                    }
+                    continue;
                 }
 
-                return;
-            }
-
-            for (var i = start; i < count; i++)
-            {
-                var child = slot.GetSlot(i)!;
-                if (child.IsToken)
+                var kind = child.RawKind;
+                if (!child.IsToken)
                 {
-                    var kind = (SyntaxKind)child.RawKind;
-                    if (skippedKind != SyntaxKind.None && (kind == skippedKind || kind == otherSkippedKind || kind == lastSkippedKind))
+                    if (kind == (int)SyntaxKind.GenericAttributes)
                     {
                         continue;
                     }
 
                     if (pendingLineBreak is not null)
                     {
-                        WriteToken(pendingLineBreak);
+                        WriteToken(pendingLineBreak, childPosition);
                         pendingLineBreak = null;
                     }
 
-                    if (!keepTrailingLineBreak && (kind == SyntaxKind.HardLineBreakToken || (_genericAttributes && kind == SyntaxKind.LineEndingToken)))
-                    {
-                        pendingLineBreak = (GreenToken)child;
-                    }
-                    else
-                    {
-                        WriteToken((GreenToken)child);
-                    }
+                    WriteInline(child, childPosition, (MarkdownSyntaxNode?)redChildren?.GetNodeSlot(i));
+                    continue;
+                }
+
+                if (IsDelimiter(kind))
+                {
+                    continue;
+                }
+
+                if (pendingLineBreak is not null)
+                {
+                    WriteToken(pendingLineBreak, childPosition);
+                    pendingLineBreak = null;
+                }
+
+                if (!keepTrailingLineBreak && IsTrailingLineBreak(kind))
+                {
+                    pendingLineBreak = (GreenToken)child;
                 }
                 else
                 {
-                    if (pendingLineBreak is not null)
-                    {
-                        WriteToken(pendingLineBreak);
-                        pendingLineBreak = null;
-                    }
-
-                    WriteInline(child);
+                    WriteToken((GreenToken)child, childPosition);
                 }
             }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void WriteToken(GreenToken token)
+        private bool IsTrailingLineBreak(int kind) => kind == (int)SyntaxKind.HardLineBreakToken || (_genericAttributes && kind == (int)SyntaxKind.LineEndingToken);
+
+        // The tokens that delimit the inlines of a node, which are not part of them
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool IsDelimiter(int kind) => (SyntaxKind)kind is SyntaxKind.EmphasisDelimiterToken or SyntaxKind.StrikethroughDelimiterToken or SyntaxKind.AtxHeadingMarkerToken or SyntaxKind.AtxHeadingClosingSequenceToken or SyntaxKind.SetextHeadingUnderlineToken or SyntaxKind.ExtensionMarkerToken;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void WriteToken(GreenToken token, int position)
+        {
+            if (token.RawKind == (int)SyntaxKind.TextToken)
+            {
+                WriteTextToken(token, position);
+            }
+            else
+            {
+                WriteOtherToken(token, position);
+            }
+        }
+
+        private void WriteOtherToken(GreenToken token, int position)
         {
             switch ((SyntaxKind)token.RawKind)
             {
-                case SyntaxKind.TextToken or SyntaxKind.OpenBracketToken or SyntaxKind.ExclamationOpenBracketToken or SyntaxKind.CloseBracketToken or SyntaxKind.LinkLabelToken or SyntaxKind.ExtendedAutolinkToken or SyntaxKind.ExtensionTextToken:
-                    WriteTextToken(token);
+                case SyntaxKind.OpenBracketToken or SyntaxKind.ExclamationOpenBracketToken or SyntaxKind.CloseBracketToken or SyntaxKind.LinkLabelToken or SyntaxKind.ExtendedAutolinkToken or SyntaxKind.ExtensionTextToken:
+                    WriteTextToken(token, position);
                     break;
 
                 case SyntaxKind.EscapedCharacterToken:
-                    WriteEscapedCharacterToken(token);
+                {
+                    var text = token.Text.AsSpan();
+                    AppendEscaped((_inTableCell ? WithoutTablePipes(text, Scratch) : text)[1..]);
                     break;
+                }
 
                 case SyntaxKind.EntityToken:
                 {
@@ -1646,13 +1611,11 @@ internal static class MarkdownGreenHtmlRenderer
                     break;
 
                 case SyntaxKind.SmartyPantToken:
-                {
-                    var pant = (MarkdownSmartyPant)(token is SyntaxTokenWithValue<int> intToken ? intToken.TypedValue : 0);
-                    _output.Append(_rendererOptions.SmartyPants.GetValueOrDefault(pant) ?? MarkdownHtmlRendererOptions.DefaultSmartyPants[pant]);
+                    _output.Append(GetSmartyPantHtml(token));
                     break;
-                }
 
                 case SyntaxKind.LineEndingToken when !_hardLineBreaks:
+                    // A line ending after a line ending, which only generic attributes separate, is not written
                     if (_output.Length == 0 || _output.LastChar != '\n')
                     {
                         _output.Append('\n');
@@ -1661,222 +1624,231 @@ internal static class MarkdownGreenHtmlRenderer
                     break;
 
                 case SyntaxKind.HardLineBreakToken or SyntaxKind.LineEndingToken:
-                    _output.Append("<br />\n");
+                    _markup.Append("<br />");
+                    _output.Append('\n');
                     break;
             }
         }
 
+        private string GetSmartyPantHtml(GreenToken token)
+        {
+            var pant = (MarkdownSmartyPant)(token is SyntaxTokenWithValue<int> intToken ? intToken.TypedValue : 0);
+            return _rendererOptions.SmartyPants.GetValueOrDefault(pant) ?? MarkdownHtmlRendererOptions.DefaultSmartyPants[pant];
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void WriteTextToken(GreenToken token)
+        private void WriteTextToken(GreenToken token, int position)
         {
-            var span = token.Text.AsSpan();
-            if (_inTableCell && span.Contains("\\|", StringComparison.Ordinal))
+            if (_changesText)
             {
-                span = UnescapeTablePipes(span, Scratch);
+                WriteChangedTextToken(token, position);
             }
-
-            AppendEscaped(span);
+            else
+            {
+                AppendEscaped(token.Text);
+            }
         }
 
-        private void WriteEscapedCharacterToken(GreenToken token)
+        private void WriteChangedTextToken(GreenToken token, int position)
         {
-            var span = token.Text.AsSpan();
-            if (_inTableCell && span.Contains("\\|", StringComparison.Ordinal))
+            var text = token.Text.AsSpan();
+            if (_inTableCell)
             {
-                span = UnescapeTablePipes(span, Scratch);
+                text = WithoutTablePipes(text, Scratch);
             }
 
-            AppendEscaped(span[1..]);
+            if (position == _trimmedStart)
+            {
+                text = text.TrimStart(MarkdownHtmlRenderer.PipeTableWhitespace);
+            }
+
+            if (position == _trimmedEnd)
+            {
+                text = text.TrimEnd(MarkdownHtmlRenderer.PipeTableWhitespace);
+            }
+
+            AppendEscaped(text);
         }
 
-        private static ReadOnlySpan<char> UnescapeTablePipes(ReadOnlySpan<char> span, PooledStringBuilder scratch)
+        // The text of a token of a cell, where \| is a pipe
+        private static ReadOnlySpan<char> WithoutTablePipes(ReadOnlySpan<char> text, PooledStringBuilder scratch)
         {
+            if (!text.Contains("\\|", StringComparison.Ordinal))
+            {
+                return text;
+            }
+
             scratch.Clear();
-            while (true)
-            {
-                var idx = span.IndexOf("\\|", StringComparison.Ordinal);
-                if (idx < 0)
-                {
-                    scratch.Append(span);
-                    return scratch.AsSpan();
-                }
-
-                scratch.Append(span[..idx]);
-                scratch.Append('|');
-                span = span[(idx + 2)..];
-            }
+            AppendWithoutTablePipes(text, scratch);
+            return scratch.AsSpan();
         }
 
-        private void WriteInline(GreenNode inline)
+        // The text of a token of the node that is written
+        private ReadOnlySpan<char> GetTokenText(GreenToken token, PooledStringBuilder scratch) => _nodeInTableCell ? WithoutTablePipes(token.Text, scratch) : token.Text;
+
+        // The methods that write the inlines and the blocks nested in each other are recursive: what they write around their content is
+        // in other methods, so that their frames are small and the deepest documents need less than 1 MB of stack
+        private void WriteInline(GreenNode inline, int position, MarkdownSyntaxNode? red)
         {
             switch ((SyntaxKind)inline.RawKind)
             {
                 case SyntaxKind.Emphasis:
-                    _output.Append("<em>");
-                    WriteInlines(inline, skippedKind: SyntaxKind.EmphasisDelimiterToken);
-                    _output.Append("</em>");
+                    AppendTag("<em>", inline, position);
+                    WriteInlines(inline, position, red);
+                    _markup.Append("</em>");
                     break;
 
                 case SyntaxKind.StrongEmphasis:
-                    _output.Append("<strong>");
-                    WriteInlines(inline, skippedKind: SyntaxKind.EmphasisDelimiterToken);
-                    _output.Append("</strong>");
+                    AppendTag("<strong>", inline, position);
+                    WriteInlines(inline, position, red);
+                    _markup.Append("</strong>");
                     break;
 
                 case SyntaxKind.Strikethrough:
-                    _output.Append("<del>");
-                    WriteInlines(inline, skippedKind: SyntaxKind.StrikethroughDelimiterToken);
-                    _output.Append("</del>");
+                    AppendTag("<del>", inline, position);
+                    WriteInlines(inline, position, red);
+                    _markup.Append("</del>");
                     break;
 
-                case SyntaxKind.Subscript or SyntaxKind.Superscript or SyntaxKind.Inserted or SyntaxKind.Marked or SyntaxKind.CustomContainerInline or SyntaxKind.Citation:
-                {
-                    var (open, close) = (SyntaxKind)inline.RawKind switch
-                    {
-                        SyntaxKind.Subscript => ("<sub>", "</sub>"),
-                        SyntaxKind.Superscript => ("<sup>", "</sup>"),
-                        SyntaxKind.Inserted => ("<ins>", "</ins>"),
-                        SyntaxKind.CustomContainerInline => ("<span>", "</span>"),
-                        SyntaxKind.Citation => ("<cite>", "</cite>"),
-                        _ => ("<mark>", "</mark>"),
-                    };
-                    _output.Append(open);
-                    var slot = inline.GetSlot(0);
-                    if (slot is { IsList: true } && slot.SlotCount > 2)
-                    {
-                        WriteInlines(inline, start: 1, end: slot.SlotCount - 1);
-                    }
-
-                    _output.Append(close);
+                case SyntaxKind.Subscript:
+                    WriteEmphasisExtra(inline, position, red, "<sub>", "</sub>");
                     break;
-                }
+
+                case SyntaxKind.Superscript:
+                    WriteEmphasisExtra(inline, position, red, "<sup>", "</sup>");
+                    break;
+
+                case SyntaxKind.Inserted:
+                    WriteEmphasisExtra(inline, position, red, "<ins>", "</ins>");
+                    break;
+
+                case SyntaxKind.CustomContainerInline:
+                    WriteEmphasisExtra(inline, position, red, "<span>", "</span>");
+                    break;
+
+                case SyntaxKind.Citation:
+                    WriteEmphasisExtra(inline, position, red, "<cite>", "</cite>");
+                    break;
+
+                case SyntaxKind.Marked:
+                    WriteEmphasisExtra(inline, position, red, "<mark>", "</mark>");
+                    break;
 
                 case SyntaxKind.CodeSpan:
-                    WriteCodeSpan(inline);
+                    WriteCodeSpan(inline, position);
                     break;
 
                 case SyntaxKind.Link:
-                    WriteLink(inline, isImage: false);
+                    WriteLink(inline, position, red);
                     break;
 
                 case SyntaxKind.Image:
-                    WriteLink(inline, isImage: true);
+                    WriteImage(inline, position, red);
                     break;
 
                 case SyntaxKind.Autolink or SyntaxKind.ExtendedAutolink or SyntaxKind.MarkdigAutolink:
-                    WriteAutolink(inline);
+                    WriteAutolink(inline, position);
                     break;
 
                 case SyntaxKind.JiraLink:
-                    WriteJiraLink(inline);
+                    WriteJiraLink(inline, position);
                     break;
 
                 case SyntaxKind.RawHtml:
-                    WriteRawHtml(inline);
+                    AppendHtml(GetRawHtml(inline));
                     break;
 
                 case SyntaxKind.MathInline:
-                    _output.Append("<span class=\"math\">\\(");
-                    if (FindDirectToken(inline, SyntaxKind.MathTextToken) is { } mathToken)
-                    {
-                        var span = mathToken.Text.AsSpan();
-                        if (_inTableCell && span.Contains("\\|", StringComparison.Ordinal))
-                        {
-                            span = UnescapeTablePipes(span, Scratch);
-                        }
-
-                        AppendEscaped(span);
-                    }
-
-                    _output.Append("\\)</span>");
+                    WriteMathInline(inline, position);
                     break;
             }
         }
 
-        private void WriteCodeSpan(GreenNode code)
+        // The inlines are between the two delimiters
+        private void WriteEmphasisExtra(GreenNode extra, int position, MarkdownSyntaxNode? red, string openTag, string closeTag)
         {
-            _output.Append("<code>");
-            var slot = code.GetSlot(0);
-            if (slot is { IsList: true })
+            AppendTag(openTag, extra, position);
+            if (extra.GetSlot(0) is { IsList: true } slot)
             {
-                var count = slot.SlotCount;
-                if (count == 3 && slot.GetSlot(1) is GreenToken middle)
-                {
-                    var span = middle.RawKind == (int)SyntaxKind.LineEndingToken ? " ".AsSpan() : middle.Text.AsSpan();
-                    if (_inTableCell && span.Contains("\\|", StringComparison.Ordinal))
-                    {
-                        span = UnescapeTablePipes(span, Scratch);
-                    }
-
-                    if (span.Length >= 2 && span[0] == ' ' && span[^1] == ' ' && span.ContainsAnyExcept(' '))
-                    {
-                        span = span[1..^1];
-                    }
-
-                    AppendEscaped(span);
-                }
-                else if (count > 2)
-                {
-                    var sb = Scratch;
-                    sb.Clear();
-                    for (var i = 1; i < count - 1; i++)
-                    {
-                        if (slot.GetSlot(i) is GreenToken token)
-                        {
-                            if (token.RawKind == (int)SyntaxKind.LineEndingToken)
-                            {
-                                sb.Append(' ');
-                            }
-                            else if (_inTableCell && token.Text.Contains("\\|", StringComparison.Ordinal))
-                            {
-                                AppendWithoutTablePipes(token.Text.AsSpan(), sb);
-                            }
-                            else
-                            {
-                                sb.Append(token.Text);
-                            }
-                        }
-                    }
-
-                    var span = sb.AsSpan();
-                    if (span.Length >= 2 && span[0] == ' ' && span[^1] == ' ' && span.ContainsAnyExcept(' '))
-                    {
-                        span = span[1..^1];
-                    }
-
-                    AppendEscaped(span);
-                }
+                WriteInlines(extra, position, red, start: 1, end: slot.SlotCount - 1, keepTrailingLineBreak: false);
             }
 
-            _output.Append("</code>");
+            _markup.Append(closeTag);
         }
 
-        private void WriteRawHtml(GreenNode html)
+        private void WriteMathInline(GreenNode math, int position)
+        {
+            _markup.Append("<span class=\"math\">\\(");
+            if (FindDirectToken(math, SyntaxKind.MathTextToken) is { } token)
+            {
+                AppendEscaped(GetTokenText(token, Scratch));
+            }
+
+            _markup.Append("\\)</span>");
+        }
+
+        private void WriteCodeSpan(GreenNode code, int position)
+        {
+            AppendTag("<code>", code, position);
+            AppendEscaped(GetCode(code));
+            _markup.Append("</code>");
+        }
+
+        // The tokens between the backticks, whose line endings are spaces, without the space at the start and at the end
+        private ReadOnlySpan<char> GetCode(GreenNode code)
+        {
+            if (code.GetSlot(0) is not { IsList: true, SlotCount: > 2 } slot)
+            {
+                return [];
+            }
+
+            ReadOnlySpan<char> text;
+            var count = slot.SlotCount;
+            if (count == 3)
+            {
+                var token = (GreenToken)slot.GetSlot(1)!;
+                text = token.RawKind == (int)SyntaxKind.LineEndingToken ? " " : GetTokenText(token, Scratch);
+            }
+            else
+            {
+                var builder = Scratch;
+                builder.Clear();
+                for (var i = 1; i < count - 1; i++)
+                {
+                    if (slot.GetSlot(i) is GreenToken token)
+                    {
+                        if (token.RawKind == (int)SyntaxKind.LineEndingToken)
+                        {
+                            builder.Append(' ');
+                        }
+                        else
+                        {
+                            AppendTokenText(token, builder);
+                        }
+                    }
+                }
+
+                text = builder.AsSpan();
+            }
+
+            return text.Length >= 2 && text[0] == ' ' && text[^1] == ' ' && text.ContainsAnyExcept(' ') ? text[1..^1] : text;
+        }
+
+        private ReadOnlySpan<char> GetRawHtml(GreenNode html)
         {
             var slot = html.GetSlot(0);
             if (slot is null)
             {
-                return;
+                return [];
             }
 
-            if (!slot.IsList)
+            if (slot is GreenToken single)
             {
-                if (slot is GreenToken single)
-                {
-                    var span = single.RawKind == (int)SyntaxKind.LineEndingToken ? "\n".AsSpan() : single.Text.AsSpan();
-                    if (_inTableCell && span.Contains("\\|", StringComparison.Ordinal))
-                    {
-                        span = UnescapeTablePipes(span, Scratch);
-                    }
-
-                    AppendHtml(span);
-                }
-
-                return;
+                return single.RawKind == (int)SyntaxKind.LineEndingToken ? "\n" : GetTokenText(single, Scratch);
             }
 
-            var sb = Scratch;
-            sb.Clear();
+            var builder = Scratch;
+            builder.Clear();
             var count = slot.SlotCount;
             for (var i = 0; i < count; i++)
             {
@@ -1884,510 +1856,280 @@ internal static class MarkdownGreenHtmlRenderer
                 {
                     if (token.RawKind == (int)SyntaxKind.LineEndingToken)
                     {
-                        sb.Append('\n');
-                    }
-                    else if (_inTableCell && token.Text.Contains("\\|", StringComparison.Ordinal))
-                    {
-                        AppendWithoutTablePipes(token.Text.AsSpan(), sb);
+                        builder.Append('\n');
                     }
                     else
                     {
-                        sb.Append(token.Text);
+                        AppendTokenText(token, builder);
                     }
                 }
             }
 
-            AppendHtml(sb.AsSpan());
+            return builder.AsSpan();
         }
 
-        private void WriteAutolink(GreenNode autolink)
+        private void WriteAutolink(GreenNode autolink, int position)
         {
-            var kind = (SyntaxKind)autolink.RawKind;
-            var firstToken = GetFirstDirectToken(autolink);
-            if (firstToken is null)
+            if (GetFirstDirectToken(autolink) is not { } firstToken)
             {
                 return;
             }
 
-            if (kind == SyntaxKind.Autolink)
+            var openInNewWindow = false;
+            var optionsRel = true;
+            ReadOnlySpan<char> text;
+            _markup.Append("<a href=\"");
+            switch ((SyntaxKind)autolink.RawKind)
             {
-                var raw = firstToken.Text.AsSpan();
-                if (_inTableCell && raw.Contains("\\|", StringComparison.Ordinal))
-                {
-                    raw = UnescapeTablePipes(raw, Scratch);
-                }
-
-                var inner = raw[1..^1];
-                var isEmail = inner.Contains('@') && !inner.Contains(':');
-                _output.Append("<a href=\"");
-                if (isEmail)
-                {
-                    if (inner.StartsWith("mailto:", StringComparison.Ordinal))
-                    {
-                        AppendNormalizedUrl(inner);
-                    }
-                    else
-                    {
-                        var sb = UrlScratch;
-                        sb.Clear();
-                        sb.Append("mailto:");
-                        sb.Append(inner);
-                        AppendNormalizedUrlFromScratch(sb);
-                    }
-                }
-                else
-                {
-                    AppendNormalizedUrl(inner);
-                }
-
-                _output.Append('"');
-                if (!isEmail && _hasLinkRel)
-                {
-                    _output.Append(" rel=\"");
-                    AppendAttributeEscaped(_rendererOptions.LinkRel);
-                    _output.Append('"');
-                }
-
-                _output.Append('>');
-                AppendEscaped(inner);
-                _output.Append("</a>");
-                return;
-            }
-
-            if (kind == SyntaxKind.MarkdigAutolink)
-            {
-                var url = firstToken.Text.AsSpan();
-                if (_inTableCell && url.Contains("\\|", StringComparison.Ordinal))
-                {
-                    url = UnescapeTablePipes(url, Scratch);
-                }
-
-                var display = url.StartsWith("mailto:", StringComparison.Ordinal)
-                    ? url[7..]
-                    : url.StartsWith("tel:", StringComparison.Ordinal)
-                        ? url[4..]
-                        : url;
-
-                _output.Append("<a href=\"");
-                if (url.StartsWith("www.", StringComparison.Ordinal))
-                {
-                    var sb = UrlScratch;
-                    sb.Clear();
-                    sb.Append(_options.AutolinkOptions.UseHttpsForWwwLinks ? "https://" : "http://");
-                    sb.Append(url);
-                    AppendNormalizedUrlFromScratch(sb);
-                }
-                else
-                {
-                    AppendNormalizedUrl(url);
-                }
-
-                _output.Append('"');
-                if (_options.AutolinkOptions.OpenInNewWindow)
-                {
-                    _output.Append(" target=\"_blank\"");
-                }
-
-                if (_hasLinkRel)
-                {
-                    _output.Append(" rel=\"");
-                    AppendAttributeEscaped(_rendererOptions.LinkRel);
-                    _output.Append('"');
-                }
-
-                _output.Append('>');
-                AppendEscaped(display);
-                _output.Append("</a>");
-                return;
-            }
-
-            // ExtendedAutolink (GFM)
-            var textSb = Scratch;
-            textSb.Clear();
-            AppendPlainTextChildren(autolink, 0, int.MaxValue, textSb);
-            var extText = textSb.ToString();
-            var extIsEmail = firstToken.RawKind != (int)SyntaxKind.ExtendedAutolinkToken && !extText.StartsWith("xmpp:", StringComparison.Ordinal);
-            var extDest = extIsEmail
-                ? (extText.StartsWith("mailto:", StringComparison.Ordinal) ? extText : "mailto:" + extText)
-                : (extText.StartsWith("www.", StringComparison.Ordinal) ? "http://" + extText : extText);
-
-            _output.Append("<a href=\"");
-            AppendNormalizedUrl(extDest.AsSpan());
-            _output.Append('"');
-            if (_hasLinkRel)
-            {
-                _output.Append(" rel=\"");
-                AppendAttributeEscaped(_rendererOptions.LinkRel);
-                _output.Append('"');
-            }
-
-            _output.Append('>');
-            AppendEscaped(extText);
-            _output.Append("</a>");
-        }
-
-        private void WriteJiraLink(GreenNode jira)
-        {
-            var token = GetFirstDirectToken(jira);
-            if (token is null)
-            {
-                return;
-            }
-
-            var destination = _options.JiraLinks.GetDestination(token.Text);
-            _output.Append("<a href=\"");
-            AppendNormalizedUrl(destination.AsSpan());
-            _output.Append('"');
-            if (_options.JiraLinks.OpenInNewWindow)
-            {
-                _output.Append(" target=\"_blank\"");
-            }
-
-            if (_hasLinkRel)
-            {
-                _output.Append(" rel=\"");
-                AppendAttributeEscaped(_rendererOptions.LinkRel);
-                _output.Append('"');
-            }
-
-            _output.Append('>');
-            AppendEscaped(token.Text);
-            _output.Append("</a>");
-        }
-
-        private void WriteLink(GreenNode link, bool isImage, bool trimStart = false, bool trimEnd = false)
-        {
-            var slot = link.GetSlot(0);
-            if (slot is not { IsList: true })
-            {
-                return;
-            }
-
-            var count = slot.SlotCount;
-            var closeIndex = 0;
-            for (var i = 0; i < count; i++)
-            {
-                if (slot.GetSlot(i)!.RawKind == (int)SyntaxKind.CloseBracketToken)
-                {
-                    closeIndex = i;
+                case SyntaxKind.Autolink:
+                    text = GetTokenText(firstToken, Scratch)[1..^1];
+                    var isEmail = text.Contains('@') && !text.Contains(':');
+                    AppendNormalizedUrl(isEmail ? "mailto:" : "", text);
+                    optionsRel = !isEmail;
                     break;
-                }
+
+                case SyntaxKind.MarkdigAutolink:
+                    // The text is the email address of mailto: and the number of tel:
+                    var url = GetTokenText(firstToken, Scratch);
+                    var scheme = !url.StartsWith("www.", StringComparison.Ordinal) ? "" : _document.Options.AutolinkOptions.UseHttpsForWwwLinks ? "https://" : "http://";
+                    AppendNormalizedUrl(scheme, url);
+                    text = url.StartsWith("mailto:", StringComparison.Ordinal) ? url[7..] : url.StartsWith("tel:", StringComparison.Ordinal) ? url[4..] : url;
+                    openInNewWindow = _options.AutolinkOptions.OpenInNewWindow;
+                    break;
+
+                default:
+                    // An xmpp: address is a Jabber identifier, which is its own destination
+                    var builder = Scratch;
+                    builder.Clear();
+                    AppendPlainText(autolink, 0, int.MaxValue, builder);
+                    text = builder.AsSpan();
+                    var isExtendedEmail = firstToken.RawKind != (int)SyntaxKind.ExtendedAutolinkToken && !text.StartsWith("xmpp:", StringComparison.Ordinal);
+                    AppendNormalizedUrl(isExtendedEmail ? (text.StartsWith("mailto:", StringComparison.Ordinal) ? "" : "mailto:") : text.StartsWith("www.", StringComparison.Ordinal) ? "http://" : "", text);
+                    break;
             }
 
-            var isInline = closeIndex + 1 < count && slot.GetSlot(closeIndex + 1)!.RawKind == (int)SyntaxKind.OpenParenthesisToken;
-            string? destinationStr = null;
-            ReadOnlySpan<char> destinationSpan = default;
-            var hasDestinationSpan = false;
-            string? title = null;
+            _markup.Append('"');
+            AppendLinkAttributes(autolink, position, title: null, optionsRel, openInNewWindow);
+            _markup.Append('>');
+            AppendEscaped(text);
+            _markup.Append("</a>");
+        }
 
-            if (isInline)
+        private void WriteJiraLink(GreenNode jira, int position)
+        {
+            if (GetFirstDirectToken(jira) is not { } token)
             {
-                GreenToken? destToken = null;
-                GreenToken? firstTitle = null;
-                PooledStringBuilder? multiTitle = null;
-                var prevWasTitle = false;
-                try
-                {
-                    for (var j = closeIndex + 2; j < count; j++)
-                    {
-                        if (slot.GetSlot(j) is not GreenToken tok)
-                        {
-                            prevWasTitle = false;
-                            continue;
-                        }
-
-                        if (tok.RawKind == (int)SyntaxKind.LinkDestinationToken && destToken is null)
-                        {
-                            destToken = tok;
-                            prevWasTitle = false;
-                        }
-                        else if (tok.RawKind == (int)SyntaxKind.LinkTitleToken)
-                        {
-                            if (firstTitle is null)
-                            {
-                                firstTitle = tok;
-                            }
-                            else
-                            {
-                                if (multiTitle is null)
-                                {
-                                    multiTitle = new PooledStringBuilder(firstTitle.Text.Length + tok.Text.Length + 8);
-                                    AppendTokenText(firstTitle, multiTitle);
-                                }
-
-                                AppendTokenText(tok, multiTitle);
-                            }
-
-                            prevWasTitle = true;
-                        }
-                        else if (tok.RawKind == (int)SyntaxKind.LineEndingToken && prevWasTitle)
-                        {
-                            if (multiTitle is null)
-                            {
-                                multiTitle = new PooledStringBuilder(firstTitle!.Text.Length + 16);
-                                AppendTokenText(firstTitle, multiTitle);
-                            }
-
-                            multiTitle.Append('\n');
-                            prevWasTitle = false;
-                        }
-                        else
-                        {
-                            prevWasTitle = false;
-                        }
-                    }
-
-                    if (destToken is not null)
-                    {
-                        var rawDest = destToken.Text.AsSpan();
-                        if (_inTableCell && rawDest.Contains("\\|", StringComparison.Ordinal))
-                        {
-                            rawDest = UnescapeTablePipes(rawDest, Scratch);
-                        }
-
-                        if (rawDest.Length >= 2 && rawDest[0] == '<' && rawDest[^1] == '>')
-                        {
-                            rawDest = rawDest[1..^1];
-                        }
-
-                        if (!rawDest.ContainsAny('\\', '&'))
-                        {
-                            destinationSpan = rawDest;
-                            hasDestinationSpan = true;
-                        }
-                        else
-                        {
-                            destinationStr = MarkdownText.Unescape(rawDest.ToString());
-                        }
-                    }
-                    else
-                    {
-                        destinationSpan = ReadOnlySpan<char>.Empty;
-                        hasDestinationSpan = true;
-                    }
-
-                    if (multiTitle is not null)
-                    {
-                        var rawTitle = multiTitle.AsSpan();
-                        if (rawTitle.Length >= 2)
-                        {
-                            title = MarkdownText.Unescape(rawTitle[1..^1].ToString());
-                        }
-                    }
-                    else if (firstTitle is not null)
-                    {
-                        var rawTitle = firstTitle.Text.AsSpan();
-                        if (_inTableCell && rawTitle.Contains("\\|", StringComparison.Ordinal))
-                        {
-                            rawTitle = UnescapeTablePipes(rawTitle, UrlScratch);
-                        }
-
-                        if (rawTitle.Length >= 2)
-                        {
-                            var innerTitle = rawTitle[1..^1];
-                            title = innerTitle.ContainsAny('\\', '&') ? MarkdownText.Unescape(innerTitle.ToString()) : innerTitle.ToString();
-                        }
-                    }
-                }
-                finally
-                {
-                    multiTitle?.Dispose();
-                }
-            }
-            else
-            {
-                // Reference link: full, collapsed, or shortcut
-                var label = ReadReferenceLabel(slot, closeIndex, count);
-                var normalizedLabel = Scanners.NormalizeLabel(label);
-                if (TryGetLinkReferenceDefinition(normalizedLabel, out var def))
-                {
-                    if (!TryAddReference(def.Destination.Length + (def.Title?.Length ?? 0)))
-                    {
-                        WriteLinkAsText(slot, closeIndex, count, trimStart, trimEnd);
-                        return;
-                    }
-
-                    destinationStr = def.Destination;
-                    title = def.Title;
-                }
-                else if (_autoLink && GetHeadingIdByLabel(normalizedLabel) is { } headingId)
-                {
-                    if (!TryAddReference(headingId.Length))
-                    {
-                        WriteLinkAsText(slot, closeIndex, count, trimStart, trimEnd);
-                        return;
-                    }
-
-                    var idPrefix = _rendererOptions.IdPrefix;
-                    destinationStr = !isImage && idPrefix is { Length: > 0 }
-                        ? "#" + idPrefix + headingId
-                        : MarkdownText.Unescape("#" + headingId);
-                }
-                else
-                {
-                    destinationSpan = ReadOnlySpan<char>.Empty;
-                    hasDestinationSpan = true;
-                }
-            }
-
-            if (isImage)
-            {
-                if (_mediaLinks)
-                {
-                    var urlStr = hasDestinationSpan ? destinationSpan.ToString() : (destinationStr ?? "");
-                    if (TryWriteMedia(urlStr))
-                    {
-                        return;
-                    }
-
-                    destinationStr = urlStr;
-                    hasDestinationSpan = false;
-                }
-
-                _output.Append("<img src=\"");
-                AppendNormalizedUrl(hasDestinationSpan ? destinationSpan : destinationStr.AsSpan());
-                _output.Append("\" alt=\"");
-                WriteAltText(slot, 1, closeIndex);
-                _output.Append('"');
-                if (!string.IsNullOrEmpty(title))
-                {
-                    _output.Append(" title=\"");
-                    AppendAttributeEscaped(title);
-                    _output.Append('"');
-                }
-
-                _output.Append(" />");
                 return;
             }
 
-            _output.Append("<a href=\"");
-            AppendNormalizedUrl(hasDestinationSpan ? destinationSpan : destinationStr.AsSpan());
-            _output.Append('"');
-            if (!string.IsNullOrEmpty(title))
-            {
-                _output.Append(" title=\"");
-                AppendAttributeEscaped(title);
-                _output.Append('"');
-            }
-
-            if (_hasLinkRel)
-            {
-                _output.Append(" rel=\"");
-                AppendAttributeEscaped(_rendererOptions.LinkRel);
-                _output.Append('"');
-            }
-
-            _output.Append('>');
-            if (trimStart || trimEnd)
-            {
-                WriteTrimmedLinkLabel(slot, closeIndex, trimStart, trimEnd);
-            }
-            else
-            {
-                WriteInlines(link, start: 1, end: closeIndex);
-            }
-
-            _output.Append("</a>");
+            _markup.Append("<a href=\"");
+            AppendNormalizedUrl(_document.Options.JiraLinks.GetDestination(token.Text));
+            _markup.Append('"');
+            AppendLinkAttributes(jira, position, title: null, optionsRel: true, _options.JiraLinks.OpenInNewWindow);
+            _markup.Append('>');
+            AppendEscaped(token.Text);
+            _markup.Append("</a>");
         }
 
-        private bool TryAddReference(int length)
+        private void WriteLink(GreenNode link, int position, MarkdownSyntaxNode? red)
         {
-            if (length > _maximumCopiedLength - _referenceLength)
+            if (link.GetSlot(0) is not { IsList: true } slot)
+            {
+                return;
+            }
+
+            var closeIndex = GetCloseIndex(slot);
+            if (!WriteLinkStart(link, slot, closeIndex, position))
+            {
+                WriteLinkAsText(slot, position, red);
+                return;
+            }
+
+            // The text is between the opening bracket and the closing one
+            WriteInlines(link, position, red, start: 1, end: closeIndex, keepTrailingLineBreak: false);
+            _markup.Append("</a>");
+        }
+
+        // The start tag of a link, unless it would copy more from its definition than the limits allow
+        private bool WriteLinkStart(GreenNode link, GreenNode slot, int closeIndex, int position)
+        {
+            if (!TryReadLinkTarget(slot, closeIndex, isImage: false, out var destination, out var title))
             {
                 return false;
             }
 
-            _referenceLength += length;
+            _markup.Append("<a href=\"");
+            AppendNormalizedUrl(destination);
+            _markup.Append('"');
+            AppendLinkAttributes(link, position, title, optionsRel: true, openInNewWindow: false);
+            _markup.Append('>');
             return true;
         }
 
-        private void WriteLinkAsText(GreenNode slot, int closeIndex, int count, bool trimStart, bool trimEnd)
+        private void WriteImage(GreenNode image, int position, MarkdownSyntaxNode? red)
         {
-            var startTokenIndex = trimStart && closeIndex > 1 && slot.GetSlot(1)!.RawKind == (int)SyntaxKind.TextToken ? 1 : -1;
-            var endTokenIndex = trimEnd && closeIndex > 1 && slot.GetSlot(closeIndex - 1)!.RawKind == (int)SyntaxKind.TextToken ? closeIndex - 1 : -1;
-            for (var i = 0; i < count; i++)
+            if (image.GetSlot(0) is not { IsList: true } slot)
             {
-                var child = slot.GetSlot(i)!;
-                if (child.IsToken)
+                return;
+            }
+
+            var closeIndex = GetCloseIndex(slot);
+            if (!TryReadLinkTarget(slot, closeIndex, isImage: true, out var destination, out var title))
+            {
+                WriteLinkAsText(slot, position, red);
+                return;
+            }
+
+            if (_mediaLinks)
+            {
+                var url = destination.ToString();
+                if (TryWriteMedia(url, image, position))
                 {
-                    if (i == startTokenIndex || i == endTokenIndex)
-                    {
-                        WriteTrimmedTextToken((GreenToken)child, trimStart: i == startTokenIndex, trimEnd: i == endTokenIndex);
-                    }
-                    else
-                    {
-                        WriteToken((GreenToken)child);
-                    }
+                    return;
                 }
-                else
-                {
-                    WriteInline(child);
-                }
+
+                destination = url;
+            }
+
+            _markup.Append("<img src=\"");
+            AppendNormalizedUrl(destination);
+            _markup.Append("\" alt=\"");
+            WriteAltText(image, 1, closeIndex);
+            _markup.Append('"');
+            AppendTitle(title);
+            _markup.Append(" />");
+        }
+
+        private void AppendTitle(string? title)
+        {
+            if (!string.IsNullOrEmpty(title))
+            {
+                _markup.Append(" title=\"");
+                AppendAttributeEscaped(title);
+                _markup.Append('"');
             }
         }
 
-        private void WriteTrimmedLinkLabel(GreenNode slot, int closeIndex, bool trimStart, bool trimEnd)
+        // The destination and the title of a link, or false when a reference would copy more from its definition than the limits allow.
+        // The destination can be in the scratch buffer.
+        private bool TryReadLinkTarget(GreenNode slot, int closeIndex, bool isImage, out ReadOnlySpan<char> destination, out string? title)
         {
-            var startTokenIndex = trimStart && closeIndex > 1 && slot.GetSlot(1)!.RawKind == (int)SyntaxKind.TextToken ? 1 : -1;
-            var endTokenIndex = trimEnd && closeIndex > 1 && slot.GetSlot(closeIndex - 1)!.RawKind == (int)SyntaxKind.TextToken ? closeIndex - 1 : -1;
-            GreenToken? pendingLineBreak = null;
-            for (var i = 1; i < closeIndex; i++)
+            var count = slot.SlotCount;
+            if (closeIndex + 1 < count && slot.GetSlot(closeIndex + 1)!.RawKind == (int)SyntaxKind.OpenParenthesisToken)
             {
-                var child = slot.GetSlot(i)!;
-                if (child.IsToken)
+                destination = [];
+                title = null;
+                for (var i = closeIndex + 2; i < count; i++)
                 {
-                    var kind = (SyntaxKind)child.RawKind;
-                    if (pendingLineBreak is not null)
+                    if (slot.GetSlot(i) is not GreenToken token)
                     {
-                        WriteToken(pendingLineBreak);
-                        pendingLineBreak = null;
+                        continue;
                     }
 
-                    if (kind == SyntaxKind.HardLineBreakToken || (_genericAttributes && kind == SyntaxKind.LineEndingToken))
+                    if (token.RawKind == (int)SyntaxKind.LinkTitleToken)
                     {
-                        pendingLineBreak = (GreenToken)child;
+                        title = ReadTitle(GetTokensText(slot, i, count, SyntaxKind.LinkTitleToken));
+                        break;
                     }
-                    else if (i == startTokenIndex || i == endTokenIndex)
+
+                    if (token.RawKind == (int)SyntaxKind.LinkDestinationToken)
                     {
-                        WriteTrimmedTextToken((GreenToken)child, trimStart: i == startTokenIndex, trimEnd: i == endTokenIndex);
+                        destination = ReadDestination(token);
                     }
-                    else
-                    {
-                        WriteToken((GreenToken)child);
-                    }
+                }
+
+                return true;
+            }
+
+            // Reference link: full, collapsed, or shortcut
+            var label = Scanners.NormalizeLabel(ReadReferenceLabel(slot, closeIndex, count));
+            if (TryGetLinkReferenceDefinition(label, out var definition))
+            {
+                destination = definition.Destination;
+                title = definition.Title;
+                return _limits.TryAddReference(definition.Destination.Length + (definition.Title?.Length ?? 0));
+            }
+
+            title = null;
+            if (GetHeadingIdByLabel(label) is { } headingId)
+            {
+                destination = !isImage && _rendererOptions.IdPrefix is { Length: > 0 } idPrefix ? "#" + idPrefix + headingId : MarkdownText.Unescape("#" + headingId);
+                return _limits.TryAddReference(headingId.Length);
+            }
+
+            destination = [];
+            return true;
+        }
+
+        private ReadOnlySpan<char> ReadDestination(GreenToken token)
+        {
+            var destination = _nodeInTableCell && token.Text.Contains("\\|", StringComparison.Ordinal) ? token.Text.Replace("\\|", "|", StringComparison.Ordinal) : token.Text;
+            if (destination is ['<', .., '>'])
+            {
+                destination = destination[1..^1];
+            }
+
+            return destination.AsSpan().ContainsAny('\\', '&') ? MarkdownText.Unescape(destination) : destination;
+        }
+
+        private static string? ReadTitle(string title) => title.Length < 2 ? null : MarkdownText.Unescape(title[1..^1]);
+
+        // A reference that would copy more from its definition than the limits allow: the brackets, the text and the label
+        private void WriteLinkAsText(GreenNode slot, int position, MarkdownSyntaxNode? red)
+        {
+            for (var i = 0; i < slot.SlotCount; i++)
+            {
+                var child = slot.GetSlot(i)!;
+                if (child is GreenToken token)
+                {
+                    WriteToken(token, position);
                 }
                 else
                 {
-                    if (pendingLineBreak is not null)
-                    {
-                        WriteToken(pendingLineBreak);
-                        pendingLineBreak = null;
-                    }
-
-                    WriteInline(child);
+                    WriteInline(child, position, GetRedChild(red, slot, i));
                 }
+
+                position += child.FullWidth;
             }
         }
 
-        private void WriteTrimmedTextToken(GreenToken token, bool trimStart, bool trimEnd)
+        // The attributes of a link after its destination: its target, its title and its rel
+        private void AppendLinkAttributes(GreenNode link, int position, string? title, bool optionsRel, bool openInNewWindow)
         {
-            var span = token.Text.AsSpan();
-            if (_inTableCell && span.Contains("\\|", StringComparison.Ordinal))
+            if (openInNewWindow)
             {
-                span = UnescapeTablePipes(span, Scratch);
+                _markup.Append(" target=\"_blank\"");
             }
 
-            if (trimStart)
+            AppendTitle(title);
+            if (optionsRel && _hasLinkRel)
             {
-                span = span.TrimStart(MarkdownHtmlRenderer.PipeTableWhitespace);
+                _markup.Append(" rel=\"");
+                AppendAttributeEscaped(_rendererOptions.LinkRel);
+                _markup.Append('"');
+            }
+        }
+
+        // Appends the start tag of an element, with its attributes before the >
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void AppendTag(string tag, GreenNode node, int position)
+        {
+            _markup.Append(tag);
+        }
+
+        // A URL that starts with a scheme
+        private void AppendNormalizedUrl(string prefix, ReadOnlySpan<char> uri)
+        {
+            if (prefix.Length == 0)
+            {
+                AppendNormalizedUrl(uri);
+                return;
             }
 
-            if (trimEnd)
-            {
-                span = span.TrimEnd(MarkdownHtmlRenderer.PipeTableWhitespace);
-            }
-
-            AppendEscaped(span);
+            var builder = UrlScratch;
+            builder.Clear();
+            builder.Append(prefix).Append(uri);
+            AppendNormalizedUrlFromScratch(builder);
         }
 
         private string ReadReferenceLabel(GreenNode slot, int closeIndex, int count)
@@ -2450,7 +2192,7 @@ internal static class MarkdownGreenHtmlRenderer
 
         private void AppendTokenText(GreenToken token, PooledStringBuilder sb)
         {
-            if (_inTableCell && token.Text.Contains("\\|", StringComparison.Ordinal))
+            if (_nodeInTableCell && token.Text.Contains("\\|", StringComparison.Ordinal))
             {
                 AppendWithoutTablePipes(token.Text.AsSpan(), sb);
             }
@@ -2493,7 +2235,7 @@ internal static class MarkdownGreenHtmlRenderer
 
                     if (token.RawKind == (int)kind)
                     {
-                        var text = _inTableCell && token.Text.Contains("\\|", StringComparison.Ordinal)
+                        var text = _nodeInTableCell && token.Text.Contains("\\|", StringComparison.Ordinal)
                             ? token.Text.Replace("\\|", "|", StringComparison.Ordinal)
                             : token.Text;
                         if (first is null)
@@ -2543,424 +2285,307 @@ internal static class MarkdownGreenHtmlRenderer
             return first ?? "";
         }
 
-        private bool TryGetLinkReferenceDefinition(string normalizedLabel, out (string Destination, string? Title) definition)
+        private bool TryGetLinkReferenceDefinition(string normalizedLabel, out MarkdownGreenLinkDefinition definition)
         {
-            if (_definitions is null)
+            // The content of a cell of a grid table can use the definitions of the document of the table
+            for (var document = _document; document is not null; document = document.Container)
             {
-                var cache = _tree.GetOrCreateGreenRenderCache();
-                var defs = Volatile.Read(ref cache.Definitions);
-                if (defs is null)
+                if (GetLinkReferenceDefinitions(document).TryGetValue(normalizedLabel, out definition))
                 {
-                    var prevInTableCell = _inTableCell;
-                    _inTableCell = false;
-                    defs = new Dictionary<string, (string Destination, string? Title)>(StringComparer.Ordinal);
-                    CollectLinkReferenceDefinitions(_document, defs);
-                    _inTableCell = prevInTableCell;
-                    Volatile.Write(ref cache.Definitions, defs);
+                    return true;
                 }
-
-                _definitions = defs;
             }
 
-            return _definitions.TryGetValue(normalizedLabel, out definition);
+            definition = default;
+            return false;
         }
 
-        private void CollectLinkReferenceDefinitions(GreenNode container, Dictionary<string, (string Destination, string? Title)> defs)
+        private Dictionary<string, MarkdownGreenLinkDefinition> GetLinkReferenceDefinitions(MarkdownGreenDocument document)
         {
-            var slot = container.GetSlot(0);
-            if (slot is null)
+            if (document.LinkReferenceDefinitions is { } existing)
+            {
+                return existing;
+            }
+
+            // The definitions are in no cell of a table
+            var nodeInTableCell = _nodeInTableCell;
+            _nodeInTableCell = false;
+            var definitions = new Dictionary<string, MarkdownGreenLinkDefinition>(StringComparer.Ordinal);
+            if (document.Root is { } root)
+            {
+                CollectLinkReferenceDefinitions(root, definitions);
+            }
+
+            _nodeInTableCell = nodeInTableCell;
+            document.LinkReferenceDefinitions = definitions;
+            return definitions;
+        }
+
+        private void CollectLinkReferenceDefinitions(GreenNode container, Dictionary<string, MarkdownGreenLinkDefinition> definitions)
+        {
+            if (container.GetSlot(0) is not { } slot)
             {
                 return;
             }
 
-            if (slot is SyntaxList.WithManyChildren many)
-            {
-                var children = many.Children;
-                for (var i = 0; i < children.Length; i++)
-                {
-                    var child = children[i];
-                    if (child.IsToken)
-                    {
-                        continue;
-                    }
-
-                    var kind = (SyntaxKind)child.RawKind;
-                    if (kind == SyntaxKind.LinkReferenceDefinition)
-                    {
-                        AddLinkReferenceDefinition(child, defs);
-                    }
-                    else if (IsBlockContainer(kind))
-                    {
-                        CollectLinkReferenceDefinitions(child, defs);
-                    }
-                }
-
-                return;
-            }
-
+            var children = (slot as SyntaxList.WithManyChildren)?.Children;
             var count = slot.IsList ? slot.SlotCount : 1;
             for (var i = 0; i < count; i++)
             {
-                var child = slot.IsList ? slot.GetSlot(i)! : slot;
-                if (child.IsToken)
-                {
-                    continue;
-                }
-
+                var child = children is not null ? children[i] : GetChild(slot, i);
                 var kind = (SyntaxKind)child.RawKind;
                 if (kind == SyntaxKind.LinkReferenceDefinition)
                 {
-                    AddLinkReferenceDefinition(child, defs);
+                    AddLinkReferenceDefinition(child, definitions);
                 }
                 else if (IsBlockContainer(kind))
                 {
-                    CollectLinkReferenceDefinitions(child, defs);
+                    CollectLinkReferenceDefinitions(child, definitions);
                 }
             }
         }
 
-        private void AddLinkReferenceDefinition(GreenNode def, Dictionary<string, (string Destination, string? Title)> defs)
+        private void AddLinkReferenceDefinition(GreenNode definition, Dictionary<string, MarkdownGreenLinkDefinition> definitions)
         {
-            var defSlot = def.GetSlot(0);
-            if (defSlot is { IsList: true })
+            if (definition.GetSlot(0) is not { IsList: true } slot)
             {
-                var rawLabel = GetTokensText(defSlot, 0, defSlot.SlotCount, SyntaxKind.LinkLabelToken);
-                var normalized = Scanners.NormalizeLabel(rawLabel);
-                if (!defs.ContainsKey(normalized))
-                {
-                    ReadDefinitionDestinationAndTitle(def, out var dest, out var title);
-                    defs.Add(normalized, (dest, title));
-                }
-            }
-        }
-
-        private void ReadDefinitionDestinationAndTitle(GreenNode def, out string destination, out string? title)
-        {
-            var slot = def.GetSlot(0);
-            if (slot is not { IsList: true })
-            {
-                destination = "";
-                title = null;
                 return;
             }
 
-            var destToken = FindDirectToken(def, SyntaxKind.LinkDestinationToken);
-            if (destToken is not null)
+            var label = Scanners.NormalizeLabel(GetTokensText(slot, 0, slot.SlotCount, SyntaxKind.LinkLabelToken));
+            if (definitions.ContainsKey(label))
             {
-                var raw = destToken.Text;
-                if (raw.Length >= 2 && raw[0] == '<' && raw[^1] == '>')
+                return;
+            }
+
+            var destination = FindDirectToken(definition, SyntaxKind.LinkDestinationToken)?.Text ?? "";
+            if (destination is ['<', .., '>'])
+            {
+                destination = destination[1..^1];
+            }
+
+            definitions.Add(label, new MarkdownGreenLinkDefinition(MarkdownText.Unescape(destination), ReadTitle(GetTokensText(slot, 0, slot.SlotCount, SyntaxKind.LinkTitleToken))));
+        }
+
+        // The identifier of a heading of the document, or null when it has none. The headings are most often written in the order of
+        // the text: the one after the last heading is searched first.
+        private string? GetHeadingId(int position)
+        {
+            var headings = GetHeadings(_document);
+            var index = _headingIndex;
+            if (index >= headings.Length || headings[index].Position != position)
+            {
+                index = FindHeading(headings, position);
+                if (index < 0)
                 {
-                    raw = raw[1..^1];
+                    return null;
+                }
+            }
+
+            _headingIndex = index + 1;
+            return headings[index].Id;
+        }
+
+        private static int FindHeading(MarkdownGreenHeading[] headings, int position)
+        {
+            var low = 0;
+            var high = headings.Length - 1;
+            while (low <= high)
+            {
+                var middle = (low + high) >> 1;
+                if (headings[middle].Position == position)
+                {
+                    return middle;
                 }
 
-                destination = MarkdownText.Unescape(raw);
-            }
-            else
-            {
-                destination = "";
+                if (headings[middle].Position < position)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle - 1;
+                }
             }
 
-            var rawTitle = GetTokensText(slot, 0, slot.SlotCount, SyntaxKind.LinkTitleToken);
-            title = rawTitle.Length < 2 ? null : MarkdownText.Unescape(rawTitle[1..^1]);
+            return -1;
         }
 
-        private string GetNextHeadingId()
-        {
-            if (_headingIds is null)
-            {
-                EnsureHeadingCache(needLabels: _autoLink);
-            }
-
-            var index = _headingIndex++;
-            return index < _headingIds!.Length ? _headingIds[index] : "section";
-        }
-
+        // The identifier of the heading that a reference link without definition links to: the last one whose first line has the label
         private string? GetHeadingIdByLabel(string normalizedLabel)
         {
-            if (_headingsByLabel is null)
+            var document = _document;
+            var options = document.Options;
+            if (!options.Extensions.HasFlag(MarkdownExtensions.AutoIdentifiers) || !options.AutoIdentifierOptions.HasFlag(MarkdownAutoIdentifierOptions.AutoLink))
             {
-                EnsureHeadingCache(needLabels: true);
+                return null;
             }
 
-            return _headingsByLabel!.GetValueOrDefault(normalizedLabel);
+            if (document.HeadingsByLabel is not { } headings)
+            {
+                headings = new Dictionary<string, string>(StringComparer.Ordinal);
+                var genericAttributes = options.Extensions.HasFlag(MarkdownExtensions.GenericAttributes);
+                foreach (var heading in GetHeadings(document))
+                {
+                    // A label has a character that is not whitespace
+                    if (Scanners.NormalizeLabel(GetHeadingFirstLineLabel(heading.Node, genericAttributes)) is { Length: > 0 } label)
+                    {
+                        headings[label] = heading.Id;
+                    }
+                }
+
+                document.HeadingsByLabel = headings;
+            }
+
+            return headings.GetValueOrDefault(normalizedLabel);
         }
 
-        private void EnsureHeadingCache(bool needLabels)
+        // The headings of a document and their identifiers, sorted by position
+        private MarkdownGreenHeading[] GetHeadings(MarkdownGreenDocument document)
         {
-            var cache = _tree.GetOrCreateGreenRenderCache();
-            var existing = Volatile.Read(ref cache.Headings);
-            if (existing is not null && (!needLabels || existing.ByLabel is not null))
+            if (document.Headings is { } existing)
             {
-                _headingIds = existing.Ids;
-                _headingsByLabel = existing.ByLabel;
-                return;
+                return existing;
             }
 
-            var prevInTableCell = _inTableCell;
-            _inTableCell = false;
-            var ids = new List<string>(32);
-            var headings = needLabels ? new Dictionary<string, string>(32, StringComparer.Ordinal) : null;
-            var used = new HashSet<string>(32, StringComparer.Ordinal);
-            Dictionary<string, int>? lastSuffixes = null;
-            CollectHeadings(_document, headings, ids, used, ref lastSuffixes);
-            _inTableCell = prevInTableCell;
+            // The text of the headings is read with the options of the document, and they are in no cell of a table
+            var currentDocument = _document;
+            var nodeInTableCell = _nodeInTableCell;
+            _document = document;
+            _nodeInTableCell = false;
+            var collector = new HeadingCollector();
+            if (document.Root is { } root)
+            {
+                CollectHeadings(root, position: 0, collector);
+            }
 
-            var idArray = ids.ToArray();
-            var created = new MarkdownSyntaxTree.HeadingCache(idArray, headings);
-            Volatile.Write(ref cache.Headings, created);
-            _headingIds = idArray;
-            _headingsByLabel = headings;
+            _document = currentDocument;
+            _nodeInTableCell = nodeInTableCell;
+            var headings = collector.Headings.ToArray();
+            document.Headings = headings;
+            return headings;
         }
 
-        private string CreateHeadingId(GreenNode heading, HashSet<string> used, ref Dictionary<string, int>? lastSuffixes)
+        private sealed class HeadingCollector
         {
-            var sb = Scratch;
-            sb.Clear();
-            AppendHeadingIdentifierText(heading, sb);
-            var baseId = HeadingIdentifier.Create(sb.AsSpan(), _options.AutoIdentifierOptions);
-            if (baseId.Length == 0)
-            {
-                baseId = "section";
-            }
+            private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+            private Dictionary<string, int>? _lastSuffixes;
 
-            var id = baseId;
-            if (!used.Add(id))
+            public List<MarkdownGreenHeading> Headings { get; } = [];
+
+            // An identifier that no other heading has: the suffixes below the last one used for the same text are all taken
+            public string CreateUniqueId(string id)
             {
-                lastSuffixes ??= new Dictionary<string, int>(StringComparer.Ordinal);
-                var suffix = lastSuffixes.GetValueOrDefault(baseId);
+                if (_used.Add(id))
+                {
+                    return id;
+                }
+
+                _lastSuffixes ??= new Dictionary<string, int>(StringComparer.Ordinal);
+                var suffix = _lastSuffixes.GetValueOrDefault(id);
+                string uniqueId;
                 do
                 {
                     suffix++;
-                    id = baseId + "-" + suffix.ToString(CultureInfo.InvariantCulture);
+                    uniqueId = id + "-" + suffix.ToString(CultureInfo.InvariantCulture);
                 }
-                while (!used.Add(id));
+                while (!_used.Add(uniqueId));
 
-                lastSuffixes[baseId] = suffix;
+                _lastSuffixes[id] = suffix;
+                return uniqueId;
             }
-
-            return id;
         }
 
-        private void CollectHeadings(GreenNode container, Dictionary<string, string>? headings, List<string> ids, HashSet<string> used, ref Dictionary<string, int>? lastSuffixes)
+        private void CollectHeadings(GreenNode container, int position, HeadingCollector collector)
         {
-            var slot = container.GetSlot(0);
-            if (slot is null)
+            if (container.GetSlot(0) is not { } slot)
             {
                 return;
             }
 
-            if (slot is SyntaxList.WithManyChildren many)
-            {
-                var children = many.Children;
-                for (var i = 0; i < children.Length; i++)
-                {
-                    var child = children[i];
-                    if (child.IsToken)
-                    {
-                        continue;
-                    }
-
-                    var kind = (SyntaxKind)child.RawKind;
-                    if (kind is SyntaxKind.AtxHeading or SyntaxKind.SetextHeading)
-                    {
-                        var id = CreateHeadingId(child, used, ref lastSuffixes);
-                        ids.Add(id);
-                        if (headings is not null)
-                        {
-                            var firstLineLabel = GetHeadingFirstLineLabel(child);
-                            if (Scanners.NormalizeLabel(firstLineLabel) is { Length: > 0 } normalized)
-                            {
-                                headings[normalized] = id;
-                            }
-                        }
-                    }
-                    else if (IsBlockContainer(kind))
-                    {
-                        CollectHeadings(child, headings, ids, used, ref lastSuffixes);
-                    }
-                }
-
-                return;
-            }
-
+            var children = (slot as SyntaxList.WithManyChildren)?.Children;
             var count = slot.IsList ? slot.SlotCount : 1;
             for (var i = 0; i < count; i++)
             {
-                var child = slot.IsList ? slot.GetSlot(i)! : slot;
-                if (child.IsToken)
-                {
-                    continue;
-                }
-
+                var child = children is not null ? children[i] : GetChild(slot, i);
                 var kind = (SyntaxKind)child.RawKind;
                 if (kind is SyntaxKind.AtxHeading or SyntaxKind.SetextHeading)
                 {
-                    var id = CreateHeadingId(child, used, ref lastSuffixes);
-                    ids.Add(id);
-                    if (headings is not null)
-                    {
-                        var firstLineLabel = GetHeadingFirstLineLabel(child);
-                        if (Scanners.NormalizeLabel(firstLineLabel) is { Length: > 0 } normalized)
-                        {
-                            headings[normalized] = id;
-                        }
-                    }
+                    collector.Headings.Add(new MarkdownGreenHeading(child, position, CreateHeadingId(child, collector)));
                 }
                 else if (IsBlockContainer(kind))
                 {
-                    CollectHeadings(child, headings, ids, used, ref lastSuffixes);
+                    CollectHeadings(child, position, collector);
                 }
+
+                position += child.FullWidth;
             }
         }
 
-        private static int CountHeadings(GreenNode node)
+        private string CreateHeadingId(GreenNode heading, HeadingCollector collector)
         {
-            if (node.IsToken)
-            {
-                return 0;
-            }
-
-            var kind = (SyntaxKind)node.RawKind;
-            if (kind is SyntaxKind.AtxHeading or SyntaxKind.SetextHeading)
-            {
-                return 1;
-            }
-
-            if (!IsBlockContainer(kind))
-            {
-                return 0;
-            }
-
-            var slot = node.GetSlot(0);
-            if (slot is null)
-            {
-                return 0;
-            }
-
-            var total = 0;
-            var count = slot.IsList ? slot.SlotCount : 1;
-            for (var i = 0; i < count; i++)
-            {
-                total += CountHeadings(slot.IsList ? slot.GetSlot(i)! : slot);
-            }
-
-            return total;
+            var builder = Scratch;
+            builder.Clear();
+            AppendIdentifierText(heading, 0, int.MaxValue, builder);
+            var id = HeadingIdentifier.Create(builder.AsSpan(), _document.Options.AutoIdentifierOptions);
+            return collector.CreateUniqueId(id.Length == 0 ? "section" : id);
         }
 
-        private string GetHeadingFirstLineLabel(GreenNode heading)
+        // The text of the first line of a heading, without its markers and its generic attributes
+        private string GetHeadingFirstLineLabel(GreenNode heading, bool genericAttributes)
         {
-            var sb = Scratch;
-            sb.Clear();
-            var slot = heading.GetSlot(0);
-            if (slot is not null)
+            var builder = Scratch;
+            builder.Clear();
+            if (heading.GetSlot(0) is { } slot)
             {
                 var count = slot.IsList ? slot.SlotCount : 1;
                 for (var i = 0; i < count; i++)
                 {
-                    var child = slot.IsList ? slot.GetSlot(i)! : slot;
-                    if (child.IsToken && child.RawKind is (int)SyntaxKind.AtxHeadingMarkerToken or (int)SyntaxKind.AtxHeadingClosingSequenceToken or (int)SyntaxKind.SetextHeadingUnderlineToken or (int)SyntaxKind.AttributesTrailingTextToken)
+                    var child = GetChild(slot, i);
+                    if (IsDelimiter(child.RawKind) || child.RawKind == (int)SyntaxKind.AttributesTrailingTextToken || IsBlockLineAttributes(child))
                     {
                         continue;
                     }
 
-                    if (sb.Length == 0)
-                    {
-                        var skipLeading = true;
-                        AppendFullTextSkippingFirstLeadingTrivia(child, ref skipLeading, sb);
-                    }
-                    else
-                    {
-                        AppendFullText(child, sb);
-                    }
+                    // The trivia before the heading, such as a blank line, is not part of its first line
+                    var skipLeadingTrivia = builder.Length == 0;
+                    AppendFullText(child, ref skipLeadingTrivia, builder);
                 }
             }
 
-            var span = sb.AsSpan();
-            var lineEnd = span.IndexOfAny('\r', '\n');
-            var label = lineEnd < 0 ? span.ToString() : span[..lineEnd].ToString();
-            return _genericAttributes ? HeadingIdentifier.GetLabelWithoutAttributes(label, 0, label.Length) : label;
+            // Attributes can end with the line ending
+            var text = builder.AsSpan();
+            var lineEnd = text.IndexOfAny('\r', '\n');
+            var label = (lineEnd < 0 ? text : text[..lineEnd]).ToString();
+            return genericAttributes ? HeadingIdentifier.GetLabelWithoutAttributes(label, 0, label.Length) : label;
         }
 
-        private static void AppendFullTextSkippingFirstLeadingTrivia(GreenNode node, ref bool skipLeading, PooledStringBuilder sb)
+        // Whether a node is the generic attributes of the first line of a block, which their first token says
+        private static bool IsBlockLineAttributes(GreenNode node) => node.RawKind == (int)SyntaxKind.GenericAttributes && GetFirstDirectToken(node) is SyntaxTokenWithValue<int> { TypedValue: 3 };
+
+        private static void AppendFullText(GreenNode node, ref bool skipLeadingTrivia, PooledStringBuilder builder)
         {
             if (node is GreenToken token)
             {
-                if (skipLeading)
+                if (skipLeadingTrivia)
                 {
-                    skipLeading = false;
+                    skipLeadingTrivia = false;
                 }
                 else if (token.LeadingTrivia is { } leading)
                 {
-                    AppendTriviaText(leading, sb);
+                    AppendTriviaText(leading, builder);
                 }
 
-                sb.Append(token.Text);
+                builder.Append(token.Text);
                 if (token.TrailingTrivia is { } trailing)
                 {
-                    AppendTriviaText(trailing, sb);
+                    AppendTriviaText(trailing, builder);
                 }
 
                 return;
             }
 
-            var slot = node.GetSlot(0);
-            if (slot is null)
-            {
-                return;
-            }
-
-            if (!slot.IsList)
-            {
-                AppendFullTextSkippingFirstLeadingTrivia(slot, ref skipLeading, sb);
-                return;
-            }
-
-            for (var i = 0; i < slot.SlotCount; i++)
-            {
-                AppendFullTextSkippingFirstLeadingTrivia(slot.GetSlot(i)!, ref skipLeading, sb);
-            }
-        }
-
-        private static void AppendFullText(GreenNode node, PooledStringBuilder sb)
-        {
-            if (node is GreenToken token)
-            {
-                if (token.LeadingTrivia is { } leading)
-                {
-                    AppendTriviaText(leading, sb);
-                }
-
-                sb.Append(token.Text);
-                if (token.TrailingTrivia is { } trailing)
-                {
-                    AppendTriviaText(trailing, sb);
-                }
-
-                return;
-            }
-
-            var slot = node.GetSlot(0);
-            if (slot is null)
-            {
-                return;
-            }
-
-            if (!slot.IsList)
-            {
-                AppendFullText(slot, sb);
-                return;
-            }
-
-            for (var i = 0; i < slot.SlotCount; i++)
-            {
-                AppendFullText(slot.GetSlot(i)!, sb);
-            }
-        }
-
-        private void AppendHeadingIdentifierText(GreenNode node, PooledStringBuilder sb)
-        {
-            var slot = node.GetSlot(0);
-            if (slot is null)
+            if (node.GetSlot(0) is not { } slot)
             {
                 return;
             }
@@ -2968,163 +2593,86 @@ internal static class MarkdownGreenHtmlRenderer
             var count = slot.IsList ? slot.SlotCount : 1;
             for (var i = 0; i < count; i++)
             {
-                var child = slot.IsList ? slot.GetSlot(i)! : slot;
-                if (child.IsToken)
-                {
-                    var kind = (SyntaxKind)child.RawKind;
-                    if (kind is SyntaxKind.AtxHeadingMarkerToken or SyntaxKind.AtxHeadingClosingSequenceToken or SyntaxKind.SetextHeadingUnderlineToken or SyntaxKind.SmartyPantToken)
-                    {
-                        continue;
-                    }
-
-                    AppendPlainTextToken((GreenToken)child, sb);
-                    continue;
-                }
-
-                switch ((SyntaxKind)child.RawKind)
-                {
-                    case SyntaxKind.Emphasis or SyntaxKind.StrongEmphasis or SyntaxKind.Strikethrough:
-                        AppendHeadingIdentifierChildren(child, 0, int.MaxValue, sb);
-                        break;
-
-                    case SyntaxKind.Subscript or SyntaxKind.Superscript or SyntaxKind.Inserted or SyntaxKind.Marked or SyntaxKind.CustomContainerInline or SyntaxKind.Citation:
-                    {
-                        var extraSlot = child.GetSlot(0);
-                        if (extraSlot is { IsList: true } && extraSlot.SlotCount > 2)
-                        {
-                            AppendHeadingIdentifierChildren(child, 1, extraSlot.SlotCount - 1, sb);
-                        }
-
-                        break;
-                    }
-
-                    case SyntaxKind.Link or SyntaxKind.Image:
-                    {
-                        var linkSlot = child.GetSlot(0);
-                        if (linkSlot is { IsList: true })
-                        {
-                            var closeIdx = 0;
-                            for (var j = 0; j < linkSlot.SlotCount; j++)
-                            {
-                                if (linkSlot.GetSlot(j)!.RawKind == (int)SyntaxKind.CloseBracketToken)
-                                {
-                                    closeIdx = j;
-                                    break;
-                                }
-                            }
-
-                            AppendHeadingIdentifierChildren(child, 1, closeIdx, sb);
-                        }
-
-                        break;
-                    }
-
-                    case SyntaxKind.CodeSpan:
-                        AppendCodeSpanPlainText(child, sb);
-                        break;
-
-                    case SyntaxKind.Autolink or SyntaxKind.ExtendedAutolink or SyntaxKind.MarkdigAutolink:
-                        AppendAutolinkPlainText(child, sb);
-                        break;
-                }
+                AppendFullText(GetChild(slot, i), ref skipLeadingTrivia, builder);
             }
         }
 
-        private void AppendHeadingIdentifierChildren(GreenNode node, int start, int end, PooledStringBuilder sb)
+        // The text that the identifier of a heading is made from: its plain text, without the characters of SmartyPants and the inlines
+        // of some extensions, such as math and footnote references
+        private void AppendIdentifierText(GreenNode node, int start, int end, PooledStringBuilder builder)
         {
-            var slot = node.GetSlot(0);
-            if (slot is null)
+            if (node.GetSlot(0) is not { } slot)
             {
                 return;
             }
 
-            var count = slot.IsList ? Math.Min(slot.SlotCount, end) : (start == 0 && end > 0 ? 1 : 0);
+            var count = Math.Min(slot.IsList ? slot.SlotCount : 1, end);
             for (var i = start; i < count; i++)
             {
-                var child = slot.IsList ? slot.GetSlot(i)! : slot;
-                if (child.IsToken)
+                var child = GetChild(slot, i);
+                if (child is GreenToken token)
                 {
-                    var kind = (SyntaxKind)child.RawKind;
-                    if (kind is SyntaxKind.EmphasisDelimiterToken or SyntaxKind.StrikethroughDelimiterToken or SyntaxKind.SmartyPantToken)
+                    if (token.RawKind != (int)SyntaxKind.SmartyPantToken)
                     {
-                        continue;
+                        AppendPlainTextToken(token, builder);
                     }
 
-                    AppendPlainTextToken((GreenToken)child, sb);
+                    continue;
                 }
-                else
+
+                if (HasInlines(child, out var firstInline, out var endInline))
                 {
-                    AppendHeadingIdentifierNode(child, sb);
+                    AppendIdentifierText(child, firstInline, endInline, builder);
+                }
+                else if (child.RawKind is not ((int)SyntaxKind.MathInline or (int)SyntaxKind.JiraLink))
+                {
+                    AppendPlainTextNode(child, builder);
                 }
             }
         }
 
-        private void AppendHeadingIdentifierNode(GreenNode child, PooledStringBuilder sb)
+        // Whether the text of an inline is the one of inlines, and where they are: the delimiters around them have no text
+        private static bool HasInlines(GreenNode inline, out int start, out int end)
         {
-            switch ((SyntaxKind)child.RawKind)
+            start = 0;
+            end = int.MaxValue;
+            switch ((SyntaxKind)inline.RawKind)
             {
-                case SyntaxKind.Emphasis or SyntaxKind.StrongEmphasis or SyntaxKind.Strikethrough:
-                    AppendHeadingIdentifierChildren(child, 0, int.MaxValue, sb);
-                    break;
+                case SyntaxKind.Emphasis or SyntaxKind.StrongEmphasis or SyntaxKind.Strikethrough or SyntaxKind.ExtensionInline:
+                    return true;
 
                 case SyntaxKind.Subscript or SyntaxKind.Superscript or SyntaxKind.Inserted or SyntaxKind.Marked or SyntaxKind.CustomContainerInline or SyntaxKind.Citation:
-                {
-                    var extraSlot = child.GetSlot(0);
-                    if (extraSlot is { IsList: true } && extraSlot.SlotCount > 2)
-                    {
-                        AppendHeadingIdentifierChildren(child, 1, extraSlot.SlotCount - 1, sb);
-                    }
-
-                    break;
-                }
+                    start = 1;
+                    end = inline.GetSlot(0) is { IsList: true } extraSlot ? extraSlot.SlotCount - 1 : 0;
+                    return true;
 
                 case SyntaxKind.Link or SyntaxKind.Image:
-                {
-                    var linkSlot = child.GetSlot(0);
-                    if (linkSlot is { IsList: true })
-                    {
-                        var closeIdx = 0;
-                        for (var j = 0; j < linkSlot.SlotCount; j++)
-                        {
-                            if (linkSlot.GetSlot(j)!.RawKind == (int)SyntaxKind.CloseBracketToken)
-                            {
-                                closeIdx = j;
-                                break;
-                            }
-                        }
+                    start = 1;
+                    end = inline.GetSlot(0) is { IsList: true } linkSlot ? GetCloseIndex(linkSlot) : 0;
+                    return true;
 
-                        AppendHeadingIdentifierChildren(child, 1, closeIdx, sb);
-                    }
-
-                    break;
-                }
-
-                case SyntaxKind.CodeSpan:
-                    AppendCodeSpanPlainText(child, sb);
-                    break;
-
-                case SyntaxKind.Autolink or SyntaxKind.ExtendedAutolink or SyntaxKind.MarkdigAutolink:
-                    AppendAutolinkPlainText(child, sb);
-                    break;
+                default:
+                    return false;
             }
         }
 
-        private void WriteAltText(GreenNode slot, int start, int end)
+        // The text of the description of an image, where the characters of SmartyPants are written as they are rendered, and raw HTML
+        // as text, except in plain text, which has no HTML
+        private void WriteAltText(GreenNode node, int start, int end)
         {
-            for (var i = start; i < end; i++)
+            if (node.GetSlot(0) is not { } slot)
             {
-                WriteAltTextChild(slot.GetSlot(i)!);
+                return;
             }
-        }
 
-        private void WriteAltTextChild(GreenNode child)
-        {
-            if (child is GreenToken token)
+            var count = Math.Min(slot.IsList ? slot.SlotCount : 1, end);
+            for (var i = start; i < count; i++)
             {
-                if (token.RawKind == (int)SyntaxKind.SmartyPantToken)
+                var child = GetChild(slot, i);
+                if (child.RawKind == (int)SyntaxKind.SmartyPantToken)
                 {
-                    var pant = (MarkdownSmartyPant)(token is SyntaxTokenWithValue<int> intToken ? intToken.TypedValue : 0);
-                    var smartyPant = _rendererOptions.SmartyPants.GetValueOrDefault(pant) ?? MarkdownHtmlRendererOptions.DefaultSmartyPants[pant];
+                    // The default replacements are entities, which an attribute can have as they are
+                    var smartyPant = GetSmartyPantHtml((GreenToken)child);
                     if (smartyPant.AsSpan().ContainsAny('<', '>', '"'))
                     {
                         AppendEscaped(MarkdownHtmlRenderer.Writer.GetSmartyPantText(smartyPant));
@@ -3133,244 +2681,120 @@ internal static class MarkdownGreenHtmlRenderer
                     {
                         _output.Append(smartyPant);
                     }
-
-                    return;
                 }
-
-                var sb = Scratch;
-                sb.Clear();
-                AppendPlainTextToken(token, sb);
-                AppendEscaped(sb.AsSpan());
-                return;
-            }
-
-            var kind = (SyntaxKind)child.RawKind;
-            if (kind == SyntaxKind.RawHtml)
-            {
-                // Raw HTML in image alt text is escaped
-                var sb = Scratch;
-                sb.Clear();
-                var htmlSlot = child.GetSlot(0);
-                if (htmlSlot is not null)
+                else if (child is GreenToken token)
                 {
-                    var c = htmlSlot.IsList ? htmlSlot.SlotCount : 1;
-                    for (var i = 0; i < c; i++)
-                    {
-                        if ((htmlSlot.IsList ? htmlSlot.GetSlot(i) : htmlSlot) is GreenToken tok)
-                        {
-                            if (tok.RawKind == (int)SyntaxKind.LineEndingToken)
-                            {
-                                sb.Append('\n');
-                            }
-                            else
-                            {
-                                AppendTokenText(tok, sb);
-                            }
-                        }
-                    }
+                    var builder = Scratch;
+                    builder.Clear();
+                    AppendPlainTextToken(token, builder);
+                    AppendEscaped(builder.AsSpan());
                 }
-
-                AppendEscaped(sb.AsSpan());
-                return;
-            }
-
-            if (kind is SyntaxKind.Emphasis or SyntaxKind.StrongEmphasis or SyntaxKind.Strikethrough)
-            {
-                var s = child.GetSlot(0);
-                if (s is not null)
+                else if (HasInlines(child, out var firstInline, out var endInline))
                 {
-                    var c = s.IsList ? s.SlotCount : 1;
-                    for (var i = 0; i < c; i++)
-                    {
-                        var sub = s.IsList ? s.GetSlot(i)! : s;
-                        if (sub.RawKind is not ((int)SyntaxKind.EmphasisDelimiterToken or (int)SyntaxKind.StrikethroughDelimiterToken))
-                        {
-                            WriteAltTextChild(sub);
-                        }
-                    }
+                    WriteAltText(child, firstInline, endInline);
                 }
-
-                return;
-            }
-
-            if (kind is SyntaxKind.Subscript or SyntaxKind.Superscript or SyntaxKind.Inserted or SyntaxKind.Marked or SyntaxKind.CustomContainerInline or SyntaxKind.Citation)
-            {
-                var s = child.GetSlot(0);
-                if (s is { IsList: true } && s.SlotCount > 2)
+                else if (child.RawKind == (int)SyntaxKind.RawHtml)
                 {
-                    WriteAltText(s, 1, s.SlotCount - 1);
-                }
-
-                return;
-            }
-
-            if (kind is SyntaxKind.Link or SyntaxKind.Image)
-            {
-                var s = child.GetSlot(0);
-                if (s is { IsList: true })
-                {
-                    var closeIdx = 0;
-                    for (var i = 0; i < s.SlotCount; i++)
-                    {
-                        if (s.GetSlot(i)!.RawKind == (int)SyntaxKind.CloseBracketToken)
-                        {
-                            closeIdx = i;
-                            break;
-                        }
-                    }
-
-                    WriteAltText(s, 1, closeIdx);
-                }
-
-                return;
-            }
-
-            var textSb = Scratch;
-            textSb.Clear();
-            AppendPlainTextNode(child, textSb);
-            AppendEscaped(textSb.AsSpan());
-        }
-
-        private void AppendPlainTextChildren(GreenNode node, int start, int end, PooledStringBuilder sb)
-        {
-            var slot = node.GetSlot(0);
-            if (slot is null)
-            {
-                return;
-            }
-
-            var count = slot.IsList ? Math.Min(slot.SlotCount, end) : (start == 0 && end > 0 ? 1 : 0);
-            for (var i = start; i < count; i++)
-            {
-                var child = slot.IsList ? slot.GetSlot(i)! : slot;
-                if (child is GreenToken token)
-                {
-                    AppendPlainTextToken(token, sb);
+                    AppendEscaped(GetRawHtml(child));
                 }
                 else
                 {
-                    AppendPlainTextNode(child, sb);
+                    var builder = Scratch;
+                    builder.Clear();
+                    AppendPlainTextNode(child, builder);
+                    AppendEscaped(builder.AsSpan());
                 }
             }
         }
 
-        private void AppendPlainTextNode(GreenNode node, PooledStringBuilder sb)
+        private void AppendPlainText(GreenNode node, int start, int end, PooledStringBuilder builder)
         {
+            if (node.GetSlot(0) is not { } slot)
+            {
+                return;
+            }
+
+            var count = Math.Min(slot.IsList ? slot.SlotCount : 1, end);
+            for (var i = start; i < count; i++)
+            {
+                var child = GetChild(slot, i);
+                if (child is GreenToken token)
+                {
+                    AppendPlainTextToken(token, builder);
+                }
+                else
+                {
+                    AppendPlainTextNode(child, builder);
+                }
+            }
+        }
+
+        private void AppendPlainTextNode(GreenNode node, PooledStringBuilder builder)
+        {
+            if (HasInlines(node, out var start, out var end))
+            {
+                AppendPlainText(node, start, end, builder);
+                return;
+            }
+
             switch ((SyntaxKind)node.RawKind)
             {
                 case SyntaxKind.CodeSpan:
-                    AppendCodeSpanPlainText(node, sb);
+                    AppendCodeSpanPlainText(node, builder);
                     break;
-                case SyntaxKind.Autolink or SyntaxKind.ExtendedAutolink or SyntaxKind.MarkdigAutolink:
-                    AppendAutolinkPlainText(node, sb);
+
+                case SyntaxKind.Autolink or SyntaxKind.MarkdigAutolink:
+                    AppendAutolinkPlainText(node, builder);
                     break;
+
+                case SyntaxKind.ExtendedAutolink or SyntaxKind.Abbreviation:
+                    AppendPlainText(node, 0, int.MaxValue, builder);
+                    break;
+
                 case SyntaxKind.JiraLink:
-                    if (GetFirstDirectToken(node) is { } jiraTok)
-                    {
-                        sb.Append(jiraTok.Text);
-                    }
-
+                    builder.Append(GetFirstDirectToken(node)?.Text);
                     break;
+
                 case SyntaxKind.MathInline:
-                    if (FindDirectToken(node, SyntaxKind.MathTextToken) is { } mathTok)
+                    if (FindDirectToken(node, SyntaxKind.MathTextToken) is { } mathToken)
                     {
-                        var text = _inTableCell && mathTok.Text.Contains("\\|", StringComparison.Ordinal)
-                            ? mathTok.Text.Replace("\\|", "|", StringComparison.Ordinal)
-                            : mathTok.Text;
-                        sb.Append(text);
+                        AppendTokenText(mathToken, builder);
                     }
 
                     break;
-                case SyntaxKind.Emphasis or SyntaxKind.StrongEmphasis or SyntaxKind.Strikethrough:
-                {
-                    var s = node.GetSlot(0);
-                    if (s is not null)
-                    {
-                        var c = s.IsList ? s.SlotCount : 1;
-                        for (var i = 0; i < c; i++)
-                        {
-                            var sub = s.IsList ? s.GetSlot(i)! : s;
-                            if (sub.RawKind is not ((int)SyntaxKind.EmphasisDelimiterToken or (int)SyntaxKind.StrikethroughDelimiterToken))
-                            {
-                                if (sub is GreenToken tok)
-                                {
-                                    AppendPlainTextToken(tok, sb);
-                                }
-                                else
-                                {
-                                    AppendPlainTextNode(sub, sb);
-                                }
-                            }
-                        }
-                    }
-
-                    break;
-                }
-                case SyntaxKind.Subscript or SyntaxKind.Superscript or SyntaxKind.Inserted or SyntaxKind.Marked or SyntaxKind.CustomContainerInline or SyntaxKind.Citation:
-                {
-                    var s = node.GetSlot(0);
-                    if (s is { IsList: true } && s.SlotCount > 2)
-                    {
-                        AppendPlainTextChildren(node, 1, s.SlotCount - 1, sb);
-                    }
-
-                    break;
-                }
-                case SyntaxKind.Link or SyntaxKind.Image:
-                {
-                    var s = node.GetSlot(0);
-                    if (s is { IsList: true })
-                    {
-                        var closeIdx = 0;
-                        for (var i = 0; i < s.SlotCount; i++)
-                        {
-                            if (s.GetSlot(i)!.RawKind == (int)SyntaxKind.CloseBracketToken)
-                            {
-                                closeIdx = i;
-                                break;
-                            }
-                        }
-
-                        AppendPlainTextChildren(node, 1, closeIdx, sb);
-                    }
-
-                    break;
-                }
             }
         }
 
-        private void AppendPlainTextToken(GreenToken token, PooledStringBuilder sb)
+        private void AppendPlainTextToken(GreenToken token, PooledStringBuilder builder)
         {
             switch ((SyntaxKind)token.RawKind)
             {
                 case SyntaxKind.TextToken or SyntaxKind.OpenBracketToken or SyntaxKind.ExclamationOpenBracketToken or SyntaxKind.CloseBracketToken or SyntaxKind.ExtendedAutolinkToken or SyntaxKind.ExtensionTextToken:
-                    AppendTokenText(token, sb);
+                    AppendTokenText(token, builder);
                     break;
+
                 case SyntaxKind.EscapedCharacterToken:
-                    if (_inTableCell && token.Text.Contains("\\|", StringComparison.Ordinal))
+                    // In a cell, the text of \| is a pipe, whose first character is removed too
+                    if (!_nodeInTableCell || !token.Text.StartsWith("\\|", StringComparison.Ordinal))
                     {
-                        var replaced = token.Text.Replace("\\|", "|", StringComparison.Ordinal);
-                        sb.Append(replaced.AsSpan(1));
-                    }
-                    else
-                    {
-                        sb.Append(token.Text.AsSpan(1));
+                        builder.Append(token.Text.AsSpan(1));
                     }
 
                     break;
+
                 case SyntaxKind.EntityToken:
                 {
-                    Span<char> buf = stackalloc char[2];
-                    sb.Append(HtmlEntities.Decode(token.Text.AsSpan(), buf));
+                    Span<char> buffer = stackalloc char[2];
+                    builder.Append(HtmlEntities.Decode(token.Text.AsSpan(), buffer));
                     break;
                 }
+
                 case SyntaxKind.EmojiToken:
-                    sb.Append(_options.EmojiMapping.TryGetEmoji(token.Text, out var emoji) ? emoji : token.Text);
+                    builder.Append(_document.Options.EmojiMapping.TryGetEmoji(token.Text, out var emoji) ? emoji : token.Text);
                     break;
+
                 case SyntaxKind.SmartyPantToken:
-                {
-                    var pant = (MarkdownSmartyPant)(token is SyntaxTokenWithValue<int> intToken ? intToken.TypedValue : 0);
-                    sb.Append(pant switch
+                    builder.Append((MarkdownSmartyPant)(token is SyntaxTokenWithValue<int> intToken ? intToken.TypedValue : 0) switch
                     {
                         MarkdownSmartyPant.LeftQuote => '\u2018',
                         MarkdownSmartyPant.RightQuote => '\u2019',
@@ -3383,80 +2807,66 @@ internal static class MarkdownGreenHtmlRenderer
                         _ => '\u2014',
                     });
                     break;
-                }
+
                 case SyntaxKind.LineEndingToken or SyntaxKind.HardLineBreakToken:
-                    sb.Append('\n');
+                    builder.Append('\n');
                     break;
             }
         }
 
-        private void AppendCodeSpanPlainText(GreenNode code, PooledStringBuilder sb)
+        private void AppendCodeSpanPlainText(GreenNode code, PooledStringBuilder builder)
         {
-            var slot = code.GetSlot(0);
-            if (slot is not { IsList: true } || slot.SlotCount <= 2)
+            if (code.GetSlot(0) is not { IsList: true, SlotCount: > 2 } slot)
             {
                 return;
             }
 
-            var startLen = sb.Length;
+            var start = builder.Length;
             for (var i = 1; i < slot.SlotCount - 1; i++)
             {
                 if (slot.GetSlot(i) is GreenToken token)
                 {
                     if (token.RawKind == (int)SyntaxKind.LineEndingToken)
                     {
-                        sb.Append(' ');
+                        builder.Append(' ');
                     }
                     else
                     {
-                        AppendTokenText(token, sb);
+                        AppendTokenText(token, builder);
                     }
                 }
             }
 
-            var span = sb.AsSpan()[startLen..];
-            if (span.Length >= 2 && span[0] == ' ' && span[^1] == ' ' && span.ContainsAnyExcept(' '))
+            var text = builder.AsSpan()[start..];
+            if (text.Length >= 2 && text[0] == ' ' && text[^1] == ' ' && text.ContainsAnyExcept(' '))
             {
-                var trimmed = span[1..^1].ToString();
-                // Rewrite trimmed slice in-place
-                var existing = startLen == 0 ? "" : sb.AsSpan()[..startLen].ToString();
-                sb.Clear();
-                sb.Append(existing);
-                sb.Append(trimmed);
+                builder.Remove(builder.Length - 1, 1);
+                builder.Remove(start, 1);
             }
         }
 
-        private void AppendAutolinkPlainText(GreenNode autolink, PooledStringBuilder sb)
+        private void AppendAutolinkPlainText(GreenNode autolink, PooledStringBuilder builder)
         {
-            var kind = (SyntaxKind)autolink.RawKind;
-            var first = GetFirstDirectToken(autolink);
-            if (first is null)
+            if (GetFirstDirectToken(autolink) is not { } token)
             {
                 return;
             }
 
-            if (kind == SyntaxKind.Autolink)
+            var start = builder.Length;
+            AppendTokenText(token, builder);
+            var text = builder.AsSpan()[start..];
+            if (autolink.RawKind == (int)SyntaxKind.Autolink)
             {
-                var text = _inTableCell && first.Text.Contains("\\|", StringComparison.Ordinal)
-                    ? first.Text.Replace("\\|", "|", StringComparison.Ordinal)
-                    : first.Text;
-                sb.Append(text.AsSpan(1, text.Length - 2));
-            }
-            else if (kind == SyntaxKind.MarkdigAutolink)
-            {
-                var text = _inTableCell && first.Text.Contains("\\|", StringComparison.Ordinal)
-                    ? first.Text.Replace("\\|", "|", StringComparison.Ordinal)
-                    : first.Text;
-                var span = text.AsSpan();
-                sb.Append(span.StartsWith("mailto:", StringComparison.Ordinal) ? span[7..] : span.StartsWith("tel:", StringComparison.Ordinal) ? span[4..] : span);
+                builder.Remove(builder.Length - 1, 1);
+                builder.Remove(start, 1);
             }
             else
             {
-                AppendPlainTextChildren(autolink, 0, int.MaxValue, sb);
+                builder.Remove(start, text.StartsWith("mailto:", StringComparison.Ordinal) ? 7 : text.StartsWith("tel:", StringComparison.Ordinal) ? 4 : 0);
             }
         }
 
-        private bool TryWriteMedia(string url)
+        private bool TryWriteMedia(string url, GreenNode image, int position)
         {
             var originalUrl = url;
             var isSchemaRelative = url.StartsWith("//", StringComparison.Ordinal);
@@ -3489,31 +2899,31 @@ internal static class MarkdownGreenHtmlRenderer
                         return false;
                     }
 
-                    _output.Append("<iframe src=\"");
+                    _markup.Append("<iframe src=\"");
                     AppendNormalizedUrl(iframeUrl.AsSpan());
-                    _output.Append('"');
+                    _markup.Append('"');
                     AppendMediaClasses(mediaOptions.Class, host.Class);
                     if (!string.IsNullOrEmpty(mediaOptions.Width))
                     {
-                        _output.Append(" width=\"");
+                        _markup.Append(" width=\"");
                         AppendAttributeEscaped(mediaOptions.Width);
-                        _output.Append('"');
+                        _markup.Append('"');
                     }
 
                     if (!string.IsNullOrEmpty(mediaOptions.Height))
                     {
-                        _output.Append(" height=\"");
+                        _markup.Append(" height=\"");
                         AppendAttributeEscaped(mediaOptions.Height);
-                        _output.Append('"');
+                        _markup.Append('"');
                     }
 
-                    _output.Append(" frameborder=\"0\"");
+                    _markup.Append(" frameborder=\"0\"");
                     if (host.AllowFullScreen)
                     {
-                        _output.Append(" allowfullscreen=\"\"");
+                        _markup.Append(" allowfullscreen=\"\"");
                     }
 
-                    _output.Append("></iframe>");
+                    _markup.Append("></iframe>");
                     return true;
                 }
             }
@@ -3527,28 +2937,28 @@ internal static class MarkdownGreenHtmlRenderer
 
             var isAudio = mimeType.StartsWith("audio", StringComparison.Ordinal);
             var tag = isAudio ? "audio" : "video";
-            _output.Append('<').Append(tag);
+            _markup.Append('<').Append(tag);
             AppendMediaClasses(mediaOptions.Class, null);
-            _output.Append(" width=\"");
+            _markup.Append(" width=\"");
             AppendAttributeEscaped(mediaOptions.Width ?? "");
-            _output.Append('"');
+            _markup.Append('"');
             if (!isAudio)
             {
-                _output.Append(" height=\"");
+                _markup.Append(" height=\"");
                 AppendAttributeEscaped(mediaOptions.Height ?? "");
-                _output.Append('"');
+                _markup.Append('"');
             }
 
             if (mediaOptions.AddControls)
             {
-                _output.Append(" controls=\"\"");
+                _markup.Append(" controls=\"\"");
             }
 
-            _output.Append("><source type=\"");
+            _markup.Append("><source type=\"");
             AppendAttributeEscaped(mimeType);
-            _output.Append("\" src=\"");
+            _markup.Append("\" src=\"");
             AppendNormalizedUrl(originalUrl.AsSpan());
-            _output.Append("\"></source></").Append(tag).Append('>');
+            _markup.Append("\"></source></").Append(tag).Append('>');
             return true;
 
             static bool IsHttpOrHttps(Uri uri) => uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
@@ -3563,13 +2973,13 @@ internal static class MarkdownGreenHtmlRenderer
                 return;
             }
 
-            _output.Append(" class=\"");
+            _markup.Append(" class=\"");
             if (has1)
             {
                 AppendAttributeEscaped(class1);
                 if (has2)
                 {
-                    _output.Append(' ');
+                    _markup.Append(' ');
                 }
             }
 
@@ -3578,7 +2988,7 @@ internal static class MarkdownGreenHtmlRenderer
                 AppendAttributeEscaped(class2);
             }
 
-            _output.Append('"');
+            _markup.Append('"');
         }
 
         private void AppendNormalizedUrl(ReadOnlySpan<char> uri)
@@ -3713,18 +3123,18 @@ internal static class MarkdownGreenHtmlRenderer
                 var index = _tagFilter ? html.IndexOfAny('<', '\0') : html.IndexOf('\0');
                 if (index < 0)
                 {
-                    _output.Append(html);
+                    _markup.Append(html);
                     return;
                 }
 
-                _output.Append(html[..index]);
+                _markup.Append(html[..index]);
                 if (html[index] == '\0')
                 {
-                    _output.Append('\uFFFD');
+                    _markup.Append('\uFFFD');
                 }
                 else
                 {
-                    _output.Append(MarkdownHtmlRenderer.IsDisallowedTag(html[index..], followedByLineEnding) ? "&lt;" : "<");
+                    _markup.Append(MarkdownHtmlRenderer.IsDisallowedTag(html[index..], followedByLineEnding) ? "&lt;" : "<");
                 }
 
                 html = html[(index + 1)..];
@@ -3735,7 +3145,7 @@ internal static class MarkdownGreenHtmlRenderer
         private void AppendEscaped(scoped ReadOnlySpan<char> text) => _output.AppendHtmlEscaped(text);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void AppendAttributeEscaped(scoped ReadOnlySpan<char> text) => _output.AppendHtmlEscaped(text);
+        private void AppendAttributeEscaped(scoped ReadOnlySpan<char> text) => _markup.AppendHtmlEscaped(text);
 
         private void AppendSoftEscaped(scoped ReadOnlySpan<char> text)
         {
@@ -3761,7 +3171,44 @@ internal static class MarkdownGreenHtmlRenderer
 
         // --- Green tree utility helpers ---
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool IsBlock(GreenNode node) => node.RawKind is >= (int)SyntaxKind.Document and <= (int)SyntaxKind.ExtensionBlock;
+
         private static bool IsBlockContainer(SyntaxKind kind) => kind is SyntaxKind.Document or SyntaxKind.BlockQuote or SyntaxKind.Alert or SyntaxKind.List or SyntaxKind.ListItem or SyntaxKind.FootnoteDefinition or SyntaxKind.CustomContainer or SyntaxKind.DefinitionList or SyntaxKind.DefinitionItem or SyntaxKind.Figure or SyntaxKind.Footer or SyntaxKind.ExtensionBlock;
+
+        private static GreenNode? GetFirstBlock(GreenNode node)
+        {
+            if (node.GetSlot(0) is { } slot)
+            {
+                var count = slot.IsList ? slot.SlotCount : 1;
+                for (var i = 0; i < count; i++)
+                {
+                    if (GetChild(slot, i) is var child && IsBlock(child))
+                    {
+                        return child;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static GreenNode? FindChild(GreenNode node, SyntaxKind kind)
+        {
+            if (node.GetSlot(0) is { } slot)
+            {
+                var count = slot.IsList ? slot.SlotCount : 1;
+                for (var i = 0; i < count; i++)
+                {
+                    if (GetChild(slot, i) is var child && child.RawKind == (int)kind)
+                    {
+                        return child;
+                    }
+                }
+            }
+
+            return null;
+        }
 
         private static GreenToken? GetFirstDirectToken(GreenNode node)
         {

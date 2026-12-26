@@ -679,6 +679,15 @@ public static partial class DiagramsFuzzTargets
         var actual = GanttSchedule.Compute(diagram)[0].End;
         FuzzAssert.Equal(expected, actual, $"The task of {duration} hours from {start:O} excludes {string.Join(", ", diagram.Excludes)} and includes {string.Join(", ", diagram.Includes)}");
 
+        // The days of a chart are read in order, as the renderer does: only the listed ones are compared with the texts
+        var exclusions = new GanttExclusions(diagram);
+        var listedIndex = 0;
+        var firstDay = start.Date.AddDays(-20);
+        for (var day = firstDay; day < firstDay.AddDays(400); day = day.AddDays(1))
+        {
+            FuzzAssert.Equal(IsExcluded(day), exclusions.IsExcluded(day, ref listedIndex), $"The day {day:O} of a chart that excludes {string.Join(", ", diagram.Excludes)} and includes {string.Join(", ", diagram.Includes)}");
+        }
+
         bool IsExcluded(DateTime day)
         {
             var date = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

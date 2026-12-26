@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Diagrams.Layout;
 
 internal static partial class LayeredLayout
@@ -43,7 +45,7 @@ internal static partial class LayeredLayout
     /// </remarks>
     private static void PositionX(LayoutGraph graph, List<List<LayoutNode>> layering)
     {
-        var conflicts = new HashSet<(int, int)>();
+        var conflicts = new HashSet<long>();
         FindType1Conflicts(layering, conflicts);
         FindType2Conflicts(layering, conflicts);
 
@@ -76,6 +78,9 @@ internal static partial class LayeredLayout
             layers[i] = indices;
         }
 
+        var upperNeighbors = new Neighbors(nodes, useInEdges: true);
+        var lowerNeighbors = new Neighbors(nodes, useInEdges: false);
+        var blockGraph = new BlockGraph(nodeCount);
         var alignments = new double[4][];
         var orders = new int[4][];
         var alignment = 0;
@@ -94,8 +99,8 @@ internal static partial class LayeredLayout
                     }
                 }
 
-                var root = VerticalAlignment(nodes, alignmentLayers, conflicts, useUpperNeighbors: vertical);
-                var blockXs = HorizontalCompaction(graph, nodes, alignmentLayers, root, right);
+                var root = VerticalAlignment(nodes, alignmentLayers, conflicts, vertical ? upperNeighbors : lowerNeighbors);
+                var blockXs = HorizontalCompaction(graph, nodes, alignmentLayers, root, blockGraph, right);
                 var xs = new double[nodeCount];
                 for (var v = 0; v < nodeCount; v++)
                 {
@@ -241,14 +246,26 @@ internal static partial class LayeredLayout
         }
     }
 
-    private static void AddConflict(HashSet<(int, int)> conflicts, LayoutNode v, LayoutNode w) => conflicts.Add(v.Id < w.Id ? (v.Id, w.Id) : (w.Id, v.Id));
+    private static void AddConflict(HashSet<long> conflicts, LayoutNode v, LayoutNode w) => conflicts.Add(ConflictKey(v, w));
 
-    private static bool HasConflict(HashSet<(int, int)> conflicts, LayoutNode v, LayoutNode w) => conflicts.Contains(v.Id < w.Id ? (v.Id, w.Id) : (w.Id, v.Id));
+    private static bool HasConflict(HashSet<long> conflicts, LayoutNode v, LayoutNode w) => conflicts.Count > 0 && conflicts.Contains(ConflictKey(v, w));
 
-    private static IEnumerable<LayoutNode> Predecessors(LayoutNode node) => node.InEdges.Select(edge => edge.V);
+    // A prime spreads the pairs over the low bits, which the hash code of a long comes from: the numbers of two neighbors are close
+    private static long ConflictKey(LayoutNode v, LayoutNode w) => (Math.Min(v.Id, w.Id) * 2_147_483_647L) + Math.Max(v.Id, w.Id);
+
+    private static LayoutNode? FindDummyPredecessor(LayoutNode node)
+    {
+        foreach (var edge in node.InEdges)
+        {
+            if (edge.V.IsDummy)
+                return edge.V;
+        }
+
+        return null;
+    }
 
     /// <summary>Marks the segments that cross an inner segment (between two dummy nodes), which must not be aligned.</summary>
-    private static void FindType1Conflicts(List<List<LayoutNode>> layering, HashSet<(int, int)> conflicts)
+    private static void FindType1Conflicts(List<List<LayoutNode>> layering, HashSet<long> conflicts)
     {
         for (var layerIndex = 1; layerIndex < layering.Count; layerIndex++)
         {
@@ -260,15 +277,16 @@ internal static partial class LayeredLayout
             for (var i = 0; i < layer.Count; i++)
             {
                 var v = layer[i];
-                var w = v.IsDummy ? Predecessors(v).FirstOrDefault(u => u.IsDummy) : null;
+                var w = v.IsDummy ? FindDummyPredecessor(v) : null;
                 var k1 = w is not null ? w.Order : previousLayer.Count;
                 if (w is not null || v == lastNode)
                 {
                     for (var scan = scanPosition; scan <= i; scan++)
                     {
                         var scanNode = layer[scan];
-                        foreach (var u in Predecessors(scanNode))
+                        foreach (var edge in scanNode.InEdges)
                         {
+                            var u = edge.V;
                             if ((u.Order < k0 || k1 < u.Order) && !(u.IsDummy && scanNode.IsDummy))
                             {
                                 AddConflict(conflicts, u, scanNode);
@@ -289,7 +307,7 @@ internal static partial class LayeredLayout
     /// the predecessors on the left of the border. A node is in all the scans of the borders on its left, so it is checked once,
     /// against the rightmost of these positions, instead of scanning the rest of the rank at each node (quadratic in the rank).
     /// </summary>
-    private static void FindType2Conflicts(List<List<LayoutNode>> layering, HashSet<(int, int)> conflicts)
+    private static void FindType2Conflicts(List<List<LayoutNode>> layering, HashSet<long> conflicts)
     {
         for (var layerIndex = 1; layerIndex < layering.Count; layerIndex++)
         {
@@ -336,7 +354,7 @@ internal static partial class LayeredLayout
 
     /// <summary>Aligns each node with a median neighbor in the previous layer, forming vertical blocks.</summary>
     /// <returns>The root (top node) of the block of each node.</returns>
-    private static int[] VerticalAlignment(LayoutNode[] nodes, int[][] layering, HashSet<(int, int)> conflicts, bool useUpperNeighbors)
+    private static int[] VerticalAlignment(LayoutNode[] nodes, int[][] layering, HashSet<long> conflicts, Neighbors neighbors)
     {
         var root = new int[nodes.Length];
         var align = new int[nodes.Length];
@@ -351,41 +369,33 @@ internal static partial class LayeredLayout
             }
         }
 
-        // The distinct neighbors of a node, sorted by position, the first occurrence first for equal positions
-        var neighbors = new List<(int Position, int Index, int Node)>();
-        var seen = new int[nodes.Length]; // seen[n] == stamp: n is already a neighbor of the current node
-        var stamp = 0;
+        // The positions of the neighbors of a node, which are distinct, and the neighbors
+        var positions = new int[neighbors.MaxCount];
+        var sortedNeighbors = new int[neighbors.MaxCount];
         foreach (var layer in layering)
         {
             var previousIndex = -1;
             foreach (var v in layer)
             {
-                neighbors.Clear();
-                stamp++;
-                var node = nodes[v];
-                var edges = useUpperNeighbors ? node.InEdges : node.OutEdges;
-                foreach (var edge in edges)
-                {
-                    var neighbor = (useUpperNeighbors ? edge.V : edge.W).PositionIndex;
-                    if (neighbor >= 0 && seen[neighbor] != stamp)
-                    {
-                        seen[neighbor] = stamp;
-                        neighbors.Add((position[neighbor], neighbors.Count, neighbor));
-                    }
-                }
-
-                if (edges.Count > 1)
-                {
-                    neighbors.Sort((a, b) => a.Position != b.Position ? a.Position.CompareTo(b.Position) : a.Index.CompareTo(b.Index));
-                }
-
-                if (neighbors.Count is 0)
+                var neighborSpan = neighbors.Get(v);
+                if (neighborSpan.IsEmpty)
                     continue;
 
-                var middle = (neighbors.Count - 1) / 2.0;
-                for (int i = (int)Math.Floor(middle), last = (int)Math.Ceiling(middle); i <= last; i++)
+                for (var i = 0; i < neighborSpan.Length; i++)
                 {
-                    var w = neighbors[i].Node;
+                    positions[i] = position[neighborSpan[i]];
+                }
+
+                neighborSpan.CopyTo(sortedNeighbors);
+                if (neighborSpan.Length > 1)
+                {
+                    Array.Sort(positions, sortedNeighbors, 0, neighborSpan.Length);
+                }
+
+                var node = nodes[v];
+                for (int i = (neighborSpan.Length - 1) / 2, last = neighborSpan.Length / 2; i <= last; i++)
+                {
+                    var w = sortedNeighbors[i];
                     if (align[v] == v && previousIndex < position[w] && !HasConflict(conflicts, node, nodes[w]))
                     {
                         align[w] = v;
@@ -401,46 +411,19 @@ internal static partial class LayeredLayout
 
     /// <summary>Places the blocks as far left as their separations allow, then moves them right toward their successors.</summary>
     /// <returns>The x coordinate of each root of a block, indexed by node.</returns>
-    private static double[] HorizontalCompaction(LayoutGraph graph, LayoutNode[] nodes, int[][] layering, int[] root, bool reverseSeparation)
+    private static double[] HorizontalCompaction(LayoutGraph graph, LayoutNode[] nodes, int[][] layering, int[] root, BlockGraph blockGraph, bool reverseSeparation)
     {
-        // The block graph: an edge from the root of a block to the root of the next block of a layer, with their separation
-        var blockNodes = new List<int>();
-        var blockIn = new List<int>?[nodes.Length];
-        var blockOut = new List<int>?[nodes.Length];
-        var edgeSources = new List<int>();
-        var edgeTargets = new List<int>();
-        var separations = new List<double>();
-        var blockEdges = new Dictionary<(int, int), int>();
+        blockGraph.Clear();
         foreach (var layer in layering)
         {
             var u = -1;
             foreach (var v in layer)
             {
-                var vRoot = root[v];
-                if (blockIn[vRoot] is null)
-                {
-                    blockNodes.Add(vRoot);
-                    blockIn[vRoot] = [];
-                    blockOut[vRoot] = [];
-                }
-
+                blockGraph.AddNode(root[v]);
                 if (u >= 0)
                 {
-                    var uRoot = root[u];
                     var separation = reverseSeparation ? Separation(graph, nodes[v], nodes[u]) : Separation(graph, nodes[u], nodes[v]);
-                    if (blockEdges.TryGetValue((uRoot, vRoot), out var existing))
-                    {
-                        separations[existing] = Math.Max(separations[existing], separation);
-                    }
-                    else
-                    {
-                        blockEdges.Add((uRoot, vRoot), separations.Count);
-                        blockOut[uRoot]!.Add(separations.Count);
-                        blockIn[vRoot]!.Add(separations.Count);
-                        edgeSources.Add(uRoot);
-                        edgeTargets.Add(vRoot);
-                        separations.Add(separation);
-                    }
+                    blockGraph.AddEdge(root[u], root[v], separation);
                 }
 
                 u = v;
@@ -449,26 +432,24 @@ internal static partial class LayeredLayout
 
         // The nodes are visited in the same order in both passes: the order depends only on the block graph
         var xs = new double[nodes.Length];
-        var visited = new bool[nodes.Length];
-        var stack = new List<int>(blockNodes.Count);
-        foreach (var node in Iterate(blockIn, edgeSources))
+        foreach (var node in blockGraph.Iterate(useInEdges: true))
         {
             var value = 0.0;
-            foreach (var edge in blockIn[node]!)
+            for (var edge = blockGraph.FirstIn[node]; edge >= 0; edge = blockGraph.Edges[edge].NextIn)
             {
-                value = Math.Max(value, xs[edgeSources[edge]] + separations[edge]);
+                value = Math.Max(value, xs[blockGraph.Edges[edge].Source] + blockGraph.Edges[edge].Separation);
             }
 
             xs[node] = value;
         }
 
         var borderType = reverseSeparation ? BorderSide.Left : BorderSide.Right;
-        foreach (var node in Iterate(blockOut, edgeTargets))
+        foreach (var node in blockGraph.Iterate(useInEdges: false))
         {
             var min = double.PositiveInfinity;
-            foreach (var edge in blockOut[node]!)
+            for (var edge = blockGraph.FirstOut[node]; edge >= 0; edge = blockGraph.Edges[edge].NextOut)
             {
-                min = Math.Min(min, xs[edgeTargets[edge]] - separations[edge]);
+                min = Math.Min(min, xs[blockGraph.Edges[edge].Target] - blockGraph.Edges[edge].Separation);
             }
 
             if (!double.IsPositiveInfinity(min) && nodes[node].BorderType != borderType)
@@ -478,35 +459,140 @@ internal static partial class LayeredLayout
         }
 
         return xs;
+    }
 
-        // The nodes to set, in order: a node is set each time it is popped after its neighbors were pushed
-        List<int> Iterate(List<int>?[] next, List<int> nextNodes)
+    /// <summary>
+    /// The blocks of an alignment, each one being its root: an edge from a block to the next block of a layer, with their
+    /// separation. The edges of a block are linked lists, in the order they were added. The same graph serves the four alignments.
+    /// </summary>
+    private sealed class BlockGraph(int nodeCount)
+    {
+        private readonly int[] _lastIn = new int[nodeCount];
+        private readonly int[] _lastOut = new int[nodeCount];
+        private readonly bool[] _isBlock = new bool[nodeCount];
+        private readonly bool[] _visited = new bool[nodeCount];
+        private readonly List<int> _blocks = [];
+        private readonly Dictionary<long, int> _edgeIndices = [];
+        private readonly Stack<int> _stack = new();
+        private readonly List<int> _order = [];
+        private int _edgeCount;
+
+        public int[] FirstIn { get; } = new int[nodeCount];
+
+        public int[] FirstOut { get; } = new int[nodeCount];
+
+        // A node has at most one edge from the node before it in its layer
+        public BlockEdge[] Edges { get; } = new BlockEdge[nodeCount];
+
+        public void Clear()
         {
-            var result = new List<int>();
-            Array.Clear(visited);
-            stack.Clear();
-            stack.AddRange(blockNodes);
-            while (stack.Count > 0)
+            Array.Fill(FirstIn, -1);
+            Array.Fill(FirstOut, -1);
+            Array.Clear(_isBlock);
+            _blocks.Clear();
+            _edgeIndices.Clear();
+            _edgeCount = 0;
+        }
+
+        public void AddNode(int block)
+        {
+            if (!_isBlock[block])
             {
-                var element = stack[^1];
-                stack.RemoveAt(stack.Count - 1);
-                if (visited[element])
+                _isBlock[block] = true;
+                _blocks.Add(block);
+            }
+        }
+
+        /// <summary>Adds an edge; the largest separation of the edges between two blocks wins.</summary>
+        public void AddEdge(int source, int target, double separation)
+        {
+            // Two blocks have no edge yet when one of them has none
+            if (FirstOut[source] >= 0 && FirstIn[target] >= 0)
+            {
+                // The usual case of two long blocks: the last edge of both is the one between them
+                var last = _lastIn[target];
+                if (last == _lastOut[source] || _edgeIndices.TryGetValue(Key(source, target), out last))
                 {
-                    result.Add(element);
+                    Edges[last].Separation = Math.Max(Edges[last].Separation, separation);
+                    return;
+                }
+            }
+
+            var edge = _edgeCount++;
+            Edges[edge] = new BlockEdge { Source = source, Target = target, Separation = separation, NextIn = -1, NextOut = -1 };
+            _edgeIndices.Add(Key(source, target), edge);
+            if (FirstOut[source] < 0)
+            {
+                FirstOut[source] = edge;
+            }
+            else
+            {
+                Edges[_lastOut[source]].NextOut = edge;
+            }
+
+            if (FirstIn[target] < 0)
+            {
+                FirstIn[target] = edge;
+            }
+            else
+            {
+                Edges[_lastIn[target]].NextIn = edge;
+            }
+
+            _lastOut[source] = edge;
+            _lastIn[target] = edge;
+        }
+
+        private long Key(int source, int target) => ((long)source * nodeCount) + target;
+
+        /// <summary>Gets the blocks to set, in order: a block is set each time it is popped after its neighbors were pushed. The next call replaces the list.</summary>
+        public List<int> Iterate(bool useInEdges)
+        {
+            _order.Clear();
+            Array.Clear(_visited);
+            foreach (var block in _blocks)
+            {
+                _stack.Push(block);
+            }
+
+            while (_stack.TryPop(out var block))
+            {
+                if (_visited[block])
+                {
+                    _order.Add(block);
+                    continue;
+                }
+
+                _visited[block] = true;
+                _stack.Push(block);
+                if (useInEdges)
+                {
+                    for (var edge = FirstIn[block]; edge >= 0; edge = Edges[edge].NextIn)
+                    {
+                        _stack.Push(Edges[edge].Source);
+                    }
                 }
                 else
                 {
-                    visited[element] = true;
-                    stack.Add(element);
-                    foreach (var edge in next[element]!)
+                    for (var edge = FirstOut[block]; edge >= 0; edge = Edges[edge].NextOut)
                     {
-                        stack.Add(nextNodes[edge]);
+                        _stack.Push(Edges[edge].Target);
                     }
                 }
             }
 
-            return result;
+            return _order;
         }
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private struct BlockEdge
+    {
+        public int Source;
+        public int Target;
+        public int NextIn;
+        public int NextOut;
+        public double Separation;
     }
 
     /// <summary>The distance between the centers of two neighbors of a rank, <paramref name="left"/> on the left of <paramref name="right"/>.</summary>

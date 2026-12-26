@@ -456,7 +456,9 @@ internal static partial class LayeredLayout
     /// <summary>Replaces the edges longer than one rank by chains of dummy nodes; the label of an edge becomes the dummy of its label rank.</summary>
     private static void Normalize(LayoutGraph graph)
     {
+        // The long edges are removed at the end, all at once: removing them one at a time is quadratic
         graph.DummyChains.Clear();
+        var removed = new List<LayoutEdge>();
         foreach (var edge in graph.Edges.ToArray())
         {
             var v = edge.V;
@@ -466,7 +468,8 @@ internal static partial class LayeredLayout
             if (wRank == vRank + 1)
                 continue;
 
-            graph.RemoveEdge(edge);
+            edge.IsRemoved = true;
+            removed.Add(edge);
             edge.Points = [];
             var first = true;
             for (vRank++; vRank < wRank; vRank++)
@@ -493,12 +496,13 @@ internal static partial class LayeredLayout
 
             graph.AddEdge(v, w).Weight = edge.Weight;
         }
+
+        graph.RemoveMarkedEdges(removed);
     }
 
     private static void Denormalize(LayoutGraph graph)
     {
         // The dummy nodes are removed at the end, all at once: removing them one at a time is quadratic
-        var dummies = new HashSet<LayoutNode>();
         foreach (var start in graph.DummyChains)
         {
             var node = start;
@@ -514,7 +518,7 @@ internal static partial class LayeredLayout
                 }
 
                 var next = node.OutEdges.Count > 0 ? node.OutEdges[0].W : null;
-                dummies.Add(node);
+                node.IsRemoved = true;
                 if (next is null)
                     break;
 
@@ -522,7 +526,7 @@ internal static partial class LayeredLayout
             }
         }
 
-        graph.RemoveLeafNodes(dummies.Contains);
+        graph.RemoveLeafNodes(node => node.IsRemoved);
         graph.DummyChains.Clear();
     }
 

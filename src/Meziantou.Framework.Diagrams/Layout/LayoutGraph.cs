@@ -88,29 +88,58 @@ internal sealed class LayoutGraph
     /// </summary>
     internal void RemoveEdges(Func<LayoutEdge, bool> match)
     {
-        var removed = new HashSet<LayoutEdge>();
-        var nodes = new HashSet<LayoutNode>();
+        var removed = new List<LayoutEdge>();
         foreach (var edge in Edges)
         {
             if (match(edge))
             {
+                edge.IsRemoved = true;
                 removed.Add(edge);
-                nodes.Add(edge.V);
-                nodes.Add(edge.W);
             }
         }
 
+        RemoveMarkedEdges(removed);
+    }
+
+    /// <summary>Removes the edges whose <see cref="LayoutEdge.IsRemoved"/> is set, and resets it.</summary>
+    internal void RemoveMarkedEdges(List<LayoutEdge> removed)
+    {
         if (removed.Count is 0)
             return;
 
-        foreach (var node in nodes)
+        foreach (var edge in removed)
         {
-            node.InEdges.RemoveAll(removed.Contains);
-            node.OutEdges.RemoveAll(removed.Contains);
+            edge.V.HasRemovedEdges = true;
+            edge.W.HasRemovedEdges = true;
         }
 
-        Edges.RemoveAll(removed.Contains);
+        foreach (var edge in removed)
+        {
+            RemoveFromNode(edge.V);
+            RemoveFromNode(edge.W);
+        }
+
+        Edges.RemoveAll(IsRemovedEdge);
+        foreach (var edge in removed)
+        {
+            edge.IsRemoved = false;
+        }
+
+        // The first edge of a node removes all of them
+        static void RemoveFromNode(LayoutNode node)
+        {
+            if (!node.HasRemovedEdges)
+                return;
+
+            node.HasRemovedEdges = false;
+            node.InEdges.RemoveAll(IsRemovedEdge);
+            node.OutEdges.RemoveAll(IsRemovedEdge);
+        }
     }
+
+    private static readonly Predicate<LayoutEdge> IsRemovedEdge = edge => edge.IsRemoved;
+
+    private static readonly Predicate<LayoutNode> IsRemovedNode = node => node.IsRemoved;
 
     /// <summary>
     /// Removes the nodes without children that match <paramref name="match"/>, and their edges, as <see cref="RemoveNode"/> does
@@ -118,12 +147,13 @@ internal sealed class LayoutGraph
     /// </summary>
     internal void RemoveLeafNodes(Func<LayoutNode, bool> match)
     {
-        var removed = new HashSet<LayoutNode>();
+        var removed = new List<LayoutNode>();
         foreach (var node in Nodes)
         {
             if (match(node))
             {
                 Debug.Assert(node.Children.Count is 0);
+                node.IsRemoved = true;
                 removed.Add(node);
             }
         }
@@ -131,12 +161,12 @@ internal sealed class LayoutGraph
         if (removed.Count is 0)
             return;
 
-        var parents = new HashSet<LayoutNode>();
+        HashSet<LayoutNode>? parents = null;
         foreach (var node in removed)
         {
             foreach (var edge in node.InEdges)
             {
-                if (!removed.Contains(edge.V))
+                if (!edge.V.IsRemoved)
                 {
                     edge.V.OutEdges.Remove(edge);
                 }
@@ -144,7 +174,7 @@ internal sealed class LayoutGraph
 
             foreach (var edge in node.OutEdges)
             {
-                if (!removed.Contains(edge.W))
+                if (!edge.W.IsRemoved)
                 {
                     edge.W.InEdges.Remove(edge);
                 }
@@ -154,18 +184,25 @@ internal sealed class LayoutGraph
             node.OutEdges.Clear();
             if (node.Parent is { } parent)
             {
-                parents.Add(parent);
+                (parents ??= []).Add(parent);
                 node.Parent = null;
             }
         }
 
-        foreach (var parent in parents)
+        if (parents is not null)
         {
-            parent.Children.RemoveAll(removed.Contains);
+            foreach (var parent in parents)
+            {
+                parent.Children.RemoveAll(IsRemovedNode);
+            }
         }
 
-        Edges.RemoveAll(edge => removed.Contains(edge.V) || removed.Contains(edge.W));
-        Nodes.RemoveAll(removed.Contains);
+        Edges.RemoveAll(edge => edge.V.IsRemoved || edge.W.IsRemoved);
+        Nodes.RemoveAll(IsRemovedNode);
+        foreach (var node in removed)
+        {
+            node.IsRemoved = false;
+        }
     }
 
     internal void RemoveNode(LayoutNode node)

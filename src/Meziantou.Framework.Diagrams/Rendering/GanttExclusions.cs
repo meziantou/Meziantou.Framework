@@ -56,6 +56,11 @@ internal sealed class GanttExclusions
         return _excludedDaysOfWeek[(int)date.DayOfWeek] || _excludes.Contains(formatted) || _excludes.Contains(isoDay);
     }
 
+    /// <summary>Tells whether a day is excluded, for a loop over days in ascending order: only the listed days are compared with the texts.</summary>
+    /// <param name="day">The day.</param>
+    /// <param name="listedIndex">The position of the loop in the listed days: 0 for the first day.</param>
+    public bool IsExcluded(DateTime day, ref int listedIndex) => _listedDays is null ? IsExcluded(day) : IsExcludedDay(day, ref listedIndex);
+
     /// <summary>
     /// Moves the end of a task by a day for each excluded day after its start, as the <c>fixTaskDates</c> of Mermaid. The
     /// end does not change when it would never be reached, because all the days are excluded.

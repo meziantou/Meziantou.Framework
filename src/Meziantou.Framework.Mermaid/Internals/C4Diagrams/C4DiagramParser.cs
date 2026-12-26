@@ -24,6 +24,7 @@ internal sealed class C4DiagramParser
     private readonly Dictionary<string, C4Item> _items = new(StringComparer.Ordinal);
     private readonly Stack<C4Boundary> _boundaries = new();
     private readonly List<(string From, string To, C4Relationship Draft, int Offset)> _relationships = [];
+    private readonly Dictionary<(string From, string To), C4Relationship> _relationshipDrafts = [];
 
     private C4DiagramParser(ParseContext context, int position)
     {
@@ -346,13 +347,7 @@ internal sealed class C4DiagramParser
         };
 
         // As in Mermaid, a second relationship between the same items replaces the first one, at its position
-        var index = _relationships.FindIndex(item => item.From == from && item.To == to);
-        C4Relationship draft;
-        if (index >= 0)
-        {
-            draft = _relationships[index].Draft;
-        }
-        else
+        if (!_relationshipDrafts.TryGetValue((from, to), out var draft))
         {
             if (_relationships.Count >= _context.Options.MaxEdges)
                 throw _scanner.Error(offset, $"The diagram has more than {_context.Options.MaxEdges} relationships.");
@@ -360,6 +355,7 @@ internal sealed class C4DiagramParser
             var placeholder = new C4Element("placeholder", C4ElementKind.System, string.Empty);
             draft = new C4Relationship(placeholder, placeholder, string.Empty);
             _relationships.Add((from, to, draft, offset));
+            _relationshipDrafts.Add((from, to), draft);
         }
 
         draft.Kind = kind;
@@ -426,14 +422,12 @@ internal sealed class C4DiagramParser
         var values = Bind(RelationshipStyleAttributes, positional, named, offset, hasAlias: true);
         var from = values["alias"];
         var to = values.GetValueOrDefault("to");
-        var index = _relationships.FindIndex(item => item.From == from && item.To == to);
-        if (index < 0)
+        if (to is null || !_relationshipDrafts.TryGetValue((from, to), out var draft))
         {
             _context.Warn(offset, $"There is no relationship from '{from}' to '{to}': its style is ignored.");
             return;
         }
 
-        var draft = _relationships[index].Draft;
         var style = draft.Style ?? new DiagramStyle();
         draft.Style = style with
         {

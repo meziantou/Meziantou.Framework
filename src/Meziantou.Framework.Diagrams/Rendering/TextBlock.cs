@@ -19,7 +19,12 @@ internal sealed class TextBlock
         Ascent = metrics.Ascent;
         Descent = metrics.Descent;
         LineHeight = Math.Max(metrics.Height, fontSize * LineSpacing);
-        LineWidths = [.. lines.Select(MeasureLine)];
+        LineWidths = new List<double>(lines.Count);
+        foreach (var line in lines)
+        {
+            LineWidths.Add(MeasureLine(line));
+        }
+
         Width = LineWidths.Count is 0 ? 0 : LineWidths.Max();
         Height = lines.Count * LineHeight;
     }
@@ -234,6 +239,9 @@ internal sealed class TextBlock
     /// <summary>Breaks runs into lines at the line feeds, and at the line break opportunities of Unicode where a line is wider than the width.</summary>
     private static List<List<TextRun>> Wrap(List<TextRun> runs, ITextMeasurer measurer, double fontSize, double maxWidth)
     {
+        if (runs is [var singleRun] && IsSingleLine(singleRun, measurer, fontSize, maxWidth))
+            return [[singleRun with { Text = singleRun.Text.TrimEnd(' ') }]];
+
         var text = string.Concat(runs.Select(run => run.Text));
         var runStarts = new int[runs.Count];
         for (int i = 0, offset = 0; i < runs.Count; i++)
@@ -394,6 +402,24 @@ internal sealed class TextBlock
 
             return result;
         }
+    }
+
+    /// <summary>
+    /// Gets a value that indicates whether a run is a line without looking for its line breaks, which is the case of most labels:
+    /// it has no line terminator, and it fits in the width. A start of a printable ASCII text is never wider than the text, so no
+    /// break is needed before its end.
+    /// </summary>
+    private static bool IsSingleLine(TextRun run, ITextMeasurer measurer, double fontSize, double maxWidth)
+    {
+        var text = run.Text;
+        if (text.Length is 0 or > LongText || text.AsSpan().ContainsAnyExceptInRange(' ', '~') || text.AsSpan().Trim(' ').IsEmpty)
+            return false;
+
+        if (double.IsPositiveInfinity(maxWidth))
+            return true;
+
+        var font = new SceneFont(fontSize, run.Bold ? SceneFont.BoldWeight : SceneFont.NormalWeight, run.Italic);
+        return measurer.Measure(text.TrimEnd(' '), font).Width <= maxWidth;
     }
 
     private static bool IsTrimmed(char c) => c is ' ' or '\t' or '\r' or '\n' or '\u000B' or '\u000C' or '\u0085' or '\u2028' or '\u2029';

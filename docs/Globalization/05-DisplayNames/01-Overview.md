@@ -1,9 +1,9 @@
 ---
 title: Display names
-description: Get the names of languages, regions, scripts and calendars in any language, as Intl.DisplayNames does.
+description: Get the names of languages, regions, scripts, currencies and calendars in any language, as Intl.DisplayNames does.
 ---
 
-`Meziantou.Framework.Globalization.DisplayNames` gives the names of languages, regions, scripts and calendars in any language: "Germany" is "Allemagne" in French and "Deutschland" in German. `CultureInfo.DisplayName` only gives the name in the language of the user interface, and `RegionInfo` does not know every region.
+`Meziantou.Framework.Globalization.DisplayNames` gives the names of languages, regions, scripts, currencies and calendars in any language: "Germany" is "Allemagne" in French and "Deutschland" in German. `CultureInfo.DisplayName` only gives the name in the language of the user interface, and `RegionInfo` does not know every region.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Globalization.DisplayNames" />
 
@@ -17,6 +17,7 @@ var names = DisplayNames.Get("fr");
 Assert.Equal("Allemagne", names.GetRegionName("DE"));
 Assert.Equal("anglais britannique", names.GetLanguageName("en-GB"));
 Assert.Equal("cyrillique", names.GetScriptName("Cyrl"));
+Assert.Equal("dollar des États-Unis", names.GetCurrencyName("USD"));
 Assert.Equal("calendrier hébraïque", names.GetCalendarName("hebrew"));
 ```
 <!-- endref -->
@@ -24,6 +25,7 @@ Assert.Equal("calendrier hébraïque", names.GetCalendarName("hebrew"));
 - [GetLanguageName](cref:Meziantou.Framework.Globalization.DisplayNames.GetLanguageName) takes a language tag, such as `en-GB` or `zh-Hant`, or a `CultureInfo`.
 - [GetRegionName](cref:Meziantou.Framework.Globalization.DisplayNames.GetRegionName) takes a region code: two letters (`DE`) or three digits (`419`, Latin America).
 - [GetScriptName](cref:Meziantou.Framework.Globalization.DisplayNames.GetScriptName) takes a script code of four letters (`Cyrl`).
+- [GetCurrencyName](cref:Meziantou.Framework.Globalization.DisplayNames.GetCurrencyName) takes a currency code of three letters (`USD`), also of a currency that is no longer in use (`DEM`).
 - [GetCalendarName](cref:Meziantou.Framework.Globalization.DisplayNames.GetCalendarName) takes a calendar of the CLDR (`gregorian`, `hebrew`, `islamic-civil`...).
 
 The codes are not case-sensitive. The methods throw an `ArgumentException` when a code is not well-formed, such as a region code of three letters.
@@ -54,4 +56,4 @@ Assert.Equal("XY", names.GetRegionName("XY") ?? "XY");
 ```
 <!-- endref -->
 
-The names take about 3 MB of data. The package does not contain the names of the currencies.
+The names take about 4 MB of data, of which the currencies are 0.9 MB. The package does not contain the symbols of the currencies.

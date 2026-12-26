@@ -21,6 +21,8 @@ namespace Meziantou.Framework.Globalization
         public string Format(double value, Meziantou.Framework.Globalization.RelativeTimeUnit unit) => throw null;
         public static Meziantou.Framework.Globalization.RelativeTimeFormatter Get(System.Globalization.CultureInfo culture, Meziantou.Framework.Globalization.RelativeTimeStyle style = Meziantou.Framework.Globalization.RelativeTimeStyle.Long, Meziantou.Framework.Globalization.RelativeTimeNumeric numeric = Meziantou.Framework.Globalization.RelativeTimeNumeric.Always) => throw null;
         public static Meziantou.Framework.Globalization.RelativeTimeFormatter Get(string locale, Meziantou.Framework.Globalization.RelativeTimeStyle style = Meziantou.Framework.Globalization.RelativeTimeStyle.Long, Meziantou.Framework.Globalization.RelativeTimeNumeric numeric = Meziantou.Framework.Globalization.RelativeTimeNumeric.Always) => throw null;
+        public string GetPattern(Meziantou.Framework.Globalization.RelativeTimeUnit unit, Meziantou.Framework.Globalization.RelativeTimeTense tense, Meziantou.Framework.Globalization.PluralCategory category) => throw null;
+        public string? GetPhrase(int value, Meziantou.Framework.Globalization.RelativeTimeUnit unit) => throw null;
     }
 
     public enum RelativeTimeNumeric
@@ -34,6 +36,12 @@ namespace Meziantou.Framework.Globalization
         Long = 0,
         Short = 1,
         Narrow = 2,
+    }
+
+    public enum RelativeTimeTense
+    {
+        Past = 0,
+        Future = 1,
     }
 
     public enum RelativeTimeUnit

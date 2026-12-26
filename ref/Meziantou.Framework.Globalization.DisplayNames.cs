@@ -21,6 +21,7 @@ namespace Meziantou.Framework.Globalization
         public static Meziantou.Framework.Globalization.DisplayNames Get(System.Globalization.CultureInfo culture, Meziantou.Framework.Globalization.DisplayNameStyle style = Meziantou.Framework.Globalization.DisplayNameStyle.Long, Meziantou.Framework.Globalization.LanguageDisplay languageDisplay = Meziantou.Framework.Globalization.LanguageDisplay.Dialect) => throw null;
         public static Meziantou.Framework.Globalization.DisplayNames Get(string locale, Meziantou.Framework.Globalization.DisplayNameStyle style = Meziantou.Framework.Globalization.DisplayNameStyle.Long, Meziantou.Framework.Globalization.LanguageDisplay languageDisplay = Meziantou.Framework.Globalization.LanguageDisplay.Dialect) => throw null;
         public string? GetCalendarName(string calendar) => throw null;
+        public string? GetCurrencyName(string currencyCode) => throw null;
         public string? GetLanguageName(System.Globalization.CultureInfo culture) => throw null;
         public string? GetLanguageName(string languageTag) => throw null;
         public string? GetRegionName(string regionCode) => throw null;

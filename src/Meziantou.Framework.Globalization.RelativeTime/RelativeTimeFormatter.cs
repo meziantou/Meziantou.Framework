@@ -116,17 +116,56 @@ public sealed class RelativeTimeFormatter
         if (!double.IsFinite(value))
             throw new ArgumentOutOfRangeException(nameof(value), value, "The value must be a finite number.");
 
-        if ((uint)unit >= (uint)UnitNames.Length)
-            throw new ArgumentOutOfRangeException(nameof(unit), unit, "The unit is not valid.");
-
         var builder = new StringBuilder();
-        foreach (var part in RelativeTimeFormatting.PartitionRelativeTimePattern(_record, value, UnitNames[(int)unit]))
+        foreach (var part in RelativeTimeFormatting.PartitionRelativeTimePattern(_record, value, GetUnitName(unit)))
         {
             builder.Append(part.Value);
         }
 
         return builder.ToString();
     }
+
+    /// <summary>
+    /// Gets the pattern of a unit in a tense and a plural form, to give it to code that formats the relative times itself: "in {0} days".
+    /// <c>{0}</c> is the place of the number, written without its sign. The pattern has none when the form has no number, such as the one of 1 and 2 in Arabic.
+    /// </summary>
+    /// <param name="unit">The unit.</param>
+    /// <param name="tense">The tense: the past for the negative numbers, the future for zero and the positive numbers.</param>
+    /// <param name="category">The plural form of the number, from <see cref="PluralRules.Get(string, PluralRuleType)"/> with <see cref="Locale"/>. A form that the language does not have is <see cref="PluralCategory.Other"/>.</param>
+    /// <returns>The pattern.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="unit"/>, <paramref name="tense"/> or <paramref name="category"/> is not valid.</exception>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Globalization.RelativeTime.Tests/RelativeTimeFormatterTests.cs" ref:region="RelativeTimeFormatter_Patterns" ref:dedent="true">
+    /// var formatter = RelativeTimeFormatter.Get("en");
+    /// Assert.Equal("in {0} day", formatter.GetPattern(RelativeTimeUnit.Day, RelativeTimeTense.Future, PluralCategory.One));
+    /// Assert.Equal("{0} days ago", formatter.GetPattern(RelativeTimeUnit.Day, RelativeTimeTense.Past, PluralCategory.Other));
+    ///
+    /// // The words that RelativeTimeNumeric.Auto uses instead of a number
+    /// Assert.Equal("yesterday", formatter.GetPhrase(-1, RelativeTimeUnit.Day));
+    /// Assert.Null(formatter.GetPhrase(-5, RelativeTimeUnit.Day));
+    /// </code>
+    /// </example>
+    public string GetPattern(RelativeTimeUnit unit, RelativeTimeTense tense, PluralCategory category)
+    {
+        var field = RelativeTimeFormatting.GetField(GetUnitName(unit), _record.Style);
+        if (tense is not (RelativeTimeTense.Past or RelativeTimeTense.Future))
+            throw new ArgumentOutOfRangeException(nameof(tense), tense, "The tense is not valid.");
+
+        if (category is < PluralCategory.Other or > PluralCategory.Many)
+            throw new ArgumentOutOfRangeException(nameof(category), category, "The plural category is not valid.");
+
+        return RelativeTimeFormatting.GetPattern(_record.DataLocale, field, tense is RelativeTimeTense.Past ? "past" : "future", PluralSelection.GetName(category));
+    }
+
+    /// <summary>
+    /// Gets the words that replace a number of units with <see cref="RelativeTimeNumeric.Auto"/>: "yesterday" for -1 day, "now" for 0 second. They do not depend
+    /// on <see cref="Numeric"/>.
+    /// </summary>
+    /// <param name="value">The number of units: negative in the past, positive in the future.</param>
+    /// <param name="unit">The unit.</param>
+    /// <returns>The words, or <see langword="null"/> when the locale has none for this number.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="unit"/> is not valid.</exception>
+    public string? GetPhrase(int value, RelativeTimeUnit unit) => RelativeTimeFormatting.GetWords(_record.DataLocale, RelativeTimeFormatting.GetField(GetUnitName(unit), _record.Style), value);
 
     /// <summary>Formats the time between now and a date, in the largest unit that fits in it: "in 3 days", "2 hours ago", "yesterday".</summary>
     /// <param name="dateTime">The date: in the past ("3 days ago") or in the future ("in 3 days").</param>
@@ -217,4 +256,6 @@ public sealed class RelativeTimeFormatter
         var count = (double)(magnitude / (ulong)ticksPerUnit);
         return Format(ticks < 0 ? -count : count, unit);
     }
+
+    private static string GetUnitName(RelativeTimeUnit unit) => (uint)unit < (uint)UnitNames.Length ? UnitNames[(int)unit] : throw new ArgumentOutOfRangeException(nameof(unit), unit, "The unit is not valid.");
 }

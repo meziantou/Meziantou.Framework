@@ -52,6 +52,31 @@ public sealed class UnitFormatterTests
     }
 
     [Fact]
+    public void Patterns()
+    {
+        #region UnitFormatter_Patterns
+        var days = UnitFormatter.Get("ru", "day", UnitDisplay.Long);
+        Assert.Equal("{0} день", days.GetPattern(PluralCategory.One));
+        Assert.Equal("{0} дня", days.GetPattern(PluralCategory.Few));
+        Assert.Equal("{0} дней", days.GetPattern(PluralCategory.Many));
+        #endregion
+
+        Assert.Equal("{0} km/h", UnitFormatter.Get("en", "kilometer-per-hour").GetPattern(PluralCategory.Other));
+        Assert.Equal("{0} kilometer per hour", UnitFormatter.Get("en", "kilometer-per-hour", UnitDisplay.Long).GetPattern(PluralCategory.One));
+        Assert.Equal("{0} L/km", UnitFormatter.Get("en", "liter-per-kilometer").GetPattern(PluralCategory.Other));
+
+        // English has no form for 2, and Arabic writes it without a number
+        Assert.Equal("{0} days", UnitFormatter.Get("en", "day", UnitDisplay.Long).GetPattern(PluralCategory.Two));
+        Assert.Equal("يومان", UnitFormatter.Get("ar", "day", UnitDisplay.Long).GetPattern(PluralCategory.Two));
+
+        // The percent has a symbol, whose place depends on the locale, or a name
+        Assert.Equal("{0}%", UnitFormatter.Get("en", "percent").GetPattern(PluralCategory.One));
+        Assert.Equal("{0} percent", UnitFormatter.Get("en", "percent", UnitDisplay.Long).GetPattern(PluralCategory.One));
+        Assert.Equal("%{0}", UnitFormatter.Get("tr", "percent").GetPattern(PluralCategory.Other));
+        Assert.Equal("-%5", UnitFormatter.Get("tr", "percent").Format(-5));
+    }
+
+    [Fact]
     public void DigitsAndRanges()
     {
         #region UnitFormatter_Digits
@@ -165,10 +190,31 @@ public sealed class UnitFormatterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => UnitFormatter.Get("en", "meter", digits: new NumberDigits { MinimumFractionDigits = 3, MaximumFractionDigits = 2 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => UnitFormatter.Get("en", "meter", digits: new NumberDigits { MaximumSignificantDigits = 22 }));
         Assert.Throws<ArgumentException>(() => UnitFormatter.Get("en", "meter").FormatRange(double.NaN, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UnitFormatter.Get("en", "meter").GetPattern((PluralCategory)(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UnitFormatter.Get("en", "meter").GetPattern((PluralCategory)6));
     }
 
     [Fact]
     public void Format_SameAsIcu()
+    {
+        AssertSameTextsAsIcu(static (formatter, value) => formatter.Format(value));
+    }
+
+    [Fact]
+    public void Patterns_SameAsIcu()
+    {
+        AssertSameTextsAsIcu(static (formatter, value) =>
+        {
+            // The compact notation writes the numbers below 1000 as they are, and the place of the sign of a percentage depends on the locale
+            if (Math.Abs(value) >= 1000 || (value < 0 && formatter is { Unit: "percent", Display: not UnitDisplay.Long }))
+                return formatter.Format(value);
+
+            var pattern = formatter.GetPattern(PluralRules.Get(formatter.Locale).Select((decimal)value));
+            return pattern.Replace("{0}", CompactNumberFormatter.Get(formatter.Locale).Format(value), StringComparison.Ordinal);
+        });
+    }
+
+    private static void AssertSameTextsAsIcu(Func<UnitFormatter, double, string> format)
     {
         IcuTexts.AssertSameTexts(UnitFormatter.CldrVersion, (locale, parts) =>
         {
@@ -176,7 +222,7 @@ public sealed class UnitFormatterTests
                 return CompactNumberFormatter.Get(locale, Enum.Parse<CompactDisplay>(parts[1], ignoreCase: true)).Format(ParseNumber(parts[2]));
 
             var formatter = UnitFormatter.Get(locale, parts[2], Enum.Parse<UnitDisplay>(parts[1], ignoreCase: true));
-            return parts[0] is "unit-range" ? formatter.FormatRange(ParseNumber(parts[3]), ParseNumber(parts[4])) : formatter.Format(ParseNumber(parts[3]));
+            return parts[0] is "unit-range" ? formatter.FormatRange(ParseNumber(parts[3]), ParseNumber(parts[4])) : format(formatter, ParseNumber(parts[3]));
         },
         [
             new("ICU has no data for Coptic", difference => difference.Locale is "cop" or "cop-EG"),

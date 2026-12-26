@@ -3,7 +3,7 @@ using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.Globalization.Fuzz;
 
-/// <summary>The display names: the codes of the languages, regions, scripts and calendars, and the locales of the names.</summary>
+/// <summary>The display names: the codes of the languages, regions, scripts, currencies and calendars, and the locales of the names.</summary>
 public static class DisplayNamesFuzzTargets
 {
     private static readonly string[] Locales = ["en", "fr", "de", "ja", "ar", "zh-Hant", "und", "en-GB", "es-419", "sr-Latn"];
@@ -14,6 +14,8 @@ public static class DisplayNamesFuzzTargets
         "-", "en-", "EN-gb", "root", "und", "und-Latn", "GB", "419", "001", "XY", "ZZ", "Cyrl", "Latn", "Qaaa", "gregorian", "Gregorian",
         "islamic-civil", "ethiopic-amete-alem", "abc", "1234", "de-DE_phoneb",
     ];
+
+    private static readonly string[] CurrencyCodes = ["USD", "eur", "Gbp", "DEM", "XXX", "XAF", "ZZZ", "US", "USDN", "U5D", "", "\u017FEK", "\u212AWD"];
 
     private static readonly string[] Tokens = ["-", "_", "en", "GB", "Latn", "419", "u", "x", "ca", "1996"];
 
@@ -64,6 +66,28 @@ public static class DisplayNamesFuzzTargets
         var upper = getName(ToAsciiCase(code, upper: true));
         FuzzAssert.True(name is null || name.Length > 0, "The name is empty");
         FuzzAssert.Equal(name, upper, $"The case of '{code}' changes its name");
+    }
+
+    /// <summary>
+    /// The input is a byte that picks the locale, then the code of a currency. The codes are the ones of three ASCII letters, a name is null or not empty, and it
+    /// depends neither on the case of the code nor on the style.
+    /// </summary>
+    [FuzzTarget("currency-name", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetCurrencySeeds))]
+    internal static void CurrencyName(byte options, string code)
+    {
+        var locale = FuzzReader.Pick(Locales, options);
+        var names = DisplayNames.Get(locale);
+        if (code.Length != 3 || !code.All(char.IsAsciiLetter))
+        {
+            FuzzAssert.True(Throws(names.GetCurrencyName, code), $"'{code}' is accepted");
+            return;
+        }
+
+        var name = names.GetCurrencyName(code);
+        FuzzAssert.True(name is null || name.Length > 0, "The name is empty");
+        FuzzAssert.Equal(name, names.GetCurrencyName(ToAsciiCase(code, upper: true)), $"The case of '{code}' changes its name");
+        FuzzAssert.Equal(name, DisplayNames.Get(locale, DisplayNameStyle.Short).GetCurrencyName(code), $"The style changes the name of '{code}'");
     }
 
     /// <summary>
@@ -141,6 +165,14 @@ public static class DisplayNamesFuzzTargets
             {
                 yield return FuzzSeed.FromText($"code-{i}-{kind}", [(byte)((kind * 6) + (i % 6) + (i % 10 * 24 % 240))], Codes[i]);
             }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCurrencySeeds()
+    {
+        for (var i = 0; i < CurrencyCodes.Length; i++)
+        {
+            yield return FuzzSeed.FromText($"currency-{i}", [(byte)i], CurrencyCodes[i]);
         }
     }
 

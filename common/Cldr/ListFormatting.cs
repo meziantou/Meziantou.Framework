@@ -16,8 +16,6 @@ internal sealed class ListPatterns
     private const string HebrewVav = "{0} \u05D5{1}";
     private const string HebrewVavDash = "{0} \u05D5-{1}";
 
-    private readonly string _two;
-    private readonly string _end;
     private readonly string? _contextualTwo;
     private readonly string? _contextualEnd;
     private readonly Func<string, bool>? _useContextual;
@@ -32,48 +30,54 @@ internal sealed class ListPatterns
         } + (style is "long" ? "" : "-" + style) + "/";
         Start = locale.GetString(CldrCategory.Misc, name + "start") ?? "{0}, {1}";
         Middle = locale.GetString(CldrCategory.Misc, name + "middle") ?? "{0}, {1}";
-        _end = locale.GetString(CldrCategory.Misc, name + "end") ?? "{0}, {1}";
-        _two = locale.GetString(CldrCategory.Misc, name + "2") ?? "{0}, {1}";
+        End = locale.GetString(CldrCategory.Misc, name + "end") ?? "{0}, {1}";
+        Two = locale.GetString(CldrCategory.Misc, name + "2") ?? "{0}, {1}";
 
         switch (locale.Language)
         {
             case "es":
-                if (_two is SpanishY || _end is SpanishY)
+                if (Two is SpanishY || End is SpanishY)
                 {
                     _useContextual = ShouldChangeToE;
-                    _contextualTwo = _two is SpanishY ? SpanishE : _two;
-                    _contextualEnd = _end is SpanishY ? SpanishE : _end;
+                    _contextualTwo = Two is SpanishY ? SpanishE : Two;
+                    _contextualEnd = End is SpanishY ? SpanishE : End;
                 }
-                else if (_two is SpanishO || _end is SpanishO)
+                else if (Two is SpanishO || End is SpanishO)
                 {
                     _useContextual = ShouldChangeToU;
-                    _contextualTwo = _two is SpanishO ? SpanishU : _two;
-                    _contextualEnd = _end is SpanishO ? SpanishU : _end;
+                    _contextualTwo = Two is SpanishO ? SpanishU : Two;
+                    _contextualEnd = End is SpanishO ? SpanishU : End;
                 }
 
                 break;
 
             case "he":
-                if (_two is HebrewVav || _end is HebrewVav)
+                if (Two is HebrewVav || End is HebrewVav)
                 {
                     _useContextual = ShouldChangeToVavDash;
-                    _contextualTwo = _two is HebrewVav ? HebrewVavDash : _two;
-                    _contextualEnd = _end is HebrewVav ? HebrewVavDash : _end;
+                    _contextualTwo = Two is HebrewVav ? HebrewVavDash : Two;
+                    _contextualEnd = End is HebrewVav ? HebrewVavDash : End;
                 }
 
                 break;
         }
     }
 
+    /// <summary>Gets the pattern of a list of two elements, before the change that <see cref="GetTwo"/> makes for some elements.</summary>
+    public string Two { get; }
+
     public string Start { get; }
 
     public string Middle { get; }
 
+    /// <summary>Gets the pattern of the last two elements of a list of three or more elements, before the change that <see cref="GetEnd"/> makes for some elements.</summary>
+    public string End { get; }
+
     /// <summary>Gets the pattern of a list of two elements, for the second element.</summary>
-    public string GetTwo(string next) => _useContextual is not null && _useContextual(next) ? _contextualTwo! : _two;
+    public string GetTwo(string next) => _useContextual is not null && _useContextual(next) ? _contextualTwo! : Two;
 
     /// <summary>Gets the pattern of the last two elements of a list of three or more elements, for the last element.</summary>
-    public string GetEnd(string next) => _useContextual is not null && _useContextual(next) ? _contextualEnd! : _end;
+    public string GetEnd(string next) => _useContextual is not null && _useContextual(next) ? _contextualEnd! : End;
 
     // "y" becomes "e" before a word that starts with "i" or "hi", but not "hia" or "hie" (as ICU)
     private static bool ShouldChangeToE(string text)

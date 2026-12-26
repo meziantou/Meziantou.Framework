@@ -145,12 +145,13 @@ internal sealed class IcuExpectedTexts(IcuLibrary icu)
         return result;
     }
 
-    // language|dialect or standard|tag, region|code, script|code
+    // language|dialect or standard|tag, region|code, script|code, currency|code
     private List<(string Case, string Text)> GetDisplayNames(string locale, string localeId)
     {
         string[] languages = ["en", "en-GB", "fr", "fr-CA", "zh", "zh-Hant", "zh-Hant-HK", "pt-BR", "ar", "de-AT", "ja", "he", "sr-Latn", "es-419", "nb"];
         string[] regions = ["US", "DE", "FR", "GB", "CN", "JP", "BR", "001", "419"];
         string[] scripts = ["Latn", "Cyrl", "Arab", "Hebr"];
+        string[] currencies = ["USD", "EUR", "GBP", "JPY", "CHF", "CNY", "BRL", "RUB", "XAF", "DEM"];
         var result = new List<(string, string)>();
         foreach (var dialect in (bool[])[true, false])
         {
@@ -167,6 +168,7 @@ internal sealed class IcuExpectedTexts(IcuLibrary icu)
             {
                 result.AddRange(regions.Select(region => ("region|" + region, IcuLibrary.GetText(locale, (buffer, capacity, ref status) => icu.Get<uldn_regionDisplayName>()(names, region, buffer, capacity, ref status)))));
                 result.AddRange(scripts.Select(script => ("script|" + script, IcuLibrary.GetText(locale, (buffer, capacity, ref status) => icu.Get<uldn_scriptDisplayName>()(names, script, buffer, capacity, ref status)))));
+                result.AddRange(currencies.Select(currency => ("currency|" + currency, IcuLibrary.GetText(locale, (buffer, capacity, ref status) => icu.Get<uldn_keyValueDisplayName>()(names, "currency", currency, buffer, capacity, ref status)))));
             }
 
             icu.Get<uldn_close>()(names);

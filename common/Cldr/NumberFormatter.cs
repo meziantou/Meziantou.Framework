@@ -699,6 +699,31 @@ internal static class NumberFormatter
         };
     }
 
+    /// <summary>
+    /// Gets the pattern that <see cref="Format"/> applies to a positive number for the style "unit": the unit pattern, or the affixes of the
+    /// percent pattern around the number ("{0}%").
+    /// </summary>
+    public static string GetUnitDisplayPattern(NumberFormatRecord nf, string pluralCategory)
+    {
+        if (!nf.IsPercentUnit)
+            return GetUnitPattern(nf, pluralCategory);
+
+        GetAffixes(nf.StylePattern ??= GetStylePattern(nf), SignKind.None, out var prefix, out var suffix);
+        var parts = new List<NumberPart>();
+        foreach (var token in prefix)
+        {
+            AddToken(parts, token, nf, currencyText: "");
+        }
+
+        parts.Add(new NumberPart("integer", "{0}"));
+        foreach (var token in suffix)
+        {
+            AddToken(parts, token, nf, currencyText: "");
+        }
+
+        return FormattedNumberParts.Concat(parts);
+    }
+
     /// <summary>Gets the pattern of a unit ("{0} km"), or of a compound unit ("{0} km/h").</summary>
     private static string GetUnitPattern(NumberFormatRecord nf, string pluralCategory)
     {

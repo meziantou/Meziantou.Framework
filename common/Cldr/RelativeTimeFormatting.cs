@@ -44,13 +44,9 @@ internal static class RelativeTimeFormatting
     public static List<RelativeTimePart> PartitionRelativeTimePattern(RelativeTimeFormatRecord relativeTimeFormat, double value, string singular)
     {
         var locale = relativeTimeFormat.DataLocale;
-        var field = relativeTimeFormat.Style is "long" ? singular : singular + "-" + relativeTimeFormat.Style;
-        if (relativeTimeFormat.Numeric is "auto" && GetIntegerKey(value) is { } valueString)
-        {
-            // The CLDR has the words of some integers only ("yesterday", "tomorrow"): the keys of the other numbers do not exist
-            if (locale.GetString(CldrCategory.Fields, field + "/relative-type-" + valueString) is { } relative)
-                return [new RelativeTimePart("literal", relative, Unit: null)];
-        }
+        var field = GetField(singular, relativeTimeFormat.Style);
+        if (relativeTimeFormat.Numeric is "auto" && GetWords(locale, field, value) is { } words)
+            return [new RelativeTimePart("literal", words, Unit: null)];
 
         string tense;
         if (value < 0 || (value == 0 && double.IsNegative(value)))
@@ -67,9 +63,24 @@ internal static class RelativeTimeFormatting
         var x = IntlDecimal.FromDouble(value);
         var formatted = NumberFormatter.PartitionNumberPattern(numberFormat, x).ToList();
         var category = PluralSelection.SelectCategory(numberFormat.PluralRules, numberFormat.Digits.FormatNumericToString(x).FormattedString, 0);
+        return MakePartsList(GetPattern(locale, field, tense, category), singular, formatted);
+    }
+
+    /// <summary>Gets the field of the CLDR of a singular unit and a style ("long", "short" or "narrow").</summary>
+    public static string GetField(string singular, string style) => style is "long" ? singular : singular + "-" + style;
+
+    /// <summary>Gets the words of a number of units ("yesterday", "tomorrow"), or null when the locale has none.</summary>
+    public static string? GetWords(CldrLocale locale, string field, double value)
+    {
+        // The CLDR has the words of some integers only: the keys of the other numbers do not exist
+        return GetIntegerKey(value) is { } key ? locale.GetString(CldrCategory.Fields, field + "/relative-type-" + key) : null;
+    }
+
+    /// <summary>Gets the pattern of a tense ("past" or "future") and a plural category, or the one of "other" when the locale has none for the category.</summary>
+    public static string GetPattern(CldrLocale locale, string field, string tense, string category)
+    {
         var prefix = field + "/relativeTime-type-" + tense + "/relativeTimePattern-count-";
-        var pattern = locale.GetString(CldrCategory.Fields, prefix + category) ?? locale.GetString(CldrCategory.Fields, prefix + "other") ?? "{0}";
-        return MakePartsList(pattern, singular, formatted);
+        return locale.GetString(CldrCategory.Fields, prefix + category) ?? locale.GetString(CldrCategory.Fields, prefix + "other") ?? "{0}";
     }
 
     // Number::toString of the integers, which are the only keys of the relative words (-0 is "0")

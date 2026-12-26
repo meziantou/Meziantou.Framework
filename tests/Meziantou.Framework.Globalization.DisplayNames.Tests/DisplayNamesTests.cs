@@ -13,6 +13,7 @@ public sealed class DisplayNamesTests
         Assert.Equal("Allemagne", names.GetRegionName("DE"));
         Assert.Equal("anglais britannique", names.GetLanguageName("en-GB"));
         Assert.Equal("cyrillique", names.GetScriptName("Cyrl"));
+        Assert.Equal("dollar des États-Unis", names.GetCurrencyName("USD"));
         Assert.Equal("calendrier hébraïque", names.GetCalendarName("hebrew"));
         #endregion
     }
@@ -83,6 +84,23 @@ public sealed class DisplayNamesTests
     }
 
     [Theory]
+    [InlineData("en", "USD", "US Dollar")]
+    [InlineData("en", "usd", "US Dollar")]
+    [InlineData("en", "DEM", "German Mark")]
+    [InlineData("en", "XXX", "Unknown Currency")]
+    [InlineData("en", "ZZZ", null)]
+    [InlineData("ja", "JPY", "日本円")]
+    [InlineData("de", "BYN", "Weißrussischer Rubel")]
+    [InlineData("de-CH", "BYN", "Weissrussischer Rubel")]
+    [InlineData("de-CH", "USD", "US-Dollar")]
+    [InlineData("und", "USD", null)]
+    public void GetCurrencyName(string locale, string currency, string? expected)
+    {
+        Assert.Equal(expected, DisplayNames.Get(locale).GetCurrencyName(currency));
+        Assert.Equal(expected, DisplayNames.Get(locale, DisplayNameStyle.Narrow).GetCurrencyName(currency));
+    }
+
+    [Theory]
     [InlineData("en", "gregory", "Gregorian Calendar")]
     [InlineData("en", "Gregorian", "Gregorian Calendar")]
     [InlineData("en", "islamic-umalqura", "Hijri Calendar (Umm al-Qura)")]
@@ -136,12 +154,18 @@ public sealed class DisplayNamesTests
         Assert.Throws<ArgumentException>(() => names.GetRegionName("F"));
         Assert.Throws<ArgumentException>(() => names.GetRegionName("12"));
         Assert.Throws<ArgumentException>(() => names.GetScriptName("Lat1"));
+        Assert.Throws<ArgumentException>(() => names.GetCurrencyName(""));
+        Assert.Throws<ArgumentException>(() => names.GetCurrencyName("US"));
+        Assert.Throws<ArgumentException>(() => names.GetCurrencyName("USDN"));
+        Assert.Throws<ArgumentException>(() => names.GetCurrencyName("U5D"));
+        Assert.Throws<ArgumentException>(() => names.GetCurrencyName("\u017FEK"));
         Assert.Throws<ArgumentException>(() => names.GetCalendarName("ab"));
         Assert.Throws<ArgumentException>(() => names.GetCalendarName(""));
         Assert.Throws<ArgumentNullException>(() => names.GetLanguageName((string)null!));
         Assert.Throws<ArgumentNullException>(() => names.GetLanguageName((CultureInfo)null!));
         Assert.Throws<ArgumentNullException>(() => names.GetRegionName(null!));
         Assert.Throws<ArgumentNullException>(() => names.GetScriptName(null!));
+        Assert.Throws<ArgumentNullException>(() => names.GetCurrencyName(null!));
         Assert.Throws<ArgumentNullException>(() => names.GetCalendarName(null!));
     }
 
@@ -159,11 +183,13 @@ public sealed class DisplayNamesTests
             "language" => DisplayNames.Get(locale, languageDisplay: Enum.Parse<LanguageDisplay>(parts[1], ignoreCase: true)).GetLanguageName(parts[2]),
             "region" => DisplayNames.Get(locale).GetRegionName(parts[1]),
             "script" => DisplayNames.Get(locale).GetScriptName(parts[1]),
+            "currency" => DisplayNames.Get(locale).GetCurrencyName(parts[1]),
             _ => throw new InvalidOperationException("Unknown case: " + parts[0]),
         },
         [
             new("ICU has no data for Coptic", difference => difference.Locale is "cop" or "cop-EG"),
             new("ICU has no data for polytonic Greek", difference => difference.Locale is "el-polyton"),
+            new("ICU uses the Latin script of sr-ME, whatever the script of the tag", difference => difference is { Locale: "sr-Cyrl-ME", Case: ["currency", _] }),
             new("ICU gives the code when the locale has no name, the package gives null", difference => difference.Actual is "<null>" && difference.Expected.StartsWith(difference.Case[^1].Split('-')[0], StringComparison.Ordinal)),
         ]);
     }

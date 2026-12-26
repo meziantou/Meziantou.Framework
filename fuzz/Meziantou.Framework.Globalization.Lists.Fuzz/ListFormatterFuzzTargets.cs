@@ -56,6 +56,48 @@ public static class ListFormatterFuzzTargets
     }
 
     /// <summary>
+    /// The input is a byte that picks the locale, the type and the style, then the items separated by '|'. The patterns, filled with the items, make the text of
+    /// the list, except when the last item changes the pattern (Spanish and Hebrew).
+    /// </summary>
+    [FuzzTarget("list-patterns", MaxLength = 512)]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Patterns(byte options, string text)
+    {
+        var items = text.Split('|');
+        var formatter = ListFormatter.Get(FuzzReader.Pick(Locales, (byte)(options / 9)), (ListType)(options % 3), (ListStyle)(options / 3 % 3));
+        var last = items[^1];
+        var changesPattern = formatter.Locale switch
+        {
+            "es" => last.Length > 0 && last[0] is 'i' or 'I' or 'h' or 'H' or 'o' or 'O' or '8' or '1',
+            "he" => last.Length > 0 && last[0] is not (>= '\u05D0' and <= '\u05EA'),
+            _ => false,
+        };
+        if (changesPattern)
+            return;
+
+        // The rest of the list goes in {1}, from the last item to the first one
+        var patterns = formatter.Patterns;
+        var expected = last;
+        for (var i = items.Length - 2; i >= 0; i--)
+        {
+            var pattern = items.Length == 2 ? patterns.Two : i == items.Length - 2 ? patterns.End : i == 0 ? patterns.Start : patterns.Middle;
+            expected = Fill(pattern, items[i], expected);
+        }
+
+        FuzzAssert.Equal(expected, formatter.Format(items), "The patterns do not make the text");
+    }
+
+    // The items can contain "{0}" and "{1}": only the ones of the pattern are replaced
+    private static string Fill(string pattern, string first, string second)
+    {
+        var parts = pattern.Split("{0}");
+        FuzzAssert.Equal(2, parts.Length, "A pattern has not one {0}: " + pattern);
+        FuzzAssert.Equal(2, pattern.Split("{1}").Length, "A pattern has not one {1}: " + pattern);
+        return string.Join(first, parts.Select(part => string.Join(second, part.Split("{1}"))));
+    }
+
+    /// <summary>
     /// The input is the language tag of the locale. Every text has a locale, the root when it is not a well-formed tag, and the formatter does not depend on
     /// the spelling of the tag: its case, its separators and its private subtags change nothing.
     /// </summary>

@@ -57,3 +57,21 @@ Assert.Equal("il y a 2 heures", RelativeTimeFormatter.Get("fr", numeric: Relativ
 The unit is seconds under a minute, then minutes, hours, days under a week, weeks under a month, months under a year, and years. The number is the count of whole units, so 1 hour and 59 minutes is "1 hour ago". A month is a twelfth of the average Gregorian year (365.2425 days), and the days are counted in elapsed time, not in calendar days: 23 hours before 9 AM is "23 hours ago", not "yesterday".
 
 To choose the unit or round the number yourself, compute the number of units and format it with [Format](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Format) and a [RelativeTimeUnit](cref:Meziantou.Framework.Globalization.RelativeTimeUnit). The `Meziantou.Framework.RelativeDate` package formats dates too, with its own texts in 15 languages: see [RelativeDate](../../RelativeDate/01-Introduction.md).
+
+## Get the patterns
+
+[GetPattern](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.GetPattern) gives the text of a unit before or after now in a plural form, for the code that formats the numbers itself, and [GetPhrase](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.GetPhrase) the words that the language has for a number of units:
+
+<!-- ref:../../../tests/Meziantou.Framework.Globalization.RelativeTime.Tests/RelativeTimeFormatterTests.cs;region=RelativeTimeFormatter_Patterns;format=md-fenced-code-block;dedent=true -->
+```csharp
+var formatter = RelativeTimeFormatter.Get("en");
+Assert.Equal("in {0} day", formatter.GetPattern(RelativeTimeUnit.Day, RelativeTimeTense.Future, PluralCategory.One));
+Assert.Equal("{0} days ago", formatter.GetPattern(RelativeTimeUnit.Day, RelativeTimeTense.Past, PluralCategory.Other));
+
+// The words that RelativeTimeNumeric.Auto uses instead of a number
+Assert.Equal("yesterday", formatter.GetPhrase(-1, RelativeTimeUnit.Day));
+Assert.Null(formatter.GetPhrase(-5, RelativeTimeUnit.Day));
+```
+<!-- endref -->
+
+`{0}` is the place of the number, without its sign: the [RelativeTimeTense](cref:Meziantou.Framework.Globalization.RelativeTimeTense) gives the direction. [PluralRules](cref:Meziantou.Framework.Globalization.PluralRules) gives the forms of a language and the one of a number: see [Selecting a form](../03-PluralRules/02-SelectingAForm.md). A form that the language does not have gives the pattern of `Other`, and a pattern has no `{0}` when the language writes the form without a number.

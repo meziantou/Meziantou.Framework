@@ -5,7 +5,7 @@ using Meziantou.Framework.Globalization.Cldr;
 namespace Meziantou.Framework.Globalization;
 
 /// <summary>
-/// Gets the names of languages, regions, scripts and calendars in a locale ("Allemagne", "British English"), with the data of the Unicode CLDR.
+/// Gets the names of languages, regions, scripts, currencies and calendars in a locale ("Allemagne", "British English"), with the data of the Unicode CLDR.
 /// Unlike <see cref="CultureInfo.DisplayName"/> and <see cref="RegionInfo.DisplayName"/>, the names are in the locale you choose, not in the UI culture.
 /// The instances are immutable and thread-safe.
 /// </summary>
@@ -15,6 +15,7 @@ namespace Meziantou.Framework.Globalization;
 /// Assert.Equal("Allemagne", names.GetRegionName("DE"));
 /// Assert.Equal("anglais britannique", names.GetLanguageName("en-GB"));
 /// Assert.Equal("cyrillique", names.GetScriptName("Cyrl"));
+/// Assert.Equal("dollar des États-Unis", names.GetCurrencyName("USD"));
 /// Assert.Equal("calendrier hébraïque", names.GetCalendarName("hebrew"));
 /// </code>
 /// </example>
@@ -140,6 +141,19 @@ public sealed class DisplayNames
             throw new ArgumentException("The script code is not four letters: " + scriptCode, nameof(scriptCode));
 
         return _data.GetScriptName(string.Concat(scriptCode[..1].ToUpperInvariant(), scriptCode[1..].ToLowerInvariant()));
+    }
+
+    /// <summary>Gets the name of a currency (<c>USD</c> is "US Dollar"). It does not depend on <see cref="Style"/>.</summary>
+    /// <param name="currencyCode">An ISO 4217 code of three letters. The case is ignored. The CLDR also has the names of many currencies that are no longer in use.</param>
+    /// <returns>The name, or <see langword="null"/> when the CLDR has none.</returns>
+    /// <exception cref="ArgumentException"><paramref name="currencyCode"/> is not three letters.</exception>
+    public string? GetCurrencyName(string currencyCode)
+    {
+        ArgumentNullException.ThrowIfNull(currencyCode);
+        if (currencyCode.Length != 3 || !currencyCode.All(char.IsAsciiLetter))
+            throw new ArgumentException("The currency code is not three letters: " + currencyCode, nameof(currencyCode));
+
+        return _data.GetCurrencyName(currencyCode.ToUpperInvariant());
     }
 
     /// <summary>Gets the name of a calendar (<c>gregory</c> is "Gregorian Calendar").</summary>

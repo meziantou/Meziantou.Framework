@@ -45,6 +45,30 @@ public sealed class ListFormatterTests
         #endregion
     }
 
+    [Fact]
+    public void Patterns()
+    {
+        #region ListFormatter_Patterns
+        var patterns = ListFormatter.Get("en").Patterns;
+        Assert.Equal("{0} and {1}", patterns.Two);
+        Assert.Equal("{0}, {1}", patterns.Start);
+        Assert.Equal("{0}, {1}", patterns.Middle);
+        Assert.Equal("{0}, and {1}", patterns.End);
+        #endregion
+
+        Assert.Equal(new ListPatterns("{0} ou {1}", "{0}, {1}", "{0}, {1}", "{0} ou {1}"), ListFormatter.Get("fr", ListType.Disjunction).Patterns);
+        Assert.Equal(new ListPatterns("{0}, {1}", "{0}, {1}", "{0}, {1}", "{0}, {1}"), ListFormatter.Get("xx").Patterns);
+    }
+
+    [Fact]
+    public void Patterns_DoNotDependOnTheItems()
+    {
+        // "pan e iglesia", "siete u ocho" and "\u05D0 \u05D5-a" have another pattern than the one of the other items
+        Assert.Equal("{0} y {1}", ListFormatter.Get("es").Patterns.Two);
+        Assert.Equal("{0} o {1}", ListFormatter.Get("es", ListType.Disjunction).Patterns.End);
+        Assert.Equal("{0} \u05D5{1}", ListFormatter.Get("he").Patterns.Two);
+    }
+
     [Theory]
     [InlineData("en", ListType.Conjunction, ListStyle.Long, "a and b", "a, b, and c")]
     [InlineData("en-GB", ListType.Conjunction, ListStyle.Long, "a and b", "a, b and c")]
@@ -167,6 +191,23 @@ public sealed class ListFormatterTests
         [
             new("ICU has no data for Coptic", difference => difference.Locale is "cop" or "cop-EG"),
         ]);
+    }
+
+    [Fact]
+    public void Patterns_SameAsIcu()
+    {
+        IcuTexts.AssertSameTexts(ListFormatter.CldrVersion, (locale, parts) =>
+        {
+            var formatter = ListFormatter.Get(locale, Enum.Parse<ListType>(parts[0], ignoreCase: true), Enum.Parse<ListStyle>(parts[1], ignoreCase: true));
+            var patterns = formatter.Patterns;
+            return parts[2] is "2" ? Fill(patterns.Two, "a", "b") : Fill(patterns.Start, "a", Fill(patterns.End, "b", "c"));
+        },
+        [
+            new("ICU has no data for Coptic", difference => difference.Locale is "cop" or "cop-EG"),
+            new("Hebrew writes a dash before the items that are not in the Hebrew script", difference => difference is { Locale: "he" or "he-IL", Case: ["conjunction", ..] }),
+        ]);
+
+        static string Fill(string pattern, string first, string second) => pattern.Replace("{0}", first, StringComparison.Ordinal).Replace("{1}", second, StringComparison.Ordinal);
     }
 
     [Theory]

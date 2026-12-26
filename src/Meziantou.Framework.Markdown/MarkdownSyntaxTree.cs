@@ -23,6 +23,9 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
         _root.AttachToTree(this);
     }
 
+    internal static MarkdownSyntaxTree Create(SourceText text, MarkdownParseOptions options, Language.InternalSyntax.GreenNode green, string? path = null)
+        => new(text, options, (MarkdownDocumentSyntax)green.CreateRed(parent: null, position: 0), path);
+
     // The tree of the grid table of a cell, whose definitions the cell can use
     internal MarkdownSyntaxTree? Container { get; }
 

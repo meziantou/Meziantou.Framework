@@ -1,0 +1,9 @@
+usecase-beta
+derives
+    A --- nD
+actor Broker@{ type: hollow, business: true }
+derives("Prepare quote")@{ business: true } <<&#8232;>>
+SalesAgent --> Quote
+Broker --> Quote
+Quote("Prepare quote")@{ business: true } <<Core>>
+Quote --> Archive

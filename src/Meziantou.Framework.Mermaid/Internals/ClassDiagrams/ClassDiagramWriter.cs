@@ -187,9 +187,10 @@ internal static class ClassDiagramWriter
         builder.AppendIndent(indent).Append("class ").Append(FormatName(item.Id));
         if (item.GenericType is { Length: > 0 } generic)
         {
+            // A %% between tildes does not start a comment, but the directives are removed wherever they are
             var text = "~" + generic + "~";
-            if (generic.AsSpan().IndexOfAny('\n', '\r') >= 0 || generic.Contains("%%", StringComparison.Ordinal) || ClassDiagramParser.FindGenericEnd(text, 0) != text.Length - 1)
-                throw new ArgumentException($"The generic type '{generic}' of '{item.Id}' cannot be written as Mermaid: it contains a line break or '%%', or its '~' are not balanced.", nameof(item));
+            if (generic.AsSpan().IndexOfAny('\n', '\r') >= 0 || generic.Contains("%%{", StringComparison.Ordinal) || ClassDiagramParser.FindGenericEnd(text, 0) != text.Length - 1)
+                throw new ArgumentException($"The generic type '{generic}' of '{item.Id}' cannot be written as Mermaid: it contains a line break or a directive, or its '~' are not balanced.", nameof(item));
 
             builder.Append(text);
         }
@@ -208,7 +209,7 @@ internal static class ClassDiagramWriter
         builder.Append(" {\n");
         foreach (var annotation in item.Annotations)
         {
-            if (annotation.Trim().Length is 0 || annotation.Trim() != annotation)
+            if (annotation.Length is 0)
                 throw new ArgumentException($"The annotation '{annotation}' cannot be written as Mermaid.", nameof(item));
 
             builder.AppendIndent(indent + 1).Append("<<").Append(EncodeAnnotation(annotation)).Append(">>\n");
@@ -289,6 +290,9 @@ internal static class ClassDiagramWriter
         {
             var c = annotation[i];
             var encode = c is '#' or '&' or '}' or '{' or '\n' or '\r' or '\u2028' or '\u2029' or '\u0085' || (c == '>' && i + 1 < annotation.Length && annotation[i + 1] == '>') || (c == '>' && i == annotation.Length - 1) || (c == '%' && i + 1 < annotation.Length && annotation[i + 1] == '%');
+
+            // The reading trims the annotation before it decodes the entity codes: they keep the white space at its ends
+            encode = encode || ((i is 0 || i == annotation.Length - 1) && char.IsWhiteSpace(c));
             if (encode)
             {
                 builder.Append("&#").Append(((int)c).ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(';');

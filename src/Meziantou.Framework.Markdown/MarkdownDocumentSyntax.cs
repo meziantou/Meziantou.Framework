@@ -171,6 +171,11 @@ public sealed class MarkdownDocumentSyntax : MarkdownSyntaxNode
         return FindClosestBlock(blocks[^1], line) ?? blocks[^1];
     }
 
+    private MarkdownGreenDocument? _greenDocument;
+
+    // What the HTML renderer keeps for the document
+    internal MarkdownGreenDocument GreenDocument => _greenDocument ?? Interlocked.CompareExchange(ref _greenDocument, new MarkdownGreenDocument(this), comparand: null) ?? _greenDocument;
+
     internal MarkdownParseOptions Options => (SyntaxTree as MarkdownSyntaxTree)?.Options ?? MarkdownParseOptions.Default;
 
     /// <summary>Gets a value indicating whether the document has generic attributes, which most documents have none of.</summary>

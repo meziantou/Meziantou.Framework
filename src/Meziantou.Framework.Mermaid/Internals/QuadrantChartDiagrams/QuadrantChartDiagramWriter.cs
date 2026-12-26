@@ -225,11 +225,12 @@ internal static class QuadrantChartDiagramWriter
         if (IsPlainText(text))
             return text;
 
-        // Mermaid reads "%% as a comment, and "` as the start of a markdown string
-        if (text.Contains('"', StringComparison.Ordinal) || text.StartsWith('`', StringComparison.Ordinal) || text.StartsWith("%%", StringComparison.Ordinal) || !CanQuote(text))
-            throw new ArgumentException($"The text '{label.Text}' cannot be written in Mermaid: it cannot contain a double quote, nor start with a backquote or '%%' when it needs quotes.", nameof(label));
+        if (text.Contains('"', StringComparison.Ordinal) || !CanQuote(text))
+            throw new ArgumentException($"The text '{label.Text}' cannot be written in Mermaid: it cannot contain a double quote, a carriage return, a directive nor a comment line.", nameof(label));
 
-        return "\"" + text + "\"";
+        // Mermaid reads "%% as a comment, and "` as the start of a markdown string: a space, which it trims, separates them
+        var separator = text.StartsWith('`', StringComparison.Ordinal) || text.StartsWith("%%", StringComparison.Ordinal) ? " " : string.Empty;
+        return "\"" + separator + text + "\"";
     }
 
     /// <summary>Indicates whether a text reads back the same as the words of a text, without quotes.</summary>

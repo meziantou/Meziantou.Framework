@@ -49,6 +49,22 @@ public sealed class LayoutTests
     }
 
     [Theory]
+    [InlineData(150)]
+    [InlineData(173)]
+    [InlineData(300)]
+    public void ClusterIsAsWideAsItsTitle(double nodeWidth)
+    {
+        // The cluster of the node of 173 is 1 pixel narrower than its title
+        var graph = new LayoutGraph { Direction = LayoutDirection.TopToBottom };
+        var cluster = graph.AddCluster();
+        cluster.TitleSpace = 20;
+        cluster.TitleWidth = 240;
+        LayoutGraph.SetParent(graph.AddNode(nodeWidth, 10), cluster);
+        LayeredLayout.Run(graph);
+        Assert.True(cluster.Width >= 240 - 1e-6, $"The cluster has a width of {cluster.Width}");
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]

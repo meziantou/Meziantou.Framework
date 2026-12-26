@@ -141,7 +141,7 @@ internal sealed class Subject
         var content = source.AsSpan(start, end - start);
         if (!content.Contains("\\|", StringComparison.Ordinal))
         {
-            return new Subject(content.ToString(), 0, end - start, [new Segment(0, start, end - start, StartAdjust: 0, EndAdjust: 0)], start);
+            return new Subject(source, start, end, segments: null, start);
         }
 
         var text = new char[end - start];

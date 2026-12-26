@@ -60,8 +60,10 @@ internal static class MermaidWriterHelpers
             builder.AppendIndent(indent).Append("accTitle: ").Append(SingleLine(title, nameof(content.AccessibleTitle))).Append('\n');
         }
 
-        if (content.Description is { } description && !string.IsNullOrWhiteSpace(description))
+        if (content.Description is { } text && !string.IsNullOrWhiteSpace(text))
         {
+            // The lines are trimmed, so the blank lines at both ends are not read back
+            var description = text.Trim();
             if (description.Contains('\n', StringComparison.Ordinal))
             {
                 builder.AppendIndent(indent).Append("accDescr {\n");

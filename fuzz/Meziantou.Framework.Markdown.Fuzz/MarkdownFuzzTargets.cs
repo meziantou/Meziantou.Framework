@@ -52,6 +52,16 @@ public static class MarkdownFuzzTargets
         IdPrefix = "u-",
     };
 
+    private static readonly MarkdownParseOptions[] FastRendererParseOptions =
+    [
+        MarkdownParseOptions.Default,
+        MarkdownParseOptions.GitHubFlavored,
+        new() { Extensions = MarkdownExtensions.Advanced },
+        AllExtensions,
+        AllExtensionsWithPipeTableOptions,
+        AllExtensionsWithoutHtml,
+    ];
+
     // Inline extensions whose content is text, markers or inlines, and a delimiter extension, with GFM or with every extension
     // whose characters they do not use
     private static readonly GlossaryExtension Glossary = new();
@@ -90,6 +100,13 @@ public static class MarkdownFuzzTargets
     // is not allowed are empty: a URL with such a scheme never comes out, and the other URLs are kept. The scheme is read as a
     // browser reads it, independently of the renderer. Raw HTML is disabled: the filter does not apply to it.
     private static readonly ImmutableArray<string> AllowedUrlSchemes = ["http", "https", "mailto"];
+    private static readonly MarkdownHtmlRendererOptions[] ComparedRendererOptions =
+    [
+        RendererOptions,
+        RendererOptions with { PragmaLines = false },
+        new() { AllowedUrlSchemes = AllowedUrlSchemes, LinkRel = "nofollow" },
+        new() { MathRendering = MarkdownMathRendering.MathML },
+    ];
     private static readonly MarkdownParseOptions[] UrlFilterParseOptions = [MarkdownParseOptions.GitHubFlavored with { DisableHtml = true }, AllExtensionsWithoutHtml];
     private static readonly MarkdownHtmlRendererOptions UnfilteredUrlOptions = new() { LinkRel = "nofollow", PragmaLines = true };
     private static readonly MarkdownHtmlRendererOptions FilteredUrlOptions = UnfilteredUrlOptions with { AllowedUrlSchemes = AllowedUrlSchemes };
@@ -126,6 +143,44 @@ public static class MarkdownFuzzTargets
     [FuzzSeedSource(nameof(GetExtensionSeeds))]
     [FuzzDictionary(nameof(ExtensionTokens))]
     internal static void MarkdownWithExtensions(ReadOnlySpan<byte> data) => Parse(data, (data.Length % 4) switch { 0 => AllExtensions, 2 => AllExtensionsWithPipeTableOptions, _ => AllExtensionsWithoutHtml });
+
+    // The renderers write the same HTML with every extension and with the options that they do not support or that change every
+    // construct. A tree is rendered several times, as it caches its headings and its definitions.
+    [FuzzTarget("markdown-fast-renderers", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetExtensionSeeds))]
+    [FuzzDictionary(nameof(ExtensionTokens))]
+    internal static void FastRenderers(ReadOnlySpan<byte> data)
+    {
+        var text = FuzzText.Decode(data);
+        var parseOptions = FastRendererParseOptions[data.Length % FastRendererParseOptions.Length];
+        var tree = MarkdownSyntaxTree.ParseText(text, parseOptions);
+
+        AssertRenderersWriteTheSameHtml(text, tree, parseOptions, MarkdownHtmlRendererOptions.Default);
+
+        AssertRenderersWriteTheSameHtml(text, tree, parseOptions, ComparedRendererOptions[data.Length / FastRendererParseOptions.Length % ComparedRendererOptions.Length]);
+    }
+
+    private static void AssertRenderersWriteTheSameHtml(string text, MarkdownSyntaxTree tree, MarkdownParseOptions parseOptions, MarkdownHtmlRendererOptions rendererOptions)
+    {
+        var html = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
+        var cachedHtml = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
+        FuzzAssert.True(cachedHtml == html, $"A tree renders as {FuzzAssert.Format(html)}, then as {FuzzAssert.Format(cachedHtml)}: {FuzzAssert.Format(text)}");
+
+        var directHtml = MarkdownConverter.ToHtml(text, parseOptions, rendererOptions);
+        FuzzAssert.True(directHtml == html, $"The direct renderer writes {FuzzAssert.Format(directHtml)} instead of {FuzzAssert.Format(html)}: {FuzzAssert.Format(text)}");
+        AssertNodeRendererChangesNothing(text, tree, rendererOptions, html);
+
+        var plainText = MarkdownPlainTextRenderer.ToPlainText(tree, rendererOptions);
+        var plainTextWithRenderer = MarkdownPlainTextRenderer.ToPlainText(tree, rendererOptions with { NodeRenderers = [new DecliningNodeRenderer()] });
+        FuzzAssert.True(plainTextWithRenderer == plainText, $"With a node renderer that writes no node, the plain text is {FuzzAssert.Format(plainTextWithRenderer)} instead of {FuzzAssert.Format(plainText)}: {FuzzAssert.Format(text)}");
+    }
+
+    // With a node renderer, the renderer goes down the syntax nodes too
+    private static void AssertNodeRendererChangesNothing(string text, MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, string html)
+    {
+        var htmlWithRenderer = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions with { NodeRenderers = [new DecliningNodeRenderer()] });
+        FuzzAssert.True(htmlWithRenderer == html, $"With a node renderer that writes no node, the HTML is {FuzzAssert.Format(htmlWithRenderer)} instead of {FuzzAssert.Format(html)}: {FuzzAssert.Format(text)}");
+    }
 
     // The formula is well-formed MathML, made of known elements and attributes, and strict mode throws exactly when it has an error
     [FuzzTarget("markdown-mathml", MaxLength = 32 * 1024)]
@@ -590,6 +645,8 @@ public static class MarkdownFuzzTargets
             }
         }
 
+        AssertRenderersWriteTheSameHtml(text, tree, options, MarkdownHtmlRendererOptions.Default);
+
         // The media links write the iframe elements themselves
         var defaultHtml = MarkdownHtmlRenderer.ToHtml(tree);
         if (options.Extensions.HasFlag(MarkdownExtensions.TagFilter) && !options.Extensions.HasFlag(MarkdownExtensions.MediaLinks))
@@ -863,6 +920,7 @@ public static class MarkdownFuzzTargets
         "para1\r\n# h\r\npara2\r\n", "> a\n# h\n> b\n", "- \n  a\n\n  b\n", "- a\n  - -\n", "> [a]: /u\nb\n", "* a\n  > b\n  >\n* c\n", "::: a\n::: b\n```\nc\n",
         "::: a\n::: b\nc\n:::\n", "> [!NOTE]\n> text\n>\n> more\n", "> -     code\n",
         "Text\n\n   - a\n   - b\n", "Text\n\n   ```\n   a\n   ```\n", "  - \tind\n", ">- \tx\n", ">- - \tx\n", "- Text\n\n     - a\n     - b\n", "> a\n>\n\nb\n",
+        " a\n    | b |\n|---|\n", "- a\n      | b |\n  |---|\n", "> [a]: /u\n>     b\n",
     ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetEditSeeds() => EditSeeds.Select((text, index) => FuzzSeed.FromText($"edit-{index + 1}", text)).Concat(GetExtensionSeeds());
@@ -966,6 +1024,14 @@ public static class MarkdownFuzzTargets
         if (index > 0 && !IsSimpleBlock(siblings[index - 1]))
             return;
 
+        // A label of the text can be the one of the inserted heading, which it links to
+        if (text.Contains(EditHeading, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        // The first row of a table that continues a paragraph can be a line that starts another block elsewhere, such as * a |
+        if (index > 0 && block is MarkdownTableSyntax && MarkdownSyntaxTree.ParseText(text[block.SpanStart..].Split('\r', '\n')[0], updated.Options).GetRoot().Blocks.FirstOrDefault() is not MarkdownParagraphSyntax)
+            return;
+
         var expected = GetKinds(block);
         var found = updated.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Where(heading => heading.GetPlainText() == EditHeading)
             .Any(heading => heading.Parent!.ChildNodes().OfType<MarkdownBlockSyntax>().SkipWhile(sibling => sibling != heading).Skip(1).FirstOrDefault() is { } next && GetKinds(next).SequenceEqual(expected) && next.GetPlainText() == block.GetPlainText());
@@ -1028,8 +1094,10 @@ public static class MarkdownFuzzTargets
     // The tree of an edit is the one of its text
     private static void CheckReparse(MarkdownSyntaxTree tree, string text)
     {
+        var html = MarkdownHtmlRenderer.ToHtml(tree);
+        AssertNodeRendererChangesNothing(text, tree, MarkdownHtmlRendererOptions.Default, html);
         var reparsed = MarkdownSyntaxTree.ParseText(tree.GetRoot().ToFullString(), tree.Options);
-        FuzzAssert.True(MarkdownHtmlRenderer.ToHtml(reparsed) == MarkdownHtmlRenderer.ToHtml(tree), $"The tree of an edit does not render as its text: {FuzzAssert.Format(text)}");
+        FuzzAssert.True(MarkdownHtmlRenderer.ToHtml(reparsed) == html, $"The tree of an edit does not render as its text: {FuzzAssert.Format(text)}");
     }
 
     // An alert is a block quote: an edit that splits a paragraph can make a quote an alert, or the reverse, as the paragraph that
@@ -1277,6 +1345,9 @@ public static class MarkdownFuzzTargets
         [
             FuzzSeed.FromText("pathological-markdig-autolinks", string.Concat(Enumerable.Repeat("(www.a <a> http://a.b~ ", 50)) + "\n"),
             FuzzSeed.FromText("pathological-abbreviations", string.Concat(Enumerable.Range(0, 50).Select(i => $"*[A{i}]: x\n")) + "\n" + string.Concat(Enumerable.Repeat("A A1 A12 ", 50)) + "\n"),
+            FuzzSeed.FromText("table-escaped-pipe-link-title", "| a |\n|---|\n| [a](x\\|y \"t\\|u\") ![a](x\\|y \"t\\|u\") |\n"),
+            FuzzSeed.FromText("pipe-table-repeated-link-tokens", "a | b\n--- | ---\n[ a ](x) b [ a ](y) c | d\n"),
+            FuzzSeed.FromText("pipe-table-repeated-delimiters", " | a | b | c | \n | --- | --- | --- | \n | 1 | 2 | 3 | \n"),
         ]);
     }
 

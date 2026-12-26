@@ -97,6 +97,8 @@ public sealed class StateDiagramParserTests
     [InlineData("stateDiagram\nstate A <<maybe>>", "(2, 9): 'maybe' is not a kind of state")]
     [InlineData("stateDiagram\nnote over A : x", "(2, 6): 'left of' or 'right of' is expected.")]
     [InlineData("stateDiagram\nnote left of A\ntext", "(2, 1): The note is not closed by 'end note'.")]
+    [InlineData("stateDiagram\n[*] --> A\nclass [*]/start c", "(3, 1): '[*]/start' is not a valid state identifier.")]
+    [InlineData("stateDiagram\nA --> [*]\nclass [*]/end c}", "(3, 1): '[*]/end' is not a valid state identifier.")]
     [InlineData("stateDiagram\nA --> ", "(2, 7): Unexpected 'end of text': a state is expected.")]
     public void InvalidStateDiagrams(string text, string expected)
     {
@@ -237,5 +239,18 @@ public sealed class StateDiagramParserTests
         two.AddTransition(two.AddState("start1", kind: StateKind.Start), b);
         two.AddTransition(two.AddState("start2", kind: StateKind.Start), b);
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(two));
+    }
+
+    [Fact]
+    public void WriteRejectsTheEmptyLabels()
+    {
+        // The state is drawn without text, and Mermaid would show its identifier
+        var diagram = new StateDiagram();
+        diagram.AddState("a", string.Empty);
+        Assert.Throws<ArgumentException>("state", () => MermaidWriter.Write(diagram));
+        diagram.States[0].Label = null;
+        MermaidWriter.Write(diagram);
+        diagram.AddState("choice", string.Empty, StateKind.Choice);
+        MermaidWriter.Write(diagram);
     }
 }

@@ -38,14 +38,12 @@ internal sealed class BlockParser
     private bool _inAlert;
     private Block? _alertParagraph;
     private (int KindStart, int KindEnd, int ContentStart) _alertKind;
-    private readonly List<TriviaSpan> _triviaSpans = [];
 
     // The lines of all the leaf blocks: a block has a range of them. Only the last open leaf block gets lines, so its lines
     // are always the last ones.
     // The lines of the leaf blocks, in a rented array that Parse returns
     private Line[] _lines;
     private int _lineCount;
-    private readonly Dictionary<string, bool> _references = new(StringComparer.Ordinal);
 
     // Whether the text is the content of a cell of a grid table whose grid table at the end is kept, and whether the end closes
     // the blocks
@@ -57,7 +55,7 @@ internal sealed class BlockParser
     private readonly MarkdownParseOptions _options;
     private readonly SyntaxExtensionSet? _syntaxExtensions;
     private readonly SyntaxExtensionStates? _states;
-    private readonly List<ParagraphExtensionRange> _paragraphRanges = [];
+    private List<ParagraphExtensionRange>? _paragraphRanges;
 
     // The nodes and tokens of the tree, which the blocks are converted to once they are all read
     private readonly TreeBuffer _tree;
@@ -103,16 +101,15 @@ internal sealed class BlockParser
         _options = options;
         _syntaxExtensions = options.SyntaxExtensionSet;
         _states = _syntaxExtensions is null ? null : new SyntaxExtensionStates(_syntaxExtensions);
-        _inlineParser = new InlineParser(_references, options) { MaximumAbbreviationExpansion = Math.Max(100_000, text.Length), States = _states };
+        _inlineParser = new InlineParser(options) { MaximumAbbreviationExpansion = Math.Max(100_000, text.Length), States = _states };
     }
 
     /// <param name="cell">For the content of a cell of a grid table, the context of the table.</param>
     /// <param name="definitions">For a part of the text of a document, the definitions of the document.</param>
-    /// <summary>Adds the nodes and tokens of the text to <paramref name="tree"/>, the document first. Returns the trivia that is not whitespace.</summary>
-    public static List<TriviaSpan> Parse(string text, MarkdownParseOptions options, TreeBuffer tree, CellContext? cell = null, DocumentDefinitions? definitions = null)
+    /// <summary>Adds the nodes, tokens, and non-whitespace trivia of the text to <paramref name="tree"/>, the document first.</summary>
+    public static void Parse(string text, MarkdownParseOptions options, TreeBuffer tree, CellContext? cell = null, DocumentDefinitions? definitions = null)
     {
         var parser = new BlockParser(text, options, tree) { _keepsGridTable = cell?.KeepsGridTable ?? false, _baseDepth = cell?.Depth ?? 0, _isCell = cell is not null };
-
         // The definitions of the document include the ones of the documents around a cell. A cell has no footnote definition: its
         // references are to the footnotes of the document.
         parser._inlineParser.SharedReferences = definitions?.References ?? cell?.References;
@@ -129,7 +126,6 @@ internal sealed class BlockParser
         parser._inlineParser.ReleaseNodes();
         ArrayPool<Line>.Shared.Return(parser._lines);
         parser._lines = [];
-        return parser._triviaSpans;
     }
 
     /// <summary>
@@ -146,7 +142,7 @@ internal sealed class BlockParser
             parser.ParseBlocks();
 
             // The definitions of a paragraph are blocks before it, and a paragraph of definitions only is not one
-            if (parser._document.Children is not [{ Kind: SyntaxKind.Paragraph, IsEmpty: false, DefinitionsOrNull: null or [], ExtensionSegments: null } paragraph])
+            if (parser._document.FirstChild is not { Kind: SyntaxKind.Paragraph, IsEmpty: false, DefinitionsOrNull: null or [], ExtensionSegments: null, NextSibling: null } paragraph)
             {
                 return false;
             }
@@ -210,13 +206,13 @@ internal sealed class BlockParser
             if (IsFrontMatterFence(position, end, '-') || IsFrontMatterFence(position, end, '.'))
             {
                 var block = new Block(SyntaxKind.FrontMatter, _document) { Open = false };
-                block.Leading.Add(BuildElement.Token(SyntaxKind.FrontMatterFenceToken, 0, 3));
+                block.AddLeading(BuildElement.Token(SyntaxKind.FrontMatterFenceToken, 0, 3));
                 foreach (var line in lines)
                 {
                     AddLine(block, line);
                 }
 
-                block.Trailing.Add(BuildElement.Token(SyntaxKind.FrontMatterFenceToken, position, position + 3));
+                block.AddTrailing(BuildElement.Token(SyntaxKind.FrontMatterFenceToken, position, position + 3));
                 _document.AddChild(block);
                 return nextLine;
             }
@@ -401,7 +397,7 @@ internal sealed class BlockParser
                 if (!_indented && Peek(_nextNonspace) == '>')
                 {
                     AdvanceNextNonspace();
-                    _triviaSpans.Add(new TriviaSpan(_offset, _offset + 1, SyntaxKind.BlockQuoteMarkerTrivia));
+                    _tree.AddTriviaSpan(new TriviaSpan(_offset, _offset + 1, SyntaxKind.BlockQuoteMarkerTrivia));
                     AdvanceOffset(1, columns: false);
                     if (Scanners.IsSpaceOrTab(Peek(_offset)))
                     {
@@ -417,7 +413,7 @@ internal sealed class BlockParser
                 var data = block.ListData!;
                 if (_blank)
                 {
-                    if (block.Children.Count == 0)
+                    if (!block.HasChildren)
                     {
                         // A list item can start with one blank line only
                         return 1;
@@ -431,7 +427,7 @@ internal sealed class BlockParser
                     AdvanceOffset(data.MarkerOffset + data.Padding, columns: true);
                     if (_offset > start)
                     {
-                        _triviaSpans.Add(new TriviaSpan(start, _offset, SyntaxKind.ListItemIndentTrivia));
+                        _tree.AddTriviaSpan(new TriviaSpan(start, _offset, SyntaxKind.ListItemIndentTrivia));
                     }
                 }
                 else
@@ -479,7 +475,7 @@ internal sealed class BlockParser
 
                     if (length >= block.FenceLength && rest == _lineEnd)
                     {
-                        block.Trailing.Add(BuildElement.Token(block.Kind == SyntaxKind.MathBlock ? SyntaxKind.MathFenceToken : SyntaxKind.CodeFenceToken, _nextNonspace, end));
+                        block.AddTrailing(BuildElement.Token(block.Kind == SyntaxKind.MathBlock ? SyntaxKind.MathFenceToken : SyntaxKind.CodeFenceToken, _nextNonspace, end));
                         Finalize(block);
                         return 2;
                     }
@@ -571,7 +567,7 @@ internal sealed class BlockParser
                             Finalize(_tip);
                         }
 
-                        block.Trailing.Add(BuildElement.Token(SyntaxKind.FigureFenceToken, _nextNonspace, end));
+                        block.AddTrailing(BuildElement.Token(SyntaxKind.FigureFenceToken, _nextNonspace, end));
                         block.ClosingCaption = GetCaption(end);
                         Finalize(block);
                         return 2;
@@ -587,7 +583,7 @@ internal sealed class BlockParser
                     AdvanceNextNonspace();
                     var marker = _offset;
                     AdvanceOffset(2, columns: false);
-                    _triviaSpans.Add(new TriviaSpan(marker, marker + 2, SyntaxKind.FooterMarkerTrivia));
+                    _tree.AddTriviaSpan(new TriviaSpan(marker, marker + 2, SyntaxKind.FooterMarkerTrivia));
                     if (Scanners.IsSpaceOrTab(Peek(_offset)))
                     {
                         AdvanceOffset(1, columns: true);
@@ -633,7 +629,7 @@ internal sealed class BlockParser
                             Finalize(_tip);
                         }
 
-                        block.Trailing.Add(BuildElement.Token(SyntaxKind.CustomContainerFenceToken, _nextNonspace, end));
+                        block.AddTrailing(BuildElement.Token(SyntaxKind.CustomContainerFenceToken, _nextNonspace, end));
                         Finalize(block);
                         return 2;
                     }
@@ -757,7 +753,7 @@ internal sealed class BlockParser
                 CloseUnmatchedBlocks();
                 var figure = AddChild(SyntaxKind.Figure);
                 figure.FenceLength = carets - _nextNonspace;
-                figure.Leading.Add(BuildElement.Token(SyntaxKind.FigureFenceToken, _nextNonspace, carets));
+                figure.AddLeading(BuildElement.Token(SyntaxKind.FigureFenceToken, _nextNonspace, carets));
                 figure.OpeningCaption = GetCaption(carets);
                 AdvanceNextNonspace();
                 AdvanceOffset(_lineEnd - _offset, columns: false);
@@ -775,7 +771,7 @@ internal sealed class BlockParser
                 }
 
                 CloseUnmatchedBlocks();
-                AddChild(SyntaxKind.Footer).Leading.Add(BuildElement.Token(SyntaxKind.FooterMarkerToken, marker, marker + 2));
+                AddChild(SyntaxKind.Footer).AddLeading(BuildElement.Token(SyntaxKind.FooterMarkerToken, marker, marker + 2));
                 return 1;
             }
         }
@@ -804,10 +800,10 @@ internal sealed class BlockParser
 
             CloseUnmatchedBlocks();
             var footnote = AddChild(SyntaxKind.FootnoteDefinition);
-            footnote.Leading.Add(BuildElement.Token(SyntaxKind.OpenBracketToken, _nextNonspace, _nextNonspace + 1));
-            footnote.Leading.Add(BuildElement.Token(SyntaxKind.FootnoteLabelToken, labelStart, labelTextEnd));
-            footnote.Leading.Add(BuildElement.Token(SyntaxKind.CloseBracketToken, labelEnd - 1, labelEnd));
-            footnote.Leading.Add(BuildElement.Token(SyntaxKind.ColonToken, labelEnd, labelEnd + 1));
+            footnote.AddLeading(BuildElement.Token(SyntaxKind.OpenBracketToken, _nextNonspace, _nextNonspace + 1));
+            footnote.AddLeading(BuildElement.Token(SyntaxKind.FootnoteLabelToken, labelStart, labelTextEnd));
+            footnote.AddLeading(BuildElement.Token(SyntaxKind.CloseBracketToken, labelEnd - 1, labelEnd));
+            footnote.AddLeading(BuildElement.Token(SyntaxKind.ColonToken, labelEnd, labelEnd + 1));
             _inlineParser.Footnotes.Add(Scanners.NormalizeLabel(_text[labelStart..labelTextEnd]));
             AdvanceNextNonspace();
             AdvanceOffset(labelEnd + 1 - _offset, columns: false);
@@ -826,7 +822,7 @@ internal sealed class BlockParser
             }
 
             CloseUnmatchedBlocks();
-            AddChild(SyntaxKind.BlockQuote).Leading.Add(BuildElement.Token(SyntaxKind.BlockQuoteMarkerToken, marker, marker + 1));
+            AddChild(SyntaxKind.BlockQuote).AddLeading(BuildElement.Token(SyntaxKind.BlockQuoteMarkerToken, marker, marker + 1));
             return 1;
         }
 
@@ -863,7 +859,7 @@ internal sealed class BlockParser
             if (!container.IsEmpty)
             {
                 container.Kind = SyntaxKind.SetextHeading;
-                container.Trailing.Add(BuildElement.Token(SyntaxKind.SetextHeadingUnderlineToken, _nextNonspace, underlineEnd));
+                container.AddTrailing(BuildElement.Token(SyntaxKind.SetextHeadingUnderlineToken, _nextNonspace, underlineEnd));
                 _offset = _lineEnd;
                 return 2;
             }
@@ -874,13 +870,13 @@ internal sealed class BlockParser
         {
             CloseUnmatchedBlocks();
             var block = AddChild(SyntaxKind.ThematicBreak);
-            block.Leading.Add(BuildElement.Token(SyntaxKind.ThematicBreakToken, _nextNonspace, breakEnd));
+            block.AddLeading(BuildElement.Token(SyntaxKind.ThematicBreakToken, _nextNonspace, breakEnd));
             _offset = _lineEnd;
             return 2;
         }
 
         // List item
-        if ((!_indented || container.Kind == SyntaxKind.List) && ParseListMarker(container) is { } data)
+        if ((!_indented || container.Kind == SyntaxKind.List) && (c is '*' or '+' or '-' or (>= '0' and <= '9') || (char.IsAsciiLetter(c) && HasExtension(MarkdownExtensions.ListExtras))) && ParseListMarker(container) is { } data)
         {
             CloseUnmatchedBlocks();
             if (_tip.Kind != SyntaxKind.List || !ListsMatch(container.ListData, data))
@@ -890,7 +886,7 @@ internal sealed class BlockParser
 
             var item = AddChild(SyntaxKind.ListItem);
             item.ListData = data;
-            item.Leading.Add(BuildElement.Token(SyntaxKind.ListMarkerToken, data.MarkerStart, data.MarkerEnd, value: (int)data.Style));
+            item.AddLeading(BuildElement.Token(SyntaxKind.ListMarkerToken, data.MarkerStart, data.MarkerEnd, value: (int)data.Style));
             _itemOpenedOnLine = item;
             return 1;
         }
@@ -933,7 +929,7 @@ internal sealed class BlockParser
         // Task list item: [ ], [x] or [X] at the start of the first paragraph of a list item, on the line of its marker
         if (HasExtension(MarkdownExtensions.TaskLists) && container == _itemOpenedOnLine && IsTaskListItemMarker())
         {
-            container.Leading.Add(BuildElement.Token(SyntaxKind.TaskListItemMarkerToken, _nextNonspace, _nextNonspace + 3));
+            container.AddLeading(BuildElement.Token(SyntaxKind.TaskListItemMarkerToken, _nextNonspace, _nextNonspace + 3));
             AdvanceNextNonspace();
             AdvanceOffset(3, columns: false);
             FindNextNonspace();
@@ -986,14 +982,14 @@ internal sealed class BlockParser
 
         CloseUnmatchedBlocks();
         var block = AddChild(SyntaxKind.AbbreviationDefinition);
-        block.Leading.Add(BuildElement.Token(SyntaxKind.AsteriskToken, _nextNonspace, _nextNonspace + 1));
-        block.Leading.Add(BuildElement.Token(SyntaxKind.OpenBracketToken, labelStart - 1, labelStart));
-        block.Leading.Add(BuildElement.Token(SyntaxKind.AbbreviationLabelToken, labelStart, labelEnd));
-        block.Leading.Add(BuildElement.Token(SyntaxKind.CloseBracketToken, labelEnd, labelEnd + 1));
-        block.Leading.Add(BuildElement.Token(SyntaxKind.ColonToken, labelEnd + 1, labelEnd + 2));
+        block.AddLeading(BuildElement.Token(SyntaxKind.AsteriskToken, _nextNonspace, _nextNonspace + 1));
+        block.AddLeading(BuildElement.Token(SyntaxKind.OpenBracketToken, labelStart - 1, labelStart));
+        block.AddLeading(BuildElement.Token(SyntaxKind.AbbreviationLabelToken, labelStart, labelEnd));
+        block.AddLeading(BuildElement.Token(SyntaxKind.CloseBracketToken, labelEnd, labelEnd + 1));
+        block.AddLeading(BuildElement.Token(SyntaxKind.ColonToken, labelEnd + 1, labelEnd + 2));
         if (textEnd > textStart)
         {
-            block.Leading.Add(BuildElement.Token(SyntaxKind.AbbreviationTextToken, textStart, textEnd));
+            block.AddLeading(BuildElement.Token(SyntaxKind.AbbreviationTextToken, textStart, textEnd));
         }
 
         _inlineParser.Abbreviations[Scanners.NormalizeAbbreviationLabel(_text.AsSpan(labelStart, labelEnd - labelStart))] = textEnd - textStart;
@@ -1112,7 +1108,7 @@ internal sealed class BlockParser
         {
             var parent = paragraph.Parent!;
             var before = new Block(SyntaxKind.Paragraph, parent) { Open = false, LineStart = paragraph.LineStart, LineCount = paragraph.LineCount - 1 };
-            parent.InsertChild(parent.Children.Count - 1, before);
+            parent.InsertBefore(paragraph, before);
             ParseDefinitions(before);
         }
 
@@ -1151,7 +1147,7 @@ internal sealed class BlockParser
         AdvanceOffset(afterSpaces - _offset, columns: false);
         CloseUnmatchedBlocks();
         var block = AddChild(SyntaxKind.AtxHeading);
-        block.Leading.Add(BuildElement.Token(SyntaxKind.AtxHeadingMarkerToken, markerStart, position));
+        block.AddLeading(BuildElement.Token(SyntaxKind.AtxHeadingMarkerToken, markerStart, position));
 
         // The attributes are read before the closing sequence, which is before them
         var lineEnd = _lineEnd;
@@ -1173,7 +1169,7 @@ internal sealed class BlockParser
         var contentEnd = end;
         if (hashStart < end && (hashStart == _offset || Scanners.IsSpaceOrTab(_text[hashStart - 1])))
         {
-            block.Trailing.Add(BuildElement.Token(SyntaxKind.AtxHeadingClosingSequenceToken, hashStart, end));
+            block.AddTrailing(BuildElement.Token(SyntaxKind.AtxHeadingClosingSequenceToken, hashStart, end));
             contentEnd = hashStart;
             while (contentEnd > _offset && Scanners.IsSpaceOrTab(_text[contentEnd - 1]))
             {
@@ -1183,7 +1179,7 @@ internal sealed class BlockParser
 
         if (attributes is not null)
         {
-            block.Trailing.AddRange(attributes);
+            block.AddTrailingRange(attributes);
         }
 
         AddLine(block, new Line(_offset, contentEnd, contentEnd, 0));
@@ -1253,7 +1249,7 @@ internal sealed class BlockParser
         // Markdig keeps the indentation of the opening fence in the lines of a math block, which a code block removes
         block.FenceOffset = math ? 0 : _indent;
         AdvanceNextNonspace();
-        block.Leading.Add(BuildElement.Token(math ? SyntaxKind.MathFenceToken : SyntaxKind.CodeFenceToken, _offset, position));
+        block.AddLeading(BuildElement.Token(math ? SyntaxKind.MathFenceToken : SyntaxKind.CodeFenceToken, _offset, position));
         AdvanceOffset(length, columns: false);
 
         // The info string is the rest of the line, without the whitespace around it
@@ -1271,12 +1267,12 @@ internal sealed class BlockParser
 
         if (infoEnd > infoStart)
         {
-            block.Leading.Add(BuildElement.Token(SyntaxKind.InfoStringToken, infoStart, infoEnd));
+            block.AddLeading(BuildElement.Token(SyntaxKind.InfoStringToken, infoStart, infoEnd));
         }
 
         if (attributes is not null)
         {
-            block.Leading.AddRange(attributes);
+            block.AddLeadingRange(attributes);
         }
 
         _skipAddLine = true;
@@ -1446,7 +1442,7 @@ internal sealed class BlockParser
         var block = AddChild(SyntaxKind.CustomContainer);
         block.FenceLength = length;
         AdvanceNextNonspace();
-        block.Leading.Add(BuildElement.Token(SyntaxKind.CustomContainerFenceToken, _offset, position));
+        block.AddLeading(BuildElement.Token(SyntaxKind.CustomContainerFenceToken, _offset, position));
 
         // The name is the first word, and the arguments are the rest of the line, without the whitespace around them
         var nameStart = position;
@@ -1463,7 +1459,7 @@ internal sealed class BlockParser
 
         if (nameEnd > nameStart)
         {
-            block.Leading.Add(BuildElement.Token(SyntaxKind.InfoStringToken, nameStart, nameEnd));
+            block.AddLeading(BuildElement.Token(SyntaxKind.InfoStringToken, nameStart, nameEnd));
         }
 
         var argumentsStart = nameEnd;
@@ -1480,12 +1476,12 @@ internal sealed class BlockParser
 
         if (argumentsEnd > argumentsStart)
         {
-            block.Leading.Add(BuildElement.Token(SyntaxKind.CustomContainerArgumentsToken, argumentsStart, argumentsEnd));
+            block.AddLeading(BuildElement.Token(SyntaxKind.CustomContainerArgumentsToken, argumentsStart, argumentsEnd));
         }
 
         if (attributes is not null)
         {
-            block.Leading.AddRange(attributes);
+            block.AddLeadingRange(attributes);
         }
 
         // The rest of the line is the fence: no block starts after it
@@ -1834,7 +1830,7 @@ internal sealed class BlockParser
     // With auto-identifiers, a reference link whose label is the first line of a heading links to it, as in Markdig
     private void AddHeadingLabels(Block block)
     {
-        foreach (var child in block.Children)
+        for (var child = block.FirstChild; child is not null; child = child.NextSibling)
         {
             switch (child.Kind)
             {
@@ -1905,7 +1901,7 @@ internal sealed class BlockParser
             {
                 // The opening fence and its info, the lines or the blocks, then the closing fence
                 var node = _tree.StartNode(SyntaxKind.ExtensionBlock);
-                _tree.AddRange(block.LeadingOrNull);
+                block.AppendLeadingTo(_tree);
                 if (block.InfoInlines && block.InfoRange is var (infoStart, infoEnd) && infoEnd > infoStart)
                 {
                     _inlineParser.Parse(Subject.FromLines(_text, [new Line(infoStart, infoEnd, infoEnd, 0)]), _tree);
@@ -1920,13 +1916,13 @@ internal sealed class BlockParser
                 }
                 else
                 {
-                    foreach (var child in block.Children)
+                    for (var child = block.FirstChild; child is not null; child = child.NextSibling)
                     {
                         Convert(child);
                     }
                 }
 
-                _tree.AddRange(block.TrailingOrNull);
+                block.AppendTrailingTo(_tree);
                 _tree.EndNode(node);
                 return;
             }
@@ -1956,7 +1952,7 @@ internal sealed class BlockParser
                 {
                     var node = _tree.StartNode(block.Kind);
                     _inlineParser.Parse(block.Subject!, block.ContentStart, _tree, trimEnd: block.GridLineCount != block.LineCount);
-                    _tree.AddRange(block.TrailingOrNull);
+                    block.AppendTrailingTo(_tree);
                     _tree.EndNode(node);
                 }
 
@@ -1965,9 +1961,9 @@ internal sealed class BlockParser
             case SyntaxKind.AtxHeading:
             {
                 var node = _tree.StartNode(block.Kind);
-                _tree.AddRange(block.LeadingOrNull);
+                block.AppendLeadingTo(_tree);
                 _inlineParser.Parse(Subject.FromLines(_text, GetLines(block)), _tree);
-                _tree.AddRange(block.TrailingOrNull);
+                block.AppendTrailingTo(_tree);
                 _tree.EndNode(node);
                 return;
             }
@@ -1980,14 +1976,14 @@ internal sealed class BlockParser
             {
                 // The opening fence and its caption, the blocks, then the closing fence and its caption
                 var node = _tree.StartNode(block.Kind);
-                _tree.AddRange(block.LeadingOrNull);
+                block.AppendLeadingTo(_tree);
                 AddCaption(block.OpeningCaption);
-                foreach (var child in block.Children)
+                for (var child = block.FirstChild; child is not null; child = child.NextSibling)
                 {
                     Convert(child);
                 }
 
-                _tree.AddRange(block.TrailingOrNull);
+                block.AppendTrailingTo(_tree);
                 AddCaption(block.ClosingCaption);
                 _tree.EndNode(node);
                 return;
@@ -2007,7 +2003,7 @@ internal sealed class BlockParser
                 }
 
                 _tree.AddToken(SyntaxKind.DefinitionMarkerToken, block.MarkerPosition, block.MarkerPosition + 1, value: block.BlankLineCount);
-                foreach (var child in block.Children)
+                for (var child = block.FirstChild; child is not null; child = child.NextSibling)
                 {
                     Convert(child);
                 }
@@ -2019,7 +2015,7 @@ internal sealed class BlockParser
             case SyntaxKind.FencedCodeBlock or SyntaxKind.IndentedCodeBlock or SyntaxKind.HtmlBlock or SyntaxKind.FrontMatter or SyntaxKind.MathBlock or SyntaxKind.GridTable:
             {
                 var node = _tree.StartNode(block.Kind);
-                _tree.AddRange(block.LeadingOrNull);
+                block.AppendLeadingTo(_tree);
                 var kind = block.Kind switch
                 {
                     SyntaxKind.HtmlBlock => SyntaxKind.HtmlLineToken,
@@ -2033,7 +2029,7 @@ internal sealed class BlockParser
                     _tree.AddLineToken(kind, line.Start, line.EolEnd, line.VirtualSpaces);
                 }
 
-                _tree.AddRange(block.TrailingOrNull);
+                block.AppendTrailingTo(_tree);
                 _tree.EndNode(node);
                 return;
             }
@@ -2043,15 +2039,15 @@ internal sealed class BlockParser
                 // A block quote whose paragraph starts with [!KIND] on its own line is an alert
                 var alert = block.Kind == SyntaxKind.BlockQuote && HasExtension(MarkdownExtensions.Alerts) && !_inAlert && (_allowNestedAlerts || (block.Parent == _document && !_isCell)) && FindAlertParagraph(block);
                 var node = _tree.StartNode(alert ? SyntaxKind.Alert : block.Kind);
-                _tree.AddRange(block.LeadingOrNull);
+                block.AppendLeadingTo(_tree);
                 _inAlert |= alert;
-                foreach (var child in block.Children)
+                for (var child = block.FirstChild; child is not null; child = child.NextSibling)
                 {
                     Convert(child);
                 }
 
                 _inAlert &= !alert;
-                _tree.AddRange(block.TrailingOrNull);
+                block.AppendTrailingTo(_tree);
                 _tree.EndNode(node);
                 return;
             }
@@ -2092,7 +2088,7 @@ internal sealed class BlockParser
             AdvanceNextNonspace();
             var fenceEnd = _offset + length;
             block.OpeningFence = (_offset, length);
-            block.Leading.Add(BuildElement.Token(SyntaxKind.ExtensionFenceToken, _offset, fenceEnd, value: index + 1));
+            block.AddLeading(BuildElement.Token(SyntaxKind.ExtensionFenceToken, _offset, fenceEnd, value: index + 1));
 
             // The info is the rest of the line, without the whitespace around it
             var infoStart = fenceEnd;
@@ -2110,7 +2106,7 @@ internal sealed class BlockParser
             block.InfoRange = (infoStart, infoEnd);
             if (infoEnd > infoStart && !block.InfoInlines)
             {
-                block.Leading.Add(BuildElement.Token(SyntaxKind.InfoStringToken, infoStart, infoEnd));
+                block.AddLeading(BuildElement.Token(SyntaxKind.InfoStringToken, infoStart, infoEnd));
             }
 
             // The rest of the line is the opening fence: no block starts after it
@@ -2144,7 +2140,7 @@ internal sealed class BlockParser
                     Finalize(_tip);
                 }
 
-                block.Trailing.Add(BuildElement.Token(SyntaxKind.ExtensionFenceToken, _nextNonspace, _nextNonspace + length));
+                block.AddTrailing(BuildElement.Token(SyntaxKind.ExtensionFenceToken, _nextNonspace, _nextNonspace + length));
                 Finalize(block);
                 return 2;
             }
@@ -2190,6 +2186,7 @@ internal sealed class BlockParser
             first++;
         }
 
+        var paragraphRanges = _paragraphRanges ??= [];
         List<ParagraphSegment>? segments = null;
         while (first < end)
         {
@@ -2197,9 +2194,9 @@ internal sealed class BlockParser
             ParagraphSegment? found = null;
             foreach (var extension in extensions)
             {
-                _paragraphRanges.Clear();
+                paragraphRanges.Clear();
                 var index = _syntaxExtensions.GetIndex(extension);
-                var context = new MarkdownParagraphConvertContext(_text, lines, _options, _paragraphRanges, _states, index);
+                var context = new MarkdownParagraphConvertContext(_text, lines, _options, paragraphRanges, _states, index);
                 if (!extension.TryConvert(ref context))
                 {
                     continue;
@@ -2210,10 +2207,10 @@ internal sealed class BlockParser
                     throw new InvalidOperationException($"The paragraph extension '{extension.Name}' read a block without calling {nameof(MarkdownParagraphConvertContext.Complete)}.");
                 }
 
-                var ranges = new ParagraphExtensionRange[_paragraphRanges.Count];
+                var ranges = new ParagraphExtensionRange[paragraphRanges.Count];
                 for (var i = 0; i < ranges.Length; i++)
                 {
-                    ranges[i] = _paragraphRanges[i] with { Line = _paragraphRanges[i].Line + first };
+                    ranges[i] = paragraphRanges[i] with { Line = paragraphRanges[i].Line + first };
                 }
 
                 found = new ParagraphSegment(index, first + context.FirstLine, context.CompletedLineCount, ranges);
@@ -2340,7 +2337,7 @@ internal sealed class BlockParser
     // The first paragraph of the quote that starts with [!, letters, and ], followed by spaces and a line break or its end
     private bool FindAlertParagraph(Block quote)
     {
-        foreach (var child in quote.Children)
+        for (var child = quote.FirstChild; child is not null; child = child.NextSibling)
         {
             if (child.Kind != SyntaxKind.Paragraph || child.IsEmpty || child.ExtensionSegments is not null || child.Subject is not { } subject)
             {
@@ -2444,10 +2441,14 @@ internal sealed class BlockParser
     private void ConvertPipeTable(Subject subject, PipeTableScan scan)
     {
         var node = _tree.StartNode(SyntaxKind.PipeTable);
-        var elements = new List<(int Start, int End, int Kind)>();
-        for (var i = 0; i < scan.Rows.Count; i++)
+        var scanRows = scan.Rows;
+        var scanPipes = scan.Pipes;
+        var scanCells = scan.Cells;
+        var scanAttributes = scan.Attributes;
+        for (var i = 0; i < scanRows.Count; i++)
         {
-            var row = scan.Rows[i];
+            var row = scanRows[i];
+            var isDelimiterRow = i == 1 && scan.HasDelimiterRow;
             var rowNode = _tree.StartNode(i switch
             {
                 _ when !scan.HasDelimiterRow => SyntaxKind.TableRow,
@@ -2456,49 +2457,129 @@ internal sealed class BlockParser
                 _ => SyntaxKind.TableRow,
             });
 
-            // The pipes (0), the cells (1) and the generic attributes (2), in the order of the text
-            elements.Clear();
-            foreach (var pipe in row.Pipes)
-            {
-                elements.Add((pipe, pipe + 1, 0));
-            }
-
-            foreach (var cell in row.Cells)
-            {
-                elements.Add((cell.Start, cell.End, 1));
-            }
-
-            foreach (var attributes in row.Attributes)
-            {
-                elements.Add((attributes.Start, attributes.End, 2));
-            }
-
-            elements.Sort();
+            // The pipes (0), the cells (1) and the generic attributes (2) are each sorted in text order: merge them linearly
+            var pipeIndex = row.PipeStart;
+            var pipeEnd = row.PipeStart + row.PipeCount;
+            var cellIndex = row.CellStart;
+            var cellEnd = row.CellStart + row.CellCount;
             var position = row.Start;
-            foreach (var (start, end, kind) in elements)
-            {
-                AddText(subject, _tree, position, start);
-                position = Math.Max(position, end);
-                switch (kind)
-                {
-                    case 0:
-                        _tree.AddToken(SyntaxKind.PipeToken, subject.ToSourceStart(start), subject.ToSourceEnd(end));
-                        break;
-                    case 1 when i == 1 && scan.HasDelimiterRow:
-                        _tree.AddToken(SyntaxKind.TableDelimiterToken, subject.ToSourceStart(start), subject.ToSourceEnd(end));
-                        break;
-                    case 1:
-                        var cell = _tree.StartNode(SyntaxKind.TableCell);
-                        if (end > start)
-                        {
-                            _inlineParser.ParseCell(subject, start, end, _tree);
-                        }
 
-                        _tree.EndNode(cell);
-                        break;
-                    default:
-                        _inlineParser.ParseCell(subject, start, end, _tree);
-                        break;
+            if (row.AttributeCount == 0)
+            {
+                while (pipeIndex < pipeEnd || cellIndex < cellEnd)
+                {
+                    bool pickPipe;
+                    if (pipeIndex >= pipeEnd)
+                    {
+                        pickPipe = false;
+                    }
+                    else if (cellIndex >= cellEnd)
+                    {
+                        pickPipe = true;
+                    }
+                    else
+                    {
+                        var pipe = scanPipes[pipeIndex];
+                        var cell = scanCells[cellIndex];
+                        pickPipe = pipe < cell.Start || (pipe == cell.Start && pipe + 1 < cell.End);
+                    }
+
+                    if (pickPipe)
+                    {
+                        var pipe = scanPipes[pipeIndex++];
+                        AddText(subject, _tree, position, pipe);
+                        position = Math.Max(position, pipe + 1);
+                        _tree.AddToken(SyntaxKind.PipeToken, subject.ToSourceStart(pipe), subject.ToSourceEnd(pipe + 1));
+                    }
+                    else
+                    {
+                        var (start, end) = scanCells[cellIndex++];
+                        AddText(subject, _tree, position, start);
+                        position = Math.Max(position, end);
+                        if (isDelimiterRow)
+                        {
+                            _tree.AddToken(SyntaxKind.TableDelimiterToken, subject.ToSourceStart(start), subject.ToSourceEnd(end));
+                        }
+                        else
+                        {
+                            var cellNode = _tree.StartNode(SyntaxKind.TableCell);
+                            if (end > start)
+                            {
+                                _inlineParser.ParseCell(subject, start, end, _tree);
+                            }
+
+                            _tree.EndNode(cellNode);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                var attrIndex = row.AttributeStart;
+                var attrEnd = row.AttributeStart + row.AttributeCount;
+                while (pipeIndex < pipeEnd || cellIndex < cellEnd || attrIndex < attrEnd)
+                {
+                    var kind = -1;
+                    var start = int.MaxValue;
+                    var end = int.MaxValue;
+
+                    if (pipeIndex < pipeEnd)
+                    {
+                        var pipe = scanPipes[pipeIndex];
+                        kind = 0;
+                        start = pipe;
+                        end = pipe + 1;
+                    }
+
+                    if (cellIndex < cellEnd)
+                    {
+                        var cell = scanCells[cellIndex];
+                        if (kind < 0 || cell.Start < start || (cell.Start == start && cell.End < end))
+                        {
+                            kind = 1;
+                            start = cell.Start;
+                            end = cell.End;
+                        }
+                    }
+
+                    if (attrIndex < attrEnd)
+                    {
+                        var attr = scanAttributes![attrIndex];
+                        if (kind < 0 || attr.Start < start || (attr.Start == start && attr.End < end))
+                        {
+                            kind = 2;
+                            start = attr.Start;
+                            end = attr.End;
+                        }
+                    }
+
+                    AddText(subject, _tree, position, start);
+                    position = Math.Max(position, end);
+                    switch (kind)
+                    {
+                        case 0:
+                            pipeIndex++;
+                            _tree.AddToken(SyntaxKind.PipeToken, subject.ToSourceStart(start), subject.ToSourceEnd(end));
+                            break;
+                        case 1 when isDelimiterRow:
+                            cellIndex++;
+                            _tree.AddToken(SyntaxKind.TableDelimiterToken, subject.ToSourceStart(start), subject.ToSourceEnd(end));
+                            break;
+                        case 1:
+                            cellIndex++;
+                            var cellNode = _tree.StartNode(SyntaxKind.TableCell);
+                            if (end > start)
+                            {
+                                _inlineParser.ParseCell(subject, start, end, _tree);
+                            }
+
+                            _tree.EndNode(cellNode);
+                            break;
+                        default:
+                            attrIndex++;
+                            _inlineParser.ParseCell(subject, start, end, _tree);
+                            break;
+                    }
                 }
             }
 
@@ -2689,44 +2770,162 @@ internal sealed class BlockParser
         // The number of ancestors: the document is at depth 0
         public int Depth { get; } = parent is null ? 0 : parent.Depth + 1;
 
-        private static readonly List<Block> NoChildren = [];
+        // Intrusive doubly-linked list of child blocks: avoids per-container List<Block> allocations and resizes
+        public Block? FirstChild { get; private set; }
 
-        private List<Block>? _children;
+        public Block? LastChild { get; private set; }
+
+        public Block? PreviousSibling { get; private set; }
+
+        public Block? NextSibling { get; private set; }
+
+        public bool HasChildren => FirstChild is not null;
 
         // The fields that few blocks use, apart so that the thousands of paragraphs and items of a document are small
         private BlockExtra? _extra;
 
-        // The children: a leaf block has none, and allocates no list
-        public List<Block> Children => _children ?? NoChildren;
-
-        public Block? LastChild => _children is { Count: > 0 } children ? children[^1] : null;
-
         private BlockExtra Extra => _extra ??= new();
 
-        public void AddChild(Block child) => (_children ??= []).Add(child);
+        public void AddChild(Block child)
+        {
+            child.PreviousSibling = LastChild;
+            child.NextSibling = null;
+            if (LastChild is not null)
+            {
+                LastChild.NextSibling = child;
+            }
+            else
+            {
+                FirstChild = child;
+            }
 
-        public void InsertChild(int index, Block child) => (_children ??= []).Insert(index, child);
+            LastChild = child;
+        }
 
-        // The child removed is the last one, such as the paragraph of the terms of a definition list: searching from the end keeps
-        // the removal O(1), however many children the block has
+        public void InsertBefore(Block existing, Block child)
+        {
+            var previous = existing.PreviousSibling;
+            child.PreviousSibling = previous;
+            child.NextSibling = existing;
+            existing.PreviousSibling = child;
+            if (previous is not null)
+            {
+                previous.NextSibling = child;
+            }
+            else
+            {
+                FirstChild = child;
+            }
+        }
+
         public void RemoveChild(Block child)
         {
-            if (_children is { } children && children.LastIndexOf(child) is >= 0 and var index)
+            if (child.PreviousSibling is not null)
             {
-                children.RemoveAt(index);
+                child.PreviousSibling.NextSibling = child.NextSibling;
             }
+            else if (FirstChild == child)
+            {
+                FirstChild = child.NextSibling;
+            }
+
+            if (child.NextSibling is not null)
+            {
+                child.NextSibling.PreviousSibling = child.PreviousSibling;
+            }
+            else if (LastChild == child)
+            {
+                LastChild = child.PreviousSibling;
+            }
+
+            child.PreviousSibling = null;
+            child.NextSibling = null;
         }
 
         public bool Open { get; set; } = true;
 
-        // The tokens of the block before and after its children or its lines, created when the block has some
-        public List<BuildElement> Leading => LeadingOrNull ??= new(2);
+        // Inline storage for the common 0-2 leading tokens and 0-1 trailing tokens of a block, spilling to BlockExtra only for rare blocks
+        private BuildElement _leading0;
+        private BuildElement _leading1;
+        private byte _leadingCount;
 
-        public List<BuildElement> Trailing => TrailingOrNull ??= new(1);
+        private BuildElement _trailing0;
+        private byte _trailingCount;
 
-        public List<BuildElement>? LeadingOrNull { get; private set; }
+        public void AddLeading(BuildElement element)
+        {
+            if (_leadingCount == 0)
+            {
+                _leading0 = element;
+                _leadingCount = 1;
+            }
+            else if (_leadingCount == 1)
+            {
+                _leading1 = element;
+                _leadingCount = 2;
+            }
+            else
+            {
+                (Extra.LeadingOverflow ??= []).Add(element);
+            }
+        }
 
-        public List<BuildElement>? TrailingOrNull { get; private set; }
+        public void AddLeadingRange(ReadOnlySpan<BuildElement> elements)
+        {
+            foreach (var element in elements)
+            {
+                AddLeading(element);
+            }
+        }
+
+        public void AddTrailing(BuildElement element)
+        {
+            if (_trailingCount == 0)
+            {
+                _trailing0 = element;
+                _trailingCount = 1;
+            }
+            else
+            {
+                (Extra.TrailingOverflow ??= []).Add(element);
+            }
+        }
+
+        public void AddTrailingRange(ReadOnlySpan<BuildElement> elements)
+        {
+            foreach (var element in elements)
+            {
+                AddTrailing(element);
+            }
+        }
+
+        public void AppendLeadingTo(TreeBuffer tree)
+        {
+            if (_leadingCount > 0)
+            {
+                tree.AddElement(_leading0);
+                if (_leadingCount > 1)
+                {
+                    tree.AddElement(_leading1);
+                    if (_extra?.LeadingOverflow is { } overflow)
+                    {
+                        tree.AddRange(overflow);
+                    }
+                }
+            }
+        }
+
+        public void AppendTrailingTo(TreeBuffer tree)
+        {
+            if (_trailingCount > 0)
+            {
+                tree.AddElement(_trailing0);
+                if (_extra?.TrailingOverflow is { } overflow)
+                {
+                    tree.AddRange(overflow);
+                }
+            }
+        }
 
         // The range of the lines of a leaf block in the lines of the parser
         public int LineStart { get; set; }
@@ -2735,27 +2934,15 @@ internal sealed class BlockParser
 
         public ListData? ListData { get; set; }
 
-        public char FenceChar
-        {
-            get => _extra is null ? default : _extra.FenceChar;
-            set => Extra.FenceChar = value;
-        }
+        public char FenceChar { get; set; }
 
-        public int FenceLength
-        {
-            get => _extra is null ? default : _extra.FenceLength;
-            set => Extra.FenceLength = value;
-        }
+        public int FenceLength { get; set; }
 
-        public int FenceOffset
-        {
-            get => _extra is null ? default : _extra.FenceOffset;
-            set => Extra.FenceOffset = value;
-        }
+        public int FenceOffset { get; set; }
 
         public int HtmlBlockType
         {
-            get => _extra is null ? default : _extra.HtmlBlockType;
+            get => _extra is null ? 0 : _extra.HtmlBlockType;
             set => Extra.HtmlBlockType = value;
         }
 
@@ -2830,7 +3017,11 @@ internal sealed class BlockParser
         }
 
         // For a paragraph whose first lines are not a grid table, their number
-        public int GridLineCount { get; set; } = -1;
+        public int GridLineCount
+        {
+            get => _extra is null ? -1 : _extra.GridLineCountPlusOne - 1;
+            set => Extra.GridLineCountPlusOne = value + 1;
+        }
 
         // For a grid table, whether its lines are one, for its number of lines
         public (int LineCount, bool IsTable)? GridTableCheck
@@ -2840,12 +3031,42 @@ internal sealed class BlockParser
         }
 
         // A paragraph: its link reference definitions, then its inlines from ContentStart in its subject
-        public List<BuildElement>? DefinitionsOrNull { get; set; }
+        public List<BuildElement>? DefinitionsOrNull
+        {
+            get => _extra?.DefinitionsOrNull;
+            set
+            {
+                if (value is not null || _extra is not null)
+                {
+                    Extra.DefinitionsOrNull = value;
+                }
+            }
+        }
 
-        public int ContentStart { get; set; }
+        public int ContentStart
+        {
+            get => _extra is null ? 0 : _extra.ContentStart;
+            set
+            {
+                if (value != 0 || _extra is not null)
+                {
+                    Extra.ContentStart = value;
+                }
+            }
+        }
 
         // The lines that the link reference definitions take
-        public int DefinitionLineCount { get; set; }
+        public int DefinitionLineCount
+        {
+            get => _extra is null ? 0 : _extra.DefinitionLineCount;
+            set
+            {
+                if (value != 0 || _extra is not null)
+                {
+                    Extra.DefinitionLineCount = value;
+                }
+            }
+        }
 
         public Subject? Subject { get; set; }
 
@@ -2887,6 +3108,20 @@ internal sealed class BlockParser
 
     private sealed class BlockExtra
     {
+        public List<BuildElement>? LeadingOverflow { get; set; }
+
+        public List<BuildElement>? TrailingOverflow { get; set; }
+
+        public int HtmlBlockType { get; set; }
+
+        public int GridLineCountPlusOne { get; set; }
+
+        public List<BuildElement>? DefinitionsOrNull { get; set; }
+
+        public int ContentStart { get; set; }
+
+        public int DefinitionLineCount { get; set; }
+
         public (int LineCount, bool IsTable)? GridTableCheck { get; set; }
 
         public int ExtensionIndex { get; set; }
@@ -2898,14 +3133,6 @@ internal sealed class BlockParser
         public (int Start, int End) InfoRange { get; set; }
 
         public List<ParagraphSegment>? ExtensionSegments { get; set; }
-
-        public char FenceChar { get; set; }
-
-        public int FenceLength { get; set; }
-
-        public int FenceOffset { get; set; }
-
-        public int HtmlBlockType { get; set; }
 
         public int TermLineStart { get; set; }
 

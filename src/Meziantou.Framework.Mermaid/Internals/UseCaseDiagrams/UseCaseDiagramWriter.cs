@@ -318,11 +318,15 @@ internal static class UseCaseDiagramWriter
         if (string.IsNullOrEmpty(stereotype))
             return;
 
+        // The reading trims the stereotype before it decodes the entity codes: they keep the white space at its ends
+        var reserved = MermaidText.LineBreaks;
         if (stereotype.Trim().Length != stereotype.Length)
-            throw new ArgumentException($"The stereotype '{stereotype}' cannot be written as Mermaid.", nameof(stereotype));
+        {
+            reserved += string.Concat(stereotype.Where(char.IsWhiteSpace).Distinct());
+        }
 
         // The stereotype ends at the first >>: a space keeps a final > in the text, and the reading trims it
-        var text = MermaidText.EncodeEntities(stereotype, stereotype.Contains(">>", StringComparison.Ordinal) ? ">" + MermaidText.LineBreaks : MermaidText.LineBreaks);
+        var text = MermaidText.EncodeEntities(stereotype, stereotype.Contains(">>", StringComparison.Ordinal) ? ">" + reserved : reserved);
         builder.Append(" <<").Append(text).Append(text.EndsWith('>', StringComparison.Ordinal) ? " >>" : ">>");
     }
 

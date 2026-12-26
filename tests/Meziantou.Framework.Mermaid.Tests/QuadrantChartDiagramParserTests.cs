@@ -184,14 +184,35 @@ public sealed class QuadrantChartDiagramParserTests
         Assert.Equal(expected, QuadrantChartDiagramWriter.FormatCoordinate(value));
     }
 
+    [Theory]
+    [InlineData("`a` | b")]
+    [InlineData("%%]")]
+    public void WriteSeparatesTheQuoteFromTheStartOfTheText(string text)
+    {
+        // Mermaid reads "` as the start of a markdown string, and "%% as a comment that also takes the quote
+        var written = MermaidWriter.Write(new QuadrantChart { YAxisBottomLabel = "a", YAxisTopLabel = text });
+        Assert.Contains("y-axis a --> \" " + text + "\"\n", written, StringComparison.Ordinal);
+        var label = Parse(written).YAxisTopLabel;
+        Assert.Equal((text, DiagramTextFormat.Plain), (label?.Text, label?.Format));
+    }
+
+    [Fact]
+    public void WriteDescriptionThatEndsWithABlankLine()
+    {
+        // U+0085 is not white space in JavaScript, so Mermaid keeps it
+        var diagram = Parse("quadrantChart\n  accDescr {\n    first\n    second\n    \u0085\n  }");
+        Assert.Equal("first\nsecond\n\u0085", diagram.Description);
+        var written = MermaidWriter.Write(diagram);
+        Assert.Equal(written, MermaidWriter.Write(Parse(written)));
+    }
+
     [Fact]
     public void WriteRejectsWhatMermaidCannotRead()
     {
         var quote = new QuadrantChart { Quadrant1Label = "a \"quote\"" };
         Assert.Throws<ArgumentException>("label", () => MermaidWriter.Write(quote));
-        // Mermaid reads "%% as a comment that also takes the quote
-        var comment = new QuadrantChart { Quadrant1Label = "%%]" };
-        Assert.Throws<ArgumentException>("label", () => MermaidWriter.Write(comment));
+        var directive = new QuadrantChart { Quadrant1Label = "%%{]" };
+        Assert.Throws<ArgumentException>("label", () => MermaidWriter.Write(directive));
         var backquote = new QuadrantChart { Quadrant1Label = new DiagramText("a `b`", DiagramTextFormat.Markdown) };
         Assert.Throws<ArgumentException>("label", () => MermaidWriter.Write(backquote));
         var className = new QuadrantChart();

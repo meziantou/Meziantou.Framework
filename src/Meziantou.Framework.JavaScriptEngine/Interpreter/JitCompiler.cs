@@ -1398,9 +1398,7 @@ internal sealed class JitCompiler
 
             // ---- Objects and properties -------------------------------------------------------------------------------
             case OpCode.NewObject:
-                _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d);
-                EmitCall(nameof(JsInterpreter.JitNewObject));
+                EmitLoadFrameValue(nameof(JsInterpreter.JitNewObject), d, operand1);
                 break;
             case OpCode.NewArray:
                 _il.Emit(EmitOpCodes.Ldarg_0);

@@ -382,7 +382,19 @@ internal static partial class JsInterpreter
     // ---- Objects and properties ----------------------------------------------------------------------------------------
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitNewObject(Frame frame, ref JsValue destination) => destination = new JsObject(frame.Realm.Intrinsics.ObjectPrototype);
+    internal static void JitNewObject(Frame frame, ref JsValue destination, int slotCount) => destination = CreateLiteralObject(frame, slotCount);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static JsObject CreateLiteralObject(Frame frame, int slotCount)
+    {
+        var obj = new JsObject(frame.Realm.Intrinsics.ObjectPrototype);
+        if (slotCount != 0)
+        {
+            obj.ReserveSlots(slotCount);
+        }
+
+        return obj;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitNewArray(Frame frame, ref JsValue destination) => destination = new JsArray(frame.Realm.Intrinsics.ArrayPrototype);

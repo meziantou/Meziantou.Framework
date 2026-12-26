@@ -117,11 +117,42 @@ internal static partial class Scanners
 
     public static bool IsSpaceOrTab(char c) => c is ' ' or '\t';
 
+    // ASCII punctuation and symbol bitmap (categories P and S for code points 0..127)
+    private static ReadOnlySpan<byte> AsciiPunctuationTable =>
+    [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x00-0x0F
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x10-0x1F
+        0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, // 0x20-0x2F: ! " # $ % & ' ( ) * + , - . /
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, // 0x30-0x3F: : ; < = > ?
+        1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x40-0x4F: @
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, // 0x50-0x5F: [ \ ] ^ _
+        1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 0x60-0x6F: `
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, // 0x70-0x7F: { | } ~
+    ];
+
     // A Unicode whitespace character: the Zs category, a tab, a line feed, a form feed or a carriage return
-    public static bool IsUnicodeWhitespace(Rune rune) => rune.Value is '\t' or '\n' or '\f' or '\r' || Rune.GetUnicodeCategory(rune) == UnicodeCategory.SpaceSeparator;
+    public static bool IsUnicodeWhitespace(Rune rune)
+    {
+        var v = rune.Value;
+        if (v < 128)
+        {
+            return v is ' ' or '\t' or '\n' or '\f' or '\r';
+        }
+
+        return Rune.GetUnicodeCategory(rune) == UnicodeCategory.SpaceSeparator;
+    }
 
     // A Unicode punctuation character: the categories P (punctuation) and S (symbol)
-    public static bool IsUnicodePunctuation(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.ConnectorPunctuation or UnicodeCategory.DashPunctuation or UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation or UnicodeCategory.InitialQuotePunctuation or UnicodeCategory.FinalQuotePunctuation or UnicodeCategory.OtherPunctuation or UnicodeCategory.MathSymbol or UnicodeCategory.CurrencySymbol or UnicodeCategory.ModifierSymbol or UnicodeCategory.OtherSymbol;
+    public static bool IsUnicodePunctuation(Rune rune)
+    {
+        var v = rune.Value;
+        if (v < 128)
+        {
+            return AsciiPunctuationTable[v] != 0;
+        }
+
+        return Rune.GetUnicodeCategory(rune) is UnicodeCategory.ConnectorPunctuation or UnicodeCategory.DashPunctuation or UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation or UnicodeCategory.InitialQuotePunctuation or UnicodeCategory.FinalQuotePunctuation or UnicodeCategory.OtherPunctuation or UnicodeCategory.MathSymbol or UnicodeCategory.CurrencySymbol or UnicodeCategory.ModifierSymbol or UnicodeCategory.OtherSymbol;
+    }
 
     /// <summary>Normalizes a link label for matching: the whitespace is collapsed and the case is folded.</summary>
     /// <summary>The label of an abbreviation, as Markdig reads it: without its escapes and the whitespace around it, and with one space for each run of whitespace.</summary>

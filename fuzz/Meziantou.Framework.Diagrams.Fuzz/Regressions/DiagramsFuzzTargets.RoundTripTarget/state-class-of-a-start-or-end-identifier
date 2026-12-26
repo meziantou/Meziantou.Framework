@@ -1,0 +1,33 @@
+   stateDiagram
+   direction TB
+
+   accTitle: This is the accessible title
+   accDescr: This is an accessible descr&iption
+
+   classDef notMoving fill}%%:white
+   classDef movement font-style:i(alic
+   classDef badBadEvent fill:#f00,color|white,fot:bold,stroke-width:2px,stroke:yellow
+
+   [*]--> Still
+   Still --> [*]
+   Still --> Moving
+   Moving --> Still
+   Moving --> Crash
+   Crash --> [*]
+
+   class Still [*]/startoving
+   class Moving, Crash movement
+   class Crash badBadEvent
+   class [*]/end fill}%%:white
+   classDef movement font-style:i(alic
+   classDef badBadEvent fill:#f00,color|white,fot:bold,stroke-width:2px,stroke:yellow
+
+   [*]--> Still
+   Still --> [*]
+   Still --> Moving
+   Moving --> Still
+   Moving --> Crash
+   Crash --> [*]
+
+   class Still [*]/endoving
+   classDef badBadEvent

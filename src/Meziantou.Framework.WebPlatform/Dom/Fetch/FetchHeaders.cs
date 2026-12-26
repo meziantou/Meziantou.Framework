@@ -309,9 +309,10 @@ internal static class FetchHeaders
     /// <summary>Whether the header list contains a header whose name matches <paramref name="name"/> (https://fetch.spec.whatwg.org/#header-list-contains).</summary>
     public static bool Contains(IReadOnlyList<KeyValuePair<string, string>> headers, string name)
     {
-        foreach (var header in headers)
+        // The enumerator of an interface would be allocated
+        for (var i = 0; i < headers.Count; i++)
         {
-            if (InfraAscii.EqualsIgnoreAsciiCase(header.Key, name))
+            if (InfraAscii.EqualsIgnoreAsciiCase(headers[i].Key, name))
                 return true;
         }
 

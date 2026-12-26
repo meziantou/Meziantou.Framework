@@ -127,8 +127,10 @@ public static partial class DiagramsFuzzTargets
         if (!MermaidDocument.TryParse(text, Options, out var document, out _))
             return;
 
+        // The written text can be longer than the limit of the input: a Gantt diagram repeats its date format in each date
         var written = MermaidWriter.Write(document.Content);
-        if (!MermaidDocument.TryParse(written, Options, out var reparsed, out var error))
+        var options = new MermaidParseOptions { MaxEdges = Options.MaxEdges, MaxNodes = Options.MaxNodes, MaxTextSize = Math.Max(Options.MaxTextSize, written.Length) };
+        if (!MermaidDocument.TryParse(written, options, out var reparsed, out var error))
         {
             FuzzAssert.Fail($"The text written from {FuzzAssert.Format(text)} does not read back: {error}\n{written}");
             return;

@@ -1692,7 +1692,7 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
-    public void Body_ReadingASmallBody_AllocatesLessThanTwiceItsCreation()
+    public void Body_ReadingASmallBody_DoesNotCreateItsStream()
     {
         var document = Load("""
             <script>
@@ -1713,8 +1713,28 @@ public sealed class FetchTests : IDisposable
         var created = Measure("create");
         var read = Measure("read");
         Assert.Equal("xx", document.Title);
-        // The rest is the promises and the task of the reading: the stream of the body is not created
-        Assert.True(read < created * 2, $"{created / 1000} bytes to create a response, {read / 1000} bytes to create it and to read it");
+        // The promises, the microtask and the task of the reading, and the parsed value take about 2.6 KB. The stream of the
+        // body, which is not created, would take about 16 KB
+        Assert.True(read - created < 1000 * 4000, $"{created / 1000} bytes to create a response, {read / 1000} bytes to create it and to read it");
+    }
+
+    [Fact]
+    public void SmallResponse_AllocatesFewBytes()
+    {
+        _loader.Responses["https://example.com/small"] = new(Encoding.UTF8.GetBytes("{\"a\":1}")) { Headers = [new("Content-Type", "application/json"), new("Cache-Control", "no-store")] };
+        var document = Load("""
+            <script>
+              document.addEventListener('read', async () => { for (let i = 0; i < 1000; i++) await (await fetch('small')).json(); document.title += 'x'; });
+            </script>
+            """);
+        document.DispatchEvent(new Event("read"));
+        _contexts.EventLoop.RunUntilIdle();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        document.DispatchEvent(new Event("read"));
+        _contexts.EventLoop.RunUntilIdle();
+        allocated = (GC.GetAllocatedBytesForCurrentThread() - allocated) / 1000;
+        Assert.Equal("xx", document.Title);
+        Assert.True(allocated < 30_000, $"{allocated} bytes per request");
     }
 
     [Theory]

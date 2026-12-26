@@ -816,7 +816,17 @@ internal static partial class LayeredLayout
                 // The separations between this node and the left and right borders are a part of the width. The ordering of the
                 // last rank of the graph can leave the bottom border node outside of them, but not the top one.
                 var border = cluster.BorderTop!;
-                border.Width = border.Width > 0 ? border.Width + missing : Math.Max(1, cluster.TitleWidth - (2 * graph.EdgeSeparation));
+                if (pass is 0)
+                {
+                    border.Width = Math.Max(1, cluster.TitleWidth - (2 * graph.EdgeSeparation));
+                }
+                else
+                {
+                    // When another rank is the widest one, the missing width is not what this node lacks: this node and its
+                    // separations from the two borders are at least as wide as the title
+                    border.Width = Math.Max(border.Width + missing, cluster.TitleWidth - graph.EdgeSeparation - (2 * graph.ClusterPadding));
+                }
+
                 changed = true;
             }
 

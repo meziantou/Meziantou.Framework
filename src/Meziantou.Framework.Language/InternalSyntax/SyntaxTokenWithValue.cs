@@ -22,6 +22,8 @@ internal sealed class SyntaxTokenWithValue<TValue> : SyntaxToken
 
     public override string ValueText { get; }
 
+    internal TValue TypedValue => _value;
+
     internal override object? GetValue() => _value;
 
     internal override SyntaxToken WithTrivia(GreenNode? leadingTrivia, GreenNode? trailingTrivia)

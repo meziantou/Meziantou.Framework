@@ -811,8 +811,31 @@ internal sealed class SequenceDiagramParser
         if ((Keywords.Contains(words[0]) && !(words.Length is 1 && NameKeywords.Contains(words[0]))) || (words.Length > 1 && string.Equals(words[1], "of", StringComparison.OrdinalIgnoreCase) && words[0] is "left" or "right" or "Left" or "Right"))
             return false;
 
+        if (StartsWithReservedKeyword(id))
+            return false;
+
         // A number followed by a space is a number for Mermaid
         return words.Length is 1 || !words[0].All(c => char.IsAsciiDigit(c) || c == '.');
+    }
+
+    /// <summary>
+    /// Indicates whether an identifier starts with a keyword that ends at a word boundary. As in Mermaid, only the ASCII letters,
+    /// the digits and <c>_</c> continue a word: <c>else.x</c> and <c>end-user</c> are keywords and a text, not names.
+    /// </summary>
+    private static bool StartsWithReservedKeyword(string id)
+    {
+        var length = 0;
+        while (length < id.Length && (char.IsAsciiLetterOrDigit(id[length]) || id[length] == '_'))
+        {
+            length++;
+        }
+
+        // The other keywords need the characters that follow them: title and a space, accTitle and a colon...
+        var word = id[..length];
+        if (string.Equals(word, "accDescr", StringComparison.OrdinalIgnoreCase))
+            return length < id.Length && id[length] == '{';
+
+        return Keywords.Contains(word) && !NameKeywords.Contains(word) && !string.Equals(word, "accTitle", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Reads the name of a participant in a message or a note: characters up to an arrow, a colon, a comma or the end of the statement.</summary>

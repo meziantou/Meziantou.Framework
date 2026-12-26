@@ -126,7 +126,7 @@ public sealed class MarkdownHeadingSyntax : MarkdownBlockSyntax
                     break;
                 // Markdig does not write the characters of SmartyPants in the text of the identifier
                 case null when child.AsToken().RawKind != (int)SyntaxKind.SmartyPantToken:
-                    AppendPlainText([child], builder);
+                    AppendPlainText(child, builder);
                     break;
             }
         }

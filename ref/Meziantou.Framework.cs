@@ -603,14 +603,6 @@ namespace Meziantou.Framework
         public static implicit operator nint(Meziantou.Framework.SafeHandleValue handle) => throw null;
     }
 
-    public static class ShortName
-    {
-        public static System.Collections.Generic.IDictionary<string, string> Create(System.Collections.Generic.IReadOnlyCollection<string> names, int maxLength) => throw null;
-        public static string? Create(System.Collections.Generic.IEnumerable<string> shortNames, int maxLength, string name) => throw null;
-        public static System.Collections.Generic.IDictionary<string, string> Create(System.Collections.Generic.IReadOnlyCollection<string> names, int maxLength, System.Collections.Generic.IEqualityComparer<string>? comparer) => throw null;
-        public static string? Create(System.Collections.Generic.ISet<string> shortNames, int maxLength, string name) => throw null;
-    }
-
     public static class SpanExtensions
     {
         public static void ParallelSort<T>(this System.Collections.Generic.List<T> list) { }

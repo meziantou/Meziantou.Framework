@@ -1,0 +1,11 @@
+classDiagram
+class Square~Shape~{
+    int id
+    List~int~ position
+    setPoints(List~int~ points)
+    gerrrrrrrrrrrrrrrrrrrrrrrrrrrtPoints()*A~int~
+}
+
+Square : -List~string~ messages
+ing~%%~
+Square : +getDistanceMatrix() List~List~int~~

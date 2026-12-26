@@ -35,8 +35,8 @@ internal abstract class GreenNode
     // The trivia at the outer edges, taken from the children as they are added. Looking for the first and last tokens each
     // time instead would cost the depth of the node, so reading the span of every node of a long operator chain would be
     // quadratic.
-    private int _leadingTriviaWidth;
-    private int _trailingTriviaWidth;
+    internal int _leadingTriviaWidth;
+    internal int _trailingTriviaWidth;
 
     protected GreenNode(int rawKind) => RawKind = rawKind;
 
@@ -74,7 +74,7 @@ internal abstract class GreenNode
         /// </summary>
         IsNotMissing = 1 << 3,
 
-        /// <summary>Set on a node that has a token below it. A token itself does not need it.</summary>
+        /// <summary>Set on a token, or on a node that has a token below it.</summary>
         ContainsToken = 1 << 4,
 
         /// <summary>
@@ -82,6 +82,9 @@ internal abstract class GreenNode
         /// contains it, such as a token whose trivia is skipped text.
         /// </summary>
         IsSkippedText = 1 << 5,
+
+        IsToken = 1 << 6,
+        IsTrivia = 1 << 7,
 
         InheritMask = ContainsDiagnostics | ContainsAnnotations | ContainsSkippedText | IsNotMissing,
     }
@@ -95,18 +98,18 @@ internal abstract class GreenNode
     /// </remarks>
     public virtual string KindText => RawKind.ToString(CultureInfo.InvariantCulture);
 
-    public virtual bool IsToken => false;
-    public virtual bool IsTrivia => false;
+    public bool IsToken => (_flags & NodeFlags.IsToken) != NodeFlags.None;
+    public bool IsTrivia => (_flags & NodeFlags.IsTrivia) != NodeFlags.None;
     public bool IsList => RawKind == ListKind;
 
     /// <summary>Gets the number of characters this node covers, including the trivia at both of its ends.</summary>
     public int FullWidth { get; protected set; }
 
     /// <summary>Gets the number of characters this node covers, excluding the trivia at both of its ends.</summary>
-    public virtual int Width => FullWidth - GetLeadingTriviaWidth() - GetTrailingTriviaWidth();
+    public int Width => FullWidth - _leadingTriviaWidth - _trailingTriviaWidth;
 
-    public virtual int GetLeadingTriviaWidth() => _leadingTriviaWidth;
-    public virtual int GetTrailingTriviaWidth() => _trailingTriviaWidth;
+    public int GetLeadingTriviaWidth() => _leadingTriviaWidth;
+    public int GetTrailingTriviaWidth() => _trailingTriviaWidth;
 
     public int SlotCount { get; protected set; }
 
@@ -212,7 +215,7 @@ internal abstract class GreenNode
     public bool ContainsSkippedText => (_flags & NodeFlags.ContainsSkippedText) != NodeFlags.None;
 
     /// <summary>Gets a value indicating whether this is a token, or has one below it.</summary>
-    internal bool ContainsToken => IsToken || (_flags & NodeFlags.ContainsToken) != NodeFlags.None;
+    internal bool ContainsToken => (_flags & NodeFlags.ContainsToken) != NodeFlags.None;
 
     /// <summary>Gets a value indicating whether this is a terminal marked as text the parser could not use.</summary>
     internal bool IsSkippedText => (_flags & NodeFlags.IsSkippedText) != NodeFlags.None;
@@ -230,15 +233,15 @@ internal abstract class GreenNode
         if (node is null)
             return;
 
-        if (node.ContainsToken)
+        if ((node._flags & NodeFlags.ContainsToken) != NodeFlags.None)
         {
             if ((_flags & NodeFlags.ContainsToken) == NodeFlags.None)
             {
                 _flags |= NodeFlags.ContainsToken;
-                _leadingTriviaWidth = node.GetLeadingTriviaWidth();
+                _leadingTriviaWidth = node._leadingTriviaWidth;
             }
 
-            _trailingTriviaWidth = node.GetTrailingTriviaWidth();
+            _trailingTriviaWidth = node._trailingTriviaWidth;
         }
 
         _flags |= node._flags & NodeFlags.InheritMask;

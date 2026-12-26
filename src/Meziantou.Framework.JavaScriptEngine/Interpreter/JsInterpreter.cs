@@ -824,7 +824,7 @@ internal static partial class JsInterpreter
 
                 // ---- Objects and properties -----------------------------------------------------------------------
                 case OpCode.NewObject:
-                    values[sp++] = new JsObject(frame.Realm.Intrinsics.ObjectPrototype);
+                    values[sp++] = CreateLiteralObject(frame, code[pc++]);
                     break;
                 case OpCode.NewArray:
                     values[sp++] = new JsArray(frame.Realm.Intrinsics.ArrayPrototype);

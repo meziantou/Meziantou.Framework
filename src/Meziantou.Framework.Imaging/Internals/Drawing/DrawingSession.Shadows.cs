@@ -27,6 +27,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// with the pixels of the layer itself, with <see cref="Drawing.CompositeMode.SourceAtop"/>: the alpha of the layer
 /// does not change, and the shadow only shows where the drawing is. The layer is then drawn as any layer.
 /// </para>
+/// <para>
+/// <b>Workers.</b> A shadow of at least <see cref="MinPixelsForParallelPaint"/> pixels is computed by up to
+/// <see cref="ImageConfiguration.MaxDegreeOfParallelism"/> workers (<see cref="EffectWorkers"/>): they blur the rows of the
+/// layer along themselves, wait for one another, then compute and paint the rows of the shadow. Every sum is made by one
+/// worker, in the order of the weights: the pixels are those of one worker.
+/// </para>
 /// <para>The working storage is rented before a pixel changes, from the allocation scope of the image, and kept until the session ends.</para>
 /// </remarks>
 internal sealed partial class DrawingSession
@@ -35,8 +41,6 @@ internal sealed partial class DrawingSession
     private long _shadowWeightCapacity;
     private PooledBuffer? _shadowRows;
     private long _shadowRowCapacity;
-    private PooledBuffer? _shadowScratch;
-    private PooledBuffer? _shadowCoverage;
     private PooledBuffer? _shadowFlags;
 
     /// <summary>
@@ -116,8 +120,8 @@ internal sealed partial class DrawingSession
             _shadowRowCapacity = rowSize;
         }
 
-        _shadowScratch ??= ResampleWeights.Rent<double>(scope, 2L * Width);
-        _shadowCoverage ??= ResampleWeights.Rent<uint>(scope, Width);
+        var workers = GetEffectWorkerCount(width, Math.Max(height, rowCount));
+        EnsureEffectScratch(workers, EffectRows.Shadow);
         _shadowFlags ??= ResampleWeights.Rent<byte>(scope, Height);
 
         // The weights of the blur, then those of the blur moved by the fractional part of the offset, for each axis
@@ -129,45 +133,68 @@ internal sealed partial class DrawingSession
         Shift(blur, level.ShadowOffsetX - wholeX, horizontal);
         Shift(blur, level.ShadowOffsetY - wholeY, vertical);
 
+        var pass = new ShadowPass(level, color, Rectangle.FromLTRB(left, top, right, bottom), taps, originX, originY, firstColumn, columnCount, firstRow, isInner);
+        EffectWorkers.Run(rowCount, width, workers, (Session: this, Pass: pass), static (state, start, end, worker) => state.Session.ReadShadowRows(state.Pass, start, end, worker));
+        if (!isInner)
+        {
+            if (!_thumbnailRemoved)
+            {
+                // The pixels are about to change: the EXIF thumbnail no longer shows them
+                _image.Metadata.RemoveStaleThumbnail();
+                _thumbnailRemoved = true;
+            }
+
+            MarkDrawn(left, top, right, bottom);
+        }
+
+        EffectWorkers.Run(height, width, workers, (Session: this, Pass: pass), static (state, start, end, worker) => state.Session.PaintShadowRows(state.Pass, start, end, worker));
+    }
+
+    /// <summary>Reads the alpha of rows of the layer, from the first one the shadow reads, and blurs them along themselves.</summary>
+    private void ReadShadowRows(in ShadowPass pass, int first, int end, int worker)
+    {
+        var width = pass.Area.Width;
+        var taps = pass.Taps;
+        var level = pass.Level;
+        var horizontal = unsafe(MemoryMarshal.Cast<byte, double>(_shadowWeights!.Span)).Slice(taps - 1, taps);
         var rows = unsafe(MemoryMarshal.Cast<byte, float>(_shadowRows!.Span));
-        var scratch = unsafe(MemoryMarshal.Cast<byte, double>(_shadowScratch!.Span));
-        var alpha = scratch[..columnCount];
-        var sums = scratch.Slice(Width, width);
-        var hasOpacity = _shadowFlags!.Span[..rowCount];
+        var hasOpacity = _shadowFlags!.Span;
+        var alpha = _effectScratch[worker]!.ShadowValues[..pass.ColumnCount];
         var storage = level.Storages![0];
         var isWide = storage.BytesPerPixel == 8;
-        for (var row = 0; row < rowCount; row++)
+        for (var row = first; row < end; row++)
         {
             if ((row & 15) == 0)
             {
                 _cancellationToken.ThrowIfCancellationRequested();
             }
 
-            hasOpacity[row] = ReadAlpha(storage.GetRowSpanCore(level.Top + firstRow + row), isWide, level.Left + firstColumn, alpha, isInner) ? (byte)1 : (byte)0;
+            hasOpacity[row] = ReadAlpha(storage.GetRowSpanCore(level.Top + pass.FirstRow + row), isWide, level.Left + pass.FirstColumn, alpha, pass.IsInner) ? (byte)1 : (byte)0;
             if (hasOpacity[row] == 0)
                 continue;
 
-            BlurKernels.BlurValues(alpha, horizontal, originX - firstColumn, rows.Slice(row * width, width));
+            BlurKernels.BlurValues(alpha, horizontal, pass.OriginX - pass.FirstColumn, rows.Slice(row * width, width));
         }
+    }
 
-        if (!isInner && !_thumbnailRemoved)
-        {
-            // The pixels are about to change: the EXIF thumbnail no longer shows them
-            _image.Metadata.RemoveStaleThumbnail();
-            _thumbnailRemoved = true;
-        }
-
-        var coverage = unsafe(MemoryMarshal.Cast<byte, uint>(_shadowCoverage!.Span))[..width];
+    /// <summary>Computes the coverages of rows of the shadow, from its top, and paints them.</summary>
+    private void PaintShadowRows(in ShadowPass pass, int first, int end, int worker)
+    {
+        var (left, top, width) = (pass.Area.Left, pass.Area.Top, pass.Area.Width);
+        var taps = pass.Taps;
+        var level = pass.Level;
+        var layerHeight = level.Bottom - level.Top;
+        ReadOnlySpan<double> vertical = unsafe(MemoryMarshal.Cast<byte, double>(_shadowWeights!.Span)).Slice((2 * taps) - 1, taps);
+        ReadOnlySpan<float> rows = unsafe(MemoryMarshal.Cast<byte, float>(_shadowRows!.Span));
+        ReadOnlySpan<byte> hasOpacity = _shadowFlags!.Span;
+        var scratch = _effectScratch[worker]!;
+        var sums = scratch.ShadowValues.Slice(Width, width);
+        var coverage = scratch.ShadowCoverage[..width];
 
         // The rows a row of the shadow adds, and their weights: added a group at a time
         Span<int> offsets = stackalloc int[BlurKernels.MaxSummedRows];
         Span<double> rowWeights = stackalloc double[BlurKernels.MaxSummedRows];
-        if (!isInner)
-        {
-            MarkDrawn(left, top, right, bottom);
-        }
-
-        for (var y = 0; y < height; y++)
+        for (var y = first; y < end; y++)
         {
             if ((y & 15) == 0)
             {
@@ -178,8 +205,8 @@ internal sealed partial class DrawingSession
             var count = 0;
             for (var tap = 0; tap < taps; tap++)
             {
-                var row = originY + y + tap;
-                row = (row < 0 ? 0 : row >= layerHeight ? layerHeight - 1 : row) - firstRow;
+                var row = pass.OriginY + y + tap;
+                row = (row < 0 ? 0 : row >= layerHeight ? layerHeight - 1 : row) - pass.FirstRow;
                 if (hasOpacity[row] == 0)
                     continue;
 
@@ -208,19 +235,19 @@ internal sealed partial class DrawingSession
                 coverage[x] = value >= CoverageRasterizer.FullCoverage ? CoverageRasterizer.FullCoverage : value > 0 ? (uint)value : 0;
             }
 
-            if (isInner)
+            if (pass.IsInner)
             {
                 // On the drawing itself, where it is: the clip applies when the layer is drawn
-                level.Frames![0].CompositePixels(storage, top + y, left, coverage, new DrawingSource(color, CompositeMode.SourceAtop, transfer: _transfer, curves: _curves));
+                level.Frames![0].CompositePixels(level.Storages![0], top + y, left, coverage, new DrawingSource(pass.Color, CompositeMode.SourceAtop, transfer: _transfer, curves: _curves));
                 continue;
             }
 
             var column = left;
             ReadOnlySpan<uint> run = coverage;
-            if (_clipDepth != 0 && !ApplyClip(top + y, ref column, ref run, out _))
+            if (_clipDepth != 0 && !ApplyClip(top + y, ref column, ref run, out _, GetEffectClipRow(worker)))
                 continue;
 
-            var paint = new DrawingSource(color, transfer: _transfer, curves: _curves);
+            var paint = new DrawingSource(pass.Color, transfer: _transfer, curves: _curves);
             for (var i = 0; i < _frames.Length; i++)
             {
                 _frames[i].CompositePixels(_storages[i], top + y, column, run, paint);
@@ -283,11 +310,22 @@ internal sealed partial class DrawingSession
     {
         _shadowWeights?.Dispose();
         _shadowRows?.Dispose();
-        _shadowScratch?.Dispose();
-        _shadowCoverage?.Dispose();
         _shadowFlags?.Dispose();
-        _shadowWeights = _shadowRows = _shadowScratch = _shadowCoverage = _shadowFlags = null;
+        _shadowWeights = _shadowRows = _shadowFlags = null;
         _shadowWeightCapacity = 0;
         _shadowRowCapacity = 0;
     }
+    /// <summary>The shadow of a layer.</summary>
+    /// <param name="Level">The layer.</param>
+    /// <param name="Color">The color of the shadow.</param>
+    /// <param name="Area">The pixels of the canvas the shadow is computed on.</param>
+    /// <param name="Taps">The number of weights of each axis.</param>
+    /// <param name="OriginX">The column of the layer the first weight of the first pixel applies to.</param>
+    /// <param name="OriginY">The row of the layer the first weight of the first pixel applies to.</param>
+    /// <param name="FirstColumn">The first column of the layer that is read.</param>
+    /// <param name="ColumnCount">The number of columns of the layer that are read.</param>
+    /// <param name="FirstRow">The first row of the layer that is read.</param>
+    /// <param name="IsInner">Whether the shadow is painted on the layer itself.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct ShadowPass(LayerLevel Level, DrawingColor Color, Rectangle Area, int Taps, int OriginX, int OriginY, int FirstColumn, int ColumnCount, int FirstRow, bool IsInner);
 }

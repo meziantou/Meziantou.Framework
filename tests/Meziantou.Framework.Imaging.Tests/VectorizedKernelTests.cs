@@ -7592,8 +7592,8 @@ public sealed class VectorizedKernelTests
             using var actual = new FilterSurface(scope, bounds);
             values.CopyTo(expected.Values);
             values.CopyTo(actual.Values);
-            FilterProcessor.CompositeShadowScalar(expected, shadow, shiftX, shiftY, red, green, blue, opacity, shadowOnly);
-            FilterProcessor.CompositeShadow(actual, shadow, shiftX, shiftY, red, green, blue, opacity, shadowOnly);
+            FilterProcessor.CompositeShadowScalar(expected, shadow, shiftX, shiftY, red, green, blue, opacity, shadowOnly, bounds.Top, bounds.Bottom);
+            FilterProcessor.CompositeShadow(actual, shadow, shiftX, shiftY, red, green, blue, opacity, shadowOnly, bounds.Top, bounds.Bottom);
             for (var i = 0; i < values.Length; i++)
             {
                 Assert.Equal(BitConverter.SingleToInt32Bits(expected.Values[i]), BitConverter.SingleToInt32Bits(actual.Values[i]));
@@ -13867,7 +13867,7 @@ public sealed class VectorizedKernelTests
                         var actual = (float[])input.Clone();
                         var padded = (horizontal ? width : height) + (2 * radius);
                         MorphologyPrimitive.ApplyAxisScalar(expected, width, height, radius, isDilate, horizontal, new float[12 * padded]);
-                        MorphologyPrimitive.ApplyAxis(actual, width, height, radius, isDilate, horizontal, new Vector128<float>[3 * padded], CancellationToken.None);
+                        MorphologyPrimitive.ApplyAxis(actual, width, height, radius, isDilate, horizontal, 0, horizontal ? height : width, new Vector128<float>[3 * padded], CancellationToken.None);
                         Assert.Equal(ToBits(expected), ToBits(actual));
                     }
                 }

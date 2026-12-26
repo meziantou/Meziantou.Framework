@@ -121,21 +121,29 @@ public sealed class TurbulencePrimitive : FilterPrimitive
 
         var octaves = Math.Min(Octaves, MaxOctaves);
         var isFractal = Type == FilterTurbulenceType.FractalNoise;
-        var values = result.Values;
+        var processor = context.Processor;
+        var pass = new Pass(this, processor, result, subregion, frequencyX, frequencyY, octaves, isFractal, isStitching, stitch);
         if (Vector256.IsHardwareAccelerated && !Resampler.TestForceScalar)
         {
-            EvaluateVector(context, result, subregion, frequencyX, frequencyY, octaves, isFractal, isStitching, stitch);
+            processor.ForRows(subregion, pass, static (pass, top, bottom) => pass.Primitive.EvaluateVectorRows(pass, top, bottom));
             return;
         }
 
+        processor.ForRows(subregion, pass, static (pass, top, bottom) => pass.Primitive.EvaluateRows(pass, top, bottom));
+    }
+
+    private void EvaluateRows(in Pass pass, int top, int bottom)
+    {
+        var (_, processor, result, subregion, frequencyX, frequencyY, octaves, isFractal, isStitching, stitch) = pass;
+        var values = result.Values;
         Span<double> color = stackalloc double[4];
         Span<double> sums = stackalloc double[4];
-        for (var y = subregion.Top; y < subregion.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
-            context.Processor.CancellationToken.ThrowIfCancellationRequested();
+            processor.CancellationToken.ThrowIfCancellationRequested();
             for (var x = subregion.Left; x < subregion.Right; x++)
             {
-                var (pointX, pointY) = context.Processor.ToDrawing(x, y);
+                var (pointX, pointY) = processor.ToDrawing(x, y);
                 GetTurbulence(pointX * frequencyX, pointY * frequencyY, octaves, isFractal, isStitching, stitch, sums);
                 for (var channel = 0; channel < 4; channel++)
                 {
@@ -156,21 +164,22 @@ public sealed class TurbulencePrimitive : FilterPrimitive
     }
 
     /// <summary>
-    /// The pixels of <see cref="Evaluate"/>, the four channels of a pixel in the lanes of a vector: the same operations in
+    /// The pixels of <see cref="EvaluateRows"/>, the four channels of a pixel in the lanes of a vector: the same operations in
     /// the same order on each channel.
     /// </summary>
-    private void EvaluateVector(FilterGraphContext context, FilterSurface result, Rectangle subregion, double frequencyX, double frequencyY, int octaves, bool isFractal, bool isStitching, Stitch stitch)
+    private void EvaluateVectorRows(in Pass pass, int top, int bottom)
     {
+        var (_, processor, result, subregion, frequencyX, frequencyY, octaves, isFractal, isStitching, stitch) = pass;
         var values = result.Values;
         var zero = Vector256<double>.Zero;
         var one = Vector256.Create(1.0);
         var two = Vector256.Create(2.0);
-        for (var y = subregion.Top; y < subregion.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
-            context.Processor.CancellationToken.ThrowIfCancellationRequested();
+            processor.CancellationToken.ThrowIfCancellationRequested();
             for (var x = subregion.Left; x < subregion.Right; x++)
             {
-                var (pointX, pointY) = context.Processor.ToDrawing(x, y);
+                var (pointX, pointY) = processor.ToDrawing(x, y);
                 var sum = GetTurbulenceVector(pointX * frequencyX, pointY * frequencyY, octaves, isFractal, isStitching, stitch);
                 var value = isFractal ? (sum + one) / two : sum;
 
@@ -184,6 +193,10 @@ public sealed class TurbulencePrimitive : FilterPrimitive
             }
         }
     }
+
+    /// <summary>What the rows of a result are computed from.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Pass(TurbulencePrimitive Primitive, FilterProcessor Processor, FilterSurface Result, Rectangle Subregion, double FrequencyX, double FrequencyY, int Octaves, bool IsFractal, bool IsStitching, Stitch Stitch);
 
     /// <summary>The random numbers of the reference code: a Park and Miller generator, by the method of Schrage.</summary>
     private static long NextRandom(long seed)

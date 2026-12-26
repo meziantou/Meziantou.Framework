@@ -9,7 +9,7 @@ namespace Meziantou.Framework.Imaging.Benchmarks;
 /// The <c>profile</c> command: runs one benchmark method in a loop for a fixed duration, without BenchmarkDotNet, so that a
 /// profiler (for example <c>dotnet-trace collect -- dotnet ImagingBenchmarks.dll profile
 /// PngBenchmarks.SaveLarge8 20</c>) sees only the workload. Usage: <c>profile &lt;Class.Method&gt; [seconds|iterations
-/// followed by x]</c>. It prints the mean, minimum and median time of an iteration, the managed
+/// followed by x] [Parameter=value...]</c>, the parameters being integer properties of the class. It prints the mean, minimum and median time of an iteration, the managed
 /// bytes allocated per iteration and the activity of the shared buffer pool.
 /// </summary>
 internal static class ProfileLoop
@@ -18,7 +18,7 @@ internal static class ProfileLoop
     {
         if (args.Length == 0)
         {
-            Console.Error.WriteLine("Usage: profile <Class.Method> [seconds|<iterations>x]");
+            Console.Error.WriteLine("Usage: profile <Class.Method> [seconds|<iterations>x] [Parameter=value...]");
             return;
         }
 
@@ -31,6 +31,13 @@ internal static class ProfileLoop
         var fixedIterations = args.Length > 1 && args[1] is [.., 'x'] ? int.Parse(args[1][..^1], CultureInfo.InvariantCulture) : (int?)null;
         var duration = TimeSpan.FromSeconds(args.Length > 1 && fixedIterations is null ? double.Parse(args[1], CultureInfo.InvariantCulture) : 10);
         var instance = Activator.CreateInstance(type);
+        foreach (var argument in args.Skip(2))
+        {
+            var parameter = argument.Split('=', 2);
+            var property = type.GetProperty(parameter[0]) ?? throw new ArgumentException($"Unknown parameter {argument}.", nameof(args));
+            property.SetValue(instance, int.Parse(parameter[1], CultureInfo.InvariantCulture));
+        }
+
         var setup = type.GetMethods().SingleOrDefault(m => m.GetCustomAttribute<GlobalSetupAttribute>() is not null);
         var cleanup = type.GetMethods().SingleOrDefault(m => m.GetCustomAttribute<GlobalCleanupAttribute>() is not null);
         setup?.Invoke(instance, null);

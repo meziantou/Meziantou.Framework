@@ -18,6 +18,13 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// more is three box blurs (<see cref="BlurAxis"/>): its cost does not grow with the deviation.
 /// </para>
 /// <para>
+/// <b>Workers.</b> A pass over at least <see cref="DrawingSession.MinPixelsForParallelPaint"/> pixels is split between up to
+/// <see cref="ImageConfiguration.MaxDegreeOfParallelism"/> workers (<see cref="ForRows"/>, <see cref="EffectWorkers"/>): by
+/// rows, or by strips of columns for the vertical passes. A worker computes whole lines, in copies of its own rented by the
+/// calling thread, so the running sums and the order of the additions are those of one worker, and so are the results. The
+/// callback of an <see cref="ImagePrimitive"/> runs on the calling thread.
+/// </para>
+/// <para>
 /// The lengths of a filter are lengths of the drawing: they are multiplied by the scale of each axis, and an offset
 /// goes through the linear part of the transformation of the canvas (<see cref="Configure"/>).
 /// </para>
@@ -34,6 +41,7 @@ internal sealed class FilterProcessor : IDisposable
     private readonly ImageConfiguration _configuration;
     private readonly DrawingSession? _session;
     private PooledBuffer? _row;
+    private PooledBuffer? _pixels;
     private PooledBuffer? _weights;
     private PooledBuffer? _strip;
     private FilterSurface? _scratch;
@@ -200,6 +208,68 @@ internal sealed class FilterProcessor : IDisposable
         }
     }
 
+    /// <summary>Gets the number of workers of a pass over the pixels of a rectangle.</summary>
+    public int GetWorkerCount(Rectangle area) => EffectWorkers.GetWorkerCount(area.Width, area.Height, _configuration.MaxDegreeOfParallelism);
+
+    /// <summary>
+    /// Computes the rows of a rectangle, by several workers when it is large: the rows must not depend on one another, and
+    /// what the callback reads must not change.
+    /// </summary>
+    /// <param name="area">The rectangle.</param>
+    /// <param name="state">What the callback works on.</param>
+    /// <param name="compute">Computes the rows from its second argument (inclusive) to its third one (exclusive).</param>
+    public void ForRows<TState>(Rectangle area, TState state, Action<TState, int, int> compute)
+    {
+        var workers = GetWorkerCount(area);
+        if (workers == 1)
+        {
+            if (!area.IsEmpty)
+            {
+                compute(state, area.Top, area.Bottom);
+            }
+
+            return;
+        }
+
+        EffectWorkers.Run(area.Height, area.Width, workers, (State: state, Compute: compute, area.Top), static (rows, start, end, _) => rows.Compute(rows.State, rows.Top + start, rows.Top + end));
+    }
+
+    /// <summary>Copies the pixels of a rectangle of a surface to another surface that holds them too.</summary>
+    public void Copy(FilterSurface source, FilterSurface target, Rectangle area)
+        => ForRows(area, (Source: source, Target: target, Area: area), static (state, top, bottom) =>
+        {
+            for (var y = top; y < bottom; y++)
+            {
+                state.Source.Values.Slice(state.Source.IndexOf(state.Area.Left, y), 4 * state.Area.Width).CopyTo(state.Target.Values[state.Target.IndexOf(state.Area.Left, y)..]);
+            }
+        });
+
+    /// <summary>Makes the pixels of a surface outside a rectangle transparent.</summary>
+    public void ClearOutside(FilterSurface surface, Rectangle area)
+    {
+        area = Rectangle.Intersect(area, surface.Bounds);
+        if (area == surface.Bounds)
+            return;
+
+        ForRows(surface.Bounds, (Surface: surface, Area: area), static (state, top, bottom) =>
+        {
+            var (surface, area) = state;
+            var bounds = surface.Bounds;
+            for (var y = top; y < bottom; y++)
+            {
+                var row = surface.GetRow(y);
+                if (area.IsEmpty || y < area.Top || y >= area.Bottom)
+                {
+                    row.Clear();
+                    continue;
+                }
+
+                row[..(4 * (area.Left - bounds.Left))].Clear();
+                row[(4 * (area.Right - bounds.Left))..].Clear();
+            }
+        });
+    }
+
     /// <summary>Gets the image on the canvas of a point of the drawing.</summary>
     public (double X, double Y) ToCanvas(double x, double y) => ((_m11 * x) + (_m21 * y) + _offsetX, (_m12 * x) + (_m22 * y) + _offsetY);
 
@@ -240,15 +310,22 @@ internal sealed class FilterProcessor : IDisposable
     }
 
     /// <summary>Reads pixels of a frame into a surface: 16-bit colors multiplied by their alpha.</summary>
-    public static void Read(ImageFrame frame, PixelStorage storage, FilterSurface surface, Span<Rgba64> row)
+    /// <exception cref="ImageResourceLimitException">The rows of the workers exceed the allocation limit.</exception>
+    public void Read(ImageFrame frame, PixelStorage storage, FilterSurface surface)
     {
         var bounds = surface.Bounds;
-        row = row[..bounds.Width];
-        for (var y = bounds.Top; y < bounds.Bottom; y++)
+        var workers = GetWorkerCount(bounds);
+        Reserve<Rgba64>(ref _pixels, workers, bounds.Width);
+        EffectWorkers.Run(bounds.Height, bounds.Width, workers, (Processor: this, Frame: frame, Storage: storage, Surface: surface), static (state, start, end, worker) =>
         {
-            frame.ReadRgba64(storage, y, bounds.Left, row);
-            ConvertRow(row, surface.GetRow(y));
-        }
+            var bounds = state.Surface.Bounds;
+            var row = GetWorkerSpan<Rgba64>(state.Processor._pixels, worker, bounds.Width);
+            for (var y = bounds.Top + start; y < bounds.Top + end; y++)
+            {
+                state.Frame.ReadRgba64(state.Storage, y, bounds.Left, row);
+                ConvertRow(row, state.Surface.GetRow(y));
+            }
+        });
     }
 
     /// <summary>Converts 16-bit colors to colors multiplied by their alpha, as fractions of one, with vectors when they are accelerated.</summary>
@@ -298,14 +375,16 @@ internal sealed class FilterProcessor : IDisposable
     }
 
     /// <summary>Writes a part of a surface to the storage of a layer (8-bit or 16-bit colors with alpha), as straight colors rounded to its samples.</summary>
-    public static void Write(FilterSurface surface, PixelStorage storage, Rectangle area)
+    public void Write(FilterSurface surface, PixelStorage storage, Rectangle area)
     {
         area = Rectangle.Intersect(area, surface.Bounds);
-        if (area.IsEmpty)
-            return;
+        ForRows(area, (Surface: surface, Storage: storage, Area: area), static (state, top, bottom) => WriteRows(state.Surface, state.Storage, state.Area, top, bottom));
+    }
 
+    private static void WriteRows(FilterSurface surface, PixelStorage storage, Rectangle area, int top, int bottom)
+    {
         var isWide = storage.BytesPerPixel == 8;
-        for (var y = area.Top; y < area.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             var values = surface.GetRow(y).Slice(4 * (area.Left - surface.Bounds.Left), 4 * area.Width);
             var row = storage.GetRowSpanCore(y);
@@ -450,19 +529,18 @@ internal sealed class FilterProcessor : IDisposable
 
     /// <summary>Rounds every value of a surface (the premultiplied colors and the alpha) to a multiple of <c>1 / max</c>.</summary>
     public void Quantize(FilterSurface surface, int max)
-    {
-        var values = surface.Values;
-        var rowLength = 4 * surface.Bounds.Width;
-        for (var start = 0; start < values.Length; start += rowLength)
+        => ForRows(surface.Bounds, (Processor: this, Surface: surface, Max: max), static (state, top, bottom) =>
         {
-            if (((start / rowLength) & 63) == 0)
+            for (var y = top; y < bottom; y++)
             {
-                _cancellationToken.ThrowIfCancellationRequested();
-            }
+                if ((y & 63) == 0)
+                {
+                    state.Processor._cancellationToken.ThrowIfCancellationRequested();
+                }
 
-            Quantize(values.Slice(start, rowLength), max);
-        }
-    }
+                Quantize(state.Surface.GetRow(y), state.Max);
+            }
+        });
 
     /// <summary>Rounds values (fractions of one) to a multiple of <c>1 / max</c>, to nearest with ties upward; a value that is not a number becomes zero.</summary>
     internal static void Quantize(Span<float> values, int max)
@@ -485,8 +563,13 @@ internal sealed class FilterProcessor : IDisposable
             return;
 
         area = Rectangle.Intersect(area, surface.Bounds);
+        ForRows(area, (Processor: this, Surface: surface, Matrix: matrix, Area: area), static (state, top, bottom) => state.Processor.ApplyColorMatrixRows(state.Surface, state.Matrix, state.Area, top, bottom));
+    }
+
+    private void ApplyColorMatrixRows(FilterSurface surface, ColorMatrix matrix, Rectangle area, int top, int bottom)
+    {
         var m = matrix.Values;
-        for (var y = area.Top; y < area.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             if ((y & 63) == 0)
             {
@@ -623,7 +706,7 @@ internal sealed class FilterProcessor : IDisposable
         var dx = (_m11 * offset.X) + (_m21 * offset.Y);
         var dy = (_m12 * offset.X) + (_m22 * offset.Y);
         var shadow = GetShadowAlpha(surface, dx, dy, sigmaX, sigmaY);
-        CompositeShadow(surface, shadow, 0, 0, red, green, blue, opacity, shadowOnly);
+        PaintShadow(surface, shadow, 0, 0, red, green, blue, opacity, shadowOnly);
     }
 
     /// <summary>
@@ -639,6 +722,16 @@ internal sealed class FilterProcessor : IDisposable
     public FilterSurface GetShadowAlpha(FilterSurface surface, double dx, double dy, double sigmaX, double sigmaY)
     {
         var shadow = GetScratch(surface.Bounds);
+        ForRows(surface.Bounds, (Processor: this, Surface: surface, Shadow: shadow, X: dx, Y: dy), static (state, top, bottom) => state.Processor.MoveAlphaRows(state.Surface, state.Shadow, state.X, state.Y, top, bottom));
+        var mode = _edgeOverride ?? FilterEdgeMode.Transparent;
+        BlurAxis(shadow, Math.Min(sigmaX * _scaleX, GaussianKernel.MaxSigma), mode, horizontal: true);
+        BlurAxis(shadow, Math.Min(sigmaY * _scaleY, GaussianKernel.MaxSigma), mode, horizontal: false);
+        return shadow;
+    }
+
+    /// <summary>Writes to rows of a surface the alpha of another one, at the position an offset moves each pixel from; the colors are zero.</summary>
+    private void MoveAlphaRows(FilterSurface surface, FilterSurface shadow, double dx, double dy, int top, int bottom)
+    {
         var bounds = surface.Bounds;
         var target = shadow.Values;
 
@@ -647,7 +740,7 @@ internal sealed class FilterProcessor : IDisposable
         var inner = Rectangle.Intersect((_edgeOverride ?? FilterEdgeMode.Transparent) == FilterEdgeMode.Transparent ? _extent : _edges, bounds);
 
         // The alpha at the position the offset moves each pixel from: the four pixels around it, interpolated
-        for (var y = bounds.Top; y < bounds.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             if ((y & 63) == 0)
             {
@@ -689,11 +782,6 @@ internal sealed class FilterProcessor : IDisposable
                 target[offsetIndex + 3] = (float)alpha;
             }
         }
-
-        var mode = _edgeOverride ?? FilterEdgeMode.Transparent;
-        BlurAxis(shadow, Math.Min(sigmaX * _scaleX, GaussianKernel.MaxSigma), mode, horizontal: true);
-        BlurAxis(shadow, Math.Min(sigmaY * _scaleY, GaussianKernel.MaxSigma), mode, horizontal: false);
-        return shadow;
     }
 
     /// <summary>
@@ -710,19 +798,26 @@ internal sealed class FilterProcessor : IDisposable
     /// <param name="blue">The blue of the shadow.</param>
     /// <param name="opacity">The alpha of the shadow.</param>
     /// <param name="shadowOnly"><see langword="true"/> to replace the surface by its shadow.</param>
-    public static void CompositeShadow(FilterSurface surface, FilterSurface shadow, int shiftX, int shiftY, double red, double green, double blue, double opacity, bool shadowOnly)
+    public void PaintShadow(FilterSurface surface, FilterSurface shadow, int shiftX, int shiftY, double red, double green, double blue, double opacity, bool shadowOnly)
+        => ForRows(
+            surface.Bounds,
+            (Surface: surface, Shadow: shadow, X: shiftX, Y: shiftY, Red: red, Green: green, Blue: blue, Opacity: opacity, ShadowOnly: shadowOnly),
+            static (state, top, bottom) => CompositeShadow(state.Surface, state.Shadow, state.X, state.Y, state.Red, state.Green, state.Blue, state.Opacity, state.ShadowOnly, top, bottom));
+
+    /// <summary>Paints the color of a shadow under the pixels of rows of a surface, or replaces them by it (<see cref="PaintShadow"/>).</summary>
+    internal static void CompositeShadow(FilterSurface surface, FilterSurface shadow, int shiftX, int shiftY, double red, double green, double blue, double opacity, bool shadowOnly, int top, int bottom)
     {
         if (Vector256.IsHardwareAccelerated && Avx.IsSupported)
         {
-            CompositeShadow<Quad256>(surface, shadow, shiftX, shiftY, red, green, blue, opacity, shadowOnly);
+            CompositeShadow<Quad256>(surface, shadow, shiftX, shiftY, red, green, blue, opacity, shadowOnly, top, bottom);
         }
         else if (Vector128.IsHardwareAccelerated)
         {
-            CompositeShadow<Quad128>(surface, shadow, shiftX, shiftY, red, green, blue, opacity, shadowOnly);
+            CompositeShadow<Quad128>(surface, shadow, shiftX, shiftY, red, green, blue, opacity, shadowOnly, top, bottom);
         }
         else
         {
-            CompositeShadowScalar(surface, shadow, shiftX, shiftY, red, green, blue, opacity, shadowOnly);
+            CompositeShadowScalar(surface, shadow, shiftX, shiftY, red, green, blue, opacity, shadowOnly, top, bottom);
         }
     }
 
@@ -730,7 +825,7 @@ internal sealed class FilterProcessor : IDisposable
     /// Paints the color of a shadow as <see cref="CompositeShadowScalar"/> does, a pixel at a time as the lanes of
     /// <typeparamref name="TQuad"/>: <c>keep * pixel + (under * (red, green, blue, 1)) * alpha</c>.
     /// </summary>
-    private static void CompositeShadow<TQuad>(FilterSurface surface, FilterSurface shadow, int shiftX, int shiftY, double red, double green, double blue, double opacity, bool shadowOnly)
+    private static void CompositeShadow<TQuad>(FilterSurface surface, FilterSurface shadow, int shiftX, int shiftY, double red, double green, double blue, double opacity, bool shadowOnly, int top, int bottom)
         where TQuad : struct, IQuad<TQuad>
     {
         var target = shadow.Values;
@@ -739,7 +834,7 @@ internal sealed class FilterProcessor : IDisposable
         var color = TQuad.Create(red, green, blue, 1);
         var keep = shadowOnly ? 0 : 1d;
         var keepFactor = TQuad.Create(keep);
-        for (var y = bounds.Top; y < bounds.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             var shadowY = y + shiftY;
             var hasRow = shadowY >= shadowBounds.Top && shadowY < shadowBounds.Bottom;
@@ -758,7 +853,7 @@ internal sealed class FilterProcessor : IDisposable
     }
 
     /// <summary>Paints the color of a shadow under the pixels of a surface, or replaces them by it (the scalar reference of <see cref="CompositeShadow"/>).</summary>
-    internal static void CompositeShadowScalar(FilterSurface surface, FilterSurface shadow, int shiftX, int shiftY, double red, double green, double blue, double opacity, bool shadowOnly)
+    internal static void CompositeShadowScalar(FilterSurface surface, FilterSurface shadow, int shiftX, int shiftY, double red, double green, double blue, double opacity, bool shadowOnly, int top, int bottom)
     {
         var source = surface.Values;
         var target = shadow.Values;
@@ -766,7 +861,7 @@ internal sealed class FilterProcessor : IDisposable
         var shadowBounds = shadow.Bounds;
 
         // The color of the shadow, multiplied by its alpha; what casts it over it, unless the shadow is alone
-        for (var y = bounds.Top; y < bounds.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             var shadowY = y + shiftY;
             var hasRow = shadowY >= shadowBounds.Top && shadowY < shadowBounds.Bottom;
@@ -789,10 +884,11 @@ internal sealed class FilterProcessor : IDisposable
     public void Dispose()
     {
         _row?.Dispose();
+        _pixels?.Dispose();
         _weights?.Dispose();
         _strip?.Dispose();
         _scratch?.Dispose();
-        _row = _weights = _strip = null;
+        _row = _pixels = _weights = _strip = null;
         _scratch = null;
     }
 
@@ -806,11 +902,30 @@ internal sealed class FilterProcessor : IDisposable
         {
             _scratch?.Dispose();
             _scratch = null;
-            _scratch = new FilterSurface(_scope, bounds);
+            _scratch = new FilterSurface(_scope, bounds, clear: false);
         }
 
         return _scratch;
     }
+
+    /// <summary>Makes sure a buffer holds a number of items for each worker; its content is not kept when it grows.</summary>
+    /// <exception cref="ImageResourceLimitException">The buffer exceeds the allocation limit.</exception>
+    private void Reserve<T>(ref PooledBuffer? buffer, int workers, long countPerWorker)
+        where T : unmanaged
+    {
+        var count = workers * countPerWorker;
+        if (buffer is null || buffer.Length < count * Unsafe.SizeOf<T>())
+        {
+            buffer?.Dispose();
+            buffer = null;
+            buffer = ResampleWeights.Rent<T>(_scope, count);
+        }
+    }
+
+    /// <summary>Gets the part of a worker of a buffer that holds a number of items for each worker (<see cref="Reserve"/>).</summary>
+    private static Span<T> GetWorkerSpan<T>(PooledBuffer? buffer, int worker, int countPerWorker)
+        where T : unmanaged
+        => unsafe(MemoryMarshal.Cast<byte, T>(buffer!.Span)).Slice(worker * countPerWorker, countPerWorker);
 
     /// <summary>
     /// Blurs a surface along one axis, in place: with the weights of <see cref="GaussianKernel"/> below a deviation of
@@ -824,70 +939,62 @@ internal sealed class FilterProcessor : IDisposable
         if (!(sigma > 0))
             return;
 
+        var bounds = surface.Bounds;
+        var workers = GetWorkerCount(bounds);
         if (sigma >= 2)
         {
             var size = (int)Math.Floor((3 * Math.Sqrt(2 * Math.PI) * sigma / 4) + 0.5);
             if (!horizontal && UseColumnStrips)
             {
-                var half = size / 2;
-                var even = (size & 1) == 0 ? 1 : 0;
-                BoxColumns(surface, [half, half - even, half - even, half, half, half], mode);
+                ReserveStrips(bounds, workers);
+                EffectWorkers.Run(GetStripCount(bounds), StripColumns * bounds.Height, workers, (Processor: this, Surface: surface, Size: size, Mode: mode), static (state, start, end, worker) => state.Processor.BoxColumns(state.Surface, state.Size, state.Mode, start, end, worker));
                 return;
             }
 
-            if ((size & 1) != 0)
-            {
-                var half = size / 2;
-                BoxAxis(surface, half, half, mode, horizontal);
-                BoxAxis(surface, half, half, mode, horizontal);
-                BoxAxis(surface, half, half, mode, horizontal);
-            }
-            else
-            {
-                var half = size / 2;
-                BoxAxis(surface, half, half - 1, mode, horizontal);
-                BoxAxis(surface, half - 1, half, mode, horizontal);
-                BoxAxis(surface, half, half, mode, horizontal);
-            }
-
+            ReserveLines(bounds, horizontal, workers);
+            EffectWorkers.Run(horizontal ? bounds.Height : bounds.Width, horizontal ? bounds.Width : bounds.Height, workers, (Processor: this, Surface: surface, Size: size, Mode: mode, IsHorizontal: horizontal), static (state, start, end, worker) => state.Processor.BoxAxis(state.Surface, state.Size, state.Mode, state.IsHorizontal, start, end, worker));
             return;
         }
 
         var radius = GaussianKernel.GetRadius(sigma);
         var taps = (2 * radius) + 1;
-        if (_weights is null || _weights.Length < taps * sizeof(double))
-        {
-            _weights?.Dispose();
-            _weights = null;
-            _weights = ResampleWeights.Rent<double>(_scope, taps);
-        }
-
-        var weights = unsafe(MemoryMarshal.Cast<byte, double>(_weights.Span))[..taps];
-        GaussianKernel.Fill(sigma, weights);
+        Reserve<double>(ref _weights, 1, taps);
+        GaussianKernel.Fill(sigma, GetWorkerSpan<double>(_weights, 0, taps));
         if (!horizontal && UseColumnStrips)
         {
-            BlurColumns(surface, weights, radius, mode);
+            ReserveStrips(bounds, workers);
+            EffectWorkers.Run(GetStripCount(bounds), StripColumns * bounds.Height, workers, (Processor: this, Surface: surface, Radius: radius, Mode: mode), static (state, start, end, worker) => state.Processor.BlurColumns(state.Surface, state.Radius, state.Mode, start, end, worker));
             return;
         }
 
-        var bounds = surface.Bounds;
-        var length = horizontal ? bounds.Width : bounds.Height;
-        var lines = horizontal ? bounds.Height : bounds.Width;
-        if (_row is null || _row.Length < 4 * length * sizeof(float))
-        {
-            _row?.Dispose();
-            _row = null;
-            _row = ResampleWeights.Rent<float>(_scope, 4L * length);
-        }
+        ReserveLines(bounds, horizontal, workers);
+        EffectWorkers.Run(horizontal ? bounds.Height : bounds.Width, horizontal ? bounds.Width : bounds.Height, workers, (Processor: this, Surface: surface, Radius: radius, Mode: mode, IsHorizontal: horizontal), static (state, start, end, worker) => state.Processor.WeightAxis(state.Surface, state.Radius, state.Mode, state.IsHorizontal, start, end, worker));
+    }
 
-        var line = unsafe(MemoryMarshal.Cast<byte, float>(_row.Span))[..(4 * length)];
+    /// <summary>Rents the copy of a line of a surface of each worker.</summary>
+    private void ReserveLines(Rectangle bounds, bool horizontal, int workers) => Reserve<float>(ref _row, workers, 4L * (horizontal ? bounds.Width : bounds.Height));
+
+    /// <summary>Rents the copy of a strip of columns of a surface of each worker.</summary>
+    private void ReserveStrips(Rectangle bounds, int workers) => Reserve<float>(ref _strip, workers, 4L * Math.Min(StripColumns, bounds.Width) * bounds.Height);
+
+    /// <summary>Gets the number of strips of <see cref="StripColumns"/> columns of a surface, the last of which may be narrower.</summary>
+    private static int GetStripCount(Rectangle bounds) => (bounds.Width + StripColumns - 1) / StripColumns;
+
+    /// <summary>Blurs lines of a surface along one axis with the weights of <see cref="BlurAxis"/>, in place.</summary>
+    private void WeightAxis(FilterSurface surface, int radius, FilterEdgeMode mode, bool horizontal, int firstLine, int endLine, int worker)
+    {
+        var bounds = surface.Bounds;
+        var taps = (2 * radius) + 1;
+        ReadOnlySpan<double> weights = GetWorkerSpan<double>(_weights, 0, taps);
+        var length = horizontal ? bounds.Width : bounds.Height;
+        var line = GetWorkerSpan<float>(_row, worker, 4 * length);
         var values = surface.Values;
         var stride = horizontal ? 4 : 4 * bounds.Width;
         var start = horizontal ? bounds.Left : bounds.Top;
         var edges = mode == FilterEdgeMode.Transparent ? _extent : _edges;
         var edgeStart = horizontal ? edges.Left : edges.Top;
         var edgeEnd = horizontal ? edges.Right : edges.Bottom;
-        for (var index = 0; index < lines; index++)
+        for (var index = firstLine; index < endLine; index++)
         {
             if ((index & 15) == 0)
             {
@@ -941,30 +1048,34 @@ internal sealed class FilterProcessor : IDisposable
         }
     }
 
-    /// <summary>Averages the pixels of a window around each pixel of a surface along one axis, in place: from <paramref name="before"/> pixels before it to <paramref name="after"/> pixels after it.</summary>
-    private void BoxAxis(FilterSurface surface, int before, int after, FilterEdgeMode mode, bool horizontal)
+    /// <summary>Gets the pixels before and after the pixel of the windows of the three box blurs (<see cref="BlurAxis"/>).</summary>
+    private static void GetBoxWindows(int size, Span<int> windows)
+    {
+        var half = size / 2;
+        var even = (size & 1) == 0 ? 1 : 0;
+        windows[0] = half;
+        windows[1] = windows[2] = half - even;
+        windows[3] = windows[4] = windows[5] = half;
+    }
+
+    /// <summary>
+    /// Applies three box blurs to lines of a surface along one axis, in place: each one averages the pixels of a window
+    /// around each pixel.
+    /// </summary>
+    private void BoxAxis(FilterSurface surface, int size, FilterEdgeMode mode, bool horizontal, int firstLine, int endLine, int worker)
     {
         var bounds = surface.Bounds;
         var length = horizontal ? bounds.Width : bounds.Height;
-        var lines = horizontal ? bounds.Height : bounds.Width;
-        if (_row is null || _row.Length < 4 * length * sizeof(float))
-        {
-            _row?.Dispose();
-            _row = null;
-            _row = ResampleWeights.Rent<float>(_scope, 4L * length);
-        }
-
-        var line = unsafe(MemoryMarshal.Cast<byte, float>(_row.Span))[..(4 * length)];
+        var line = GetWorkerSpan<float>(_row, worker, 4 * length);
         var values = surface.Values;
         var stride = horizontal ? 4 : 4 * bounds.Width;
         var start = horizontal ? bounds.Left : bounds.Top;
         var edges = mode == FilterEdgeMode.Transparent ? _extent : _edges;
         var edgeStart = horizontal ? edges.Left : edges.Top;
         var edgeEnd = horizontal ? edges.Right : edges.Bottom;
-        var size = before + after + 1;
-        Span<double> sum = stackalloc double[4];
-        Span<WindowRun> runBuffer = stackalloc WindowRun[MaxWindowRuns];
-        for (var index = 0; index < lines; index++)
+        Span<int> windows = stackalloc int[6];
+        GetBoxWindows(size, windows);
+        for (var index = firstLine; index < endLine; index++)
         {
             if ((index & 15) == 0)
             {
@@ -972,42 +1083,56 @@ internal sealed class FilterProcessor : IDisposable
             }
 
             var first = horizontal ? 4 * index * bounds.Width : 4 * index;
-            CopyLine(values, first, stride, line);
-            if (UseVectorPixels)
+            for (var i = 0; i < windows.Length; i += 2)
             {
-                if (Vector256.IsHardwareAccelerated && Avx.IsSupported)
+                CopyLine(values, first, stride, line);
+                if (!UseVectorPixels)
                 {
-                    BoxLine<Quad256>(line, values, first, stride, before, after, start, edgeStart, edgeEnd, mode);
+                    BoxLineScalar(line, values, first, stride, windows[i], windows[i + 1], start, edgeStart, edgeEnd, mode);
+                }
+                else if (Vector256.IsHardwareAccelerated && Avx.IsSupported)
+                {
+                    BoxLine<Quad256>(line, values, first, stride, windows[i], windows[i + 1], start, edgeStart, edgeEnd, mode);
                 }
                 else
                 {
-                    BoxLine<Quad128>(line, values, first, stride, before, after, start, edgeStart, edgeEnd, mode);
-                }
-
-                continue;
-            }
-
-            // The window of the first pixel, then each step adds the pixel that enters it and removes the one that leaves it
-            sum.Clear();
-            var runs = runBuffer[..GetFirstWindow(before, after, start, edgeStart, edgeEnd, mode, runBuffer)];
-            foreach (var run in runs)
-            {
-                for (var offset = run.First; offset <= run.Last; offset++)
-                {
-                    Add(sum, line, start + offset, run.Weight);
+                    BoxLine<Quad128>(line, values, first, stride, windows[i], windows[i + 1], start, edgeStart, edgeEnd, mode);
                 }
             }
+        }
+    }
 
-            for (var i = 0; i < length; i++)
+    /// <summary>
+    /// Averages the windows of a copied line into a surface, from <paramref name="before"/> pixels before each pixel to
+    /// <paramref name="after"/> pixels after it (the scalar reference of <see cref="BoxLine"/>).
+    /// </summary>
+    private static void BoxLineScalar(ReadOnlySpan<float> line, Span<float> values, int first, int stride, int before, int after, int start, int edgeStart, int edgeEnd, FilterEdgeMode mode)
+    {
+        var length = line.Length / 4;
+        var size = before + after + 1;
+        Span<double> sum = stackalloc double[4];
+        Span<WindowRun> runBuffer = stackalloc WindowRun[MaxWindowRuns];
+
+        // The window of the first pixel, then each step adds the pixel that enters it and removes the one that leaves it
+        sum.Clear();
+        var runs = runBuffer[..GetFirstWindow(before, after, start, edgeStart, edgeEnd, mode, runBuffer)];
+        foreach (var run in runs)
+        {
+            for (var offset = run.First; offset <= run.Last; offset++)
             {
-                var output = values.Slice(first + (i * stride), 4);
-                output[0] = (float)(sum[0] / size);
-                output[1] = (float)(sum[1] / size);
-                output[2] = (float)(sum[2] / size);
-                output[3] = (float)(sum[3] / size);
-                Add(sum, line, start + i + after + 1, 1);
-                Add(sum, line, start + i - before, -1);
+                Add(sum, line, start + offset, run.Weight);
             }
+        }
+
+        for (var i = 0; i < length; i++)
+        {
+            var output = values.Slice(first + (i * stride), 4);
+            output[0] = (float)(sum[0] / size);
+            output[1] = (float)(sum[1] / size);
+            output[2] = (float)(sum[2] / size);
+            output[3] = (float)(sum[3] / size);
+            Add(sum, line, start + i + after + 1, 1);
+            Add(sum, line, start + i - before, -1);
         }
 
         void Add(Span<double> sum, ReadOnlySpan<float> line, int position, double sign)
@@ -1043,7 +1168,7 @@ internal sealed class FilterProcessor : IDisposable
     }
 
     /// <summary>
-    /// Blurs a copied line with weights into a surface, as <see cref="BlurAxis"/> does, a pixel at a time as the lanes of
+    /// Blurs a copied line with weights into a surface, as <see cref="WeightAxis"/> does, a pixel at a time as the lanes of
     /// <typeparamref name="TQuad"/>: the sum of the weight of each tap times its pixel, in the order of the taps.
     /// </summary>
     private static void WeightLine<TQuad>(ReadOnlySpan<float> line, Span<float> values, int first, int stride, ReadOnlySpan<double> weights, int radius, int start, int edgeStart, int edgeEnd, FilterEdgeMode mode)
@@ -1139,21 +1264,22 @@ internal sealed class FilterProcessor : IDisposable
     }
 
     /// <summary>
-    /// Blurs the columns of a surface with weights, in place, as <see cref="BlurAxis"/> blurs one column: a strip of
+    /// Blurs strips of columns of a surface with weights, in place, as <see cref="WeightAxis"/> blurs one column: a strip of
     /// columns is copied, then each row of the result sums the copied rows that its weights read, in the order of the
     /// weights, every column of the strip at once.
     /// </summary>
-    private void BlurColumns(FilterSurface surface, ReadOnlySpan<double> weights, int radius, FilterEdgeMode mode)
+    private void BlurColumns(FilterSurface surface, int radius, FilterEdgeMode mode, int firstStrip, int endStrip, int worker)
     {
+        ReadOnlySpan<double> weights = GetWorkerSpan<double>(_weights, 0, (2 * radius) + 1);
         var bounds = surface.Bounds;
         var width = bounds.Width;
         var length = bounds.Height;
         var edges = mode == FilterEdgeMode.Transparent ? _extent : _edges;
-        var strip = GetStrip(bounds);
+        var strip = GetWorkerSpan<float>(_strip, worker, 4 * Math.Min(StripColumns, width) * length);
         var values = surface.Values;
         Span<int> rows = stackalloc int[MaxStripWeights];
         Span<double> rowWeights = stackalloc double[MaxStripWeights];
-        for (var x = 0; x < width; x += StripColumns)
+        for (var x = firstStrip * StripColumns; x < Math.Min(endStrip * StripColumns, width); x += StripColumns)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var lineLength = 4 * Math.Min(StripColumns, width - x);
@@ -1179,24 +1305,29 @@ internal sealed class FilterProcessor : IDisposable
     }
 
     /// <summary>
-    /// Applies three box blurs to the columns of a surface, in place, as <see cref="BoxAxis"/> blurs one column: a strip
+    /// Applies three box blurs to strips of columns of a surface, in place, as <see cref="BoxAxis"/> blurs one column: a strip
     /// of columns is copied, blurred into the surface, blurred back into the copy, then into the surface, every column
     /// of the strip at once.
     /// </summary>
     /// <param name="surface">The surface.</param>
-    /// <param name="windows">The pixels before and after the pixel of each of the three windows.</param>
+    /// <param name="size">The size of the windows (<see cref="GetBoxWindows"/>).</param>
     /// <param name="mode">The edge mode.</param>
-    private void BoxColumns(FilterSurface surface, ReadOnlySpan<int> windows, FilterEdgeMode mode)
+    /// <param name="firstStrip">The first strip.</param>
+    /// <param name="endStrip">The strip after the last one.</param>
+    /// <param name="worker">The worker whose copy is used.</param>
+    private void BoxColumns(FilterSurface surface, int size, FilterEdgeMode mode, int firstStrip, int endStrip, int worker)
     {
+        Span<int> windows = stackalloc int[6];
+        GetBoxWindows(size, windows);
         var bounds = surface.Bounds;
         var width = bounds.Width;
         var length = bounds.Height;
         var edges = mode == FilterEdgeMode.Transparent ? _extent : _edges;
-        var strip = GetStrip(bounds);
+        var strip = GetWorkerSpan<float>(_strip, worker, 4 * Math.Min(StripColumns, width) * length);
         var values = surface.Values;
         var stride = 4 * width;
         Span<double> sums = stackalloc double[4 * StripColumns];
-        for (var x = 0; x < width; x += StripColumns)
+        for (var x = firstStrip * StripColumns; x < Math.Min(endStrip * StripColumns, width); x += StripColumns)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var lineLength = 4 * Math.Min(StripColumns, width - x);
@@ -1490,20 +1621,6 @@ internal sealed class FilterProcessor : IDisposable
         {
             values.Slice(4 * ((y * width) + x), lineLength).CopyTo(strip.Slice(y * lineLength, lineLength));
         }
-    }
-
-    /// <summary>Gets the buffer of a strip of columns of a surface: <see cref="StripColumns"/> columns, or fewer, of each row.</summary>
-    private Span<float> GetStrip(Rectangle bounds)
-    {
-        var count = 4 * Math.Min(StripColumns, bounds.Width) * bounds.Height;
-        if (_strip is null || _strip.Length < (long)count * sizeof(float))
-        {
-            _strip?.Dispose();
-            _strip = null;
-            _strip = ResampleWeights.Rent<float>(_scope, count);
-        }
-
-        return unsafe(MemoryMarshal.Cast<byte, float>(_strip.Span))[..count];
     }
 
     /// <summary>The most runs <see cref="GetFirstWindow"/> gives.</summary>

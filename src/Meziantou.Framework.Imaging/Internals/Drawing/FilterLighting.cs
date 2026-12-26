@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Drawing;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -26,15 +27,22 @@ internal static class FilterLighting
 {
     public static void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion, FilterLightSource source, Rgba64 color, double surfaceScale, bool isSpecular, double constant, double exponent)
     {
+        var processor = context.Processor;
         var input = context.GetInput(0);
-        var alphas = input.Values;
         var edges = Rectangle.Intersect(context.Region, context.SurfaceBounds);
-        var light = source.Place(context.Processor);
         var (red, green, blue, _) = context.GetColor(color);
+        var pass = new Pass(processor, input, result, subregion, edges, source.Place(processor), red, green, blue, surfaceScale, isSpecular, constant, exponent);
+        processor.ForRows(subregion, pass, static (pass, top, bottom) => LightRows(pass, top, bottom));
+    }
+
+    private static void LightRows(in Pass pass, int firstRow, int endRow)
+    {
+        var (processor, input, result, subregion, edges, light, red, green, blue, surfaceScale, isSpecular, constant, exponent) = pass;
+        var alphas = input.Values;
         var values = result.Values;
-        for (var y = subregion.Top; y < subregion.Bottom; y++)
+        for (var y = firstRow; y < endRow; y++)
         {
-            context.Processor.CancellationToken.ThrowIfCancellationRequested();
+            processor.CancellationToken.ThrowIfCancellationRequested();
             for (var x = subregion.Left; x < subregion.Right; x++)
             {
                 var hasLeft = x - 1 >= edges.Left && x - 1 < edges.Right;
@@ -153,4 +161,8 @@ internal static class FilterLighting
         // Written so that a value that is not a number is zero
         static double Clamp(double value) => value > 0 ? (value < 1 ? value : 1) : 0;
     }
+
+    /// <summary>What <see cref="LightRows"/> computes rows of a result from.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Pass(FilterProcessor Processor, FilterSurface Input, FilterSurface Result, Rectangle Subregion, Rectangle Edges, FilterLight Light, double Red, double Green, double Blue, double SurfaceScale, bool IsSpecular, double Constant, double Exponent);
 }

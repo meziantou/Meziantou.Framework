@@ -38,7 +38,6 @@ internal sealed partial class DrawingSession
     private const long MinFilterLayerPixels = 1 << 20;
 
     private FilterProcessor? _filterProcessor;
-    private PooledBuffer? _filterRow;
 
     /// <summary>Starts a layer whose pixels go through a filter when it ends, before it is drawn.</summary>
     /// <returns>The session the drawings of the layer are made by.</returns>
@@ -285,13 +284,12 @@ internal sealed partial class DrawingSession
         var (scaleX, scaleY) = level.FilterScale;
         var (residualX, residualY) = level.CasterResidual;
         var area = new Rectangle(0, 0, target.Image.Width, target.Image.Height);
-        var processor = GetFilterProcessor(Math.Max(area.Width, caster?.Image.Width ?? 0));
+        var processor = GetFilterProcessor();
         var (red, green, blue, alpha) = processor.GetColor(filter.Color);
-        var row = unsafe(MemoryMarshal.Cast<byte, Rgba64>(_filterRow!.Span));
         var targetFrame = target.Image.Frames[0];
         var targetStorage = targetFrame.GetStorage();
-        using var surface = new FilterSurface(_image.Owner.Scope, area);
-        FilterProcessor.Read(targetFrame, targetStorage, surface, row);
+        using var surface = new FilterSurface(_image.Owner.Scope, area, clear: false);
+        processor.Read(targetFrame, targetStorage, surface);
         if (filter.ShadowOnly)
         {
             if (level.CasterWindow.IsEmpty)
@@ -304,7 +302,7 @@ internal sealed partial class DrawingSession
                 // The layer is the window: its shadow replaces it, and it is drawn moved by the whole part of the offset
                 processor.Configure(area, edgeOverride: null, scaleX, scaleY, 1, 0, 0, 1, 0, 0, _cancellationToken);
                 var shadow = processor.GetShadowAlpha(surface, residualX, residualY, filter.Sigma, filter.Sigma);
-                FilterProcessor.CompositeShadow(surface, shadow, 0, 0, red, green, blue, alpha, shadowOnly: true);
+                processor.PaintShadow(surface, shadow, 0, 0, red, green, blue, alpha, shadowOnly: true);
             }
         }
         else if (caster is not null)
@@ -313,12 +311,12 @@ internal sealed partial class DrawingSession
             // one of the pixel of the canvas the whole part of the offset moves that one back to, in the window
             var casterArea = new Rectangle(0, 0, caster.Image.Width, caster.Image.Height);
             processor.Configure(casterArea, edgeOverride: null, scaleX, scaleY, 1, 0, 0, 1, 0, 0, _cancellationToken);
-            using var casterSurface = new FilterSurface(_image.Owner.Scope, casterArea);
+            using var casterSurface = new FilterSurface(_image.Owner.Scope, casterArea, clear: false);
             var casterFrame = caster.Image.Frames[0];
-            FilterProcessor.Read(casterFrame, casterFrame.GetStorage(), casterSurface, row);
+            processor.Read(casterFrame, casterFrame.GetStorage(), casterSurface);
             var shadow = processor.GetShadowAlpha(casterSurface, residualX, residualY, filter.Sigma, filter.Sigma);
             var (shiftX, shiftY) = level.CasterShift;
-            FilterProcessor.CompositeShadow(surface, shadow, target.Left - shiftX - caster.Left, target.Top - shiftY - caster.Top, red, green, blue, alpha, shadowOnly: false);
+            processor.PaintShadow(surface, shadow, target.Left - shiftX - caster.Left, target.Top - shiftY - caster.Top, red, green, blue, alpha, shadowOnly: false);
         }
 
         if (level.FarShadowQuantization > 0)
@@ -326,7 +324,7 @@ internal sealed partial class DrawingSession
             processor.Quantize(surface, level.FarShadowQuantization);
         }
 
-        FilterProcessor.Write(surface, targetStorage, area);
+        processor.Write(surface, targetStorage, area);
     }
 
     /// <summary>Starts a layer that starts with the filtered backdrop of a rectangle, and is drawn as a layer when it ends.</summary>
@@ -362,16 +360,15 @@ internal sealed partial class DrawingSession
         {
             if (!crop.IsEmpty)
             {
-                var processor = GetFilterProcessor(crop.Width);
+                var processor = GetFilterProcessor();
                 var (m11, m12, m21, m22) = GetLinearPart();
                 var (offsetX, offsetY) = GetTranslation();
                 processor.Configure(crop, FilterEdgeMode.Mirror, Math.Sqrt((m11 * m11) + (m12 * m12)), Math.Sqrt((m21 * m21) + (m22 * m22)), m11, m12, m21, m22, offsetX, offsetY, _cancellationToken);
-                var row = unsafe(MemoryMarshal.Cast<byte, Rgba64>(_filterRow!.Span));
                 for (var i = 0; i < _frames.Length; i++)
                 {
-                    var surface = new FilterSurface(_image.Owner.Scope, crop);
+                    var surface = new FilterSurface(_image.Owner.Scope, crop, clear: false);
                     surfaces[i] = surface;
-                    FilterProcessor.Read(_frames[i], _storages[i], surface, row);
+                    processor.Read(_frames[i], _storages[i], surface);
                     filter?.Apply(processor, surface);
                 }
             }
@@ -387,7 +384,7 @@ internal sealed partial class DrawingSession
             {
                 if (surfaces[i] is { } surface)
                 {
-                    FilterProcessor.Write(surface, level.Storages![i], area);
+                    _filterProcessor!.Write(surface, level.Storages![i], area);
                     level.MarkDirty(area.Left, area.Top, area.Right, area.Bottom);
                 }
             }
@@ -415,7 +412,7 @@ internal sealed partial class DrawingSession
         if (bounds.IsEmpty)
             return;
 
-        var processor = GetFilterProcessor(bounds.Width);
+        var processor = GetFilterProcessor();
         var m11 = _hasTransform ? _transform.M11 : 1;
         var m22 = _hasTransform ? _transform.M22 : 1;
         var (offsetX, offsetY) = GetTranslation();
@@ -428,7 +425,7 @@ internal sealed partial class DrawingSession
             processor.Extent = Rectangle.FromLTRB(Math.Min(_canvasBounds.Left, 0), Math.Min(_canvasBounds.Top, 0), Math.Max(_canvasBounds.Right, Width), Math.Max(_canvasBounds.Bottom, Height));
         }
 
-        filter.ApplyToLayer(processor, level.Frames![0], level.Storages![0], bounds, unsafe(MemoryMarshal.Cast<byte, Rgba64>(_filterRow!.Span)));
+        filter.ApplyToLayer(processor, level.Frames![0], level.Storages![0], bounds);
 
         // A filter can give a color to pixels that were transparent (a flood, an image, an offset)
         level.MarkDirty(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
@@ -449,14 +446,14 @@ internal sealed partial class DrawingSession
         if (filtered.IsEmpty)
             return filtered;
 
-        var processor = GetFilterProcessor(filtered.Width);
+        var processor = GetFilterProcessor();
         var m11 = _hasTransform ? _transform.M11 : 1;
         var m22 = _hasTransform ? _transform.M22 : 1;
         var (offsetX, offsetY) = GetTranslation();
         var canvas = new Rectangle(_canvasBounds.X - bounded.Left, _canvasBounds.Y - bounded.Top, _canvasBounds.Width, _canvasBounds.Height);
         processor.Configure(canvas, edgeOverride: null, scaleX, scaleY, m11, 0, 0, m22, offsetX - bounded.Left, offsetY - bounded.Top, _cancellationToken);
         processor.Extent = area;
-        level.Filter!.ApplyToLayer(processor, frame, storage, filtered, unsafe(MemoryMarshal.Cast<byte, Rgba64>(_filterRow!.Span)));
+        level.Filter!.ApplyToLayer(processor, frame, storage, filtered);
         return filtered;
     }
 
@@ -513,18 +510,8 @@ internal sealed partial class DrawingSession
         new DrawingCanvas(session).Transform(placement, action);
     }
 
-    /// <summary>Gets the processor of the filters and the row its pixels are read through.</summary>
-    private FilterProcessor GetFilterProcessor(int width)
-    {
-        if (_filterRow is null || _filterRow.Length < width * 8)
-        {
-            _filterRow?.Dispose();
-            _filterRow = null;
-            _filterRow = ResampleWeights.Rent<Rgba64>(_image.Owner.Scope, Math.Max(width, Width));
-        }
-
-        return _filterProcessor ??= new FilterProcessor(_image.Owner.Scope, _image.Configuration, this);
-    }
+    /// <summary>Gets the processor of the filters.</summary>
+    private FilterProcessor GetFilterProcessor() => _filterProcessor ??= new FilterProcessor(_image.Owner.Scope, _image.Configuration, this);
 
     /// <summary>Gets the linear part of the transformation of the canvas, divided by <c>M33</c> when it is projective.</summary>
     private (double M11, double M12, double M21, double M22) GetLinearPart()
@@ -583,7 +570,5 @@ internal sealed partial class DrawingSession
     {
         _filterProcessor?.Dispose();
         _filterProcessor = null;
-        _filterRow?.Dispose();
-        _filterRow = null;
     }
 }

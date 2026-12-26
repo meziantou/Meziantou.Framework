@@ -25,28 +25,37 @@ public sealed class MergePrimitive : FilterPrimitive
 
     internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => GetLeast(inputs);
 
+    // The inputs are drawn on the transparent result
+    internal override bool WritesEveryPixel => false;
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
-        var values = result.Values;
+        var processor = context.Processor;
         for (var index = 0; index < _inputs.Length; index++)
         {
-            var input = context.GetInput(index).Values;
-            for (var y = subregion.Top; y < subregion.Bottom; y++)
-            {
-                if ((y & 63) == 0)
-                {
-                    context.Processor.CancellationToken.ThrowIfCancellationRequested();
-                }
+            processor.ForRows(subregion, (Processor: processor, Input: context.GetInput(index), Result: result, Area: subregion), static (state, top, bottom) =>
+                DrawRows(state.Processor, state.Input.Values, state.Result, state.Area, top, bottom));
+        }
+    }
 
-                var offset = result.IndexOf(subregion.Left, y);
-                for (var i = offset; i < offset + (4 * subregion.Width); i += 4)
-                {
-                    double under = 1 - input[i + 3];
-                    values[i] = (float)(input[i] + (values[i] * under));
-                    values[i + 1] = (float)(input[i + 1] + (values[i + 1] * under));
-                    values[i + 2] = (float)(input[i + 2] + (values[i + 2] * under));
-                    values[i + 3] = (float)(input[i + 3] + (values[i + 3] * under));
-                }
+    private static void DrawRows(FilterProcessor processor, ReadOnlySpan<float> input, FilterSurface result, Rectangle subregion, int top, int bottom)
+    {
+        var values = result.Values;
+        for (var y = top; y < bottom; y++)
+        {
+            if ((y & 63) == 0)
+            {
+                processor.CancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var offset = result.IndexOf(subregion.Left, y);
+            for (var i = offset; i < offset + (4 * subregion.Width); i += 4)
+            {
+                double under = 1 - input[i + 3];
+                values[i] = (float)(input[i] + (values[i] * under));
+                values[i + 1] = (float)(input[i + 1] + (values[i + 1] * under));
+                values[i + 2] = (float)(input[i + 2] + (values[i + 2] * under));
+                values[i + 3] = (float)(input[i + 3] + (values[i + 3] * under));
             }
         }
     }

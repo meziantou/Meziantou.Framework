@@ -153,20 +153,26 @@ public sealed class ConvolveMatrixPrimitive : FilterPrimitive
 
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
+        var processor = context.Processor;
         var input = context.GetInput(0);
+        processor.ChargeConvolution((long)subregion.Width * subregion.Height * OrderX * OrderY);
+        processor.ForRows(subregion, (Primitive: this, Processor: processor, Input: input, Edges: context.Subregion, Result: result, Area: subregion), static (state, top, bottom) =>
+            state.Primitive.EvaluateRows(state.Processor, state.Input, state.Edges, state.Result, state.Area, top, bottom));
+    }
+
+    private void EvaluateRows(FilterProcessor processor, FilterSurface input, Rectangle edges, FilterSurface result, Rectangle subregion, int top, int bottom)
+    {
         var source = input.Values;
         var bounds = input.Bounds;
-        var edges = context.Subregion;
-        var mode = context.Processor.EdgeOverride ?? EdgeMode;
+        var mode = processor.EdgeOverride ?? EdgeMode;
         var divisor = Divisor ?? GetSum(_kernel);
-        context.Processor.ChargeConvolution((long)subregion.Width * subregion.Height * OrderX * OrderY);
         var values = result.Values;
         Span<double> sum = stackalloc double[4];
-        for (var y = subregion.Top; y < subregion.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             if ((y & 15) == 0)
             {
-                context.Processor.CancellationToken.ThrowIfCancellationRequested();
+                processor.CancellationToken.ThrowIfCancellationRequested();
             }
 
             for (var x = subregion.Left; x < subregion.Right; x++)

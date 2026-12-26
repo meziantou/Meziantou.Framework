@@ -59,8 +59,18 @@ public abstract class FilterPrimitive
     /// <remarks>The result of such a primitive is in the colors of its first input (sRGB when it has none), which are not converted.</remarks>
     internal virtual bool IsColorSpaceNeutral => false;
 
-    /// <summary>Computes the result of the primitive in the part of its subregion on the surface (which is transparent when it is called), from its inputs (<see cref="FilterGraphContext.GetInput(int)"/>).</summary>
+    /// <summary>
+    /// Computes the result of the primitive in the part of its subregion on the surface, from its inputs
+    /// (<see cref="FilterGraphContext.GetInput(int)"/>). The surface is transparent when it is called outside that part, and
+    /// in it too unless the primitive writes every pixel of it (<see cref="WritesEveryPixel"/>).
+    /// </summary>
     internal abstract void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion);
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="Evaluate"/> writes every pixel of the part of the subregion on the surface,
+    /// and reads none of them before: the surface is not cleared there, and holds the pixels of another image until then.
+    /// </summary>
+    internal virtual bool WritesEveryPixel => true;
 
     /// <summary>Gets how far, in the drawing, the primitive moves what it reads.</summary>
     internal virtual (double X, double Y) GetReach() => (0, 0);

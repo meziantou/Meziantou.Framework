@@ -841,7 +841,7 @@ internal sealed partial class DrawingSession
         _layers.Clear();
         DisposeShadows();
         DisposeBlur();
-        DisposeFilters();
+        DisposeEffectScratch();
         DisposeFilterEffects();
         _glyphMasks?.Dispose();
         _glyphMasks = null;

@@ -208,8 +208,10 @@ public sealed class ImageConfiguration
     /// rows of a shape, an image or a layer that may cover at least 131,072 pixels are composited by up to this many
     /// workers, by batches of rows, while the calling thread computes the coverages of the next rows; the pixels and the
     /// errors are those of one worker. Each worker needs about 128 KB and 40 bytes per pixel of the width of the canvas,
-    /// charged to <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>. The other decoders, the encoders and
-    /// the other operations run on the calling thread.
+    /// charged to <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>. The blurs, the shadows and the filters of a
+    /// drawing that compute at least 131,072 pixels share their rows and their columns between up to this many workers, each
+    /// of which needs a few rows of working storage. The other decoders, the encoders and the other operations run on the
+    /// calling thread.
     /// </para>
     /// <para>
     /// Keep the default in services that already process several images concurrently: the bound applies per operation, so

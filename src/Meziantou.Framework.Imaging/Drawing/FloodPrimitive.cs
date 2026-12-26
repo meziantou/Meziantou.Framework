@@ -31,16 +31,20 @@ public sealed class FloodPrimitive : FilterPrimitive
         var g = (float)(green * alpha);
         var b = (float)(blue * alpha);
         var a = (float)alpha;
-        for (var y = subregion.Top; y < subregion.Bottom; y++)
+        context.Processor.ForRows(subregion, (Result: result, Area: subregion, Red: r, Green: g, Blue: b, Alpha: a), static (state, top, bottom) =>
         {
-            var values = result.GetRow(y).Slice(4 * (subregion.Left - result.Bounds.Left), 4 * subregion.Width);
-            for (var i = 0; i < values.Length; i += 4)
+            var (result, area, r, g, b, a) = state;
+            for (var y = top; y < bottom; y++)
             {
-                values[i] = r;
-                values[i + 1] = g;
-                values[i + 2] = b;
-                values[i + 3] = a;
+                var values = result.GetRow(y).Slice(4 * (area.Left - result.Bounds.Left), 4 * area.Width);
+                for (var i = 0; i < values.Length; i += 4)
+                {
+                    values[i] = r;
+                    values[i + 1] = g;
+                    values[i + 2] = b;
+                    values[i + 3] = a;
+                }
             }
-        }
+        });
     }
 }

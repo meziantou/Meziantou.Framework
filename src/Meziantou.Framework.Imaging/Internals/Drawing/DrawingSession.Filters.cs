@@ -14,19 +14,15 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// or 16-bit colors with alpha), on the pixels the clip the layer started under can show, before the layer is drawn.
 /// </para>
 /// <para>
-/// The working storage is one row of colors, rented before a pixel changes and kept until the session ends. Without a clip,
-/// the rows of an area of at least <see cref="RowBands.MinPixelsForParallelism"/> pixels are split between up to
-/// <see cref="ImageConfiguration.MaxDegreeOfParallelism"/> workers (<see cref="RowBands"/>), each with a row of colors of
-/// its own: the rows do not depend on one another, so the pixels are those of one worker.
+/// The working storage is one row of colors, rented before a pixel changes and kept until the session ends.
+/// The rows of an area of at least <see cref="RowBands.MinPixelsForParallelism"/> pixels are split between up to
+/// <see cref="ImageConfiguration.MaxDegreeOfParallelism"/> workers (<see cref="EffectWorkers"/>), each with a row of colors
+/// (and one of coverages, under a clip) of its own: the rows do not depend on one another, so the pixels are those of one
+/// worker.
 /// </para>
 /// </remarks>
 internal sealed partial class DrawingSession
 {
-    private PooledBuffer? _filterColors;
-
-    // The rows of colors of the other workers of a color matrix (the first one has _filterColors); kept until the session ends
-    private PooledBuffer[]? _filterWorkerColors;
-
     /// <summary>Starts a layer whose pixels go through a color matrix when it ends, before it is drawn.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="matrix"/> is <see langword="null"/>.</exception>
     /// <exception cref="ImageResourceLimitException">The image of the layer or the working storage exceeds the allocation limit.</exception>
@@ -34,7 +30,7 @@ internal sealed partial class DrawingSession
     {
         ArgumentNullException.ThrowIfNull(matrix);
         _cancellationToken.ThrowIfCancellationRequested();
-        ReserveFilter();
+        ReserveFilter(workers: 1);
         var level = PushLayerCore(margin: 0);
         level.Opacity = CoverageRasterizer.FullCoverage;
         level.Mode = CompositeMode.SourceOver;
@@ -67,7 +63,8 @@ internal sealed partial class DrawingSession
                 return;
         }
 
-        ReserveFilter();
+        var area = Rectangle.FromLTRB(left, top, right, bottom);
+        ReserveFilter(GetColorMatrixWorkerCount(area));
         if (!_thumbnailRemoved)
         {
             // The pixels are about to change: the EXIF thumbnail no longer shows them
@@ -75,7 +72,6 @@ internal sealed partial class DrawingSession
             _thumbnailRemoved = true;
         }
 
-        var area = Rectangle.FromLTRB(left, top, right, bottom);
         MarkDrawn(area.Left, area.Top, area.Right, area.Bottom);
         for (var i = 0; i < _frames.Length; i++)
         {
@@ -104,19 +100,20 @@ internal sealed partial class DrawingSession
             return;
 
         var area = Rectangle.FromLTRB(left, top, right, bottom);
+        ReserveFilter(GetColorMatrixWorkerCount(area));
         level.MarkDirty(area.Left, area.Top, area.Right, area.Bottom);
         FilterPixels(level.Frames![0], level.Storages![0], level.Matrix!, area, applyClip: false);
     }
 
+    /// <summary>Gets the number of workers of a color matrix, which is a single pass: it pays for them on a smaller area than the other effects.</summary>
+    private int GetColorMatrixWorkerCount(Rectangle area)
+        => EffectWorkers.TestIgnoreMinimumSize ? GetEffectWorkerCount(area.Width, area.Height) : RowBands.GetWorkerCount(area.Size, _image.Configuration.MaxDegreeOfParallelism);
+
     /// <summary>Rents the working storage of a color matrix: every rental comes before the first pixel that changes.</summary>
-    private void ReserveFilter()
+    private void ReserveFilter(int workers)
     {
-        _filterColors ??= ResampleWeights.Rent<ushort>(_image.Owner.Scope, 4L * Width);
+        EnsureEffectScratch(workers, EffectRows.Colors);
         EnsureFullCoverageRow();
-        if (_clipDepth != 0)
-        {
-            EnsureCoverageRow();
-        }
     }
 
     /// <summary>Applies a color matrix to pixels of a frame, in place.</summary>
@@ -127,60 +124,20 @@ internal sealed partial class DrawingSession
     /// <param name="applyClip">Whether the pixels are replaced in proportion to the coverage of the clip.</param>
     private void FilterPixels(ImageFrame frame, PixelStorage storage, ColorMatrix matrix, Rectangle area, bool applyClip)
     {
-        // Each row is computed alone: without a clip (whose coverage row is shared), the rows of a large area are split
-        // between workers, each with a row of colors of its own, rented before any pixel changes
-        var clipped = applyClip && _clipDepth != 0;
-        var workers = clipped ? 1 : RowBands.GetWorkerCount(area.Size, _image.Configuration.MaxDegreeOfParallelism);
-        if (workers is 1)
-        {
-            FilterRows(frame, storage, matrix, area, area.Top, area.Bottom, _filterColors!, clipped);
-            return;
-        }
-
-        if (_filterWorkerColors is null || _filterWorkerColors.Length < workers - 1)
-        {
-            var buffers = new PooledBuffer[workers - 1];
-            _filterWorkerColors?.CopyTo(buffers, 0);
-            var firstRented = _filterWorkerColors?.Length ?? 0;
-            var rented = firstRented;
-            try
-            {
-                for (; rented < buffers.Length; rented++)
-                {
-                    buffers[rented] = ResampleWeights.Rent<ushort>(_image.Owner.Scope, 4L * Width);
-                }
-            }
-            catch
-            {
-                // A rental that fails releases the buffers rented before it: the buffers of the session stay as they were
-                for (var i = firstRented; i < rented; i++)
-                {
-                    buffers[i].Dispose();
-                }
-
-                throw;
-            }
-
-            _filterWorkerColors = buffers;
-        }
-
-        var workerColors = _filterWorkerColors;
-        RowBands.RunParallelInBandOrder(workers, band => FilterRows(
-            frame,
-            storage,
-            matrix,
-            area,
-            area.Top + RowBands.GetBandStart(area.Height, band, workers),
-            area.Top + RowBands.GetBandStart(area.Height, band + 1, workers),
-            band is 0 ? _filterColors! : workerColors[band - 1],
-            clipped: false));
+        // Each row is computed alone, by a worker with a row of colors of its own
+        EffectWorkers.Run(
+            area.Height,
+            area.Width,
+            GetColorMatrixWorkerCount(area),
+            (Session: this, Frame: frame, Storage: storage, Matrix: matrix, Area: area, IsClipped: applyClip && _clipDepth != 0),
+            static (state, start, end, worker) => state.Session.FilterRows(state.Frame, state.Storage, state.Matrix, state.Area, state.Area.Top + start, state.Area.Top + end, worker, state.IsClipped));
     }
 
     /// <summary>Applies a color matrix to rows <paramref name="top"/> to <paramref name="bottom"/> - 1 of an area of a frame, in place.</summary>
-    private void FilterRows(ImageFrame frame, PixelStorage storage, ColorMatrix matrix, Rectangle area, int top, int bottom, PooledBuffer colorRow, bool clipped)
+    private void FilterRows(ImageFrame frame, PixelStorage storage, ColorMatrix matrix, Rectangle area, int top, int bottom, int worker, bool clipped)
     {
         var width = area.Width;
-        var colors = unsafe(MemoryMarshal.Cast<byte, ushort>(colorRow.Span))[..(4 * width)];
+        var colors = _effectScratch[worker]!.Colors[..(4 * width)];
         ReadOnlySpan<uint> full = unsafe(MemoryMarshal.Cast<byte, uint>(_blurCoverage!.Span))[..width];
         for (var y = top; y < bottom; y++)
         {
@@ -191,7 +148,7 @@ internal sealed partial class DrawingSession
 
             var column = area.Left;
             var run = full;
-            if (clipped && !ApplyClip(y, ref column, ref run, out _))
+            if (clipped && !ApplyClip(y, ref column, ref run, out _, GetEffectClipRow(worker)))
                 continue;
 
             // A floating-point frame gets the colors of the matrix in place, unclipped
@@ -248,21 +205,6 @@ internal sealed partial class DrawingSession
 
                 start = end;
             }
-        }
-    }
-
-    private void DisposeFilters()
-    {
-        _filterColors?.Dispose();
-        _filterColors = null;
-        if (_filterWorkerColors is not null)
-        {
-            foreach (var buffer in _filterWorkerColors)
-            {
-                buffer.Dispose();
-            }
-
-            _filterWorkerColors = null;
         }
     }
 }

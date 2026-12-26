@@ -41,13 +41,19 @@ public sealed class ComponentTransferPrimitive : FilterPrimitive
 
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
-        var input = context.GetInput(0).Values;
+        var processor = context.Processor;
+        processor.ForRows(subregion, (Primitive: this, Processor: processor, Input: context.GetInput(0), Result: result, Area: subregion), static (state, top, bottom) =>
+            state.Primitive.EvaluateRows(state.Processor, state.Input.Values, state.Result, state.Area, top, bottom));
+    }
+
+    private void EvaluateRows(FilterProcessor processor, ReadOnlySpan<float> input, FilterSurface result, Rectangle subregion, int top, int bottom)
+    {
         var values = result.Values;
-        for (var y = subregion.Top; y < subregion.Bottom; y++)
+        for (var y = top; y < bottom; y++)
         {
             if ((y & 63) == 0)
             {
-                context.Processor.CancellationToken.ThrowIfCancellationRequested();
+                processor.CancellationToken.ThrowIfCancellationRequested();
             }
 
             var offset = result.IndexOf(subregion.Left, y);

@@ -58,7 +58,7 @@ public sealed class DropShadowPrimitive : FilterPrimitive
 
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
-        context.GetInput(0).Values.CopyTo(result.Values);
+        context.Processor.Copy(context.GetInput(0), result, result.Bounds);
         var (red, green, blue, alpha) = context.GetColor(Color);
         var processor = context.Processor;
         var edges = processor.Edges;
@@ -74,6 +74,6 @@ public sealed class DropShadowPrimitive : FilterPrimitive
             processor.Extent = extent;
         }
 
-        FilterGraphContext.ClearOutside(result, subregion);
+        processor.ClearOutside(result, subregion);
     }
 }

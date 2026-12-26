@@ -30,8 +30,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// batch, a difference row and a row of coverages for the pieces, the products of the coverages with the clip and the
 /// opacity, the colors with the opacity of the brush, and a copy of the paint
 /// (<see cref="PaintEvaluator.CreateWorker"/>). A paint that has no copy for another thread (a gradient mixed in a paint
-/// profile) is composited on the calling thread, and so are the texts, the masks of the clips, the color glyphs, the
-/// blurs, the shadows and the filters, which do not go through <see cref="PaintRows"/>.
+/// profile) is composited on the calling thread, and so are the texts, the masks of the clips and the color glyphs, which
+/// do not go through <see cref="PaintRows"/>. The blurs, the shadows and the filters do not either: their passes over the
+/// rows or the columns of a layer have workers of their own (<see cref="EffectWorkers"/>).
 /// </para>
 /// <para>
 /// <b>Failures.</b> A batch that fails stops the sweep at the next batch, and the exception is the one of the earliest

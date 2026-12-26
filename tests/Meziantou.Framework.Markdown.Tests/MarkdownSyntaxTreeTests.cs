@@ -5303,6 +5303,26 @@ public sealed class MarkdownSyntaxTreeTests
     }
 
     [Theory]
+    [InlineData(" a\n    | b |\n|---|\n| c |\n", " a\n# h\n\n| b |\n|---|\n| c |\n", "| b |\n|---|\n| c |\n")]
+    [InlineData("a\n\t| b |\n|---|\n", "a\n# h\n\n| b |\n|---|\n", "| b |\n|---|\n")]
+    [InlineData("> a\n>     | b |\n> |---|\n", "> a\n> # h\n>\n> | b |\n> |---|\n", "> | b |\n> |---|\n")]
+    [InlineData("- a\n      | b |\n  |---|\n", "- a\n  # h\n\n  | b |\n  |---|\n", "- | b |\n  |---|\n")]
+    [InlineData("[a]: /u\n    b\n", "[a]: /u\n# h\n\nb\n", "b\n")]
+    [InlineData("- [a]: /u\n      b\n", "- [a]: /u\n  # h\n\n  b\n", "- b\n")]
+    public void EditsBeforeABlockThatIsIndentedAsItContinuesTheOneBeforeIt(string markdown, string inserted, string removed)
+    {
+        foreach (var tables in new[] { MarkdownExtensions.Tables, MarkdownExtensions.PipeTables })
+        {
+            // Without the block before it, the indentation of the first line would make it an indented code block
+            var tree = MarkdownSyntaxTree.ParseText(markdown, new MarkdownParseOptions { Extensions = tables });
+            var blocks = tree.GetRoot().DescendantNodes().OfType<MarkdownBlockSyntax>().Where(block => block is MarkdownParagraphSyntax or MarkdownTableSyntax or MarkdownLinkReferenceDefinitionSyntax).ToList();
+            Assert.HasCount(2, blocks);
+            Assert.Equal(inserted, tree.InsertBlocksBefore(blocks[1], "# h\n\n").GetRoot().ToFullString());
+            Assert.Equal(removed, tree.RemoveBlock(blocks[0]).GetRoot().ToFullString());
+        }
+    }
+
+    [Theory]
     [InlineData("a", "\nb\n", "a\n\nb")]
     [InlineData("```\ncode\n```\nc\n", "# t", "```\ncode\n```\n# t\nc\n")]
     [InlineData("> - a\n>   b\n", "\n  c", ">   b\n>\n>     c\n")]

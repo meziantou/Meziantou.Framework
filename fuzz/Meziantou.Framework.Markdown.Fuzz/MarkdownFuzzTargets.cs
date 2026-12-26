@@ -863,6 +863,7 @@ public static class MarkdownFuzzTargets
         "para1\r\n# h\r\npara2\r\n", "> a\n# h\n> b\n", "- \n  a\n\n  b\n", "- a\n  - -\n", "> [a]: /u\nb\n", "* a\n  > b\n  >\n* c\n", "::: a\n::: b\n```\nc\n",
         "::: a\n::: b\nc\n:::\n", "> [!NOTE]\n> text\n>\n> more\n", "> -     code\n",
         "Text\n\n   - a\n   - b\n", "Text\n\n   ```\n   a\n   ```\n", "  - \tind\n", ">- \tx\n", ">- - \tx\n", "- Text\n\n     - a\n     - b\n", "> a\n>\n\nb\n",
+        " a\n    | b |\n|---|\n", "- a\n      | b |\n  |---|\n", "> [a]: /u\n>     b\n",
     ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetEditSeeds() => EditSeeds.Select((text, index) => FuzzSeed.FromText($"edit-{index + 1}", text)).Concat(GetExtensionSeeds());

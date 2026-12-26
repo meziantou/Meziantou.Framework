@@ -3,6 +3,7 @@ using System.Text;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Metadata;
+using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
@@ -487,9 +488,9 @@ public sealed class PdfRendererTests
     [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /DCTDecode", typeof(InvalidPdfContentException))]
     [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /JPXDecode", typeof(InvalidPdfContentException))]
     [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Mask 6 0 R", "/Width 1 /Height 1 /BitsPerComponent 1 /ImageMask true /Filter /DCTDecode", typeof(InvalidPdfContentException))]
-    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 40000 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", typeof(PdfResourceLimitException))]
-    [InlineData("/Width 40000 /Height 1 /BitsPerComponent 1 /ImageMask true", "", typeof(PdfResourceLimitException))]
-    [InlineData("/Width 40000 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB", "", typeof(PdfResourceLimitException))]
+    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 2000000 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", typeof(PdfResourceLimitException))]
+    [InlineData("/Width 2000000 /Height 1 /BitsPerComponent 1 /ImageMask true", "", typeof(PdfResourceLimitException))]
+    [InlineData("/Width 2000000 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB", "", typeof(PdfResourceLimitException))]
     public void ImagesWhoseMaskCannotBeDecodedAreNotDrawn(string image, string mask, Type exceptionType)
     {
         PdfDocument Open() => OpenHandWritten(
@@ -569,6 +570,158 @@ public sealed class PdfRendererTests
 
         AssertColor(Pixel(image, 25, 50), r1, g1, b1);
         AssertColor(Pixel(image, 75, 50), r2, g2, b2);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AReducedImageKeepsItsThinLines(bool isStencil)
+    {
+        // An image of 1000 x 100 pixels, whose columns 5, 15, 25... are black, on 100 x 100 pixels: a tenth of each pixel is black
+        byte[] row = isStencil
+            ? [.. Enumerable.Range(0, 125).Select(i => (byte)Enumerable.Range(0, 8).Sum(bit => ((i * 8) + bit) % 10 == 5 ? 0 : 0x80 >> bit))]
+            : [.. Enumerable.Range(0, 1000).Select(x => (byte)(x % 10 == 5 ? 0 : 255))];
+        var samples = string.Concat(Enumerable.Repeat(Convert.ToHexString(row), 100));
+
+        using var image = RenderHandWritten(
+            "0 0 0 rg q 100 0 0 100 0 0 cm /Im1 Do Q",
+            "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(samples + ">", " /Type /XObject /Subtype /Image /Width 1000 /Height 100 /Filter /ASCIIHexDecode" + (isStencil ? " /ImageMask true /BitsPerComponent 1" : " /ColorSpace /DeviceGray /BitsPerComponent 8")));
+
+        for (var x = 0; x < 100; x++)
+        {
+            AssertColor(Pixel(image, x, 50), 230, 230, 230, tolerance: 3);
+        }
+    }
+
+    [Fact]
+    public void AJpegImageWithoutItsEndMarkerIsDrawn()
+    {
+        using var source = new Image<Rgba32>(64, 64, new Rgba32(255, 0, 0));
+        var jpeg = Encode(source, new Imaging.Formats.JpegEncoder());
+        Assert.EndsWith("\u00FF\u00D9", jpeg, StringComparison.Ordinal);
+
+        using var image = RenderHandWritten(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q",
+            "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(jpeg[..^2], " /Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode"));
+
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0, tolerance: 3);
+    }
+
+    [Fact]
+    public void AnImageLongerThanTheImagesOfImagingIsDrawn()
+    {
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxWidth = 40_000 } };
+        using var source = new Image<Rgba32>(40_000, 8, new Rgba32(255, 0, 0), configuration);
+
+        using var image = RenderHandWritten(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q",
+            "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encode(source, new Imaging.Formats.JpegEncoder()), " /Type /XObject /Subtype /Image /Width 40000 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode"));
+
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0, tolerance: 3);
+    }
+
+    [Fact]
+    public void ACompressedImageLargerThanTheLimitIsDrawnReduced()
+    {
+        // 104 million pixels, black on the left and white on the right: the page has a red background
+        const int Width = 16_000;
+        const int Height = 6_500;
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxFramePixels = (long)Width * Height } };
+        using var source = new Image<Gray8>(Width, Height, configuration);
+        source.Frames[0].ProcessPixelRows(rows =>
+        {
+            for (var y = 0; y < rows.Height; y++)
+            {
+                rows.GetRowSpan(y)[(Width / 2)..].Fill(new Gray8(255));
+            }
+        });
+        var stream = HandWrittenPdf.Stream(Encode(source, new Imaging.Formats.JpegEncoder()), " /Type /XObject /Subtype /Image /Width 16000 /Height 6500 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode");
+        var document = OpenHandWritten("1 0 0 rg 0 0 100 100 re f q 100 0 0 100 0 0 cm /Im1 Do Q", "<< /XObject << /Im1 5 0 R >> >>", objects: stream);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false });
+
+        AssertColor(Pixel(image, 25, 50), 0, 0, 0, tolerance: 3);
+        AssertColor(Pixel(image, 75, 50), 255, 255, 255, tolerance: 3);
+
+        // The images that are extracted keep their resolution
+        Assert.Throws<PdfResourceLimitException>(() => document.Pages[0].GetImages()[0].Decode());
+    }
+
+    [Theory]
+    [InlineData("/Mask")]
+    [InlineData("/SMask")]
+    public void AMaskLargerThanTheLimitIsAppliedReduced(string entry)
+    {
+        // A mask of 120 million pixels, whose left half hides the image
+        const int RowBytes = 20_000 / 8;
+        var row = new byte[RowBytes];
+        row.AsSpan(entry == "/Mask" ? 0 : RowBytes / 2, RowBytes / 2).Fill(0xFF);
+        var mask = Encoding.Latin1.GetString(FlateFilter.Encode([.. Enumerable.Repeat(row, 6_000).SelectMany(value => value)]));
+
+        using var image = RenderHandWritten(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q",
+            "<< /XObject << /Im1 5 0 R >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream("\u00FF\u0000\u0000", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 " + entry + " 6 0 R"),
+                HandWrittenPdf.Stream(mask, " /Type /XObject /Subtype /Image /Width 20000 /Height 6000 /BitsPerComponent 1 /Filter /FlateDecode" + (entry == "/Mask" ? " /ImageMask true" : " /ColorSpace /DeviceGray")),
+            ]);
+
+        AssertColor(Pixel(image, 25, 50), 255, 255, 255);
+        AssertColor(Pixel(image, 75, 50), 255, 0, 0);
+    }
+
+    [Theory]
+    [InlineData("/Width 30000 /Height 30000 /BitsPerComponent 1 /ColorSpace /DeviceGray", "")]
+    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 30000 /Height 30000 /BitsPerComponent 1 /ColorSpace /DeviceGray")]
+    public void AnImageBeyondTheLimitsIsSkippedAndNotThePage(string image, string mask)
+    {
+        using var rendered = RenderHandWritten(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q 1 0 0 rg 0 0 50 100 re f",
+            "<< /XObject << /Im1 5 0 R >> >>",
+            objects: [HandWrittenPdf.Stream("\u0001", " /Type /XObject /Subtype /Image " + image), HandWrittenPdf.Stream("\u0001", " /Type /XObject /Subtype /Image " + mask)]);
+
+        AssertColor(Pixel(rendered, 25, 50), 255, 0, 0);
+        AssertColor(Pixel(rendered, 75, 50), 255, 255, 255);
+    }
+
+    [Fact]
+    public void AContentStreamThatIsAJbig2BitmapIsSkipped()
+    {
+        // The page information segment of a bitmap of 100000 x 100000 pixels, larger than the limit of the filter
+        const string Bitmap = "0000000030000100000013000186A0000186A00000000000000000010000>";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents [4 0 R 5 0 R] >>")
+            .Add(4, HandWrittenPdf.Stream("1 0 0 rg 0 0 100 100 re f"))
+            .Add(5, HandWrittenPdf.Stream(Bitmap, " /Filter [/ASCIIHexDecode /JBIG2Decode]"));
+        var page = PdfDocument.Open(file.ToArray()).Pages[0];
+
+        using var image = PdfRenderer.RenderPage(page, new PdfRenderOptions { UseSystemFonts = false });
+
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0);
+        Assert.Throws<PdfResourceLimitException>(() => page.GetContentData());
+    }
+
+    [Theory]
+    [InlineData("10 50.5 80 0 re f", 10, 50, 90, 51)]
+    [InlineData("90 50.5 -80 0 re f*", 10, 50, 90, 51)]
+    [InlineData("50 10 0 80 re f", 50, 10, 51, 90)]
+    [InlineData("50.7 10 0 80 re f", 50, 10, 51, 90)]
+    [InlineData("q 0 1 -1 0 100 0 cm 10 49.5 80 0 re f Q", 50, 10, 51, 90)]
+    [InlineData("10 50 0 0 re f", 0, 0, 0, 0)]
+    [InlineData("10 50 80 0 re n", 0, 0, 0, 0)]
+    [InlineData("10 50 80 0 re W n 0 0 100 100 re f", 0, 0, 0, 0)]
+    public void FilledRectanglesWithoutWidthOrHeightAreOnePixelThick(string content, int left, int bottom, int right, int top)
+    {
+        using var image = RenderHandWritten("1 0 0 rg " + content);
+
+        Assert.Equal((right - left) * (top - bottom), CountPixels(image, pixel => pixel != new Rgba32(255, 255, 255)));
+        Assert.Equal((right - left) * (top - bottom), CountPixels(image, left, bottom, right, top, pixel => pixel == new Rgba32(255, 0, 0)));
     }
 
     [Fact]

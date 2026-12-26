@@ -14,6 +14,9 @@ internal sealed partial class ContentRenderer
 
     private VectorPathBuilder? _path;
     private int _pathSegments;
+
+    // The rectangles of the path without width or without height, which its area does not have
+    private List<RectangleD>? _thinRectangles;
     private bool _hasCurrentPoint;
     private double _currentX;
     private double _currentY;
@@ -81,6 +84,11 @@ internal sealed partial class ContentRenderer
         LineTo(x + width, y + height);
         LineTo(x, y + height);
         ClosePath();
+        if ((width == 0) != (height == 0))
+        {
+            _thinRectangles ??= [];
+            _thinRectangles.Add(new RectangleD(Math.Min(x, x + width), Math.Min(y, y + height), Math.Abs(width), Math.Abs(height)));
+        }
     }
 
     /// <summary>Creates the path of a rectangle of user space; <see langword="null"/> for a rectangle beyond the coordinates the canvas draws.</summary>
@@ -111,7 +119,9 @@ internal sealed partial class ContentRenderer
     {
         var builder = _path;
         var clip = _pendingClip;
+        var thinRectangles = _thinRectangles;
         _path = null;
+        _thinRectangles = null;
         _pathSegments = 0;
         _hasCurrentPoint = false;
         _pendingClip = null;
@@ -142,6 +152,10 @@ internal sealed partial class ContentRenderer
             else if (fill is { } fillRule)
             {
                 FillUserPath(canvas, path, fillRule);
+                if (thinRectangles is not null)
+                {
+                    FillThinRectangles(canvas, thinRectangles);
+                }
             }
             else if (stroke)
             {
@@ -262,6 +276,53 @@ internal sealed partial class ContentRenderer
             return;
 
         Paint(canvas, stroke: false, (Path: devicePath, FillRule: fillRule), static (target, brush, fill) => target.Fill(brush, fill.Path, fill.FillRule), devicePath.Bounds);
+    }
+
+    /// <summary>
+    /// Fills the rectangles that have no width or no height. A shape paints all the pixels it touches, so that it never
+    /// disappears (10.7.4): applications draw the rules of tables this way. They are one pixel thick.
+    /// </summary>
+    private void FillThinRectangles(DrawingCanvas canvas, List<RectangleD> rectangles)
+    {
+        if (!TryGetDeviceTransform(_state.Ctm, out var transform))
+            return;
+
+        var builder = new VectorPathBuilder();
+        var isEmpty = true;
+        foreach (var rectangle in rectangles)
+        {
+            _cache.Charge(4);
+            var start = transform.Transform(new PointD(rectangle.Left, rectangle.Top));
+            var end = transform.Transform(new PointD(rectangle.Right, rectangle.Bottom));
+            var (dx, dy) = (end.X - start.X, end.Y - start.Y);
+            var length = double.Hypot(dx, dy);
+            if (!(length > 0) || !IsDrawable(start) || !IsDrawable(end))
+                continue;
+
+            // The row or the column of pixels that a horizontal or a vertical line is in; the pixels around another line
+            var (offsetX, offsetY) = (-dy / length / 2, dx / length / 2);
+            if (Math.Abs(dy) < 1e-6)
+            {
+                start = new PointD(start.X, Math.Floor(start.Y) + 0.5);
+                end = new PointD(end.X, start.Y);
+            }
+            else if (Math.Abs(dx) < 1e-6)
+            {
+                start = new PointD(Math.Floor(start.X) + 0.5, start.Y);
+                end = new PointD(start.X, end.Y);
+            }
+
+            builder.MoveTo(start.X + offsetX, start.Y + offsetY).LineTo(end.X + offsetX, end.Y + offsetY).LineTo(end.X - offsetX, end.Y - offsetY).LineTo(start.X - offsetX, start.Y - offsetY).Close();
+            isEmpty = false;
+        }
+
+        if (isEmpty)
+            return;
+
+        var path = builder.Build();
+        Paint(canvas, stroke: false, path, static (target, brush, fill) => target.Fill(brush, fill, FillRule.NonZero), path.Bounds);
+
+        static bool IsDrawable(PointD point) => Math.Abs(point.X) < MaxCoordinate && Math.Abs(point.Y) < MaxCoordinate;
     }
 
     // Apart from PaintPath, whose other operators then allocate no closure

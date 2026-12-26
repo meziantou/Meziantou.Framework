@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Formats;
@@ -33,8 +34,9 @@ public static partial class PdfFuzzTargets
     private static readonly PdfName EncodedByteAlignName = PdfName.Create("EncodedByteAlign");
     private static readonly PdfName EndOfBlockName = PdfName.Create("EndOfBlock");
     private static readonly PdfName Jbig2GlobalsName = PdfName.Create("JBIG2Globals");
+    private static readonly PdfName BrotliDictionaryName = PdfName.Create("D");
 
-    private static readonly string[] FilterNames = ["FlateDecode", "LZWDecode", "ASCIIHexDecode", "ASCII85Decode", "RunLengthDecode", "DCTDecode", "JPXDecode", "CCITTFaxDecode", "JBIG2Decode"];
+    private static readonly string[] FilterNames = ["FlateDecode", "LZWDecode", "ASCIIHexDecode", "ASCII85Decode", "RunLengthDecode", "DCTDecode", "JPXDecode", "CCITTFaxDecode", "JBIG2Decode", "BrotliDecode"];
 
     private static readonly int[] CcittKValues = [-1, 0, 1, 2, 4, -5, int.MaxValue];
     private static readonly int[] CcittColumnValues = [0, -1, 1, 7, 8, BitmapWidth - 1, BitmapWidth + 1, 1728, 65536, int.MaxValue];
@@ -61,7 +63,7 @@ public static partial class PdfFuzzTargets
     private static readonly string[] DocumentTokens =
     [
         "<<", ">>", "[", "]", "(", ")", "<", ">", "/", "%", " R", " obj", "endobj", "stream\n", "\nendstream", "xref", "trailer", "startxref", "null", "true",
-        "/Length", "/Filter", "/FlateDecode", "/LZWDecode", "/ASCII85Decode", "/ASCIIHexDecode", "/RunLengthDecode", "/DCTDecode", "/DecodeParms", "/Predictor 12", "/Columns 4",
+        "/Length", "/Filter", "/FlateDecode", "/LZWDecode", "/ASCII85Decode", "/ASCIIHexDecode", "/RunLengthDecode", "/DCTDecode", "/BrotliDecode", "/DecodeParms", "/Predictor 12", "/Columns 4",
         "/Type", "/Pages", "/Kids", "/Count", "/Parent", "/Contents", "/Resources", "/Font", "/XObject", "/Prev", "/XRefStm", "/ObjStm", "/W [1 2 1]", "/Index",
         "/Encrypt", "/V", "/R", "/O", "/U", "/P", "/CF", "/StmF", "/StrF", "/Annots", "/Outlines", "/StructTreeRoot", "/EmbeddedFiles", "/Metadata", "/AcroForm", "/Sig",
         "BT", "ET", "Tf", "Tj", "TJ", "Td", "Tm", "Do", "q", "Q", "cm", "BI", "ID", "EI", "-1", "0", "4294967296", "99999999999", "1e9", "-.5", "#", "\\", "\0",
@@ -520,7 +522,7 @@ public static partial class PdfFuzzTargets
     /// The first byte selects the filter, and the four next ones its parameters; the rest is the encoded data. Decoding it
     /// only throws <see cref="PdfException"/>, within the limit of the decoded length. The parameters are the predictors
     /// of the general filters, the coding, the size and the alignment of the CCITT filter, or the global segments of the
-    /// JBIG2 filter (the first bytes of the data, as many as the parameter says).
+    /// JBIG2 filter or the dictionary of the Brotli filter (the first bytes of the data, as many as the parameter says).
     /// </summary>
     [FuzzTarget("pdf-filters", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetFilterSeeds))]
@@ -529,6 +531,7 @@ public static partial class PdfFuzzTargets
     {
         var name = FuzzReader.Pick(FilterNames, filter);
         PdfDictionary? parameters;
+        byte[] brotliDictionary = [];
         switch (name)
         {
             case "CCITTFaxDecode":
@@ -555,6 +558,15 @@ public static partial class PdfFuzzTargets
 
                 break;
 
+            case "BrotliDecode" when parameterSet % 3 == 2:
+                var dictionaryLength = Math.Min(first, data.Length);
+                brotliDictionary = data[..dictionaryLength].ToArray();
+                var dictionaryStream = new PdfStream();
+                dictionaryStream.SetData(brotliDictionary);
+                parameters = new PdfDictionary { [BrotliDictionaryName] = dictionaryStream };
+                data = data[dictionaryLength..];
+                break;
+
             default:
                 parameters = parameterSet % 3 != 0 ? null : new PdfDictionary
                 {
@@ -578,6 +590,34 @@ public static partial class PdfFuzzTargets
         }
 
         FuzzAssert.True(decoded.Length <= Limit, $"The filter {name} decoded {decoded.Length} bytes, beyond the limit of {Limit}");
+
+        if (name == "BrotliDecode" && parameters is null)
+        {
+            // Valid data is decoded in one call as it is by blocks
+            var expected = new byte[Limit];
+            if (BrotliDecoder.TryDecompress(data, expected, out var length))
+            {
+                FuzzAssert.True(decoded.AsSpan().SequenceEqual(expected.AsSpan(0, length)), "The Brotli data is not decoded as the platform decodes it");
+            }
+        }
+
+        if (brotliDictionary.Length > 0)
+        {
+            // The rewritten stream is valid Brotli data, which produces the dictionary, then the data
+            var expected = new byte[brotliDictionary.Length + Limit];
+            if (BrotliDecoder.TryDecompress(BrotliDictionaryStream.Create(data, brotliDictionary, out _), expected, out var length))
+            {
+                FuzzAssert.True(expected.AsSpan(0, length).StartsWith(brotliDictionary), "The rewritten Brotli data does not start with its dictionary");
+                FuzzAssert.True(decoded.AsSpan().SequenceEqual(expected.AsSpan(brotliDictionary.Length, length - brotliDictionary.Length)), "The Brotli data with a dictionary is not decoded as the platform decodes the rewritten data");
+            }
+        }
+    }
+
+    private static byte[] EncodeBrotli(byte[] data)
+    {
+        var output = new byte[BrotliEncoder.GetMaxCompressedLength(data.Length)];
+        FuzzAssert.True(BrotliEncoder.TryCompress(data, output, out var length), "The seed is not compressed");
+        return output[..length];
     }
 
     private static byte[] DecodeFilter(byte[] data, string filter, PdfDictionary? parameters, long limit)
@@ -655,6 +695,7 @@ public static partial class PdfFuzzTargets
             {
                 "FlateDecode" => FlateFilter.Encode(plain),
                 "LZWDecode" => LzwFilter.Encode(plain),
+                "BrotliDecode" => EncodeBrotli(plain),
                 "ASCIIHexDecode" => AsciiHexFilter.Encode(plain),
                 "ASCII85Decode" => Ascii85Filter.Encode(plain),
                 "RunLengthDecode" => RunLengthFilter.Encode(plain),
@@ -667,6 +708,12 @@ public static partial class PdfFuzzTargets
                 yield return (FilterNames[i] + "-predictor", [(byte)i, 0, 1, 5, 2 + (6 * 3), .. encoded]);
             }
         }
+
+        // Written by the reference encoder ("brotli -q 11 -D dictionary")
+        var brotli = (byte)Array.IndexOf(FilterNames, "BrotliDecode");
+        var brotliDictionary = "q\nBT\n/F1 12 Tf\n72 720 Td\n(Hello) Tj\nET\nQ\n"u8.ToArray();
+        yield return ("BrotliDecode-dictionary", [brotli, 2, (byte)brotliDictionary.Length, 0, 0, .. brotliDictionary, .. Convert.FromHexString("A14001C02F01D30C0031C8300A07870EED23")]);
+        yield return ("BrotliDecode-unused-dictionary", [brotli, 2, (byte)brotliDictionary.Length, 0, 0, .. brotliDictionary, .. EncodeBrotli(plain)]);
 
         var ccitt = (byte)Array.IndexOf(FilterNames, "CCITTFaxDecode");
         yield return ("CCITTFaxDecode-modified-huffman", [ccitt, 0, 0, 0, 0, .. EncodeCcitt(TiffCompression.CcittModifiedHuffman)]);

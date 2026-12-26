@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Meziantou.Framework.Imaging;
@@ -197,6 +198,175 @@ public sealed class PdfFilterTests
         var parameters = new PdfDictionary { [PdfNames.Predictor] = PdfInteger.Get(12), [PdfNames.Columns] = PdfInteger.Get(6) };
 
         Assert.Equal(data, Predictor.Decode(Predictor.EncodePngUp(data, 6), parameters, Limit));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(100_000)]
+    public void BrotliRoundTrip(int length)
+    {
+        byte[] data = [.. Enumerable.Range(0, length).Select(i => (byte)(i * i % 251))];
+        var stream = new PdfStream(new PdfDictionary { [PdfNames.Filter] = PdfNames.BrotliDecode });
+        stream.SetEncodedData(EncodeBrotli(data));
+
+        Assert.Equal(data, stream.GetDecodedData());
+        Assert.Equal(data, BrotliFilter.Decode(EncodeBrotli(data), parameters: null, length));
+        if (length > 1)
+        {
+            Assert.Throws<PdfResourceLimitException>(() => BrotliFilter.Decode(EncodeBrotli(data), parameters: null, length - 1));
+        }
+    }
+
+    [Fact]
+    public void BrotliWithAPredictor()
+    {
+        var parameters = new PdfDictionary { [PdfNames.Predictor] = PdfInteger.Get(2), [PdfNames.Columns] = PdfInteger.Get(3) };
+        var stream = new PdfStream(new PdfDictionary { [PdfNames.Filter] = PdfNames.BrotliDecode, [PdfNames.DecodeParms] = parameters });
+        stream.SetEncodedData(EncodeBrotli([10, 5, 5]));
+
+        Assert.Equal(new byte[] { 10, 15, 20 }, stream.GetDecodedData());
+    }
+
+    [Fact]
+    public void BrotliKeepsTheDataBeforeDamage()
+    {
+        // Data that does not compress
+        byte[] data = [.. Enumerable.Range(0, 6250).SelectMany(i => System.Security.Cryptography.SHA256.HashData(BitConverter.GetBytes(i)))];
+        var encoded = EncodeBrotli(data);
+
+        var decoded = BrotliFilter.Decode(encoded.AsMemory(0, encoded.Length / 2), parameters: null, Limit);
+
+        Assert.True(decoded.Length is > 0 and < 200_000);
+        Assert.True(data.AsSpan().StartsWith(decoded));
+        Assert.Throws<InvalidPdfContentException>(() => BrotliFilter.Decode(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, parameters: null, Limit));
+    }
+
+    // The Brotli data of the tests with a dictionary is written by the reference encoder ("brotli -q 11 -D dictionary")
+    private static readonly byte[] BrotliDictionary = "q\nBT\n/F1 12 Tf\n72 720 Td\n(Hello) Tj\nET\nQ\n"u8.ToArray();
+    private static readonly byte[] BrotliDictionaryContent = "q\nBT\n/F1 12 Tf\n72 700 Td\n(World) Tj\nET\nQ\n"u8.ToArray();
+    private static readonly byte[] BrotliDictionaryEncodedContent = Convert.FromHexString("A14001C02F01D30C0031C8300A07870EED23");
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("FlateDecode")]
+    [InlineData("BrotliDecode")]
+    public void BrotliWithADictionary(string? dictionaryFilter)
+    {
+        var dictionary = new PdfStream();
+        switch (dictionaryFilter)
+        {
+            case null:
+                dictionary.SetData(BrotliDictionary);
+                break;
+            case "FlateDecode":
+                dictionary.SetEncodedData(FlateFilter.Encode(BrotliDictionary), PdfNames.FlateDecode);
+                break;
+            default:
+                dictionary.SetEncodedData(EncodeBrotli(BrotliDictionary), PdfNames.BrotliDecode);
+                break;
+        }
+
+        var stream = new PdfStream();
+        stream.SetEncodedData(BrotliDictionaryEncodedContent, PdfNames.BrotliDecode, CreateBrotliParameters(dictionary));
+
+        Assert.Equal(BrotliDictionaryContent, stream.GetDecodedData());
+    }
+
+    [Fact]
+    public void BrotliWithADictionaryAndAPredictor()
+    {
+        var parameters = CreateBrotliParameters(BrotliDictionary);
+        parameters[PdfNames.Predictor] = PdfInteger.Get(2);
+        parameters[PdfNames.Columns] = PdfInteger.Get(BrotliDictionaryContent.Length);
+        var stream = new PdfStream();
+        stream.SetEncodedData(BrotliDictionaryEncodedContent, PdfNames.BrotliDecode, parameters);
+
+        var sum = 0;
+        byte[] expected = [.. BrotliDictionaryContent.Select(value => (byte)(sum += value))];
+        Assert.Equal(expected, stream.GetDecodedData());
+    }
+
+    [Fact]
+    public void BrotliWithALongDictionary()
+    {
+        // The dictionary is longer than an uncompressed meta-block of the rewritten stream, and than the buffer that skips it
+        var dictionary = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Range(0, 9000).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i * 7919 % 10007} 0 l\n"))));
+        byte[] expected = [.. dictionary.AsSpan(100, 3000), .. dictionary.AsSpan(dictionary.Length - 50000, 20000), .. dictionary.AsSpan(40000, 1000)];
+        var encoded = Convert.FromHexString("F1F8EDC22F0D021363331FABECB37CE8A69D7E1B0090F34D761180AA13E8CF35");
+
+        Assert.HasCount(80008, dictionary);
+        Assert.Equal(expected, BrotliFilter.Decode(encoded, CreateBrotliParameters(dictionary), Limit));
+
+        // The bytes decoded before the damage are kept, without the dictionary
+        var truncated = BrotliFilter.Decode(encoded.AsMemory(0, encoded.Length - 3), CreateBrotliParameters(dictionary), Limit);
+        Assert.True(truncated.Length > 0 && truncated.Length < expected.Length);
+        Assert.True(expected.AsSpan().StartsWith(truncated));
+    }
+
+    [Fact]
+    public void BrotliWithADictionaryChecksTheLimit()
+    {
+        var parameters = CreateBrotliParameters(BrotliDictionary);
+
+        // The length of the dictionary is not part of the length of the data
+        Assert.Equal(BrotliDictionaryContent, BrotliFilter.Decode(BrotliDictionaryEncodedContent, parameters, BrotliDictionaryContent.Length));
+        Assert.Throws<PdfResourceLimitException>(() => BrotliFilter.Decode(BrotliDictionaryEncodedContent, parameters, BrotliDictionaryContent.Length - 1));
+    }
+
+    [Fact]
+    public void BrotliWithAnEmptyDictionary()
+    {
+        Assert.Equal(new byte[] { 1, 2, 3 }, BrotliFilter.Decode(EncodeBrotli([1, 2, 3]), CreateBrotliParameters([]), Limit));
+    }
+
+    [Fact]
+    public void BrotliWithADictionaryAndInvalidData()
+    {
+        Assert.Throws<InvalidPdfContentException>(() => BrotliFilter.Decode(ReadOnlyMemory<byte>.Empty, CreateBrotliParameters(BrotliDictionary), Limit));
+        Assert.Throws<InvalidPdfContentException>(() => BrotliFilter.Decode(BrotliDictionaryEncodedContent.AsMemory(0, 4), CreateBrotliParameters(BrotliDictionary), Limit));
+    }
+
+    [Fact]
+    public void BrotliWithADictionaryCompressedWithItselfIsInvalid()
+    {
+        var dictionary = new PdfStream();
+        dictionary.SetEncodedData(BrotliDictionaryEncodedContent, PdfNames.BrotliDecode, CreateBrotliParameters(dictionary));
+
+        Assert.Throws<InvalidPdfContentException>(() => dictionary.GetDecodedData());
+    }
+
+    [Fact]
+    public void BrotliWithAnUnsupportedDictionary()
+    {
+        // The literal tree of the first literal depends on the bytes before it
+        var encoded = Convert.FromHexString(
+            "A13806C0FF3CB06332D8AA899183471A60B7084C0CDB465FCE7E60550CCC33D7893AC4C173E0BE51BCBAE8A15C00600030CA31837219CF7F56F5EB6632DD7C9F58D022A75CDEDF0FD37A5E4F464AAE1635CBE907A88A1BA48BCDE90555CEF5DAEC7A84E1" +
+            "74F3F67F9C54EDB83D4ED71F697941D18DA7A727927C33ADE7F734FC202F960F118A6767FD367F495E37DB6EB4BEFD01251949374FF717C679BBEE37E0825F34DD767940BA1547F96877F9D048B093BC783EC5F28676790948EB6EDA9F2F6F84768CA81A00");
+        Assert.Throws<UnsupportedPdfFeatureException>(() => BrotliFilter.Decode(encoded, CreateBrotliParameters("dictionary Q"u8), Limit));
+
+        // A serialized dictionary (RFC 9841)
+        Assert.Throws<UnsupportedPdfFeatureException>(() => BrotliFilter.Decode(BrotliDictionaryEncodedContent, CreateBrotliParameters([0x91, 0x00, 0x00, 0x00]), Limit));
+    }
+
+    private static PdfDictionary CreateBrotliParameters(ReadOnlySpan<byte> dictionary)
+    {
+        var stream = new PdfStream();
+        stream.SetData(dictionary);
+        return CreateBrotliParameters(stream);
+    }
+
+    private static PdfDictionary CreateBrotliParameters(PdfStream dictionary) => new() { [PdfName.Create("D")] = dictionary };
+
+    private static byte[] EncodeBrotli(byte[] data)
+    {
+        using var output = new MemoryStream();
+        using (var brotli = new BrotliStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            brotli.Write(data);
+        }
+
+        return output.ToArray();
     }
 
     [Theory]

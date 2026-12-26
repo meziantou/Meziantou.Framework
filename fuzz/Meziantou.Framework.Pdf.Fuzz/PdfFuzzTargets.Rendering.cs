@@ -392,6 +392,50 @@ public static partial class PdfFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The data is rectangles without height or without width, of three bytes each (the first byte of the data turns the
+    /// page): each one paints the pixels it touches and only them, one pixel thick.
+    /// </summary>
+    [FuzzTarget("pdf-thin-rectangles", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetThinRectangleSeeds))]
+    [FuzzDictionary(nameof(RenderingBytes))]
+    internal static void ThinRectangles(byte options, ReadOnlySpan<byte> data)
+    {
+        const int Size = 32;
+        var isReflected = (options & 1) != 0;
+        var content = new StringBuilder(isReflected ? "1 0 0 -1 0 32 cm 0 0 0 rg " : "0 0 0 rg ");
+        var isPainted = new bool[Size * Size];
+        for (var i = 0; i + 2 < data.Length; i += 3)
+        {
+            // In the middle of a pixel in the direction of the thickness, so that the pixel does not depend on a rounding
+            var (position, start, length) = (data[i] % Size, (data[i + 1] % 40) - 4, (sbyte)data[i + 2] % 40);
+            var isVertical = (data[i] & 0x80) != 0;
+            content.Append(CultureInfo.InvariantCulture, $"{(isVertical ? $"{position}.5 {start} 0 {length}" : $"{start} {position}.5 {length} 0")} re {((options & 2) != 0 ? "f*" : "f")} ");
+            for (var along = Math.Max(0, Math.Min(start, start + length)); along < Math.Min(Size, Math.Max(start, start + length)); along++)
+            {
+                var (x, y) = isVertical ? (position, along) : (along, position);
+                isPainted[((isReflected ? y : Size - 1 - y) * Size) + x] = true;
+            }
+        }
+
+        var bytes = CreatePdfASeed(content.ToString(), "<< >>", "/MediaBox [0 0 32 32]", "");
+        using var image = PdfRenderer.RenderPage(PdfDocument.Open(bytes).Pages[0], new PdfRenderOptions { UseSystemFonts = false });
+        var pixels = Pixels(image);
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            FuzzAssert.Equal(isPainted[i] ? new Rgba32(0, 0, 0) : new Rgba32(255, 255, 255), pixels[i], $"The pixel ({i % Size}, {i / Size}) is not the one of the rectangles");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetThinRectangleSeeds()
+    {
+        yield return ("horizontal", [0, 10, 8, 16]);
+        yield return ("vertical", [1, 0x8A, 8, 16]);
+        yield return ("reversed", [2, 10, 30, 0xEC, 0x8A, 30, 0xEC]);
+        yield return ("empty", [0, 10, 8, 0]);
+        yield return ("outside", [3, 5, 0, 39, 0x85, 39, 39]);
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetNestedClipSeeds()
     {
         yield return ("none", [0]);

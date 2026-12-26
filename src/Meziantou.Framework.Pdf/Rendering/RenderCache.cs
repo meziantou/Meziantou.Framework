@@ -28,6 +28,13 @@ namespace Meziantou.Framework.Pdf.Rendering;
 /// <param name="maxCachedBytes">The largest size of the objects the caches keep, measured roughly.</param>
 internal sealed partial class RenderCache(PdfRenderOptions options, long maxCachedBytes = 256L * 1024 * 1024) : IDisposable
 {
+    // The sides of the images of the documents: scans and strips are longer than the images Imaging reads by default, and
+    // the number of pixels bounds the memory
+    private const int MaxContentImageDimension = 1 << 20;
+
+    // The pixels of a compressed image that is decoded at a reduced resolution
+    private const long MaxReducedImagePixels = 1L << 30;
+
     // The samples of the functions a page reads
     private const long MaxFunctionBytes = 256L * 1024 * 1024;
 
@@ -335,10 +342,11 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
     /// <summary>
     /// Indicates whether an exception is an error of the content of the document, which the rendering skips: a damaged
     /// object, or an image or a font beyond the limits of the libraries that decode it. The decoder of the images reports
-    /// the limits of Imaging as a <see cref="PdfResourceLimitException"/> that wraps them: the limits of the page (its
+    /// the limits of Imaging as a <see cref="PdfResourceLimitException"/> that wraps them, and marks its own
+    /// (<see cref="PdfResourceLimitException.IsImageLimit"/>): the limits of the page (its
     /// operations, the memory of its functions) are not errors of the content.
     /// </summary>
-    public static bool IsContentError(Exception exception) => exception is InvalidPdfContentException or UnsupportedPdfFeatureException or InvalidFontException or UnsupportedFontFeatureException or FontResourceLimitException or Imaging.InvalidImageContentException or Imaging.UnknownImageFormatException or Imaging.UnsupportedImageFeatureException or Imaging.ImageResourceLimitException or PdfResourceLimitException { InnerException: Imaging.ImageResourceLimitException };
+    public static bool IsContentError(Exception exception) => exception is InvalidPdfContentException or UnsupportedPdfFeatureException or InvalidFontException or UnsupportedFontFeatureException or FontResourceLimitException or Imaging.InvalidImageContentException or Imaging.UnknownImageFormatException or Imaging.UnsupportedImageFeatureException or Imaging.ImageResourceLimitException or PdfResourceLimitException { InnerException: Imaging.ImageResourceLimitException } or PdfResourceLimitException { IsImageLimit: true };
 
     /// <summary>
     /// Keeps an object (an image) until it is not used anymore, then disposes of it: with the item of the cache it is
@@ -368,6 +376,48 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
     {
         EndPage();
         ClearObjects();
+    }
+
+    /// <summary>
+    /// Gets the configuration of the images of the document: the one of the options, read leniently as viewers do (a JPEG
+    /// file without its end marker, for instance). Without one, the sides of the images have a higher limit.
+    /// </summary>
+    public ImageConfiguration ContentImageConfiguration => field ??= CreateContentImageConfiguration(Options.Configuration, ImageResourceLimits.DefaultMaxFramePixels);
+
+    /// <summary>
+    /// Gets the configuration that reads a compressed image too large to be decoded at its full resolution, or
+    /// <see langword="null"/> when such an image is an error: only the images that are drawn can lose their details, not the
+    /// ones that are extracted, converted or redacted, and the limits the application sets apply to the full resolution.
+    /// </summary>
+    public ImageConfiguration? ReducedImageConfiguration => ReducesLargeImages && Options.Configuration is null
+        ? field ??= CreateContentImageConfiguration(configuration: null, MaxReducedImagePixels)
+        : null;
+
+    /// <summary>Gets a value indicating whether the images are only drawn: the largest ones are decoded at a reduced resolution.</summary>
+    public bool ReducesLargeImages { get; init; }
+
+    private static ImageConfiguration CreateContentImageConfiguration(ImageConfiguration? configuration, long maxFramePixels)
+    {
+        if (configuration is null)
+        {
+            return new ImageConfiguration
+            {
+                DecodingStrictness = DecodingStrictness.Lenient,
+                Limits = new ImageResourceLimits { MaxWidth = MaxContentImageDimension, MaxHeight = MaxContentImageDimension, MaxFramePixels = maxFramePixels },
+            };
+        }
+
+        return new ImageConfiguration
+        {
+            DecodingStrictness = DecodingStrictness.Lenient,
+            Limits = configuration.Limits,
+            OpenExrDecoding = configuration.OpenExrDecoding,
+            Jpeg2000Decoding = configuration.Jpeg2000Decoding,
+            PnmDecoding = configuration.PnmDecoding,
+            Codecs = configuration.Codecs,
+            BufferAllocator = configuration.BufferAllocator,
+            MaxDegreeOfParallelism = configuration.MaxDegreeOfParallelism,
+        };
     }
 
     /// <summary>Creates the working storage of the outlines of a font, disposed of with the cache.</summary>

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -673,7 +674,7 @@ internal sealed class HttpCache
     }
 
     /// <summary>https://httpwg.org/specs/rfc9111.html#calculating.freshness.lifetime (a private cache), in seconds.</summary>
-    private static double GetFreshnessLifetime(HttpCacheEntry entry, Dictionary<string, string?> responseDirectives)
+    private static double GetFreshnessLifetime(HttpCacheEntry entry, IReadOnlyDictionary<string, string?> responseDirectives)
     {
         if (responseDirectives.ContainsKey("max-age"))
             return GetDeltaSeconds(responseDirectives, "max-age") ?? 0;
@@ -705,14 +706,17 @@ internal sealed class HttpCache
     }
 
     /// <summary>The directives of the <c>Cache-Control</c> headers (https://httpwg.org/specs/rfc9111.html#field.cache-control): the lowercase names and their values (unquoted), or null.</summary>
-    internal static Dictionary<string, string?> ParseCacheControl(IReadOnlyList<KeyValuePair<string, string>> headers)
+    internal static IReadOnlyDictionary<string, string?> ParseCacheControl(IReadOnlyList<KeyValuePair<string, string>> headers)
     {
-        var result = new Dictionary<string, string?>(StringComparer.Ordinal);
-        foreach (var (name, value) in headers)
+        // Most of the requests have no Cache-Control header
+        Dictionary<string, string?>? result = null;
+        for (var i = 0; i < headers.Count; i++)
         {
+            var (name, value) = headers[i];
             if (!InfraAscii.EqualsIgnoreAsciiCase(name, "Cache-Control"))
                 continue;
 
+            result ??= new Dictionary<string, string?>(StringComparer.Ordinal);
             foreach (var part in SplitDirectives(value))
             {
                 var equals = part.IndexOf('=', StringComparison.Ordinal);
@@ -735,7 +739,7 @@ internal sealed class HttpCache
             }
         }
 
-        return result;
+        return result ?? (IReadOnlyDictionary<string, string?>)ReadOnlyDictionary<string, string?>.Empty;
     }
 
     /// <summary>The directives of a <c>Cache-Control</c> value, separated by the commas that are not in a quoted string.</summary>
@@ -766,7 +770,7 @@ internal sealed class HttpCache
     }
 
     /// <summary>The delta-seconds value of a directive (https://httpwg.org/specs/rfc9111.html#delta-seconds), or null when it is missing or invalid.</summary>
-    private static double? GetDeltaSeconds(Dictionary<string, string?> directives, string name)
+    private static double? GetDeltaSeconds(IReadOnlyDictionary<string, string?> directives, string name)
         => directives.TryGetValue(name, out var value) && TryParseDeltaSeconds(value, out var seconds) ? seconds : null;
 
     /// <summary>A non-negative integer of digits; a value too large is the greatest value (https://httpwg.org/specs/rfc9111.html#delta-seconds).</summary>

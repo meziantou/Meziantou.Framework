@@ -511,7 +511,7 @@ internal sealed class BytecodeBuilder
                 or OpCode.LoadLocal or OpCode.StoreLocal
                 or OpCode.LoadName or OpCode.LoadNameOrUndefined or OpCode.LoadNameForCall or OpCode.DeleteName or OpCode.InitializeName
                 or OpCode.PushScope
-                or OpCode.LoadArgument or OpCode.LoadRestArguments or OpCode.CreateArguments or OpCode.LoadArgumentsElement or OpCode.CreateArgumentsForRead
+                or OpCode.NewObject or OpCode.LoadArgument or OpCode.LoadRestArguments or OpCode.CreateArguments or OpCode.LoadArgumentsElement or OpCode.CreateArgumentsForRead
                 or OpCode.IncrementLocal or OpCode.DecrementLocal
                 or OpCode.JumpIfLessThan or OpCode.JumpIfNotLessThan or OpCode.JumpIfLessThanOrEqual or OpCode.JumpIfNotLessThanOrEqual
                 or OpCode.JumpIfGreaterThan or OpCode.JumpIfNotGreaterThan or OpCode.JumpIfGreaterThanOrEqual or OpCode.JumpIfNotGreaterThanOrEqual

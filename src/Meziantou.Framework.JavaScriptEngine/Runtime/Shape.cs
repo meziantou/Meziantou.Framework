@@ -35,7 +35,7 @@ internal sealed class Shape : PropertyMap
 
     // The largest number of slots allocated at once for the first properties of an object (ExpectedSlotCount): the objects
     // of a constructor or of an object literal (e.g. an options object) get their slots at once, without growing them
-    private const int MaxExpectedSlotCount = 8;
+    public const int MaxExpectedSlotCount = 8;
 
     /// <summary>The shape of the ordinary objects without named properties.</summary>
     public static readonly Shape EmptyOrdinary = new(ShapeKind.Ordinary);

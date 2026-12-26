@@ -177,6 +177,38 @@ public sealed class InterpreterTests
         Assert.Equal(expected, Run(code));
     }
 
+    [Theory]
+    [InlineData("var o = { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10 }; o.k = 11; [Object.keys(o).join(''), Object.values(o).join()].join()", "abcdefghijk,1,2,3,4,5,6,7,8,9,10,11")]
+    [InlineData("var o = { __proto__: null, a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10 }; [Object.getPrototypeOf(o), Object.keys(o).join('')].join()", ",abcdefghij")]
+    [InlineData("var o = { a: 1, a: 2, b: 1, b: 2, c: 1, c: 2, d: 1, d: 2, e: 1, e: 2 }; o.f = 3; JSON.stringify(o)", "{\"a\":2,\"b\":2,\"c\":2,\"d\":2,\"e\":2,\"f\":3}")]
+    [InlineData("var x = 'x'; var o = { a: 1, 1: 'i', [x + 1]: 2, get b() { return this.a; }, c: 3, ...{ d: 4, e: 5 }, f() { return 6; }, g: 7, h: 8, i: 9, j: 10, k: 11 }; [Reflect.ownKeys(o).join(), o.b, o.f(), o.x1, o[1], o.k].join()", "1,a,x1,b,c,d,e,f,g,h,i,j,k,1,6,2,i,11")]
+    [InlineData("var __proto__ = 5; var o = { __proto__, a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9 }; [Object.hasOwn(o, '__proto__'), Object.keys(o).length].join()", "true,10")]
+    [InlineData("var c = ''; for (var i = 0; i < 100; i++) c += 'p' + i + ': ' + i + ','; var o = eval('({' + c + '})'); [Object.keys(o).length, o.p0, o.p63, o.p64, o.p99].join()", "100,0,63,64,99")]
+    public void Evaluate_LargeObjectLiteral(string code, string expected)
+    {
+        Assert.Equal(expected, Run(code));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LargeObjectLiteral_AllocatesItsSlotsOnce(bool compile)
+    {
+        const int PropertyCount = 24;
+        const int ObjectCount = 1000;
+        using var engine = new JsEngine(compile ? new JsEngineOptions { CompilationThreshold = 1 } : new JsEngineOptions { EnableCompilation = false });
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        var members = string.Join(", ", Enumerable.Range(0, PropertyCount).Select(i => $"p{i}: {i}"));
+        realm.Evaluate($"globalThis.create = () => {{ for (let i = 0; i < {ObjectCount}; i++) ({{ {members} }}); }}; create()");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        realm.Evaluate("create()");
+        allocated = (GC.GetAllocatedBytesForCurrentThread() - allocated) / ObjectCount;
+
+        // The slots that double from 8 would take 8 + 16 + 32 values of 16 bytes
+        Assert.True(allocated < (PropertyCount * 16) + 200, $"{allocated} bytes per object");
+    }
+
     [Fact]
     public void LazyFunctionPrototype_IsCreatedOnFirstRead()
     {

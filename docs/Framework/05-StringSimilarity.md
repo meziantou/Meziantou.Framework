@@ -1,6 +1,6 @@
 ---
 title: String similarity
-description: Measure how different two strings are, find words that sound alike, and compute unique short names.
+description: Measure how different two strings are, and find words that sound alike.
 ---
 
 ## Edit distance
@@ -59,20 +59,3 @@ Phonetic algorithms give the same code to words that sound alike, to find names 
 | [Soundex](cref:Meziantou.Framework.StringSearchUtilities.Soundex) | A Soundex with your own table of letter codes and replacements |
 
 Store the code next to the name, and search by code.
-
-## Short names
-
-[ShortName.Create](cref:Meziantou.Framework.ShortName.Create) computes short names that are unique within a collection, for instance to name columns or files with a length limit:
-
-<!-- ref:../../tests/Meziantou.Framework.Tests/ShortNameUtilitiesTests.cs;region=ShortName_Create;format=md-fenced-code-block;dedent=true -->
-```csharp
-// Create short names for a collection
-var names = new[] { "CustomerName", "CustomerNumber", "CustomerAddress" };
-var shortNames = ShortName.Create(names, maxLength: 5, StringComparer.OrdinalIgnoreCase);
-Assert.Equal("Custo", shortNames["CustomerName"]);
-Assert.Equal("Custm", shortNames["CustomerNumber"]);
-Assert.Equal("Custe", shortNames["CustomerAddress"]);
-```
-<!-- endref -->
-
-The other overloads create one short name that does not collide with a set of existing short names, and return `null` when no unique short name fits in the maximum length.

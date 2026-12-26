@@ -488,6 +488,50 @@ public sealed class ProjectionTests
         Assert.Throws<FormatException>(() => CoordinateReferenceSystem.ParseWkt($"""PROJCS["x",{Wgs84Wkt},PROJECTION["{projection}"],{content},UNIT["metre",1]]"""));
     }
 
+    // Almost a disk: the parallel at 1 degree has nearly the radius of the equator, so the cone rounds to a cylinder
+    [Theory]
+    [InlineData("""PARAMETER["standard_parallel_2",1]""")]
+    [InlineData("""PARAMETER["standard_parallel_1",1],PARAMETER["standard_parallel_2",2]""")]
+    public void CoordinateReferenceSystem_ParseWkt_LambertOnFlatEllipsoid(string parallels)
+    {
+        Assert.Throws<FormatException>(() => CoordinateReferenceSystem.ParseWkt($"""PROJCS["x",GEOGCS["y",DATUM["d",SPHEROID["s",5,1.0000000603359621]]],PROJECTION["Lambert_Conformal_Conic"],{parallels}]"""));
+    }
+
+    [Fact]
+    public void LambertConformalConic_SymmetricParallels()
+    {
+        var conversion = new LambertConformalConicConversion { StandardParallel1 = 30, StandardParallel2 = -30 };
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Throws<InvalidOperationException>(() => conversion.Project(0, 0.5, Ellipsoid.Wgs84));
+            Assert.Throws<InvalidOperationException>(() => conversion.Unproject(0, 0, Ellipsoid.Wgs84));
+        }
+    }
+
+    // With some units, such as the first two, the rounding of the conversion to the unit and back gives 90.00000000000001 degrees
+    [Theory]
+    [InlineData(1.348006096647)]
+    [InlineData(3.0000000000000004)]
+    [InlineData(Math.PI / 200)]
+    [InlineData(Math.PI / 180 / 3600)]
+    public void CoordinateReferenceSystem_AngularUnit_Poles(double angularUnit)
+    {
+        foreach (var shift in new HelmertTransformation?[] { null, new(0, 0, 100) })
+        {
+            var system = new GeographicCoordinateSystem("x", Ellipsoid.Wgs84) { AngularUnit = angularUnit, ToWgs84Transformation = shift };
+            foreach (var latitude in new[] { -90.0, 90 })
+            {
+                var position = system.ToWgs84(system.FromWgs84(new GeoPosition(3, latitude)));
+                Assert.InRange(position.Latitude, -90, 90);
+                Assert.Equal(latitude, position.Latitude, 1e-9);
+
+                // The pole is not taken for the opposite one
+                var northing = CoordinateReferenceSystem.WebMercator.FromWgs84(position).Latitude;
+                Assert.Equal(Math.Sign(latitude), Math.Sign(northing));
+            }
+        }
+    }
+
     [Fact]
     public void CoordinateReferenceSystem_ParseWkt_DatumShift()
     {

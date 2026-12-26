@@ -238,7 +238,7 @@ internal static class CoordinateSystemWktReader
             throw new NotSupportedException($"The parameter '{unknown}' of '{name}' is not supported by the projection '{method}'.");
 
         if (conversion is LambertConformalConicConversion lambert && !lambert.IsValid(geographic.Ellipsoid))
-            throw new FormatException($"The standard parallels or the latitude of origin of '{name}' are not valid: the parallels must not be poles or symmetric around the equator, and the origin must not be the opposite pole.");
+            throw new FormatException($"The standard parallels or the latitude of origin of '{name}' are not valid: the parallels must define a cone (not be poles or symmetric around the equator), and the origin must not be the opposite pole.");
 
         if (conversion is MercatorConversion mercator)
         {

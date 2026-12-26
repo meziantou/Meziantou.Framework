@@ -157,7 +157,13 @@ internal sealed class TopoJsonReader
         var count = 0L;
         foreach (var item in EnumerateArray(arcIndexes))
         {
-            count = Math.Max(0, count - 1) + GetArc(ReadArcIndex(item, out _)).Length;
+            // The specification requires two positions, but an arc without any is accepted: it has no position to share
+            // with the previous arc, so it adds and removes nothing
+            var length = GetArc(ReadArcIndex(item, out _)).Length;
+            if (length > 0)
+            {
+                count = Math.Max(0, count - 1) + length;
+            }
         }
 
         _positionCount += count;
@@ -169,6 +175,9 @@ internal sealed class TopoJsonReader
         foreach (var item in EnumerateArray(arcIndexes))
         {
             var arc = GetArc(ReadArcIndex(item, out var reversed));
+            if (arc.Length is 0)
+                continue;
+
             var destination = positions.AsSpan(Math.Max(0, offset - 1));
             arc.CopyTo(destination);
             if (reversed)

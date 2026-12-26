@@ -107,6 +107,22 @@ public sealed class ExtensionSpecTests
         Assert.Equal(Compact(example.Html), Compact(AllHtmlRenderers.ToHtml(tree)), $"{file}, example {number} ({example.Section}), with {extensions}");
     }
 
+    [Theory]
+    [MemberData(nameof(SupportedExamples))]
+    public void TheDirectRendererWritesTheExamplesThatItSupports(string file, int number, string extensions)
+    {
+        var example = LoadExamples(file)[number - 1];
+        var options = GetOptions(extensions)!;
+        var tree = MarkdownSyntaxTree.ParseText(example.Markdown, options);
+
+        // When the direct renderer refuses a construct that it supports, the renderer of the green nodes writes the document, and
+        // comparing the renderers checks nothing. Remove a construct from this list when the direct renderer supports it.
+        var isSupported = (options.Extensions & (MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization)) == MarkdownExtensions.None
+            && !tree.GetRoot().DescendantNodes().Any(static node => node is MarkdownGenericAttributesSyntax or MarkdownGridTableSyntax or MarkdownFootnoteDefinitionSyntax or MarkdownFootnoteReferenceSyntax or MarkdownAbbreviationDefinitionSyntax or MarkdownAbbreviationSyntax);
+
+        Assert.Equal(isSupported, AllHtmlRenderers.UsesTheDirectRenderer(example.Markdown, options), $"{file}, example {number} ({example.Section}), with {extensions}");
+    }
+
     public static TheoryData<string, int> Examples()
     {
         var data = new TheoryData<string, int>();

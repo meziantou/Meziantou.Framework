@@ -76,13 +76,20 @@ internal static class AllHtmlRenderers
     }
 
     /// <summary>Asserts that the direct renderer writes a text, instead of falling back to the renderer of the green nodes.</summary>
-    public static void AssertUsesTheDirectRenderer(string markdown, MarkdownParseOptions parseOptions)
+    public static void AssertUsesTheDirectRenderer(string markdown, MarkdownParseOptions parseOptions) => Assert.True(UsesTheDirectRenderer(markdown, parseOptions));
+
+    /// <summary>Returns whether the direct renderer writes a text, instead of falling back to the renderer of the green nodes.</summary>
+    public static bool UsesTheDirectRenderer(string markdown, MarkdownParseOptions parseOptions)
     {
         var options = MarkdownHtmlRendererOptions.Default;
+        if (!MarkdownDirectHtmlRenderer.CanAttempt(parseOptions, options))
+        {
+            return false;
+        }
+
         using var elements = new TreeBuffer(256);
         BlockParser.Parse(markdown, parseOptions, elements);
-        Assert.True(MarkdownDirectHtmlRenderer.CanAttempt(parseOptions, options));
-        Assert.True(MarkdownDirectHtmlRenderer.CanRender(elements, options));
+        return MarkdownDirectHtmlRenderer.CanRender(elements, options);
     }
 
     /// <summary>Returns the HTML of a tree, whose nodes are offered to a node renderer that writes none of them.</summary>

@@ -29,16 +29,7 @@ public static class MarkdownHtmlRenderer
 
     internal static readonly SearchValues<char> EscapedCharacters = SearchValues.Create("&<>\"\0");
 
-    // The characters that code escapes
-    internal static readonly SearchValues<char> SoftEscapedCharacters = SearchValues.Create("&<\0");
-
-    // The characters a URL keeps as they are: a % is kept only before two hexadecimal digits, so it is not one of them
-    internal static readonly SearchValues<char> UriSafeCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789;/?:@&=+$,-_.!~*'()#");
-
     internal static readonly char[] PipeTableWhitespace = [' ', '\t', '\n', '\f', '\r', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000'];
-
-    // The characters that a browser removes from the start of a URL: the C0 controls and the space
-    private static readonly SearchValues<char> UrlLeadingCharacters = SearchValues.Create("\0\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\v\f\r\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F ");
 
     /// <summary>Renders the document as HTML.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="tree"/> is <see langword="null"/>.</exception>
@@ -67,48 +58,6 @@ public static class MarkdownHtmlRenderer
         }
 
         return extensionToMimeType.TryGetValue(extension.ToString(), out mimeType);
-    }
-
-    internal static bool IsSafeExceptNonAscii(ReadOnlySpan<char> uri)
-    {
-        foreach (var c in uri)
-        {
-            if (c < 128 && !UriSafeCharacters.Contains(c))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    internal static bool IsDisallowedTag(ReadOnlySpan<char> tag, bool followedByLineEnding)
-    {
-        var name = tag[1..];
-        if (name.StartsWith('/'))
-        {
-            name = name[1..];
-        }
-
-        foreach (var disallowed in (ReadOnlySpan<string>)["title", "textarea", "style", "xmp", "iframe", "noembed", "noframes", "script", "plaintext"])
-        {
-            // A name that ends the text is followed by the line ending after it, when there is one
-            if (followedByLineEnding && name.Length == disallowed.Length && name.Equals(disallowed, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            if (name.Length > disallowed.Length && name.StartsWith(disallowed, StringComparison.OrdinalIgnoreCase))
-            {
-                var next = name[disallowed.Length..];
-                if (next[0] is ' ' or '\t' or '\n' or '\v' or '\f' or '\r' or '>' || next.StartsWith("/>", StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     /// <summary>
@@ -195,68 +144,4 @@ public static class MarkdownHtmlRenderer
         return MarkdownText.DecodeEntities(text.ToString());
     }
 
-    // Whether a URL is relative, or its scheme is one of the allowed ones, ignoring case. The scheme is read as a browser reads
-    // it: after the spaces and the control characters at the start, which it ignores, and without the tabs and the line
-    // endings, which it removes from the whole URL. "java\tscript:" is a javascript: URL.
-    internal static bool IsAllowedUrl(ReadOnlySpan<char> url, ImmutableArray<string> allowedSchemes)
-    {
-        if (!TryGetUrlScheme(url, out var scheme))
-        {
-            return true;
-        }
-
-        foreach (var allowed in allowedSchemes)
-        {
-            if (scheme.Equals(allowed.AsSpan(), StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // The scheme of a URL, as the URL Standard reads it: an ASCII letter, then ASCII letters, digits, +, - and ., then a colon
-    internal static bool TryGetUrlScheme(ReadOnlySpan<char> url, out ReadOnlySpan<char> scheme)
-    {
-        scheme = default;
-        var start = url.IndexOfAnyExcept(UrlLeadingCharacters);
-        if (start < 0)
-        {
-            return false;
-        }
-
-        url = url[start..];
-
-        // The characters of the scheme, without the tabs and the line endings
-        var length = 0;
-        for (var i = 0; i < url.Length; i++)
-        {
-            var c = url[i];
-            if (c is '\t' or '\n' or '\r')
-            {
-                continue;
-            }
-
-            if (c == ':')
-            {
-                if (length == 0)
-                {
-                    return false;
-                }
-
-                scheme = length == i ? url[..i] : url[..i].ToString().Replace("\t", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal);
-                return true;
-            }
-
-            if (!(char.IsAsciiLetter(c) || (length > 0 && (char.IsAsciiDigit(c) || c is '+' or '-' or '.'))))
-            {
-                return false;
-            }
-
-            length++;
-        }
-
-        return false;
-    }
 }

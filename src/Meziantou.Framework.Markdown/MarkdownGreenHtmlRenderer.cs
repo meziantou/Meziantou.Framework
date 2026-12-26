@@ -1840,7 +1840,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             scratch.Clear();
-            AppendWithoutTablePipes(text, scratch);
+            MarkdownHtmlText.AppendWithoutTablePipes(text, scratch);
             return scratch.AsSpan();
         }
 
@@ -2406,28 +2406,11 @@ internal static partial class MarkdownGreenHtmlRenderer
         {
             if (_nodeInTableCell && token.Text.Contains("\\|", StringComparison.Ordinal))
             {
-                AppendWithoutTablePipes(token.Text.AsSpan(), sb);
+                MarkdownHtmlText.AppendWithoutTablePipes(token.Text.AsSpan(), sb);
             }
             else
             {
                 sb.Append(token.Text);
-            }
-        }
-
-        private static void AppendWithoutTablePipes(ReadOnlySpan<char> span, PooledStringBuilder sb)
-        {
-            while (true)
-            {
-                var idx = span.IndexOf("\\|", StringComparison.Ordinal);
-                if (idx < 0)
-                {
-                    sb.Append(span);
-                    return;
-                }
-
-                sb.Append(span[..idx]);
-                sb.Append('|');
-                span = span[(idx + 2)..];
             }
         }
 
@@ -3323,118 +3306,21 @@ internal static partial class MarkdownGreenHtmlRenderer
             static bool IsHttpOrHttps(Uri uri) => uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
         }
 
-        private void AppendNormalizedUrl(ReadOnlySpan<char> uri)
+        private void AppendNormalizedUrl(ReadOnlySpan<char> uri) => MarkdownHtmlText.AppendUrl(_markup, uri, _rendererOptions, ref _urlScratch);
+
+        private void AppendNormalizedUrlFromScratch(PooledStringBuilder sb) => MarkdownHtmlText.AppendUrlFromScratch(_markup, sb, _rendererOptions, ref _urlScratch);
+
+        private void AppendHtml(ReadOnlySpan<char> html, bool followedByLineEnding = false) => MarkdownHtmlText.AppendHtml(_markup, html, _tagFilter, followedByLineEnding);
+
+        private void AppendSoftEscaped(scoped ReadOnlySpan<char> text)
         {
-            if (_rendererOptions.BaseUrl is not null || _rendererOptions.LinkRewriter is not null)
+            if (_plainText)
             {
-                var str = uri.ToString();
-                if (_rendererOptions.BaseUrl is { } baseUrl && Uri.TryCreate(str, UriKind.RelativeOrAbsolute, out var relative) && !relative.IsAbsoluteUri && Uri.TryCreate(baseUrl, relative, out var absolute))
-                {
-                    str = absolute.AbsoluteUri;
-                }
-
-                if (_rendererOptions.LinkRewriter is { } rewriter)
-                {
-                    str = rewriter(str);
-                }
-
-                uri = str.AsSpan();
+                AppendWithoutNullCharacters(text);
             }
-
-            var escapeNonAscii = _rendererOptions.EscapeNonAsciiUrlCharacters;
-            var isSafe = !uri.ContainsAnyExcept(MarkdownHtmlRenderer.UriSafeCharacters) || (!escapeNonAscii && MarkdownHtmlRenderer.IsSafeExceptNonAscii(uri));
-            if (isSafe)
+            else
             {
-                if (_rendererOptions.AllowedUrlSchemes is { } allowedSchemes && !MarkdownHtmlRenderer.IsAllowedUrl(uri, allowedSchemes))
-                {
-                    return;
-                }
-
-                AppendAttributeEscaped(uri);
-                return;
-            }
-
-            var sb = UrlScratch;
-            sb.Clear();
-            AppendPercentEncoded(uri, escapeNonAscii, sb);
-            var normalized = sb.AsSpan();
-            if (_rendererOptions.AllowedUrlSchemes is { } schemes && !MarkdownHtmlRenderer.IsAllowedUrl(normalized, schemes))
-            {
-                return;
-            }
-
-            AppendAttributeEscaped(normalized);
-        }
-
-        private void AppendNormalizedUrlFromScratch(PooledStringBuilder sb)
-        {
-            // Copies sb if we need to re-encode into UrlScratch
-            if (_rendererOptions.BaseUrl is not null || _rendererOptions.LinkRewriter is not null)
-            {
-                AppendNormalizedUrl(sb.ToString().AsSpan());
-                return;
-            }
-
-            var uri = sb.AsSpan();
-            var escapeNonAscii = _rendererOptions.EscapeNonAsciiUrlCharacters;
-            var isSafe = !uri.ContainsAnyExcept(MarkdownHtmlRenderer.UriSafeCharacters) || (!escapeNonAscii && MarkdownHtmlRenderer.IsSafeExceptNonAscii(uri));
-            if (isSafe)
-            {
-                if (_rendererOptions.AllowedUrlSchemes is { } allowedSchemes && !MarkdownHtmlRenderer.IsAllowedUrl(uri, allowedSchemes))
-                {
-                    return;
-                }
-
-                AppendAttributeEscaped(uri);
-                return;
-            }
-
-            var str = uri.ToString();
-            sb.Clear();
-            AppendPercentEncoded(str.AsSpan(), escapeNonAscii, sb);
-            var normalized = sb.AsSpan();
-            if (_rendererOptions.AllowedUrlSchemes is { } schemes && !MarkdownHtmlRenderer.IsAllowedUrl(normalized, schemes))
-            {
-                return;
-            }
-
-            AppendAttributeEscaped(normalized);
-        }
-
-        private static void AppendPercentEncoded(ReadOnlySpan<char> uri, bool escapeNonAscii, PooledStringBuilder target)
-        {
-            const string Hex = "0123456789ABCDEF";
-            Span<byte> bytes = stackalloc byte[4];
-            for (var i = 0; i < uri.Length; i++)
-            {
-                var c = uri[i];
-                if (c == '%' && i + 2 < uri.Length && char.IsAsciiHexDigit(uri[i + 1]) && char.IsAsciiHexDigit(uri[i + 2]))
-                {
-                    target.Append(c);
-                }
-                else if (MarkdownHtmlRenderer.UriSafeCharacters.Contains(c) || (!escapeNonAscii && c >= 128))
-                {
-                    target.Append(c);
-                }
-                else
-                {
-                    if (Rune.DecodeFromUtf16(uri[i..], out var rune, out var consumed) != OperationStatus.Done || c == '\0')
-                    {
-                        rune = Rune.ReplacementChar;
-                        consumed = 1;
-                    }
-
-                    var length = rune.EncodeToUtf8(bytes);
-                    for (var j = 0; j < length; j++)
-                    {
-                        var b = bytes[j];
-                        target.Append('%');
-                        target.Append(Hex[b >> 4]);
-                        target.Append(Hex[b & 0xF]);
-                    }
-
-                    i += consumed - 1;
-                }
+                MarkdownHtmlText.AppendSoftEscaped(_output, text);
             }
         }
 
@@ -3446,31 +3332,6 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             AppendAttributeEscaped(id);
-        }
-
-        private void AppendHtml(ReadOnlySpan<char> html, bool followedByLineEnding = false)
-        {
-            while (!html.IsEmpty)
-            {
-                var index = _tagFilter ? html.IndexOfAny('<', '\0') : html.IndexOf('\0');
-                if (index < 0)
-                {
-                    _markup.Append(html);
-                    return;
-                }
-
-                _markup.Append(html[..index]);
-                if (html[index] == '\0')
-                {
-                    _markup.Append('\uFFFD');
-                }
-                else
-                {
-                    _markup.Append(MarkdownHtmlRenderer.IsDisallowedTag(html[index..], followedByLineEnding) ? "&lt;" : "<");
-                }
-
-                html = html[(index + 1)..];
-            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -3501,34 +3362,6 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void AppendAttributeEscaped(scoped ReadOnlySpan<char> text) => _markup.AppendHtmlEscaped(text);
-
-        private void AppendSoftEscaped(scoped ReadOnlySpan<char> text)
-        {
-            if (_plainText)
-            {
-                AppendWithoutNullCharacters(text);
-                return;
-            }
-
-            while (!text.IsEmpty)
-            {
-                var index = text.IndexOfAny(MarkdownHtmlRenderer.SoftEscapedCharacters);
-                if (index < 0)
-                {
-                    _output.Append(text);
-                    return;
-                }
-
-                _output.Append(text[..index]);
-                _output.Append(text[index] switch
-                {
-                    '<' => "&lt;",
-                    '&' => "&amp;",
-                    _ => "\uFFFD",
-                });
-                text = text[(index + 1)..];
-            }
-        }
 
         // --- Green tree utility helpers ---
 

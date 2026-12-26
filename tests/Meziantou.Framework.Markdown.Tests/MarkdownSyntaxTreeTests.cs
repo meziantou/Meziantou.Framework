@@ -2367,7 +2367,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("", null)]
     public void ReadsTheSchemeOfAUrlAsBrowsersReadIt(string url, string? expected)
     {
-        Assert.Equal(expected, MarkdownHtmlRenderer.TryGetUrlScheme(url, out var scheme) ? scheme.ToString() : null);
+        Assert.Equal(expected, MarkdownHtmlText.TryGetUrlScheme(url, out var scheme) ? scheme.ToString() : null);
     }
 
     [Fact]

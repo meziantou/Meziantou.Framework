@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Globalization;
 using Meziantou.Framework.WebPlatform;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -6229,7 +6228,10 @@ public sealed class HtmlToMarkdownConverterTests
         Assert.True(allocatedBytes < 200_000_000, $"The conversion allocates {allocatedBytes} bytes");
     }
 
-    // A document that is 8 times larger takes about 8 times longer to convert, and 64 times when the time is quadratic
+    // One conversion of a document that is 8 times larger takes about as long as 8 conversions of the small one, and 8 times
+    // longer when the time is quadratic. The time is the CPU time of the thread, so the time spent waiting for a core on a
+    // busy CI runner does not count. A garbage collection can still land in one measurement, so a conversion that looks
+    // quadratic is measured again before failing.
     [Theory]
     [InlineData("<b><i>", "x<br><br>")]
     [InlineData("<b><i><s>", "x<br><br><a href=x>y</a>")]
@@ -6239,25 +6241,37 @@ public sealed class HtmlToMarkdownConverterTests
     public void LongInlineContent_TimeIsLinear(string start, string content)
     {
         const int Count = 4_000;
+        const int Factor = 8;
         var options = new HtmlToMarkdownOptions { MaxElementCount = int.MaxValue };
-        GetElapsedTime(Count);
-        var small = GetElapsedTime(Count);
-        var large = GetElapsedTime(Count * 8);
-        Assert.True(large < (small * 30) + TimeSpan.FromMilliseconds(500), $"{small}, then {large}");
+        var smallDocument = ParseDocument(Count);
+        var largeDocument = ParseDocument(Count * Factor);
+        Measure(smallDocument, conversions: Factor);
 
-        TimeSpan GetElapsedTime(int count)
+        var small = TimeSpan.MaxValue;
+        var large = TimeSpan.MaxValue;
+        for (var attempt = 0; attempt < 5 && !IsLinear(); attempt++)
         {
-            var document = HtmlDocumentParser.ParseDocument(start + string.Concat(Enumerable.Repeat(content, count)));
-            var minimum = TimeSpan.MaxValue;
-            for (var i = 0; i < 3; i++)
+            small = Min(small, Measure(smallDocument, conversions: Factor));
+            large = Min(large, Measure(largeDocument, conversions: 1));
+        }
+
+        Assert.True(IsLinear(), $"{Factor} conversions of the small document took {small} of CPU time, and one of the large document took {large}");
+
+        bool IsLinear() => large < TimeSpan.MaxValue && large <= (small * 3) + TimeSpan.FromMilliseconds(50);
+
+        static TimeSpan Min(TimeSpan left, TimeSpan right) => left < right ? left : right;
+
+        Document ParseDocument(int count) => HtmlDocumentParser.ParseDocument(start + string.Concat(Enumerable.Repeat(content, count)));
+
+        TimeSpan Measure(Document document, int conversions)
+        {
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            for (var i = 0; i < conversions; i++)
             {
-                var timestamp = Stopwatch.GetTimestamp();
                 _ = HtmlToMarkdown.Convert(document, options);
-                var elapsed = Stopwatch.GetElapsedTime(timestamp);
-                minimum = elapsed < minimum ? elapsed : minimum;
             }
 
-            return minimum;
+            return stopwatch.Elapsed;
         }
     }
 

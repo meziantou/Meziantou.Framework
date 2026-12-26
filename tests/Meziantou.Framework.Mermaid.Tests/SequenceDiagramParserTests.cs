@@ -335,4 +335,40 @@ public sealed class SequenceDiagramParserTests
         participant.Label = null;
         MermaidWriter.Write(diagram);
     }
+
+    [Theory]
+    [InlineData("else\uFFFDE")]
+    [InlineData("else.x")]
+    [InlineData("end-user")]
+    [InlineData("Note\u00E9")]
+    [InlineData("accDescr{x")]
+    public void NamesThatStartWithAKeywordAreRejected(string name)
+    {
+        // As in Mermaid, a keyword ends before a character that is not an ASCII letter, a digit or _
+        Assert.False(MermaidDocument.TryParse($"sequenceDiagram\n{name}->>b: x", options: null, out _, out _));
+        Assert.False(MermaidDocument.TryParse($"sequenceDiagram\nb->>{name}: x", options: null, out _, out _));
+
+        // A declaration reads the whole name
+        var diagram = (SequenceDiagram)MermaidDocument.Parse($"sequenceDiagram\nparticipant {name}").Content;
+        var participant = Assert.Single(diagram.Participants);
+        Assert.Equal(name, participant.Id);
+        Assert.Contains("participant " + name, MermaidWriter.Write(diagram), StringComparison.Ordinal);
+        diagram.AddMessage(participant, participant, "x");
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
+
+    [Theory]
+    [InlineData("else_x")]
+    [InlineData("ending")]
+    [InlineData("link.x")]
+    [InlineData("title.x")]
+    [InlineData("accTitle.x")]
+    [InlineData("accDescr.x")]
+    public void NamesThatOnlyLookLikeAKeywordRoundTrip(string name)
+    {
+        var diagram = (SequenceDiagram)MermaidDocument.Parse($"sequenceDiagram\n{name}->>b: x\nb->>{name}: y").Content;
+        var result = (SequenceDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        Assert.Equal([name, "b"], result.Participants.Select(participant => participant.Id));
+        Assert.HasCount(2, result.Steps);
+    }
 }

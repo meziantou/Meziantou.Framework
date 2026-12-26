@@ -23,9 +23,9 @@ namespace Meziantou.Framework.Markdown;
 /// </remarks>
 internal static partial class MarkdownGreenHtmlRenderer
 {
-    public static bool CanRender(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool plainText, bool unreferencedFootnotes)
+    public static bool CanRender(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool plainText)
     {
-        if (plainText || unreferencedFootnotes || !rendererOptions.NodeRenderers.IsEmpty || rendererOptions.PragmaLines || tree.Container is not null)
+        if (plainText || !rendererOptions.NodeRenderers.IsEmpty || rendererOptions.PragmaLines || tree.Container is not null)
         {
             return false;
         }
@@ -41,7 +41,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             return false;
         }
 
-        var disallowed = MarkdownRareKinds.GenericAttributes | MarkdownRareKinds.GridTable | MarkdownRareKinds.Footnote | MarkdownRareKinds.Abbreviation | MarkdownRareKinds.Extension;
+        var disallowed = MarkdownRareKinds.GenericAttributes | MarkdownRareKinds.GridTable | MarkdownRareKinds.Abbreviation | MarkdownRareKinds.Extension;
         if (rendererOptions.MathRendering != MarkdownMathRendering.Latex)
         {
             disallowed |= MarkdownRareKinds.Math;
@@ -50,17 +50,17 @@ internal static partial class MarkdownGreenHtmlRenderer
         return (root.RareKinds & disallowed) == MarkdownRareKinds.None;
     }
 
-    public static string Render(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions)
+    public static string Render(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool unreferencedFootnotes = false)
     {
-        using var writer = Write(tree, rendererOptions);
+        using var writer = Write(tree, rendererOptions, unreferencedFootnotes);
         return writer.ToString();
     }
 
     // Writes the HTML into a writer that the caller disposes
-    private static GreenWriter Write(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions)
+    private static GreenWriter Write(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool unreferencedFootnotes)
     {
         var length = tree.GetText().Length;
-        var writer = new GreenWriter(tree, rendererOptions, new MarkdownRenderingLimits(length));
+        var writer = new GreenWriter(tree, rendererOptions, new MarkdownRenderingLimits(length), unreferencedFootnotes);
         try
         {
             writer.WriteDocument();
@@ -93,6 +93,10 @@ internal static partial class MarkdownGreenHtmlRenderer
         private readonly bool _mediaLinks;
         private readonly bool _genericAttributes;
         private readonly bool _hasLinkRel;
+
+        // Whether the content of the footnotes that are not referred to is written after the list of the footnotes: two documents whose
+        // footnotes differ only there render as the same HTML otherwise
+        private readonly bool _writesUnreferencedFootnotes;
 
         // The document of the nodes that are written
         private MarkdownGreenDocument _document;
@@ -127,13 +131,14 @@ internal static partial class MarkdownGreenHtmlRenderer
         // The checkbox of a task list item, which its first paragraph starts with
         private string? _pendingCheckbox;
 
-        public GreenWriter(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, MarkdownRenderingLimits limits)
+        public GreenWriter(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, MarkdownRenderingLimits limits, bool writesUnreferencedFootnotes)
         {
             var options = tree.Options;
             _document = tree.GetRoot().GreenDocument;
             _options = options;
             _rendererOptions = rendererOptions;
             _limits = limits;
+            _writesUnreferencedFootnotes = writesUnreferencedFootnotes;
 
             // The HTML is longer than the Markdown: the buffer starts at up to twice its length, so that it is rarely copied
             var sourceLength = tree.GetText().Length;
@@ -168,7 +173,11 @@ internal static partial class MarkdownGreenHtmlRenderer
         public void WriteDocument()
         {
             WriteBlocks(_document.Root!, position: 0, red: null);
+            WriteFootnotes();
         }
+
+        // The syntax node of a block of the document, which only the node renderers need
+        private static MarkdownSyntaxNode? GetRedNode(int position) => null;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Cr()
@@ -368,7 +377,16 @@ internal static partial class MarkdownGreenHtmlRenderer
                 _pendingCheckbox = null;
             }
 
-            WriteInlines(paragraph, position, red);
+            if (position == _backLinksPosition)
+            {
+                // The links back to the references of a footnote come after the line break that ends the paragraph
+                WriteInlines(paragraph, position, red, start: 0, end: int.MaxValue, keepTrailingLineBreak: true);
+                AppendFootnoteBackLinks();
+            }
+            else
+            {
+                WriteInlines(paragraph, position, red);
+            }
 
             // In a footer, a heading, a thematic break or HTML does not start on a new line after a paragraph
             if (_inFooter)
@@ -1758,6 +1776,10 @@ internal static partial class MarkdownGreenHtmlRenderer
                     AppendHtml(GetRawHtml(inline));
                     break;
 
+                case SyntaxKind.FootnoteReference:
+                    WriteFootnoteReference(position);
+                    break;
+
                 case SyntaxKind.MathInline:
                     WriteMathInline(inline, position);
                     break;
@@ -2457,6 +2479,10 @@ internal static partial class MarkdownGreenHtmlRenderer
             if (document.Root is { } root)
             {
                 CollectHeadings(root, position: 0, collector);
+                if (collector.HasFootnotes)
+                {
+                    collector.Headings.Sort((left, right) => left.Position.CompareTo(right.Position));
+                }
             }
 
             _document = currentDocument;
@@ -2470,6 +2496,9 @@ internal static partial class MarkdownGreenHtmlRenderer
         {
             private readonly HashSet<string> _used = new(StringComparer.Ordinal);
             private Dictionary<string, int>? _lastSuffixes;
+
+            /// <summary>Gets or sets a value indicating whether the footnotes are read, where the first one is.</summary>
+            public bool HasFootnotes { get; set; }
 
             public List<MarkdownGreenHeading> Headings { get; } = [];
 
@@ -2512,6 +2541,24 @@ internal static partial class MarkdownGreenHtmlRenderer
                 if (kind is SyntaxKind.AtxHeading or SyntaxKind.SetextHeading)
                 {
                     collector.Headings.Add(new MarkdownGreenHeading(child, position, CreateHeadingId(child, collector)));
+                }
+                else if (kind == SyntaxKind.FootnoteDefinition)
+                {
+                    if (!collector.HasFootnotes)
+                    {
+                        collector.HasFootnotes = true;
+                        var footnotePosition = position;
+                        for (var j = i; j < count; j++)
+                        {
+                            var footnote = GetChild(slot, j);
+                            if (footnote.RawKind == (int)SyntaxKind.FootnoteDefinition)
+                            {
+                                CollectHeadings(footnote, footnotePosition, collector);
+                            }
+
+                            footnotePosition += footnote.FullWidth;
+                        }
+                    }
                 }
                 else if (IsBlockContainer(kind))
                 {

@@ -8,6 +8,7 @@ namespace Meziantou.Framework.Markdown;
 internal sealed class MarkdownGreenDocument(MarkdownDocumentSyntax syntax)
 {
     private Dictionary<string, MarkdownGreenLinkDefinition>? _linkReferenceDefinitions;
+    private Dictionary<string, MarkdownGreenFootnoteDefinition>? _footnoteDefinitions;
     private MarkdownGreenHeading[]? _headings;
     private Dictionary<string, string>? _headingsByLabel;
 
@@ -25,6 +26,13 @@ internal sealed class MarkdownGreenDocument(MarkdownDocumentSyntax syntax)
     {
         get => Volatile.Read(ref _linkReferenceDefinitions);
         set => Volatile.Write(ref _linkReferenceDefinitions, value);
+    }
+
+    /// <summary>Gets or sets the first footnote definition of each normalized label.</summary>
+    public Dictionary<string, MarkdownGreenFootnoteDefinition>? FootnoteDefinitions
+    {
+        get => Volatile.Read(ref _footnoteDefinitions);
+        set => Volatile.Write(ref _footnoteDefinitions, value);
     }
 
     /// <summary>Gets or sets the headings and their identifiers, sorted by position.</summary>
@@ -47,3 +55,6 @@ internal readonly record struct MarkdownGreenLinkDefinition(string Destination, 
 
 /// <summary>A heading, its position in its document, and its identifier.</summary>
 internal readonly record struct MarkdownGreenHeading(GreenNode Node, int Position, string Id);
+
+/// <summary>A footnote definition, and its position in its document.</summary>
+internal readonly record struct MarkdownGreenFootnoteDefinition(GreenNode Node, int Position);

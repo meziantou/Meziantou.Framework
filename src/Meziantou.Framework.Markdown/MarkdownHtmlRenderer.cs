@@ -58,7 +58,7 @@ public static class MarkdownHtmlRenderer
         ArgumentNullException.ThrowIfNull(tree);
 
         var rendererOptions = options ?? MarkdownHtmlRendererOptions.Default;
-        if (MarkdownGreenHtmlRenderer.CanRender(tree, rendererOptions, plainText, unreferencedFootnotes: false))
+        if (MarkdownGreenHtmlRenderer.CanRender(tree, rendererOptions, plainText))
         {
             return MarkdownGreenHtmlRenderer.Render(tree, rendererOptions);
         }

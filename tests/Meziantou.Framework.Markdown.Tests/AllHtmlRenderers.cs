@@ -80,7 +80,7 @@ internal static class AllHtmlRenderers
     public static void AssertUsesTheFastRenderers(string markdown, MarkdownParseOptions parseOptions)
     {
         var options = MarkdownHtmlRendererOptions.Default;
-        Assert.True(MarkdownGreenHtmlRenderer.CanRender(MarkdownSyntaxTree.ParseText(markdown, parseOptions), options, plainText: false, unreferencedFootnotes: false));
+        Assert.True(MarkdownGreenHtmlRenderer.CanRender(MarkdownSyntaxTree.ParseText(markdown, parseOptions), options, plainText: false));
 
         using var elements = new TreeBuffer(256);
         BlockParser.Parse(markdown, parseOptions, elements);

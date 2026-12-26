@@ -944,9 +944,8 @@ internal static partial class MarkdownGreenHtmlRenderer
                 return;
             }
 
-            _markup.Append("<div");
-            AppendAttributes(GetAttributes(math, position), leadingClasses: "math");
-            _markup.Append(">\n\\[\n");
+            AppendMathTag("<div class=\"math\">", math, position);
+            _markup.Append("\n\\[\n");
             AppendLines(math, SyntaxKind.MathLineToken);
             _markup.Append("\\]</div>");
             Cr();
@@ -1974,6 +1973,20 @@ internal static partial class MarkdownGreenHtmlRenderer
             _markup.Append(closeTag);
         }
 
+        // The start tag of the element of a formula, which has the class math
+        private void AppendMathTag(string tag, GreenNode math, int position)
+        {
+            if (_nodeAttributes is null)
+            {
+                _markup.Append(tag);
+                return;
+            }
+
+            _markup.Append(tag.AsSpan(0, tag.IndexOf(' ', StringComparison.Ordinal)));
+            AppendAttributes(GetAttributes(math, position), leadingClasses: "math");
+            _markup.Append('>');
+        }
+
         private void WriteMathInline(GreenNode math, int position)
         {
             if (_writesMathML)
@@ -1982,9 +1995,8 @@ internal static partial class MarkdownGreenHtmlRenderer
                 return;
             }
 
-            _markup.Append("<span");
-            AppendAttributes(GetAttributes(math, position), leadingClasses: "math");
-            _markup.Append(">\\(");
+            AppendMathTag("<span class=\"math\">", math, position);
+            _markup.Append("\\(");
             if (FindDirectToken(math, SyntaxKind.MathTextToken) is { } token)
             {
                 AppendEscaped(GetTokenText(token, Scratch));

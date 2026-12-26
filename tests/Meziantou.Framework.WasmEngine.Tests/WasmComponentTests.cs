@@ -1125,6 +1125,25 @@ public sealed class WasmComponentTests
         void CreateInstance() => store.InstantiateComponent(component).GetFunction("leak")!.Call();
     }
 
+    /// <summary>A finalizer of the instance would keep its handles, and the memories they use, for one more collection.</summary>
+    [Fact]
+    public void Instance_Unused_IsFreedByTheFirstCollection()
+    {
+        using var runtime = new WasmRuntime();
+        using var store = runtime.CreateStore();
+        var instance = CreateUnusedInstance();
+        GC.Collect();
+        Assert.False(instance.IsAlive);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        WeakReference CreateUnusedInstance()
+        {
+            var result = new ComponentInstanceState(((ManagedStore)store).Components);
+            result.AddErrorContext(new ComponentErrorContext("message"));
+            return new WeakReference(result, trackResurrection: true);
+        }
+    }
+
     [Fact]
     public void ErrorContexts_SizeOfTheMessages_IsLimited()
     {

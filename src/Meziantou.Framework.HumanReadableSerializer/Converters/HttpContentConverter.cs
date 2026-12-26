@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http.Headers;
@@ -6,6 +7,9 @@ namespace Meziantou.Framework.HumanReadable.Converters;
 
 internal sealed class HttpContentConverter : HumanReadableConverter<HttpContent>
 {
+    // A small body can expand to gigabytes. A larger body is written as it was received.
+    private const int MaxDecompressedLength = 100 * 1024 * 1024;
+
     private static readonly HashSet<string> TextMimeTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "application/ecmascript",
@@ -201,22 +205,28 @@ internal sealed class HttpContentConverter : HumanReadableConverter<HttpContent>
                 if (string.Equals(encoding, "identity", StringComparison.OrdinalIgnoreCase))
                     continue;
 
+                byte[]? decompressedBytes;
                 if (string.Equals(encoding, "gzip", StringComparison.OrdinalIgnoreCase) || string.Equals(encoding, "x-gzip", StringComparison.OrdinalIgnoreCase))
                 {
-                    bytes = Decompress(bytes, static stream => new GZipStream(stream, CompressionMode.Decompress));
+                    decompressedBytes = Decompress(bytes, static stream => new GZipStream(stream, CompressionMode.Decompress));
                 }
                 else if (string.Equals(encoding, "deflate", StringComparison.OrdinalIgnoreCase))
                 {
-                    bytes = Decompress(bytes, static stream => new ZLibStream(stream, CompressionMode.Decompress));
+                    decompressedBytes = Decompress(bytes, static stream => new ZLibStream(stream, CompressionMode.Decompress));
                 }
                 else if (string.Equals(encoding, "br", StringComparison.OrdinalIgnoreCase))
                 {
-                    bytes = Decompress(bytes, static stream => new BrotliStream(stream, CompressionMode.Decompress));
+                    decompressedBytes = Decompress(bytes, static stream => new BrotliStream(stream, CompressionMode.Decompress));
                 }
                 else
                 {
                     return false;
                 }
+
+                if (decompressedBytes is null)
+                    return false;
+
+                bytes = decompressedBytes;
             }
 
             result = bytes;
@@ -227,12 +237,29 @@ internal sealed class HttpContentConverter : HumanReadableConverter<HttpContent>
             return false;
         }
 
-        static byte[] Decompress(byte[] bytes, Func<Stream, Stream> createStream)
+        // Returns null when the data are too large
+        static byte[]? Decompress(byte[] bytes, Func<Stream, Stream> createStream)
         {
             using var input = new MemoryStream(bytes);
             using var decompressionStream = createStream(input);
             using var output = new MemoryStream();
-            decompressionStream.CopyTo(output);
+            var buffer = ArrayPool<byte>.Shared.Rent(81920);
+            try
+            {
+                int read;
+                while ((read = decompressionStream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (output.Length + read > MaxDecompressedLength)
+                        return null;
+
+                    output.Write(buffer, 0, read);
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+
             return output.ToArray();
         }
     }

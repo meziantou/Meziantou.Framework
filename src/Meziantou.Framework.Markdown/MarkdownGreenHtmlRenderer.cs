@@ -1357,7 +1357,6 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         private void WriteTableRow(GreenNode row, int position, MarkdownSyntaxNode? red, bool isHeader, bool isPipeTable, MarkdownTableAlignment[] alignments, int cellCount)
         {
-            var closeTag = isHeader ? "</th>\n" : "</td>\n";
             if (_nodeAttributes is null)
             {
                 _markup.Append("<tr>\n");
@@ -1373,7 +1372,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             var childIndex = 0;
             for (var column = 0; column < cellCount; column++)
             {
-                _markup.Append(GetCellTag(isHeader, alignments.Length > 0 ? alignments[Math.Min(column, alignments.Length - 1)] : MarkdownTableAlignment.None));
+                AppendCellTag(isHeader, alignments.Length > 0 ? alignments[Math.Min(column, alignments.Length - 1)] : MarkdownTableAlignment.None);
                 while (childIndex < childCount)
                 {
                     var index = childIndex++;
@@ -1401,20 +1400,48 @@ internal static partial class MarkdownGreenHtmlRenderer
                 }
 
                 AppendPlainTextCellSeparator();
-                _markup.Append(closeTag);
+                if (isHeader)
+                {
+                    _markup.Append("</th>\n");
+                }
+                else
+                {
+                    _markup.Append("</td>\n");
+                }
             }
 
             AppendPlainTextRowSeparator();
             _markup.Append("</tr>\n");
         }
 
-        private static string GetCellTag(bool isHeader, MarkdownTableAlignment alignment) => alignment switch
+        // Each tag is a constant where it is written, so that the JIT writes it without a call
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void AppendCellTag(bool isHeader, MarkdownTableAlignment alignment)
         {
-            MarkdownTableAlignment.Center => isHeader ? "<th align=\"center\">" : "<td align=\"center\">",
-            MarkdownTableAlignment.Left => isHeader ? "<th align=\"left\">" : "<td align=\"left\">",
-            MarkdownTableAlignment.Right => isHeader ? "<th align=\"right\">" : "<td align=\"right\">",
-            _ => isHeader ? "<th>" : "<td>",
-        };
+            if (isHeader)
+            {
+                _markup.Append("<th");
+                AppendAlignmentAttribute(alignment);
+                _markup.Append('>');
+                return;
+            }
+
+            switch (alignment)
+            {
+                case MarkdownTableAlignment.Center:
+                    _markup.Append("<td align=\"center\">");
+                    break;
+                case MarkdownTableAlignment.Left:
+                    _markup.Append("<td align=\"left\">");
+                    break;
+                case MarkdownTableAlignment.Right:
+                    _markup.Append("<td align=\"right\">");
+                    break;
+                default:
+                    _markup.Append("<td>");
+                    break;
+            }
+        }
 
         // Plain text has a space after each cell of a table, so that the text of a cell is not merged with the next one, and a line
         // ending after each row
@@ -1515,7 +1542,15 @@ internal static partial class MarkdownGreenHtmlRenderer
 
             _trimmedDocument = _document;
             _changesText = _inTableCell || _trimmedStart >= 0 || _trimmedEnd >= 0;
-            WriteInlines(cell, position, red, start, end: int.MaxValue, keepTrailingLineBreak: false);
+            if (slot.IsList)
+            {
+                WriteInlineList(slot, position, red, start, count, keepTrailingLineBreak: false);
+            }
+            else
+            {
+                WriteInlines(cell, position, red, start, end: int.MaxValue, keepTrailingLineBreak: false);
+            }
+
             _trimmedStart = -1;
             _trimmedEnd = -1;
             _changesText = _inTableCell;

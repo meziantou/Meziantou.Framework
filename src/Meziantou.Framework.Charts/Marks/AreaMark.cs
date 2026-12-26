@@ -73,9 +73,12 @@ public sealed class AreaMark<T> : Mark<T>
             if (rows.Count is 0)
                 continue;
 
-            var builder = new PathBuilder();
+            var segments = PointSeries.Split(context, data.X, top, rows);
+
+            // Except for the steps, a segment has a command for each point of its two lines, and one to close it
+            var builder = new PathBuilder(segments.Sum(segment => (2 * segment.Count) + (Closed ? 2 : 1)));
             var evenOdd = false;
-            foreach (var segment in PointSeries.Split(context, data.X, top, rows))
+            foreach (var segment in segments)
             {
                 var topPoints = segment.Select(point => point.Point).ToList();
                 var bottomPoints = new List<(double X, double Y)>(segment.Count);

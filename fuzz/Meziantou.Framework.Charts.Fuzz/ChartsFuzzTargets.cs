@@ -382,6 +382,9 @@ public static class ChartsFuzzTargets
 
         var bits = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(buffer);
         var number = BitConverter.Int64BitsToDouble(bits);
+        CheckNumberFormat(number);
+        CheckNumberFormat(bits % 2_000_000_000_000 / 1e6);
+        CheckNumberFormat(bits % 2_000_000_000_000 / 1e9);
         var values = data[..Math.Min(data.Length, MaxRows)].ToArray();
         var plot = new Plot();
         switch (flags % 5)
@@ -708,10 +711,21 @@ public static class ChartsFuzzTargets
         var x = values.Select(value => (double)(value & 15)).ToArray();
         var y = values.Select((value, i) => (value >> 4) + (i % 7 is 0 ? 1e-9 : 0)).ToArray();
         var tree = new ForceQuadtree(x.Length);
-        FuzzAssert.True(tree.Build(x, y), "The quadtree of finite positions is not built");
-        FuzzAssert.Equal(x.Length, tree.Cells[0].Count, "The root of the quadtree does not have all the nodes");
-        CheckClose(x.Average(), tree.Cells[0].CenterX, "The center of the quadtree is not the mean of the positions");
-        CheckClose(y.Average(), tree.Cells[0].CenterY, "The center of the quadtree is not the mean of the positions");
+        FuzzAssert.True(tree.Build(x, y, strength: 1), "The quadtree of finite positions is not built");
+        var cells = tree.OrderedCells;
+        FuzzAssert.Equal((double)x.Length, cells[0].Strength, "The root of the quadtree does not have all the nodes");
+        FuzzAssert.Equal(cells.Length, cells[0].Next, "The root of the quadtree does not have all the cells");
+        CheckClose(x.Average(), cells[0].Center[0], "The center of the quadtree is not the mean of the positions");
+        CheckClose(y.Average(), cells[0].Center[1], "The center of the quadtree is not the mean of the positions");
+        var leafStrength = 0.0;
+        for (var i = 0; i < cells.Length; i++)
+        {
+            FuzzAssert.True(cells[i].Next > i && cells[i].Next <= cells.Length, "A cell of the quadtree is not before the next one");
+            leafStrength += cells[i].FirstNode >= 0 ? cells[i].Strength : 0;
+        }
+
+        FuzzAssert.Equal((double)x.Length, leafStrength, "The leaves of the quadtree do not have all the nodes");
+        CheckExactForces(x, y);
 
         const int Count = ForceLayout.MaxExactCount + 10;
         var layout = new ForceLayout(Count, [.. values.Select((value, i) => (i, Count - 1 - value % 50))]);
@@ -723,6 +737,65 @@ public static class ChartsFuzzTargets
 
         layout.Run(5);
         FuzzAssert.True(Array.TrueForAll(layout.X, double.IsFinite) && Array.TrueForAll(layout.Y, double.IsFinite), "A node has no position");
+    }
+
+    /// <summary>The forces of a small network, computed by vectors, are the same to the last bit as one node after the other.</summary>
+    private static void CheckExactForces(double[] x, double[] y)
+    {
+        var layout = new ForceLayout(Math.Min(x.Length, 40), []);
+        for (var i = 0; i < layout.X.Length; i++)
+        {
+            layout.X[i] = x[i];
+            layout.Y[i] = y[i];
+        }
+
+        layout.Tick();
+        var jiggle = CirclePacking.CreateRandom();
+        var strength = layout.ManyBodyStrength * layout.Alpha;
+        var (forceX, forceY) = (new double[layout.X.Length], new double[layout.X.Length]);
+        for (var i = 0; i < forceX.Length; i++)
+        {
+            for (var j = i + 1; j < forceX.Length; j++)
+            {
+                var (dx, dy) = (x[j] - x[i], y[j] - y[i]);
+                var length = (dx * dx) + (dy * dy);
+                if (dx is 0)
+                {
+                    dx = (jiggle() - 0.5) * 1e-6;
+                    length += dx * dx;
+                }
+
+                if (dy is 0)
+                {
+                    dy = (jiggle() - 0.5) * 1e-6;
+                    length += dy * dy;
+                }
+
+                var weight = strength / (length < 1 ? Math.Sqrt(length) : length);
+                forceX[i] += dx * weight;
+                forceY[i] += dy * weight;
+                forceX[j] -= dx * weight;
+                forceY[j] -= dy * weight;
+            }
+        }
+
+        for (var i = 0; i < forceX.Length; i++)
+        {
+            FuzzAssert.Equal((forceX[i] * 0.6, forceY[i] * 0.6), (layout.VX[i], layout.VY[i]), "The vectors of the forces do not give the same sums");
+        }
+    }
+
+    /// <summary>The common numbers are formatted without the custom format, and have its text.</summary>
+    private static void CheckNumberFormat(double number)
+    {
+        if (!double.IsFinite(number))
+            return;
+
+        var rounded = NumberFormats.RoundSignificant(number, 6);
+        if (Math.Abs(rounded) is >= 1e-6 and < 1e15)
+        {
+            FuzzAssert.Equal(rounded.ToString("#,##0.######", CultureInfo.InvariantCulture), NumberFormats.Default(number), "The number does not have the text of its format");
+        }
     }
 
     private static void CheckClose(double expected, double actual, string message) => FuzzAssert.True(Math.Abs(expected - actual) < 1e-6 * Math.Max(1, Math.Abs(expected)), $"{message}: {expected} and {actual}");

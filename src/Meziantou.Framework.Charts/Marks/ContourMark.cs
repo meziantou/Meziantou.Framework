@@ -93,8 +93,8 @@ public sealed class ContourMark<T> : Mark<T>
         if (xs.Count is 0)
             return new MarkData(0);
 
-        var bandwidthX = BandwidthX is > 0 ? BandwidthX.Value : KernelDensity.SilvermanBandwidth([.. xs.Order()]);
-        var bandwidthY = BandwidthY is > 0 ? BandwidthY.Value : KernelDensity.SilvermanBandwidth([.. ys.Order()]);
+        var bandwidthX = BandwidthX is > 0 ? BandwidthX.Value : KernelDensity.SilvermanBandwidth(BoxStatistics.ToSortedArray(xs));
+        var bandwidthY = BandwidthY is > 0 ? BandwidthY.Value : KernelDensity.SilvermanBandwidth(BoxStatistics.ToSortedArray(ys));
         var (grid, x0, stepX, y0, stepY) = KernelDensity.Evaluate2D([.. xs], [.. ys], bandwidthX, bandwidthY, GridSize);
         var maximum = grid.Max();
         var thresholds = TickGenerator.Ticks(0, maximum, Thresholds).Where(value => value > 0 && value <= maximum).ToArray();

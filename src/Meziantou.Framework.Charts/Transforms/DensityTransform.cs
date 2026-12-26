@@ -39,7 +39,7 @@ public sealed class DensityTransform : Transform
         var rows = new List<int>();
         foreach (var group in MarkData.GroupBy(data.Count, key))
         {
-            var values = group.Select(row => x.Numbers[row]).Where(value => !double.IsNaN(value)).Order().ToArray();
+            var values = BoxStatistics.ToSortedArray(group.Select(row => x.Numbers[row]).Where(value => !double.IsNaN(value)));
             if (values.Length is 0)
                 continue;
 

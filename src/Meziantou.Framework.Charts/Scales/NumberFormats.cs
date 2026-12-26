@@ -27,7 +27,53 @@ public static class NumberFormats
         if (magnitude is >= 1e15 or < 1e-6)
             return rounded.ToString("0.#####E+0", CultureInfo.InvariantCulture);
 
-        return rounded.ToString("#,##0.######", CultureInfo.InvariantCulture);
+        // Under 0.1, the 6 significant digits can be after the last decimal
+        return magnitude is >= 0.1 and < 1e6 ? FormatMillionths(rounded) : rounded.ToString("#,##0.######", CultureInfo.InvariantCulture);
+    }
+
+    // Writes a number that has 6 decimals and 6 digits before them at most as the "#,##0.######" format, whose
+    // interpretation is slow: the tooltips of the marks have many numbers
+    private static string FormatMillionths(double value)
+    {
+        Span<char> buffer = stackalloc char[16];
+        var position = buffer.Length;
+        var (whole, fraction) = Math.DivRem((long)Math.Round(Math.Abs(value) * 1_000_000, MidpointRounding.ToEven), 1_000_000);
+        if (fraction != 0)
+        {
+            var isTrailing = true;
+            for (var i = 0; i < 6; i++)
+            {
+                (fraction, var digit) = Math.DivRem(fraction, 10);
+                isTrailing &= digit is 0;
+                if (!isTrailing)
+                {
+                    buffer[--position] = (char)('0' + digit);
+                }
+            }
+
+            buffer[--position] = '.';
+        }
+
+        var digits = 0;
+        do
+        {
+            if (digits is 3)
+            {
+                buffer[--position] = ',';
+            }
+
+            (whole, var digit) = Math.DivRem(whole, 10);
+            buffer[--position] = (char)('0' + digit);
+            digits++;
+        }
+        while (whole != 0);
+
+        if (value < 0)
+        {
+            buffer[--position] = '-';
+        }
+
+        return new string(buffer[position..]);
     }
 
     /// <summary>

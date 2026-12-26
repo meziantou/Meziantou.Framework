@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Charts;
 
@@ -8,8 +9,13 @@ internal sealed class ForceQuadtree
     // Nodes closer than the extent divided by 2^MaxDepth stay in the same leaf: coincident nodes can never be separated
     private const int MaxDepth = 40;
 
+    // The square of the Barnes–Hut theta, which is 0.9: the nodes of a cell narrower than theta times its distance count as a single one
+    private const double Theta2 = 0.81;
+
     private Cell[] _cells;
     private int _count;
+    private OrderedCell[] _orderedCells = [];
+    private int _orderedCount;
 
     public ForceQuadtree(int nodeCount)
     {
@@ -17,14 +23,17 @@ internal sealed class ForceQuadtree
         NextNodes = new int[nodeCount];
     }
 
-    /// <summary>The cells: the root is the first one, and the 4 children of a cell follow each other.</summary>
-    public ReadOnlySpan<Cell> Cells => _cells.AsSpan(0, _count);
+    /// <summary>The cells that have nodes, each one before its children, which are in order.</summary>
+    public ReadOnlySpan<OrderedCell> OrderedCells => _orderedCells.AsSpan(0, _orderedCount);
 
     /// <summary>The next node of the leaf of each node, or -1.</summary>
     public int[] NextNodes { get; }
 
     /// <summary>Builds the tree of the nodes, or returns <see langword="false"/> when their positions are out of the range of <see cref="double"/>.</summary>
-    public bool Build(double[] x, double[] y)
+    /// <param name="x">The x coordinates of the nodes.</param>
+    /// <param name="y">The y coordinates of the nodes.</param>
+    /// <param name="strength">The strength of the force of a node.</param>
+    public bool Build(double[] x, double[] y, double strength)
     {
         var (minX, maxX, minY, maxY) = (double.PositiveInfinity, double.NegativeInfinity, double.PositiveInfinity, double.NegativeInfinity);
         for (var i = 0; i < x.Length; i++)
@@ -46,6 +55,7 @@ internal sealed class ForceQuadtree
             Insert(i, x, y);
         }
 
+        // The cells: the root is the first one, and the 4 children of a cell follow each other.
         // The children are after their parent, so the last cells come first
         for (var i = _count - 1; i >= 0; i--)
         {
@@ -78,7 +88,44 @@ internal sealed class ForceQuadtree
             }
         }
 
+        if (_orderedCells.Length < _count)
+        {
+            _orderedCells = new OrderedCell[_cells.Length];
+        }
+
+        _orderedCount = 0;
+        if (_cells[0].Count > 0)
+        {
+            AddOrderedCell(in _cells[0], strength);
+        }
+
         return true;
+    }
+
+    // The depth is at most MaxDepth
+    private void AddOrderedCell(in Cell cell, double strength)
+    {
+        var index = _orderedCount++;
+        if (cell.FirstChild > 0)
+        {
+            foreach (ref readonly var child in _cells.AsSpan(cell.FirstChild, 4))
+            {
+                if (child.Count > 0)
+                {
+                    AddOrderedCell(in child, strength);
+                }
+            }
+        }
+
+        _orderedCells[index] = new OrderedCell
+        {
+            Center = Vector128.Create(cell.CenterX, cell.CenterY),
+            SquaredReach = cell.Count is 1 && cell.FirstChild is 0 ? -1 : cell.Width * cell.Width / Theta2,
+            Strength = strength * cell.Count,
+            Next = _orderedCount,
+            FirstNode = cell.FirstNode,
+            IsSharedLeaf = cell.Count > 1 && cell.FirstChild is 0,
+        };
     }
 
     private void Insert(int node, double[] x, double[] y)
@@ -131,8 +178,34 @@ internal sealed class ForceQuadtree
 
     private static Cell CreateCell(double x, double y, double width) => new() { X = x, Y = y, Width = width, FirstNode = -1 };
 
+    /// <summary>What the force of a cell needs.</summary>
     [StructLayout(LayoutKind.Auto)]
-    internal struct Cell
+    internal readonly struct OrderedCell
+    {
+        /// <summary>The average position of the nodes: x, then y.</summary>
+        public Vector128<double> Center { get; init; }
+
+        /// <summary>
+        /// The nodes of the cell count as a single one when the square of its distance is greater than this value, which is
+        /// negative for the leaf of a single node: it is at the center of the cell.
+        /// </summary>
+        public double SquaredReach { get; init; }
+
+        /// <summary>The strength of the force of all the nodes.</summary>
+        public double Strength { get; init; }
+
+        /// <summary>The index of the first cell after this one and its children.</summary>
+        public int Next { get; init; }
+
+        /// <summary>The first node of a leaf, or -1.</summary>
+        public int FirstNode { get; init; }
+
+        /// <summary>Whether the cell is a leaf with several nodes.</summary>
+        public bool IsSharedLeaf { get; init; }
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private struct Cell
     {
         public double X { get; init; }
 

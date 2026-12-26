@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -495,6 +496,28 @@ public sealed class TopoJsonTests
         Assert.Throws<FormatException>(() => TopoJson.ParseObjects(Json));
         Assert.Throws<FormatException>(() => TopoJson.Parse("""{"type":"Topology","objects":{"\ud800":{"type":"Point","coordinates":[1,2]}},"arcs":[]}"""));
         Assert.Throws<FormatException>(() => TopoJson.Parse("""{"type":"Topology","objects":{"a":{"type":"Point","coordinates":[1,1e999]}},"arcs":[]}"""));
+    }
+
+    // An arc without positions adds nothing: the arcs around it still share their position
+    [Theory]
+    [InlineData("0", "")]
+    [InlineData("0,0,-1", "")]
+    [InlineData("0,1", "0 0,1 0")]
+    [InlineData("1,0", "0 0,1 0")]
+    [InlineData("-2,-1", "1 0,0 0")]
+    [InlineData("1,0,2", "0 0,1 0,1 1")]
+    [InlineData("0,1,0,-1,2,0", "0 0,1 0,1 1")]
+    [InlineData("-3,0,-2", "1 1,1 0,0 0")]
+    [InlineData("3,0,1", "0 0,1 0")]
+    public void Parse_EmptyArc(string arcs, string expected)
+    {
+        foreach (var (type, value) in new[] { ("LineString", $"[{arcs}]"), ("MultiLineString", $"[[{arcs}]]"), ("Polygon", $"[[{arcs}]]"), ("MultiPolygon", $"[[[{arcs}]]]") })
+        {
+            var json = $$$"""{"type":"Topology","objects":{"a":{"type":"{{{type}}}","arcs":{{{value}}} }},"arcs":[[],[[0,0],[1,0]],[[1,0],[1,1]],[[0,0]]]}""";
+            var geometry = Assert.Single(TopoJson.Parse(json)).Geometry;
+            Assert.NotNull(geometry);
+            Assert.Equal(expected, string.Join(',', geometry.GetPositions().Select(position => string.Create(CultureInfo.InvariantCulture, $"{position.Longitude} {position.Latitude}"))));
+        }
     }
 
     [Fact]

@@ -8,6 +8,9 @@ public sealed class GeographicCoordinateSystem : CoordinateReferenceSystem
     // About 6 mm on the equator: more than the rounding of the eastings, such as 20037508.3428 for the longitude 180
     private const double AntimeridianTolerance = 1e-9;
 
+    // The rounding of the conversion of a pole to an angular unit and back, such as 90.00000000000001 degrees
+    private const double PoleTolerance = 1e-12;
+
     /// <summary>Initializes a new instance of the <see cref="GeographicCoordinateSystem"/> class.</summary>
     /// <param name="name">The name of the coordinate reference system.</param>
     /// <param name="ellipsoid">The ellipsoid of the datum.</param>
@@ -63,6 +66,7 @@ public sealed class GeographicCoordinateSystem : CoordinateReferenceSystem
     {
         var altitude = position.Altitude;
         lambda += PrimeMeridian * DegreesToRadians;
+        phi = ClampToPole(phi);
         if (ToWgs84Transformation is { } transformation)
         {
             var (x, y, z) = Ellipsoid.ToGeocentric(lambda, phi, altitude ?? 0);
@@ -110,5 +114,17 @@ public sealed class GeographicCoordinateSystem : CoordinateReferenceSystem
             return Math.CopySign(Math.PI, lambda);
 
         return Math.IEEERemainder(lambda, 2 * Math.PI);
+    }
+
+    /// <summary>
+    /// Moves a latitude that is past a pole because of the rounding to the pole: past it, the tangent of the latitude has
+    /// the other sign, so a projection would take it for the opposite pole. A latitude that is further is not changed.
+    /// </summary>
+    private static double ClampToPole(double phi)
+    {
+        if (Math.Abs(phi) is > Math.PI / 2 and <= (Math.PI / 2) + PoleTolerance)
+            return Math.CopySign(Math.PI / 2, phi);
+
+        return phi;
     }
 }

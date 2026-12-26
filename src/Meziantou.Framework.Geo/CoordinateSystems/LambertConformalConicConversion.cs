@@ -53,7 +53,8 @@ public sealed class LambertConformalConicConversion : CoordinateConversion
 
     /// <summary>
     /// Gets a value that indicates whether the parameters define a cone: the parallels are not poles, are not symmetric
-    /// around the equator (the cone would be a cylinder), and the pole opposite to the cone is not the origin.
+    /// around the equator (the cone would be a cylinder), and the pole opposite to the cone is not the origin. On an
+    /// ellipsoid almost as flat as a disk, the cone of other parallels can also round to a cylinder.
     /// </summary>
     internal bool IsValid(Ellipsoid ellipsoid)
     {
@@ -62,8 +63,8 @@ public sealed class LambertConformalConicConversion : CoordinateConversion
         if (Math.Abs(parallel1) >= 90 || Math.Abs(parallel2) >= 90 || Math.Abs(parallel1 + parallel2) < 1e-8)
             return false;
 
-        var constants = GetConstants(ellipsoid);
-        return double.IsFinite(constants.Scale) && double.IsFinite(constants.OriginRadius);
+        var constants = new Constants(this, ellipsoid);
+        return constants.IsCone && double.IsFinite(constants.Scale) && double.IsFinite(constants.OriginRadius);
     }
 
     private static double GetRadius(Constants constants, Ellipsoid ellipsoid, double phi)
@@ -79,7 +80,11 @@ public sealed class LambertConformalConicConversion : CoordinateConversion
         var constants = _constants;
         if (constants is null || !ReferenceEquals(constants.Ellipsoid, ellipsoid))
         {
-            _constants = constants = new Constants(this, ellipsoid);
+            constants = new Constants(this, ellipsoid);
+            if (!constants.IsCone)
+                throw new InvalidOperationException("The standard parallels of a Lambert conformal conic projection must define a cone: they must not be symmetric around the equator.");
+
+            _constants = constants;
         }
 
         return constants;
@@ -102,8 +107,8 @@ public sealed class LambertConformalConicConversion : CoordinateConversion
                 N = (Math.Log(GetM(ellipsoid, phi1)) - Math.Log(GetM(ellipsoid, phi2))) / (ellipsoid.GetIsometricLatitude(phi2) - psi1);
             }
 
-            if (N is 0 || !double.IsFinite(N))
-                throw new InvalidOperationException("The standard parallels of a Lambert conformal conic projection must not be symmetric around the equator.");
+            if (!IsCone)
+                return;
 
             // F = m1 / (n t1^n), with t = exp(-ψ)
             var f = GetM(ellipsoid, phi1) * Math.Exp(N * psi1) / N;
@@ -114,6 +119,9 @@ public sealed class LambertConformalConicConversion : CoordinateConversion
         public Ellipsoid Ellipsoid { get; }
 
         public double N { get; }
+
+        /// <summary>Gets a value that indicates whether the parallels define a cone. The other constants are not set when they do not.</summary>
+        public bool IsCone => N is not 0 && double.IsFinite(N);
 
         /// <summary>a k0 F.</summary>
         public double Scale { get; }

@@ -1024,6 +1024,14 @@ public static class MarkdownFuzzTargets
         if (index > 0 && !IsSimpleBlock(siblings[index - 1]))
             return;
 
+        // A label of the text can be the one of the inserted heading, which it links to
+        if (text.Contains(EditHeading, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        // The first row of a table that continues a paragraph can be a line that starts another block elsewhere, such as * a |
+        if (index > 0 && block is MarkdownTableSyntax && MarkdownSyntaxTree.ParseText(text[block.SpanStart..].Split('\r', '\n')[0], updated.Options).GetRoot().Blocks.FirstOrDefault() is not MarkdownParagraphSyntax)
+            return;
+
         var expected = GetKinds(block);
         var found = updated.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Where(heading => heading.GetPlainText() == EditHeading)
             .Any(heading => heading.Parent!.ChildNodes().OfType<MarkdownBlockSyntax>().SkipWhile(sibling => sibling != heading).Skip(1).FirstOrDefault() is { } next && GetKinds(next).SequenceEqual(expected) && next.GetPlainText() == block.GetPlainText());

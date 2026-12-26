@@ -449,7 +449,12 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
             }
 
             if (done)
+            {
+                // The pending work can fail on another thread after the first check, and before the evaluation of the condition
+                ThrowIfDialogFailed();
+                ThrowIfFailed();
                 return;
+            }
 
             if (hasNoTask ? deadline.IsExpired : deadline.IsExpiredWithTasks(taskCount))
                 throw new TimeoutException(GetTimeoutMessage(condition is null, actualTimeout));

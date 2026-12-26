@@ -41,8 +41,8 @@ public sealed class CommonMarkSpecTests
     {
         var example = CommonMarkSpec.Get(number);
 
-        AllHtmlRenderers.AssertUsesTheFastRenderers(example.Markdown, MarkdownParseOptions.Default);
-        AllHtmlRenderers.AssertUsesTheFastRenderers(example.Markdown, MarkdownParseOptions.GitHubFlavored);
+        AllHtmlRenderers.AssertUsesTheDirectRenderer(example.Markdown, MarkdownParseOptions.Default);
+        AllHtmlRenderers.AssertUsesTheDirectRenderer(example.Markdown, MarkdownParseOptions.GitHubFlavored);
         AllHtmlRenderers.AssertSameHtmlWithOtherOptions(example.Markdown);
     }
 
@@ -107,7 +107,7 @@ public sealed class CommonMarkSpecTests
     {
         var example = CommonMarkSpec.GetGfm(number);
 
-        AllHtmlRenderers.AssertUsesTheFastRenderers(example.Markdown, MarkdownParseOptions.GitHubFlavored);
+        AllHtmlRenderers.AssertUsesTheDirectRenderer(example.Markdown, MarkdownParseOptions.GitHubFlavored);
         AllHtmlRenderers.AssertSameHtmlWithOtherOptions(example.Markdown);
     }
 

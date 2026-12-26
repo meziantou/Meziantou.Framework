@@ -17,6 +17,7 @@ internal static partial class MarkdownGreenHtmlRenderer
         // references end, or -1
         private Footnote? _writtenFootnote;
         private int _backLinksPosition = -1;
+        private MarkdownGreenDocument? _backLinksDocument;
 
         // A footnote that a reference refers to, and the numbers of its references
         private sealed class Footnote(GreenNode node, int position, int number)
@@ -34,8 +35,11 @@ internal static partial class MarkdownGreenHtmlRenderer
             public int FirstReferenceNumber { get; set; }
         }
 
-        private sealed class Footnotes
+        private sealed class Footnotes(MarkdownGreenDocument document)
         {
+            /// <summary>Gets the document of the footnotes.</summary>
+            public MarkdownGreenDocument Document => document;
+
             private readonly Dictionary<int, Footnote> _footnotesByPosition = [];
             private readonly Dictionary<(MarkdownGreenDocument Document, int Position), (Footnote Footnote, int Index)> _references = [];
 
@@ -82,7 +86,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             var document = GetOutermostDocument(_document);
-            footnotes = new Footnotes();
+            footnotes = new Footnotes(document);
             var definitions = GetFootnoteDefinitions(document);
             if (definitions.Count > 0)
             {
@@ -285,6 +289,10 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             var footnotes = GetFootnotes();
+
+            // The footnotes are the ones of another document when a node renderer wrote a reference of this document first
+            var surroundings = GetSurroundings();
+            SetDocument(footnotes.Document);
             Cr();
             _markup.Append("<div class=\"footnotes\">\n<hr />\n<ol>\n");
             foreach (var footnote in footnotes.Items)
@@ -296,7 +304,8 @@ internal static partial class MarkdownGreenHtmlRenderer
                 // The links back to the references end the last paragraph, or a paragraph of their own
                 _writtenFootnote = footnote;
                 _backLinksPosition = GetLastBlockIfParagraph(footnote.Node, footnote.Position);
-                WriteBlocks(footnote.Node, footnote.Position, red: null);
+                _backLinksDocument = footnotes.Document;
+                WriteBlocks(footnote.Node, footnote.Position, _hasNodeRenderers ? GetRedNode(footnotes.Document, footnote.Node, footnote.Position) : null);
                 if (_backLinksPosition < 0)
                 {
                     Cr();
@@ -311,6 +320,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 
             _backLinksPosition = -1;
             _markup.Append("</ol>\n</div>\n");
+            SetSurroundings(surroundings);
             if (_writesUnreferencedFootnotes)
             {
                 WriteUnreferencedFootnotes(root, footnotes);
@@ -329,7 +339,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 if (child.RawKind == (int)SyntaxKind.FootnoteDefinition && !footnotes.Contains(position))
                 {
                     _markup.Append("<template>\n");
-                    WriteBlocks(child, position, red: null);
+                    WriteBlocks(child, position, _hasNodeRenderers ? GetRedNode(_document, child, position) : null);
                     Cr();
                     _markup.Append("</template>\n");
                 }
@@ -358,9 +368,17 @@ internal static partial class MarkdownGreenHtmlRenderer
             return -1;
         }
 
+        private bool EndsWithBackLinks(int position) => position == _backLinksPosition && ReferenceEquals(_document, _backLinksDocument);
+
         private void AppendFootnoteBackLinks()
         {
-            var footnote = _writtenFootnote!;
+            // The links are written once
+            if (_writtenFootnote is not { } footnote)
+            {
+                return;
+            }
+
+            _writtenFootnote = null;
             for (var i = 0; i < footnote.ReferenceCount; i++)
             {
                 _markup.Append("<a href=\"#");

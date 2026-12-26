@@ -12,9 +12,9 @@ namespace Meziantou.Framework.Markdown;
 /// </remarks>
 public sealed class MarkdownHtmlWriter
 {
-    private readonly MarkdownHtmlRenderer.Writer _writer;
+    private readonly INodeWriter _writer;
 
-    internal MarkdownHtmlWriter(MarkdownHtmlRenderer.Writer writer)
+    internal MarkdownHtmlWriter(INodeWriter writer)
     {
         _writer = writer;
     }

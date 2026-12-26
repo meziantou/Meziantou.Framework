@@ -4,8 +4,7 @@ namespace Meziantou.Framework.Markdown.Tests;
 
 /// <summary>
 /// Renders a document with every implementation of the HTML renderer, and asserts that they write the same HTML:
-/// the renderer of the syntax nodes, which supports every option, <see cref="MarkdownGreenHtmlRenderer"/>, which
-/// <see cref="MarkdownHtmlRenderer"/> uses when it can, and <see cref="MarkdownDirectHtmlRenderer"/>, which
+/// the renderer of the syntax nodes, <see cref="MarkdownGreenHtmlRenderer"/>, which <see cref="MarkdownHtmlRenderer"/> uses, and <see cref="MarkdownDirectHtmlRenderer"/>, which
 /// <see cref="MarkdownConverter"/> uses when it can. The tests render with this class instead of calling the renderers, except
 /// the ones that measure the time, the memory or the stack of a rendering.
 /// </summary>
@@ -37,7 +36,7 @@ internal static class AllHtmlRenderers
     {
         var html = MarkdownHtmlRenderer.ToHtml(tree, options);
 
-        // Only the renderer of the syntax nodes calls the node renderers
+        // A node renderer can count its calls
         if (options is null || options.NodeRenderers.IsEmpty)
         {
             Assert.Equal(ToHtmlFromNodes(tree, options), html, "The renderer of the green nodes differs from the renderer of the syntax nodes");
@@ -77,23 +76,14 @@ internal static class AllHtmlRenderers
         }
     }
 
-    /// <summary>Asserts that a text does not fall back to the renderer of the syntax nodes, as comparing this renderer with itself checks nothing.</summary>
-    public static void AssertUsesTheFastRenderers(string markdown, MarkdownParseOptions parseOptions)
+    /// <summary>Asserts that the direct renderer writes a text, instead of falling back to the renderer of the green nodes.</summary>
+    public static void AssertUsesTheDirectRenderer(string markdown, MarkdownParseOptions parseOptions)
     {
         var options = MarkdownHtmlRendererOptions.Default;
-        Assert.True(MarkdownGreenHtmlRenderer.CanRender(MarkdownSyntaxTree.ParseText(markdown, parseOptions), options));
-
         using var elements = new TreeBuffer(256);
         BlockParser.Parse(markdown, parseOptions, elements);
         Assert.True(MarkdownDirectHtmlRenderer.CanAttempt(parseOptions, options));
         Assert.True(MarkdownDirectHtmlRenderer.CanRender(elements, options));
-    }
-
-    /// <summary>Asserts that the renderer of the green nodes writes a text, and returns the HTML.</summary>
-    public static string ToHtmlWithGreenRenderer(string markdown, MarkdownParseOptions parseOptions, MarkdownHtmlRendererOptions? options = null)
-    {
-        Assert.True(MarkdownGreenHtmlRenderer.CanRender(MarkdownSyntaxTree.ParseText(markdown, parseOptions), options ?? MarkdownHtmlRendererOptions.Default));
-        return ToHtml(markdown, parseOptions, options);
     }
 
     private static string ToHtmlFromNodes(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options) => MarkdownHtmlRenderer.RenderWithSyntaxNodes(tree, options);

@@ -25,21 +25,6 @@ namespace Meziantou.Framework.Markdown;
 /// </remarks>
 internal static partial class MarkdownGreenHtmlRenderer
 {
-    public static bool CanRender(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions)
-    {
-        if (!rendererOptions.NodeRenderers.IsEmpty)
-        {
-            return false;
-        }
-
-        if (tree.GetRoot().Green is not MarkdownNode root)
-        {
-            return false;
-        }
-
-        return (root.RareKinds & MarkdownRareKinds.Extension) == MarkdownRareKinds.None;
-    }
-
     /// <summary>Returns the HTML, or the plain text: the text of the HTML, without its tags and its HTML, and not escaped.</summary>
     public static string Render(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool plainText = false, bool unreferencedFootnotes = false)
     {
@@ -124,6 +109,7 @@ internal static partial class MarkdownGreenHtmlRenderer
         // The positions of the text tokens whose whitespace is trimmed at the start and at the end of a cell of a pipe table
         private int _trimmedStart = -1;
         private int _trimmedEnd = -1;
+        private MarkdownGreenDocument? _trimmedDocument;
 
         // Whether a text token is not always written as it is: it is in a cell, or some are trimmed
         private bool _changesText;
@@ -137,6 +123,8 @@ internal static partial class MarkdownGreenHtmlRenderer
         {
             var options = tree.Options;
             _document = tree.GetRoot().GreenDocument;
+            _mainDocument = _document;
+            _hasNodeRenderers = !rendererOptions.NodeRenderers.IsEmpty;
             _options = options;
             _rendererOptions = rendererOptions;
             _limits = limits;
@@ -187,7 +175,8 @@ internal static partial class MarkdownGreenHtmlRenderer
                 CollectPragmaLines();
             }
 
-            WriteBlocks(_document.Root!, position: 0, red: null);
+            _mainNodeAttributes = _nodeAttributes;
+            WriteBlocks(_document.Root!, position: 0, _hasNodeRenderers ? _document.Syntax : null);
             WriteFootnotes();
             if (_plainText)
             {
@@ -276,13 +265,9 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         private void WriteBlock(GreenNode block, int position, MarkdownSyntaxNode? red)
         {
-            if (_plainText)
-            {
-                // What is discarded does not grow with the document
-                _markup.Clear();
-            }
+            DiscardMarkup();
 
-            if (_nodeAttributes is not null && TryWriteSpecialBlock(block, position))
+            if ((_nodeAttributes is not null || red is not null) && TryWriteSpecialBlock(block, position, red))
             {
                 return;
             }
@@ -332,7 +317,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                     break;
 
                 case SyntaxKind.GridTable:
-                    WriteGridTable(block, position);
+                    WriteGridTable(block, position, red);
                     break;
 
                 case SyntaxKind.PipeTable:
@@ -383,6 +368,10 @@ internal static partial class MarkdownGreenHtmlRenderer
                     WriteFooter(block, position, red);
                     break;
 
+                case SyntaxKind.ExtensionBlock:
+                    WriteExtensionBlock(block, position, red);
+                    break;
+
                 case SyntaxKind.MathBlock:
                     WriteMathBlock(block, position);
                     break;
@@ -408,7 +397,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 _pendingCheckbox = null;
             }
 
-            if (position == _backLinksPosition)
+            if (EndsWithBackLinks(position))
             {
                 // The links back to the references of a footnote come after the line break that ends the paragraph
                 WriteInlines(paragraph, position, red, start: 0, end: int.MaxValue, keepTrailingLineBreak: true);
@@ -686,9 +675,6 @@ internal static partial class MarkdownGreenHtmlRenderer
             // The definitions of links and of abbreviations are not in the definition
             static bool IsDefinitionBlock(GreenNode child) => IsBlock(child) && child.RawKind is not ((int)SyntaxKind.DefinitionTerm or (int)SyntaxKind.LinkReferenceDefinition or (int)SyntaxKind.AbbreviationDefinition);
         }
-
-        // The paragraph that is the only block of a grid cell or of a definition, which is written without <p>
-        private void WriteUnwrappedParagraph(GreenNode paragraph, int position, MarkdownSyntaxNode? red) => WriteInlines(paragraph, position, red);
 
         private void WriteList(GreenNode list, int position, MarkdownSyntaxNode? red)
         {
@@ -1333,10 +1319,9 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         private void AppendPlainTextRowSeparator()
         {
+            DiscardMarkup();
             if (_plainText)
             {
-                // What is discarded does not grow with the document
-                _markup.Clear();
                 if (_output.Length > 0 && _output.LastChar != '\n')
                 {
                     _output.Append('\n');
@@ -1419,6 +1404,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 }
             }
 
+            _trimmedDocument = _document;
             _changesText = _trimmedStart >= 0 || _trimmedEnd >= 0;
             WriteInlines(cell, position, red, start, end: int.MaxValue, keepTrailingLineBreak: false);
             _trimmedStart = -1;
@@ -1833,12 +1819,12 @@ internal static partial class MarkdownGreenHtmlRenderer
                 text = WithoutTablePipes(text, Scratch);
             }
 
-            if (position == _trimmedStart)
+            if (position == _trimmedStart && ReferenceEquals(_document, _trimmedDocument))
             {
                 text = text.TrimStart(MarkdownHtmlRenderer.PipeTableWhitespace);
             }
 
-            if (position == _trimmedEnd)
+            if (position == _trimmedEnd && ReferenceEquals(_document, _trimmedDocument))
             {
                 text = text.TrimEnd(MarkdownHtmlRenderer.PipeTableWhitespace);
             }
@@ -1866,6 +1852,11 @@ internal static partial class MarkdownGreenHtmlRenderer
         // in other methods, so that their frames are small and the deepest documents need less than 1 MB of stack
         private void WriteInline(GreenNode inline, int position, MarkdownSyntaxNode? red)
         {
+            if (red is not null && TryWriteInlineWithNodeRenderers(red))
+            {
+                return;
+            }
+
             switch ((SyntaxKind)inline.RawKind)
             {
                 case SyntaxKind.Emphasis:
@@ -1936,6 +1927,11 @@ internal static partial class MarkdownGreenHtmlRenderer
 
                 case SyntaxKind.Abbreviation:
                     WriteAbbreviation(inline);
+                    break;
+
+                case SyntaxKind.ExtensionInline:
+                    // The construct of a syntax extension that no node renderer writes: its text and its inlines, without its markers
+                    WriteInlines(inline, position, red, start: 0, end: int.MaxValue, keepTrailingLineBreak: true);
                     break;
 
                 case SyntaxKind.FootnoteReference:
@@ -2173,6 +2169,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             _markup.Append('"');
             AppendLinkAttributes(link, position, title, optionsRel: true, openInNewWindow: false);
             _markup.Append('>');
+            DiscardMarkup();
             return true;
         }
 
@@ -2214,6 +2211,17 @@ internal static partial class MarkdownGreenHtmlRenderer
             _markup.Append('"');
             AppendTitle(title);
             _markup.Append(" />");
+            DiscardMarkup();
+        }
+
+        // The markup that plain text does not write does not grow with the document, whose references can copy the same long title
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void DiscardMarkup()
+        {
+            if (_plainText)
+            {
+                _markup.Clear();
+            }
         }
 
         private void AppendTitle(string? title)
@@ -2815,7 +2823,11 @@ internal static partial class MarkdownGreenHtmlRenderer
                 var kind = (SyntaxKind)child.RawKind;
                 if (kind is SyntaxKind.AtxHeading or SyntaxKind.SetextHeading)
                 {
-                    headings.Add(new MarkdownGreenHeading(child, position, collector.GetExplicitId(document, child, position) ?? CreateHeadingId(document, child, collector)));
+                    var id = collector.GetExplicitId(document, child, position) ?? (document.Options.Extensions.HasFlag(MarkdownExtensions.AutoIdentifiers) ? CreateHeadingId(document, child, collector) : null);
+                    if (id is not null)
+                    {
+                        headings.Add(new MarkdownGreenHeading(child, position, id));
+                    }
                 }
                 else if (kind == SyntaxKind.FootnoteDefinition)
                 {

@@ -197,24 +197,5 @@ internal static partial class MarkdownGreenHtmlRenderer
         }
 
         private void AppendPragmaAnchor(string id) => _markup.Append("<a id=\"").Append(id).Append("\"></a>");
-
-        // What comes before a block. Returns whether the block is not written.
-        private bool TryWriteSpecialBlock(GreenNode block, int position)
-        {
-            if (GetAttributes(block, position) is not { } attributes)
-            {
-                return false;
-            }
-
-            if (attributes.PragmaAnchor is { } anchor && !HasPragmaAnchorInside(block))
-            {
-                Cr();
-                AppendPragmaAnchor(anchor);
-                _markup.Append('\n');
-            }
-
-            // The attributes are for the next block
-            return attributes.IsAttributesParagraph;
-        }
     }
 }

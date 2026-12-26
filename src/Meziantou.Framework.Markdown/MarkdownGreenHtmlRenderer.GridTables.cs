@@ -111,9 +111,9 @@ internal static partial class MarkdownGreenHtmlRenderer
         }
 
         // The columns, with their widths, then the rows, the ones of the header in <thead>
-        private void WriteGridTable(GreenNode node, int position)
+        private void WriteGridTable(GreenNode node, int position, MarkdownSyntaxNode? red)
         {
-            var table = GetGridTable(_document, node, position);
+            var table = (MarkdownGridTableSyntax?)red ?? GetGridTable(_document, node, position);
             Cr();
             AppendTag("<table>", node, position);
             _markup.Append('\n');
@@ -245,12 +245,14 @@ internal static partial class MarkdownGreenHtmlRenderer
         private void WriteAsCell()
         {
             CollectAttributes();
+            _mainNodeAttributes = _nodeAttributes;
             var root = _document.Root!;
-            if (FindFirstBlock(root, out var first, out var position, out var isOnlyBlock))
+            var red = _hasNodeRenderers ? _document.Syntax : null;
+            if (FindFirstBlock(root, out var first, out var index, out var position, out var isOnlyBlock))
             {
                 if (isOnlyBlock && first.RawKind == (int)SyntaxKind.Paragraph && GetAttributes(first, position) is not { IsAttributesParagraph: true })
                 {
-                    WriteInlines(first, position, red: null);
+                    WriteUnwrappedParagraph(first, position, GetRedChild(red, root.GetSlot(0)!, index));
                     return;
                 }
 
@@ -260,12 +262,13 @@ internal static partial class MarkdownGreenHtmlRenderer
                 }
             }
 
-            WriteBlocks(root, position: 0, red: null);
+            WriteBlocks(root, position: 0, red);
         }
 
-        private static bool FindFirstBlock(GreenNode container, [NotNullWhen(true)] out GreenNode? first, out int position, out bool isOnlyBlock)
+        private static bool FindFirstBlock(GreenNode container, [NotNullWhen(true)] out GreenNode? first, out int index, out int position, out bool isOnlyBlock)
         {
             first = null;
+            index = 0;
             position = 0;
             isOnlyBlock = true;
             if (container.GetSlot(0) is { } slot)
@@ -283,6 +286,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                         }
 
                         first = child;
+                        index = i;
                     }
                     else if (first is null)
                     {

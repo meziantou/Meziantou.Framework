@@ -7104,27 +7104,27 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("*[HTML]: Hyper\n\nHTML\n", "<p><abbr title=\"Hyper\">HTML</abbr></p>\n")]
     public void GreenRendererWritesTheExtensions(string text, string expected)
     {
-        Assert.Equal(expected, AllHtmlRenderers.ToHtmlWithGreenRenderer(text, new() { Extensions = MarkdownExtensions.Advanced }));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(text, new() { Extensions = MarkdownExtensions.Advanced }));
     }
 
     [Fact]
     public void GreenRendererWritesTheAttributesOfBootstrapAndOfTheDirectionOfTheText()
     {
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced | MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization };
-        Assert.Equal("<div class=\"markdown-alert markdown-alert-note alert alert-primary\" role=\"alert\" dir=\"rtl\">", AllHtmlRenderers.ToHtmlWithGreenRenderer("> [!NOTE]\n> \u05D0\n", options).Split('\n')[0]);
+        Assert.Equal("<div class=\"markdown-alert markdown-alert-note alert alert-primary\" role=\"alert\" dir=\"rtl\">", AllHtmlRenderers.ToHtml("> [!NOTE]\n> \u05D0\n", options).Split('\n')[0]);
     }
 
     [Fact]
     public void GreenRendererWritesThePragmaLines()
     {
-        var html = AllHtmlRenderers.ToHtmlWithGreenRenderer("[a]: b\nc\n\nd\n==\n\n# {#e}\n", new() { Extensions = MarkdownExtensions.GenericAttributes }, new() { PragmaLines = true });
+        var html = AllHtmlRenderers.ToHtml("[a]: b\nc\n\nd\n==\n\n# {#e}\n", new() { Extensions = MarkdownExtensions.GenericAttributes }, new() { PragmaLines = true });
         Assert.Equal("<p id=\"pragma-line-0\">c</p>\n<h1 id=\"pragma-line-4\">d</h1>\n<a id=\"pragma-line-6\"></a>\n<h1 id=\"e\"></h1>\n", html);
     }
 
     [Fact]
     public void GreenRendererWritesTheGridTables()
     {
-        var html = AllHtmlRenderers.ToHtmlWithGreenRenderer("# a\n\n+-----+\n| # a |\n+-----+\n| [^1]|\n+-----+\n\n[^1]: b\n", new() { Extensions = MarkdownExtensions.Advanced });
+        var html = AllHtmlRenderers.ToHtml("# a\n\n+-----+\n| # a |\n+-----+\n| [^1]|\n+-----+\n\n[^1]: b\n", new() { Extensions = MarkdownExtensions.Advanced });
         Assert.Contains("<td><h1 id=\"a-1\">a</h1>\n</td>", html, StringComparison.Ordinal);
         Assert.Contains("<td><a id=\"fnref:1\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a></td>", html, StringComparison.Ordinal);
     }
@@ -7134,7 +7134,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData(MarkdownMathRendering.MathMLStrict)]
     public void GreenRendererWritesMathML(MarkdownMathRendering rendering)
     {
-        var html = AllHtmlRenderers.ToHtmlWithGreenRenderer("$x$\n\n$$\ny\n$$\n", new() { Extensions = MarkdownExtensions.Advanced }, new() { MathRendering = rendering });
+        var html = AllHtmlRenderers.ToHtml("$x$\n\n$$\ny\n$$\n", new() { Extensions = MarkdownExtensions.Advanced }, new() { MathRendering = rendering });
         Assert.Equal("<p><math class=\"math\"><mi>x</mi></math></p>\n<math class=\"math\" display=\"block\"><mi>y</mi></math>\n", html);
     }
 

@@ -28,6 +28,9 @@ public readonly struct ChildSyntaxList : IReadOnlyList<SyntaxNodeOrToken>, IEqua
         Count = CountChildren(node.Green);
     }
 
+    // The node that the children are the ones of
+    internal SyntaxNode? Node => _node;
+
     public int Count { get; }
 
     public SyntaxNodeOrToken this[int index]

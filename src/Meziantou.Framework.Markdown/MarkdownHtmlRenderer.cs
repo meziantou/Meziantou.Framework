@@ -57,14 +57,7 @@ public static class MarkdownHtmlRenderer
     {
         ArgumentNullException.ThrowIfNull(tree);
 
-        var rendererOptions = options ?? MarkdownHtmlRendererOptions.Default;
-        if (MarkdownGreenHtmlRenderer.CanRender(tree, rendererOptions))
-        {
-            return MarkdownGreenHtmlRenderer.Render(tree, rendererOptions, plainText);
-        }
-
-        using var writer = Write(tree, options, plainText);
-        return writer.ToString();
+        return MarkdownGreenHtmlRenderer.Render(tree, options ?? MarkdownHtmlRendererOptions.Default, plainText);
     }
 
     // The HTML, or the plain text, that the renderer of the syntax nodes writes: the reference that the tests and the fuzz targets
@@ -141,15 +134,8 @@ public static class MarkdownHtmlRenderer
         // The limits depend on the length of the text, which is not the same: the documents get the ones of the longest
         var length = Math.Max(tree.GetText().Length, other.GetText().Length);
         var rendererOptions = MarkdownHtmlRendererOptions.Default;
-        if (MarkdownGreenHtmlRenderer.CanRender(tree, rendererOptions) && MarkdownGreenHtmlRenderer.CanRender(other, rendererOptions))
-        {
-            using var greenWriter = MarkdownGreenHtmlRenderer.Write(tree, rendererOptions, plainText: false, unreferencedFootnotes: true, length);
-            using var otherGreenWriter = MarkdownGreenHtmlRenderer.Write(other, rendererOptions, plainText: false, unreferencedFootnotes: true, length);
-            return EqualsIgnoringLineEndings(greenWriter.Written, otherGreenWriter.Written);
-        }
-
-        using var writer = Write(tree, options: null, plainText: false, unreferencedFootnotes: true, length);
-        using var otherWriter = Write(other, options: null, plainText: false, unreferencedFootnotes: true, length);
+        using var writer = MarkdownGreenHtmlRenderer.Write(tree, rendererOptions, plainText: false, unreferencedFootnotes: true, length);
+        using var otherWriter = MarkdownGreenHtmlRenderer.Write(other, rendererOptions, plainText: false, unreferencedFootnotes: true, length);
         return EqualsIgnoringLineEndings(writer.Written, otherWriter.Written);
     }
 
@@ -238,7 +224,7 @@ public static class MarkdownHtmlRenderer
         }
     }
 
-    internal sealed class Writer(int sourceLength, MarkdownParseOptions options, MarkdownHtmlRendererOptions rendererOptions, MarkdownRenderingLimits limits) : IDisposable
+    internal sealed class Writer(int sourceLength, MarkdownParseOptions options, MarkdownHtmlRendererOptions rendererOptions, MarkdownRenderingLimits limits) : IDisposable, INodeWriter
     {
         // The node renderers of the options, and the writer they write with, created for the first node they are offered
         private readonly ImmutableArray<MarkdownHtmlNodeRenderer> _nodeRenderers = rendererOptions.NodeRenderers;

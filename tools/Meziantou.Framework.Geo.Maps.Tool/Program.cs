@@ -296,12 +296,12 @@ internal static partial class Program
             var downloader = await CreateDownloaderAsync(File.Exists(pinsPath) ? pinsPath.Value : null, parseResult.GetValue(cacheOption), update: true, output, cancellationToken).ConfigureAwait(false);
 
             // The latest commit of Natural Earth and the latest release of CLDR, then every file at these versions
-            using (var commit = JsonDocument.Parse(await SharedHttpClient.InstanceWithAutoRedirect.GetStringAsync(new Uri("https://api.github.com/repos/nvkelso/natural-earth-vector/commits/master"), cancellationToken).ConfigureAwait(false)))
+            using (var commit = JsonDocument.Parse(await GitHubApi.GetStringAsync("repos/nvkelso/natural-earth-vector/commits/master", cancellationToken).ConfigureAwait(false)))
             {
                 downloader.NaturalEarthCommit = commit.RootElement.GetProperty("sha").GetString();
             }
 
-            using (var release = JsonDocument.Parse(await SharedHttpClient.InstanceWithAutoRedirect.GetStringAsync(new Uri("https://api.github.com/repos/unicode-org/cldr-json/releases/latest"), cancellationToken).ConfigureAwait(false)))
+            using (var release = JsonDocument.Parse(await GitHubApi.GetStringAsync("repos/unicode-org/cldr-json/releases/latest", cancellationToken).ConfigureAwait(false)))
             {
                 downloader.CldrVersion = release.RootElement.GetProperty("tag_name").GetString();
             }

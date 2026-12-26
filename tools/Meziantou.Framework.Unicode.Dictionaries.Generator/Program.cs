@@ -137,7 +137,7 @@ static string GetIcuDataUrl(string version) => $"https://github.com/unicode-org/
 
 static async Task<string> GetLatestIcuVersionAsync()
 {
-    var json = await SharedHttpClient.InstanceWithAutoRedirect.GetStringAsync("https://api.github.com/repos/unicode-org/icu/releases/latest");
+    var json = await GitHubApi.GetStringAsync("repos/unicode-org/icu/releases/latest");
     var tag = (string)JsonNode.Parse(json)!["tag_name"]!;
     if (!tag.StartsWith("release-", StringComparison.Ordinal))
         throw new InvalidDataException("Unexpected tag of the latest ICU release: " + tag);

@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/GitHubApi.cs" Link="GitHubApi.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The versions of the sources, and the OpenStreetMap boundaries country-levels misses -->
     <EmbeddedResource Include="data-versions.json" LogicalName="data-versions.json" />
     <EmbeddedResource Include="Resources/Boundaries/*.geojson" LogicalName="Boundaries.%(Filename)%(Extension)" />

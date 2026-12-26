@@ -119,7 +119,7 @@ internal static class JsonBuiltins
         var realm = function.Realm;
         var wrapper = new JsObject(realm.Intrinsics.ObjectPrototype);
         wrapper.CreateDataPropertyOrThrow(new PropertyKey(""), value);
-        var serializer = new JsonSerializer(realm.Engine, replacerFunction, propertyList, gap);
+        using var serializer = new JsonSerializer(realm.Engine, replacerFunction, propertyList, gap);
         var result = serializer.Serialize(wrapper);
         return result is null ? JsValue.Undefined : result;
     }

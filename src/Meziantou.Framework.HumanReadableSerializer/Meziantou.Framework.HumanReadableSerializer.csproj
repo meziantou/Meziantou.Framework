@@ -13,4 +13,8 @@
     <Using Include="System.Net.Http" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../../common/PooledStringBuilder.cs" Link="Internals/PooledStringBuilder.cs" />
+  </ItemGroup>
+
 </Project>

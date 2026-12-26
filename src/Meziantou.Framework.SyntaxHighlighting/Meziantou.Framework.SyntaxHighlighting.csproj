@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/PooledStringBuilder.cs" Link="Internals/PooledStringBuilder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.SyntaxHighlighting.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.SyntaxHighlighting.Fuzz" />
   </ItemGroup>

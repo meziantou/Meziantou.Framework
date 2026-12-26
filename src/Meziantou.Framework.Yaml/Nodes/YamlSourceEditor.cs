@@ -244,7 +244,7 @@ internal static class YamlSourceEditor
 
         // The text is copied to a pooled buffer, then to the string: a StringBuilder of its length would be a second copy of
         // the text, on the large object heap for most files
-        using var builder = new TextBuilder(source.Length);
+        using var builder = new PooledStringBuilder(source.Length);
         var position = 0;
         for (var i = 0; i < edits.Count; i++)
         {
@@ -254,7 +254,7 @@ internal static class YamlSourceEditor
             if (edit.Start < position)
                 return EmitStream(stream);
 
-            builder.Append(source, position, edit.Start - position);
+            builder.Append(source.AsSpan(position, edit.Start - position));
             var text = edit.Text;
 
             // The comment on the last line of the edit would be part of the block scalar that ends the text
@@ -278,7 +278,7 @@ internal static class YamlSourceEditor
             }
 
             // An addition at the end of a text without a last line break starts with one, unless the line before was removed
-            if (edit.Start == source.Length && text is ['\n', ..] && builder.EndsWithLineBreak)
+            if (edit.Start == source.Length && text is ['\n', ..] && builder.LastChar is '\r' or '\n')
             {
                 text = text[1..];
             }
@@ -294,14 +294,14 @@ internal static class YamlSourceEditor
             }
         }
 
-        builder.Append(source, position, source.Length - position);
+        builder.Append(source.AsSpan(position, source.Length - position));
         return builder.ToString();
 
         // Appends the lines of spaces and the comments that follow an edit, and returns the start of the first other line.
         // A line of spaces keeps only its line break, and a comment is moved left to the column of the next line with
         // content, or to the indentation of the edited line when no such line follows: no block scalar of the edit is that far
         // left. The indentation of a comment keeps only the spaces before its first tab.
-        static int AppendLinesAfterEdit(TextBuilder builder, string source, int position, int limit, int column, BlockEnd blockEnd, bool isAtLineStart)
+        static int AppendLinesAfterEdit(PooledStringBuilder builder, string source, int position, int limit, int column, BlockEnd blockEnd, bool isAtLineStart)
         {
             var lines = new List<(int Start, int Content, int End)>();
             var target = column;
@@ -362,10 +362,10 @@ internal static class YamlSourceEditor
                 {
                     // A tab cannot indent the first comment after a block scalar: only the spaces before the first tab are kept
                     var tab = source.AsSpan(start, content - start).IndexOf('\t');
-                    builder.Append(source, start, Math.Min(tab < 0 ? content - start : tab, target));
+                    builder.Append(source.AsSpan(start, Math.Min(tab < 0 ? content - start : tab, target)));
                 }
 
-                builder.Append(source, content, end - content);
+                builder.Append(source.AsSpan(content, end - content));
             }
 
             return current;
@@ -374,35 +374,6 @@ internal static class YamlSourceEditor
         // The text ends with a line break, or with a last line of spaces after one: a kept block scalar at the end of the
         // input can end with such a line, which is one of its empty lines
         static bool EndsLine(ReadOnlySpan<char> text) => text.TrimEnd(" \t") is [.., '\n' or '\r'];
-    }
-
-    // Appends text to a pooled buffer
-    private sealed class TextBuilder(int capacity) : IDisposable
-    {
-        private char[] _chars = ArrayPool<char>.Shared.Rent(Math.Max(capacity, 16));
-        private int _length;
-
-        public void Append(string value, int start, int count) => Append(value.AsSpan(start, count));
-
-        public void Append(ReadOnlySpan<char> value)
-        {
-            if (value.Length > _chars.Length - _length)
-            {
-                var chars = ArrayPool<char>.Shared.Rent(Math.Max(_chars.Length * 2, _length + value.Length));
-                _chars.AsSpan(0, _length).CopyTo(chars);
-                ArrayPool<char>.Shared.Return(_chars);
-                _chars = chars;
-            }
-
-            value.CopyTo(_chars.AsSpan(_length));
-            _length += value.Length;
-        }
-
-        public bool EndsWithLineBreak => _length > 0 && _chars[_length - 1] is '\r' or '\n';
-
-        public override string ToString() => new(_chars, 0, _length);
-
-        public void Dispose() => ArrayPool<char>.Shared.Return(_chars);
     }
 
     // The spaces and the comment between a node and the end of its line, or an empty text when there is no comment

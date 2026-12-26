@@ -80,7 +80,7 @@ internal static class DictionaryKeyFormatter
         }
         finally
         {
-            writer?.ReturnBuffer();
+            writer?.Dispose();
         }
 
         return result;

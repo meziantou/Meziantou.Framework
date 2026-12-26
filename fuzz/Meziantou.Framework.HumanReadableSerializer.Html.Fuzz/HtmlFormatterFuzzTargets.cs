@@ -60,7 +60,7 @@ public static partial class HtmlFormatterFuzzTargets
         var output = Format(text, flags);
         if (!DocumentTagRegex().IsMatch(text) && !HasTablePart(Parse(text, "template")))
         {
-            var writer = new HumanReadableTextWriter(Options[0]);
+            using var writer = new HumanReadableTextWriter(Options[0]);
             writer.WriteValue(WebHtmlFormatter.Default.Format(Parse(text, "body")));
             FuzzAssert.Equal(writer.ToString(), Format(text, 0), "A fragment that is not a part of a table is not parsed as the content of a page");
         }
@@ -238,7 +238,7 @@ public static partial class HtmlFormatterFuzzTargets
 
     private static string Format(string html, int flags)
     {
-        var writer = new HumanReadableTextWriter(Options[flags]);
+        using var writer = new HumanReadableTextWriter(Options[flags]);
         writer.WriteFormattedValue(ValueFormatter.HtmlMediaTypeName, html);
         return writer.ToString();
     }

@@ -2696,7 +2696,8 @@ public sealed class BrowsingContextTests
         {
             if (hangs && !url.EndsWith("/c", StringComparison.Ordinal))
             {
-                using var registration = cancellationToken.Register(() => canceled++);
+                // Not disposed: the delay is canceled first, and its continuation could remove the callback before it runs
+                _ = cancellationToken.Register(() => canceled++);
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             }
 

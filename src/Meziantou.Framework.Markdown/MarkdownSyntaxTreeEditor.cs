@@ -593,11 +593,11 @@ public sealed class MarkdownSyntaxTreeEditor
     {
         changes.Add(GetRemoval(first, last, next, out var nextLine, out var wholeLines));
 
-        // The first line of a paragraph can be indented by 4 columns or more when it continues a link reference definition: without the
-        // definition, the indentation would make it an indented code block, and the markers of its containers are needed when it is a
-        // lazy continuation line
-        // The edits of the paragraph write its start with the markers
-        if (wholeLines && next is MarkdownParagraphSyntax && !_blocksWithEditedStart.Contains(next) && GetLineStart(_text, next.SpanStart) == nextLine && GetEditStart(next, withIndentation: false) is { AfterLine: false } nextStart && (nextStart.Start < next.SpanStart || nextStart.Lead.Length > 0))
+        // The first line of a paragraph or of a table can be indented by 4 columns or more when it continues the block before it, a link
+        // reference definition or a paragraph: without this block, the indentation would make it an
+        // indented code block, and the markers of its containers are needed when it is a lazy continuation line. The edits of
+        // the block write its start with the markers
+        if (wholeLines && next is MarkdownParagraphSyntax or MarkdownTableSyntax && !_blocksWithEditedStart.Contains(next) && GetLineStart(_text, next.SpanStart) == nextLine && GetEditStart(next, withIndentation: false) is { AfterLine: false } nextStart && (nextStart.Start < next.SpanStart || nextStart.Lead.Length > 0))
         {
             changes.Add(new Change(nextStart.Start, Math.Max(nextStart.End, next.SpanStart), nextStart.Lead, ReplaceOrder));
         }
@@ -623,7 +623,7 @@ public sealed class MarkdownSyntaxTreeEditor
                 return new Change(start, lineEnd, lead, ReplaceOrder);
 
             // The marker and the first line of the next block can be a thematic break, such as - and - -: the next block stays on its line
-            var nextStart = GetEditStart(next, withIndentation: false).Start;
+            var nextStart = GetEditStart(next, withIndentation: false).End;
             var nextLineEnd = GetEndOfLine(_text, nextStart);
             var line = string.Concat(_text.AsSpan(lineStart, start - lineStart), lead, _text.AsSpan(nextStart, nextLineEnd - nextStart));
             return IsThematicBreak(line)
@@ -902,7 +902,10 @@ public sealed class MarkdownSyntaxTreeEditor
         if (cursor.Position > block.SpanStart || cursor.GetIndentation(block.SpanStart) < (withIndentation ? 1 : CodeIndent))
             return (block.SpanStart, block.SpanStart, "", false);
 
-        return cursor.PartialTab ? (cursor.Position, cursor.Position, new string(' ', cursor.Column - cursor.TabStartColumn), false) : (cursor.Position, cursor.Position, "", false);
+        // A paragraph or a table is indented by 4 columns or more only when its first line continues the block before it: after another
+        // block, the indentation would make this line an indented code block
+        var end = block is MarkdownParagraphSyntax or MarkdownTableSyntax && cursor.GetIndentation(block.SpanStart) >= CodeIndent ? block.SpanStart : cursor.Position;
+        return cursor.PartialTab ? (cursor.Position, end, new string(' ', cursor.Column - cursor.TabStartColumn), false) : (cursor.Position, end, "", false);
     }
 
     // What goes before the text at editStart, on the first line of the block, when the line is moved after other lines: the markers as

@@ -63,7 +63,7 @@ public static class HumanReadableSerializer
         finally
         {
             s_previousLength = Math.Min(writer.Length, MaxInitialCapacity);
-            writer.ReturnBuffer();
+            writer.Dispose();
         }
     }
 

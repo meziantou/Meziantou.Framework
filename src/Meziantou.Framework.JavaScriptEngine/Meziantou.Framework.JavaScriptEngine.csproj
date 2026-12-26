@@ -26,6 +26,9 @@
     <Using Include="Meziantou.Framework.Globalization.Cldr" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../common/PooledStringBuilder.cs" Link="Runtime/Shared/PooledStringBuilder.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The reservation of virtual memory, shared with Meziantou.Framework.WasmEngine -->
     <Compile Include="../../common/VirtualMemoryReservation.cs" Link="Runtime/Shared/VirtualMemoryReservation.cs" />
     <Using Include="Meziantou.Framework.VirtualMemory" />

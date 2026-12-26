@@ -219,7 +219,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
             items = [.. items.OrderBy(item => item.Name, StringComparer.Ordinal).ThenBy(item => item.Value, StringComparer.Ordinal)];
         }
 
-        var writer = new HumanReadableTextWriter(FormOptions[0]);
+        using var writer = new HumanReadableTextWriter(FormOptions[0]);
         if (pretty)
         {
             writer.StartObject();
@@ -246,7 +246,7 @@ public static class HumanReadableSerializerFormatterFuzzTargets
 
     private static string Format(string mediaType, string text, HumanReadableSerializerOptions options)
     {
-        var writer = new HumanReadableTextWriter(options);
+        using var writer = new HumanReadableTextWriter(options);
         writer.WriteFormattedValue(mediaType, text);
         return writer.ToString();
     }

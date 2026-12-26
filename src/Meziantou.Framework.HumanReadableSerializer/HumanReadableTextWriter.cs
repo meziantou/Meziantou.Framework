@@ -5,12 +5,13 @@ using Meziantou.Framework.HumanReadable.Utils;
 namespace Meziantou.Framework.HumanReadable;
 
 /// <summary>Writes human-readable text output with support for indentation, arrays, and objects.</summary>
-public sealed class HumanReadableTextWriter
+/// <remarks>The text is written to a pooled buffer. The code that creates a writer disposes it; a converter or a formatter must not dispose the writer it receives.</remarks>
+public sealed class HumanReadableTextWriter : IDisposable
 {
     private const string Indentation = "  ";
     private const char ZeroWidthJoiner = '\u200D';
 
-    private PooledCharBuffer _text = new();
+    private readonly PooledStringBuilder _text;
     private readonly HumanReadableSerializerOptions _options;
     private readonly Stack<Scope> _scopes = new();
 
@@ -40,19 +41,19 @@ public sealed class HumanReadableTextWriter
     /// <summary>Initializes a new instance of the <see cref="HumanReadableTextWriter"/> class.</summary>
     /// <param name="options">The serialization options.</param>
     public HumanReadableTextWriter(HumanReadableSerializerOptions options)
+        : this(options, initialCapacity: 0)
     {
-        _options = options;
     }
 
     internal HumanReadableTextWriter(HumanReadableSerializerOptions options, int initialCapacity)
     {
         _options = options;
-        _text = new PooledCharBuffer(initialCapacity);
+        _text = new PooledStringBuilder(initialCapacity);
     }
 
     internal int Length => _text.Length;
 
-    internal ReadOnlySpan<char> WrittenText => _text.WrittenSpan;
+    internal ReadOnlySpan<char> WrittenText => _text.AsSpan();
 
     // The text is the key of a dictionary: the names are never quoted
     internal bool IsWritingKey { get; init; }
@@ -60,7 +61,7 @@ public sealed class HumanReadableTextWriter
     // Makes the writer as new, whatever a converter wrote, and keeps its buffer
     internal void Reset()
     {
-        _text.Truncate(0);
+        _text.Clear();
         _scopes.Clear();
         _indentation = 0;
         _depth = 0;
@@ -124,7 +125,7 @@ public sealed class HumanReadableTextWriter
             WritePendingText(indent: true, hasContent: true);
             if (showInvisibleCharacters)
             {
-                ReplaceInvisibleCharacters(ref _text, value);
+                ReplaceInvisibleCharacters(_text, value);
             }
             else
             {
@@ -148,8 +149,8 @@ public sealed class HumanReadableTextWriter
                 // is normalized and indented the same way as when the option is disabled.
                 var hasContent = !line.IsEmpty || !eol.IsEmpty;
                 WritePendingText(indent: hasContent, hasContent);
-                ReplaceInvisibleCharacters(ref _text, line);
-                ReplaceInvisibleCharacters(ref _text, eol);
+                ReplaceInvisibleCharacters(_text, line);
+                ReplaceInvisibleCharacters(_text, eol);
             }
             else
             {
@@ -166,7 +167,7 @@ public sealed class HumanReadableTextWriter
         _context = WriterContext.NewLine;
     }
 
-    private static void ReplaceInvisibleCharacters(ref PooledCharBuffer sb, ReadOnlySpan<char> value)
+    private static void ReplaceInvisibleCharacters(PooledStringBuilder sb, ReadOnlySpan<char> value)
     {
         // A space is only visible between other characters, so leading and trailing whitespace is always encoded
         var start = 0;
@@ -208,7 +209,7 @@ public sealed class HumanReadableTextWriter
                 if (Rune.DecodeFromUtf16(value[i..], out var rune, out var charsConsumed) is not OperationStatus.Done)
                 {
                     // An unpaired surrogate is displayed as a replacement character or as nothing, and is lost when the text is encoded
-                    AppendCodePoint(ref sb, c);
+                    AppendCodePoint(sb, c);
                     continue;
                 }
 
@@ -218,7 +219,7 @@ public sealed class HumanReadableTextWriter
                     visibleLength = InvisibleCharacters.GetSubdivisionFlagTagsLength(value[..i], value[i..]);
                     if (visibleLength is 0)
                     {
-                        AppendCodePoint(ref sb, rune.Value);
+                        AppendCodePoint(sb, rune.Value);
                         i += charsConsumed - 1;
                         continue;
                     }
@@ -248,7 +249,7 @@ public sealed class HumanReadableTextWriter
                 // Other spaces look like a regular space or like nothing at all, and have no control picture.
                 // Format characters (e.g. soft hyphen, bidirectional marks and overrides) and C1 control characters are invisible too,
                 // and a bidirectional override would even reorder the rest of the line when displayed.
-                AppendCodePoint(ref sb, c);
+                AppendCodePoint(sb, c);
             }
             else
             {
@@ -256,10 +257,12 @@ public sealed class HumanReadableTextWriter
             }
         }
 
-        static void AppendCodePoint(ref PooledCharBuffer sb, int codePoint)
+        static void AppendCodePoint(PooledStringBuilder sb, int codePoint)
         {
+            Span<char> buffer = stackalloc char[8];
+            _ = codePoint.TryFormat(buffer, out var charsWritten, "X4", CultureInfo.InvariantCulture);
             sb.Append("<U+");
-            sb.AppendHex4(codePoint);
+            sb.Append(buffer[..charsWritten]);
             sb.Append('>');
         }
 
@@ -675,7 +678,7 @@ public sealed class HumanReadableTextWriter
                 _text.Append(", ");
             }
 
-            _text.AppendInvariant(indices[i]);
+            _text.Append(indices[i]);
         }
 
         _text.Append("]:");
@@ -724,7 +727,7 @@ public sealed class HumanReadableTextWriter
         // The line break and the indentation between two items
         var separatorLength = _options.NewLine.Length + (_indentation * Indentation.Length);
         var start = positions[0];
-        var text = _text.WrittenSpan[start..].ToString();
+        var text = _text.AsSpan()[start..].ToString();
         var items = new ReadOnlyMemory<char>[positions.Length];
         for (var i = 0; i < items.Length; i++)
         {
@@ -759,9 +762,9 @@ public sealed class HumanReadableTextWriter
 
     public override string ToString() => _text.ToString();
 
-    // Called by the serializer once it is done with a writer it created and that nothing else can reach.
-    // The writer is empty afterward.
-    internal void ReturnBuffer() => _text.Return();
+    /// <summary>Releases the buffer that contains the text.</summary>
+    /// <remarks>The text is lost: call <see cref="ToString"/> before disposing the writer.</remarks>
+    public void Dispose() => _text.Dispose();
 
     private readonly struct Scope
     {

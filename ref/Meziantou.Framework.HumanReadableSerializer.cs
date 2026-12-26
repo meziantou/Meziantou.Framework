@@ -166,9 +166,10 @@ namespace Meziantou.Framework.HumanReadable
         public static void IgnoreMembersWithType<T>(this Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options) { }
     }
 
-    public sealed class HumanReadableTextWriter
+    public sealed class HumanReadableTextWriter : System.IDisposable
     {
         public HumanReadableTextWriter(Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options) { }
+        public void Dispose() { }
         public void EndArray() { }
         public void EndArrayItem() { }
         public void EndObject() { }

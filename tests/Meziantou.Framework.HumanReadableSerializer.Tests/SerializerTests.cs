@@ -2421,10 +2421,22 @@ public sealed partial class SerializerTests : SerializerTestsBase
     }
 
     [Fact]
+    public void DisposingTheWriterReleasesTheText()
+    {
+        var writer = new HumanReadableTextWriter(new HumanReadableSerializerOptions());
+        writer.WriteValue("value");
+        Assert.Equal("value", writer.ToString());
+
+        writer.Dispose();
+        writer.Dispose();
+        Assert.Equal("", writer.ToString());
+    }
+
+    [Fact]
     public void MaxDepthViolationDoesNotConsumeDepthBudget()
     {
         var options = new HumanReadableSerializerOptions { MaxDepth = 1 };
-        var writer = new HumanReadableTextWriter(options);
+        using var writer = new HumanReadableTextWriter(options);
 
         writer.StartObject();
         writer.WritePropertyName("a");

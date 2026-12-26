@@ -1,10 +1,9 @@
 using System.Buffers;
-using System.Globalization;
 
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>JSON.stringify: the JSON Serialization Record and SerializeJSONProperty (https://tc39.es/ecma262/#sec-json.stringify).</summary>
-internal sealed class JsonSerializer
+internal sealed class JsonSerializer : IDisposable
 {
     private static readonly PropertyKey ToJsonKey = new("toJSON");
 
@@ -16,7 +15,7 @@ internal sealed class JsonSerializer
 
     // The text: a buffer of the shared array pool (its previous sizes go back to the pool as it grows, so a large text does
     // not allocate a chain of chunks at each serialization)
-    private readonly JsonTextWriter _builder = new();
+    private readonly PooledStringBuilder _builder = new(capacity: 256);
     private readonly HashSet<JsObject> _stack = new(ReferenceEqualityComparer.Instance);
     private readonly JsObject? _replacerFunction;
     private readonly List<PropertyKey>? _propertyList;
@@ -42,18 +41,13 @@ internal sealed class JsonSerializer
     /// <summary>SerializeJSONProperty(state, "", wrapper): the JSON text, or null for undefined.</summary>
     public string? Serialize(JsObject wrapper)
     {
-        try
-        {
-            if (!SerializeProperty(new PropertyKey(""), wrapper))
-                return null;
+        if (!SerializeProperty(new PropertyKey(""), wrapper))
+            return null;
 
-            return _builder.ToString();
-        }
-        finally
-        {
-            _builder.Release();
-        }
+        return _builder.ToString();
     }
+
+    public void Dispose() => _builder.Dispose();
 
     /// <summary>SerializeJSONProperty(state, key, holder): appends the JSON text of the property; false when the result is undefined.</summary>
     private bool SerializeProperty(in PropertyKey key, JsObject holder) => SerializeProperty(key, holder, holder.Get(key));
@@ -129,7 +123,7 @@ internal sealed class JsonSerializer
             if (number is >= 0 and <= int.MaxValue && number == Math.Floor(number))
             {
                 // A non-negative integer (or -0, also "0"): the digits are appended without a string
-                _builder.AppendInt32((int)number);
+                _builder.Append((int)number);
             }
             else
             {
@@ -265,7 +259,7 @@ internal sealed class JsonSerializer
         }
         else
         {
-            _builder.Length = mark;
+            _builder.Truncate(mark);
         }
 
         CheckLength();
@@ -338,7 +332,7 @@ internal sealed class JsonSerializer
     }
 
     /// <summary>QuoteJSONString(value): the lone surrogates are escaped (well-formed JSON.stringify).</summary>
-    private static void QuoteJsonString(JsonTextWriter builder, string value)
+    private static void QuoteJsonString(PooledStringBuilder builder, string value)
     {
         builder.Append('"');
         var start = 0;
@@ -418,84 +412,6 @@ internal sealed class JsonSerializer
     }
 
     private static char HexLower(int value) => "0123456789abcdef"[value];
-
-    /// <summary>The text of a serialization, in a buffer rented from the shared array pool.</summary>
-    private sealed class JsonTextWriter
-    {
-        private char[] _buffer = ArrayPool<char>.Shared.Rent(256);
-        private int _length;
-
-        public int Length
-        {
-            get => _length;
-            set => _length = value;
-        }
-
-        public void Append(char value)
-        {
-            if (_length >= _buffer.Length)
-            {
-                Grow(1);
-            }
-
-            _buffer[_length++] = value;
-        }
-
-        public void Append(string value) => Append(value.AsSpan());
-
-        public void Append(ReadOnlySpan<char> value)
-        {
-            if (value.Length > _buffer.Length - _length)
-            {
-                Grow(value.Length);
-            }
-
-            value.CopyTo(_buffer.AsSpan(_length));
-            _length += value.Length;
-        }
-
-        public void AppendInt32(int value)
-        {
-            int written;
-            while (!value.TryFormat(_buffer.AsSpan(_length), out written, provider: CultureInfo.InvariantCulture))
-            {
-                Grow(11);
-            }
-
-            _length += written;
-        }
-
-        public override string ToString() => new(_buffer, 0, _length);
-
-        /// <summary>Returns the buffer to the pool.</summary>
-        public void Release()
-        {
-            var buffer = _buffer;
-            _buffer = [];
-            _length = 0;
-            if (buffer.Length > 0)
-            {
-                ArrayPool<char>.Shared.Return(buffer);
-            }
-        }
-
-        private void Grow(int additional)
-        {
-            // CheckLength reports a RangeError when the text is longer than a string can be; the buffer only stops at the
-            // length of an array
-            var required = (long)_length + additional;
-            if (required > Array.MaxLength)
-            {
-                ThrowHelper.ThrowRangeError("Invalid string length");
-            }
-
-            var newLength = (int)Math.Max(required, Math.Min((long)_buffer.Length * 2, Array.MaxLength));
-            var grown = ArrayPool<char>.Shared.Rent(newLength);
-            _buffer.AsSpan(0, _length).CopyTo(grown);
-            ArrayPool<char>.Shared.Return(_buffer);
-            _buffer = grown;
-        }
-    }
 }
 
 /// <summary>An object created by JSON.rawJSON: it has an [[IsRawJSON]] internal slot.</summary>

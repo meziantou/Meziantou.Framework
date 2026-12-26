@@ -72,6 +72,38 @@ public static class UnitsFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The input is a byte that picks the locale and the display, then the unit and the number separated by '|'. The pattern of the plural form of the number,
+    /// filled with the number alone, makes the text of the measure.
+    /// </summary>
+    [FuzzTarget("unit-pattern", MaxLength = 128)]
+    [FuzzSeedSource(nameof(GetPatternSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Pattern(byte options, string text)
+    {
+        var separator = text.IndexOf('|', StringComparison.Ordinal);
+        if (separator < 0 || !IsSupported(text[..separator]) || !decimal.TryParse(text[(separator + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            return;
+
+        // The compact notation writes the numbers below 1000 as they are
+        value = Math.Round(value, 3, MidpointRounding.AwayFromZero);
+        if (Math.Abs(value) >= 1000)
+            return;
+
+        // The place of the sign of a percentage depends on the locale
+        var formatter = UnitFormatter.Get(FuzzReader.Pick(Locales, (byte)(options / 3)), text[..separator], (UnitDisplay)(options % 3));
+        if (value < 0 && formatter is { Unit: "percent", Display: not UnitDisplay.Long })
+            return;
+
+        var numbers = CompactNumberFormatter.Get(formatter.Locale + "-u-nu-" + formatter.NumberingSystem, digits: new NumberDigits { MaximumFractionDigits = 3 });
+
+        // The plural form is the one of the displayed number, which has no trailing zeros
+        var category = PluralRules.Get(formatter.Locale).Select(PluralOperands.Parse(Math.Abs(value).ToString("0.###", CultureInfo.InvariantCulture)));
+        var pattern = formatter.GetPattern(category);
+        FuzzAssert.True(pattern.Split("{0}").Length <= 2, $"The pattern '{pattern}' has several numbers");
+        FuzzAssert.Equal(pattern.Replace("{0}", numbers.Format(value), StringComparison.Ordinal), formatter.Format(value), $"The pattern '{pattern}' does not make the text");
+    }
+
     /// <summary>The input is a byte that picks the locale and the display, a byte per digit option, then the number.</summary>
     [FuzzTarget("compact-number-format", MaxLength = 128)]
     [FuzzSeedSource(nameof(GetNumberSeeds))]
@@ -206,6 +238,21 @@ public static class UnitsFuzzTargets
 
         yield return FuzzSeed.FromText("unit-digits", [0, 0b11110, 1, 3, 2, 5], "meter|1.23456");
         yield return FuzzSeed.FromText("unit-invalid-digits", [0, 0b110, 5, 2], "meter|1");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPatternSeeds()
+    {
+        for (var i = 0; i < Inputs.Length; i++)
+        {
+            yield return FuzzSeed.FromText($"unit-{i}", [(byte)(i * 5)], Inputs[i]);
+        }
+
+        // Arabic writes 1 and 2 without a number, and the other forms of each language
+        foreach (var number in (string[])["1", "2", "3", "11", "21", "100", "1.5", "-1", "-0.5"])
+        {
+            yield return FuzzSeed.FromText($"day-{number}", [10], "day|" + number);
+            yield return FuzzSeed.FromText($"percent-{number}", [24], "percent|" + number);
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetNumberSeeds()

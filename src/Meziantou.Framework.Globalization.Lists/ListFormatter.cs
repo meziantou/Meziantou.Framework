@@ -21,14 +21,14 @@ public sealed class ListFormatter
 {
     private static readonly ConcurrentDictionary<(string Locale, ListType Type, ListStyle Style), ListFormatter> Cache = new();
 
-    private readonly ListPatterns _patterns;
+    private readonly Cldr.ListPatterns _patterns;
 
     private ListFormatter(CldrLocale locale, ListType type, ListStyle style)
     {
         Locale = locale.Name;
         Type = type;
         Style = style;
-        _patterns = new ListPatterns(locale, GetTypeName(type), GetStyleName(style));
+        _patterns = new Cldr.ListPatterns(locale, GetTypeName(type), GetStyleName(style));
     }
 
     /// <summary>Gets the version of the Unicode CLDR the data comes from.</summary>
@@ -45,6 +45,22 @@ public sealed class ListFormatter
 
     /// <summary>Gets the length of the separators.</summary>
     public ListStyle Style { get; }
+
+    /// <summary>Gets the patterns that join the items, to give them to code that formats the lists itself.</summary>
+    /// <remarks>
+    /// In Spanish and Hebrew, <see cref="Format(IEnumerable{string})"/> changes <see cref="ListPatterns.Two"/> and <see cref="ListPatterns.End"/> before some
+    /// items: "y" becomes "e" before a word that starts with an "i" sound. The patterns are the ones of the other items.
+    /// </remarks>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Globalization.Lists.Tests/ListFormatterTests.cs" ref:region="ListFormatter_Patterns" ref:dedent="true">
+    /// var patterns = ListFormatter.Get("en").Patterns;
+    /// Assert.Equal("{0} and {1}", patterns.Two);
+    /// Assert.Equal("{0}, {1}", patterns.Start);
+    /// Assert.Equal("{0}, {1}", patterns.Middle);
+    /// Assert.Equal("{0}, and {1}", patterns.End);
+    /// </code>
+    /// </example>
+    public ListPatterns Patterns => new(_patterns.Two, _patterns.Start, _patterns.Middle, _patterns.End);
 
     /// <summary>Gets the formatter of a locale.</summary>
     /// <param name="locale">

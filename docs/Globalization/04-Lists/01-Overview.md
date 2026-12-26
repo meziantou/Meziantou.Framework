@@ -60,3 +60,19 @@ Assert.Equal(
 <!-- endref -->
 
 The items are not translated or escaped: they are inserted as they are.
+
+## Get the patterns
+
+[Patterns](cref:Meziantou.Framework.Globalization.ListFormatter.Patterns) gives the texts that [Format](cref:Meziantou.Framework.Globalization.ListFormatter.Format) puts around the items, for the code that joins the items itself, such as a template or a script that runs in the browser:
+
+<!-- ref:../../../tests/Meziantou.Framework.Globalization.Lists.Tests/ListFormatterTests.cs;region=ListFormatter_Patterns;format=md-fenced-code-block;dedent=true -->
+```csharp
+var patterns = ListFormatter.Get("en").Patterns;
+Assert.Equal("{0} and {1}", patterns.Two);
+Assert.Equal("{0}, {1}", patterns.Start);
+Assert.Equal("{0}, {1}", patterns.Middle);
+Assert.Equal("{0}, and {1}", patterns.End);
+```
+<!-- endref -->
+
+A list of two items uses `Two`. A longer one uses `End` for its last two items, `Middle` for each item before them, and `Start` for the first one: `{0}` is the item, and `{1}` the rest of the list. In Spanish and Hebrew, `Format` changes `Two` and `End` before some items, such as "y" into "e" before "iglesia": the patterns are the ones of the other items, so prefer `Format` for these languages.

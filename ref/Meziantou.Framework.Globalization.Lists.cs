@@ -8,6 +8,7 @@ namespace Meziantou.Framework.Globalization
     {
         public static string CldrVersion { get => throw null; }
         public string Locale { get => throw null; }
+        public Meziantou.Framework.Globalization.ListPatterns Patterns { get => throw null; }
         public Meziantou.Framework.Globalization.ListStyle Style { get => throw null; }
         public Meziantou.Framework.Globalization.ListType Type { get => throw null; }
         internal ListFormatter() { }
@@ -41,6 +42,26 @@ namespace Meziantou.Framework.Globalization
     {
         Element = 0,
         Literal = 1,
+    }
+
+    public readonly struct ListPatterns : System.IEquatable<Meziantou.Framework.Globalization.ListPatterns>
+    {
+        public string End { get => throw null; init { } }
+        public string Middle { get => throw null; init { } }
+        public string Start { get => throw null; init { } }
+        public string Two { get => throw null; init { } }
+        public ListPatterns(string Two, string Start, string Middle, string End) { }
+        public void Deconstruct(out string Two, out string Start, out string Middle, out string End) => throw null;
+        public bool Equals(Meziantou.Framework.Globalization.ListPatterns other) => throw null;
+        #nullable disable
+        public override bool Equals(object obj) => throw null;
+        #nullable restore
+        public override int GetHashCode() => throw null;
+        #nullable disable
+        public override string ToString() => throw null;
+        #nullable restore
+        public static bool operator ==(Meziantou.Framework.Globalization.ListPatterns left, Meziantou.Framework.Globalization.ListPatterns right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Globalization.ListPatterns left, Meziantou.Framework.Globalization.ListPatterns right) => throw null;
     }
 
     public enum ListStyle

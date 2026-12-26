@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Framework.Globalization.Cldr;
 using Meziantou.Xunit;
 using Microsoft.Extensions.Time.Testing;
 
@@ -46,6 +47,41 @@ public sealed class RelativeTimeFormatterTests
         Assert.Equal("in 3 mo.", RelativeTimeFormatter.Get("en", RelativeTimeStyle.Short).Format(3, RelativeTimeUnit.Month));
         Assert.Equal("in 3mo", RelativeTimeFormatter.Get("en", RelativeTimeStyle.Narrow).Format(3, RelativeTimeUnit.Month));
         #endregion
+    }
+
+    [Fact]
+    public void Patterns()
+    {
+        #region RelativeTimeFormatter_Patterns
+        var formatter = RelativeTimeFormatter.Get("en");
+        Assert.Equal("in {0} day", formatter.GetPattern(RelativeTimeUnit.Day, RelativeTimeTense.Future, PluralCategory.One));
+        Assert.Equal("{0} days ago", formatter.GetPattern(RelativeTimeUnit.Day, RelativeTimeTense.Past, PluralCategory.Other));
+
+        // The words that RelativeTimeNumeric.Auto uses instead of a number
+        Assert.Equal("yesterday", formatter.GetPhrase(-1, RelativeTimeUnit.Day));
+        Assert.Null(formatter.GetPhrase(-5, RelativeTimeUnit.Day));
+        #endregion
+
+        Assert.Equal("in {0}mo", RelativeTimeFormatter.Get("en", RelativeTimeStyle.Narrow).GetPattern(RelativeTimeUnit.Month, RelativeTimeTense.Future, PluralCategory.Other));
+        Assert.Equal("za {0} dni", RelativeTimeFormatter.Get("pl").GetPattern(RelativeTimeUnit.Day, RelativeTimeTense.Future, PluralCategory.Few));
+
+        // English has no form for 2, and Arabic writes it without a number
+        Assert.Equal("in {0} days", formatter.GetPattern(RelativeTimeUnit.Day, RelativeTimeTense.Future, PluralCategory.Two));
+        Assert.Equal("خلال يومين", RelativeTimeFormatter.Get("ar").GetPattern(RelativeTimeUnit.Day, RelativeTimeTense.Future, PluralCategory.Two));
+    }
+
+    [Theory]
+    [InlineData("en", 0, RelativeTimeUnit.Second, "now")]
+    [InlineData("en", 1, RelativeTimeUnit.Year, "next year")]
+    [InlineData("en", 2, RelativeTimeUnit.Day, null)]
+    [InlineData("de", 2, RelativeTimeUnit.Day, "übermorgen")]
+    [InlineData("de", -2, RelativeTimeUnit.Day, "vorgestern")]
+    [InlineData("de", int.MinValue, RelativeTimeUnit.Day, null)]
+    [InlineData("de", int.MaxValue, RelativeTimeUnit.Day, null)]
+    public void GetPhrase(string locale, int value, RelativeTimeUnit unit, string? expected)
+    {
+        Assert.Equal(expected, RelativeTimeFormatter.Get(locale).GetPhrase(value, unit));
+        Assert.Equal(expected, RelativeTimeFormatter.Get(locale, numeric: RelativeTimeNumeric.Auto).GetPhrase(value, unit));
     }
 
     [Fact]
@@ -188,15 +224,44 @@ public sealed class RelativeTimeFormatterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => formatter.Format(double.NaN, RelativeTimeUnit.Day));
         Assert.Throws<ArgumentOutOfRangeException>(() => formatter.Format(double.PositiveInfinity, RelativeTimeUnit.Day));
         Assert.Throws<ArgumentOutOfRangeException>(() => formatter.Format(1, (RelativeTimeUnit)8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => formatter.GetPhrase(1, (RelativeTimeUnit)(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => formatter.GetPattern((RelativeTimeUnit)8, RelativeTimeTense.Past, PluralCategory.Other));
+        Assert.Throws<ArgumentOutOfRangeException>(() => formatter.GetPattern(RelativeTimeUnit.Day, (RelativeTimeTense)2, PluralCategory.Other));
+        Assert.Throws<ArgumentOutOfRangeException>(() => formatter.GetPattern(RelativeTimeUnit.Day, RelativeTimeTense.Past, (PluralCategory)6));
     }
 
     [Fact]
     public void Format_SameAsIcu()
     {
+        AssertSameTextsAsIcu(static (formatter, value, unit) => formatter.Format(value, unit));
+    }
+
+    [Fact]
+    public void Patterns_SameAsIcu()
+    {
+        AssertSameTextsAsIcu(static (formatter, value, unit) =>
+        {
+            if (formatter.Numeric is RelativeTimeNumeric.Auto && formatter.GetPhrase((int)value, unit) is { } phrase)
+                return phrase;
+
+            // The number alone, in the digits of the locale
+            var digits = new NumberFormatRecord(static () => CldrPackageData.Supplemental)
+            {
+                DataLocale = CldrPackageData.FindLocale(formatter.Locale),
+                NumberingSystem = formatter.NumberingSystem,
+                Digits = DigitOptions.Create(minimumIntegerDigits: 1, minimumFractionDigits: null, maximumFractionDigits: null, minimumSignificantDigits: null, maximumSignificantDigits: null, mnfdDefault: 0, mxfdDefault: 3, compact: false),
+            };
+            var pattern = formatter.GetPattern(unit, value < 0 ? RelativeTimeTense.Past : RelativeTimeTense.Future, PluralRules.Get(formatter.Locale).Select((decimal)value));
+            return pattern.Replace("{0}", NumberFormatter.Format(digits, IntlDecimal.FromNumber(Math.Abs(value))), StringComparison.Ordinal);
+        });
+    }
+
+    private static void AssertSameTextsAsIcu(Func<RelativeTimeFormatter, double, RelativeTimeUnit, string> format)
+    {
         IcuTexts.AssertSameTexts(RelativeTimeFormatter.CldrVersion, (locale, parts) =>
         {
             var formatter = RelativeTimeFormatter.Get(locale, Enum.Parse<RelativeTimeStyle>(parts[1], ignoreCase: true), Enum.Parse<RelativeTimeNumeric>(parts[0], ignoreCase: true));
-            return formatter.Format(double.Parse(parts[3], CultureInfo.InvariantCulture), Enum.Parse<RelativeTimeUnit>(parts[2], ignoreCase: true));
+            return format(formatter, double.Parse(parts[3], CultureInfo.InvariantCulture), Enum.Parse<RelativeTimeUnit>(parts[2], ignoreCase: true));
         },
         [
             new("ICU has no data for Coptic", difference => difference.Locale is "cop" or "cop-EG"),

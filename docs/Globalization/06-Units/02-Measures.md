@@ -60,3 +60,18 @@ Assert.Equal("3–5 km", distance.FormatRange(3, 5));
 <!-- endref -->
 
 The numbers are rounded half away from zero. When the significant digits are set, they take precedence over the fraction digits. A `double` is formatted from its shortest representation: 0.1 is "0.1".
+
+## Get the patterns
+
+[GetPattern](cref:Meziantou.Framework.Globalization.UnitFormatter.GetPattern) gives the text of the unit in a plural form, for the code that formats the numbers itself. `{0}` is the place of the number:
+
+<!-- ref:../../../tests/Meziantou.Framework.Globalization.Units.Tests/UnitFormatterTests.cs;region=UnitFormatter_Patterns;format=md-fenced-code-block;dedent=true -->
+```csharp
+var days = UnitFormatter.Get("ru", "day", UnitDisplay.Long);
+Assert.Equal("{0} день", days.GetPattern(PluralCategory.One));
+Assert.Equal("{0} дня", days.GetPattern(PluralCategory.Few));
+Assert.Equal("{0} дней", days.GetPattern(PluralCategory.Many));
+```
+<!-- endref -->
+
+[PluralRules](cref:Meziantou.Framework.Globalization.PluralRules) gives the forms of a language and the one of a number: see [Selecting a form](../03-PluralRules/02-SelectingAForm.md). A form that the language does not have gives the pattern of `Other`. A pattern has no `{0}` when the language writes the form without a number: Arabic has a word for two days. A negative number has its minus sign in the place of `{0}`, except with the symbol of the percent: the place of the sign then depends on the language ("-%5" in Turkish), so use `Format` for the negative percentages.

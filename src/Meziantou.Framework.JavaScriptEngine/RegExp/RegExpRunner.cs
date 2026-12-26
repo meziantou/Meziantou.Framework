@@ -37,6 +37,9 @@ internal sealed class RegExpRunner
     private const int TagLook = 6; // captures..., pos, index
     private const int TagLookDone = 7; // captures..., pos, index
 
+    /// <summary>The message of the <see cref="InvalidOperationException"/> of a match that exceeds the limit of the backtracking stack, when no realm is running (a script gets a RangeError).</summary>
+    internal const string StackLimitMessage = "The regular expression is too complex";
+
     /// <summary>The most capture slots, or registers, that a thread keeps for its next match.</summary>
     public const int MaxCachedSlotCount = 4096;
 
@@ -1315,6 +1318,6 @@ internal sealed class RegExpRunner
             ThrowHelper.ThrowRangeError("Maximum call stack size exceeded (regular expression too complex)");
         }
 
-        throw new InvalidOperationException("The regular expression is too complex");
+        throw new InvalidOperationException(StackLimitMessage);
     }
 }

@@ -7113,4 +7113,11 @@ public sealed class MarkdownSyntaxTreeTests
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced | MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization };
         Assert.Equal("<div class=\"markdown-alert markdown-alert-note alert alert-primary\" role=\"alert\" dir=\"rtl\">", AllHtmlRenderers.ToHtmlWithGreenRenderer("> [!NOTE]\n> \u05D0\n", options).Split('\n')[0]);
     }
+
+    [Fact]
+    public void GreenRendererWritesThePragmaLines()
+    {
+        var html = AllHtmlRenderers.ToHtmlWithGreenRenderer("[a]: b\nc\n\nd\n==\n\n# {#e}\n", new() { Extensions = MarkdownExtensions.GenericAttributes }, new() { PragmaLines = true });
+        Assert.Equal("<p id=\"pragma-line-0\">c</p>\n<h1 id=\"pragma-line-4\">d</h1>\n<a id=\"pragma-line-6\"></a>\n<h1 id=\"e\"></h1>\n", html);
+    }
 }

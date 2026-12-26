@@ -1,6 +1,7 @@
 using System.Globalization;
 using Meziantou.Framework.Markdown.Parsing;
 using Meziantou.Framework.Markdown.Syntax.InternalSyntax;
+using static Meziantou.Framework.Markdown.MarkdownGreenDocument;
 using GreenNode = Meziantou.Framework.Language.InternalSyntax.GreenNode;
 
 namespace Meziantou.Framework.Markdown;
@@ -120,7 +121,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             var definitions = new Dictionary<string, MarkdownGreenFootnoteDefinition>(StringComparer.Ordinal);
-            if (document.Root is { } root && (root.RareKinds & MarkdownRareKinds.Footnote) != 0 && root.GetSlot(0) is { } slot)
+            if (document.Root is { } root && (root.RareKinds & MarkdownRareKinds.Footnote) != MarkdownRareKinds.None && root.GetSlot(0) is { } slot)
             {
                 var position = 0;
                 var count = slot.IsList ? slot.SlotCount : 1;
@@ -182,7 +183,7 @@ internal static partial class MarkdownGreenHtmlRenderer
         private void AddFootnoteReferences(MarkdownGreenDocument document, GreenNode node, int position, Dictionary<string, MarkdownGreenFootnoteDefinition> definitions, Footnotes footnotes)
         {
             // Only the nodes that have footnotes or grid tables, whose cells can have references, are read
-            if (node is not MarkdownNode markdownNode || (MarkdownNode.GetRareKindsOfNode(markdownNode) & (MarkdownRareKinds.Footnote | MarkdownRareKinds.GridTable)) == 0)
+            if (node is not MarkdownNode markdownNode || (MarkdownNode.GetRareKindsOfNode(markdownNode) & (MarkdownRareKinds.Footnote | MarkdownRareKinds.GridTable)) == MarkdownRareKinds.None)
             {
                 return;
             }
@@ -264,7 +265,7 @@ internal static partial class MarkdownGreenHtmlRenderer
         // A document with footnotes has the list of the footnotes, even when none is referred to
         private void WriteFootnotes()
         {
-            if (_document.Root is not { } root || (root.RareKinds & MarkdownRareKinds.Footnote) == 0 || !_document.Options.Extensions.HasFlag(MarkdownExtensions.Footnotes) || GetFootnoteDefinitions(_document).Count == 0)
+            if (_document.Root is not { } root || (root.RareKinds & MarkdownRareKinds.Footnote) == MarkdownRareKinds.None || !_document.Options.Extensions.HasFlag(MarkdownExtensions.Footnotes) || GetFootnoteDefinitions(_document).Count == 0)
             {
                 return;
             }
@@ -281,7 +282,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 // The links back to the references end the last paragraph, or a paragraph of their own
                 _writtenFootnote = footnote;
                 _backLinksPosition = GetLastBlockIfParagraph(footnote.Node, footnote.Position);
-                WriteBlocks(footnote.Node, footnote.Position, GetRedNode(footnote.Position));
+                WriteBlocks(footnote.Node, footnote.Position, red: null);
                 if (_backLinksPosition < 0)
                 {
                     Cr();
@@ -314,7 +315,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 if (child.RawKind == (int)SyntaxKind.FootnoteDefinition && !footnotes.Contains(position))
                 {
                     _markup.Append("<template>\n");
-                    WriteBlocks(child, position, GetRedNode(position));
+                    WriteBlocks(child, position, red: null);
                     Cr();
                     _markup.Append("</template>\n");
                 }

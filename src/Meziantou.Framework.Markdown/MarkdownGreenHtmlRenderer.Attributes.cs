@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Markdown.Parsing;
 using Meziantou.Framework.Markdown.Syntax.InternalSyntax;
+using static Meziantou.Framework.Markdown.MarkdownGreenDocument;
 using GreenNode = Meziantou.Framework.Language.InternalSyntax.GreenNode;
 using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
 
@@ -51,6 +52,12 @@ internal static partial class MarkdownGreenHtmlRenderer
 
             /// <summary>Gets or sets a value indicating whether the node is a paragraph whose attributes are for the next block, which is not written.</summary>
             public bool IsAttributesParagraph { get; set; }
+
+            /// <summary>Gets or sets the id of the pragma line of a node that has no other id.</summary>
+            public string? PragmaId { get; set; }
+
+            /// <summary>Gets or sets the id of the pragma line of a block that has another id, which an anchor before the block, or at the start of a heading, has.</summary>
+            public string? PragmaAnchor { get; set; }
 
             // The attributes of a syntax node are kept with its document: they are copied before they are changed
             public void AddClasses(List<string> classes)
@@ -143,12 +150,12 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             var extensions = _document.Options.Extensions;
-            if (extensions.HasFlag(MarkdownExtensions.GenericAttributes) && (root.RareKinds & MarkdownRareKinds.GenericAttributes) != 0)
+            if (extensions.HasFlag(MarkdownExtensions.GenericAttributes) && (root.RareKinds & MarkdownRareKinds.GenericAttributes) != MarkdownRareKinds.None)
             {
                 MergeGenericAttributes(GetGenericAttributes(_document));
             }
 
-            if ((extensions & (MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization)) != 0)
+            if ((extensions & (MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization)) != MarkdownExtensions.None)
             {
                 CollectExtraAttributes(root);
             }
@@ -295,7 +302,7 @@ internal static partial class MarkdownGreenHtmlRenderer
                 for (var i = 0; i < count; i++)
                 {
                     var child = GetChild(slot, i);
-                    if (child is MarkdownNode { RareKinds: var rareKinds } && (rareKinds & MarkdownRareKinds.GenericAttributes) != 0)
+                    if (child is MarkdownNode { RareKinds: var rareKinds } && (rareKinds & MarkdownRareKinds.GenericAttributes) != MarkdownRareKinds.None)
                     {
                         Visit(child, childPosition, block, isInTable);
                     }
@@ -721,6 +728,11 @@ internal static partial class MarkdownGreenHtmlRenderer
                 _markup.Append(" id=\"");
                 AppendPrefixedId(id);
                 _markup.Append('"');
+            }
+            else if (attributes?.PragmaId is { } pragmaId)
+            {
+                // The pragma lines are for the editor of the document, without the prefix of the ids
+                _markup.Append(" id=\"").Append(pragmaId).Append('"');
             }
 
             var writesClass = !leadingClasses.IsEmpty || hasTrailingClasses || attributes is { Classes.Count: > 0 } or { BlockLineClasses.Count: > 0 } or { ExtraClasses.Count: > 0 };

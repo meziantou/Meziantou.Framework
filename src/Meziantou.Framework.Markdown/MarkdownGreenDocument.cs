@@ -64,27 +64,27 @@ internal sealed class MarkdownGreenDocument(MarkdownDocumentSyntax syntax)
         get => Volatile.Read(ref _headingsByLabel);
         set => Volatile.Write(ref _headingsByLabel, value);
     }
+
+    /// <summary>The destination and the title of a link reference definition.</summary>
+    public readonly record struct MarkdownGreenLinkDefinition(string Destination, string? Title);
+
+    /// <summary>A heading, its position in its document, and its identifier.</summary>
+    public readonly record struct MarkdownGreenHeading(GreenNode Node, int Position, string Id);
+
+    /// <summary>A footnote definition, and its position in its document.</summary>
+    public readonly record struct MarkdownGreenFootnoteDefinition(GreenNode Node, int Position);
+
+    /// <summary>A green node at a position of a document. The same green node can be at several positions, and a node starts where its first child starts.</summary>
+    public readonly record struct MarkdownGreenNodeKey(GreenNode Node, int Position)
+    {
+        public bool Equals(MarkdownGreenNodeKey other) => Position == other.Position && ReferenceEquals(Node, other.Node);
+
+        public override int GetHashCode() => (Position * 397) ^ Node.RawKind;
+    }
+
+    /// <summary>Generic attributes, and the element that they are for.</summary>
+    public readonly record struct MarkdownGreenAttributes(MarkdownGreenNodeKey Target, ParsedAttributes Attributes, bool IsBlockLine);
+
+    /// <summary>The generic attributes of a document, in the order that they are applied, and its paragraphs whose attributes are for the next block.</summary>
+    public sealed record MarkdownGreenGenericAttributes(MarkdownGreenAttributes[] Items, MarkdownGreenNodeKey[] AttributesParagraphs);
 }
-
-/// <summary>The destination and the title of a link reference definition.</summary>
-internal readonly record struct MarkdownGreenLinkDefinition(string Destination, string? Title);
-
-/// <summary>A heading, its position in its document, and its identifier.</summary>
-internal readonly record struct MarkdownGreenHeading(GreenNode Node, int Position, string Id);
-
-/// <summary>A footnote definition, and its position in its document.</summary>
-internal readonly record struct MarkdownGreenFootnoteDefinition(GreenNode Node, int Position);
-
-/// <summary>A green node at a position of a document. The same green node can be at several positions, and a node starts where its first child starts.</summary>
-internal readonly record struct MarkdownGreenNodeKey(GreenNode Node, int Position)
-{
-    public bool Equals(MarkdownGreenNodeKey other) => Position == other.Position && ReferenceEquals(Node, other.Node);
-
-    public override int GetHashCode() => (Position * 397) ^ Node.RawKind;
-}
-
-/// <summary>Generic attributes, and the element that they are for.</summary>
-internal readonly record struct MarkdownGreenAttributes(MarkdownGreenNodeKey Target, ParsedAttributes Attributes, bool IsBlockLine);
-
-/// <summary>The generic attributes of a document, in the order that they are applied, and its paragraphs whose attributes are for the next block.</summary>
-internal sealed record MarkdownGreenGenericAttributes(MarkdownGreenAttributes[] Items, MarkdownGreenNodeKey[] AttributesParagraphs);

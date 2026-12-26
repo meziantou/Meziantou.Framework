@@ -7,6 +7,7 @@ using System.Text;
 using Meziantou.Framework.Language.InternalSyntax;
 using Meziantou.Framework.Markdown.Parsing;
 using Meziantou.Framework.Markdown.Syntax.InternalSyntax;
+using static Meziantou.Framework.Markdown.MarkdownGreenDocument;
 using GreenNode = Meziantou.Framework.Language.InternalSyntax.GreenNode;
 using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
 using SyntaxList = Meziantou.Framework.Language.InternalSyntax.SyntaxList;
@@ -25,7 +26,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 {
     public static bool CanRender(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions rendererOptions, bool plainText)
     {
-        if (plainText || !rendererOptions.NodeRenderers.IsEmpty || rendererOptions.PragmaLines || tree.Container is not null)
+        if (plainText || !rendererOptions.NodeRenderers.IsEmpty || tree.Container is not null)
         {
             return false;
         }
@@ -167,12 +168,14 @@ internal static partial class MarkdownGreenHtmlRenderer
         public void WriteDocument()
         {
             CollectAttributes();
+            if (_rendererOptions.PragmaLines)
+            {
+                CollectPragmaLines();
+            }
+
             WriteBlocks(_document.Root!, position: 0, red: null);
             WriteFootnotes();
         }
-
-        // The syntax node of a block of the document, which only the node renderers need
-        private static MarkdownSyntaxNode? GetRedNode(int position) => null;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Cr()
@@ -255,14 +258,15 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         private void WriteBlock(GreenNode block, int position, MarkdownSyntaxNode? red)
         {
+            if (_nodeAttributes is not null && TryWriteSpecialBlock(block, position))
+            {
+                return;
+            }
+
             switch ((SyntaxKind)block.RawKind)
             {
                 case SyntaxKind.Paragraph:
-                    if (_nodeAttributes is null || GetAttributes(block, position) is not { IsAttributesParagraph: true })
-                    {
-                        WriteParagraph(block, position, red);
-                    }
-
+                    WriteParagraph(block, position, red);
                     break;
 
                 case SyntaxKind.AtxHeading or SyntaxKind.SetextHeading:
@@ -450,6 +454,11 @@ internal static partial class MarkdownGreenHtmlRenderer
             }
 
             _markup.Append('>');
+            if (_nodeAttributes is not null && HasPragmaAnchorInside(heading) && GetAttributes(heading, position)?.PragmaAnchor is { } anchor)
+            {
+                AppendPragmaAnchor(anchor);
+            }
+
             WriteInlines(heading, position, red, start: 0, end: int.MaxValue, keepTrailingLineBreak: true);
             _markup.Append("</h").Append((char)('0' + level)).Append('>');
             Cr();
@@ -2454,7 +2463,7 @@ internal static partial class MarkdownGreenHtmlRenderer
 
         private static void CollectAbbreviations(MarkdownNode container, Dictionary<string, string> abbreviations)
         {
-            if ((container.RareKinds & MarkdownRareKinds.Abbreviation) == 0 || container.GetSlot(0) is not { } slot)
+            if ((container.RareKinds & MarkdownRareKinds.Abbreviation) == MarkdownRareKinds.None || container.GetSlot(0) is not { } slot)
             {
                 return;
             }
@@ -2598,7 +2607,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             // attributes of an element wins.
             public void AddExplicitIds(MarkdownGreenDocument document)
             {
-                if (document.Root is not { } root || (root.RareKinds & MarkdownRareKinds.GenericAttributes) == 0 || !document.Options.Extensions.HasFlag(MarkdownExtensions.GenericAttributes))
+                if (document.Root is not { } root || (root.RareKinds & MarkdownRareKinds.GenericAttributes) == MarkdownRareKinds.None || !document.Options.Extensions.HasFlag(MarkdownExtensions.GenericAttributes))
                 {
                     return;
                 }

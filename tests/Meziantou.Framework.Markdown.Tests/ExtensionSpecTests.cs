@@ -104,7 +104,28 @@ public sealed class ExtensionSpecTests
         var tree = MarkdownSyntaxTree.ParseText(example.Markdown, GetOptions(extensions));
 
         Assert.Equal(example.Markdown, tree.GetRoot().ToFullString());
-        Assert.Equal(Compact(example.Html), Compact(MarkdownHtmlRenderer.ToHtml(tree)), $"{file}, example {number} ({example.Section}), with {extensions}");
+        Assert.Equal(Compact(example.Html), Compact(AllHtmlRenderers.ToHtml(tree)), $"{file}, example {number} ({example.Section}), with {extensions}");
+    }
+
+    public static TheoryData<string, int> Examples()
+    {
+        var data = new TheoryData<string, int>();
+        foreach (var (file, _) in Specifications)
+        {
+            foreach (var example in LoadExamples(file))
+            {
+                data.Add(file, example.Number);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Examples))]
+    public void TheRenderersWriteTheSameHtmlWithOtherOptions(string file, int number)
+    {
+        AllHtmlRenderers.AssertSameHtmlWithOtherOptions(LoadExamples(file)[number - 1].Markdown);
     }
 
     [Theory]

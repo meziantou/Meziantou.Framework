@@ -21,6 +21,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal(text, tree.GetRoot().ToFullString());
         Assert.Equal("<blockquote>\n<p>A quote with <em>emphasis</em>\non two lines</p>\n</blockquote>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -74,6 +76,8 @@ public sealed class MarkdownSyntaxTreeTests
 
             """.ReplaceLineEndings("\n"), MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -86,6 +90,8 @@ public sealed class MarkdownSyntaxTreeTests
         // Strikethrough only: the address is text
         Assert.Equal("<p><del>old</del> www.example.com</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -103,6 +109,8 @@ public sealed class MarkdownSyntaxTreeTests
         // The row with fewer cells than the header gets empty cells
         Assert.Equal("<table>\n<thead>\n<tr>\n<th align=\"left\">Fruit</th>\n<th align=\"right\">Price</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td align=\"left\">Apple</td>\n<td align=\"right\">1</td>\n</tr>\n<tr>\n<td align=\"left\">Pear</td>\n<td align=\"right\"></td>\n</tr>\n</tbody>\n</table>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -116,6 +124,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("Monday", strikethrough.GetPlainText());
         Assert.Equal("<p>The meeting is <del>Monday</del> Tuesday.</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -131,6 +141,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.False(items[1].IsChecked);
         Assert.Equal("<ul>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> Write the draft</li>\n<li><input disabled=\"\" type=\"checkbox\"> Review it</li>\n</ul>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -144,6 +156,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal(["http://www.example.com", "https://example.com/docs", "mailto:contact@example.com"], links.Select(link => link.Destination));
         Assert.Equal("<p>See <a href=\"http://www.example.com\">www.example.com</a>, <a href=\"https://example.com/docs\">https://example.com/docs</a> or <a href=\"mailto:contact@example.com\">contact@example.com</a>.</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     // A backslash escape or hard line break ends an extended autolink as whitespace does, and stays an escape: cmark-gfm takes
@@ -161,7 +175,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(markdown, MarkdownParseOptions.GitHubFlavored);
 
-        Assert.Equal(expectedHtml, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expectedHtml, AllHtmlRenderers.ToHtml(tree));
         Assert.Empty(tree.GetRoot().DescendantNodes().OfType<MarkdownRawHtmlSyntax>());
     }
 
@@ -181,7 +195,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(markdown, MarkdownParseOptions.GitHubFlavored);
 
-        Assert.Equal(expectedHtml, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expectedHtml, AllHtmlRenderers.ToHtml(tree));
         Assert.Empty(tree.GetRoot().DescendantNodes().OfType<MarkdownRawHtmlSyntax>());
     }
 
@@ -195,6 +209,8 @@ public sealed class MarkdownSyntaxTreeTests
         // The < of the filtered tags is escaped, the other tags are written as they are
         Assert.Equal("&lt;script>alert(1)&lt;/script>\n<p>Some <b>bold</b> text</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -207,6 +223,8 @@ public sealed class MarkdownSyntaxTreeTests
         // As in GitHub, a / after the name is not filtered: browsers read <script/src=...> as a script
         Assert.Equal("<div>\n<script/src=https://example.com/x.js>&lt;/script>\n</div>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -220,6 +238,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal([MarkdownEmphasisExtraStyle.Subscript, MarkdownEmphasisExtraStyle.Superscript, MarkdownEmphasisExtraStyle.Inserted, MarkdownEmphasisExtraStyle.Marked], styles);
         Assert.Equal("<p>H<sub>2</sub>O, 2<sup>10</sup>, <ins>added</ins>, <mark>marked</mark> and <del>removed</del></p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -231,6 +251,8 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal("<p>Roses are red,<br />\nViolets are blue.</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -246,10 +268,12 @@ public sealed class MarkdownSyntaxTreeTests
         // The renderer does not write the front matter
         Assert.Equal("<h1>Hello</h1>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     private static string ToMathML(string markdown, MarkdownMathRendering rendering = MarkdownMathRendering.MathML, MarkdownExtensions extensions = MarkdownExtensions.Mathematics)
-        => MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(markdown, new MarkdownParseOptions { Extensions = extensions }), new MarkdownHtmlRendererOptions { MathRendering = rendering });
+        => AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(markdown, new MarkdownParseOptions { Extensions = extensions }), new MarkdownHtmlRendererOptions { MathRendering = rendering });
 
     // The content of <math>, checked to be well-formed and the same in both modes
     private static void AssertMathML(string expected, string math)
@@ -449,7 +473,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText("$\\foo$", new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
         var options = new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathMLStrict, NodeRenderers = [new MathSourceRenderer()] };
-        Assert.Equal("<p><code>\\foo</code></p>\n", MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Equal("<p><code>\\foo</code></p>\n", AllHtmlRenderers.ToHtml(tree, options));
     }
 
     private sealed class MathSourceRenderer : MarkdownHtmlNodeRenderer
@@ -597,7 +621,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText("![$\\foo$](a)", new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
         var options = new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathMLStrict };
-        Assert.Contains("\\foo", MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Contains("\\foo", AllHtmlRenderers.ToHtml(tree, options));
         Assert.Contains("\\foo", MarkdownPlainTextRenderer.ToPlainText(tree, options));
     }
 
@@ -630,6 +654,9 @@ public sealed class MarkdownSyntaxTreeTests
         html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("$x + \\unknown$", parseOptions), options);
         Assert.Equal("<p><math class=\"math\"><mi>x</mi><mo>+</mo><merror><mtext>\\unknown</mtext></merror></math></p>\n", html);
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("$\\frac{x^2}{3}$", parseOptions), options);
+        _ = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("$x + \\unknown$", parseOptions), options);
     }
 
     [Fact]
@@ -658,6 +685,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("\\sum_{i=1}^n i\n", Assert.IsType<MarkdownMathBlockSyntax>(tree.GetRoot().Blocks[1]).Math);
         Assert.Equal("<p>The energy is <span class=\"math\">\\(E = mc^2\\)</span>.</p>\n<div class=\"math\">\n\\[\n\\sum_{i=1}^n i\n\\]</div>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -673,6 +702,8 @@ public sealed class MarkdownSyntaxTreeTests
         // The definition is not written, and only whole words are abbreviations
         Assert.Equal("<p><abbr title=\"Hypertext Markup Language\">HTML</abbr> is the language of the web, not XHTML.</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -686,6 +717,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("By John Gruber.", reference.Definition!.GetPlainText());
         Assert.Equal("<p>Markdown was created in 2004<a id=\"fnref:1\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a>.</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>By John Gruber.<a href=\"#fnref:1\" class=\"footnote-back-ref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -703,6 +736,8 @@ public sealed class MarkdownSyntaxTreeTests
         // The renderer does not write the event handlers
         Assert.Equal("<h1 id=\"intro\" class=\"lead\">Introduction</h1>\n<p>See <a href=\"https://example.com\" title=\"Documentation\">the docs</a>.</p>\n<p class=\"note\">A note.</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -719,6 +754,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.StartsWith("<div class=\"markdown-alert markdown-alert-warning\">\n<p class=\"markdown-alert-title\"><svg", html);
         Assert.EndsWith("</svg>Warning</p>\n<p>Back up your files first.</p>\n</div>\n", html);
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -730,6 +767,8 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal("<pre class=\"mermaid\">graph LR\n  A --> B\n</pre>\n<div class=\"nomnoml\">[A]->[B]\n</div>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Theory]
@@ -835,7 +874,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("``x `a` `b`\n", "<p>``x <code>a</code> <code>b</code></p>\n")]
     public void RendersHtml(string text, string expected)
     {
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text)));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text)));
     }
 
     // The pathological inputs of cmark, and the ones of the extensions, are parsed in linear time
@@ -859,7 +898,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = extensions });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.NotEmpty(MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.NotEmpty(AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -902,7 +941,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, MarkdownParseOptions.GitHubFlavored);
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -913,7 +952,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = extensions });
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -930,7 +969,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = extensions });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -940,7 +979,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { DisableHtml = true });
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
         Assert.DoesNotContain(tree.GetRoot().DescendantNodes(), node => node is MarkdownHtmlBlockSyntax or MarkdownRawHtmlSyntax);
     }
 
@@ -956,6 +995,9 @@ public sealed class MarkdownSyntaxTreeTests
         var options = new MarkdownParseOptions { DisableHtml = true };
         Assert.Equal("<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n<p>Some &lt;b&gt;bold&lt;/b&gt; text and <a href=\"javascript:alert(1)\">a link</a></p>\n", MarkdownConverter.ToHtml(markdown, options));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(markdown);
+        _ = AllHtmlRenderers.ToHtml(markdown, options);
     }
 
     [Fact]
@@ -980,7 +1022,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.YamlFrontMatter | MarkdownExtensions.Diagrams });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -990,7 +1032,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Diagrams | MarkdownExtensions.GenericAttributes });
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -1005,7 +1047,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Alerts, AllowNestedAlerts = allowNested });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Contains(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     // The block quotes of a grid table cell are in the table, not in the document
@@ -1016,7 +1058,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText("+-----------+\n| > [!NOTE] |\n| > a       |\n+-----------+\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.Alerts | MarkdownExtensions.GridTables, AllowNestedAlerts = allowNested });
 
-        Assert.Contains(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     // The occurrences are found in the literals of Markdig: an escaped character starts one, and a run of delimiters ends one
@@ -1034,7 +1076,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Abbreviations });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Fact]
@@ -1065,7 +1107,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Footnotes });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Contains(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     // A grid table cell has no footnote definition: its references are to the footnotes of the document, numbered where the table is
@@ -1078,7 +1120,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Footnotes | MarkdownExtensions.GridTables });
 
-        Assert.Contains(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1099,8 +1141,8 @@ public sealed class MarkdownSyntaxTreeTests
         var content = Assert.IsType<MarkdownGridTableSyntax>(tree.GetRoot().Blocks[0]).Rows[0].Cells[0].Content;
         var edited = (MarkdownSyntaxTree)content.WithChangedText(SourceText.From("b[^1] c[^1]"));
 
-        Assert.Equal("<p>b<a id=\"fnref:2\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a> c<a id=\"fnref:3\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a></p>\n", MarkdownHtmlRenderer.ToHtml(edited));
-        Assert.Equal("<p>a<a id=\"fnref:1\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a></p>\n", MarkdownHtmlRenderer.ToHtml(content));
+        Assert.Equal("<p>b<a id=\"fnref:2\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a> c<a id=\"fnref:3\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a></p>\n", AllHtmlRenderers.ToHtml(edited));
+        Assert.Equal("<p>a<a id=\"fnref:1\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a></p>\n", AllHtmlRenderers.ToHtml(content));
     }
 
     [Fact]
@@ -1148,7 +1190,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes | MarkdownExtensions.Mathematics });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Contains(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -1180,7 +1222,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText("a{#i data-x=1 onclick=y}\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes });
 
-        var html = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { AttributeFilter = name => name.StartsWith("data-", StringComparison.Ordinal) });
+        var html = AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { AttributeFilter = name => name.StartsWith("data-", StringComparison.Ordinal) });
 
         Assert.Equal("<p id=\"i\" data-x=\"1\">a</p>\n", html);
     }
@@ -1198,6 +1240,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("getting-started-1", headings[1].Identifier);
         Assert.Equal("<p>See <a href=\"#getting-started-1\">Getting started</a>.</p>", MarkdownHtmlRenderer.ToHtml(tree).Split('\n')[1]);
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Theory]
@@ -1227,7 +1271,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.AutoIdentifiers | MarkdownExtensions.GenericAttributes | MarkdownExtensions.GridTables });
 
-        Assert.EndsWith(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.EndsWith(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -1238,7 +1282,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.AutoIdentifiers, AutoIdentifierOptions = autoIdentifierOptions });
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -1257,7 +1301,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.AutoIdentifiers | MarkdownExtensions.GenericAttributes });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.StartsWith(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.StartsWith(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1370,6 +1414,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("Read this", container.Arguments);
         Assert.Equal("<div class=\"warning\"><p>This is <span>important</span>.</p>\n</div>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Theory]
@@ -1393,7 +1439,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.CustomContainers | MarkdownExtensions.GenericAttributes });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Contains(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1424,6 +1470,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Empty(list.Items[1].Terms);
         Assert.Equal("<dl>\n<dt>Apple</dt>\n<dt>Pear</dt>\n<dd>A fruit.</dd>\n<dd>A tree.</dd>\n</dl>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Theory]
@@ -1456,7 +1504,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.DefinitionLists | MarkdownExtensions.GenericAttributes });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Contains(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1481,6 +1529,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal(4, list.StartNumber);
         Assert.Equal("<ol type=\"i\" start=\"4\">\n<li>Four</li>\n<li>Five</li>\n</ol>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Theory]
@@ -1497,7 +1547,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.ListExtras });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Contains(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1530,6 +1580,9 @@ public sealed class MarkdownSyntaxTreeTests
         };
         Assert.Equal("<p>\u00AB\u00A0Wait&hellip;\u00A0\u00BB &ndash; it is &lsquo;done&rsquo;</p>\n", MarkdownHtmlRenderer.ToHtml(tree, french));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
+        _ = AllHtmlRenderers.ToHtml(tree, french);
     }
 
     [Theory]
@@ -1547,7 +1600,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.SmartyPants });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Fact]
@@ -1579,6 +1632,10 @@ public sealed class MarkdownSyntaxTreeTests
         var fewSmileys = new MarkdownEmojiMapping(MarkdownEmojiMapping.Default.Shortcodes, smileys);
         Assert.Equal("<p>\U0001F680 \U0001F603 -&gt; b</p>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(":rocket: :) -> b\n", options with { EmojiMapping = fewSmileys })));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("Ship it :rocket: :)\n", options with { EmojiMapping = MarkdownEmojiMapping.DefaultWithoutSmileys }));
+        _ = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(":ok: (y) :rocket:\n", options with { EmojiMapping = mapping }));
+        _ = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(":rocket: :) -> b\n", options with { EmojiMapping = fewSmileys }));
     }
 
     [Fact]
@@ -1587,7 +1644,7 @@ public sealed class MarkdownSyntaxTreeTests
         // The prefix is not an autolink after ")", but it is still a smiley
         var mapping = new MarkdownEmojiMapping(new Dictionary<string, string> { [":ok:"] = "\u2705" }, new Dictionary<string, string> { ["www."] = ":ok:" });
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Emoji | MarkdownExtensions.MarkdigAutolinks, EmojiMapping = mapping };
-        Assert.Equal("<p>a)\u2705</p>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("a)www.\n", options)));
+        Assert.Equal("<p>a)\u2705</p>\n", AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("a)www.\n", options)));
     }
 
     [Theory]
@@ -1607,7 +1664,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Emoji });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Fact]
@@ -1680,6 +1737,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("The logo", figure.Blocks.OfType<MarkdownFigureCaptionSyntax>().Single().GetPlainText());
         Assert.Equal("<figure>\n<p><img src=\"logo.png\" alt=\"Logo\" /></p>\n<figcaption>The <em>logo</em></figcaption>\n</figure>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -1692,6 +1751,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.IsType<MarkdownFooterSyntax>(tree.GetRoot().Blocks[1]);
         Assert.Equal("<blockquote>\n<p>Simplicity is prerequisite for reliability.</p>\n</blockquote>\n<footer>Edsger W. Dijkstra</footer>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -1705,6 +1766,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal(MarkdownEmphasisExtraStyle.Citation, citation.Style);
         Assert.Equal("<p>As <cite>The Pragmatic Programmer</cite> says.</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Theory]
@@ -1720,7 +1783,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Figures | MarkdownExtensions.Footers | MarkdownExtensions.Citations });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Fact]
@@ -1763,6 +1826,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal(["Apple", "1", "each"], table.Rows[0].Cells.Select(cell => cell.GetPlainText()));
         Assert.Equal("<p>Fruits:</p>\n<table>\n<thead>\n<tr>\n<th align=\"left\">Name</th>\n<th align=\"right\">Price</th>\n<th align=\"right\"></th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td align=\"left\">Apple</td>\n<td align=\"right\">1</td>\n<td align=\"right\">each</td>\n</tr>\n</tbody>\n</table>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Theory]
@@ -1783,7 +1848,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -1798,7 +1863,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables | MarkdownExtensions.GenericAttributes });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
 
         // The delimiter row of a table, whose attributes can span lines, has a column for each delimiter
         foreach (var table in tree.GetRoot().Blocks.OfType<MarkdownTableSyntax>())
@@ -1853,6 +1918,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.HasCount(2, table.Rows);
         Assert.Equal("<table>\n<tbody>\n<tr>\n<td>a</td>\n<td>b</td>\n</tr>\n<tr>\n<td>c</td>\n<td>d</td>\n</tr>\n</tbody>\n</table>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     // A table without a delimiter row must end the paragraph, and the lines before its first pipe are a paragraph
@@ -1864,7 +1931,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables, PipeTableOptions = new MarkdownPipeTableOptions { RequireHeaderSeparator = false } };
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, options)));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text, options)));
     }
 
     [Fact]
@@ -1877,7 +1944,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(Text, options);
 
         Assert.Equal(Text, tree.GetRoot().ToFullString());
-        Assert.NotEmpty(MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.NotEmpty(AllHtmlRenderers.ToHtml(tree));
     }
 
     // As Markdig, the empty cells that complete the short rows are limited in a document: the rows of a table that would exceed
@@ -1888,7 +1955,7 @@ public sealed class MarkdownSyntaxTreeTests
     public void LimitsTheCellsThatCompleteTheRows(int rowCount, int cellsPerRow)
     {
         var text = string.Concat(Enumerable.Repeat("|a", 1000)) + "|\n" + string.Concat(Enumerable.Repeat("|-", 1000)) + "|\n" + string.Concat(Enumerable.Repeat("|x\n", rowCount));
-        var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables }));
+        var html = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables }));
 
         Assert.Equal(1000 + (rowCount * cellsPerRow), System.Text.RegularExpressions.Regex.Count(html, "<t[hd]>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(10)));
     }
@@ -1918,7 +1985,7 @@ public sealed class MarkdownSyntaxTreeTests
     public void GridTableCellsHaveTheAttributesOfBootstrapAndOfTheDirectionOfTheText()
     {
         var tree = MarkdownSyntaxTree.ParseText("+--------------+\n| ![a](b.png)  |\n+--------------+\n| # \u05E9\u05DC\u05D5\u05DD     |\n+--------------+\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.GridTables | MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization });
-        var html = MarkdownHtmlRenderer.ToHtml(tree);
+        var html = AllHtmlRenderers.ToHtml(tree);
 
         Assert.Contains("<img src=\"b.png\" class=\"img-fluid\" alt=\"a\" />", html, StringComparison.Ordinal);
         Assert.Contains("<h1 dir=\"rtl\">", html, StringComparison.Ordinal);
@@ -1937,8 +2004,8 @@ public sealed class MarkdownSyntaxTreeTests
 
         var text = string.Join('\n', lines) + "\n";
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GridTables };
-        Assert.Equal(6, CountTables(MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, options))));
-        Assert.Equal(3, CountTables(MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, options with { MaximumNestingDepth = 2 }))));
+        Assert.Equal(6, CountTables(AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text, options))));
+        Assert.Equal(3, CountTables(AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text, options with { MaximumNestingDepth = 2 }))));
 
         static int CountTables(string html) => html.Split("<table>").Length - 1;
     }
@@ -1952,7 +2019,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text);
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.StartsWith("<p><a href=\"/url\"", MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.StartsWith("<p><a href=\"/url\"", AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1961,20 +2028,20 @@ public sealed class MarkdownSyntaxTreeTests
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GridTables };
         var tree = MarkdownSyntaxTree.ParseText("+---------+\n| [x][r]  |\n+---------+\n\n[r]: /url\n", options);
         var content = Assert.IsType<MarkdownGridTableSyntax>(tree.GetRoot().Blocks[0]).Rows[0].Cells[0].Content;
-        Assert.Equal("<p><a href=\"/url\">x</a></p>\n", MarkdownHtmlRenderer.ToHtml(content));
+        Assert.Equal("<p><a href=\"/url\">x</a></p>\n", AllHtmlRenderers.ToHtml(content));
 
         var inserted = content.InsertBlocksAfter(content.GetRoot().Blocks.Single(), "\nb");
-        Assert.Equal("<p><a href=\"/url\">x</a></p>\n<p>b</p>\n", MarkdownHtmlRenderer.ToHtml(inserted));
+        Assert.Equal("<p><a href=\"/url\">x</a></p>\n<p>b</p>\n", AllHtmlRenderers.ToHtml(inserted));
 
         var changed = (MarkdownSyntaxTree)content.WithChangedText(SourceText.From("[y][r]"));
-        Assert.Equal("<p><a href=\"/url\">y</a></p>\n", MarkdownHtmlRenderer.ToHtml(changed));
+        Assert.Equal("<p><a href=\"/url\">y</a></p>\n", AllHtmlRenderers.ToHtml(changed));
 
         var paragraph = MarkdownSyntaxTree.ParseText("[z][r]", options).GetRoot().Blocks.Single();
-        Assert.Equal("<p><a href=\"/url\">z</a></p>\n", MarkdownHtmlRenderer.ToHtml((MarkdownSyntaxTree)content.WithRoot(paragraph)));
-        Assert.Equal("<p><a href=\"/url\">x</a></p>\n", MarkdownHtmlRenderer.ToHtml((MarkdownSyntaxTree)content.WithRoot(content.GetRoot())));
+        Assert.Equal("<p><a href=\"/url\">z</a></p>\n", AllHtmlRenderers.ToHtml((MarkdownSyntaxTree)content.WithRoot(paragraph)));
+        Assert.Equal("<p><a href=\"/url\">x</a></p>\n", AllHtmlRenderers.ToHtml((MarkdownSyntaxTree)content.WithRoot(content.GetRoot())));
 
         var formatted = MarkdownFormatter.Format(content);
-        Assert.Equal("<p><a href=\"/url\">x</a></p>\n", MarkdownHtmlRenderer.ToHtml(formatted));
+        Assert.Equal("<p><a href=\"/url\">x</a></p>\n", AllHtmlRenderers.ToHtml(formatted));
     }
 
     [Fact]
@@ -1982,7 +2049,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText("+---------+\n| ---     |\n| secret  |\n| ---     |\n| visible |\n+---------+\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.GridTables | MarkdownExtensions.YamlFrontMatter });
 
-        Assert.Contains("<td><hr />\n<h2>secret</h2>\n<p>visible</p>\n</td>", MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains("<td><hr />\n<h2>secret</h2>\n<p>visible</p>\n</td>", AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2031,7 +2098,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.GridTables });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -2045,7 +2112,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText($"![]({destination})\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.MediaLinks });
 
-        Assert.Equal(html, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(html, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Fact]
@@ -2054,7 +2121,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText("![](old.avi) ![](song.mp3)\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.MediaLinks });
         var options = new MarkdownHtmlRendererOptions { MediaLinks = MarkdownMediaLinkOptions.Default with { ExtensionToMimeType = new Dictionary<string, string>(StringComparer.Ordinal) { [".avi"] = "video/x-msvideo" } } };
 
-        Assert.Equal("<p><video width=\"500\" height=\"281\" controls=\"\"><source type=\"video/x-msvideo\" src=\"old.avi\"></source></video> <img src=\"song.mp3\" alt=\"\" /></p>\n", MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Equal("<p><video width=\"500\" height=\"281\" controls=\"\"><source type=\"video/x-msvideo\" src=\"old.avi\"></source></video> <img src=\"song.mp3\" alt=\"\" /></p>\n", AllHtmlRenderers.ToHtml(tree, options));
     }
 
     [Theory]
@@ -2102,6 +2169,9 @@ public sealed class MarkdownSyntaxTreeTests
         };
         Assert.Equal("<p><iframe src=\"https://videos.example.com/embed/42\" class=\"example\" width=\"100%\" frameborder=\"0\" allowfullscreen=\"\"></iframe></p>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("![](https://videos.example.com/42)\n", tree.Options), options));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
+        _ = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("![](https://videos.example.com/42)\n", tree.Options), options);
     }
 
     [Fact]
@@ -2123,6 +2193,10 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("<p><img src=\"photo-%C3%A9t%C3%A9.png\" alt=\"\" /></p>\n", MarkdownHtmlRenderer.ToHtml(image));
         Assert.Equal("<p><img src=\"photo-été.png\" alt=\"\" /></p>\n", MarkdownHtmlRenderer.ToHtml(image, new MarkdownHtmlRendererOptions { EscapeNonAsciiUrlCharacters = false }));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree, options);
+        _ = AllHtmlRenderers.ToHtml(image);
+        _ = AllHtmlRenderers.ToHtml(image, new MarkdownHtmlRendererOptions { EscapeNonAsciiUrlCharacters = false });
     }
 
     [Theory]
@@ -2135,7 +2209,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("<a@b.c>", "https://example.com", "mailto:a@b.c")]
     public void MakesTheRelativeUrlsAbsolute(string markdown, string baseUrl, string expected)
     {
-        var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(markdown), new MarkdownHtmlRendererOptions { BaseUrl = new Uri(baseUrl) });
+        var html = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(markdown), new MarkdownHtmlRendererOptions { BaseUrl = new Uri(baseUrl) });
 
         Assert.Contains("=\"" + expected + "\"", html, StringComparison.Ordinal);
     }
@@ -2145,7 +2219,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var options = new MarkdownHtmlRendererOptions { LinkRel = "nofollow" };
 
-        Assert.Equal("<p><a href=\"mailto:a@b.c\">a@b.c</a> <a href=\"http://www.example.com\" rel=\"nofollow\">www.example.com</a></p>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("<a@b.c> www.example.com\n", MarkdownParseOptions.GitHubFlavored), options));
+        Assert.Equal("<p><a href=\"mailto:a@b.c\">a@b.c</a> <a href=\"http://www.example.com\" rel=\"nofollow\">www.example.com</a></p>\n", AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("<a@b.c> www.example.com\n", MarkdownParseOptions.GitHubFlavored), options));
     }
 
     [Fact]
@@ -2153,7 +2227,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var options = new MarkdownHtmlRendererOptions { LinkRel = "a\" onclick=\"alert(1)" };
 
-        Assert.Equal("<p><a href=\"u\" rel=\"a&quot; onclick=&quot;alert(1)\">x</a></p>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("[x](u)\n"), options));
+        Assert.Equal("<p><a href=\"u\" rel=\"a&quot; onclick=&quot;alert(1)\">x</a></p>\n", AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("[x](u)\n"), options));
     }
 
     // The rel of the options and the target of the autolinks are the ones of the renderer: generic attributes cannot write them again
@@ -2166,7 +2240,7 @@ public sealed class MarkdownSyntaxTreeTests
         var parseOptions = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes | MarkdownExtensions.MarkdigAutolinks, AutolinkOptions = new MarkdownAutolinkOptions { OpenInNewWindow = true } };
         var options = new MarkdownHtmlRendererOptions { LinkRel = "noopener noreferrer" };
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, parseOptions), options));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text, parseOptions), options));
     }
 
     [Fact]
@@ -2183,6 +2257,9 @@ public sealed class MarkdownSyntaxTreeTests
         var html2 = MarkdownConverter.ToHtml("[x](https://example.com){rel=\"nofollow opener\"}", options);
         Assert.Equal("<p><a href=\"https://example.com\" rel=\"nofollow\">x</a></p>\n", html2);
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml("[x](https://example.com){target=_blank rel=opener}", options);
+        _ = AllHtmlRenderers.ToHtml("[x](https://example.com){rel=\"nofollow opener\"}", options);
     }
 
     // Browsers imply noopener only for target="_blank" without the opener keyword: a named target gives the page window.opener
@@ -2212,7 +2289,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes };
 
-        Assert.Equal(expected, MarkdownConverter.ToHtml(text, options));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(text, options));
     }
 
     // The rel of the options is written as it is, and gets noopener and noreferrer, without opener, when the link has a target
@@ -2228,7 +2305,7 @@ public sealed class MarkdownSyntaxTreeTests
         var parseOptions = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes };
         var options = new MarkdownHtmlRendererOptions { LinkRel = linkRel };
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, parseOptions), options));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text, parseOptions), options));
     }
 
     // The target that the renderer writes is _blank, for which browsers imply noopener: its links keep the rel of the options
@@ -2246,7 +2323,7 @@ public sealed class MarkdownSyntaxTreeTests
             JiraLinks = new MarkdownJiraLinkOptions { BaseUrl = "https://example.com" },
         };
 
-        Assert.Equal(expected, MarkdownConverter.ToHtml(text, parseOptions, new MarkdownHtmlRendererOptions { LinkRel = linkRel }));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(text, parseOptions, new MarkdownHtmlRendererOptions { LinkRel = linkRel }));
     }
 
     [Fact]
@@ -2259,6 +2336,8 @@ public sealed class MarkdownSyntaxTreeTests
         // The URLs whose scheme is not allowed are written empty, the relative URLs are kept
         Assert.Equal("<p><a href=\"\">a</a> <a href=\"https://example.com\">b</a> <a href=\"/relative\">c</a> <img src=\"\" alt=\"d\" /> <a href=\"\">vbscript:x</a></p>\n", MarkdownHtmlRenderer.ToHtml(tree, options));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree, options);
     }
 
     [Theory]
@@ -2272,7 +2351,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var options = new MarkdownHtmlRendererOptions { AllowedUrlSchemes = ["https", "mailto"] };
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text), options));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text), options));
     }
 
     [Theory]
@@ -2297,7 +2376,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText("![](https://youtu.be/x) ![](javascript:a.mp4)\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.MediaLinks });
         var options = new MarkdownHtmlRendererOptions { AllowedUrlSchemes = ["http"] };
 
-        Assert.Equal("<p><iframe src=\"\" class=\"youtube\" width=\"500\" height=\"281\" frameborder=\"0\" allowfullscreen=\"\"></iframe> <video width=\"500\" height=\"281\" controls=\"\"><source type=\"video/mp4\" src=\"\"></source></video></p>\n", MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Equal("<p><iframe src=\"\" class=\"youtube\" width=\"500\" height=\"281\" frameborder=\"0\" allowfullscreen=\"\"></iframe> <video width=\"500\" height=\"281\" controls=\"\"><source type=\"video/mp4\" src=\"\"></source></video></p>\n", AllHtmlRenderers.ToHtml(tree, options));
     }
 
     [Fact]
@@ -2311,6 +2390,8 @@ public sealed class MarkdownSyntaxTreeTests
         // The editor shows line 3, a blank line: scroll the preview to the closest element
         Assert.Equal(4, tree.GetRoot().FindClosestLine(3));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { PragmaLines = true });
     }
 
     [Theory]
@@ -2325,7 +2406,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(markdown, new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables | MarkdownExtensions.Footnotes | MarkdownExtensions.GenericAttributes });
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { PragmaLines = true }));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { PragmaLines = true }));
     }
 
     [Fact]
@@ -2339,6 +2420,8 @@ public sealed class MarkdownSyntaxTreeTests
         var html = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { IdPrefix = "comment-1-" });
         Assert.Equal("<h1 id=\"comment-1-notes\">Notes</h1>\n<p>See<a id=\"comment-1-fnref:1\" href=\"#comment-1-fn:1\" class=\"footnote-ref\"><sup>1</sup></a>.</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"comment-1-fn:1\">\n<p>A note.<a href=\"#comment-1-fnref:1\" class=\"footnote-back-ref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\n", html);
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { IdPrefix = "comment-1-" });
     }
 
     [Theory]
@@ -2350,7 +2433,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText(markdown, new MarkdownParseOptions { Extensions = MarkdownExtensions.AutoIdentifiers | MarkdownExtensions.Footnotes | MarkdownExtensions.GenericAttributes | MarkdownExtensions.Diagrams });
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { PragmaLines = true, IdPrefix = "p\"-" }));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { PragmaLines = true, IdPrefix = "p\"-" }));
     }
 
     [Fact]
@@ -2376,7 +2459,7 @@ public sealed class MarkdownSyntaxTreeTests
         var count = 0;
         foreach (var example in CommonMarkSpec.Examples)
         {
-            var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(example.Markdown, options), new MarkdownHtmlRendererOptions { PragmaLines = true });
+            var html = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(example.Markdown, options), new MarkdownHtmlRendererOptions { PragmaLines = true });
             var ids = System.Text.RegularExpressions.Regex.Matches(html, "id=\"(?<id>pragma-line-[0-9]+)\"", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(1)).Select(match => match.Groups["id"].Value).ToList();
             Assert.HasCount(ids.Count, ids.Distinct(StringComparer.Ordinal));
             count++;
@@ -2401,6 +2484,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("123", link.IssueNumber);
         Assert.Equal("<p>Fixed in (<a href=\"https://example.atlassian.net/browse/PROJ-123\" target=\"_blank\">PROJ-123</a>), not in xPROJ-1.</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -2418,6 +2503,8 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal(["https://www.example.com", "mailto:me@example.com", "tel:+15551234"], links.Select(link => link.Destination));
         Assert.Equal("<p>See <a href=\"https://www.example.com\">www.example.com</a>, <a href=\"mailto:me@example.com\">me@example.com</a> or <a href=\"tel:+15551234\">+15551234</a>.</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Theory]
@@ -2434,7 +2521,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("tel: https://", "<p>tel: https://</p>\n")]
     public void RendersMarkdigAutolinks(string text, string expected)
     {
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.MarkdigAutolinks })));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.MarkdigAutolinks })));
     }
 
     [Fact]
@@ -2447,6 +2534,9 @@ public sealed class MarkdownSyntaxTreeTests
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.CjkFriendlyEmphasis };
         Assert.Equal("<p><strong>テスト。</strong>です</p>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("**テスト。**です\n", options)));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("**テスト。**です\n"));
+        _ = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("**テスト。**です\n", options));
     }
 
     [Fact]
@@ -2458,6 +2548,8 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal("<blockquote class=\"blockquote\">\n<p>Quote</p>\n</blockquote>\n<p><img src=\"logo.png\" class=\"img-fluid\" alt=\"Logo\" /></p>\n<table class=\"table\">\n<thead>\n<tr>\n<th>Name</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>Apple</td>\n</tr>\n</tbody>\n</table>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -2469,6 +2561,8 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal("<p>Hello</p>\n<blockquote dir=\"rtl\">\n<p dir=\"rtl\">مرحبا <em>world</em></p>\n</blockquote>\n<table dir=\"rtl\" align=\"right\">\n<thead>\n<tr>\n<th>الاسم</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>x</td>\n</tr>\n</tbody>\n</table>\n", MarkdownHtmlRenderer.ToHtml(tree));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     // The direction is the one of the first character that has one, in the text that Markdig merges: the text of a construct that
@@ -2493,7 +2587,7 @@ public sealed class MarkdownSyntaxTreeTests
     public void TheDirectionIsTheOneOfTheTextThatMarkdigMerges(string text, bool isRightToLeft)
     {
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Globalization | MarkdownExtensions.PipeTables | MarkdownExtensions.EmphasisExtras };
-        var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, options));
+        var html = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text, options));
 
         Assert.Equal(isRightToLeft, html.Contains("<p dir=\"rtl\">", StringComparison.Ordinal), html);
     }
@@ -2680,7 +2774,7 @@ public sealed class MarkdownSyntaxTreeTests
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 
         Assert.True(allocated < 100_000_000, $"{allocated} bytes are allocated");
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownConverter.ToHtml(formatted, tree.Options));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(formatted, tree.Options));
     }
 
     [Theory]
@@ -2748,7 +2842,7 @@ public sealed class MarkdownSyntaxTreeTests
         const int Count = 16_000;
         var text = definition.Replace("{0}", new string(repeated, Count * 4), StringComparison.Ordinal) + Repeat(reference, Count);
 
-        var html = MarkdownConverter.ToHtml(text);
+        var html = AllHtmlRenderers.ToHtml(text);
 
         // The limit is the length of the text, and a character can be written as an entity of 6 characters
         Assert.HasCountLessThan(text.Length * 8, html);
@@ -2759,7 +2853,7 @@ public sealed class MarkdownSyntaxTreeTests
     [Fact]
     public void ManyReferencesToAUsualDefinitionAreLinks()
     {
-        var html = MarkdownConverter.ToHtml("[a]: https://example.com/a \"Title\"\n\n" + Repeat("[a]\n", 2_000));
+        var html = AllHtmlRenderers.ToHtml("[a]: https://example.com/a \"Title\"\n\n" + Repeat("[a]\n", 2_000));
 
         Assert.HasCount(2_001, html.Split("<a href=\"https://example.com/a\" title=\"Title\">a</a>"));
     }
@@ -2767,7 +2861,7 @@ public sealed class MarkdownSyntaxTreeTests
     [Fact]
     public void AReferenceOverTheLimitIsWrittenAsText()
     {
-        var html = MarkdownConverter.ToHtml("[a]: /" + new string('u', 99_990) + "\n\n[a] [*x*][a] ![*y*][a] [a][] [a]\n");
+        var html = AllHtmlRenderers.ToHtml("[a]: /" + new string('u', 99_990) + "\n\n[a] [*x*][a] ![*y*][a] [a][] [a]\n");
 
         Assert.EndsWith("\">a</a> [<em>x</em>][a] ![<em>y</em>][a] [a][] [a]</p>\n", html, StringComparison.Ordinal);
     }
@@ -2789,7 +2883,7 @@ public sealed class MarkdownSyntaxTreeTests
         {
             var content = inGridTable ? string.Concat(table.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => "|" + line + "\n")) : table;
             var text = inGridTable ? "+---+\n" + Repeat(content + "+---+\n", count) : Repeat(content + "\n", count);
-            var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = extensions }));
+            var html = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = extensions }));
             Assert.HasCount((inGridTable ? count + 1 : count) + 1, html.Split("<table>"));
             return html.Length;
         }
@@ -2799,7 +2893,7 @@ public sealed class MarkdownSyntaxTreeTests
     public void TheAbbreviationsOfTheCellsShareTheLimitOfTheDocument()
     {
         var cell = "| *[A]: " + new string('t', 450) + "\n|\n| " + Repeat("A ", 220) + "\n+---+\n";
-        var html = MarkdownConverter.ToHtml("+---+\n" + Repeat(cell, 50), new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced });
+        var html = AllHtmlRenderers.ToHtml("+---+\n" + Repeat(cell, 50), new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced });
 
         Assert.InRange(html.Count(c => c == 't'), 50_000, 160_000);
     }
@@ -2811,7 +2905,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("<div>\n<script\n\n1;document.title='EXECUTED'/*\n\n<div>\n*/\n</script\n\nx\n", "<div>\n&lt;script\n<p>1;document.title='EXECUTED'/*</p>\n<div>\n*/\n&lt;/script\n<p>x</p>\n")]
     public void TagFilterEscapesATagThatEndsAnHtmlBlock(string text, string expected)
     {
-        Assert.Equal(expected, MarkdownConverter.ToHtml(text, MarkdownParseOptions.GitHubFlavored));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(text, MarkdownParseOptions.GitHubFlavored));
     }
 
     [Fact]
@@ -2819,9 +2913,9 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes | MarkdownExtensions.ListExtras };
 
-        Assert.Equal("<ol type=\"a\" start=\"9\">\n<li>x</li>\n</ol>\n", MarkdownConverter.ToHtml("{type=A start=9}\na. x\n", options));
-        Assert.Equal("<ol type=\"a\" start=\"2\">\n<li>x</li>\n</ol>\n", MarkdownConverter.ToHtml("{type=A start=9}\nb. x\n", options));
-        Assert.Equal("<ol type=\"A\" start=\"9\">\n<li>x</li>\n</ol>\n", MarkdownConverter.ToHtml("{type=A start=9}\n1. x\n", options));
+        Assert.Equal("<ol type=\"a\" start=\"9\">\n<li>x</li>\n</ol>\n", AllHtmlRenderers.ToHtml("{type=A start=9}\na. x\n", options));
+        Assert.Equal("<ol type=\"a\" start=\"2\">\n<li>x</li>\n</ol>\n", AllHtmlRenderers.ToHtml("{type=A start=9}\nb. x\n", options));
+        Assert.Equal("<ol type=\"A\" start=\"9\">\n<li>x</li>\n</ol>\n", AllHtmlRenderers.ToHtml("{type=A start=9}\n1. x\n", options));
     }
 
     [Fact]
@@ -2830,9 +2924,9 @@ public sealed class MarkdownSyntaxTreeTests
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.GenericAttributes };
         var rendererOptions = new MarkdownHtmlRendererOptions { IdPrefix = "p-", AttributeFilter = name => name == "id" };
 
-        Assert.Equal("<h1 id=\"p-foo\">h</h1>\n", MarkdownConverter.ToHtml("# h {id=foo}\n", options, rendererOptions));
-        Assert.Equal("<h1 id=\"p-foo\">h</h1>\n", MarkdownConverter.ToHtml("# h {#foo}\n", options, rendererOptions));
-        Assert.Equal("<h1>h</h1>\n", MarkdownConverter.ToHtml("# h {id=foo}\n", options));
+        Assert.Equal("<h1 id=\"p-foo\">h</h1>\n", AllHtmlRenderers.ToHtml("# h {id=foo}\n", options, rendererOptions));
+        Assert.Equal("<h1 id=\"p-foo\">h</h1>\n", AllHtmlRenderers.ToHtml("# h {#foo}\n", options, rendererOptions));
+        Assert.Equal("<h1>h</h1>\n", AllHtmlRenderers.ToHtml("# h {id=foo}\n", options));
     }
 
     [Fact]
@@ -2848,10 +2942,10 @@ public sealed class MarkdownSyntaxTreeTests
             },
         };
 
-        Assert.Equal("<p><img src=\"u\" alt=\"a &quot;\u00ABonerror=alert(1) x&quot; b\" /></p>\n", MarkdownConverter.ToHtml("![a \"onerror=alert(1) x\" b](u)", options, rendererOptions));
-        Assert.Equal("<p>a <q>\"&laquo;b\"</q></p>\n", MarkdownConverter.ToHtml("a \"b\"", options, rendererOptions));
+        Assert.Equal("<p><img src=\"u\" alt=\"a &quot;\u00ABonerror=alert(1) x&quot; b\" /></p>\n", AllHtmlRenderers.ToHtml("![a \"onerror=alert(1) x\" b](u)", options, rendererOptions));
+        Assert.Equal("<p>a <q>\"&laquo;b\"</q></p>\n", AllHtmlRenderers.ToHtml("a \"b\"", options, rendererOptions));
         Assert.Equal("a \"\u00ABb\"", MarkdownConverter.ToPlainText("a \"b\"", options, rendererOptions).TrimEnd());
-        Assert.Equal("<p><img src=\"u\" alt=\"a &ldquo;b&rdquo;\" /></p>\n", MarkdownConverter.ToHtml("![a \"b\"](u)", options));
+        Assert.Equal("<p><img src=\"u\" alt=\"a &ldquo;b&rdquo;\" /></p>\n", AllHtmlRenderers.ToHtml("![a \"b\"](u)", options));
     }
 
     [Theory]
@@ -2866,8 +2960,8 @@ public sealed class MarkdownSyntaxTreeTests
         var alert = MarkdownSyntaxTree.ParseText("> [!NOTE]\n" + quoted, options);
         var quote = MarkdownSyntaxTree.ParseText(quoted, options);
 
-        var quoteHtml = MarkdownHtmlRenderer.ToHtml(quote);
-        Assert.Contains(quoteHtml["<blockquote>\n".Length..^"</blockquote>\n".Length], MarkdownHtmlRenderer.ToHtml(alert), StringComparison.Ordinal);
+        var quoteHtml = AllHtmlRenderers.ToHtml(quote);
+        Assert.Contains(quoteHtml["<blockquote>\n".Length..^"</blockquote>\n".Length], AllHtmlRenderers.ToHtml(alert), StringComparison.Ordinal);
         Assert.Equal(quote.GetRoot().DescendantNodes().OfType<MarkdownListSyntax>().Select(list => list.IsTight), alert.GetRoot().DescendantNodes().OfType<MarkdownListSyntax>().Select(list => list.IsTight));
         Assert.Equal("> [!NOTE]\n>\n" + quoted, MarkdownFormatter.FormatText(alert, options: null));
     }
@@ -2881,7 +2975,7 @@ public sealed class MarkdownSyntaxTreeTests
         var html = tree.GetRoot().DescendantNodes().OfType<MarkdownHtmlBlockSyntax>().Single().Html;
 
         Assert.Equal(expected, html);
-        Assert.Contains(expected, MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains(expected, AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
         Assert.Equal(expected.Replace("\t", "    ", StringComparison.Ordinal), MarkdownSyntaxTree.ParseText(spaces).GetRoot().DescendantNodes().OfType<MarkdownHtmlBlockSyntax>().Single().Html);
         var formatted = MarkdownFormatter.FormatText(tree, options: null);
         Assert.Equal(expected, MarkdownSyntaxTree.ParseText(formatted).GetRoot().DescendantNodes().OfType<MarkdownHtmlBlockSyntax>().Single().Html);
@@ -2892,14 +2986,14 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData(1, "> > - a\n> > - b\n", "<blockquote>\n<blockquote>\n<p>- a\n- b</p>\n</blockquote>\n</blockquote>\n")]
     public void TheItemsOfAListAtTheMaximumNestingDepthAreAllItems(int depth, string text, string expected)
     {
-        Assert.Equal(expected, MarkdownConverter.ToHtml(text, new MarkdownParseOptions { MaximumNestingDepth = depth }));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(text, new MarkdownParseOptions { MaximumNestingDepth = depth }));
     }
 
     [Fact]
     public void AFormFeedAfterATableIsNotABlankLine()
     {
-        Assert.Contains("<li>b</li>", MarkdownConverter.ToHtml("- | a |\n  |---|\n  | c |\f\n- b\n", MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
-        Assert.Contains("<li>\n<p>b</p>\n</li>", MarkdownConverter.ToHtml("- | a |\n  |---|\n  | c |\n\n- b\n", MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
+        Assert.Contains("<li>b</li>", AllHtmlRenderers.ToHtml("- | a |\n  |---|\n  | c |\f\n- b\n", MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
+        Assert.Contains("<li>\n<p>b</p>\n</li>", AllHtmlRenderers.ToHtml("- | a |\n  |---|\n  | c |\n\n- b\n", MarkdownParseOptions.GitHubFlavored), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -2914,7 +3008,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("http://\u3000a.com", false)]
     public void GitHubAutolinksCanHaveAHostThatIsNotAscii(string text, bool isLink)
     {
-        var html = MarkdownConverter.ToHtml(text + "\n", MarkdownParseOptions.GitHubFlavored);
+        var html = AllHtmlRenderers.ToHtml(text + "\n", MarkdownParseOptions.GitHubFlavored);
 
         Assert.Equal(isLink, html.EndsWith("\">" + text + "</a></p>\n", StringComparison.Ordinal), html);
         Assert.Equal(isLink, html.Contains("<a ", StringComparison.Ordinal), html);
@@ -2923,9 +3017,9 @@ public sealed class MarkdownSyntaxTreeTests
     [Fact]
     public void ANullCharacterIsAReplacementCharacterForTheEmphasis()
     {
-        Assert.Equal("<p>a*\uFFFDb*</p>\n", MarkdownConverter.ToHtml("a*\0b*\n"));
-        Assert.Equal("<p>*a\uFFFD*b</p>\n", MarkdownConverter.ToHtml("*a\0*b\n"));
-        Assert.Equal(MarkdownConverter.ToHtml("a*\uFFFDb* *a\uFFFD*b\n"), MarkdownConverter.ToHtml("a*\0b* *a\0*b\n"));
+        Assert.Equal("<p>a*\uFFFDb*</p>\n", AllHtmlRenderers.ToHtml("a*\0b*\n"));
+        Assert.Equal("<p>*a\uFFFD*b</p>\n", AllHtmlRenderers.ToHtml("*a\0*b\n"));
+        Assert.Equal(AllHtmlRenderers.ToHtml("a*\uFFFDb* *a\uFFFD*b\n"), AllHtmlRenderers.ToHtml("a*\0b* *a\0*b\n"));
     }
 
     [Theory]
@@ -2935,8 +3029,8 @@ public sealed class MarkdownSyntaxTreeTests
     {
         const string Definition = "\n\n[a b]: /u\n";
 
-        Assert.Contains("<a href=\"/u\">", MarkdownConverter.ToHtml("[a" + new string(' ', 997) + "b]" + suffix + Definition), StringComparison.Ordinal);
-        Assert.DoesNotContain("<a ", MarkdownConverter.ToHtml("[a" + new string(' ', 998) + "b]" + suffix + Definition), StringComparison.Ordinal);
+        Assert.Contains("<a href=\"/u\">", AllHtmlRenderers.ToHtml("[a" + new string(' ', 997) + "b]" + suffix + Definition), StringComparison.Ordinal);
+        Assert.DoesNotContain("<a ", AllHtmlRenderers.ToHtml("[a" + new string(' ', 998) + "b]" + suffix + Definition), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -2946,7 +3040,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("[foo][bar]", "<p>[foo][bar]</p>\n")]
     public void ABlankLabelIsNotALabel(string text, string expected)
     {
-        Assert.Equal(expected, MarkdownConverter.ToHtml(text + "\n\n[foo]: /u\n"));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(text + "\n\n[foo]: /u\n"));
     }
 
     [Fact]
@@ -2968,7 +3062,7 @@ public sealed class MarkdownSyntaxTreeTests
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.DefinitionLists };
         var tree = MarkdownSyntaxTree.ParseText(text, options);
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
         Assert.Equal(text, MarkdownFormatter.FormatText(tree, options: null));
     }
 
@@ -2985,9 +3079,9 @@ public sealed class MarkdownSyntaxTreeTests
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.DefinitionLists | MarkdownExtensions.PipeTables };
         var tree = MarkdownSyntaxTree.ParseText(text, options);
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(MarkdownFormatter.FormatText(tree, options: null), options)));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(MarkdownFormatter.FormatText(tree, options: null), options)));
     }
 
     // As Markdig 1.8.0, the paragraphs of a definition do not follow the tightness of the list around it, which a blank line in the
@@ -3007,16 +3101,16 @@ public sealed class MarkdownSyntaxTreeTests
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.DefinitionLists | MarkdownExtensions.PipeTables };
         var tree = MarkdownSyntaxTree.ParseText(text, options);
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(MarkdownFormatter.FormatText(tree, options: null), options)));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(MarkdownFormatter.FormatText(tree, options: null), options)));
     }
 
     // A note that only an unused note refers to is written
     [Fact]
     public void ANoteThatAnUnusedNoteRefersToIsWritten()
     {
-        var html = MarkdownConverter.ToHtml("a[^a]\n\n[^a]: A\n\n[^d]: D [^e]\n\n[^e]: E\n\n[^f]: F\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.Footnotes });
+        var html = AllHtmlRenderers.ToHtml("a[^a]\n\n[^a]: A\n\n[^d]: D [^e]\n\n[^e]: E\n\n[^f]: F\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.Footnotes });
 
         Assert.Contains("<li id=\"fn:2\">\n<p>E<a href=\"#fnref:2\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<p>D", html, StringComparison.Ordinal);
@@ -3038,7 +3132,7 @@ public sealed class MarkdownSyntaxTreeTests
         var updated = tree.InsertBlocksBefore(block, "# New\n\n");
 
         Assert.Equal(expected, updated.GetRoot().ToFullString());
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(updated).Replace("<h1>New</h1>\n", "", StringComparison.Ordinal));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(updated).Replace("<h1>New</h1>\n", "", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -3058,7 +3152,7 @@ public sealed class MarkdownSyntaxTreeTests
         var updated = tree.WithGenericAttributes(tree.GetRoot().Blocks[1], MarkdownGenericAttributes.Empty with { Classes = ["x"] });
 
         Assert.Equal("Text\n\n{.x}\n   - a\n   - b\n", updated.GetRoot().ToFullString());
-        Assert.Equal("<p>Text</p>\n<ul class=\"x\">\n<li>a</li>\n<li>b</li>\n</ul>\n", MarkdownHtmlRenderer.ToHtml(updated));
+        Assert.Equal("<p>Text</p>\n<ul class=\"x\">\n<li>a</li>\n<li>b</li>\n</ul>\n", AllHtmlRenderers.ToHtml(updated));
     }
 
     [Theory]
@@ -3163,7 +3257,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText("| $a\\|b$ | `a\\|b` |\n|-|-|\n", options);
 
         Assert.Equal("a|b", tree.GetRoot().DescendantNodes().OfType<MarkdownMathInlineSyntax>().Single().Math);
-        Assert.Contains("\\(a|b\\)", MarkdownHtmlRenderer.ToHtml(tree), StringComparison.Ordinal);
+        Assert.Contains("\\(a|b\\)", AllHtmlRenderers.ToHtml(tree), StringComparison.Ordinal);
     }
 
     // The stack of a thread is 1 MB by default on Windows, and a stack overflow stops the process
@@ -3242,7 +3336,7 @@ public sealed class MarkdownSyntaxTreeTests
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced };
         var tree = MarkdownSyntaxTree.ParseText("| a |\n|---|\n| www.example.com |\n\n+---+\n| b |\n+---+\n", options);
 
-        Assert.Equal("<table>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><a href=\"http://www.example.com\">www.example.com</a></td>\n</tr>\n</tbody>\n</table>\n<table>\n<col style=\"width:100%\" />\n<tbody>\n<tr>\n<td>b</td>\n</tr>\n</tbody>\n</table>\n", MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal("<table>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><a href=\"http://www.example.com\">www.example.com</a></td>\n</tr>\n</tbody>\n</table>\n<table>\n<col style=\"width:100%\" />\n<tbody>\n<tr>\n<td>b</td>\n</tr>\n</tbody>\n</table>\n", AllHtmlRenderers.ToHtml(tree));
     }
 
     [Fact]
@@ -3297,6 +3391,9 @@ public sealed class MarkdownSyntaxTreeTests
             """, formatted.GetRoot().ToFullString());
         Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
+        _ = AllHtmlRenderers.ToHtml(formatted);
     }
 
     [Fact]
@@ -3349,7 +3446,7 @@ public sealed class MarkdownSyntaxTreeTests
         var formatted = MarkdownFormatter.FormatText(tree, options: null);
 
         Assert.Equal(expected, formatted);
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(formatted)));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(formatted)));
     }
 
     [Theory]
@@ -3431,7 +3528,7 @@ public sealed class MarkdownSyntaxTreeTests
         var formatted = MarkdownFormatter.FormatText(tree, options: null);
 
         Assert.Equal(expected, formatted);
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(formatted, options)));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(formatted, options)));
     }
 
     [Fact]
@@ -3467,7 +3564,7 @@ public sealed class MarkdownSyntaxTreeTests
         var formatted = MarkdownFormatter.FormatText(tree, options: null);
 
         Assert.Equal("| a    | b   |\n| ---- | --- |\n| \u6F22\u5B57 | x   |\n| e\u0301    | \U0001F600  |\n| \U0001F1EB\U0001F1F7   | \u2764\uFE0F  |\n| a\u200Bb   | \uFF21  |\n", formatted);
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(formatted, MarkdownParseOptions.GitHubFlavored)));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(formatted, MarkdownParseOptions.GitHubFlavored)));
     }
 
     [Theory]
@@ -3546,7 +3643,7 @@ public sealed class MarkdownSyntaxTreeTests
             var lfTree = MarkdownSyntaxTree.ParseText(text, parseOptions);
             var crlfTree = MarkdownSyntaxTree.ParseText(text.Replace("\n", "\r\n", StringComparison.Ordinal), parseOptions);
 
-            Assert.Equal(MarkdownHtmlRenderer.ToHtml(lfTree), MarkdownHtmlRenderer.ToHtml(crlfTree).Replace("\r\n", "\n", StringComparison.Ordinal));
+            Assert.Equal(AllHtmlRenderers.ToHtml(lfTree), AllHtmlRenderers.ToHtml(crlfTree).Replace("\r\n", "\n", StringComparison.Ordinal));
             Assert.Equal(GetKindsAndValues(lfTree), GetKindsAndValues(crlfTree));
         }
 
@@ -3592,7 +3689,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal(expected, formatted.GetRoot().ToFullString());
         Assert.Equal(expected, MarkdownFormatter.FormatText(formatted, MarkdownFormattingOptions.Default));
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(formatted));
     }
 
     [Fact]
@@ -3607,7 +3704,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal("^^^\n> !\n## +-\n", formatted.GetRoot().ToFullString());
         Assert.Equal("^^^\n> !\n## +-\n", MarkdownFormatter.FormatText(formatted, MarkdownFormattingOptions.Default));
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(formatted));
     }
 
     [Theory]
@@ -3623,7 +3720,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal(expected, formatted.GetRoot().ToFullString());
         Assert.Equal(expected, MarkdownFormatter.FormatText(formatted, MarkdownFormattingOptions.Default));
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(formatted));
         Assert.IsType<MarkdownHtmlBlockSyntax>(footnote.Blocks[^1]);
     }
 
@@ -3642,7 +3739,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal(expected, formatted.GetRoot().ToFullString());
         Assert.Equal(expected, MarkdownFormatter.FormatText(formatted, MarkdownFormattingOptions.Default));
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(formatted));
         Assert.IsType<MarkdownTableSyntax>(GetLastBlock(formatted.GetRoot().Blocks[^1]));
 
         static MarkdownBlockSyntax GetLastBlock(MarkdownBlockSyntax block) => block is MarkdownFootnoteDefinitionSyntax footnote ? footnote.Blocks[^1] : block;
@@ -3659,7 +3756,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal("> t\n\nx|\n|-\nc\n", formatted.GetRoot().ToFullString());
         Assert.Equal("> t\n\nx|\n|-\nc\n", MarkdownFormatter.FormatText(formatted, MarkdownFormattingOptions.Default));
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(formatted));
     }
 
     [Theory]
@@ -3676,7 +3773,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal(expected, formatted.GetRoot().ToFullString());
         Assert.Equal(expected, MarkdownFormatter.FormatText(formatted, MarkdownFormattingOptions.Default));
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(formatted));
     }
 
     [Theory]
@@ -3692,7 +3789,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal(expected, formatted.GetRoot().ToFullString());
         Assert.Equal(expected, MarkdownFormatter.FormatText(formatted, MarkdownFormattingOptions.Default));
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(formatted));
     }
 
     [Theory]
@@ -3755,6 +3852,9 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("<p><del>Old</del> new</p>\n", MarkdownConverter.ToHtml("~~Old~~ new", MarkdownParseOptions.GitHubFlavored));
         Assert.Equal("Some bold text\n", MarkdownConverter.ToPlainText("Some **bold** text"));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml("Some **bold** text");
+        _ = AllHtmlRenderers.ToHtml("~~Old~~ new", MarkdownParseOptions.GitHubFlavored);
     }
 
     [Fact]
@@ -3807,12 +3907,12 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, AllExtensionsWithoutMarkdigTables);
         foreach (var options in (MarkdownHtmlRendererOptions[])[new(), new() { PragmaLines = true }])
         {
-            var html = MarkdownHtmlRenderer.ToHtml(tree, options);
+            var html = AllHtmlRenderers.ToHtml(tree, options);
             var plainText = MarkdownPlainTextRenderer.ToPlainText(tree, options);
             foreach (var renderer in (MarkdownHtmlNodeRenderer[])[new DecliningRenderer(), new DefaultRenderer()])
             {
                 var withRenderer = options with { NodeRenderers = [renderer] };
-                Assert.Equal(html, MarkdownHtmlRenderer.ToHtml(tree, withRenderer));
+                Assert.Equal(html, AllHtmlRenderers.ToHtml(tree, withRenderer));
                 Assert.Equal(plainText, MarkdownPlainTextRenderer.ToPlainText(tree, withRenderer));
             }
         }
@@ -3824,13 +3924,13 @@ public sealed class MarkdownSyntaxTreeTests
     public void NodeRenderersAreOfferedTheParagraphsOfCellsAndDefinitions(string text, string expected)
     {
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.GridTables | MarkdownExtensions.DefinitionLists });
-        var html = MarkdownHtmlRenderer.ToHtml(tree);
+        var html = AllHtmlRenderers.ToHtml(tree);
         foreach (var renderer in (MarkdownHtmlNodeRenderer[])[new DecliningRenderer(), new DefaultRenderer()])
         {
-            Assert.Equal(html, MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [renderer] }));
+            Assert.Equal(html, AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [renderer] }));
         }
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new ParagraphRenderer()] }));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new ParagraphRenderer()] }));
     }
 
     [Fact]
@@ -3839,7 +3939,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText("^^ a\n^^ <title>b\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.Footers });
         var options = new MarkdownHtmlRendererOptions { NodeRenderers = [new CommentAfterParagraphRenderer()] };
 
-        Assert.Equal("<footer>a<!--x-->\n<title>b\n</footer>\n", MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Equal("<footer>a<!--x-->\n<title>b\n</footer>\n", AllHtmlRenderers.ToHtml(tree, options));
     }
 
     [Fact]
@@ -3847,7 +3947,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText("# a *b*\n\n- c\n- d **e**\n\n> f `g`\n");
         var renderer = new DecliningRenderer();
-        _ = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [renderer] });
+        _ = AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [renderer] });
 
         Assert.Equal(["Heading", "Emphasis", "List", "Paragraph", "Paragraph", "Emphasis", "BlockQuote", "Paragraph", "CodeSpan"], renderer.Offered);
     }
@@ -3858,7 +3958,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText("- [x] a\n\n- [ ] b\n", MarkdownParseOptions.GitHubFlavored);
         var options = new MarkdownHtmlRendererOptions { NodeRenderers = [new ParagraphRenderer()] };
 
-        Assert.Equal("<ul>\n<li>\n<input checked=\"\" disabled=\"\" type=\"checkbox\"> <div class=\"p\">a</div>\n</li>\n<li>\n<input disabled=\"\" type=\"checkbox\"> <div class=\"p\">b</div>\n</li>\n</ul>\n", MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Equal("<ul>\n<li>\n<input checked=\"\" disabled=\"\" type=\"checkbox\"> <div class=\"p\">a</div>\n</li>\n<li>\n<input disabled=\"\" type=\"checkbox\"> <div class=\"p\">b</div>\n</li>\n</ul>\n", AllHtmlRenderers.ToHtml(tree, options));
     }
 
     [Fact]
@@ -3867,7 +3967,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText("A[^1].\n\n[^1]: Note.\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.Footnotes });
         var options = new MarkdownHtmlRendererOptions { NodeRenderers = [new ParagraphRenderer()] };
 
-        Assert.Equal("<div class=\"p\">A<a id=\"fnref:1\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a>.</div>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<div class=\"p\">Note.</div>\n<p><a href=\"#fnref:1\" class=\"footnote-back-ref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\n", MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Equal("<div class=\"p\">A<a id=\"fnref:1\" href=\"#fn:1\" class=\"footnote-ref\"><sup>1</sup></a>.</div>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<div class=\"p\">Note.</div>\n<p><a href=\"#fnref:1\" class=\"footnote-back-ref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\n", AllHtmlRenderers.ToHtml(tree, options));
     }
 
     [Fact]
@@ -3881,7 +3981,7 @@ public sealed class MarkdownSyntaxTreeTests
             NodeRenderers = [new MentionParagraphRenderer()],
         };
 
-        Assert.Equal("<p class=\"text mention\">Hi <a href=\"https://example.com/users/octo-cat%C3%A9?ref=md\">@octo-cat&lt;&gt;</a></p>\n", MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Equal("<p class=\"text mention\">Hi <a href=\"https://example.com/users/octo-cat%C3%A9?ref=md\">@octo-cat&lt;&gt;</a></p>\n", AllHtmlRenderers.ToHtml(tree, options));
         Assert.Equal("Hi @octo-cat<>\n", MarkdownPlainTextRenderer.ToPlainText(tree, options));
     }
 
@@ -3907,6 +4007,8 @@ public sealed class MarkdownSyntaxTreeTests
         // An email address is not a mention: the extension reads the character before the @
         Assert.Equal("<p>Mail me@example.com</p>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("Mail me@example.com", options), rendererOptions));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -3939,7 +4041,7 @@ public sealed class MarkdownSyntaxTreeTests
         var extension = MarkdownSyntaxTree.ParseText(text.Replace('=', '%'), new MarkdownParseOptions { SyntaxExtensions = [new MarkdownDelimiterExtension("marked", '%')] });
         var rendererOptions = new MarkdownHtmlRendererOptions { NodeRenderers = [new HighlightRenderer()] };
 
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(marked), MarkdownHtmlRenderer.ToHtml(extension, rendererOptions).Replace('%', '='));
+        Assert.Equal(AllHtmlRenderers.ToHtml(marked), AllHtmlRenderers.ToHtml(extension, rendererOptions).Replace('%', '='));
         Assert.Equal(text.Replace('=', '%'), extension.GetRoot().ToFullString());
     }
 
@@ -3950,7 +4052,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText("H~2~O, x^2^ and \"\"a quote\"\"", options);
 
         Assert.Equal(["sub", "sup", "quote"], tree.GetRoot().DescendantNodes().OfType<MarkdownExtensionInlineSyntax>().Select(node => node.Name));
-        Assert.Equal("<p>H2O, x2 and a quote</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal("<p>H2O, x2 and a quote</p>\n", AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -3968,7 +4070,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, options);
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(html, MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new SpanRenderer()] }));
+        Assert.Equal(html, AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new SpanRenderer()] }));
     }
 
     [Fact]
@@ -3979,7 +4081,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { SyntaxExtensions = [new LastCharacterSpanExtension()] });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal("<p>a ``` <span><code>x</code></span></p>\n", MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new SpanRenderer()] }));
+        Assert.Equal("<p>a ``` <span><code>x</code></span></p>\n", AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new SpanRenderer()] }));
     }
 
     [Fact]
@@ -3988,7 +4090,7 @@ public sealed class MarkdownSyntaxTreeTests
         var options = new MarkdownParseOptions { SyntaxExtensions = [new WikiLinkExtension()] };
         var tree = MarkdownSyntaxTree.ParseText("[[Home page]] and [a link](b)", options);
 
-        Assert.Equal("<p>Home page and <a href=\"b\">a link</a></p>\n", MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal("<p>Home page and <a href=\"b\">a link</a></p>\n", AllHtmlRenderers.ToHtml(tree));
         Assert.Equal("Home page and a link\n", MarkdownPlainTextRenderer.ToPlainText(tree));
         Assert.Equal("Home page", tree.GetRoot().DescendantNodes().OfType<MarkdownExtensionInlineSyntax>().Single().GetPlainText());
     }
@@ -4010,7 +4112,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.AutoIdentifiers, SyntaxExtensions = [new WikiLinkExtension()] };
 
-        Assert.Equal("<h1 id=\"see-home\">See Home</h1>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("# See [[Home]]", options)));
+        Assert.Equal("<h1 id=\"see-home\">See Home</h1>\n", AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("# See [[Home]]", options)));
     }
 
     [Fact]
@@ -4033,7 +4135,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { MaximumNestingDepth = 2 });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -4044,7 +4146,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = extensions, MaximumNestingDepth = 1 });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
         Assert.DoesNotContain(tree.GetRoot().DescendantNodes(), node => node is MarkdownAutolinkSyntax or MarkdownAbbreviationSyntax);
     }
 
@@ -4056,7 +4158,7 @@ public sealed class MarkdownSyntaxTreeTests
         // The definition marker is on a line that the list item does not continue: the definition list would go in the item
         var tree = MarkdownSyntaxTree.ParseText("> - a\n:   b\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.DefinitionLists, MaximumNestingDepth = limit });
 
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Theory]
@@ -4079,7 +4181,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced | MarkdownExtensions.GitHubFlavored });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.NotEmpty(MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.NotEmpty(AllHtmlRenderers.ToHtml(tree));
         Assert.NotEmpty(MarkdownPlainTextRenderer.ToPlainText(tree));
         Assert.NotEmpty(MarkdownFormatter.FormatText(tree, options: null));
     }
@@ -4194,7 +4296,7 @@ public sealed class MarkdownSyntaxTreeTests
         // A delimiter extension cannot use a character of an enabled extension
         var options = new MarkdownParseOptions { Extensions = MarkdownExtensions.Marked, SyntaxExtensions = [new MarkdownDelimiterExtension("a", '=')] };
         Assert.Throws<ArgumentException>("options", () => MarkdownSyntaxTree.ParseText("a", options));
-        Assert.Equal("<p>a</p>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("a", options with { Extensions = MarkdownExtensions.None })));
+        Assert.Equal("<p>a</p>\n", AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("a", options with { Extensions = MarkdownExtensions.None })));
     }
 
     [Fact]
@@ -4204,7 +4306,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText("* @a %%b%%\n\n|x|y|\n|-|-|\n|@c|%%d%%|\n", options);
         var formatted = MarkdownFormatter.Format(tree);
 
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(formatted));
         Assert.HasCount(2, formatted.GetRoot().DescendantNodes().OfType<MarkdownExtensionInlineSyntax>().Where(node => node.Name == "mention"));
     }
 
@@ -4226,6 +4328,8 @@ public sealed class MarkdownSyntaxTreeTests
         var rendererOptions = new MarkdownHtmlRendererOptions { NodeRenderers = [new AdmonitionRenderer()] };
         Assert.Equal("<div class=\"admonition warning\">\n<p>Do not <em>push</em> on Friday.</p>\n<ul>\n<li>Really.</li>\n</ul>\n</div>\n", MarkdownHtmlRenderer.ToHtml(tree, rendererOptions));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(tree);
     }
 
     [Fact]
@@ -4239,7 +4343,7 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("  bar: <1>\n*2*\n", block.Content);
         Assert.HasCount(2, block.Lines);
         Assert.Equal("> %%% chart\n>   bar: <1>\n> *2*\n> %%%\n\nafter\n", tree.GetRoot().ToFullString());
-        Assert.Equal("<blockquote>\n<pre><code>  bar: &lt;1&gt;\n*2*\n</code></pre>\n</blockquote>\n<p>after</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal("<blockquote>\n<pre><code>  bar: &lt;1&gt;\n*2*\n</code></pre>\n</blockquote>\n<p>after</p>\n", AllHtmlRenderers.ToHtml(tree));
         Assert.Equal("  bar: <1>\n*2*\nafter\n", MarkdownPlainTextRenderer.ToPlainText(tree));
     }
 
@@ -4255,7 +4359,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { SyntaxExtensions = [new RawFenceExtension()] });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(html, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(html, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Fact]
@@ -4268,7 +4372,7 @@ public sealed class MarkdownSyntaxTreeTests
         // The blank line is a line of the block, not a blank line of the definition
         Assert.Equal(0, code.GetRoot().DescendantNodes().OfType<MarkdownDefinitionItemSyntax>().Single().BlankLineCount);
         Assert.Equal(0, extension.GetRoot().DescendantNodes().OfType<MarkdownDefinitionItemSyntax>().Single().BlankLineCount);
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(code), MarkdownHtmlRenderer.ToHtml(extension));
+        Assert.Equal(AllHtmlRenderers.ToHtml(code), AllHtmlRenderers.ToHtml(extension));
     }
 
     [Fact]
@@ -4286,7 +4390,7 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var tree = MarkdownSyntaxTree.ParseText("!!! note\n```\ncode\n!!!\nafter\n", new MarkdownParseOptions { SyntaxExtensions = [new AdmonitionExtension()] });
 
-        Assert.Equal("<pre><code>code\n</code></pre>\n<p>after</p>\n", MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal("<pre><code>code\n</code></pre>\n<p>after</p>\n", AllHtmlRenderers.ToHtml(tree));
     }
 
     [Fact]
@@ -4294,8 +4398,8 @@ public sealed class MarkdownSyntaxTreeTests
     {
         var options = new MarkdownParseOptions { SyntaxExtensions = [new RawFenceExtension { CanInterruptParagraph = false }] };
 
-        Assert.Equal("<p>text\n%%%\na</p>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("text\n%%%\na\n", options)));
-        Assert.Equal("<p>text</p>\n<pre><code>a\n</code></pre>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("text\n\n%%%\na\n", options)));
+        Assert.Equal("<p>text\n%%%\na</p>\n", AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("text\n%%%\na\n", options)));
+        Assert.Equal("<p>text</p>\n<pre><code>a\n</code></pre>\n", AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("text\n\n%%%\na\n", options)));
     }
 
     [Fact]
@@ -4307,7 +4411,7 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("A *warning*", block.Info);
         Assert.Single(block.Inlines.Select(inline => inline.AsNode()).OfType<MarkdownEmphasisSyntax>());
         Assert.Equal("!!! A *warning* \nb\n!!!\n", tree.GetRoot().ToFullString());
-        Assert.Equal("<div class=\"admonition A warning\">\n<p>b</p>\n</div>\n", MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new AdmonitionRenderer()] }));
+        Assert.Equal("<div class=\"admonition A warning\">\n<p>b</p>\n</div>\n", AllHtmlRenderers.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new AdmonitionRenderer()] }));
     }
 
     [Fact]
@@ -4344,7 +4448,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { SyntaxExtensions = [new TranscriptExtension()] });
 
         Assert.Equal(text, tree.GetRoot().ToFullString());
-        Assert.Equal(html, MarkdownHtmlRenderer.ToHtml(tree));
+        Assert.Equal(html, AllHtmlRenderers.ToHtml(tree));
     }
 
     [Fact]
@@ -4415,7 +4519,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         // The document, the admonition, its list, item and paragraph, the raw block, the paragraph, the transcript and its emphasis
         Assert.Equal(9, walker.Count);
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(tree), MarkdownHtmlRenderer.ToHtml(formatted));
+        Assert.Equal(AllHtmlRenderers.ToHtml(tree), AllHtmlRenderers.ToHtml(formatted));
         Assert.Equal(tree.GetRoot().GetPlainText(), formatted.GetRoot().GetPlainText());
     }
 
@@ -4425,7 +4529,7 @@ public sealed class MarkdownSyntaxTreeTests
         var tree = MarkdownSyntaxTree.ParseText("| a |\n|---|\n| b |\n", MarkdownParseOptions.GitHubFlavored);
         var options = new MarkdownHtmlRendererOptions { NodeRenderers = [new RowRenderer()] };
 
-        Assert.Throws<ArgumentException>("node", () => MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Throws<ArgumentException>("node", () => AllHtmlRenderers.ToHtml(tree, options));
     }
 
     [Theory]
@@ -4507,6 +4611,8 @@ public sealed class MarkdownSyntaxTreeTests
         // A cell of a pipe table cannot contain a pipe or a line ending
         Assert.Equal(@"a \| b c", MarkdownEscaper.EscapeTableCell("a | b\nc"));
         #endregion
+
+        _ = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText($"[{text}]({destination} {title})"));
     }
 
     [Theory]
@@ -4559,7 +4665,7 @@ public sealed class MarkdownSyntaxTreeTests
     public void EscapedTextKeepsTheWhitespaceAroundItsLines(string text, string expected)
     {
         // The parser would strip the whitespace, which would start an indented code block or end the line with a hard line break
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(MarkdownEscaper.Escape(text))));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(MarkdownEscaper.Escape(text))));
     }
 
     [Theory]
@@ -4800,7 +4906,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("[ı]\n\n[I]: /u", "<p>[ı]</p>\n")]
     public void LinkLabelMatchesItsDefinitionWithTheFullCaseFolding(string text, string expected)
     {
-        Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text)));
+        Assert.Equal(expected, AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text)));
     }
 
     [Theory]
@@ -4896,7 +5002,7 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("$$", inline.ClosingDelimiterToken.Text);
         Assert.Equal("x < y\n", block.Math);
         Assert.Equal("$$", block.ClosingFenceToken.Text);
-        Assert.Equal("<ul>\n<li>\n<p><span class=\"math\">\\(a \\$ b\\)</span></p>\n<div class=\"math\">\n\\[\nx &lt; y\n\\]</div>\n</li>\n</ul>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(root.ToFullString(), new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics })));
+        Assert.Equal("<ul>\n<li>\n<p><span class=\"math\">\\(a \\$ b\\)</span></p>\n<div class=\"math\">\n\\[\nx &lt; y\n\\]</div>\n</li>\n</ul>\n", AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(root.ToFullString(), new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics })));
     }
 
     [Fact]
@@ -4941,7 +5047,7 @@ public sealed class MarkdownSyntaxTreeTests
         // Built in code: the strings of InlineData go through UTF-8, which replaces a lone surrogate
         var text = "[a](" + '\uD800' + ")\n";
 
-        Assert.Equal("<p><a href=\"%EF%BF%BD\">a</a></p>\n", MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(text)));
+        Assert.Equal("<p><a href=\"%EF%BF%BD\">a</a></p>\n", AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(text)));
     }
 
     [Fact]
@@ -5096,7 +5202,7 @@ public sealed class MarkdownSyntaxTreeTests
     [Fact]
     public void APipeTableWithOnlyAHeaderKeepsTheListTight()
     {
-        var html = MarkdownConverter.ToHtml("- |a|\n  |-|\n- b\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables });
+        var html = AllHtmlRenderers.ToHtml("- |a|\n  |-|\n- b\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.PipeTables });
 
         Assert.Contains("<li>b</li>", html, StringComparison.Ordinal);
     }
@@ -5285,7 +5391,7 @@ public sealed class MarkdownSyntaxTreeTests
 
         Assert.Equal("a\nb\n", updated.GetRoot().ToFullString());
         Assert.Single(updated.GetRoot().Blocks);
-        Assert.Equal(MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("a\nb\n")), MarkdownHtmlRenderer.ToHtml(updated));
+        Assert.Equal(AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText("a\nb\n")), AllHtmlRenderers.ToHtml(updated));
         Assert.Same(tree, tree.WithRoot(tree.GetRoot()));
     }
 
@@ -5388,7 +5494,7 @@ public sealed class MarkdownSyntaxTreeTests
         var before = tree.InsertBlocksBefore(code, "X\n\nY\n");
         var after = tree.InsertBlocksAfter(code, "\nX\n\nY");
 
-        Assert.Equal("<p>p</p>\n<p>X</p>\n<p>Y</p>\n", MarkdownHtmlRenderer.ToHtml(replaced));
+        Assert.Equal("<p>p</p>\n<p>X</p>\n<p>Y</p>\n", AllHtmlRenderers.ToHtml(replaced));
         Assert.Equal("p\n\nX\n\nY\n    code\n    more\n", before.GetRoot().ToFullString());
         Assert.Equal("p\n\n    code\n    more\n\nX\n\nY\n", after.GetRoot().ToFullString());
         Assert.Equal(["Paragraph", "IndentedCodeBlock", "Paragraph", "Paragraph"], after.GetRoot().Blocks.Select(block => block.Kind().ToString()));
@@ -6914,8 +7020,8 @@ public sealed class MarkdownSyntaxTreeTests
         if (extensions == MarkdownExtensions.PipeTables)
         {
             var editedTree = (MarkdownSyntaxTree)tree.WithRoot(editedRoot);
-            var expectedRed = MarkdownHtmlRenderer.ToHtml(editedTree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
-            Assert.Equal(expectedRed, MarkdownHtmlRenderer.ToHtml(editedTree));
+            var expectedRed = AllHtmlRenderers.ToHtml(editedTree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+            Assert.Equal(expectedRed, AllHtmlRenderers.ToHtml(editedTree));
         }
     }
 

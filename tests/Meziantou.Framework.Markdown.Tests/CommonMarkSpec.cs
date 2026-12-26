@@ -96,13 +96,13 @@ internal static class CommonMarkSpec
     public static void AssertFormattingKeepsTheHtml(string markdown, MarkdownParseOptions options, string message)
     {
         var tree = MarkdownSyntaxTree.ParseText(markdown, options);
-        var html = MarkdownHtmlRenderer.ToHtml(tree).ReplaceLineEndings("\n");
+        var html = AllHtmlRenderers.ToHtml(tree).ReplaceLineEndings("\n");
         foreach (var formattingOptions in FormattingOptions)
         {
             var formatted = MarkdownFormatter.Format(tree, formattingOptions);
             var text = formatted.GetRoot().ToFullString();
 
-            Assert.Equal(html, MarkdownHtmlRenderer.ToHtml(formatted).ReplaceLineEndings("\n"), $"{message}, formatted as:\n{text}");
+            Assert.Equal(html, AllHtmlRenderers.ToHtml(formatted).ReplaceLineEndings("\n"), $"{message}, formatted as:\n{text}");
             Assert.Equal(text, MarkdownFormatter.FormatText(formatted, formattingOptions), $"{message}, formatted twice");
         }
     }

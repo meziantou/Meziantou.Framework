@@ -19,7 +19,7 @@ public sealed class CommonMarkSpecTests
     {
         var example = CommonMarkSpec.Get(number);
 
-        var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(example.Markdown));
+        var html = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(example.Markdown));
 
         Assert.Equal(example.Html, html, $"Example {number} ({example.Section})");
     }
@@ -37,11 +37,22 @@ public sealed class CommonMarkSpecTests
 
     [Theory]
     [MemberData(nameof(CommonMarkSpec.ExampleNumbers), MemberType = typeof(CommonMarkSpec))]
+    public void TheRenderersWriteTheSameHtmlWithOtherOptions(int number)
+    {
+        var example = CommonMarkSpec.Get(number);
+
+        AllHtmlRenderers.AssertUsesTheFastRenderers(example.Markdown, MarkdownParseOptions.Default);
+        AllHtmlRenderers.AssertUsesTheFastRenderers(example.Markdown, MarkdownParseOptions.GitHubFlavored);
+        AllHtmlRenderers.AssertSameHtmlWithOtherOptions(example.Markdown);
+    }
+
+    [Theory]
+    [MemberData(nameof(CommonMarkSpec.ExampleNumbers), MemberType = typeof(CommonMarkSpec))]
     public void ExtensionsKeepTheHtmlOfTheSpecification(int number)
     {
         var example = CommonMarkSpec.Get(number);
 
-        var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(example.Markdown, MarkdownParseOptions.GitHubFlavored));
+        var html = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(example.Markdown, MarkdownParseOptions.GitHubFlavored));
 
         // The examples whose text is an extension: ~~, www., an email address, or a tag that the tag filter escapes
         if (ExamplesChangedByTheExtensions.Contains(number))
@@ -65,7 +76,7 @@ public sealed class CommonMarkSpecTests
         var tree = MarkdownSyntaxTree.ParseText(example.Markdown, options);
 
         Assert.Equal(example.Markdown, tree.GetRoot().ToFullString());
-        Assert.Equal(example.Html, MarkdownHtmlRenderer.ToHtml(tree), $"Example {number} ({example.Section})");
+        Assert.Equal(example.Html, AllHtmlRenderers.ToHtml(tree), $"Example {number} ({example.Section})");
     }
 
     [Theory]
@@ -85,9 +96,19 @@ public sealed class CommonMarkSpecTests
     {
         var example = CommonMarkSpec.GetGfm(number);
 
-        var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(example.Markdown, MarkdownParseOptions.GitHubFlavored));
+        var html = AllHtmlRenderers.ToHtml(MarkdownSyntaxTree.ParseText(example.Markdown, MarkdownParseOptions.GitHubFlavored));
 
         Assert.Equal(example.Html, html, $"Example {number} ({example.Section})");
+    }
+
+    [Theory]
+    [MemberData(nameof(CommonMarkSpec.GfmExampleNumbers), MemberType = typeof(CommonMarkSpec))]
+    public void TheRenderersWriteTheSameHtmlForTheGfmExtensionsWithOtherOptions(int number)
+    {
+        var example = CommonMarkSpec.GetGfm(number);
+
+        AllHtmlRenderers.AssertUsesTheFastRenderers(example.Markdown, MarkdownParseOptions.GitHubFlavored);
+        AllHtmlRenderers.AssertSameHtmlWithOtherOptions(example.Markdown);
     }
 
     // The tables of GitHub Flavored Markdown, without its other extensions
@@ -101,7 +122,7 @@ public sealed class CommonMarkSpecTests
         var tree = MarkdownSyntaxTree.ParseText(example.Markdown, options);
 
         Assert.Equal(example.Markdown, tree.GetRoot().ToFullString());
-        Assert.Equal(example.Html, MarkdownHtmlRenderer.ToHtml(tree), $"Example {number} ({example.Section})");
+        Assert.Equal(example.Html, AllHtmlRenderers.ToHtml(tree), $"Example {number} ({example.Section})");
         CommonMarkSpec.AssertFormattingKeepsTheHtml(example.Markdown, options, $"Example {number} ({example.Section}), with the tables only");
     }
 

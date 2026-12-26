@@ -284,4 +284,20 @@ public sealed class ClassDiagramParserTests
         Assert.Equal(genericType, Assert.Single(diagram.Classes).GenericType);
         Assert.Equal(written, MermaidWriter.Write(diagram));
     }
+
+    [Theory]
+    [InlineData("\u2029")]
+    [InlineData("a\u2029")]
+    [InlineData("  a b\t ")]
+    [InlineData("\u00A0a>>")]
+    public void AnnotationWithWhiteSpaceAtItsEnds(string annotation)
+    {
+        var diagram = new ClassDiagram();
+        diagram.AddClass("a").Annotations.Add(annotation);
+        var result = (ClassDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        Assert.Equal([annotation], Assert.Single(result.Classes).Annotations);
+
+        diagram.Classes[0].Annotations[0] = string.Empty;
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
 }

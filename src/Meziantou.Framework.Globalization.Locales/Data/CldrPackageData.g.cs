@@ -5,5 +5,5 @@ namespace Meziantou.Framework.Globalization.Cldr;
 internal static partial class CldrPackageData
 {
     /// <summary>The release of cldr-json of the data embedded in the package.</summary>
-    public const string CldrVersion = "49.0.0";
+    public const string CldrVersion = "49.1.0";
 }

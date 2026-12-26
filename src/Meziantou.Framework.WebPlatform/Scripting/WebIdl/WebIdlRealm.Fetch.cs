@@ -117,7 +117,20 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 return CreateArray([FromBuffer(JsBufferKind.Uint8Array, bytes), Adapter.FromString(contentType!)]);
             });
             Define("parseFormData", 2, (_, args) => Wrap(FetchBodyParsing.ParseFormData(GetBytes(args[0]), Adapter.IsString(args[1]) ? Adapter.ToString(args[1]) : null)));
-            Define("utf8Decode", 1, (_, args) => Adapter.FromString(FetchBodyParsing.DecodeUtf8(TryToBufferSource(args[0], 1u << (int)JsBufferKind.Uint8Array, allowShared: false) is { } source ? source.Bytes.Span : [])));
+            // The bytes, or the list of the consecutive parts of the bytes (see readBytes)
+            Define("utf8Decode", 1, (_, args) =>
+            {
+                if (TryToBufferSource(args[0], 1u << (int)JsBufferKind.Uint8Array, allowShared: false) is { } source)
+                    return Adapter.FromString(FetchBodyParsing.DecodeUtf8(source.Bytes.Span));
+
+                var parts = new ReadOnlyMemory<byte>[(int)Adapter.ToNumber(Adapter.Get(args[0], Key("length")))];
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    parts[i] = ToBufferSource(Adapter.Get(args[0], Key(i.ToString(CultureInfo.InvariantCulture))), 1u << (int)JsBufferKind.Uint8Array, allowShared: false, "Uint8Array").Bytes;
+                }
+
+                return Adapter.FromString(FetchBodyParsing.DecodeUtf8Parts(parts));
+            });
             Define("utf8Encode", 1, (_, args) => EncodeUtf8(args[0]));
 
             // The headers of the requests and the responses

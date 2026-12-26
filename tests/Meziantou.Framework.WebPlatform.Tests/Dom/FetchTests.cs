@@ -1720,6 +1720,7 @@ public sealed class FetchTests : IDisposable
     [Theory]
     [InlineData("fetch('large').then(response => response.arrayBuffer()).then(buffer => document.title = buffer.byteLength)", true, 2.5)]
     [InlineData("fetch('large').then(response => response.bytes()).then(bytes => document.title = bytes.length)", false, 2.5)]
+    [InlineData("fetch('large').then(response => response.text()).then(text => document.title = text.length)", true, 3.5)]
     [InlineData("const xhr = new XMLHttpRequest(); xhr.responseType = 'arraybuffer'; xhr.onload = () => document.title = xhr.response.byteLength; xhr.open('GET', 'large'); xhr.send()", true, 2.5)]
     [InlineData("const xhr = new XMLHttpRequest(); xhr.responseType = 'arraybuffer'; xhr.onload = () => document.title = xhr.response.byteLength; xhr.open('GET', 'large'); xhr.send()", false, 4)]
     public void LargeBody_AllocatesAFewTimesItsSize(string script, bool hasContentLength, double maximumRatio)
@@ -1756,6 +1757,139 @@ public sealed class FetchTests : IDisposable
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
         Assert.Equal(Length.ToString(CultureInfo.InvariantCulture), document.Title);
         Assert.True(allocated < Length * maximumRatio, $"{allocated / (double)Length} times the size of the body");
+    }
+
+    [Fact]
+    public async Task LargeBody_WhoseLengthExceedsTheLimitOfTheCache_IsNotKeptForTheCache()
+    {
+        const int ChunkLength = 64 * 1024;
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks()
+        {
+            await Task.CompletedTask;
+            var chunk = new byte[ChunkLength];
+            for (var i = 0; i < HttpCache.MaxBodyLength / ChunkLength; i++)
+            {
+                yield return chunk;
+            }
+        }
+
+        var isStored = false;
+        var body = new HttpCacheBody(ReadOnlyMemory<byte>.Empty, ReadChunks(), HttpCache.MaxBodyLength + 1L, _ => isStored = true);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        await foreach (var chunk in body)
+        {
+            Assert.Equal(ChunkLength, chunk.Length);
+        }
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.False(isStored);
+        Assert.True(allocated < 1024 * 1024, $"{allocated} bytes");
+    }
+
+    [Theory]
+    [InlineData("fetch(url).then(response => response.arrayBuffer()).then(check, fail)")]
+    [InlineData("fetch(url).then(response => { const clone = response.clone(); return response.arrayBuffer().then(() => clone.arrayBuffer()); }).then(check, fail)")]
+    [InlineData("fetch(url).then(response => response.text()).then(text => check(Uint8Array.from(text, c => c.charCodeAt(0))), fail)")]
+    [InlineData("fetch(url).then(async response => { const chunks = []; for await (const chunk of response.body) chunks.push(chunk); return new Blob(chunks).arrayBuffer(); }).then(check, fail)")]
+    [InlineData("const xhr = new XMLHttpRequest(); xhr.responseType = 'arraybuffer'; xhr.onload = () => check(xhr.response); xhr.onerror = fail; xhr.open('GET', url); xhr.send()")]
+    public async Task LargeBody_OfTheHttpLoader_HasItsBytes(string script)
+    {
+        // The loader reuses the memory of its chunks. The period of the content (127) does not divide their length
+        const int Length = 1_000_000;
+        byte[] content = [.. Enumerable.Range(0, Length).Select(i => (byte)(i % 127))];
+        using var handler = new ContentHandler(content);
+        using var client = new HttpClient(handler);
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            DocumentLoader = DocumentLoader.Create(client),
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script>
+              const url = 'large';
+              const fail = error => document.title = 'failed ' + error;
+              const check = buffer => {
+                const bytes = new Uint8Array(buffer);
+                document.title = bytes.length + ' ' + bytes.findIndex((value, index) => value !== index % 127);
+              };
+              {{script}};
+            </script>
+            """);
+        await WaitUntilAsync(() => document.Title is not "", () => "The body is not received");
+        Assert.Empty(_errors);
+        Assert.Equal($"{Length} -1", document.Title);
+    }
+
+    private sealed class ContentHandler(byte[] content) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(content), RequestMessage = request });
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(100_000)]
+    [InlineData(200_000)]
+    public void ReceivedBytes_AreTheOnesWritten(int expectedLength)
+    {
+        // The announced length can be missing, too small, exact or too large
+        byte[] content = [.. Enumerable.Range(0, 100_000).Select(i => (byte)(i * 31 / 7))];
+        var buffer = new ReceivedBytesBuffer(expectedLength);
+        Assert.Empty(buffer.GetBytes());
+        for (var i = 0; i < content.Length; i += 1000)
+        {
+            buffer.Write(content.AsSpan(i, 1000));
+            if (i % 7000 == 0)
+            {
+                Assert.Equal(content[..(i + 1000)], buffer.GetBytes());
+                Assert.Same(buffer.GetBytes(), buffer.GetBytes());
+            }
+        }
+
+        Assert.Equal(content, buffer.GetBytes());
+        Assert.Equal(content.Length, buffer.Length);
+    }
+
+    [Fact]
+    public void Text_BodyInChunks_DecodesTheSequencesCutByTheChunks()
+    {
+        // A byte order mark, sequences of 2, 3 and 4 bytes, and invalid ones
+        byte[] content = [0xEF, 0xBB, 0xBF, .. "aé€😀z"u8, 0xF0, 0x9F, 0x98, (byte)'b', 0x80, 0x80, 0x80, 0x80, 0xC3, 0xEF, 0xBB, 0xBF, 0xE2, 0x82];
+        var expected = Encoding.UTF8.GetString(content.AsSpan(3));
+        for (var first = 0; first <= content.Length; first++)
+        {
+            for (var second = first; second <= content.Length; second++)
+            {
+                Assert.Equal(expected, FetchBodyParsing.DecodeUtf8Parts([content.AsMemory(0, first), content.AsMemory(first, second - first), content.AsMemory(second)]));
+            }
+        }
+
+        Assert.Equal(expected, FetchBodyParsing.DecodeUtf8Parts([.. content.Select((_, index) => new ReadOnlyMemory<byte>(content, index, 1))]));
+        Assert.Equal("", FetchBodyParsing.DecodeUtf8Parts([]));
+    }
+
+    [Theory]
+    [InlineData("text")]
+    [InlineData("json")]
+    public void Body_TextInLargeChunks_IsDecoded(string method)
+    {
+        // The chunks of more than 4 KB are not joined, and cut the characters
+        var text = string.Concat(Enumerable.Repeat("é€😀", 10_000));
+        var bytes = Encoding.UTF8.GetBytes('"' + text + '"');
+        async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks()
+        {
+            await Task.CompletedTask;
+            foreach (var chunk in bytes.Chunk(5003))
+            {
+                yield return chunk;
+            }
+        }
+
+        _loader.Responses["https://example.com/text"] = new(ReadOnlyMemory<byte>.Empty) { RemainingContentBytes = ReadChunks() };
+        var document = Load($"<script>fetch('text').then(response => response.{method}()).then(text => document.title = [text.length, text.replaceAll('\"', '') === 'é€😀'.repeat(10000)].join())</script>");
+        Assert.Equal($"{(method == "text" ? text.Length + 2 : text.Length)},true", document.Title);
     }
 
     // https://github.com/annevk/orb

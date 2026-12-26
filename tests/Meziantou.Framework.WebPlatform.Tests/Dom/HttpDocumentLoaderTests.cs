@@ -377,6 +377,47 @@ public sealed class HttpDocumentLoaderTests
         Assert.True(chunks.Count < 32, $"{chunks.Count} chunks");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoadAsync_StreamedBody_ReusesTheMemoryOfTheChunksOnlyWhenTheReaderAllowsIt(bool reuse)
+    {
+        var content = new byte[1024 * 1024];
+        for (var i = 0; i < content.Length; i++)
+        {
+            content[i] = (byte)(i % 251);
+        }
+
+        using var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) });
+        using var client = new HttpClient(handler);
+        var resource = await DocumentLoader.Create(client).LoadAsync(new DocumentRequest("https://example.com/") { StreamsResponseBody = true, FollowRedirects = false }, TestContext.Current.CancellationToken);
+        Assert.NotNull(resource?.RemainingContentBytes);
+        if (reuse)
+        {
+            ((IReusableChunksBody)resource.RemainingContentBytes).ReuseChunks();
+        }
+
+        // The application can keep the chunks: their content is only read at the end
+        var memories = new HashSet<ReadOnlyMemory<byte>>();
+        var chunks = new List<ReadOnlyMemory<byte>>();
+        await foreach (var chunk in resource.RemainingContentBytes.WithCancellation(TestContext.Current.CancellationToken))
+        {
+            memories.Add(chunk);
+            chunks.Add(reuse ? chunk.ToArray() : chunk);
+        }
+
+        Assert.Equal(content, chunks.SelectMany(chunk => chunk.ToArray()).ToArray());
+        if (reuse)
+        {
+            // 8, 16, 32 and 64 KB, then the end of the body in the last buffer
+            Assert.Equal(5, memories.Count);
+        }
+        else
+        {
+            Assert.Equal(chunks.Count, memories.Count);
+        }
+    }
+
     /// <summary>A stream whose bytes are written to a channel.</summary>
     private sealed class ChannelStream(System.Threading.Channels.ChannelReader<byte[]> reader) : Stream
     {

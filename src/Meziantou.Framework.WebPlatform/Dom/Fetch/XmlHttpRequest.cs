@@ -511,7 +511,7 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
         if (_fetchController is { } controller && FetchBodyReader.Create(_response, controller.Token) is { } reader)
         {
             _bodyReader = reader;
-            var contentLength = GetContentLength(_response.HeaderList);
+            var contentLength = HeaderList.GetContentLength(_response.HeaderList);
             _receivedBuffer = new ReceivedBytesBuffer(contentLength);
             _lastChunkEventsTimestamp = 0;
             ReadBodyChunk(fetchId, reader, contentLength);
@@ -524,7 +524,7 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
             return;
         }
 
-        var length = GetContentLength(_response.HeaderList);
+        var length = HeaderList.GetContentLength(_response.HeaderList);
         if (body.Length == 0)
         {
             QueueFetchTask(fetchId, HandleResponseEndOfBody);
@@ -660,7 +660,7 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
         }
 
         var transmitted = _receivedBuffer?.Length ?? _receivedBytes.Length;
-        var length = GetContentLength(_response.HeaderList);
+        var length = HeaderList.GetContentLength(_response.HeaderList);
 
         // The body is received at once: the progress event of its chunk was already fired
         if (!_synchronous && transmitted != _lastProgressLoaded)
@@ -1056,33 +1056,6 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
         }
 
         return WebEncodingRegistry.CreateDecoder(WebEncodingId.Utf8).DecodeToString(bytes);
-    }
-
-    /// <summary>Whether the body of a response was encoded with a content coding (the loader returns the decoded body).</summary>
-    private static bool HasContentCoding(IReadOnlyList<KeyValuePair<string, string>> headers)
-        => HeaderList.Get(headers, "Content-Encoding") is { Length: > 0 } contentEncoding && !Infra.InfraAscii.EqualsIgnoreAsciiCase(contentEncoding.Trim(), "identity");
-
-    /// <summary>
-    /// https://fetch.spec.whatwg.org/#content-length-header: 0 when the header is missing or invalid. The length of a response
-    /// with a content coding is the length of the encoded body, while the received bytes are decoded: as in the browsers, the
-    /// length is then not computable (0).
-    /// </summary>
-    private static long GetContentLength(IReadOnlyList<KeyValuePair<string, string>> headers)
-    {
-        if (HasContentCoding(headers))
-            return 0;
-
-        if (HeaderList.GetDecodeAndSplit(headers, "Content-Length") is not { Count: > 0 } values)
-            return 0;
-
-        var first = values[0];
-        foreach (var value in values)
-        {
-            if (value != first)
-                return 0;
-        }
-
-        return long.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out var length) ? length : 0;
     }
 
     /// <summary>

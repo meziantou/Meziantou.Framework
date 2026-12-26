@@ -1565,7 +1565,7 @@ internal static class Fetching
                 Url = resource.Url,
                 RedirectUrls = resource.RedirectUrls,
                 AddressSpace = resource.AddressSpace,
-                RemainingContentBytes = new HttpCacheBody(first, remaining, body => cache.Store(key, CreateEntry(body))),
+                RemainingContentBytes = new HttpCacheBody(first, remaining, HeaderList.GetContentLength(response.HeaderList), body => cache.Store(key, CreateEntry(body))),
             };
             var streamedResponse = FetchResponse.Create(response.Status, response.StatusMessage, response.HeaderList, cachedResource);
             streamedResponse.AddressSpace = response.AddressSpace;
@@ -1977,7 +1977,7 @@ internal static class Fetching
                 Url = resource.Url,
                 RedirectUrls = resource.RedirectUrls,
                 AddressSpace = resource.AddressSpace,
-                RemainingContentBytes = new HttpCacheBody(first, remaining, Register),
+                RemainingContentBytes = new HttpCacheBody(first, remaining, HeaderList.GetContentLength(response.HeaderList), Register),
             };
             var streamedResponse = FetchResponse.Create(response.Status, response.StatusMessage, response.HeaderList, registeredResource);
             streamedResponse.AddressSpace = response.AddressSpace;

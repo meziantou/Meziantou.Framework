@@ -35,7 +35,7 @@ internal static partial class MarkdownGreenHtmlRenderer
             return false;
         }
 
-        var disallowed = MarkdownRareKinds.GridTable | MarkdownRareKinds.Abbreviation | MarkdownRareKinds.Extension;
+        var disallowed = MarkdownRareKinds.GridTable | MarkdownRareKinds.Extension;
         if (rendererOptions.MathRendering != MarkdownMathRendering.Latex)
         {
             disallowed |= MarkdownRareKinds.Math;

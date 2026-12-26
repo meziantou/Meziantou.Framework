@@ -7101,6 +7101,7 @@ public sealed class MarkdownSyntaxTreeTests
     [Theory]
     [InlineData("# A {#x .k title=v}\n", "<h1 id=\"x\" class=\"k\" title=\"v\">A</h1>\n")]
     [InlineData("{.k}\n\n- a\n", "<ul class=\"k\">\n<li>a</li>\n</ul>\n")]
+    [InlineData("*[HTML]: Hyper\n\nHTML\n", "<p><abbr title=\"Hyper\">HTML</abbr></p>\n")]
     public void GreenRendererWritesTheExtensions(string text, string expected)
     {
         Assert.Equal(expected, AllHtmlRenderers.ToHtmlWithGreenRenderer(text, new() { Extensions = MarkdownExtensions.Advanced }));

@@ -53,7 +53,7 @@ internal static class YamlMergeFuzzTarget
             foreach (var (name, useContext) in (ReadOnlySpan<(string, bool)>)[("reflection", false), ("generated code", true)])
             {
                 Compare(expectedLists, ReadObjects<MergePopulated>(useContext), "the populated object read by " + name, (left, right) => IsPopulated(left, "a", right.A) && IsPopulated(left, "b", right.B));
-                Compare(expectedLists, ReadObjects<MergePopulatedRecord>(useContext), "the populated record read by " + name, (left, right) => IsPopulated(left, "a", right.A) && IsPopulated(left, "b", right.B));
+                Compare(expectedLists, ReadObjects<MergePopulatedRecord>(useContext), "the populated record read by " + name, (left, right) => IsPopulated(left, "a", right.A) && IsPopulated(left, "b", right.B) && HasItems(left, "c", right.C));
             }
         }
 
@@ -86,6 +86,9 @@ internal static class YamlMergeFuzzTarget
     private static bool IsPopulated(Dictionary<string, List<int>?> values, string key, List<int>? actual)
         => values.TryGetValue(key, out var items) && items is null ? actual is null : actual is not null && actual.SequenceEqual([7, .. items ?? []]);
 
+    private static bool HasItems(Dictionary<string, List<int>?> values, string key, List<int>? actual)
+        => values.TryGetValue(key, out var items) && items is not null ? actual is not null && actual.SequenceEqual(items) : actual is null;
+
     private static Dictionary<string, T?>? Capture<T>(Func<Dictionary<string, T?>?> read)
         where T : class
     {
@@ -117,6 +120,8 @@ internal static class YamlMergeFuzzTarget
             "x: {<<: [{<<: {a: [1]}, a: [2]}, {a: [3], b: [3]}], b: [4]}\n",
             "x: {a: [1], a: [2], <<: {b: [1], b: [2]}}\n",
             "x: {<<: {a: ~, b: [1]}, a: [1], b: ~}\n",
+            "x: {<<: {a: [1], c: [2]}, a: [3]}\n",
+            "x: {<<: {c: [1], b: [2]}, c: [3]}\n",
         ];
 
         for (var i = 0; i < documents.Length; i++)
@@ -151,11 +156,12 @@ internal static class YamlMergeFuzzTarget
         public List<int>? B { get; set; } = [7];
     }
 
-    internal sealed class MergePopulatedRecord(int? c = null)
+    internal sealed class MergePopulatedRecord(List<int>? c = null)
     {
+        // The type of the values of the dictionary the record is compared with: another one rejects documents that it reads
         [YamlPropertyName("c")]
         [YamlIgnore(Condition = YamlIgnoreCondition.WhenWriting)]
-        public int? C { get; } = c;
+        public List<int>? C { get; } = c;
 
         [YamlPropertyName("a")]
         [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]

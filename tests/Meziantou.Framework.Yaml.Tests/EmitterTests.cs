@@ -505,6 +505,24 @@ public class EmitterTests : YamlTest
         Assert.Equal(tag, ((YamlNode)reloaded[^1].Contents!).Tag);
     }
 
+    // The escapes do not count in the maximum length of a tag, 1024 bytes by default
+    [Theory]
+    [InlineData("--- !<", "> x\n")]
+    [InlineData("- !<", "> x\n")]
+    [InlineData("? !<", "> x\n: y\n")]
+    public void WriteTo_TagWhoseEscapedFormIsLongerThanTheMaximum_RoundTrips(string start, string end)
+    {
+        foreach (var length in new[] { 120, 341, 342, 1023 })
+        {
+            var yaml = SaveAndReload(start + "!" + new string(',', length) + end, out var reloaded);
+
+            Assert.Contains("!" + string.Concat(Enumerable.Repeat("%2C", length)) + " x", yaml, StringComparison.Ordinal);
+            Assert.Equal(yaml, Save(reloaded));
+        }
+
+        Assert.Throws<YamlException>(() => SaveAndReload(start + "!" + new string(',', 1024) + end, out _));
+    }
+
     [Theory]
     [InlineData("a")]
     [InlineData("y-light")]

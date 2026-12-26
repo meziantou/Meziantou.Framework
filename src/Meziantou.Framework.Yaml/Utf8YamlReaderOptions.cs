@@ -53,7 +53,7 @@ public struct Utf8YamlReaderOptions
 
     /// <summary>
     /// Gets or sets the maximum length of a tag, with the prefix of its <c>%TAG</c> directive, and of such a prefix, in
-    /// UTF-8 bytes before the URI escapes are decoded. 0 uses the default, 1024.
+    /// UTF-8 bytes once the URI escapes are decoded. 0 uses the default, 1024.
     /// </summary>
     /// <remarks>
     /// A few characters of the input can repeat the prefix of a directive for each node: the limit bounds the memory that

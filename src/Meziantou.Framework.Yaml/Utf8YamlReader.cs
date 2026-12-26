@@ -899,7 +899,7 @@ public ref struct Utf8YamlReader
                 throw CreateError(start, "Invalid %TAG directive");
             }
 
-            CheckTagLength(second.Length, start);
+            CheckTagLength(prefix: default, second, start);
             ValidateTagEscapes(second, start);
 
             if (FindTagDirective(first) is not null)
@@ -2332,7 +2332,7 @@ public ref struct Utf8YamlReader
                 throw CreateError(start, "Expected '>' at the end of the verbatim tag");
 
             var content = buffer.Slice(contentStart, length);
-            CheckTagLength(content.Length, start);
+            CheckTagLength(prefix: default, content, start);
             ValidateTagEscapes(content, start);
             if (content.IsEmpty || content.SequenceEqual("!"u8) || (content[0] != '!' && !HasDecodedUriScheme(content)))
                 throw CreateError(start, "A verbatim tag must be a local tag or a URI");
@@ -2348,7 +2348,7 @@ public ref struct Utf8YamlReader
         }
 
         var suffixStart = start + 1;
-        var prefixLength = 1;
+        var prefix = "!"u8;
         if (p < buffer.Length && buffer[p] == '!')
         {
             var handle = buffer[start..(p + 1)];
@@ -2356,7 +2356,7 @@ public ref struct Utf8YamlReader
             if (handle.Length > 2 && directive is null)
                 throw CreateError(start, "The tag handle " + Encoding.UTF8.GetString(handle) + " is not declared by a %TAG directive");
 
-            prefixLength = directive?.Prefix.Length ?? CoreTagPrefix.Length;
+            prefix = directive is null ? CoreTagPrefix : directive.Prefix;
             suffixStart = p + 1;
         }
 
@@ -2367,10 +2367,10 @@ public ref struct Utf8YamlReader
 
         if (suffixStart == start + 1 && _tagDirectives is not null && FindTagDirective("!"u8) is { } primary)
         {
-            prefixLength = primary.Prefix.Length;
+            prefix = primary.Prefix;
         }
 
-        CheckTagLength(prefixLength + end - suffixStart, start);
+        CheckTagLength(prefix, buffer[suffixStart..end], start);
         ValidateTagEscapes(buffer[suffixStart..end], start);
         return end;
 
@@ -2406,9 +2406,19 @@ public ref struct Utf8YamlReader
     private static ReadOnlySpan<byte> CoreTagPrefix => "tag:yaml.org,2002:"u8;
 
     // Every node can have a tag, and each tag repeats the prefix of its directive: the limit bounds the memory they take
-    private void CheckTagLength(int length, int tagStart)
+    // The decoded length is the same for every form of a tag, so a tag that is read can be written in another form, such as
+    // a shorthand that escapes the flow indicators of a verbatim tag, and read again.
+    private void CheckTagLength(scoped ReadOnlySpan<byte> prefix, scoped ReadOnlySpan<byte> suffix, int tagStart)
     {
-        if (length > _options.EffectiveMaxTagLength)
+        var length = prefix.Length + suffix.Length;
+        if (length <= _options.EffectiveMaxTagLength)
+            return;
+
+        // An escape has 3 bytes for a decoded one. The escapes are not validated yet, and the last one can be cut at the end
+        // of the buffer: this length is never more than the one of the whole tag, and at least a third of the bytes.
+        var escapeCount = prefix.Count((byte)'%') + suffix.Count((byte)'%');
+        var decodedLength = Math.Max(length - (2L * escapeCount), (length + 2L) / 3);
+        if (decodedLength > _options.EffectiveMaxTagLength)
         {
             _limitExceeded = true;
             var mark = GetMark(tagStart);

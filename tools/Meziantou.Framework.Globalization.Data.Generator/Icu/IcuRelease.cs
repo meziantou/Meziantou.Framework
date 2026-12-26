@@ -32,7 +32,7 @@ internal sealed class IcuRelease
     public static async Task<IcuRelease> GetLatestAsync()
     {
         const string TagPrefix = "release-";
-        var release = JsonNode.Parse(await SharedHttpClient.InstanceWithAutoRedirect.GetStringAsync("https://api.github.com/repos/unicode-org/icu/releases/latest"))!;
+        var release = JsonNode.Parse(await GitHubApi.GetStringAsync("repos/unicode-org/icu/releases/latest"))!;
         var tag = (string)release["tag_name"]!;
         if (!tag.StartsWith(TagPrefix, StringComparison.Ordinal))
             throw new InvalidDataException("Unexpected ICU release tag: " + tag);
@@ -42,7 +42,7 @@ internal sealed class IcuRelease
         var cldrVersion = System.Version.Parse(pom.Descendants().Single(element => element.Name.LocalName == "cldr-code.version").Value);
 
         // cldr-json has its own patch versions for the same release of the CLDR
-        var cldrJsonReleases = JsonNode.Parse(await SharedHttpClient.InstanceWithAutoRedirect.GetStringAsync("https://api.github.com/repos/unicode-org/cldr-json/releases?per_page=100"))!.AsArray();
+        var cldrJsonReleases = JsonNode.Parse(await GitHubApi.GetStringAsync("repos/unicode-org/cldr-json/releases?per_page=100"))!.AsArray();
         var cldrJsonVersion = cldrJsonReleases
             .Where(item => !(bool)item!["prerelease"]!)
             .Select(item => System.Version.TryParse((string)item!["tag_name"]!, out var version) ? version : null)

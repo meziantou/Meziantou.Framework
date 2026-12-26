@@ -60,7 +60,7 @@ internal static class SequenceDiagramWriter
             state.Pending.Enqueue(participant);
         }
 
-        DeclarePending(builder, 1, state);
+        DeclarePending(builder, 1, state, diagram.Steps.FirstOrDefault());
 
         // Empty boxes are written too
         foreach (var box in diagram.Boxes)
@@ -72,16 +72,15 @@ internal static class SequenceDiagramWriter
         }
 
         WriteSteps(builder, diagram.Steps, 1, state);
-        DeclarePending(builder, 1, state);
-        if (state.Pending.TryPeek(out var undeclared))
-            throw new ArgumentException($"The participant '{undeclared.Id}' cannot be written as Mermaid: no step uses it, and it cannot be declared.", nameof(diagram));
+        DeclarePending(builder, 1, state, nextStep: null);
     }
 
     /// <summary>
     /// Declares the next participants, up to one that Mermaid only reads in a step, such as <c>user@host</c>: its first
-    /// use declares it, so the ones after it are declared after this step, to keep the order of the participants.
+    /// use declares it, so the ones after it are declared after this step, to keep the order of the participants. When the
+    /// next step does not name it first, an empty list of links declares it.
     /// </summary>
-    private static void DeclarePending(StringBuilder builder, int indent, WriterState state)
+    private static void DeclarePending(StringBuilder builder, int indent, WriterState state, SequenceStep? nextStep)
     {
         while (state.Pending.TryPeek(out var participant))
         {
@@ -107,13 +106,42 @@ internal static class SequenceDiagramWriter
                 continue;
             }
 
-            if (IsDeclaredByItsFirstUse(participant))
+            var isDeclaredByItsFirstUse = IsDeclaredByItsFirstUse(participant);
+            if (isDeclaredByItsFirstUse && CanWaitForItsFirstUse(participant, nextStep, state))
                 break;
 
             state.Declared.Add(participant);
             Register(participant, state.Ids);
-            WriteDeclaration(builder, participant, indent, isCreated: false);
+            if (isDeclaredByItsFirstUse)
+            {
+                builder.AppendIndent(indent).Append("links ").Append(participant.Id).Append(": {}\n");
+            }
+            else
+            {
+                WriteDeclaration(builder, participant, indent, isCreated: false);
+            }
         }
+    }
+
+    /// <summary>
+    /// Indicates whether a participant can stay undeclared before a step: the step names no other undeclared participant
+    /// before it. A block is checked at each of its steps.
+    /// </summary>
+    private static bool CanWaitForItsFirstUse(SequenceParticipant participant, SequenceStep? step, WriterState state)
+    {
+        return step switch
+        {
+            null => false,
+
+            // The declaration of the created participant is before the message, and it is after this one in the diagram
+            SequenceMessage { CreatesReceiver: true } message when state.Pending.Contains(message.To) => false,
+            SequenceMessage message => IsNamedFirst([message.From, message.To]),
+            SequenceNote note => IsNamedFirst(note.Participants),
+            SequenceActivation activation => IsNamedFirst([activation.Participant]),
+            _ => true,
+        };
+
+        bool IsNamedFirst(IEnumerable<SequenceParticipant> names) => names.FirstOrDefault(name => !state.Declared.Contains(name) && !state.Created.Contains(name)) is not { } first || first == participant;
     }
 
     private static bool IsDeclaredByItsFirstUse(SequenceParticipant participant) =>
@@ -193,7 +221,7 @@ internal static class SequenceDiagramWriter
 
         foreach (var step in steps)
         {
-            DeclarePending(builder, indent, state);
+            DeclarePending(builder, indent, state, step);
             switch (step)
             {
                 case SequenceMessage message:

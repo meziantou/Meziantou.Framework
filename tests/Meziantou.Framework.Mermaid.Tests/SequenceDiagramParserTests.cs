@@ -249,6 +249,10 @@ public sealed class SequenceDiagramParserTests
     [InlineData("user@host->>B: hi", "user@host, B")]
     [InlineData("participant A\nuser@host->>B: hi\nparticipant C as Label\nC->>D: x", "A, user@host, B, C, D")]
     [InlineData("loop x\nNote over a@b: hi\nend\nbox X\nparticipant C\nend\nC->>+a@b: x", "a@b, C")]
+    [InlineData("link a@{ b: x\nparticipant C", "a@{ b, C")]
+    [InlineData("link a@b: x\nloop x\nautonumber\nC->>a@b: hi\nend", "a@b, C")]
+    [InlineData("link a@b: x\nparticipant C\ncreate participant D\nC->>D: hi\nlink e@f: x", "a@b, C, D, e@f")]
+    [InlineData("link a@b: x\ncreate participant D\na@b->>D: hi", "a@b, D")]
     public void NameThatCannotBeDeclaredIsWrittenInTheSteps(string statements, string expected)
     {
         // Mermaid reads the @ in a message or a note, but not in a declaration
@@ -261,17 +265,17 @@ public sealed class SequenceDiagramParserTests
     }
 
     [Fact]
-    public void NameThatCannotBeDeclaredNeedsAStep()
+    public void NameThatCannotBeDeclaredIsWrittenAsLinksWithoutAFirstUse()
     {
         var diagram = new SequenceDiagram();
         var a = diagram.AddParticipant("a@b");
-        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        Assert.Contains("\n    links a@b: {}\n", MermaidWriter.Write(diagram), StringComparison.Ordinal);
         var c = diagram.AddParticipant("c");
         diagram.AddMessage(c, a);
-        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        Assert.Contains("\n    links a@b: {}\n    participant c\n", MermaidWriter.Write(diagram), StringComparison.Ordinal);
         diagram.Steps.Clear();
         diagram.AddMessage(a, c);
-        MermaidWriter.Write(diagram);
+        Assert.DoesNotContain("links", MermaidWriter.Write(diagram), StringComparison.Ordinal);
     }
 
     [Theory]

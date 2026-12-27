@@ -81,6 +81,27 @@ internal sealed partial class PdfFileWriter : IDisposable
     /// <summary>Gets the offset written in the file for the position of the output.</summary>
     private long CurrentOffset => _output.Position - _offsetOrigin;
 
+    /// <summary>
+    /// Gets the offset of an object, or of a cross-reference section when <paramref name="objectNumber"/> is
+    /// <see langword="null"/>. The offsets of an update can count from a header that is not at the start of the file, while a
+    /// reader can count them from the start: when it would find an older object or section there, line breaks move the new one.
+    /// </summary>
+    private long GetUnambiguousOffset(int? objectNumber)
+    {
+        if (_offsetOrigin > 0 && _document.Reader is { } reader)
+        {
+            while (reader.GetEndOfTokenMistakenFor(objectNumber, CurrentOffset) is { } end)
+            {
+                while (CurrentOffset < end)
+                {
+                    _output.WriteNewLine();
+                }
+            }
+        }
+
+        return CurrentOffset;
+    }
+
     private void WriteFull()
     {
         _removedPages = _document.LoadedPages?.GetRemovedPages();
@@ -354,7 +375,7 @@ internal sealed partial class PdfFileWriter : IDisposable
             if (compressedNumbers.Contains(entry.Reference.ObjectNumber))
                 continue;
 
-            entries.Add((entry.Reference.ObjectNumber, (1, CurrentOffset, entry.Reference.Generation)));
+            entries.Add((entry.Reference.ObjectNumber, (1, GetUnambiguousOffset(entry.Reference.ObjectNumber), entry.Reference.Generation)));
             WriteIndirectObject(entry.Reference.ObjectNumber, entry.Reference.Generation, entry.Value!, references);
         }
 
@@ -384,7 +405,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         {
             var xrefNumber = nextNumber;
             var size = xrefNumber + 1;
-            var xrefOffset = CurrentOffset;
+            var xrefOffset = GetUnambiguousOffset(objectNumber: null);
             entries.Add((xrefNumber, (1, xrefOffset, 0)));
             entries.Sort((a, b) => a.Number.CompareTo(b.Number));
             var ranges = GetRanges(entries.Select(e => e.Number));
@@ -395,7 +416,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         else
         {
             var size = nextNumber;
-            var xrefOffset = CurrentOffset;
+            var xrefOffset = GetUnambiguousOffset(objectNumber: null);
             entries.Sort((a, b) => a.Number.CompareTo(b.Number));
             _output.WriteAscii("xref\n");
             var index = 0;
@@ -723,7 +744,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var batch = objects.GetRange(start, Math.Min(ObjectsPerObjectStream, objects.Count - start));
-            var offset = CurrentOffset;
+            var offset = GetUnambiguousOffset(containerNumber);
             WriteObjectStream(containerNumber, batch, references);
             yield return (containerNumber, batch, offset);
             containerNumber++;

@@ -369,7 +369,8 @@ internal static class DnsClientFuzzTargets
     /// throw, must explain any status but Secure, and a Secure response is no longer Secure without its RRSIG records, or
     /// with an unsigned answer RRset that does not answer the question, or when its denial rests on NSEC and NSEC3 records
     /// signed as wildcard expansions, on the records of delegations or DNAMEs above the denied name, or on the NSEC record
-    /// of the wildcard that answers the name, or when the proof of its wildcard answer is signed by another zone. It stays
+    /// of the wildcard that answers the name, or when the proof of its wildcard answer is signed by another zone. The records of one
+    /// zone are enough to prove a Secure negative response. It stays
     /// Secure when its NSEC and NSEC3 records get more RRSIG records, of another zone, that do not verify. A response that
     /// is not Secure does not become Secure with more RRSIG records that do not verify. The TTL of the answers of a Secure
     /// response is within what their signatures allow, and the chain of trust that another validation kept gives the same
@@ -395,6 +396,20 @@ internal static class DnsClientFuzzTargets
             FuzzAssert.Equal(DnssecValidationStatus.Secure, Validate(messages, [DnssecSigningKey.TrustAnchor], now, cache, out _).Status, "Validating the response again must give the same status");
             var cachedStatus = Validate([response], [DnssecSigningKey.TrustAnchor], now, cache, out var queries).Status;
             FuzzAssert.True(cachedStatus is DnssecValidationStatus.Secure || queries > 0, $"A Secure response must stay Secure with the chain of trust of the cache, but the status is {cachedStatus}");
+
+            // The proof of a negative response comes from the records of one zone: they are enough without the ones of the
+            // other zones. The zones come from the cache, as the queries of a smaller response can be in another order.
+            if (response.Answers.Count is 0)
+            {
+                var zoneQueries = 0;
+                var isProvenByOneZone = GetDenialByZone(response).Any(zoneResponse =>
+                {
+                    var status = Validate([zoneResponse], [DnssecSigningKey.TrustAnchor], now, cache, out var zoneResponseQueries).Status;
+                    zoneQueries += zoneResponseQueries;
+                    return status is DnssecValidationStatus.Secure;
+                });
+                FuzzAssert.True(isProvenByOneZone || zoneQueries > 0, "The records of one zone must prove a Secure negative response");
+            }
 
             // A Secure verdict rests on the signatures of the response: without them, it cannot be Secure
             messages[0] = new DnsResponseMessage(response.Header)
@@ -1222,6 +1237,23 @@ internal static class DnsClientFuzzTargets
         return messages.Count > 0;
     }
 
+    /// <summary>Gets the response with the authority records of each zone that signs its NSEC and NSEC3 records.</summary>
+    private static IEnumerable<DnsResponseMessage> GetDenialByZone(DnsResponseMessage response)
+    {
+        var denialSignatures = response.Authorities.OfType<DnsRrsigRecord>().Where(signature => signature.TypeCovered is DnsQueryType.NSEC or DnsQueryType.NSEC3).ToArray();
+        foreach (var zone in denialSignatures.GroupBy(signature => DnssecCanonicalizer.NormalizeName(signature.SignerName), StringComparer.Ordinal))
+        {
+            var rrsets = zone.Select(signature => (DnssecCanonicalizer.NormalizeName(signature.Name), signature.TypeCovered)).ToHashSet();
+            yield return new DnsResponseMessage(response.Header)
+            {
+                Questions = response.Questions,
+                Answers = response.Answers,
+                Authorities = [.. response.Authorities.Where(record => record is DnsRrsigRecord signature ? zone.Contains(signature) : rrsets.Contains((DnssecCanonicalizer.NormalizeName(record.Name), record.RecordType)))],
+                AdditionalRecords = response.AdditionalRecords,
+            };
+        }
+    }
+
     private static DnssecValidationResult Validate(List<DnsResponseMessage?> messages, IReadOnlyList<DnssecTrustAnchor> trustAnchors, DateTimeOffset now)
     {
         return Validate(messages, trustAnchors, now, chainCache: null, out _);
@@ -1250,6 +1282,7 @@ internal static class DnsClientFuzzTargets
         FuzzAssert.True(result.Status is DnssecValidationStatus.Secure || result.Issues.Count > 0, $"A {result.Status} validation must report why");
         FuzzAssert.True(queries <= 48, $"The validator sent {queries} queries, more than its budget");
         FuzzAssert.True(validator.SignatureChecks <= DnssecValidator.MaxSignatureChecks, $"The validator checked {validator.SignatureChecks} signatures, more than its limit");
+        FuzzAssert.True(validator.SignedDataBuilds <= validator.SignatureChecks, $"The validator built the signed data of {validator.SignedDataBuilds} signatures, but checked {validator.SignatureChecks}");
         queryCount = queries;
         return result;
     }

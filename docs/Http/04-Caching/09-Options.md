@@ -62,6 +62,7 @@ A shared cache follows the rules of RFC 9111 for shared caches:
 
 - A response with `Cache-Control: private` is not stored. With `private="<field>"`, the response is stored without the listed header fields.
 - The response to a request with an `Authorization` header is only stored when the response has `public`, `s-maxage` or `must-revalidate`. This includes a header that an inner handler adds to the request message.
+- A response with a `Set-Cookie` header is not stored: the cookie, and often the content, are for the user who sent the request. RFC 9111 section 7.3 does not require it. When the content is the same for everyone, the server can send `private="Set-Cookie"`: the response is then stored without its cookies.
 - `s-maxage` gives the freshness lifetime, before `max-age` and `Expires`, and makes the response storable on its own.
 - `proxy-revalidate` and `s-maxage` mean the same as `must-revalidate`: a stale response is never served without a successful revalidation, even for `max-stale` or `stale-if-error`.
 

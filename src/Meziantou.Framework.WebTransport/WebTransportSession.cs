@@ -30,7 +30,7 @@ public sealed class WebTransportSession : IAsyncDisposable
     private readonly Http3FrameReader _connectReader;
     private readonly bool _ownsConnection;
     private readonly Channel<WebTransportStream> _incomingStreams = Channel.CreateUnbounded<WebTransportStream>();
-    private readonly Channel<ReadOnlyMemory<byte>> _datagrams;
+    private readonly DatagramQueue _datagrams;
     private readonly TaskCompletionSource<WebTransportCloseInfo> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _draining = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Lock _lock = new();
@@ -56,8 +56,7 @@ public sealed class WebTransportSession : IAsyncDisposable
         _connectStream = connectStream;
         _connectReader = connectReader;
         _ownsConnection = ownsConnection;
-        // Two writers: the QUIC datagrams of the connection, and the DATAGRAM capsules of the CONNECT stream
-        _datagrams = Channel.CreateBounded<ReadOnlyMemory<byte>>(new BoundedChannelOptions(Math.Max(datagramQueueCapacity, 1)) { FullMode = BoundedChannelFullMode.DropOldest });
+        _datagrams = new DatagramQueue(datagramQueueCapacity);
     }
 
     /// <summary>Gets the identifier of the session: the identifier of its CONNECT stream.</summary>
@@ -376,7 +375,7 @@ public sealed class WebTransportSession : IAsyncDisposable
     {
         try
         {
-            return await _datagrams.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            return await _datagrams.ReadAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (ChannelClosedException)
         {
@@ -875,7 +874,7 @@ public sealed class WebTransportSession : IAsyncDisposable
 
     internal void OnDatagram(ReadOnlyMemory<byte> payload)
     {
-        _datagrams.Writer.TryWrite(payload);
+        _datagrams.Add(payload);
     }
 
     internal void OnIncomingStream(MsQuicStream stream, int headerLength)
@@ -944,7 +943,7 @@ public sealed class WebTransportSession : IAsyncDisposable
             Discard(incomingStream);
         }
 
-        _datagrams.Writer.TryComplete();
+        _datagrams.Complete();
         _connection.UnregisterSession(this);
         if (closeInfo is not null)
         {

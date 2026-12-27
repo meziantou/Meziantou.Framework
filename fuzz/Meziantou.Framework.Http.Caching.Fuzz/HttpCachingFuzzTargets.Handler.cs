@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.Http.Caching.Fuzz;
@@ -30,7 +31,7 @@ public static partial class HttpCachingFuzzTargets
     [
         "max-age=", "s-maxage=", "no-cache", "no-store", "must-revalidate", "proxy-revalidate", "public", "private", "immutable", "stale-if-error=", "max-stale", "max-stale=",
         "min-fresh=", "only-if-cached", "no-transform", ", ", "=", "\"", "W/\"", "*", "0", "1", "60", "3600", "2147483647", "2147483648", "-1",
-        "Wed, 01 Jan 2025 00:00:00 GMT", "Wed, 01 Jan 2025 01:00:00 GMT", "max-age=0.5", "max-age=\"0\"", "private=x-user", "a.example", "A.EXAMPLE:443", "example.com", "Cookie", "Authorization", "text/event-stream", "Thu, 01 Jan 1970 00:00:00 GMT", "Fri, 31 Dec 9999 23:59:59 GMT", "Mon, 01 Jan 0001 00:00:00 GMT",
+        "Wed, 01 Jan 2025 00:00:00 GMT", "Wed, 01 Jan 2025 01:00:00 GMT", "max-age=0.5", "max-age=\"0\"", "private=x-user", "a.example", "A.EXAMPLE:443", "example.com", "no-store;", ";", "Cookie", "Authorization", "text/event-stream", "Thu, 01 Jan 1970 00:00:00 GMT", "Fri, 31 Dec 9999 23:59:59 GMT", "Mon, 01 Jan 0001 00:00:00 GMT",
         "Wednesday, 01-Jan-25 00:00:00 GMT", "Wed Jan  1 00:00:00 2025", "bytes=0-1", "bytes=-3", "bytes=5-", ", 3-4", "private=\"Set-Cookie\"", "Bearer a", "params", "except=(\"x\")", "key-order", "params=(\"utm_source\")", "Accept-Language", "en", "\n", "/a", "?x=1", "https://example.com/", "//example.com:81/a", "http://example.com/a",
     ];
 
@@ -52,7 +53,8 @@ public static partial class HttpCachingFuzzTargets
     /// <c>No-Vary-Search</c>, and for the same <c>Host</c>. Neither request had a content, and that response did not vary on
     /// credentials that its request did not have. That response was not marked <c>no-store</c>, nor was its request, and its status was neither
     /// 206 nor 304, nor did the predicate reject it. A shared cache never serves a response marked <c>private</c>, nor the
-    /// response to a request with <c>Authorization</c> that did not allow it. A response marked <c>no-cache</c> is only served
+    /// response to a request with <c>Authorization</c> that did not allow it, nor a response with <c>Set-Cookie</c> that does not
+    /// list it in <c>private</c>. A response whose <c>Vary</c> header contains <c>*</c> or cannot be read is never served. A response marked <c>no-cache</c> is only served
     /// when the origin was contacted, and a GET or HEAD request with <c>only-if-cached</c> never contacts it: such a request
     /// can get a 304 when its preconditions match the stored response. A request that invalidates removes the entries of its
     /// URL and of its <c>Location</c> and <c>Content-Location</c> (the origin leaves <c>RequestMessage</c> unset for bit 6 of
@@ -362,6 +364,12 @@ public static partial class HttpCachingFuzzTargets
         if (stored.VariesOnAbsentCredentials)
             return "A response that varies on credentials that its request did not have is served from the cache";
 
+        if (stored.HasUnreadableVary)
+            return "A response with Vary: *, or with a Vary header that cannot be read, is served from the cache";
+
+        if (isSharedCache && stored.SetsCookie)
+            return "A shared cache serves a response that sets a cookie";
+
         if (stored.IsNoStore)
             return "A response marked no-store, or the response to a no-store request, is served from the cache";
 
@@ -639,6 +647,14 @@ public static partial class HttpCachingFuzzTargets
             0, 1, 1, 1, 9, "a=b", 0, 2, 0, "max-age=60", 4, "Cookie", "a",
             0, 1, 1, 1, 9, "a=b", 0, 0, "unused",
             0, 1, 1, 0, 0, 0, "origin");
+        yield return HandlerSeed("vary-that-cannot-be-read", 0,
+            0, 0, 1, 1, 3, "en", 0, 2, 0, "max-age=60", 4, "Accept-Language, a b", "english",
+            0, 1, 1, 1, 3, "fr", 0, 1, 4, "Accept-Language;", "french",
+            0, 1, 1, 1, 3, "en", 0, 0, "unused");
+        yield return HandlerSeed("set-cookie-in-a-shared-cache", 32,
+            0, 0, 1, 0, 0, 2, 0, "public, max-age=60", 13, "a=1", "first",
+            0, 1, 1, 0, 0, 2, 0, "max-age=60, private=\"Set-Cookie\"", 13, "a=2", "second",
+            0, 1, 1, 0, 0, 0, "unused");
         yield return HandlerSeed("vary-added-by-revalidation", 64,
             0, 0, 1, 1, 3, "en", 0, 2, 0, "max-age=1", 5, "\"v1\"", "hello",
             0, 5, 1, 1, 3, "en", 9, 3, 5, "\"v1\"", 0, "max-age=60", 4, "Accept-Language", "",
@@ -732,11 +748,14 @@ public static partial class HttpCachingFuzzTargets
             0, 1, 1, 0, 0, 0, "unused");
     }
 
+    [GeneratedRegex(@"^[!#$%&'+\-.^_`|~0-9A-Za-z]+\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: -1)]
+    private static partial Regex HeaderName();
+
     private static (string Name, byte[] Data) HandlerSeed(string name, params object[] parts) => (name, InputReader.Create(parts));
 
     private sealed record ResponseSpec(bool IsUnreachable, HttpStatusCode StatusCode, List<(string Name, string Value)> Headers, string Body);
 
-    private sealed record OriginResponse(HttpMethod Method, Uri Uri, HttpStatusCode StatusCode, bool HasNoVarySearch, bool IsNoStore, bool IsRejected, bool IsPrivate, bool IsAuthorizationRestricted, string? Host, bool HasRequestContent, bool VariesOnAbsentCredentials);
+    private sealed record OriginResponse(HttpMethod Method, Uri Uri, HttpStatusCode StatusCode, bool HasNoVarySearch, bool IsNoStore, bool IsRejected, bool IsPrivate, bool IsAuthorizationRestricted, string? Host, bool HasRequestContent, bool VariesOnAbsentCredentials, bool HasUnreadableVary, bool SetsCookie);
 
     /// <summary>A request, as it was before the inner handlers could change it.</summary>
     private sealed record CallerRequest(HttpRequestMessage Message, HttpMethod Method, Uri Uri, string? Host);
@@ -963,10 +982,15 @@ public static partial class HttpCachingFuzzTargets
                                             !HasCacheControlDirective(response.Headers, "public") &&
                                             !HasCacheControlDirective(response.Headers, "must-revalidate") &&
                                             !HasCacheControlDirective(response.Headers, "s-maxage");
-            var variesOnAbsentCredentials = response.Headers.Vary.Any(name =>
+
+            // Apart from the parser of the cache: the .NET one skips the names of a list that has an invalid member
+            var varyNames = response.Headers.NonValidated.TryGetValues("Vary", out var varyValues) ? varyValues.SelectMany(value => value.Split(',')).Select(name => name.Trim(' ', '\t')).Where(name => name.Length > 0).ToArray() : [];
+            var hasUnreadableVary = varyNames.Any(name => name.Contains('*', StringComparison.Ordinal) || !HeaderName().IsMatch(name));
+            var setsCookie = response.Headers.NonValidated.Contains("Set-Cookie") && !(response.Headers.NonValidated.TryGetValues("Cache-Control", out var cacheControlValues) && cacheControlValues.ToString().Contains("private", StringComparison.OrdinalIgnoreCase));
+            var variesOnAbsentCredentials = varyNames.Any(name =>
                 (string.Equals(name, "Cookie", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "Authorization", StringComparison.OrdinalIgnoreCase)) &&
                 !request.Headers.NonValidated.Contains(name));
-            var originResponse = new OriginResponse(request.Method, request.RequestUri!, response.StatusCode, response.Headers.Contains("No-Vary-Search"), isNoStore, isRejected, isPrivate, isAuthorizationRestricted, request.Headers.Host, request.Content is not null, variesOnAbsentCredentials);
+            var originResponse = new OriginResponse(request.Method, request.RequestUri!, response.StatusCode, response.Headers.Contains("No-Vary-Search"), isNoStore, isRejected, isPrivate, isAuthorizationRestricted, request.Headers.Host, request.Content is not null, variesOnAbsentCredentials, hasUnreadableVary, setsCookie);
             _responses[Convert.ToHexString(body)] = originResponse;
             _bodies.Add((body, originResponse));
             _returned.Add(response, originResponse);

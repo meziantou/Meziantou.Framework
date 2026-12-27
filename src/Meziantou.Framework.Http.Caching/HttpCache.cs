@@ -256,9 +256,9 @@ internal sealed class HttpCache
     private bool AllowsStoring(HttpRequestMessage request, HttpResponseMessage response, CacheControlDirectives? cacheControl, bool hasAuthorization)
     {
         // RFC 9111 Section 4.1: a stored response with "Vary: *" can never be selected for any request, so
-        // storing it is pure waste.
-        var vary = response.Headers.Vary;
-        if (vary.Count > 0 && (vary.Contains("*") || VariesOnUnknownCredentials(request, vary)))
+        // storing it is pure waste. When the header cannot be read, what the response depends on is unknown.
+        var vary = VaryFieldNames.Parse(response.Headers);
+        if (vary.MatchesNone || VariesOnUnknownCredentials(request, vary.Names))
             return false;
 
         // A header without any readable directive may be an attempt to prevent the response from being stored
@@ -274,13 +274,14 @@ internal sealed class HttpCache
 
             // RFC 9111 Section 3.5: a shared cache must not store the response to a request with an Authorization
             // header, unless the response explicitly allows it.
-            if (hasAuthorization &&
-                cacheControl?.MustRevalidate is not true &&
-                cacheControl?.Public is not true &&
-                cacheControl?.SharedMaxAge is null)
-            {
+            if (hasAuthorization && cacheControl?.AllowsStoringAuthorizedResponse is not true)
                 return false;
-            }
+
+            // RFC 9111 Section 7.3: Set-Cookie does not prevent a cache from storing the response, but the cookie, and often the
+            // body, are for the user who sent the request. With private="Set-Cookie", the server says that the rest of the
+            // response is for everyone: it is stored without the cookie.
+            if (response.Headers.NonValidated.Contains("Set-Cookie") && cacheControl?.PrivateHeaders.Contains("Set-Cookie", StringComparer.OrdinalIgnoreCase) is not true)
+                return false;
         }
 
         // RFC 9111 Section 3.5: in a private cache, the restriction on responses to a request carrying an Authorization

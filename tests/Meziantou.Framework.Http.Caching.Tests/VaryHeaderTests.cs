@@ -538,6 +538,70 @@ public sealed class VaryHeaderTests
         }
     }
 
+    [Theory]
+    [InlineData("X-User, Accept Language")]
+    [InlineData("X-User;")]
+    [InlineData("\"X-User\"")]
+    [InlineData("X-User; q=1")]
+    [InlineData("X-User Accept, *")]
+    [InlineData("*;q=1")]
+    [InlineData("**")]
+    [InlineData("Accept, X-Usér")]
+    public async Task WhenVaryCannotBeReadThenTheResponseIsNotStored(string vary)
+    {
+        await AssertIsNotStored(vary, isSharedCache: false);
+        await AssertIsNotStored(vary, isSharedCache: true);
+
+        static async Task AssertIsNotStored(string vary, bool isSharedCache)
+        {
+            using var origin = new CallbackHandler((request, _) => CallbackHandler.CreateResponse(HttpStatusCode.OK, request.Headers.GetValues("X-User").Single(), ("Cache-Control", "public, max-age=60"), ("Vary", vary)));
+            using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore(), new HttpCachingOptions { IsSharedCache = isSharedCache });
+            using var client = new HttpClient(handler);
+            Assert.Equal("alice", await SendAsUserAsync(client, "alice"));
+            Assert.Equal("bob", await SendAsUserAsync(client, "bob"));
+            Assert.Equal("bob", await SendAsUserAsync(client, "bob"));
+            Assert.Equal(3, origin.RequestCount);
+        }
+    }
+
+    [Theory]
+    [InlineData("X-User")]
+    [InlineData(" , x-user ,,Accept\t,")]
+    public async Task WhenVaryCanBeReadThenEachVariantIsStored(string vary)
+    {
+        using var origin = new CallbackHandler((request, _) => CallbackHandler.CreateResponse(HttpStatusCode.OK, request.Headers.GetValues("X-User").Single(), ("Cache-Control", "max-age=60"), ("Vary", vary)));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+        Assert.Equal("alice", await SendAsUserAsync(client, "alice"));
+        Assert.Equal("bob", await SendAsUserAsync(client, "bob"));
+        Assert.Equal("alice", await SendAsUserAsync(client, "alice"));
+        Assert.Equal(2, origin.RequestCount);
+    }
+
+    [Fact]
+    public async Task WhenA304AddsAVaryHeaderThatCannotBeReadThenTheResponseIsNoLongerStored()
+    {
+        using var origin = new CallbackHandler((request, count) => count switch
+        {
+            1 => CallbackHandler.CreateResponse(HttpStatusCode.OK, "v1", ("Cache-Control", "max-age=0"), ("ETag", "\"v1\"")),
+            2 => CallbackHandler.CreateResponse(HttpStatusCode.NotModified, "", ("Cache-Control", "max-age=60"), ("ETag", "\"v1\""), ("Vary", "X-User;")),
+            _ => CallbackHandler.CreateResponse(HttpStatusCode.OK, "v2", ("Cache-Control", "max-age=60")),
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+        Assert.Equal("v1", await SendAsUserAsync(client, "alice"));
+        Assert.Equal("v1", await SendAsUserAsync(client, "alice"));
+        Assert.Equal("v2", await SendAsUserAsync(client, "bob"));
+    }
+
+    private static async Task<string> SendAsUserAsync(HttpClient client, string user)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource");
+        request.Headers.TryAddWithoutValidation("X-User", user);
+        using var response = await client.SendAsync(request, CancellationToken.None);
+        return await response.Content.ReadAsStringAsync(CancellationToken.None);
+    }
+
     [Fact]
     public async Task WhenVaryOnAbsentCredentialsIsAllowedThenTheResponseIsStored()
     {

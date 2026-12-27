@@ -709,6 +709,31 @@ public sealed class DnssecValidatorTests
         Assert.NotEqual(DnssecValidationStatus.Secure, result.Status);
         Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.ValidationLimitExceeded);
         Assert.Equal(3 + DnssecValidator.MaxFailedSignatureChecks, validator.SignatureChecks);
+
+        // The signed data is not built for the signatures that are not checked, and the records are converted once: the DS
+        // and DNSKEY RRsets of the chain, and the one of the answer
+        Assert.True(validator.SignedDataBuilds <= validator.SignatureChecks);
+        Assert.Equal(4, validator.CanonicalizedRrsets);
+        Assert.True(result.Issues.Count <= DnssecValidator.MaxFailedSignatureChecks + 1);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_DoesNotReadTheRecordsOfTheRrsetsAfterTheLimit()
+    {
+        using var zones = new SignedZones(".", "example");
+        var records = Enumerable.Range(0, 100).SelectMany(i =>
+        {
+            var record = CreateNsec(string.Create(CultureInfo.InvariantCulture, $"a{i:000}.example"), string.Create(CultureInfo.InvariantCulture, $"a{i:000}b.example"), [DnsQueryType.A]);
+            var signature = zones.Sign("example", [record]);
+            signature.Signature[0] ^= 1;
+            return new DnsRecord[] { record, signature };
+        });
+
+        var validator = zones.CreateValidator();
+        var result = await validator.ValidateAsync(CreateMessage("www.example", DnsQueryType.A, [], [.. records]), XunitCancellationToken);
+
+        Assert.NotEqual(DnssecValidationStatus.Secure, result.Status);
+        Assert.Equal(3 + DnssecValidator.MaxFailedSignatureChecks, validator.CanonicalizedRrsets);
     }
 
     [Fact]
@@ -947,6 +972,61 @@ public sealed class DnssecValidatorTests
         var result = await zones.CreateValidator().ValidateAsync(CreateMessage(name, DnsQueryType.DS, [], zones.SignEach(".", CreateNsec(name, "z", [DnsQueryType.NS, type]))), XunitCancellationToken);
 
         Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Theory]
+    [InlineData(MixedZonesDenial.Nsec3NameError, 0)]
+    [InlineData(MixedZonesDenial.Nsec3NameError, 1)]
+    [InlineData(MixedZonesDenial.NsecNameErrorWithNsec3Wildcard, 0)]
+    [InlineData(MixedZonesDenial.NsecNameErrorWithNsec3Wildcard, 1)]
+    [InlineData(MixedZonesDenial.Nsec3WildcardNoData, 0)]
+    [InlineData(MixedZonesDenial.Nsec3WildcardNoData, 1)]
+    public async Task ValidateAsync_BogusWhenTheProofMixesTheRecordsOfTwoZones(MixedZonesDenial denial, byte parentFlags)
+    {
+        // The hash of any name is in a gap of the NSEC3 chain of the parent zone, which says nothing of the child zone
+        using var zones = new SignedZones(".", "example", "sub.example");
+        var apex = CreateNsec3("sub.example", HashNsec3("sub.example"), Increment(HashNsec3("sub.example")), flags: 0, [DnsQueryType.SOA, DnsQueryType.NS]);
+        DnsRecord[] childRecords = denial switch
+        {
+            MixedZonesDenial.Nsec3NameError => [apex],
+            MixedZonesDenial.Nsec3WildcardNoData => [apex, CreateNsec3("sub.example", HashNsec3("*.sub.example"), Increment(HashNsec3("*.sub.example")), flags: 0, [DnsQueryType.TXT])],
+            _ => [CreateNsec("a.sub.example", "z.sub.example", [DnsQueryType.A])],
+        };
+        var parentRecords = new[] { "www.sub.example", "*.sub.example" }.Select(name => CreateNsec3("example", Decrement(HashNsec3(name)), Increment(HashNsec3(name)), parentFlags, [DnsQueryType.A]));
+        var responseCode = denial is MixedZonesDenial.Nsec3WildcardNoData ? DnsResponseCode.NoError : DnsResponseCode.NameError;
+
+        var message = CreateMessage("www.sub.example", DnsQueryType.A, [], [.. zones.SignEach("sub.example", childRecords), .. zones.SignEach("example", parentRecords)], responseCode);
+        var result = await zones.CreateValidator().ValidateAsync(message, XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.InvalidDenialProof, Assert.Single(result.Issues).Code);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ValidateAsync_SecureWhenOneZoneProvesTheDenialAndTheResponseHasRecordsOfAnotherZone(bool childZoneFirst)
+    {
+        using var zones = new SignedZones(".", "example", "sub.example");
+        var childRecords = zones.SignEach("sub.example", CreateNsec3NameError("sub.example", nextCloser: "www.sub.example", iterations: 0, salt: []));
+        var parentRecords = zones.SignEach("example", CreateNsec3("example", HashNsec3("example"), Increment(HashNsec3("example")), flags: 1, [DnsQueryType.SOA, DnsQueryType.NS]));
+
+        var message = CreateMessage("www.sub.example", DnsQueryType.A, [], childZoneFirst ? [.. childRecords, .. parentRecords] : [.. parentRecords, .. childRecords], DnsResponseCode.NameError);
+        var result = await zones.CreateValidator().ValidateAsync(message, XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_BogusWhenTheOwnerOfTheNsec3RecordsIsNotTheZoneThatSignedThem()
+    {
+        using var zones = new SignedZones(".", "example");
+        var records = zones.SignEach("example", CreateNsec3NameError("sub.example", nextCloser: "www.sub.example", iterations: 0, salt: []));
+
+        var result = await zones.CreateValidator().ValidateAsync(CreateMessage("www.sub.example", DnsQueryType.A, [], records, DnsResponseCode.NameError), XunitCancellationToken);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Equal(DnssecValidationIssueCode.InvalidDenialProof, Assert.Single(result.Issues).Code);
     }
 
     [Fact]
@@ -1694,6 +1774,13 @@ public sealed class DnssecValidatorTests
         Nsec3NoDataAtTheCut,
         NsecWildcardProof,
         Nsec3WildcardProof,
+    }
+
+    public enum MixedZonesDenial
+    {
+        Nsec3NameError,
+        NsecNameErrorWithNsec3Wildcard,
+        Nsec3WildcardNoData,
     }
 
     public enum DenialRecordType

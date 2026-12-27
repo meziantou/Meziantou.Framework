@@ -168,17 +168,17 @@ internal sealed class CacheEntry
 
     private static CacheEntrySecondaryKey BuildSecondaryKey(HttpRequestMessage request, HttpResponseMessage response)
     {
-        var varyHeaders = response.Headers.Vary;
-        if (varyHeaders is null || varyHeaders.Count is 0)
+        // RFC 9111 Section 4.1: Vary: * always fails to match
+        var vary = VaryFieldNames.Parse(response.Headers);
+        if (vary.MatchesNone)
+            return CacheEntrySecondaryKey.MatchNone;
+
+        if (vary.Names.Count is 0)
             return CacheEntrySecondaryKey.MatchAll;
 
         var secondaryKey = new CacheEntrySecondaryKey();
-        foreach (var headerName in varyHeaders)
+        foreach (var headerName in vary.Names)
         {
-            // RFC 7234 Section 4.1: Vary: * always fails to match
-            if (headerName is "*")
-                return CacheEntrySecondaryKey.MatchNone;
-
             if (request.Headers.TryGetValues(headerName, out var values))
             {
                 // Values can only be reordered when their field specification says that ordering does not
@@ -407,7 +407,7 @@ internal sealed class CacheEntry
 
         // RFC 9111 Section 4.1: the variant depends on the Vary header of the updated response. Without a new one, it is the same, and it
         // cannot be computed again: the stored headers do not have Vary when a qualified private directive lists it.
-        if (validationResponse.Headers.Vary.Count > 0)
+        if (VaryFieldNames.Parse(validationResponse.Headers) is { MatchesNone: true } or { Names.Count: > 0 })
         {
             SecondaryKey = BuildSecondaryKey(request, updatedResponse);
         }

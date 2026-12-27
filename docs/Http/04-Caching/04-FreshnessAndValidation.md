@@ -35,14 +35,14 @@ A response is stored when all these conditions hold:
 - The request is a `GET` or a `HEAD`. They are stored under different keys, so a stored `HEAD` response is never served for a `GET`.
 - The request has no content. The content is not part of the key of the stored responses, so a `GET` request with a content does not use the cache at all.
 - The request has no `Cache-Control: no-store`, and no precondition of its own (`If-None-Match`, `If-Modified-Since`, `If-Match`, `If-Unmodified-Since`). Those requests are sent to the server unchanged, unless they have `only-if-cached`.
-- The response has no `Cache-Control: no-store`, and no `Vary: *`. It does not vary on credentials that the cache cannot see either: see [Vary and No-Vary-Search](05-VaryAndNoVarySearch.md#credentials-the-cache-does-not-see).
+- The response has no `Cache-Control: no-store`, and no `Vary: *` nor `Vary` header that cannot be read. It does not vary on credentials that the cache cannot see either: see [Vary and No-Vary-Search](05-VaryAndNoVarySearch.md#credentials-the-cache-does-not-see).
 - The response can be used again: it says how long it is fresh (`max-age`, `Expires`, or `s-maxage` in a shared cache), or has a validator (`ETag` or `Last-Modified`) to revalidate it, or has `stale-if-error`. With `no-cache`, it needs a validator.
 - The response is not a stream that the server keeps open: `text/event-stream` and `multipart/x-mixed-replace` responses are never stored. See [Limitations](10-Limitations.md#responses-are-read-before-they-are-returned).
 - The status code can be stored:
   - `200`, `203`, `204`, `300`, `301`, `308`, `404`, `405`, `410`, `414` and `501` are stored by default;
   - `302`, `303`, `307` and `500` are only stored when the response says how long it is fresh (`max-age`, a future `Expires`, or `s-maxage` in a shared cache), or has `Cache-Control: public`, or `private` in a private cache;
   - any other status code, `206 Partial Content` included, is never stored. A range request is answered from a stored complete response instead: see [Request directives](06-RequestDirectives.md#range-requests).
-- In a shared cache (see [Options](09-Options.md#share-the-cache-between-users)), the response has no `Cache-Control: private`, and when the request has an `Authorization` header, the response has `public`, `s-maxage` or `must-revalidate`.
+- In a shared cache (see [Options](09-Options.md#share-the-cache-between-users)), the response has no `Cache-Control: private`, and when the request has an `Authorization` header, the response has `public`, `s-maxage` or `must-revalidate`. It does not set a cookie either, unless it has `private="Set-Cookie"`.
 - The response is not larger than [MaximumResponseSize](cref:Meziantou.Framework.Http.Caching.HttpCachingOptions.MaximumResponseSize), and [ShouldCacheResponse](cref:Meziantou.Framework.Http.Caching.HttpCachingOptions.ShouldCacheResponse) accepts it. See [Options](09-Options.md).
 - No request invalidated the URL since the request was sent. See [Invalidation](08-Invalidation.md#requests-in-progress).
 
@@ -52,7 +52,7 @@ The responses are stored per method and target: the URL, whose host is replaced 
 
 ### Invalid Cache-Control headers
 
-Each directive of a `Cache-Control` header is read on its own, so an invalid one does not hide the others: `no-store, max-age=-1` prevents storing the response. An invalid `max-age` or `s-maxage` (negative, decimal, empty) counts as `0`: the response is stale. A value too large counts as 2,147,483,648 seconds, about 68 years. When a directive is repeated, the most restrictive value applies. A response whose header has no readable directive at all is not stored.
+Each directive of a `Cache-Control` header is read on its own, so an invalid one does not hide the others: `no-store, max-age=-1` prevents storing the response. The restrictions (`no-store`, `no-cache`, `private`, `must-revalidate` and `proxy-revalidate`) also apply when they are malformed or in a malformed directive, such as `no-store;` or `max-age=60; private`; the directives that allow more, such as `public`, do not. An invalid `max-age` or `s-maxage` (negative, decimal, empty) counts as `0`: the response is stale. A value too large counts as 2,147,483,648 seconds, about 68 years. When a directive is repeated, the most restrictive value applies. A response whose header has no readable directive at all is not stored.
 
 The same rules apply to the `Cache-Control` header of the requests.
 

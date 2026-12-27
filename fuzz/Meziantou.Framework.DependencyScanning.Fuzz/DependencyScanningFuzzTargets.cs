@@ -814,6 +814,9 @@ public static partial class DependencyScanningFuzzTargets
             "<packages>\n  <package id=\"Microsoft.Net.Compilers\" version=\"2.10.0\" developmentDependency=\"true\" />\n</packages>\n"u8.ToArray(),
             "<Project>\n  <Import Project=\"..\\packages\\Microsoft.Net.Compilers.2.10.0\\build\\Microsoft.Net.Compilers.props\" />\n  <Error Condition=\"!Exists('..\\packages\\Microsoft.Net.Compilers.2.10.0\\build\\Microsoft.Net.Compilers.props')\" Text=\"Missing\" />\n</Project>\n"u8.ToArray()));
 
+        // More references to one definition than the locations that are searched in a list
+        yield return ("dockerfile-shared-argument", CreateInput(FindScenario("Dockerfile"), Encoding.UTF8.GetBytes("ARG A=1\n" + string.Concat(Enumerable.Range(0, 20).Select(i => string.Create(CultureInfo.InvariantCulture, $"FROM image{i}:$A\n"))))));
+        yield return ("csproj-shared-property", CreateInput(FindScenario("sample.csproj"), Encoding.UTF8.GetBytes("<Project>\n  <PropertyGroup><V>1.0</V></PropertyGroup>\n  <ItemGroup>\n" + string.Concat(Enumerable.Range(0, 20).Select(i => string.Create(CultureInfo.InvariantCulture, $"    <PackageReference Include=\"P{i}\" Version=\"$(V)\" />\n"))) + "  </ItemGroup>\n</Project>\n")));
         yield return ("utf16-package-json", CreateInput(FindScenario("package.json"), [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("""{ "dependencies": { "react": "^18.2.0" } }""")]));
         yield return ("renovate", CreateInput(FindScenario("renovate.json"), """{ "extends": ["config:recommended", "github>meziantou/renovate-config#v1.0.0"] }"""u8.ToArray()));
         yield return ("compose", CreateInput(FindScenario("compose.yaml"), "services:\n  web:\n    image: nginx:1.25\n  db:\n    image: \"postgres:16@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n"u8.ToArray()));

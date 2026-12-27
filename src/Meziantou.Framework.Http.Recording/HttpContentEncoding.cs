@@ -14,6 +14,9 @@ internal static class HttpContentEncoding
     /// <summary>The largest body that is decoded. A few megabytes can decompress to more than what the memory or a JSON string can hold.</summary>
     private const int MaxDecodedLength = 100 * 1024 * 1024;
 
+    /// <summary>The largest number of encodings that are decoded. A server applies one or two, and each one can decompress to <see cref="MaxDecodedLength"/>.</summary>
+    private const int MaxEncodingCount = 5;
+
     /// <summary>Gets the encodings applied to a body, in the order the server applied them. <c>identity</c> is not an encoding.</summary>
     public static List<string> GetEncodings(Dictionary<string, string[]>? headers)
     {
@@ -61,10 +64,13 @@ internal static class HttpContentEncoding
         }
     }
 
-    /// <summary>Decodes a body. Returns <see langword="false"/> when an encoding is not known, when the body is not encoded with it, or when the decoded body is too large.</summary>
+    /// <summary>Decodes a body. Returns <see langword="false"/> when an encoding is not known, when the body is not encoded with it, when there are too many encodings, or when the decoded body is too large.</summary>
     public static bool TryDecode(byte[] body, List<string> encodings, [NotNullWhen(true)] out byte[]? decodedBody)
     {
         decodedBody = null;
+        if (encodings.Count > MaxEncodingCount)
+            return false;
+
         var current = body;
         for (var i = encodings.Count - 1; i >= 0; i--)
         {

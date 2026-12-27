@@ -32,6 +32,9 @@ builder.AddDnsServer(options =>
     // How many DNS over QUIC connections may be open at once.
     options.MaxConcurrentQuicConnections = 10_000;
 
+    // How many DNS over QUIC connections each listener may have in progress, such as unfinished handshakes.
+    options.MaxPendingQuicConnections = 10_000;
+
     // How many queries one connection may have in flight at once.
     options.MaxConcurrentQueriesPerConnection = 16;
 });
@@ -45,6 +48,7 @@ builder.AddDnsServer(options =>
 | [TcpIdleTimeout](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.TcpIdleTimeout) | 30 seconds | Closes a TCP or DNS over TLS connection that sends no complete query, or does not read its responses, for that long. `Timeout.InfiniteTimeSpan` disables it. |
 | [QuicIdleTimeout](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.QuicIdleTimeout) | 30 seconds | Closes an idle DNS over QUIC connection, and aborts a query that is not complete, or whose response is not read, after that long. `Timeout.InfiniteTimeSpan` disables it. |
 | [MaxConcurrentQuicConnections](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.MaxConcurrentQuicConnections) | 10,000 | How many DNS over QUIC connections can be open at once, for all the QUIC listeners. Further connections are closed. |
+| [MaxPendingQuicConnections](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.MaxPendingQuicConnections) | 10,000 | How many DNS over QUIC connections each QUIC listener can have in progress: the handshake is not complete, or the server did not accept the connection yet. Further connections are refused. |
 | [MaxConcurrentQueriesPerConnection](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.MaxConcurrentQueriesPerConnection) | 16 | How many queries a TCP, TLS or QUIC connection can have in progress at once. Further queries wait. |
 
 The setters throw `ArgumentOutOfRangeException` when the value is not valid: a limit that is not positive, or a timeout that is zero or negative, other than `Timeout.InfiniteTimeSpan`.
@@ -68,6 +72,8 @@ The queries above the limit are dropped, without an answer: the clients send the
 The idle time of a TCP or DNS over TLS connection starts once all its queries are answered: a handler slower than [TcpIdleTimeout](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.TcpIdleTimeout) does not close the connection. The bytes of an incomplete query do not restart it, so a client cannot keep a connection open by sending a query one byte at a time.
 
 A client that sends queries without reading the responses is disconnected once the server has been waiting for [TcpIdleTimeout](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.TcpIdleTimeout) to send 16 KB. A slow client that keeps reading gets its responses, however long they take. DNS over QUIC works in the same way with [QuicIdleTimeout](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.QuicIdleTimeout), for each query: the packets that keep a QUIC connection alive do not give more time to an incomplete query.
+
+A client that starts a QUIC handshake and stops answering counts toward [MaxPendingQuicConnections](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.MaxPendingQuicConnections) until the handshake times out, after about 10 seconds. While the limit is reached, the listener refuses the connections of all the clients. Raise it when many clients connect at the same time, and lower it to use less memory.
 
 A connection that the client resets, or that the server closes for one of these reasons, is logged at the `Debug` level.
 

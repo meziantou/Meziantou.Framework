@@ -123,9 +123,7 @@ internal sealed class TdsTransactionManager : IDisposable
     {
         // The token of a request whose client stopped sending is already canceled, but the client may still read the
         // response: do not fail when there is nothing to wait for
-#pragma warning disable MA0042 // The call does not block
         if (!_lock.Wait(TimeSpan.Zero, CancellationToken.None))
-#pragma warning restore MA0042
         {
             await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         }

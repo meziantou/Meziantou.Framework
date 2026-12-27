@@ -1322,7 +1322,6 @@ public sealed class VectorizedKernelTests
     }
 
     [Fact]
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void RunLengthEncodersMatchTheScalarReferences()
     {
         var random = new Random(4131);
@@ -5895,7 +5894,6 @@ public sealed class VectorizedKernelTests
     }
 
     [Fact]
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void ButteraugliMaltaLinesMatchTheScalarReference()
     {
         const int Rows = 3;
@@ -13742,7 +13740,6 @@ public sealed class VectorizedKernelTests
 
     [Theory]
     [MemberData(nameof(DrawingTestSupport.IntegerFormats), MemberType = typeof(DrawingTestSupport))]
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void ToneOperationsMatchTheScalarPaths(PixelFormat format)
     {
         var random = new Random(96);

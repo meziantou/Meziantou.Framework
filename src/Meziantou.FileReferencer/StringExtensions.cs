@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.CommandLine;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.FileReferencer;
@@ -10,7 +9,6 @@ internal static partial class StringExtensions
     public static LineSplitEnumerator SplitLines(this string str) => new(str);
 
     [StructLayout(LayoutKind.Auto)]
-    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "<Pending>")]
     public struct LineSplitEnumerator
     {
         private static SearchValues<char> NewLineCharacters { get; } = SearchValues.Create(['\r', '\n']);
@@ -62,7 +60,6 @@ internal static partial class StringExtensions
     }
 
     [StructLayout(LayoutKind.Auto)]
-    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "<Pending>")]
     public readonly struct LineSplitEntry
     {
         public LineSplitEntry(string line, string separator)

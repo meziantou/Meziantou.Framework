@@ -71,9 +71,7 @@ internal static class ScriptExecution
                         result = engine.ExecuteClassicScript(script);
                     }
                 }
-#pragma warning disable CA1031 // The exceptions of the scripts are reported
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     exception = ex;
                     result = null;
@@ -149,9 +147,7 @@ internal static class ScriptExecution
                     engine.ExecuteModuleScript(script);
                 }
             }
-#pragma warning disable CA1031 // The exceptions of the scripts are reported
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 exception = ex;
             }

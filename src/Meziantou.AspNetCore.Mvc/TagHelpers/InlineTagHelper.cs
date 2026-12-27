@@ -160,7 +160,6 @@ public abstract partial class InlineTagHelper : TagHelper
         return await textReader.ReadToEndAsync();
     }
 
-    [SuppressMessage("Usage", "MA0032:Use a cancellation token", Justification = "We don't want to cancel this task as it fills the cache for the next one and should be quick")]
     private static async Task<string> ReadFileContentAsBase64Async(IFileInfo file)
     {
         await using var stream = file.CreateReadStream();

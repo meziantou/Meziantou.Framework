@@ -100,7 +100,6 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope,
     {
     }
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The application must keep running when the log file cannot be created")]
     private FileLoggerProvider(FileLoggerOptions options, IOptionsMonitor<FileLoggerOptions>? optionsMonitor, TimeProvider timeProvider, Func<Stream, Stream>? wrapStream)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -183,7 +182,6 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope,
 
     internal void WriteLog(string message, DateTimeOffset timestamp) => _queue?.Add(new LogMessage(message, timestamp));
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The application must keep running when the log file cannot be written")]
     private void ProcessLogQueue()
     {
         var queue = _queue!;

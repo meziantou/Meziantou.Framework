@@ -542,9 +542,7 @@ internal sealed class PortMessage
             ports = result;
             return true;
         }
-#pragma warning disable CA1031 // A deserialization error fires a messageerror event
         catch (Exception)
-#pragma warning restore CA1031
         {
             data = null;
             ports = [];

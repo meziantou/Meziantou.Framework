@@ -1,5 +1,3 @@
-#pragma warning disable MA0004 // Use Task.ConfigureAwait
-
 namespace Meziantou.Framework.Geo.Maps.Tool.Sources;
 
 /// <summary>

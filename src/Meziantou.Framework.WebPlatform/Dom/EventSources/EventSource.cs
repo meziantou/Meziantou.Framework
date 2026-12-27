@@ -36,9 +36,7 @@ public sealed class EventSourceInit
 /// </remarks>
 /// <seealso href="https://html.spec.whatwg.org/multipage/server-sent-events.html#eventsource"/>
 [IdlInterface("EventSource", "https://html.spec.whatwg.org/multipage/server-sent-events.html#eventsource")]
-#pragma warning disable CA1001 // The fetch controller is disposed when the connection is closed
 public sealed class EventSource : EventTarget
-#pragma warning restore CA1001
 {
     /// <summary>The reconnection time of a new event source (it is implementation-defined; it is 3 seconds in Chromium and WebKit).</summary>
     private static readonly TimeSpan DefaultReconnectionTime = TimeSpan.FromSeconds(3);
@@ -304,9 +302,7 @@ public sealed class EventSource : EventTarget
         {
             chunks = remainingBytes.GetAsyncEnumerator(cancellationToken);
         }
-#pragma warning disable CA1031 // A failure of the response ends its body
         catch (Exception)
-#pragma warning restore CA1031
         {
             OnEndOfBody(connectionId, response, timing);
             return;
@@ -351,9 +347,7 @@ public sealed class EventSource : EventTarget
         {
             next = chunks.MoveNextAsync();
         }
-#pragma warning disable CA1031 // A failure of the response ends its body
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             next = ValueTask.FromException<bool>(ex);
         }
@@ -404,9 +398,7 @@ public sealed class EventSource : EventTarget
         {
             await chunks.DisposeAsync().ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // The response is not read anymore
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
     }

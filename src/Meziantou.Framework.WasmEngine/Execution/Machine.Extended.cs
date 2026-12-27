@@ -21,7 +21,6 @@ internal sealed unsafe partial class Machine
         return shapes;
     }
 
-#pragma warning disable MA0051 // Method is too long
     /// <summary>Runs the instructions that are not in the main loop: GC objects, bulk memory, tables, vectors and atomics.</summary>
     private void ExecuteExtended(in Instr ins, ManagedInstance instance, Slot[] stack, ref int sp)
     {
@@ -661,7 +660,6 @@ internal sealed unsafe partial class Machine
                 break;
         }
     }
-#pragma warning restore MA0051
 
     // Not in ExecuteExtended: see Traps.Throw
     [DoesNotReturn]

@@ -3,8 +3,6 @@
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <!-- The tests use the assertions of xUnit.net -->
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
-    <!-- Test method names describe behavior with underscores -->
-    <NoWarn>$(NoWarn);CA1707;CA1515;CA2007</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../common/QuicTestHelpers.cs" Link="QuicTestHelpers.cs" />

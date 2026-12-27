@@ -15,6 +15,7 @@ public sealed class DnsServerOptions
     private TimeSpan _tcpIdleTimeout = TimeSpan.FromSeconds(30);
     private TimeSpan _quicIdleTimeout = TimeSpan.FromSeconds(30);
     private int _maxConcurrentQuicConnections = 10_000;
+    private int _maxPendingQuicConnections = 10_000;
     private int _maxConcurrentQueriesPerConnection = 16;
 
     internal List<UdpListenerOptions> UdpListeners { get; } = [];
@@ -97,6 +98,21 @@ public sealed class DnsServerOptions
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
             _maxConcurrentQuicConnections = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets how many DNS over QUIC connections each QUIC listener can have in progress: their handshake is not
+    /// complete, or the server did not accept them yet. The listener refuses the new connections above this limit. Defaults
+    /// to 10,000.
+    /// </summary>
+    public int MaxPendingQuicConnections
+    {
+        get => _maxPendingQuicConnections;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            _maxPendingQuicConnections = value;
         }
     }
 

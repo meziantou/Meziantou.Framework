@@ -227,9 +227,7 @@ internal sealed class PaintWorklet : Worklet
             builder.Add(new DrawRectItem(new PhysicalRect(0, 0, width, height), new DisplayPaint(DisplayColor.Black) { BlendMode = BlendMode.DestinationOver }));
             return builder.ToDisplayList(new PhysicalSize(width, height));
         }
-#pragma warning disable CA1031 // An exception of the constructor or of the callback makes the image invalid, and is reported
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             classConstructor.ReportException(ex);
             return null;

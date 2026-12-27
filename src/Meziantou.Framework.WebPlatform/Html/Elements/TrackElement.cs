@@ -398,9 +398,7 @@ public partial class HtmlTrackElement
         {
             next = chunks.MoveNextAsync();
         }
-#pragma warning disable CA1031 // An exception of the response is an interrupted connection
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             next = ValueTask.FromException<bool>(ex);
         }

@@ -162,9 +162,7 @@ internal static class ServiceWorkerMessaging
             {
                 completion.Complete(await operation().ConfigureAwait(true));
             }
-#pragma warning disable CA1031 // The operation fails as if the client was discarded
             catch (Exception)
-#pragma warning restore CA1031
             {
                 completion.Complete(default);
             }

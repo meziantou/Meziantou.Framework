@@ -417,9 +417,7 @@ public abstract class ScriptEngine
             {
                 LoadModuleScriptGraph(script, success => onComplete(success ? script : null));
             }
-#pragma warning disable CA1031 // An exception thrown by the engine is a failure of the graph
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 ScriptErrors.Report(ex, global);
                 onComplete(null);

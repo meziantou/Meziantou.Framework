@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the flags of WebGPU
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
 /// <summary>The usages of a buffer (a combination of flags) (<c>GPUBufferUsage</c>).</summary>

@@ -34,8 +34,6 @@ using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.BloomFilters;
 
-#pragma warning disable MA0048 // File name must match type name
-
 public partial interface IBloomFilter
 {
     double GetEstimateCount();

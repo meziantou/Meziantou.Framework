@@ -92,7 +92,6 @@ public partial class Assert
     }
 
     /// <summary>Compatibility shim for xUnit. Asserts that an event with exactly the specified event args type is raised.</summary>
-    [SuppressMessage("Design", "CA1030:Use events where appropriate")]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static RaisedEvent<TEventArgs> Raises<TEventArgs>(Action<EventHandler<TEventArgs>> attach, Action<EventHandler<TEventArgs>> detach, Action action, string? message = null, [CallerArgumentExpression(nameof(action))] string? actionExpression = null)
         where TEventArgs : EventArgs
@@ -101,7 +100,6 @@ public partial class Assert
     }
 
     /// <summary>Compatibility shim for xUnit. Asserts that an event with exactly the specified event args type is raised by the asynchronous action.</summary>
-    [SuppressMessage("Design", "CA1030:Use events where appropriate")]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static async Task<RaisedEvent<TEventArgs>> RaisesAsync<TEventArgs>(Action<EventHandler<TEventArgs>> attach, Action<EventHandler<TEventArgs>> detach, Func<Task> action, string? message = null, [CallerArgumentExpression(nameof(action))] string? actionExpression = null)
         where TEventArgs : EventArgs
@@ -110,7 +108,6 @@ public partial class Assert
     }
 
     /// <summary>Compatibility shim for xUnit. Asserts that an event is raised.</summary>
-    [SuppressMessage("Design", "CA1030:Use events where appropriate")]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static RaisedEvent<EventArgs> RaisesAny(Action<EventHandler> attach, Action<EventHandler> detach, Action action, string? message = null, [CallerArgumentExpression(nameof(action))] string? actionExpression = null)
     {
@@ -118,7 +115,6 @@ public partial class Assert
     }
 
     /// <summary>Compatibility shim for xUnit. Asserts that an event with an event args type assignable to the specified type is raised.</summary>
-    [SuppressMessage("Design", "CA1030:Use events where appropriate")]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static RaisedEvent<TEventArgs> RaisesAny<TEventArgs>(Action<EventHandler<TEventArgs>> attach, Action<EventHandler<TEventArgs>> detach, Action action, string? message = null, [CallerArgumentExpression(nameof(action))] string? actionExpression = null)
         where TEventArgs : EventArgs
@@ -127,7 +123,6 @@ public partial class Assert
     }
 
     /// <summary>Compatibility shim for xUnit. Asserts that an event is raised by the asynchronous action.</summary>
-    [SuppressMessage("Design", "CA1030:Use events where appropriate")]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static async Task<RaisedEvent<EventArgs>> RaisesAnyAsync(Action<EventHandler> attach, Action<EventHandler> detach, Func<Task> action, string? message = null, [CallerArgumentExpression(nameof(action))] string? actionExpression = null)
     {
@@ -135,7 +130,6 @@ public partial class Assert
     }
 
     /// <summary>Compatibility shim for xUnit. Asserts that an event with an event args type assignable to the specified type is raised by the asynchronous action.</summary>
-    [SuppressMessage("Design", "CA1030:Use events where appropriate")]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static async Task<RaisedEvent<TEventArgs>> RaisesAnyAsync<TEventArgs>(Action<EventHandler<TEventArgs>> attach, Action<EventHandler<TEventArgs>> detach, Func<Task> action, string? message = null, [CallerArgumentExpression(nameof(action))] string? actionExpression = null)
         where TEventArgs : EventArgs

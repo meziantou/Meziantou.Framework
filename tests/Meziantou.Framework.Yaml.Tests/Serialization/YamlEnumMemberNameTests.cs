@@ -32,13 +32,11 @@ public sealed class YamlEnumMemberNameTests
         Alias = Second,
     }
 
-#pragma warning disable CA1708 // Identifiers should differ by more than case
     internal enum CaseOnlyNames
     {
         value = 1,
         Value = 2,
     }
-#pragma warning restore CA1708
 
     [Theory]
     [InlineData(typeof(CollidingCustomNames), "foo")]

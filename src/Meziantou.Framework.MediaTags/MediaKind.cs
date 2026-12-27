@@ -4,7 +4,6 @@ namespace Meziantou.Framework.MediaTags;
 /// Specifies the kind of media of an MP4 file, as stored in its <c>stik</c> item.
 /// </summary>
 /// <remarks>Other values are kept as they are read.</remarks>
-[SuppressMessage("Design", "CA1028:Enum storage should be Int32", Justification = "The value is stored in one byte")]
 public enum MediaKind : byte
 {
     /// <summary>A movie, as written by older versions of iTunes.</summary>

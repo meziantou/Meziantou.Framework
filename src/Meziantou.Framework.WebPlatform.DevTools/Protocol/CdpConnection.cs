@@ -218,9 +218,7 @@ internal sealed class CdpConnection : IDisposable
                 response = Serialize(CreateResponse(message.Id, message.SessionId, result));
 #pragma warning restore CA2000
             }
-#pragma warning disable CA1031 // The errors of the commands are reported to the client
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 Fail(message, new ProtocolException("Failed to convert response to JSON: " + ex.Message, ex));
                 return;

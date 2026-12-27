@@ -9,8 +9,6 @@
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <!-- The tests use the assertions of xUnit.net, as the tests of the Imaging backend whose helpers they share -->
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
-    <!-- Test method names describe behavior with underscores -->
-    <NoWarn>$(NoWarn);CA1707;CA1515;CA2007</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />

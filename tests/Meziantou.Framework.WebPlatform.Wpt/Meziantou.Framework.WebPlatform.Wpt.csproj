@@ -18,7 +18,7 @@
       counters were a fifth of the CPU time of the reftests
     -->
     <TieredPGO>false</TieredPGO>
-    <NoWarn>$(NoWarn);CA1707;CA1515;CA2007;CA1031;CA1812;CA1859;CA1305;CA1307;CA1310;CA1309;CA2201;CA1062;CA1508;CA1869</NoWarn>
+    <NoWarn>$(NoWarn);CA1859</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!--

@@ -8,7 +8,6 @@ namespace Meziantou.Framework;
 public static class EnumeratorExtensions
 {
     /// <summary>Creates a <see cref="List{T}"/> from the remaining elements in an enumerator.</summary>
-    [SuppressMessage("Design", "MA0016:Prefer return collection abstraction instead of implementation", Justification = "Like Enumerable.ToList<T>()")]
     [SuppressMessage("Design", "CA1002:Do not expose generic lists", Justification = "Like Enumerable.ToList<T>()")]
     public static List<T> ToList<T>(this IEnumerator<T> enumerator)
     {

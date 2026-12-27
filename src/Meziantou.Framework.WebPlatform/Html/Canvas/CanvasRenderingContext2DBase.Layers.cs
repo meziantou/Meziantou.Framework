@@ -4,7 +4,6 @@ using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 #pragma warning disable WEBPLATEXP0017 // The members of the proposal use each other
-#pragma warning disable WEBPLATEXP0021 // The CanvasFilter objects are a proposal
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 

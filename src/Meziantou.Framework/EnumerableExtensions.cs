@@ -395,7 +395,6 @@ public static partial class EnumerableExtensions
         return sequence is ICollection<T> collection ? collection : sequence.ToList();
     }
 
-    [SuppressMessage("Design", "MA0016:Prefer return collection abstraction instead of implementation", Justification = "Similar to Enumerable.ToList()")]
     public static async Task<List<T>> ToListAsync<T>(this Task<IEnumerable<T>> task)
     {
         ArgumentNullException.ThrowIfNull(task);

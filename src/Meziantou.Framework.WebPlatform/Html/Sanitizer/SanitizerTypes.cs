@@ -431,7 +431,6 @@ public readonly struct SanitizerAttribute : IUnionValue, IEquatable<SanitizerAtt
 }
 
 /// <summary>The SanitizerPI typedef: (DOMString or SanitizerProcessingInstruction).</summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Name defined by the specification")]
 public readonly struct SanitizerPI : IUnionValue, IEquatable<SanitizerPI>
 {
     private SanitizerPI(object value) => Value = value;

@@ -5,8 +5,6 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
-#pragma warning disable IL2026, IL3050 // SignedXml: the tests and the fuzz targets are not trimmed
-
 namespace Meziantou.Framework.Pdf.TrustedLists;
 
 /// <summary>Builds trusted lists (ETSI TS 119 612) signed with XAdES, for the tests and the fuzz targets.</summary>

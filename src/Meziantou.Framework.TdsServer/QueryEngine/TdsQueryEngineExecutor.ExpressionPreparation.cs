@@ -34,32 +34,38 @@ internal sealed partial class TdsQueryEngineExecutor
     }
 
     /// <summary>Gives their final names to the parameters of a translated query, and prepares its expression with <see cref="PrepareExpression"/>.</summary>
-    private static IQueryable PrepareQuery(IQueryable query)
+    private static IQueryable PrepareQuery(IQueryable query, CancellationToken cancellationToken)
     {
-        var expression = new ParameterNameVisitor().Visit(PrepareExpression(query.Expression));
+        var expression = new ParameterNameVisitor().Visit(PrepareExpression(query.Expression, cancellationToken));
         return query.Provider.CreateQuery(expression);
     }
 
     /// <summary>
-    /// Checks the size of an expression, and evaluates once the values that it uses several times.
+    /// Checks the size of an expression, evaluates once the values that it uses several times, and stops the query when it is canceled.
     /// </summary>
     /// <remarks>
     /// The translation uses the same <see cref="Expression"/> instance several times when an operation needs a value more
     /// than once, for instance to test whether it is NULL before calling a method. A query provider such as EF Core knows
     /// these shapes, but a compiled expression evaluates the value each time, so nested functions would double the work
-    /// at each level. LINQ to objects accepts any expression, so the value is stored in a variable.
+    /// at each level. LINQ to objects accepts any expression, so the value is stored in a variable, and the token is
+    /// checked in the query itself. The other query providers get the token from <see cref="TdsQueryEngineOptions.MaterializeAsync"/>.
     /// </remarks>
-    private static Expression PrepareExpression(Expression expression)
+    private static Expression PrepareExpression(Expression expression, CancellationToken cancellationToken)
     {
         var collector = new SharedExpressionCollector();
         collector.Visit(expression);
-        if (collector.IsCompiled)
+        if (!collector.IsLinqToObjects)
         {
-            return collector.SharedExpressions.Count == 0 ? expression : new SharedExpressionVisitor(collector.SharedExpressions).Visit(expression);
+            new BoundedExpressionVisitor().Visit(expression);
+            return expression;
         }
 
-        new BoundedExpressionVisitor().Visit(expression);
-        return expression;
+        if (!collector.HasStatements && collector.SharedExpressions.Count > 0)
+        {
+            expression = new SharedExpressionVisitor(collector.SharedExpressions).Visit(expression);
+        }
+
+        return new CancellationVisitor(cancellationToken).Visit(expression);
     }
 
     /// <summary>Combines the operands of AND or OR. Both are associative, so the result and the evaluation order do not depend on the shape of the tree.</summary>
@@ -118,15 +124,21 @@ internal sealed partial class TdsQueryEngineExecutor
         public Dictionary<LambdaExpression, HashSet<Expression>> SharedExpressions { get; } = [];
 
         /// <summary>Whether the expression is compiled: no part of it is translated by another query provider than LINQ to objects.</summary>
-        public bool IsCompiled { get; private set; } = true;
+        public bool IsLinqToObjects { get; private set; } = true;
+
+        /// <summary>Whether the expression contains statements, which a scalar function of the application can use: a value can change between two evaluations.</summary>
+        public bool HasStatements { get; private set; }
 
         protected override Expression VisitNode(Expression node)
         {
-            if (node.NodeType is ExpressionType.Extension or ExpressionType.Assign or ExpressionType.Block or ExpressionType.Loop or ExpressionType.Switch or ExpressionType.Try or ExpressionType.Goto or ExpressionType.Label)
+            if (node.NodeType is ExpressionType.Extension)
             {
-                // The query roots of the other providers are extensions. The others are statements, which a scalar function
-                // of the application can use: a value can change between two evaluations.
-                IsCompiled = false;
+                // The query roots of the other providers are extensions
+                IsLinqToObjects = false;
+            }
+            else if (node.NodeType is ExpressionType.Assign or ExpressionType.Block or ExpressionType.Loop or ExpressionType.Switch or ExpressionType.Try or ExpressionType.Goto or ExpressionType.Label)
+            {
+                HasStatements = true;
             }
 
             if (_visited is not null && CanBeStored(node) && !_visited.Add(node))
@@ -142,7 +154,7 @@ internal sealed partial class TdsQueryEngineExecutor
         {
             if (node.Value is IQueryable and not EnumerableQuery)
             {
-                IsCompiled = false;
+                IsLinqToObjects = false;
             }
 
             return node;

@@ -3694,7 +3694,7 @@ public sealed class TdsQueryEngineTests
             Fragment
             <item id="1">Alpha</item>
             """,
-            expectedMaterializedQueries: "XmlDocumentRow[].Where(xmlDocumentRow => (xmlDocumentRow.Id == 1)).Select(xmlDocumentRow2 => new TdsProjection() {Fragment = XmlQueryCore(Convert(xmlDocumentRow2.Payload, Object), \"/root/item[@id=\"1\"]\")})");
+            expectedMaterializedQueries: "XmlDocumentRow[].Where(xmlDocumentRow => (xmlDocumentRow.Id == 1)).Select(xmlDocumentRow2 => new TdsProjection() {Fragment = XmlQueryCore(Convert(xmlDocumentRow2.Payload, Object), \"/root/item[@id=\"1\"]\", value(Meziantou.Framework.Tds.QueryEngine.XmlMethodContext+CapturedXmlMethodContext).Context)})");
     }
 
     [Fact]
@@ -3789,7 +3789,7 @@ public sealed class TdsQueryEngineTests
             ItemValue
             Beta
             """,
-            expectedMaterializedQueries: "XmlDocumentRow[].Where(xmlDocumentRow => (xmlDocumentRow.Id == 1)).Select(xmlDocumentRow2 => new TdsProjection() {ItemValue = Convert(XmlValueCore(Convert(xmlDocumentRow2.Payload, Object), \"(/root/item[@id=\"2\"]/text())[1]\", System.String), String)})");
+            expectedMaterializedQueries: "XmlDocumentRow[].Where(xmlDocumentRow => (xmlDocumentRow.Id == 1)).Select(xmlDocumentRow2 => new TdsProjection() {ItemValue = Convert(XmlValueCore(Convert(xmlDocumentRow2.Payload, Object), \"(/root/item[@id=\"2\"]/text())[1]\", System.String, value(Meziantou.Framework.Tds.QueryEngine.XmlMethodContext+CapturedXmlMethodContext).Context), String)})");
     }
 
     [Fact]
@@ -3811,7 +3811,7 @@ public sealed class TdsQueryEngineTests
             Id
             1
             """,
-            expectedMaterializedQueries: "XmlDocumentRow[].Where(xmlDocumentRow => (XmlExistCore(Convert(xmlDocumentRow.Payload, Object), \"/root/item[@id=2]\") == 1)).Select(xmlDocumentRow2 => new TdsProjection() {Id = xmlDocumentRow2.Id})");
+            expectedMaterializedQueries: "XmlDocumentRow[].Where(xmlDocumentRow => (XmlExistCore(Convert(xmlDocumentRow.Payload, Object), \"/root/item[@id=2]\", value(Meziantou.Framework.Tds.QueryEngine.XmlMethodContext+CapturedXmlMethodContext).Context) == 1)).Select(xmlDocumentRow2 => new TdsProjection() {Id = xmlDocumentRow2.Id})");
     }
 
     [Fact]
@@ -3836,7 +3836,7 @@ public sealed class TdsQueryEngineTests
             1
             2
             """,
-            expectedMaterializedQueries: "XmlDocumentRow[].SelectMany(xmlDocumentRow => XmlNodesCore(Convert(xmlDocumentRow.Payload, Object), \"/root/item\").Select(sqlXmlValue => new TdsProjection() {Item = sqlXmlValue}), (xmlDocumentRow2, projection) => new TdsCarrier() {xml_docs = xmlDocumentRow2, n = projection}).Where(carrier => (carrier.xml_docs.Id == 1)).OrderBy(carrier2 => Convert(XmlValueCore(Convert(carrier2.n.Item, Object), \"(@id)[1]\", System.Int32), Int32)).Select(carrier3 => new TdsProjection() {ItemId = Convert(XmlValueCore(Convert(carrier3.n.Item, Object), \"(@id)[1]\", System.Int32), Int32)})");
+            expectedMaterializedQueries: "XmlDocumentRow[].SelectMany(xmlDocumentRow => XmlNodesCore(Convert(xmlDocumentRow.Payload, Object), \"/root/item\", value(Meziantou.Framework.Tds.QueryEngine.XmlMethodContext+CapturedXmlMethodContext).Context).Select(sqlXmlValue => new TdsProjection() {Item = sqlXmlValue}), (xmlDocumentRow2, projection) => new TdsCarrier() {xml_docs = xmlDocumentRow2, n = projection}).Where(carrier => (carrier.xml_docs.Id == 1)).OrderBy(carrier2 => Convert(XmlValueCore(Convert(carrier2.n.Item, Object), \"(@id)[1]\", System.Int32, value(Meziantou.Framework.Tds.QueryEngine.XmlMethodContext+CapturedXmlMethodContext).Context), Int32)).Select(carrier3 => new TdsProjection() {ItemId = Convert(XmlValueCore(Convert(carrier3.n.Item, Object), \"(@id)[1]\", System.Int32, value(Meziantou.Framework.Tds.QueryEngine.XmlMethodContext+CapturedXmlMethodContext).Context), Int32)})");
     }
 
     [Fact]
@@ -5771,7 +5771,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("UPDATE products SET Price = 1 + 1 WHERE 1 = 1")]
     [InlineData("INSERT INTO products (Id, Name) VALUES (3, 'x')")]
     [InlineData("DELETE FROM products")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_DataModification_DoesNotReadTheTarget_DoesNotRequireTheReadPermission(string commandText)
     {
         var queryEngineOptions = CreateWritableQueryEngineOptions(CreateProducts());
@@ -5785,7 +5784,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("INSERT INTO PRODUCTS (Id, Name) VALUES (3, 'x')", "QueryRootInsert products")]
     [InlineData("UPDATE PRODUCTS SET Name = Name", "QueryRootUpdate products;QueryRoot products")]
     [InlineData("DELETE FROM Products WHERE Id = 1", "QueryRootDelete products;QueryRoot products")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_IsAuthorized_ReceivesTheRegisteredName(string commandText, string expectedResources)
     {
         var resources = new List<string>();
@@ -5821,7 +5819,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("SELECT CAST(Name AS int) AS X FROM customers")]
     [InlineData("SELECT Id FROM customers WHERE TAN(Name) = 0")]
     [InlineData("SELECT CAST(Name AS uniqueidentifier) AS X FROM customers")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_ConversionError_DoesNotContainTheValue(string commandText)
     {
         var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), commandText);
@@ -5834,7 +5831,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("SELECT JSON_VALUE('{\"a\":1,\"a\":2}', '$.a') AS X FROM customers", "several members with the same name")]
     [InlineData("SELECT JSON_QUERY('{\"b\":{\"a\":1,\"a\":2}}', '$.b.a') AS X FROM customers", "several members with the same name")]
     [InlineData("SELECT JSON_PATH_EXISTS('{\"a\":1,\"a\":2}', '$.*') AS X FROM customers", "several members with the same name")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_JsonFunctions_DuplicateMemberNames_ReturnAnError(string commandText, string expectedMessage)
     {
         var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), commandText);
@@ -5845,7 +5841,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("JSON_VALUE")]
     [InlineData("JSON_QUERY")]
     [InlineData("JSON_PATH_EXISTS")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_JsonFunctions_PathThatSelectsTooManyNodes_ReturnsAnError(string functionName)
     {
         var json = string.Concat(Enumerable.Repeat("[", 60)) + "1,2,3" + string.Concat(Enumerable.Repeat("]", 60));
@@ -5859,7 +5854,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("JSON_PATH_EXISTS(Payload, '$[0]')")]
     [InlineData("JSON_VALUE_OR_EMPTY(Payload, '$[0]')")]
     [InlineData("JSON_VALUE_OR_EMPTY(JSON_VALUE_OR_EMPTY(Payload, '$[0]'), '$[0]')")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_JsonFunctions_AreCanceledWithTheQuery(string expression)
     {
         using var cancellationTokenSource = new CancellationTokenSource();
@@ -5877,6 +5871,166 @@ public sealed class TdsQueryEngineTests
             return new JsonDocumentRow(id, "[1]");
         }).AsQueryable());
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExecuteSqlBatchAsync(queryEngineOptions, $"SELECT {expression} AS X FROM canceled", cancellationTokenSource.Token));
+    }
+
+    /// <summary>The rows are read by the query itself, and the materializer ignores the token, so only the query can throw.</summary>
+    [Theory]
+    [InlineData("SELECT Id FROM counted WHERE Id < 0")]
+    [InlineData("SELECT TOP (1) Id FROM counted WHERE Id < 0 ORDER BY Id")]
+    [InlineData("SELECT Name FROM counted GROUP BY Name HAVING COUNT(*) < 0")]
+    [InlineData("SELECT c.Id FROM customers c WHERE EXISTS (SELECT 1 AS X FROM counted n WHERE n.Id < 0)")]
+    [InlineData("SELECT c.Id FROM customers c WHERE NOT EXISTS (SELECT 1 AS X FROM counted n WHERE n.Id > 0 AND n.Name = c.Name)")]
+    [InlineData("SELECT c.Id FROM customers c WHERE c.Id IN (SELECT n.Id FROM counted n WHERE n.Id < 0)")]
+    [InlineData("SELECT d.Id FROM (SELECT Id FROM counted WHERE Id < 0) AS d")]
+    [InlineData("WITH d AS (SELECT Id FROM counted WHERE Id < 0) SELECT Id FROM d")]
+    [InlineData("SELECT Id FROM customers WHERE Id < 0 UNION SELECT Id FROM counted WHERE Id < 0")]
+    [InlineData("SELECT a.Id FROM customers a INNER JOIN counted b ON a.Id = b.Id WHERE a.Id < 0")]
+    [InlineData("UPDATE writable SET Name = 'x' WHERE Id < 0")]
+    [InlineData("DELETE FROM writable WHERE Id < 0")]
+    [InlineData("INSERT INTO writable (Id) SELECT Id FROM counted WHERE Id < 0")]
+    [InlineData("INSERT INTO writable (Id) VALUES ((SELECT COUNT(*) FROM counted WHERE Id < 0))")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_CanceledQueryThatReturnsNoRow_StopsReadingItsSources(string commandText)
+    {
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var count = 0;
+        var queryEngineOptions = CreateQueryEngineOptions();
+        queryEngineOptions.MaterializeAsync = (query, _) => ValueTask.FromResult<IReadOnlyList<object?>>([.. query.Cast<object?>()]);
+        queryEngineOptions.AddQueryRoot("counted", context => GetRows().AsQueryable());
+        queryEngineOptions.AddQueryRoot("writable", context => GetRows().AsQueryable(), new TdsQueryRootWriteHandlers<Product>
+        {
+            Insert = (context, rows, cancellationToken) => ValueTask.CompletedTask,
+            Update = (context, rows, cancellationToken) => ValueTask.CompletedTask,
+            Delete = (context, rows, cancellationToken) => ValueTask.CompletedTask,
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExecuteSqlBatchAsync(queryEngineOptions, commandText, cancellationTokenSource.Token));
+        Assert.Equal(10, count);
+
+        IEnumerable<Product> GetRows()
+        {
+            for (var id = 1; id <= 1000; id++)
+            {
+                if (++count == 10)
+                {
+                    cancellationTokenSource.Cancel();
+                }
+
+                yield return new Product { Id = id, Name = "Name" };
+            }
+        }
+    }
+
+    /// <summary>All the keys are equal, so a join produces many rows without reading its sources again.</summary>
+    [Theory]
+    [InlineData("INNER JOIN")]
+    [InlineData("LEFT JOIN")]
+    [InlineData("RIGHT JOIN")]
+#if NET11_0_OR_GREATER
+    [InlineData("FULL JOIN")]
+#endif
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_CanceledJoinThatReturnsNoRow_StopsProducingRows(string join)
+    {
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var count = 0;
+        var queryEngineOptions = CreateQueryEngineOptions();
+        Func<string, bool> isSelected = _ =>
+        {
+            if (++count == 10)
+            {
+                cancellationTokenSource.Cancel();
+            }
+
+            return false;
+        };
+        queryEngineOptions.AddScalarFunction("IS_SELECTED", arguments => System.Linq.Expressions.Expression.Condition(
+            System.Linq.Expressions.Expression.Invoke(System.Linq.Expressions.Expression.Constant(isSelected), arguments[0]),
+            System.Linq.Expressions.Expression.Constant(1),
+            System.Linq.Expressions.Expression.Constant(0)));
+        queryEngineOptions.AddQueryRoot("rows", context => Enumerable.Range(1, 100).Select(id => new Customer(id, "Name")).ToArray().AsQueryable());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExecuteSqlBatchAsync(queryEngineOptions, $"SELECT a.Id FROM [rows] a {join} [rows] b ON a.Name = b.Name WHERE IS_SELECTED(a.Name) = 1", cancellationTokenSource.Token));
+        Assert.Equal(10, count);
+    }
+
+    [Theory]
+    [InlineData("SELECT Payload.query('//b') AS X FROM canceled")]
+    [InlineData("SELECT Payload.value('(//b)[1]', 'int') AS X FROM canceled")]
+    [InlineData("SELECT Id FROM canceled WHERE Payload.exist('//*[count(//*) = -1]') = 1")]
+    [InlineData("SELECT x.Id FROM canceled x CROSS APPLY x.Payload.nodes('//b') AS n(Item)")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_XmlMethods_AreCanceledWithTheQuery(string commandText)
+    {
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var queryEngineOptions = CreateQueryEngineOptions();
+        queryEngineOptions.MaterializeAsync = (query, _) => ValueTask.FromResult<IReadOnlyList<object?>>([.. query.Cast<object?>()]);
+
+        // The source has another provider, so only the XML method can throw
+        var source = Enumerable.Range(1, 1).Select(id =>
+        {
+            cancellationTokenSource.Cancel();
+            return new XmlDocumentRow(id, "<a><b>1</b></a>");
+        }).AsQueryable();
+        queryEngineOptions.AddQueryRoot("canceled", context => new OtherProviderQueryable<XmlDocumentRow>(source, expression: null));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExecuteSqlBatchAsync(queryEngineOptions, commandText, cancellationTokenSource.Token));
+    }
+
+    [Theory]
+    [InlineData("<a><b><c/></b><d>1</d></a>", "/a", "<a><b><c /></b><d>1</d></a>")]
+    [InlineData("<a>\n  <b> x </b>\n</a>", "/a", "<a>\n  <b> x </b>\n</a>")]
+    [InlineData("<a><b>x\ny&#xD;z</b></a>", "/a", "<a><b>x\ny&#xD;z</b></a>")]
+    [InlineData("<a><b c=\"1\">x</b></a>", "//@c", "c=\"1\"")]
+    [InlineData("<p:a xmlns:p=\"urn:p\"><p:b/></p:a>", "/*/*", "<p:b xmlns:p=\"urn:p\" />")]
+    [InlineData("<a><b/><!--c--><?d e?>f</a>", "/a/node()", "<b /><!--c--><?d e?>f")]
+    [InlineData("<a><b><c/></b><b><c/></b></a>", "/a/b", "<b><c /></b><b><c /></b>")]
+    [InlineData("<a>1<![CDATA[<2>]]>3<b/><![CDATA[4]]></a>", "/a", "<a>1&lt;2&gt;3<b />4</a>")]
+    [InlineData("<a>1<![CDATA[<2>]]>3<b/><![CDATA[4]]></a>", "/a/text()", "1&lt;2&gt;34")]
+    [InlineData("<p:a xmlns:p=\"urn:p\" xmlns=\"urn:d\"><b><p:c p:d=\"1\"/></b></p:a>", "/*/*", "<b xmlns=\"urn:d\"><p:c p:d=\"1\" xmlns:p=\"urn:p\" /></b>")]
+    public async Task QueryEngine_XmlMethods_KeepTheWhitespaceOfTheDocument(string xml, string path, string expected)
+    {
+        var queryEngineOptions = CreateQueryEngineOptions();
+        queryEngineOptions.AddQueryRoot("documents", context => new[] { new XmlDocumentRow(1, xml) }.AsQueryable());
+
+        var query = await ExecuteSqlBatchAsync(queryEngineOptions, $"SELECT Payload.query('{path}') AS X FROM documents");
+        Assert.Null(query.Error);
+        Assert.Equal<object?>(expected, Assert.Single(Assert.Single(query.ResultSets).Rows)[0]);
+
+        var nodes = await ExecuteSqlBatchAsync(queryEngineOptions, $"SELECT n.Item AS X FROM documents d CROSS APPLY d.Payload.nodes('{path}') AS n(Item)");
+        Assert.Null(nodes.Error);
+        Assert.Equal<object?>(expected, string.Concat(Assert.Single(nodes.ResultSets).Rows.Select(row => row[0])));
+
+        var value = await ExecuteSqlBatchAsync(queryEngineOptions, $"SELECT Payload.value('({path})[1]', 'xml') AS X FROM documents");
+        Assert.Null(value.Error);
+        Assert.StartsWith((string)Assert.Single(Assert.Single(value.ResultSets).Rows)[0]!, expected);
+    }
+
+    [Fact]
+    public async Task QueryEngine_XmlMethods_NestedDocument_ReturnsATextOfTheSizeOfTheDocument()
+    {
+        const int Depth = 2000;
+        var queryEngineOptions = CreateQueryEngineOptions();
+        var xml = string.Concat(Enumerable.Repeat("<a>", Depth)) + "<b />" + string.Concat(Enumerable.Repeat("</a>", Depth));
+        queryEngineOptions.AddQueryRoot("documents", context => new[] { new XmlDocumentRow(1, xml) }.AsQueryable());
+
+        var result = await ExecuteSqlBatchAsync(queryEngineOptions, "SELECT Payload.query('/a') AS X FROM documents");
+        Assert.Equal<object?>(xml, Assert.Single(Assert.Single(result.ResultSets).Rows)[0]);
+    }
+
+    [Theory]
+    [InlineData("SELECT Payload.query('//a') AS X FROM documents")]
+    [InlineData("SELECT d.Id FROM documents d CROSS APPLY d.Payload.nodes('//a') AS n(Item)")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_XmlMethods_LimitTheSizeOfTheSelectedNodes(string commandText)
+    {
+        // A node contains its descendants, so the size of the selected nodes is the square of the size of the document
+        const int Depth = 7000;
+        var queryEngineOptions = CreateQueryEngineOptions();
+        var xml = string.Concat(Enumerable.Repeat("<a>", Depth)) + string.Concat(Enumerable.Repeat("</a>", Depth));
+        queryEngineOptions.AddQueryRoot("documents", context => new[] { new XmlDocumentRow(1, xml) }.AsQueryable());
+
+        var result = await ExecuteSqlBatchAsync(queryEngineOptions, commandText);
+        Assert.Contains("The nodes selected by the XML methods are too large", result.Error?.Message);
     }
 
     [Theory]

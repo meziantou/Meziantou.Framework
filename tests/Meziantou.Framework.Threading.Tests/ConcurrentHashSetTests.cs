@@ -54,7 +54,6 @@ public class ConcurrentHashSetTests
     }
 
     [Fact]
-    [SuppressMessage("Assertions", "xUnit2017:Do not use Contains() to check if a value exists in a collection", Justification = "Testing the comparer-aware Contains method directly")]
     public void EdgeCases()
     {
         var set = new ConcurrentHashSet<string>(StringComparer.OrdinalIgnoreCase);

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Ppmd;
@@ -15,7 +14,6 @@ internal abstract class PpmdDecoderStreamBase : ReadOnlyStreamBase
     /// </summary>
     private const int MaxSymbolLength = 512;
 
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed unless the stream stays open")]
     private readonly Stream _input;
     private readonly bool _leaveOpen;
     private PpmdStreamByteSource? _source;

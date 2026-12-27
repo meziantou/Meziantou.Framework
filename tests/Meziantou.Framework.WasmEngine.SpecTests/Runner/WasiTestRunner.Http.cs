@@ -139,7 +139,6 @@ internal static partial class WasiTestRunner
         }
 
         /// <summary>Sends a request to the service, and compares its response: the status, the expected headers (a subset), and the body.</summary>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2025:Ensure tasks using IDisposable instances complete before the instances are disposed", Justification = "The request is awaited before it is disposed")]
         public string? Request(JsonElement operation, TimeSpan timeout)
         {
             if (_requests is null)

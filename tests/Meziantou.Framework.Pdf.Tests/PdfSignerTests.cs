@@ -3271,7 +3271,6 @@ public sealed class PdfSignerTests
         Assert.False(IsSignedByTrustedSigner(changed.ToArray(), certificate));
     }
 
-#pragma warning disable xUnit1013 // An example of the documentation, called by DocumentationImageTests
     #region PdfSigning_Verify
     public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trustedRoot)
     {
@@ -3298,7 +3297,6 @@ public sealed class PdfSignerTests
         return false;
     }
     #endregion
-#pragma warning restore xUnit1013
 
     [Fact]
     public void TheContentOfAPageIsNeverPartOfAnAnnotation()

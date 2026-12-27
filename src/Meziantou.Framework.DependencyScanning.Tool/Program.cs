@@ -266,9 +266,7 @@ internal static class Program
                 {
                     throw;
                 }
-#pragma warning disable CA1031 // One unreachable registry must not abort the whole run
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     context.Diagnostics.ReportFailure($"Unable to update {dependency}: {ex.Message}");
                     return;
@@ -297,9 +295,7 @@ internal static class Program
                 {
                     throw;
                 }
-#pragma warning disable CA1031 // A failing lock file must not hide the updates that succeeded
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     context.Diagnostics.ReportFailure($"Unable to update lock files: {ex.Message}");
                 }
@@ -408,9 +404,7 @@ internal static class Program
                 {
                     throw;
                 }
-#pragma warning disable CA1031 // One unreachable registry must not abort the whole listing
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     context.Diagnostics.ReportFailure($"Unable to check {dependency}: {ex.Message}");
                 }

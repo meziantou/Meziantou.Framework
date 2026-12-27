@@ -347,9 +347,7 @@ public sealed class ViewTransition
             {
                 callbackPromise = callback();
             }
-#pragma warning disable CA1031 // The exception rejects the promise (https://webidl.spec.whatwg.org/#invoke-a-callback-function)
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 callbackPromise = new RejectedPromise(ex);
             }

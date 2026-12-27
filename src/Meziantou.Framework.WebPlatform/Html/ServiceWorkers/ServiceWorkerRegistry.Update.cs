@@ -237,9 +237,7 @@ internal sealed partial class ServiceWorkerRegistry
         {
             return await Fetching.FetchAsync(request, CancellationToken.None).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // A failure of the fetch is a network error
         catch (Exception)
-#pragma warning restore CA1031
         {
             return FetchResponse.NetworkError();
         }

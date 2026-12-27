@@ -418,7 +418,6 @@ public sealed class VaryHeaderTests
 
     private sealed class StubHandler : HttpMessageHandler
     {
-        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership is transferred to the caller")]
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("content") };

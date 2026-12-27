@@ -121,9 +121,7 @@ internal sealed class RtcFrameEncoder : RtcFrameCodecs, IRtcFrameTransformClient
                 EncodeVideo(frame);
             }
         }
-#pragma warning disable CA1031 // A frame that the codec cannot encode is dropped
         catch (Exception ex) when (ex is not OutOfMemoryException)
-#pragma warning restore CA1031
         {
         }
         finally
@@ -141,9 +139,7 @@ internal sealed class RtcFrameEncoder : RtcFrameCodecs, IRtcFrameTransformClient
                 EncodeAudio(data);
             }
         }
-#pragma warning disable CA1031 // The samples that the codec cannot encode are dropped
         catch (Exception ex) when (ex is not OutOfMemoryException)
-#pragma warning restore CA1031
         {
         }
         finally
@@ -314,9 +310,7 @@ internal sealed class RtcFrameDecoder : RtcFrameCodecs, IRtcFrameTransformClient
                 DecodeAudio(packet);
             }
         }
-#pragma warning disable CA1031 // The frames come from the scripts: the ones that cannot be decoded are dropped
         catch (Exception ex) when (ex is not OutOfMemoryException)
-#pragma warning restore CA1031
         {
         }
     }

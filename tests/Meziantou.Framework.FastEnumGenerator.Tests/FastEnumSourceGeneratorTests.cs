@@ -1,4 +1,3 @@
-#pragma warning disable MA0101 // String contains an implicit end of line character
 #pragma warning disable CA5394 // Do not use insecure randomness
 using System.Collections;
 using System.Collections.Immutable;

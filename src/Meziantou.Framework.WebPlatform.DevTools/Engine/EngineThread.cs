@@ -173,9 +173,7 @@ internal sealed class EngineThread : IDisposable
                         didWork = true;
                     }
                 }
-#pragma warning disable CA1031 // An exception of a task of a page must not stop the thread of the other pages
                 catch (Exception)
-#pragma warning restore CA1031
                 {
                     didWork = true;
                 }
@@ -217,9 +215,7 @@ internal sealed class EngineThread : IDisposable
                 callback(state);
             }
         }
-#pragma warning disable CA1031 // The continuations report their own exceptions (to their tasks)
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
         finally

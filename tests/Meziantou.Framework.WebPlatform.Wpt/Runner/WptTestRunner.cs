@@ -18,9 +18,7 @@ namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
 /// prepares them (when the parser reaches their end tag, or when a script inserts them), and the event loop runs (with
 /// virtual time for timers) until testharness.js reports the results.
 /// </summary>
-#pragma warning disable CA1001 // The engine is disposed at the end of Run
 internal sealed partial class WptTestRunner
-#pragma warning restore CA1001
 {
     private const string ReportScript = """
         (function () {

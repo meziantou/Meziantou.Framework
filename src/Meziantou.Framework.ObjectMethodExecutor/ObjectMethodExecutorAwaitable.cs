@@ -60,7 +60,6 @@ public readonly struct ObjectMethodExecutorAwaitable
     }
 
     /// <summary>Provides an awaiter that supports the await pattern.</summary>
-    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "")]
     public readonly struct Awaiter : ICriticalNotifyCompletion
     {
         private readonly object _customAwaiter;

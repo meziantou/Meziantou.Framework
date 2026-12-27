@@ -142,9 +142,7 @@ internal sealed partial class ServiceWorkerRegistry
                 // The registrations of the credentialless iframes are not persisted: they live as long as their page
                 stored = IsPersisted(storageKey) ? Backend.GetRegistrations(storageKey.Origin) : [];
             }
-#pragma warning disable CA1031 // A backend that cannot be read has no registration
             catch (Exception)
-#pragma warning restore CA1031
             {
                 stored = [];
             }
@@ -239,9 +237,7 @@ internal sealed partial class ServiceWorkerRegistry
                 {
                     Backend.DeleteRegistration(registration.StorageKey.Origin, registration.Scope);
                 }
-#pragma warning disable CA1031 // The registration is removed from memory anyway
                 catch (Exception)
-#pragma warning restore CA1031
                 {
                 }
 
@@ -360,9 +356,7 @@ internal sealed partial class ServiceWorkerRegistry
                     Backend.SaveRegistration(registration.StorageKey.Origin, stored);
                 }
             }
-#pragma warning disable CA1031 // The registration is kept in memory anyway
             catch (Exception)
-#pragma warning restore CA1031
             {
             }
         }
@@ -631,9 +625,7 @@ internal sealed partial class ServiceWorkerRegistry
                     break;
             }
         }
-#pragma warning disable CA1031 // An unexpected failure rejects the promise of the job
         catch (Exception)
-#pragma warning restore CA1031
         {
             RejectJobPromise(job, static () => new TypeErrorException("The service worker job failed"));
             FinishJob(job);
@@ -653,9 +645,7 @@ internal sealed partial class ServiceWorkerRegistry
             {
                 await action().ConfigureAwait(false);
             }
-#pragma warning disable CA1031 // The exceptions of an algorithm that runs in parallel are ignored
             catch (Exception)
-#pragma warning restore CA1031
             {
             }
             finally
@@ -1220,9 +1210,7 @@ internal sealed partial class ServiceWorkerRegistry
                     Backend.DeleteRegistration(storageKey.Origin, stored.ScopeUrl);
                 }
             }
-#pragma warning disable CA1031 // The registrations are removed from memory anyway
             catch (Exception)
-#pragma warning restore CA1031
             {
             }
 

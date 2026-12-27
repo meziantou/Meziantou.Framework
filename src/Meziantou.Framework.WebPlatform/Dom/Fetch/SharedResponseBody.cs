@@ -84,9 +84,7 @@ internal sealed class SharedResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> 
             // The source can reuse the memory of the chunk for the next one, that another branch reads
             next = await _source.ReadAsync().ConfigureAwait(false) is { } chunk ? new Position(chunk.ToArray()) : null;
         }
-#pragma warning disable CA1031 // The branches fail as the source
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             completion.SetException(ex);
             _ = completion.Task.Exception;

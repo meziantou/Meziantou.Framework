@@ -1,8 +1,6 @@
 #pragma warning disable CA1720
 #pragma warning disable CA1814
 #pragma warning disable CA1822
-#pragma warning disable CA3075
-#pragma warning disable MA0009
 #pragma warning disable MA0110
 #pragma warning disable SYSLIB1045
 using System.Collections;
@@ -4754,7 +4752,6 @@ public sealed partial class SerializerTests : SerializerTestsBase
         public T? Value { get; set; }
         public int Id { get; set; }
 
-        [SuppressMessage("Performance", "CA1812", Justification = "Used through typeof")]
         public sealed class Nested<TNested>;
     }
 

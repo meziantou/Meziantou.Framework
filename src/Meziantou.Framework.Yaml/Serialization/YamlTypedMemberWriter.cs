@@ -19,8 +19,6 @@ internal abstract class YamlTypedMemberWriter
     public abstract void Write(YamlWriter writer, object instance);
 
     /// <summary>Compiles the getter of a member whose converter is typed for its exact type, or returns <see langword="null"/>.</summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "The generic argument is the type of a member of a type the reflection-based contract already keeps.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported.")]
     public static YamlTypedMemberWriter? Create(YamlConverter converter, MemberInfo member, Type memberType, in YamlMemberWriteInfo info)
     {
         if (!RuntimeFeature.IsDynamicCodeSupported || member.DeclaringType is not { IsValueType: false, IsInterface: false } memberDeclaringType || memberDeclaringType.ContainsGenericParameters)

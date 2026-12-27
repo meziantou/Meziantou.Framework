@@ -240,9 +240,7 @@ public sealed class VirtualKeyboard : EventTarget
             {
                 rect = GetIntersection(provider.GetBoundingRect());
             }
-#pragma warning disable CA1031 // An error of the provider keeps the last geometry
             catch (Exception)
-#pragma warning restore CA1031
             {
                 return;
             }

@@ -67,13 +67,11 @@ internal sealed class ResourceBudget(long limit)
 
     public void Remove(long amount) => Interlocked.Add(ref _used, -amount);
 
-#pragma warning disable MA0197, S1215 // Do not call GC.Collect: the part of the unused objects is given back by their finalizers
     private static void CollectUnusedObjects()
     {
         GC.Collect();
         GC.WaitForPendingFinalizers();
     }
-#pragma warning restore MA0197, S1215
 }
 
 /// <summary>

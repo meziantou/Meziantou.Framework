@@ -42,6 +42,7 @@ namespace Meziantou.Framework.DnsServer.Hosting
         public int MaxConcurrentQueriesPerConnection { get => throw null; set { } }
         public int MaxConcurrentQuicConnections { get => throw null; set { } }
         public int MaxConcurrentUdpQueries { get => throw null; set { } }
+        public int MaxPendingQuicConnections { get => throw null; set { } }
         public int MaxUdpResponseSize { get => throw null; set { } }
         public System.TimeSpan QuicIdleTimeout { get => throw null; set { } }
         public System.TimeSpan TcpIdleTimeout { get => throw null; set { } }

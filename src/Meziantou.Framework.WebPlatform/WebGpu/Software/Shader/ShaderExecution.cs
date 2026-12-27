@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the runtime state of the shader interpreter
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Wgsl;

@@ -73,7 +73,6 @@ public sealed class RobotsFileTests
         #endregion
     }
 
-#pragma warning disable xUnit1051 // The documentation examples do not pass the test cancellation token
     [Fact]
     public async Task Documentation_ParseStream()
     {
@@ -123,7 +122,6 @@ public sealed class RobotsFileTests
         Assert.Single((await RobotsFile.ParseAsync(reader, default)).Groups);
         Assert.Single((await RobotsFile.ParseAsync(stream, null, default)).Groups);
     }
-#pragma warning restore xUnit1051
 
     [Fact]
     public void Documentation_UserAgentGroups()

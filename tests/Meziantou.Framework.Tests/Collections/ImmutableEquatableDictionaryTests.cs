@@ -1,5 +1,4 @@
 #pragma warning disable CS1718 // Comparison made to same variable
-#pragma warning disable xUnit2013 // Do not use equality check to check for collection size.
 using Meziantou.Framework.Collections;
 
 namespace Meziantou.Framework.Tests.Collections;
@@ -213,12 +212,10 @@ public sealed class ImmutableEquatableDictionaryTests
         var dict = new[] { ("a", 1) }.ToImmutableEquatableDictionary();
 
         Assert.False(dict.Equals(null));
-#pragma warning disable MFAS0007 // Preserve == and != operator validation
         Assert.False(dict == null);
         Assert.False(null == dict);
         Assert.True(dict != null);
         Assert.True(null != dict);
-#pragma warning restore MFAS0007
         Assert.False(dict.Equals((object?)null));
     }
 

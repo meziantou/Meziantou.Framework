@@ -1208,9 +1208,7 @@ internal static class EventDispatcher
                     @event.LegacyOutputDidListenersThrowFlag = true;
                 }
             }
-#pragma warning disable CA1031 // Exceptions thrown by listeners are reported and do not stop the dispatch
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 exception = ex;
             }

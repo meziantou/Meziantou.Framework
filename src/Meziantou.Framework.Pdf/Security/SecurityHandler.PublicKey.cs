@@ -277,9 +277,7 @@ internal sealed partial class SecurityHandler
     private static byte[] ComputePublicKeyFileKey(byte[] seed, List<byte[]> recipients, bool encryptMetadata, int keyLength)
     {
         // AES-256 uses SHA-256 for its 32-byte key (ISO 32000-2), the other algorithms SHA-1
-#pragma warning disable CA5350 // Do not use weak cryptographic algorithms: ISO 32000 defines the key of these algorithms with SHA-1
         using var hash = IncrementalHash.CreateHash(keyLength == 32 ? HashAlgorithmName.SHA256 : HashAlgorithmName.SHA1);
-#pragma warning restore CA5350
         hash.AppendData(seed);
         foreach (var recipient in recipients)
         {

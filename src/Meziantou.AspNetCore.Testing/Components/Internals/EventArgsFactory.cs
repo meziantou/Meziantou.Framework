@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Dom;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -12,7 +11,6 @@ namespace Meziantou.AspNetCore.Testing.Components.Internals;
 /// </summary>
 internal static class EventArgsFactory
 {
-    [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "The event args types are referenced by the event handlers")]
     public static EventArgs Create(Event domEvent, Type expectedType, IReadOnlyDictionary<string, Func<Event, EventArgs>> customFactories)
     {
         if (customFactories.TryGetValue(domEvent.Type, out var customFactory))

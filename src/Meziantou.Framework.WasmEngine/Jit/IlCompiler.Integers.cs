@@ -23,7 +23,6 @@ internal sealed partial class IlCompiler
     private static MethodInfo GetBitOperation(string name, params Type[] parameters) => typeof(BitOperations).GetMethod(name, parameters)!;
 
     /// <summary>Emits an integer instruction, or returns false.</summary>
-#pragma warning disable MA0051 // Method is too long: one case per instruction
     private bool TryEmitInteger(ushort op, int h)
     {
         switch (op)
@@ -313,7 +312,6 @@ internal sealed partial class IlCompiler
                 return false;
         }
     }
-#pragma warning restore MA0051
 
     private static ValueKind GetIntegerKind(bool is32) => is32 ? ValueKind.I32 : ValueKind.Bits;
 

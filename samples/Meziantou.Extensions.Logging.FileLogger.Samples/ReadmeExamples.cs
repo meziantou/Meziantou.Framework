@@ -2,8 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-#pragma warning disable CA1848 // Use the LoggerMessage delegates
-
 namespace Meziantou.Extensions.Logging.FileLogger.Samples;
 
 internal static class ReadmeExamples

@@ -1346,7 +1346,6 @@ public sealed class AssertEqualByStructureTests
         public string? Name { get; set; }
 
         [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The member name must differ only by case")]
-        [SuppressMessage("Naming", "CA1708:Identifiers should differ by more than case", Justification = "The member name must differ only by case")]
         public string? name { get; set; }
     }
 
@@ -1355,7 +1354,6 @@ public sealed class AssertEqualByStructureTests
         public string? Name { get; set; }
 
         [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The member name must differ only by case")]
-        [SuppressMessage("Naming", "CA1708:Identifiers should differ by more than case", Justification = "The member name must differ only by case")]
         public string? name { get; set; }
     }
 

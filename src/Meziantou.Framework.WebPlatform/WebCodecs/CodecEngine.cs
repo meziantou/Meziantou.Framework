@@ -204,9 +204,7 @@ internal sealed class CodecEngine<TImplementation> : IMediaCodecOwner
             {
                 _errorCallback(exception);
             }
-#pragma warning disable CA1031 // The exceptions of the callbacks of the scripts are reported
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 ScriptErrors.Report(ex, Global);
             }
@@ -220,9 +218,7 @@ internal sealed class CodecEngine<TImplementation> : IMediaCodecOwner
         {
             callback();
         }
-#pragma warning disable CA1031 // The exceptions of the callbacks of the scripts are reported
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             ScriptErrors.Report(ex, Global);
         }
@@ -366,9 +362,7 @@ internal sealed class CodecEngine<TImplementation> : IMediaCodecOwner
             Close(ex);
             return false;
         }
-#pragma warning disable CA1031 // A failure of the codec implementation closes the codec
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             Close(new DomException(ex.Message, "EncodingError"));
             return false;

@@ -145,9 +145,7 @@ public class CustomElementConstructor
                 InvokeCallback(element, kind, callback, arguments);
             }
         }
-#pragma warning disable CA1031 // "report the exception"
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             ReportException(ex, element.NodeDocument);
         }

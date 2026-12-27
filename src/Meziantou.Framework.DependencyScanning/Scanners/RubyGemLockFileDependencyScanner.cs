@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.DependencyScanning.Internals;
 using Meziantou.Framework.DependencyScanning.Locations;
@@ -49,7 +48,6 @@ public sealed partial class RubyGemLockFileDependencyScanner : DependencyScanner
     }
 
     // Bundler splits the version and the platform on the first '-'
-    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
     [GeneratedRegex("""^ {4}(?<name>[A-Za-z0-9][A-Za-z0-9_.-]*) \((?<version>[^-)]+)(?:-(?<platform>[^)]+))?\)$""", RegexOptions.CultureInvariant)]
     private static partial Regex LockDependencyRegex();
 }

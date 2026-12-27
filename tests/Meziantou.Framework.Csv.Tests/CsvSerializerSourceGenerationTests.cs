@@ -1594,7 +1594,6 @@ internal sealed class IgnoredCaseParameterModel(int value)
     public int Value { get; } = value;
 }
 
-[SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The names only differ by case")]
 internal sealed class AmbiguousMemberModel(int value)
 {
     public int Value { get; } = value;

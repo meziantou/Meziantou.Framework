@@ -283,9 +283,7 @@ public sealed class Navigation : EventTarget
         {
             serializedState = SerializeState(options.HasState ? options.State : null);
         }
-#pragma warning disable CA1031 // The exceptions of the serialization are the early error of the result
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             return EarlyErrorResult(ex);
         }
@@ -315,9 +313,7 @@ public sealed class Navigation : EventTarget
             {
                 serializedState = SerializeState(options.State);
             }
-#pragma warning disable CA1031 // The exceptions of the serialization are the early error of the result
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 return EarlyErrorResult(ex);
             }
@@ -1240,9 +1236,7 @@ public sealed class Navigation : EventTarget
         {
             return callback();
         }
-#pragma warning disable CA1031 // The exception rejects the promise
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             return new RejectedPromise(ex);
         }

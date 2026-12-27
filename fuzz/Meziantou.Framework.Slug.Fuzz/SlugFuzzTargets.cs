@@ -5,8 +5,6 @@ using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.SlugFuzz;
 
-#pragma warning disable MFGS0001 // Every text is normalized in invariant globalization mode, so the check passes without ICU
-
 /// <summary>
 /// <see cref="Slug.Create(string?, SlugOptions?)"/> accepts any text, returns the slug a reference implementation returns,
 /// composed (normalization form C) and no longer than the maximum length.

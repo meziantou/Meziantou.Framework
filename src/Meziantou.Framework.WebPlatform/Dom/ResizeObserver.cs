@@ -266,9 +266,7 @@ public sealed class ResizeObserver
         {
             _callback(entries, this);
         }
-#pragma warning disable CA1031 // "If this throws an exception, report the exception": the other observers are still notified
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             Scripting.ScriptErrors.Report(ex, _document?.RelevantWindow);
         }

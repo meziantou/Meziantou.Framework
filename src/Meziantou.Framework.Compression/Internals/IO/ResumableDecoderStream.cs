@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Meziantou.Framework.Compression.Internals.IO;
 
 /// <summary>
@@ -9,7 +7,6 @@ namespace Meziantou.Framework.Compression.Internals.IO;
 /// </summary>
 internal abstract class ResumableDecoderStream : ReadOnlyStreamBase
 {
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed unless the stream stays open")]
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
     private bool _disposed;

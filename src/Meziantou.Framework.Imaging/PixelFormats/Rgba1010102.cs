@@ -16,7 +16,6 @@ namespace Meziantou.Framework.Imaging;
 /// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct Rgba1010102 : IEquatable<Rgba1010102>
 {
     private const int MaxColor = 1023;

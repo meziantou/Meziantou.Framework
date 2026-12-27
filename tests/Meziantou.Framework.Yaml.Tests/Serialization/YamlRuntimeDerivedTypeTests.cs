@@ -110,14 +110,12 @@ public class YamlRuntimeDerivedTypeTests
         string Name { get; set; }
     }
 
-    [SuppressMessage("Design", "MA0182: Internal type is apparently never used", Justification = "Used in tests")]
     private sealed class AudioPlugin : IPlugin
     {
         public string Name { get; set; } = string.Empty;
         public int Channels { get; set; }
     }
 
-    [SuppressMessage("Design", "MA0182: Internal type is apparently never used", Justification = "Used in tests")]
     private sealed class VideoPlugin : IPlugin
     {
         public string Name { get; set; } = string.Empty;

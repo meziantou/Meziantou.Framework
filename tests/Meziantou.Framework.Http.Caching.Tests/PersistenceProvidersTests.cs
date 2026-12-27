@@ -1582,7 +1582,6 @@ public class PersistenceProvidersTests
     }
 
     /// <summary>A connection to a server that never answers, except the commands that have a result. It implements the connection and the database.</summary>
-    [SuppressMessage("Performance", "CA1852:Seal internal types", Justification = "DispatchProxy derives from it")]
     public class RedisProxy : DispatchProxy
     {
         private IDatabase? _database;
@@ -1801,7 +1800,6 @@ public class PersistenceProvidersTests
         }
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership is transferred to the caller")]
     private static HttpResponseMessage CreateCacheableResponse(string content)
     {
         var response = new HttpResponseMessage(HttpStatusCode.OK)

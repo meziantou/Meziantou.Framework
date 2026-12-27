@@ -621,9 +621,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
 
     private MsQuicException SetCloseException(MsQuicException exception)
     {
-#pragma warning disable CS0420 // A reference to a volatile field will not be treated as volatile: Interlocked provides the barrier
         var previous = Interlocked.CompareExchange(ref _closeException, exception, null);
-#pragma warning restore CS0420
         var result = previous ?? exception;
         _connected.TrySetException(result);
         _ = _connected.Task.Exception;

@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the render pass encoder, the render bundles and their encoder
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
 /// <summary>A render pass encoder: records the draws of a render pass.</summary>

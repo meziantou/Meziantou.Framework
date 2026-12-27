@@ -295,10 +295,6 @@ public abstract class YamlReaderWriterBase
             "AOT",
             "IL3050",
             Justification = "Only called when reflection-based serialization is enabled, which the trimmer removes when the feature switch is disabled.")]
-        [UnconditionalSuppressMessage(
-            "Trimming",
-            "IL2071",
-            Justification = "Only called when reflection-based serialization is enabled, which the trimmer removes when the feature switch is disabled.")]
         public static YamlConverter CreateReflectionConverter(Type typeToConvert, ContractKind contractKind)
         {
             var converterType = contractKind switch
@@ -321,10 +317,6 @@ public abstract class YamlReaderWriterBase
         [UnconditionalSuppressMessage(
             "Trimming",
             "IL2071",
-            Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
-        [UnconditionalSuppressMessage(
-            "Trimming",
-            "IL2070",
             Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
         [UnconditionalSuppressMessage(
             "Trimming",

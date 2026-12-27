@@ -40,7 +40,6 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
             : DnsServerProtocol.Tcp;
 
         // Disposed once every in-flight query has finished using it.
-#pragma warning disable CA2025 // The queries are awaited before the state is disposed
         using var state = new ConnectionState(connection, _options);
         var pending = new List<Task>();
 
@@ -96,7 +95,6 @@ internal sealed class DnsTcpConnectionHandler : ConnectionHandler
 
         // Let the in-flight queries finish writing before the transport goes away.
         await Task.WhenAll(pending).ConfigureAwait(false);
-#pragma warning restore CA2025
     }
 
     private static bool TryReadDnsMessage(ref ReadOnlySequence<byte> buffer, out byte[] messageBytes)

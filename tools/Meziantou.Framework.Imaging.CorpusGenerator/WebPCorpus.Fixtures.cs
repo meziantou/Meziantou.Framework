@@ -682,9 +682,7 @@ internal static partial class WebPCorpus
         {
             return WebPInspect(data).Features;
         }
-#pragma warning disable CA1031 // malformed inputs: features are best effort (any parsing failure means "no features")
         catch (Exception)
-#pragma warning restore CA1031
         {
             return null;
         }

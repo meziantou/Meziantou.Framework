@@ -62,6 +62,22 @@ Assert.Equal("Paris", names[0]);
 
 Invalid data throws a `FormatException` when the reader reaches it: the features before it are returned first. So does a polygon whose rings overlap so much that finding the exterior ring of each hole takes an unreasonable amount of work, in proportion to its number of positions.
 
+## Limit the size of a zip archive
+
+The files of a zip archive are compressed: a small archive can hold files of gigabytes. [MaxDocumentLength](cref:Meziantou.Framework.Geo.ShapefileReaderOptions.MaxDocumentLength) limits the size of the `.shp` and `.dbf` files once decompressed, together. The readers count the bytes while they decompress the files, and throw a `FormatException` when there are more.
+
+The default is 4 GB: most software does not write a `.shp` or a `.dbf` file of more than 2 GB, so the limit does not reject the shapefiles they write. Set it to `null` to remove the limit, or to a smaller value for the archives that come from users:
+
+<!-- ref:../../../tests/Meziantou.Framework.Geo.Tests/ShapefileTests.cs;region=Geo_ShapefileMaxDocumentLength;format=md-fenced-code-block;dedent=true -->
+```csharp
+// An archive from a user: do not decompress more than 50 MB
+using var zip = File.OpenRead("upload.zip");
+var features = Shapefile.ReadZip(zip, new ShapefileReaderOptions { MaxDocumentLength = 50_000_000 });
+
+Assert.Equal("countries", features.Name);
+```
+<!-- endref -->
+
 ## Write a shapefile
 
 [Shapefile.Write](cref:Meziantou.Framework.Geo.Shapefile.Write) writes the `.shp`, `.shx`, `.dbf`, `.cpg` (UTF-8) and `.prj` (WGS 84) files, and [Shapefile.WriteZip](cref:Meziantou.Framework.Geo.Shapefile.WriteZip) writes them to a zip file:

@@ -519,6 +519,7 @@ namespace Meziantou.Framework.Geo
     public sealed class ShapefileReaderOptions
     {
         public System.Text.Encoding? Encoding { get => throw null; set { } }
+        public long? MaxDocumentLength { get => throw null; set { } }
         public bool TransformToWgs84 { get => throw null; set { } }
     }
 

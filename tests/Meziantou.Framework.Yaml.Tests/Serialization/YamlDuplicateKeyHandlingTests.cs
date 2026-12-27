@@ -406,6 +406,26 @@ public sealed class YamlDuplicateKeyHandlingTests
         Assert.Equal([new(1, 10), new(2, 2), new(26, 260)], result.Values.OrderBy(pair => pair.Key));
     }
 
+    // The default hash code of all these keys is the same: a dictionary compares each key with all the ones before it. The
+    // collections of a member keep their comparer, which can compute other hash codes.
+    [Fact]
+    public void PopulatedCollections_KeepTheirComparer()
+    {
+        const int Count = 1_000;
+        var keys = Enumerable.Range(0, Count).Select(i => i * 0x1_0000_0001L).ToArray();
+        Assert.Single(keys.Select(key => key.GetHashCode()).Distinct());
+
+        var yaml = "Dictionary: {" + string.Join(", ", keys.Select(key => FormattableString.Invariant($"{key}: 1"))) + "}\n"
+            + "Set: [" + string.Join(", ", keys.Select(key => key.ToString(CultureInfo.InvariantCulture))) + "]\n";
+        var value = YamlSerializer.Deserialize<PopulatedCollectionsWithAComparer>(yaml)!;
+
+        Assert.HasCount(Count, value.Dictionary);
+        Assert.HasCount(Count, value.Set);
+        Assert.Same(value.Comparer, value.Dictionary.Comparer);
+        Assert.Same(value.Comparer, value.Set.Comparer);
+        Assert.True(value.Comparer.EqualityCount < 10 * Count, $"{value.Comparer.EqualityCount} comparisons");
+    }
+
     private static void AssertDuplicateKeysAroundMergeKeys<T>(YamlSerializerOptions options, bool useSourceGeneration)
         where T : IDictionary<string, int>
     {
@@ -469,6 +489,37 @@ internal sealed class DuplicateKeyPopulatedIntDictionaryModel
 {
     [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
     public Dictionary<int, int> Values { get; set; } = new() { [1] = 9, [26] = 26 };
+}
+
+internal sealed class PopulatedCollectionsWithAComparer
+{
+    public PopulatedCollectionsWithAComparer()
+    {
+        Dictionary = new(Comparer);
+        Set = new(Comparer);
+    }
+
+    [YamlIgnore]
+    public CountingLongComparer Comparer { get; } = new();
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public Dictionary<long, int> Dictionary { get; }
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public HashSet<long> Set { get; }
+}
+
+internal sealed class CountingLongComparer : IEqualityComparer<long>
+{
+    public int EqualityCount { get; private set; }
+
+    public bool Equals(long x, long y)
+    {
+        EqualityCount++;
+        return x == y;
+    }
+
+    public int GetHashCode(long obj) => HashCode.Combine((int)obj, (int)(obj >> 32));
 }
 
 internal sealed class DuplicateKeyThrowingSetterModel

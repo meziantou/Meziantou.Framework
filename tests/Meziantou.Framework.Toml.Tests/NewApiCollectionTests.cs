@@ -187,6 +187,33 @@ public sealed class CollectionMatrixInterfacePopulateHolder
     public IList<int> SingleOrArrayList { get; } = new List<int> { 0 };
 }
 
+public sealed class PopulatedSetWithAComparer
+{
+    public PopulatedSetWithAComparer()
+    {
+        Set = new(Comparer);
+    }
+
+    [TomlIgnore]
+    public CountingLongComparer Comparer { get; } = new();
+
+    [TomlObjectCreationHandling(TomlObjectCreationHandling.Populate)]
+    public HashSet<long> Set { get; }
+}
+
+public sealed class CountingLongComparer : IEqualityComparer<long>
+{
+    public int EqualityCount { get; private set; }
+
+    public bool Equals(long x, long y)
+    {
+        EqualityCount++;
+        return x == y;
+    }
+
+    public int GetHashCode(long obj) => HashCode.Combine((int)obj, (int)(obj >> 32));
+}
+
 public static class CollectionMatrix
 {
     public static TCollection Create<TCollection>()
@@ -701,6 +728,23 @@ public class NewApiCollectionTests
 
     private static long[] GetExpectedLongItems(int itemCount)
         => Enumerable.Range(1, itemCount).Select(static value => (long)value).ToArray();
+
+    // The default hash code of all these numbers is the same: a set compares each one with all the ones before it. The set of a
+    // member keeps its comparer, which can compute other hash codes.
+    [Fact]
+    public void PopulatedSet_KeepsItsComparer()
+    {
+        const int Count = 1_000;
+        var numbers = Enumerable.Range(0, Count).Select(i => i * 0x1_0000_0001L).ToArray();
+        Assert.Single(numbers.Select(number => number.GetHashCode()).Distinct());
+
+        var toml = "Set = [" + string.Join(", ", numbers.Select(number => number.ToString(CultureInfo.InvariantCulture))) + "]\n";
+        var value = TomlSerializer.Deserialize<PopulatedSetWithAComparer>(toml)!;
+
+        Assert.HasCount(Count, value.Set);
+        Assert.Same(value.Comparer, value.Set.Comparer);
+        Assert.True(value.Comparer.EqualityCount < 10 * Count, $"{value.Comparer.EqualityCount} comparisons");
+    }
 
     [Fact]
     public void Dictionary_DerivedTypeThatReimplementsEnumeration_IsWrittenInItsOrder()

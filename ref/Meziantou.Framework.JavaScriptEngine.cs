@@ -320,7 +320,9 @@ namespace Meziantou.Framework.JavaScriptEngine
 
     public sealed class JsExecutionScope : System.IDisposable
     {
+        public long AllocatedBytes { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsExecutionLimits Limits { get => throw null; }
+        public long StatementCount { get => throw null; }
         internal JsExecutionScope() { }
         public void Dispose() { }
     }

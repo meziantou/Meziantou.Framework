@@ -119,6 +119,7 @@ Assert.Equal(2, realm.Execute("1 + 1").AsNumber());
 - A scope whose token is already canceled does not start: [EnterExecutionScope](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.EnterExecutionScope) throws a [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException).
 - The token of the scope can be canceled from any thread. The engine and the .NET functions that call `engine.CheckInterrupt()` check it with the limits.
 - The scopes nest: an inner scope adds its limits until it is disposed. Dispose them in the reverse order, on the thread that entered them.
+- [StatementCount](cref:Meziantou.Framework.JavaScriptEngine.JsExecutionScope.StatementCount) and [AllocatedBytes](cref:Meziantou.Framework.JavaScriptEngine.JsExecutionScope.AllocatedBytes) tell what the scope used, counted as its limits count it, also after it ends. A scope that a limit stopped cannot run other code: to give several scripts a common budget, and let the others run when one is stopped, run each in its own scope and subtract what it used.
 - A scope also makes the engine the engine of the thread, as [Enter](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Enter) does.
 - A scope belongs to one thread: do not `await` in it (see [Threads](03-EnginesAndRealms.md#threads)).
 

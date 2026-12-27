@@ -12,6 +12,10 @@ public sealed class JsExecutionScope : IDisposable
     private readonly JsEngine _engine;
     private bool _disposed;
 
+    // What the scope used, kept when it ends
+    private long _statementCount;
+    private long _allocatedBytes;
+
     internal JsExecutionScope(JsEngine engine, JsEngine? previousEngine, bool ownsEngine, JsExecutionLimits limits, long startTimestamp, long startCounter, long startAllocatedBytes)
     {
         _engine = engine;
@@ -26,6 +30,18 @@ public sealed class JsExecutionScope : IDisposable
 
     /// <summary>Gets the limits of the scope.</summary>
     public JsExecutionLimits Limits { get; }
+
+    /// <summary>
+    /// Gets the number of statements the code of the scope ran so far, counted as <see cref="JsExecutionLimits.MaxStatements"/>
+    /// counts them; the total once the scope is disposed. Subtract it from a budget that several scopes share.
+    /// </summary>
+    public long StatementCount => _disposed ? _statementCount : _engine.GetStatementCount(this);
+
+    /// <summary>
+    /// Gets the number of bytes allocated in the scope so far, counted as <see cref="JsExecutionLimits.MemoryLimit"/> counts
+    /// them; the total once the scope is disposed. Read it on the thread that entered the scope.
+    /// </summary>
+    public long AllocatedBytes => _disposed ? _allocatedBytes : JsEngine.GetAllocatedBytes(this);
 
     internal JsEngine? PreviousEngine { get; }
 
@@ -58,6 +74,8 @@ public sealed class JsExecutionScope : IDisposable
         }
 
         _engine.ExitExecutionScope(this);
+        _statementCount = _engine.GetStatementCount(this);
+        _allocatedBytes = JsEngine.GetAllocatedBytes(this);
         _disposed = true;
     }
 }

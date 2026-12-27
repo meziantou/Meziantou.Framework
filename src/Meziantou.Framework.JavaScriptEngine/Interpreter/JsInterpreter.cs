@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Meziantou.Framework.JavaScriptEngine.Compiler;
 
@@ -147,6 +148,21 @@ internal static partial class JsInterpreter
             isFaultingFrame = false;
         }
     }
+
+    /// <summary>Throws an exception that leaves the entry frame from <see cref="Execute"/>.</summary>
+    /// <remarks>
+    /// On .NET 10, a garbage collection that scans the frame of a method that is throwing can read past the end of the GC
+    /// information of the method when it has many calls, which ends the process with an access violation
+    /// (https://github.com/dotnet/runtime/issues/138328, fixed in .NET 11): the method that throws must be a small one. The
+    /// additional frame makes the exceptions slower, so .NET 11 inlines the throw.
+    /// </remarks>
+    [DoesNotReturn]
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#else
+    [MethodImpl(MethodImplOptions.NoInlining)]
+#endif
+    private static void ThrowFromExecute(JsException exception) => throw exception;
 
     /// <summary>Gets the source position of the instruction before the position of a frame (the running instruction, or the call of a caller frame).</summary>
     internal static JsSourceLocation GetLocation(Frame frame) => GetLocation(frame.Code, frame.Pc);
@@ -779,7 +795,7 @@ internal static partial class JsInterpreter
                         var location = frame.RethrowLocation ?? GetLocation(frame.Code, pc);
                         frame.RethrowLocation = null;
                         if (!HandleException(ref current, entry, engine, exception, location, isFaultingFrame: true))
-                            throw new JsException(exception, location);
+                            ThrowFromExecute(new JsException(exception, location));
 
                         frame = current;
                         code = frame.Code.Code;
@@ -1155,7 +1171,7 @@ internal static partial class JsInterpreter
                 frame.Sp = sp;
                 var location = engine.GetCurrentLocation();
                 if (!HandleException(ref current, entry, engine, error, location, isFaultingFrame: true))
-                    throw new JsException(error, location);
+                    ThrowFromExecute(new JsException(error, location));
             }
 
         EnterHandler:

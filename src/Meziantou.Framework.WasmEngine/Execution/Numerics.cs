@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -32,6 +33,21 @@ internal struct Slot
 
 internal static class Traps
 {
+    /// <summary>Throws a trap from a method that has many calls (the loops of the interpreter), or that the JIT inlines in one.</summary>
+    /// <remarks>
+    /// On .NET 10, a garbage collection that scans the frame of a method that is throwing can read past the end of the GC
+    /// information of the method when it has many calls, which ends the process with an access violation
+    /// (https://github.com/dotnet/runtime/issues/138328, fixed in .NET 11): the method that throws must be a small one. The
+    /// additional frame makes the exceptions slower, so .NET 11 inlines the throw.
+    /// </remarks>
+    [DoesNotReturn]
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#else
+    [MethodImpl(MethodImplOptions.NoInlining)]
+#endif
+    public static void Throw(WasmTrapException exception) => throw exception;
+
     public static WasmTrapException Unreachable() => new("unreachable");
 
     public static WasmTrapException OutOfBoundsMemory() => new("out of bounds memory access");
@@ -85,10 +101,10 @@ internal static class Numerics
     public static int DivS(int a, int b)
     {
         if (b == 0)
-            throw Traps.DivideByZero();
+            Traps.Throw(Traps.DivideByZero());
 
         if (a == int.MinValue && b == -1)
-            throw Traps.IntegerOverflow();
+            Traps.Throw(Traps.IntegerOverflow());
 
         return a / b;
     }
@@ -96,22 +112,36 @@ internal static class Numerics
     public static int RemS(int a, int b)
     {
         if (b == 0)
-            throw Traps.DivideByZero();
+            Traps.Throw(Traps.DivideByZero());
 
         return b == -1 ? 0 : a % b;
     }
 
-    public static uint DivU(uint a, uint b) => b == 0 ? throw Traps.DivideByZero() : a / b;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint DivU(uint a, uint b)
+    {
+        if (b == 0)
+            Traps.Throw(Traps.DivideByZero());
 
-    public static uint RemU(uint a, uint b) => b == 0 ? throw Traps.DivideByZero() : a % b;
+        return a / b;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint RemU(uint a, uint b)
+    {
+        if (b == 0)
+            Traps.Throw(Traps.DivideByZero());
+
+        return a % b;
+    }
 
     public static long DivS(long a, long b)
     {
         if (b == 0)
-            throw Traps.DivideByZero();
+            Traps.Throw(Traps.DivideByZero());
 
         if (a == long.MinValue && b == -1)
-            throw Traps.IntegerOverflow();
+            Traps.Throw(Traps.IntegerOverflow());
 
         return a / b;
     }
@@ -119,14 +149,28 @@ internal static class Numerics
     public static long RemS(long a, long b)
     {
         if (b == 0)
-            throw Traps.DivideByZero();
+            Traps.Throw(Traps.DivideByZero());
 
         return b == -1 ? 0 : a % b;
     }
 
-    public static ulong DivU(ulong a, ulong b) => b == 0 ? throw Traps.DivideByZero() : a / b;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong DivU(ulong a, ulong b)
+    {
+        if (b == 0)
+            Traps.Throw(Traps.DivideByZero());
 
-    public static ulong RemU(ulong a, ulong b) => b == 0 ? throw Traps.DivideByZero() : a % b;
+        return a / b;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong RemU(ulong a, ulong b)
+    {
+        if (b == 0)
+            Traps.Throw(Traps.DivideByZero());
+
+        return a % b;
+    }
 
     public static float Min(float a, float b) => float.IsNaN(a) || float.IsNaN(b) ? float.NaN + a + b : MathF.Min(a, b);
 
@@ -168,16 +212,40 @@ internal static class Numerics
 
     // The comparisons with a NaN are false
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int TruncI32(double value) => value > -2147483649.0 && value < 2147483648.0 ? (int)value : throw GetTruncationTrap(value);
+    public static int TruncI32(double value)
+    {
+        if (!(value > -2147483649.0 && value < 2147483648.0))
+            Traps.Throw(GetTruncationTrap(value));
+
+        return (int)value;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static uint TruncU32(double value) => value > -1.0 && value < 4294967296.0 ? (uint)value : throw GetTruncationTrap(value);
+    public static uint TruncU32(double value)
+    {
+        if (!(value > -1.0 && value < 4294967296.0))
+            Traps.Throw(GetTruncationTrap(value));
+
+        return (uint)value;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long TruncI64(double value) => value >= -9223372036854775808.0 && value < 9223372036854775808.0 ? (long)value : throw GetTruncationTrap(value);
+    public static long TruncI64(double value)
+    {
+        if (!(value >= -9223372036854775808.0 && value < 9223372036854775808.0))
+            Traps.Throw(GetTruncationTrap(value));
+
+        return (long)value;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong TruncU64(double value) => value > -1.0 && value < 18446744073709551616.0 ? (ulong)value : throw GetTruncationTrap(value);
+    public static ulong TruncU64(double value)
+    {
+        if (!(value > -1.0 && value < 18446744073709551616.0))
+            Traps.Throw(GetTruncationTrap(value));
+
+        return (ulong)value;
+    }
 
     private static WasmTrapException GetTruncationTrap(double value) => double.IsNaN(value) ? Traps.InvalidConversion() : Traps.IntegerOverflow();
 

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.JavaScriptEngine.Ast;
@@ -5,6 +6,9 @@ using Meziantou.Framework.JavaScriptEngine.Compiler;
 using Meziantou.Framework.JavaScriptEngine.Interpreter;
 using Meziantou.Framework.JavaScriptEngine.Parsing;
 using Meziantou.Framework.JavaScriptEngine.Text;
+using IlOpCode = System.Reflection.Emit.OpCode;
+using IlOpCodes = System.Reflection.Emit.OpCodes;
+using IlOperandType = System.Reflection.Emit.OperandType;
 
 namespace Meziantou.Framework.JavaScriptEngine.Tests.Interpreter;
 
@@ -2604,5 +2608,51 @@ public sealed class InterpreterTests
             Assert.Throws<JsException>(() => engine.Call(realm.Execute("f"), JsValue.Undefined));
             Assert.Equal(3, realm.Execute("JSON.parse('3')").AsNumber());
         }
+    }
+
+    // On .NET 10, a garbage collection can end the process when the method that is throwing has many calls
+    // (https://github.com/dotnet/runtime/issues/138328): the dispatch loop calls a method that throws
+    [Fact]
+    public void Execute_DoesNotContainThrowInstruction()
+    {
+        var method = typeof(JsInterpreter).GetMethod("Execute", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var opCodes = GetOpCodes(method);
+
+        Assert.Contains(IlOpCodes.Switch, opCodes);
+        Assert.DoesNotContain(IlOpCodes.Throw, opCodes);
+        Assert.DoesNotContain(IlOpCodes.Rethrow, opCodes);
+    }
+
+    private static List<IlOpCode> GetOpCodes(MethodInfo method)
+    {
+        var opCodesByValue = typeof(IlOpCodes).GetFields(BindingFlags.Static | BindingFlags.Public)
+            .Select(field => (IlOpCode)field.GetValue(null)!)
+            .ToDictionary(opCode => opCode.Value);
+
+        var il = method.GetMethodBody()!.GetILAsByteArray()!;
+        var result = new List<IlOpCode>();
+        var position = 0;
+        while (position < il.Length)
+        {
+            int value = il[position++];
+            if (value == 0xFE)
+            {
+                value = (value << 8) | il[position++];
+            }
+
+            var opCode = opCodesByValue[unchecked((short)value)];
+            result.Add(opCode);
+            position += opCode.OperandType switch
+            {
+                IlOperandType.InlineNone => 0,
+                IlOperandType.ShortInlineBrTarget or IlOperandType.ShortInlineI or IlOperandType.ShortInlineVar => 1,
+                IlOperandType.InlineVar => 2,
+                IlOperandType.InlineI8 or IlOperandType.InlineR => 8,
+                IlOperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, position)),
+                _ => 4,
+            };
+        }
+
+        return result;
     }
 }

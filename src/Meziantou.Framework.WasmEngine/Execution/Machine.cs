@@ -672,7 +672,7 @@ internal sealed unsafe partial class Machine
         if (end > _stack.Length)
         {
             if (end > _maxSlots)
-                throw Traps.StackOverflow();
+                Traps.Throw(Traps.StackOverflow());
 
             EnsureCapacity(end);
         }

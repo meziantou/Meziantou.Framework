@@ -1758,7 +1758,8 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     public void Limits_WebCryptoAllocations_AreOperationErrors()
     {
         const int MemoryLimit = 64 * 1024 * 1024;
-        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = MemoryLimit });
+        // The test is about the memory: the default timeout is wall-clock time, which a busy machine can exceed
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = MemoryLimit, Timeout = TestScriptEngines.DefaultTimeout });
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var document = Load("""
             <script>

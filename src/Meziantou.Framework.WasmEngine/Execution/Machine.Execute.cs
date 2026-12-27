@@ -42,7 +42,8 @@ internal sealed unsafe partial class Machine
                 // Control
                 // ------------------------------------------------------------------------------------------------
                 case Op.Unreachable:
-                    throw Traps.Unreachable();
+                    Traps.Throw(Traps.Unreachable());
+                    break;
 
                 case Op.Nop:
                     break;
@@ -130,7 +131,10 @@ internal sealed unsafe partial class Machine
 
                 case Op.CallRef:
                     sp--;
-                    callee = (ManagedFunction?)stack[(int)sp].R ?? throw Traps.NullFunctionReference();
+                    callee = (ManagedFunction?)stack[(int)sp].R;
+                    if (callee is null)
+                        Traps.Throw(Traps.NullFunctionReference());
+
                     goto DoCall;
 
                 case Op.ReturnCall:
@@ -144,7 +148,10 @@ internal sealed unsafe partial class Machine
 
                 case Op.ReturnCallRef:
                     sp--;
-                    callee = (ManagedFunction?)stack[(int)sp].R ?? throw Traps.NullFunctionReference();
+                    callee = (ManagedFunction?)stack[(int)sp].R;
+                    if (callee is null)
+                        Traps.Throw(Traps.NullFunctionReference());
+
                     goto DoTailCall;
 
                 case Op.Throw:
@@ -160,7 +167,10 @@ internal sealed unsafe partial class Machine
 
                 case Op.ThrowRef:
                     sp--;
-                    exception = (ManagedException?)stack[(int)sp].R ?? throw Traps.NullExceptionReference();
+                    exception = (ManagedException?)stack[(int)sp].R;
+                    if (exception is null)
+                        Traps.Throw(Traps.NullExceptionReference());
+
                     goto HandleException;
 
                 case Op.Drop:

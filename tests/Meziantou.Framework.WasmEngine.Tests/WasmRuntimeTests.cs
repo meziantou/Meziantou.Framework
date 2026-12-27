@@ -1,9 +1,13 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.Intrinsics;
 using System.Text;
 using Meziantou.Framework.Diagnostics;
+using IlOpCode = System.Reflection.Emit.OpCode;
+using IlOpCodes = System.Reflection.Emit.OpCodes;
+using IlOperandType = System.Reflection.Emit.OperandType;
 
 namespace Meziantou.Framework.WasmEngine.Tests;
 
@@ -18,6 +22,54 @@ public sealed class WasmRuntimeTests
     }
 
     private static WasmModule Compile(string text) => Runtime.Compile(WasmRuntime.WatToWasm(text));
+
+    // On .NET 10, a garbage collection can end the process when the method that is throwing has many calls
+    // (https://github.com/dotnet/runtime/issues/138328): the loops of the interpreter call a method that throws
+    [Theory]
+    [InlineData("Execute")]
+    [InlineData("ExecuteExtended")]
+    public void Interpreter_DoesNotContainThrowInstruction(string methodName)
+    {
+        var method = typeof(Machine).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)!;
+        var opCodes = GetOpCodes(method);
+
+        Assert.Contains(IlOpCodes.Switch, opCodes);
+        Assert.DoesNotContain(IlOpCodes.Throw, opCodes);
+        Assert.DoesNotContain(IlOpCodes.Rethrow, opCodes);
+    }
+
+    private static List<IlOpCode> GetOpCodes(MethodInfo method)
+    {
+        var opCodesByValue = typeof(IlOpCodes).GetFields(BindingFlags.Static | BindingFlags.Public)
+            .Select(field => (IlOpCode)field.GetValue(null)!)
+            .ToDictionary(opCode => opCode.Value);
+
+        var il = method.GetMethodBody()!.GetILAsByteArray()!;
+        var result = new List<IlOpCode>();
+        var position = 0;
+        while (position < il.Length)
+        {
+            int value = il[position++];
+            if (value == 0xFE)
+            {
+                value = (value << 8) | il[position++];
+            }
+
+            var opCode = opCodesByValue[unchecked((short)value)];
+            result.Add(opCode);
+            position += opCode.OperandType switch
+            {
+                IlOperandType.InlineNone => 0,
+                IlOperandType.ShortInlineBrTarget or IlOperandType.ShortInlineI or IlOperandType.ShortInlineVar => 1,
+                IlOperandType.InlineVar => 2,
+                IlOperandType.InlineI8 or IlOperandType.InlineR => 8,
+                IlOperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, position)),
+                _ => 4,
+            };
+        }
+
+        return result;
+    }
 
     /// <summary>Creates the binary of a module from its sections (the text format would be too large for the modules near the limits).</summary>
     private static byte[] CreateModule(params (byte Id, byte[] Content)[] sections)

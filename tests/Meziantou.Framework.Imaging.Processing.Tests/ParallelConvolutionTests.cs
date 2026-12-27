@@ -273,6 +273,36 @@ public sealed class ParallelConvolutionTests
     }
 
     [Fact]
+    public void MinusOneUsesOneBandPerProcessor()
+    {
+        var bands = new ConcurrentBag<int>();
+        Convolver.TestBandObserver = (band, started) =>
+        {
+            if (started)
+            {
+                bands.Add(band);
+            }
+        };
+
+        byte[] actual;
+        try
+        {
+            using var image = CreateImage(600, 600, workers: -1);
+            image.Convolve(Blur, Ct);
+            actual = CopyBytes(image);
+        }
+        finally
+        {
+            Convolver.TestBandObserver = null;
+        }
+
+        Assert.Equal(Enumerable.Range(0, RowBands.GetWorkerCount(new Size(600, 600), Environment.ProcessorCount)), bands.Order());
+        using var expected = CreateImage(600, 600, workers: 1);
+        expected.Convolve(Blur, Ct);
+        Assert.Equal(CopyBytes(expected), actual);
+    }
+
+    [Fact]
     public void ConcurrencyNeverExceedsTheConfiguredBound()
     {
         foreach (var workers in new[] { 1, 2, 3, 4 })

@@ -66,7 +66,7 @@ The pixel operations write in place: a failure or a cancellation can leave some 
 
 Every operation takes an optional `CancellationToken`.
 
-Operations run on the calling thread by default. With [ImageConfiguration.MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism) above 1, large resizes, transformations, convolutions, blurs, medians, unsharp masks and edge detections split their frames into bands processed concurrently, with the same result. See [Performance](../11-Performance.md).
+Operations run on the calling thread by default. With [ImageConfiguration.MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism) above 1, or -1 for one thread per processor, large resizes, transformations, convolutions, blurs, medians, unsharp masks and edge detections split their frames into bands processed concurrently, with the same result. See [Performance](../11-Performance.md).
 
 ## Pages of this section
 

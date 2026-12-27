@@ -107,7 +107,7 @@ internal sealed partial class DrawingSession
 
     /// <summary>Gets the number of workers of a color matrix, which is a single pass: it pays for them on a smaller area than the other effects.</summary>
     private int GetColorMatrixWorkerCount(Rectangle area)
-        => EffectWorkers.TestIgnoreMinimumSize ? GetEffectWorkerCount(area.Width, area.Height) : RowBands.GetWorkerCount(area.Size, _image.Configuration.MaxDegreeOfParallelism);
+        => EffectWorkers.TestIgnoreMinimumSize ? GetEffectWorkerCount(area.Width, area.Height) : RowBands.GetWorkerCount(area.Size, _image.Configuration.EffectiveMaxDegreeOfParallelism);
 
     /// <summary>Rents the working storage of a color matrix: every rental comes before the first pixel that changes.</summary>
     private void ReserveFilter(int workers)

@@ -86,7 +86,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         // The chunks are written to a staging image of RGBA samples: a luminance image has its level in the three colors
         var format = structure.DefaultPixelFormat;
         _sink = DecodedFrameSink.Create(_context, _request, ImageFormat.OpenExr, structure.Size, format, PixelFormatWidening.GetWidenedFormat(format), ExrColorDescription.GetProfile(_header, structure.Metadata, _request.PixelFormat));
-        _workers = GetWorkerCount(_context.Configuration.MaxDegreeOfParallelism, _header);
+        _workers = GetWorkerCount(_context.Configuration.EffectiveMaxDegreeOfParallelism, _header);
         if (_workers > 1)
         {
             var maxChunk = Math.Max(_header.MaxChunkDataLength, 1);

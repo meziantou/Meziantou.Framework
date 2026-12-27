@@ -319,7 +319,7 @@ internal static class ImageCollectionWriterCore
                         var encoderName = encoder.GetType().Name;
                         TextureValidation.EnsurePrecision(image.PixelFormat, target, allowBitDepthReduction, encoder.Format, formatName, encoderName);
                         var pixels = TexturePixels.Load(image.Frames[0], image.PixelFormat, target.Precision, scope, cancellationToken);
-                        using var surface = new TextureSurfaceEncoder(pixels, target, generateMipmaps ? levelCount : 1, thorough, srgb && !target.IsFloatingPoint, configuration.MaxDegreeOfParallelism, scope);
+                        using var surface = new TextureSurfaceEncoder(pixels, target, generateMipmaps ? levelCount : 1, thorough, srgb && !target.IsFloatingPoint, configuration.EffectiveMaxDegreeOfParallelism, scope);
                         TextureValidation.Validate(pixels, target, allowChannelReduction, encoder.Format, formatName, encoderName, cancellationToken);
                         surface.Complete(cancellationToken);
                         var levels = surface.TakeLevels();

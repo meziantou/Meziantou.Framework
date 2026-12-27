@@ -74,7 +74,7 @@ internal sealed class TiffBlockWorkers : IDisposable
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(reader);
-        var workers = GetWorkerCount(page, source.Scope, source.Context.Configuration.MaxDegreeOfParallelism, window.GetBlockCount(page));
+        var workers = GetWorkerCount(page, source.Scope, source.Context.Configuration.EffectiveMaxDegreeOfParallelism, window.GetBlockCount(page));
         return workers > 1 ? new TiffBlockWorkers(source, page, reader, window, workers) : null;
     }
 

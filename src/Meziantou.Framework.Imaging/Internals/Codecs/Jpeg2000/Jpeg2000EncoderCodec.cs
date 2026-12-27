@@ -374,7 +374,7 @@ internal sealed class Jpeg2000EncoderCodec : ImageEncoderCodec
             BlockCoder[]? coders = null;
             Av1PooledArray<int>? batch = null;
             var blockData = new PooledPayloadWriter[_componentCount];
-            var workers = Jpeg2000Workers.GetWorkerCount(options.Configuration.MaxDegreeOfParallelism, (long)_width * _height, _geometry.Blocks.Length);
+            var workers = Jpeg2000Workers.GetWorkerCount(options.Configuration.EffectiveMaxDegreeOfParallelism, (long)_width * _height, _geometry.Blocks.Length);
             try
             {
                 blockEncoder = new Jpeg2000Tier1Encoder(_scope);

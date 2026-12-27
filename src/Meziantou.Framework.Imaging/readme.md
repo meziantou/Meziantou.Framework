@@ -588,8 +588,8 @@ types (configuration, limits, options, encoders, `MetadataBlob`, profiles, brush
 processed concurrently.
 An `Image` and its frames must not be used concurrently while any thread mutates them or holds a lease. Readers and
 writers support one operation at a time: overlapping calls throw `InvalidOperationException`. Internal parallelism is off
-by default (`ImageConfiguration.MaxDegreeOfParallelism = 1`). With more workers, only these operations use them, on
-images of at least 65,536 pixels:
+by default (`ImageConfiguration.MaxDegreeOfParallelism = 1`); -1 uses `Environment.ProcessorCount` workers. With more
+workers, only these operations use them, on images of at least 65,536 pixels:
 
 - split into row bands: resizes, transformations, convolutions, blurs, medians and percentile filters, unsharp masks, the
   bilateral filter and the radial blurs, the `Pixelate`, `OilPaint` and `Flatten` effects, the color matrices

@@ -173,7 +173,7 @@ internal sealed class ExrEncoderCodec : ImageEncoderCodec
                 _plan = PixelConversionPlan.Create(source, PixelFormat.RgbaFloat, format: ImageFormat.OpenExr);
             }
 
-            var workers = GetWorkerCount(options.Configuration.MaxDegreeOfParallelism, _chunkCount, (long)_width * _height);
+            var workers = GetWorkerCount(options.Configuration.EffectiveMaxDegreeOfParallelism, _chunkCount, (long)_width * _height);
             var batchChunks = 0;
             if (workers > 1)
             {

@@ -54,6 +54,16 @@ public sealed class DefaultsTests
     }
 
     [Fact]
+    public void MaxDegreeOfParallelism_MinusOne_UsesAllTheProcessors()
+    {
+        var configuration = new ImageConfiguration { MaxDegreeOfParallelism = -1 };
+        Assert.Equal(-1, configuration.MaxDegreeOfParallelism);
+        Assert.Equal(Environment.ProcessorCount, configuration.EffectiveMaxDegreeOfParallelism);
+        Assert.Equal(1, ImageConfiguration.Default.EffectiveMaxDegreeOfParallelism);
+        Assert.Equal(3, new ImageConfiguration { MaxDegreeOfParallelism = 3 }.EffectiveMaxDegreeOfParallelism);
+    }
+
+    [Fact]
     public void EncoderDefaults()
     {
         var png = new PngEncoder();

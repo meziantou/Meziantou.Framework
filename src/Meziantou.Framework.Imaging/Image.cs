@@ -201,7 +201,7 @@ public abstract partial class Image : IDisposable
         // Floating-point samples cost far more to check and convert than to copy: their rows are split between workers.
         // The integer conversions are about as fast as a copy of the rows, which more workers do not speed up
         var workers = !plan.ConvertsCmykColors && (PixelFormats.IsFloatingPoint(PixelFormat) || PixelFormats.IsFloatingPoint(destinationFormat))
-            ? RowBands.GetWorkerCount(_size, _configuration.MaxDegreeOfParallelism)
+            ? RowBands.GetWorkerCount(_size, _configuration.EffectiveMaxDegreeOfParallelism)
             : 1;
         PrepareConversion(plan, GetAllFrames(), workers);
         plan.MarkSourceValidated();

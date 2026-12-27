@@ -472,7 +472,7 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                 if (_encoder.Effort >= JpegXlLosslessFrameEncoder.MinEffort)
                 {
                     var pixels = lease.Storage;
-                    var encoder = new JpegXlLosslessFrameEncoder(region.Width, region.Height, colorChannelCount, _hasAlpha, _bitsPerSample, _encoder.Effort, Options.Configuration.MaxDegreeOfParallelism, (image, x, y, width, height) => LoadChannels(image, pixels, region.X + x, region.Y + y, width, height), scope, CancellationToken);
+                    var encoder = new JpegXlLosslessFrameEncoder(region.Width, region.Height, colorChannelCount, _hasAlpha, _bitsPerSample, _encoder.Effort, Options.Configuration.EffectiveMaxDegreeOfParallelism, (image, x, y, width, height) => LoadChannels(image, pixels, region.X + x, region.Y + y, width, height), scope, CancellationToken);
                     encoder.Encode(writer, sizes, ref total, EndSection);
                     if (columns * rows == 1)
                     {
@@ -862,7 +862,7 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                 var writer = owned = new LsbBitWriter(Options.Scope);
                 var sizes = new List<int>();
                 using var lease = storage.AcquireLease();
-                using var encoder = new JpegXlVarDctEncoder(_imageHeader!, header, _sourceFormat, _encoder.Quality, _encoder.Effort, Options.Configuration.MaxDegreeOfParallelism, Options.Scope, CancellationToken);
+                using var encoder = new JpegXlVarDctEncoder(_imageHeader!, header, _sourceFormat, _encoder.Quality, _encoder.Effort, Options.Configuration.EffectiveMaxDegreeOfParallelism, Options.Scope, CancellationToken);
                 encoder.Encode(lease, writer, sizes, _hasAlpha ? EncodeAlpha : null);
                 owned = null;
                 return new EncodedFrame(writer, sizes, duration, layout);
@@ -922,7 +922,7 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
         private void EncodeGroups(LsbBitWriter writer, List<int> sizes, ref int total, PixelStorage pixels, Rectangle region, int columns, int rows, int colorChannelCount)
         {
             var groupCount = columns * rows;
-            var workers = JpegXlGroupWorkers.GetWorkerCount(Options.Configuration.MaxDegreeOfParallelism, groupCount, (long)region.Width * region.Height);
+            var workers = JpegXlGroupWorkers.GetWorkerCount(Options.Configuration.EffectiveMaxDegreeOfParallelism, groupCount, (long)region.Width * region.Height);
             if (workers == 1)
             {
                 for (var group = 0; group < groupCount; group++)

@@ -66,6 +66,7 @@ internal static class StackGuard
         var paintsUnvisitedColors = ComputedStyle.PaintsUnvisitedColors;
 
         var runningEngine = ScriptEngine.RunningEngine;
+        var hostCancellationToken = RunningScript.HostCancellationToken;
         var limitedEngine = RunningScript.Engine;
         var allocatedBytes = limitedEngine?.CurrentThreadAllocatedBytes ?? 0;
 
@@ -81,6 +82,7 @@ internal static class StackGuard
             DisplayColor.CurrentGamutScope = gamutScope;
             ComputedStyle.PaintsUnvisitedColors = paintsUnvisitedColors;
             ScriptEngine.RunningEngine = runningEngine;
+            RunningScript.HostCancellationToken = hostCancellationToken;
             if (limitedEngine is not null)
             {
                 limitedEngine.CurrentThreadAllocatedBytes = allocatedBytes;

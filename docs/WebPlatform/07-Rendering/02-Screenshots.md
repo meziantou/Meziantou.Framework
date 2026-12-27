@@ -102,6 +102,10 @@ The drawing uses at most 512 MB of memory in addition to the pixels of the scree
 
 An image that [TakeScreenshot](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingScreenshotExtensions.TakeScreenshot) returns has the default [ImageConfiguration](cref:Meziantou.Framework.Imaging.ImageConfiguration), unless it is larger than its limits (32,768 pixels per side, 100,000,000 pixels): its configuration then has higher limits. Give this configuration to the [ImageDecodeOptions](cref:Meziantou.Framework.Imaging.ImageDecodeOptions) that load such a screenshot from a file.
 
+## Cancel a screenshot
+
+A page can be slow to draw, for example with filters on a large area. Each method has an overload with a `CancellationToken` that stops the layout, the painting and the drawing, and throws an `OperationCanceledException`: `context.TakeScreenshot(options, cancellationToken)`. The document can be used again. The drawings of a 2D canvas that the page has not displayed yet are done by the screenshot: when they are canceled, the canvas loses them. In the browser (WebAssembly), the drawing only stops between two items.
+
 ## What is painted
 
 A screenshot paints the current state of the page: the layout is computed when it is out of date, and the CSS animations are painted at the time of the clock of the event loop. Take it from the thread of the event loop, after the resources are loaded ([RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync)): an image that is not loaded yet is not drawn. The delegated ink trails of `navigator.ink` that did not expire are drawn over the page (see [User input](../05-LoadingPages/06-UserInput.md)).

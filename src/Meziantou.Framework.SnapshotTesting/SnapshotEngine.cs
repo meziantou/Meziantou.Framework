@@ -346,7 +346,8 @@ internal static class SnapshotEngine
                 var summary = FormatSummary(changedPath);
                 var mismatchReasons = mismatchReason is null ? null : new Dictionary<FullPath, string> { [actualFile.FilePath] = mismatchReason };
                 var diffs = comparer.CreateDiff(expectedData, actualFile.Data) is { } diff ? new Dictionary<FullPath, SnapshotData> { [actualFile.FilePath] = diff } : null;
-                return new SnapshotComparisonResult(HasDifferences: true, mismatchReasons, diffs, summary, summary, changedPath, [], [], changedPath);
+                var textDifferences = settings.ShowTextDiff && comparer is TextSnapshotComparer ? new Dictionary<FullPath, TextDifference> { [actualFile.FilePath] = new(expectedData, actualFile.Data) } : null;
+                return new SnapshotComparisonResult(HasDifferences: true, mismatchReasons, diffs, textDifferences, summary, summary, changedPath, [], [], changedPath);
             }
         }
 
@@ -360,6 +361,7 @@ internal static class SnapshotEngine
         var changedPaths = new List<FullPath>();
         Dictionary<FullPath, string>? changedPathReasons = null;
         Dictionary<FullPath, SnapshotData>? changedPathDiffs = null;
+        Dictionary<FullPath, TextDifference>? changedPathTextDifferences = null;
         foreach (var path in expectedPaths.Intersect(actualPaths))
         {
             var actualData = actualByPath[path];
@@ -376,6 +378,11 @@ internal static class SnapshotEngine
                 {
                     (changedPathDiffs ??= [])[path] = diff;
                 }
+
+                if (settings.ShowTextDiff && comparer is TextSnapshotComparer)
+                {
+                    (changedPathTextDifferences ??= [])[path] = new(expectedFiles[path], actualData);
+                }
             }
         }
 
@@ -386,7 +393,7 @@ internal static class SnapshotEngine
 
         FullPath[] changedPathArray = [.. changedPaths];
         var pathsToUpdate = missingPaths.Concat(changedPaths).Distinct().ToArray();
-        return new SnapshotComparisonResult(HasDifferences: true, changedPathReasons, changedPathDiffs, FormatSummary(expectedPaths), FormatSummary(actualPaths), changedPathArray, missingPaths, extraPaths, pathsToUpdate);
+        return new SnapshotComparisonResult(HasDifferences: true, changedPathReasons, changedPathDiffs, changedPathTextDifferences, FormatSummary(expectedPaths), FormatSummary(actualPaths), changedPathArray, missingPaths, extraPaths, pathsToUpdate);
     }
 
     /// <summary>
@@ -438,6 +445,7 @@ internal static class SnapshotEngine
         {
             sb.AppendLine();
             sb.AppendLine("Changed snapshot files:");
+            var remainingDiffLines = TextSnapshotDiffFormatter.MaxLinesPerMessage;
             foreach (var path in comparison.ChangedPaths.OrderBy(static p => p.Value, StringComparer.Ordinal))
             {
                 AppendVerifiedAndActualPaths(sb, '*', path);
@@ -452,6 +460,11 @@ internal static class SnapshotEngine
                 if (comparison.MismatchReasons is not null && comparison.MismatchReasons.TryGetValue(path, out var mismatchReason))
                 {
                     sb.Append("    ").AppendLine(mismatchReason);
+                }
+
+                if (comparison.TextDifferences is not null && comparison.TextDifferences.TryGetValue(path, out var textDifference))
+                {
+                    TextSnapshotDiffFormatter.Append(sb, "    ", textDifference.Expected, textDifference.Actual, ref remainingDiffLines);
                 }
             }
         }
@@ -1659,6 +1672,7 @@ internal static class SnapshotEngine
         bool HasDifferences,
         Dictionary<FullPath, string>? MismatchReasons,
         Dictionary<FullPath, SnapshotData>? Diffs,
+        Dictionary<FullPath, TextDifference>? TextDifferences,
         string? ExpectedSummary,
         string? ActualSummary,
         IReadOnlyCollection<FullPath> ChangedPaths,
@@ -1666,8 +1680,11 @@ internal static class SnapshotEngine
         IReadOnlyCollection<FullPath> ExtraPaths,
         IReadOnlyCollection<FullPath> PathsToUpdate)
     {
-        public static SnapshotComparisonResult NoDifference { get; } = new(false, null, null, null, null, [], [], [], []);
+        public static SnapshotComparisonResult NoDifference { get; } = new(false, null, null, null, null, null, [], [], [], []);
     }
+
+    /// <summary>The text snapshots whose diff is in the message. The diff is only computed when the message is.</summary>
+    private readonly record struct TextDifference(SnapshotData Expected, SnapshotData Actual);
 
     private readonly record struct SnapshotFileToUpdate(FullPath VerifiedPath, FullPath ActualPath, byte[] ActualData);
 

@@ -1893,6 +1893,156 @@ public sealed partial class SnapshotTests
         Assert.Equal("new", File.ReadAllText(directory.GetFullPath("snapshot.actual.txt")));
     }
 
+    [Theory]
+    [InlineData("Id: 1\nName: John\nRole: Admin", "Id: 1\nName: Jane\nRole: Admin", "@@ -1,3 +1,3 @@|  Id: 1|-Name: John|+Name: Jane|  Role: Admin")]
+    [InlineData("\uFEFFa\r\nb\rc", "a\nB\nc", "@@ -1,3 +1,3 @@|  a|-b|+B|  c")]
+    [InlineData("a", "a\nb", "@@ -1 +1,2 @@|  a|+b")]
+    [InlineData("", "a", "@@ -0,0 +1 @@|+a")]
+    [InlineData("a\n", "", "@@ -1 +0,0 @@|-a")]
+    [InlineData("a", "a\n", "@@ -1 +1 @@|-a|\\ No newline at end of file|+a")]
+    [InlineData("a\nb\n", "a\nb \n", "@@ -1,2 +1,2 @@|  a|-b|+b |Note: some lines only differ by trailing whitespace, which is not visible above.")]
+    [InlineData("a\tb", "a\t\0\u001B\u007F", "@@ -1 +1 @@|-a\tb|+a\t\u2400\u241B\u2421")]
+    [InlineData("1\n2\n3\n4\n5\n6\n7\n8\n9", "0\n2\n3\n4\n5\n6\n7\n8\n0", "@@ -1,4 +1,4 @@|-1|+0|  2|  3|  4|@@ -6,4 +6,4 @@|  6|  7|  8|-9|+0")]
+    public void Validate_ShowsTheDiffOfAChangedTextSnapshot(string verified, string actual, string expectedDiff)
+    {
+        // Two spaces start a line of context: a single one is easy to miss in the test data
+        Assert.Equal(expectedDiff.Replace("|  ", "| ", StringComparison.Ordinal).Split('|'), GetTextDiff(Encoding.UTF8.GetBytes(verified), actual));
+    }
+
+    [Fact]
+    public void Validate_TextDiff_InvalidUtf8()
+    {
+        Assert.Equal(["Note: the files only differ by bytes that are not valid UTF-8."], GetTextDiff([(byte)'a', 0xFF], "a\uFFFD"));
+    }
+
+    [Fact]
+    public void Validate_TextDiff_TruncatesTheLongLinesAroundTheFirstDifference()
+    {
+        var prefix = new string('a', 1000);
+        var suffix = new string('b', 1000);
+
+        var diff = GetTextDiff(Encoding.UTF8.GetBytes(prefix + "1" + suffix), prefix + "2" + suffix);
+
+        Assert.Equal(["@@ -1 +1 @@", "-\u2026" + prefix[..40] + "1" + suffix[..159] + "\u2026", "+\u2026" + prefix[..40] + "2" + suffix[..159] + "\u2026"], diff);
+    }
+
+    [Fact]
+    public void Validate_TextDiff_DoesNotSplitTheSurrogatePairsOfALongLine()
+    {
+        var prefix = string.Concat(Enumerable.Repeat("\ud83d\ude00", 200));
+
+        foreach (var offset in new[] { "", "a" })
+        {
+            var diff = GetTextDiff(Encoding.UTF8.GetBytes(offset + prefix + "1" + prefix), offset + prefix + "2x" + prefix);
+
+            Assert.HasCount(3, diff);
+            Assert.All(diff, line => Assert.DoesNotContain("\uFFFD", Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(line))));
+        }
+    }
+
+    [Fact]
+    public void Validate_TextDiff_LimitsTheNumberOfLines()
+    {
+        var verified = string.Join('\n', Enumerable.Range(0, 1000).Select(i => "old" + i.ToString(CultureInfo.InvariantCulture)));
+
+        var diff = GetTextDiff(Encoding.UTF8.GetBytes(verified), "new");
+
+        Assert.HasCount(51, diff);
+        Assert.Equal("@@ -1,1000 +1 @@", diff[0]);
+        Assert.Equal("Note: the diff is truncated. Changed lines that are not shown: 952.", diff[^1]);
+    }
+
+    [Fact]
+    public void Validate_TextDiff_LimitsTheNumberOfLinesOfTheMessage()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var settings = new SnapshotSettings
+        {
+            AutoDetectContinuousEnvironment = false,
+            SnapshotUpdateStrategy = SnapshotUpdateStrategy.Disallow,
+            SnapshotPathStrategy = CreateIndexedSnapshotPathStrategy(directory),
+        };
+        settings.Serializers.Add(new FixedCountSerializer(count: 6));
+        for (var i = 0; i < 6; i++)
+        {
+            File.WriteAllText(directory.GetFullPath("snapshot_" + i.ToString(CultureInfo.InvariantCulture) + ".verified.txt"), string.Concat(Enumerable.Repeat("old\n", 100)));
+        }
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", settings));
+
+        Assert.Equal(4, Regex.Count(exception.Message, "    @@ "));
+        Assert.Equal(2, Regex.Count(exception.Message, "    Note: the diff is not shown, as the message already has many differences\\."));
+    }
+
+    [Fact]
+    public void Validate_TextDiff_LargeSnapshot()
+    {
+        Assert.Equal(["Note: the diff is not shown, as the snapshot is too large."], GetTextDiff(new byte[(4 * 1024 * 1024) + 1], "a"));
+    }
+
+    [Fact]
+    public void Validate_TextDiff_IsShownAfterOverwrite()
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "old");
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDeterministicSnapshotSettings(directory, "new") with { SnapshotUpdateStrategy = SnapshotUpdateStrategy.Overwrite }));
+
+        Assert.Contains("    -old", exception.Message);
+        Assert.Contains("    +new", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_TextDiff_IsNotShown_WhenDisabled()
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "old");
+        var settings = CreateDeterministicSnapshotSettings(directory, "new") with { ShowTextDiff = false };
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", settings));
+
+        Assert.DoesNotContain("@@", exception.Message);
+        Assert.DoesNotContain("old", exception.Message);
+        Assert.False(settings.Clone().ShowTextDiff);
+    }
+
+    [Fact]
+    public void Validate_TextDiff_IsNotShown_ForBinaryAndNewSnapshots()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var settings = CreateDeterministicSnapshotSettings(directory, "new");
+        var newException = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", settings));
+        Assert.DoesNotContain("@@", newException.Message);
+
+        var binarySettings = new SnapshotSettings
+        {
+            AutoDetectContinuousEnvironment = false,
+            SnapshotUpdateStrategy = SnapshotUpdateStrategy.Disallow,
+            SnapshotPathStrategy = _ => directory / "binary.verified.png",
+        };
+        File.WriteAllText(directory.GetFullPath("binary.verified.png"), "old");
+        var binaryException = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("new"u8.ToArray(), SnapshotType.Png, binarySettings));
+        Assert.DoesNotContain("@@", binaryException.Message);
+    }
+
+    /// <summary>Gets the lines of the diff in the failure message, without their indentation.</summary>
+    private static string[] GetTextDiff(byte[] verified, string actual)
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllBytes(directory.GetFullPath("snapshot.verified.txt"), verified);
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDeterministicSnapshotSettings(directory, actual)));
+
+        var lines = exception.Message.ReplaceLineEndings("\n").Split('\n');
+        var start = Array.FindIndex(lines, line => line.StartsWith("    Actual: ", StringComparison.Ordinal)) + 1;
+        var end = Array.IndexOf(lines, "", start);
+        return [.. lines[start..end].Select(line =>
+        {
+            Assert.StartsWith("    ", line);
+            return line[4..];
+        })];
+    }
+
     private static SnapshotSettings CreateDiffSettings(TemporaryDirectory directory, string serializedValue, string? diffExtension = "txt")
     {
         var settings = CreateDeterministicSnapshotSettings(directory, serializedValue);

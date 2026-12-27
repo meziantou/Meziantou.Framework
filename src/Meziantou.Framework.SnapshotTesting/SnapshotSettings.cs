@@ -34,6 +34,16 @@ public sealed record SnapshotSettings
 
     public bool ForceUpdateSnapshots { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the failure message shows a short unified diff of the text snapshots that do
+    /// not match. The default value is <see langword="true" />.
+    /// </summary>
+    /// <remarks>
+    /// The diff is the one of the snapshots compared by the default text comparer. It writes a part of the snapshots in the
+    /// test log: set this property to <see langword="false" /> when they contain data that must not be in it.
+    /// </remarks>
+    public bool ShowTextDiff { get; set; } = true;
+
     public SnapshotUpdateStrategy SnapshotUpdateStrategy
     {
         get;
@@ -125,6 +135,7 @@ public sealed record SnapshotSettings
 
         AutoDetectContinuousEnvironment = options.AutoDetectContinuousEnvironment;
         ForceUpdateSnapshots = options.ForceUpdateSnapshots;
+        ShowTextDiff = options.ShowTextDiff;
         SnapshotUpdateStrategy = options.SnapshotUpdateStrategy;
         MaxSnapshotFileNameLength = options.MaxSnapshotFileNameLength;
         SnapshotNamingStrategy = options.SnapshotNamingStrategy;

@@ -56,7 +56,7 @@ var options = new HttpRecordingOptions
 ```
 <!-- endref -->
 
-A sanitizer receives the decoded body of a response compressed with `gzip`, `deflate`, `br` or, on .NET 11, `zstd`, without its `Content-Encoding` and `Content-Length` headers. When it changes the body, the recording holds the decoded body and the replayed response does not have these headers either. A response body with another encoding, one larger than 100 MB once decoded, and a compressed request body reach the sanitizer as they were sent.
+A sanitizer receives the decoded body of a response compressed with `gzip`, `deflate`, `br` or, on .NET 11, `zstd`, without its `Content-Encoding` and `Content-Length` headers. When it changes the body, the recording holds the decoded body and the replayed response does not have these headers either. A response body with another encoding or more than 5 encodings, one larger than 100 MB once decoded, and a compressed request body reach the sanitizer as they were sent.
 
 A sanitizer changes the recording, not the response: while recording, the code under test receives the real response; when replaying, it receives the sanitized one. A test that replays must therefore not depend on a value a sanitizer removed.
 

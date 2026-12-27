@@ -182,6 +182,8 @@ public static partial class EmailFuzzTargets
         message.Attachments.Add(MapiAttachmentBuilder.FromMessage(embedded));
         yield return ("writer", MsgFile.ToByteArray(message));
         yield return ("shared-storages", MalformedFiles.MsgWithSharedStorages(levels: 7));
+        yield return ("shared-content", MalformedFiles.MsgWithSharedContent(count: 3, size: 5000));
+        yield return ("shared-small-content", MalformedFiles.MsgWithSharedContent(count: 3, size: 500));
         yield return ("shared-names", MalformedFiles.MsgWithSharedNames(count: 1000, nameLength: 4000, overlap: false));
         yield return ("overlapping-names", MalformedFiles.MsgWithSharedNames(count: 1000, nameLength: 4000, overlap: true));
     }

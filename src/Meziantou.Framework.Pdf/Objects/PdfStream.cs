@@ -207,6 +207,7 @@ public sealed class PdfStream : PdfObject
 
         _appended.Write(data);
         DataVersion++;
+        Dictionary.ReportChange();
     }
 
     private void LoadPendingData()

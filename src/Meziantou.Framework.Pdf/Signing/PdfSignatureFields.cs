@@ -36,7 +36,7 @@ internal static class PdfSignatureFields
         var result = new List<PdfFieldEntry>();
         if (document.Catalog.GetResolved(PdfNames.AcroForm) is PdfDictionary form && form.GetResolved(FieldsName) is PdfArray fields)
         {
-            var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+            var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
             foreach (var field in fields)
             {
                 Visit(field, parentName: null, inheritedType: null, visited, result, depth: 0);
@@ -46,22 +46,23 @@ internal static class PdfSignatureFields
         return result;
     }
 
-    private static void Visit(PdfObject item, string? parentName, string? inheritedType, HashSet<PdfDictionary> visited, List<PdfFieldEntry> result, int depth)
+    private static void Visit(PdfObject item, PdfFieldName? parentName, string? inheritedType, HashSet<PdfObject> visited, List<PdfFieldEntry> result, int depth)
     {
         if (PdfReference.ResolveIfReference(item) is not PdfDictionary field || depth > MaxFieldDepth || !visited.Add(field))
             return;
 
         var partialName = field.GetText(FieldNameName);
-        var name = partialName is null ? parentName : parentName is null ? partialName : parentName + "." + partialName;
+        var name = partialName is null ? parentName : new PdfFieldName(parentName, partialName);
         var type = field.GetName(FieldTypeName)?.Value ?? inheritedType;
 
         // A widget without a name is a widget of its parent field, not a field (12.7.4.1)
         if (partialName is not null || depth == 0 || field.ContainsKey(FieldTypeName))
         {
-            result.Add(new PdfFieldEntry(name ?? "", field, item as PdfReference, type, depth));
+            result.Add(new PdfFieldEntry(name, field, item as PdfReference, type, depth));
         }
 
-        if (field.GetResolved(PdfNames.Kids) is PdfArray kids)
+        // Several fields can refer to the same array: its fields are those of the first one
+        if (field.GetResolved(PdfNames.Kids) is PdfArray kids && visited.Add(kids))
         {
             foreach (var kid in kids)
             {

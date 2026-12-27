@@ -14,6 +14,9 @@ public sealed class PdfFontRequest
         IsSymbolic = isSymbolic;
     }
 
+    /// <summary>Gets whether the font is a Chinese font of Windows that the document names in Chinese (<see cref="Text.ChineseTrueTypeFont"/>).</summary>
+    internal bool IsChinese { get; init; }
+
     /// <summary>Gets the PostScript name of the font (<c>/BaseFont</c>), without the tag of a subset.</summary>
     public string Name { get; }
 

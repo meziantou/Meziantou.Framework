@@ -857,8 +857,8 @@ internal static class CalendarConverter
         {
             // The dates that are not an occurrence of the rule are ignored ([MS-OXCICAL] 2.1.3.1.1.20.13)
             var excluded = ev.GetExcludedOccurrences().ToHashSet();
-            var modified = GetModifiedOccurrences(ev, start, timeZone);
-            var lastChange = excluded.Concat(modified.Keys).DefaultIfEmpty(DateTime.MinValue).Max();
+            var modified = ev.Calendar?.FindModifiedOccurrences(ev, start, timeZone) ?? ModifiedOccurrences.Empty;
+            var lastChange = excluded.Append(modified.GetLast(start)).Max();
             foreach (var occurrence in ev.GetRuleOccurrences(start))
             {
                 if (count == MaxOccurrences || occurrence.Year > MaxYear)
@@ -874,7 +874,7 @@ internal static class CalendarConverter
 
                 count++;
                 last = occurrence;
-                if (modified.TryGetValue(occurrence, out var replacement))
+                if (modified.Find(occurrence, start) is { } replacement)
                 {
                     deleted.Add(occurrence.Date);
                     if (!IsCancelled(replacement) && exceptions.Count < ushort.MaxValue)
@@ -914,37 +914,7 @@ internal static class CalendarConverter
         return true;
     }
 
-    private static bool IsCancelled(VEvent ev) => string.Equals(ev.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Returns the events that replace an occurrence of a recurring event, by the start of the occurrence.</summary>
-    private static Dictionary<DateTime, VEvent> GetModifiedOccurrences(VEvent ev, CalendarDateTime start, VTimeZone? timeZone)
-    {
-        var result = new Dictionary<DateTime, VEvent>();
-        if (ev.Uid is not { } uid || ev.RecurrenceId is not null || ev.Calendar is null)
-        {
-            return result;
-        }
-
-        foreach (var occurrence in ev.Calendar.FindModifiedOccurrences(uid))
-        {
-            // An occurrence that is cancelled does not need its times
-            if (occurrence.RecurrenceId is not { } id || (occurrence.Start is null && !IsCancelled(occurrence)))
-            {
-                continue;
-            }
-
-            foreach (var original in ev.GetOccurrenceStarts(id, start, timeZone))
-            {
-                // The last revision of the occurrence
-                if (!result.TryGetValue(original, out var other) || (occurrence.Sequence ?? 0) >= (other.Sequence ?? 0))
-                {
-                    result[original] = occurrence;
-                }
-            }
-        }
-
-        return result;
-    }
+    internal static bool IsCancelled(VEvent ev) => string.Equals(ev.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Converts an event that replaces an occurrence: its times in the time zone of the series, and its values that differ from the ones of the series.</summary>
     private static MapiRecurrenceException ToException(VEvent occurrence, DateTime original, VEvent series, VTimeZone? timeZone, MapiAppointmentBuilder builder)

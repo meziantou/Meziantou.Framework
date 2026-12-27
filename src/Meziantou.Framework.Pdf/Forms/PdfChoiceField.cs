@@ -23,29 +23,41 @@ public sealed class PdfChoiceField : PdfFormField
     public bool IsMultiSelect => HasFlag(22);
 
     /// <summary>Gets the options (<c>/Opt</c>, inherited).</summary>
-    public IReadOnlyList<PdfChoiceOption> Options
+    public IReadOnlyList<PdfChoiceOption> Options => GetInherited(OptName) is PdfArray options ? Form.GetOptions(options) : [];
+
+    /// <summary>Reads an array of options.</summary>
+    /// <param name="options">The array (<c>/Opt</c>), which is tracked.</param>
+    /// <param name="changeScope">The scope of the changes of the document.</param>
+    /// <param name="isCacheable">Whether the options change only when the tracked objects do: the data of a stream is not tracked.</param>
+    internal static IReadOnlyList<PdfChoiceOption> ReadOptions(PdfArray options, byte changeScope, out bool isCacheable)
     {
-        get
+        isCacheable = true;
+        var result = new List<PdfChoiceOption>();
+        for (var i = 0; i < options.Count; i++)
         {
-            var result = new List<PdfChoiceOption>();
-            if (GetInherited(OptName) is PdfArray options)
+            var item = options.GetResolved(i);
+            if (item is PdfArray { Count: >= 2 } pair)
             {
-                for (var i = 0; i < options.Count; i++)
+                pair.Track(changeScope);
+                var (first, second) = (pair.GetResolved(0), pair.GetResolved(1));
+                isCacheable &= first is not PdfStream && second is not PdfStream;
+                if (ToText(first) is { } value)
                 {
-                    switch (options.GetResolved(i))
-                    {
-                        case PdfArray { Count: >= 2 } pair when ToText(pair.GetResolved(0)) is { } value:
-                            result.Add(new PdfChoiceOption(value, ToText(pair.GetResolved(1)) ?? value));
-                            break;
-                        case var item when ToText(item) is { } text:
-                            result.Add(new PdfChoiceOption(text, text));
-                            break;
-                    }
+                    result.Add(new PdfChoiceOption(value, ToText(second) ?? value));
                 }
             }
-
-            return result;
+            else if (ToText(item) is { } text)
+            {
+                isCacheable &= item is not PdfStream;
+                result.Add(new PdfChoiceOption(text, text));
+            }
+            else
+            {
+                isCacheable &= item is not (PdfArray or PdfStream);
+            }
         }
+
+        return result.AsReadOnly();
     }
 
     /// <summary>Gets the chosen values: the value (<c>/V</c>), a text or an array of texts.</summary>

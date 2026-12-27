@@ -22,6 +22,9 @@ public sealed partial class PdfInteractiveForm
     private static readonly PdfName NeedAppearancesName = PdfName.Create("NeedAppearances");
     private static readonly PdfName CalculationOrderName = PdfName.Create("CO");
 
+    private readonly Dictionary<PdfArray, PdfFormKids> _kids = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PdfArray, IReadOnlyList<PdfChoiceOption>> _options = new(ReferenceEqualityComparer.Instance);
+    private long _cacheVersion;
     private PdfFormFieldIndex? _fieldIndex;
 
     internal PdfInteractiveForm(PdfDocument document)
@@ -112,19 +115,22 @@ public sealed partial class PdfInteractiveForm
     {
         var result = new List<PdfFormField>();
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var visitedKids = new HashSet<PdfArray>(ReferenceEqualityComparer.Instance);
         void Visit(PdfFormField field, int depth)
         {
             if (depth > MaxDepth || result.Count >= MaxFields || !visited.Add(field.Dictionary))
                 return;
 
-            var children = field.Children;
-            if (children.Count == 0)
+            if (field.IsTerminal)
             {
                 result.Add(field);
                 return;
             }
 
-            foreach (var child in children)
+            if (!field.TryEnterKids(visitedKids))
+                return;
+
+            foreach (var child in field.Children)
             {
                 Visit(child, depth + 1);
             }
@@ -146,6 +152,53 @@ public sealed partial class PdfInteractiveForm
     {
         ArgumentNullException.ThrowIfNull(fullName);
         return GetFieldIndex().Find(fullName).FirstOrDefault();
+    }
+
+    /// <summary>Gets the kids of a field, or <see langword="null"/> when it has none.</summary>
+    internal PdfFormKids? GetKids(PdfDictionary field)
+    {
+        if (field.Get<PdfArray>(PdfNames.Kids) is not { } array)
+            return null;
+
+        ClearObsoleteCaches();
+        if (!_kids.TryGetValue(array, out var kids))
+        {
+            array.Track(Document.Objects.ChangeScope);
+            kids = new PdfFormKids(array, Document.Objects.ChangeScope);
+            _kids.Add(array, kids);
+        }
+
+        return kids;
+    }
+
+    /// <summary>Gets the options of a choice field, which several fields can share.</summary>
+    /// <param name="array">The array of the options (<c>/Opt</c>).</param>
+    internal IReadOnlyList<PdfChoiceOption> GetOptions(PdfArray array)
+    {
+        ClearObsoleteCaches();
+        if (_options.TryGetValue(array, out var options))
+            return options;
+
+        array.Track(Document.Objects.ChangeScope);
+        options = PdfChoiceField.ReadOptions(array, Document.Objects.ChangeScope, out var isCacheable);
+        if (isCacheable)
+        {
+            _options.Add(array, options);
+        }
+
+        return options;
+    }
+
+    /// <summary>Clears what was read from the objects that are tracked when one of them changed.</summary>
+    private void ClearObsoleteCaches()
+    {
+        var version = Document.Objects.TrackedVersion;
+        if (version != _cacheVersion)
+        {
+            _kids.Clear();
+            _options.Clear();
+            _cacheVersion = version;
+        }
     }
 
     private PdfFormFieldIndex GetFieldIndex()
@@ -175,6 +228,7 @@ public sealed partial class PdfInteractiveForm
         var kept = new List<PdfFormField>();
         var builders = new Dictionary<PdfPage, PdfContentBuilder>();
         var widgets = new Dictionary<PdfPage, List<(PdfObject Item, PdfDictionary Dictionary)>>();
+        var visitedKids = new HashSet<PdfArray>(ReferenceEqualityComparer.Instance);
         foreach (var field in GetFields())
         {
             if (field is PdfSignatureField { IsSigned: true })
@@ -183,14 +237,16 @@ public sealed partial class PdfInteractiveForm
                 continue;
             }
 
-            if (field is PdfTextField or PdfChoiceField && (needAppearances || field.GetWidgetDictionaries().Any(widget => AppearanceDrawer.GetNormalAppearance(widget.Dictionary) is null)))
+            // The widgets that several fields share are drawn once, for the first of them
+            var fieldWidgets = field.GetWidgetDictionaries(includeKids: field.TryEnterKids(visitedKids));
+            if (fieldWidgets.Count > 0 && field is PdfTextField or PdfChoiceField && (needAppearances || fieldWidgets.Any(widget => AppearanceDrawer.GetNormalAppearance(widget.Dictionary) is null)))
             {
-                PdfFieldAppearance.Update(field);
+                PdfFieldAppearance.Update(field, fieldWidgets);
             }
 
             // The viewers draw the state of the value of a button that must be drawn from its value
             var state = needAppearances && field is PdfCheckBoxField or PdfRadioButtonField ? field.GetInherited(PdfFormField.VName) as PdfName : null;
-            foreach (var (widget, reference) in field.GetWidgetDictionaries())
+            foreach (var (widget, reference) in fieldWidgets)
             {
                 if (state is not null && widget.GetName(PdfFormField.ASName) is null && PdfFieldAppearance.HasState(widget, state))
                 {

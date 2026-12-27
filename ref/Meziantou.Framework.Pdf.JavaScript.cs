@@ -56,8 +56,11 @@ namespace Meziantou.Framework.Pdf.JavaScript
         public System.Action<string>? Alert { get => throw null; init { } }
         public System.Threading.CancellationToken CancellationToken { get => throw null; init { } }
         public static Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions Default { get => throw null; }
+        public long? MaxOperationStatements { get => throw null; init { } }
         public long MaxStatements { get => throw null; init { } }
         public long MemoryLimit { get => throw null; init { } }
+        public long? OperationMemoryLimit { get => throw null; init { } }
+        public System.TimeSpan? OperationTimeout { get => throw null; init { } }
         public int RecursionLimit { get => throw null; init { } }
         public bool ThrowOnScriptError { get => throw null; init { } }
         public System.TimeSpan Timeout { get => throw null; init { } }

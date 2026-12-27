@@ -209,7 +209,7 @@ internal sealed class FilterProcessor : IDisposable
     }
 
     /// <summary>Gets the number of workers of a pass over the pixels of a rectangle.</summary>
-    public int GetWorkerCount(Rectangle area) => EffectWorkers.GetWorkerCount(area.Width, area.Height, _configuration.MaxDegreeOfParallelism);
+    public int GetWorkerCount(Rectangle area) => EffectWorkers.GetWorkerCount(area.Width, area.Height, _configuration.EffectiveMaxDegreeOfParallelism);
 
     /// <summary>
     /// Computes the rows of a rectangle, by several workers when it is large: the rows must not depend on one another, and

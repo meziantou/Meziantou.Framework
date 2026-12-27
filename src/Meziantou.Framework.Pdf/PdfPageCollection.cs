@@ -43,6 +43,10 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     // indirect object to be the /Parent of its kids, so the repair makes them indirect (fuzz regression)
     private List<(PdfArray? Kids, int Index, PdfDictionary Node, PdfReference? Parent, PdfDictionary? DirectParent)>? _directNodes;
 
+    // The nodes whose kids are the array of another node: the collection reads the array once, and the repair gives them no
+    // kids. Otherwise, a page inserted in the array would be several times in the tree.
+    private List<PdfDictionary>? _sharedKidsNodes;
+
     // The kids that are a page the tree already has: the collection skips them, and the repair removes them. Otherwise, a
     // page that is removed from the document would still be in the tree.
     private List<(PdfArray Kids, int Index, PdfObject Kid, PdfDictionary Node)>? _repeatedPages;
@@ -258,7 +262,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         while (result.Count > 0 && walk.TryPop(out var node))
         {
             // A page is a leaf, whatever its /Kids: they are not in the page tree
-            if (node.IsType(PdfNames.Page) || node.Get<PdfArray>(PdfNames.Kids) is not { } kids)
+            if (node.IsType(PdfNames.Page) || node.Get<PdfArray>(PdfNames.Kids) is not { } kids || !walk.TryEnter(kids))
                 continue;
 
             for (var i = 0; i < kids.Count; i++)
@@ -700,6 +704,13 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
 
         if (node.Get<PdfArray>(PdfNames.Kids) is { } kids && !node.IsType(PdfNames.Page))
         {
+            if (!visited.Add(kids))
+            {
+                (_sharedKidsNodes ??= []).Add(node);
+                ReportInvalidNode(reference, "A node of the page tree has the kids of another node: they are skipped");
+                return;
+            }
+
             // A node held by a direct object is the parent of its kids once the repair makes it an indirect object
             var nodeIsDirect = reference is null;
             for (var i = 0; i < kids.Count; i++)
@@ -756,8 +767,14 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     /// </summary>
     private void RepairTree()
     {
-        if (_misplacedPages is null && _directNodes is null && _repeatedPages is null)
+        if (_misplacedPages is null && _directNodes is null && _repeatedPages is null && _sharedKidsNodes is null)
             return;
+
+        foreach (var node in _sharedKidsNodes ?? [])
+        {
+            UpdateCounts(node, -(int)Math.Clamp(node.GetInteger(PdfNames.Count, 0), 0, int.MaxValue));
+            node[PdfNames.Kids] = new PdfArray();
+        }
 
         var directReferences = new Dictionary<PdfDictionary, PdfReference>(ReferenceEqualityComparer.Instance);
         foreach (var (kids, index, node, nodeParent, nodeDirectParent) in _directNodes ?? [])
@@ -824,6 +841,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         _misplacedPages = null;
         _directNodes = null;
         _repeatedPages = null;
+        _sharedKidsNodes = null;
 
         PdfReference? GetDirectReference(PdfDictionary? node) => node is not null && directReferences.TryGetValue(node, out var reference) ? reference : null;
     }

@@ -111,19 +111,20 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
         var result = new SortedDictionary<int, PdfPageLabel>();
         if (_document.Catalog.Get<PdfDictionary>(PageLabelsName) is { } root)
         {
-            ReadNode(root, result, new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance), depth: 0);
+            ReadNode(root, result, new HashSet<PdfObject>(ReferenceEqualityComparer.Instance), depth: 0);
         }
 
         return result;
     }
 
-    private void ReadNode(PdfDictionary node, SortedDictionary<int, PdfPageLabel> result, HashSet<PdfDictionary> visited, int depth)
+    /// <summary>Reads the ranges of a node. Several nodes can refer to the same array: it is read once.</summary>
+    private void ReadNode(PdfDictionary node, SortedDictionary<int, PdfPageLabel> result, HashSet<PdfObject> visited, int depth)
     {
         if (depth > MaxDepth || !visited.Add(node))
             return;
 
         node.Track(_document.Objects.ChangeScope);
-        if (node.Get<PdfArray>(NumsName) is { } nums)
+        if (node.Get<PdfArray>(NumsName) is { } nums && visited.Add(nums))
         {
             nums.Track(_document.Objects.ChangeScope);
             for (var i = 0; i + 1 < nums.Count; i += 2)
@@ -135,7 +136,7 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
             }
         }
 
-        if (node.Get<PdfArray>(PdfNames.Kids) is { } kids)
+        if (node.Get<PdfArray>(PdfNames.Kids) is { } kids && visited.Add(kids))
         {
             kids.Track(_document.Objects.ChangeScope);
             foreach (var kid in kids)

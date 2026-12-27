@@ -16,8 +16,10 @@ namespace Meziantou.Framework.Pdf.TrustedLists;
 /// // The services of the list are trust anchors: the chain of the signer is built to the authority that issued it
 /// var verificationOptions = new PdfSignatureVerificationOptions();
 /// verificationOptions.TrustServiceProviders.Add(trustedList);
-/// var signature = PdfSignatureVerifier.Verify(signedFile, options: null, verificationOptions).Single();
-/// var isQualified = signature.IsValid &amp;&amp; signature.IsTrusted == true &amp;&amp; signature.TrustService?.IsQualified == true;
+///
+/// // A document time stamp proves a date, not the agreement of a person: a document can have one without being signed
+/// var signature = PdfSignatureVerifier.Verify(signedFile, options: null, verificationOptions).SingleOrDefault(item =&gt; !item.IsDocumentTimestamp);
+/// var isQualified = signature is not null &amp;&amp; signature.IsValid &amp;&amp; signature.IsTrusted == true &amp;&amp; signature.TrustService?.IsQualified == true;
 /// </code>
 /// </example>
 public sealed class PdfTrustedList : IPdfTrustServiceProvider

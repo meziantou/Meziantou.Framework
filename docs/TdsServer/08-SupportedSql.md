@@ -94,6 +94,16 @@ These statements need the handlers of the query root they change. See [Modify da
 - The values are converted to the types of the properties. A conversion that fails returns an error, and `NULL` in a `NOT NULL` column the error 515.
 - The `WHERE` clause and the expressions support what a `SELECT` supports, including subqueries, and the statements can start with common table expressions, recursive or not.
 
+## Limits of a statement
+
+- The expressions, subqueries, joins and set operators (`UNION`, `EXCEPT`, `INTERSECT`) can be nested up to 1000 levels. A chain of binary operators such as `a + b + c` and a chain of `UNION` count as one level per operator; a chain of `AND` or `OR` does not.
+- A statement can have up to about 50,000 operations (columns, operators and function calls), once each reference to a common table expression is replaced with its query. The constants of an `IN` list do not count.
+- A query can join up to 256 tables.
+
+As in SQL Server, a statement that exceeds the first two limits returns the error 191, and one that joins too many tables the error 106.
+
+When the query roots are LINQ to objects queries, a value that the translation of a function uses several times, for instance to test whether it is `NULL`, is evaluated once. Other query providers receive an expression that contains the value several times.
+
 ## XML methods
 
 The XML methods take XPath 1.0 expressions, not XQuery. Common paths such as `/root/item[@id="2"]/text()` behave the same, but FLWOR expressions (`for $x in … return`), `sql:variable()`, `sql:column()` and the XQuery functions return an error.

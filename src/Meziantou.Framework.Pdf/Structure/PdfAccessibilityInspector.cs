@@ -299,6 +299,7 @@ public static class PdfAccessibilityInspector
     {
         private readonly Dictionary<int, List<MarkedContent>> _markedContent = [];
         private readonly HashSet<PdfObject> _visited = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<(PdfArray Kids, int? Page)> _visitedKids = [];
         private readonly HashSet<string> _unknownTypes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _roleMap = new(StringComparer.Ordinal);
         private int _lastHeading;
@@ -326,6 +327,9 @@ public static class PdfAccessibilityInspector
         {
             switch (kids)
             {
+                case PdfArray array when !_visitedKids.Add((array, page)):
+                    // Several elements can refer to the same array: its elements and its content are read once
+                    break;
                 case PdfArray array:
                     for (var i = 0; i < array.Count; i++)
                     {

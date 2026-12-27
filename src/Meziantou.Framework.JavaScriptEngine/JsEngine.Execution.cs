@@ -542,7 +542,7 @@ public sealed partial class JsEngine
             throw new JsTerminationException(JsTerminationReason.Canceled, "The script was canceled");
 
         var entry = EnterHostEntry();
-        var scope = new JsExecutionScope(this, entry.Previous, entry.OwnsEngine, limits, limits.Timeout is null ? 0 : Stopwatch.GetTimestamp(), _interruptCounter, limits.MemoryLimit is null ? 0 : GetAllocatedBytesForCurrentThread());
+        var scope = new JsExecutionScope(this, entry.Previous, entry.OwnsEngine, limits, limits.Timeout is null ? 0 : Stopwatch.GetTimestamp(), _interruptCounter, GetAllocatedBytesForCurrentThread());
         _executionScopes.Add(scope);
         if (limits.CancellationToken.CanBeCanceled)
         {
@@ -552,6 +552,10 @@ public sealed partial class JsEngine
         ScheduleChecks(Options);
         return scope;
     }
+
+    internal long GetStatementCount(JsExecutionScope scope) => _interruptCounter - scope.StartCounter;
+
+    internal static long GetAllocatedBytes(JsExecutionScope scope) => GetAllocatedBytesForCurrentThread() - scope.StartAllocatedBytes;
 
     internal void ExitExecutionScope(JsExecutionScope scope)
     {

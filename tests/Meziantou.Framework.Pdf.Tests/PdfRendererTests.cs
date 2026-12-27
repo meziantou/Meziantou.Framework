@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Imaging.CorpusGenerator.Common;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Fonts;
@@ -688,6 +689,39 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(rendered, 75, 50), 255, 255, 255);
     }
 
+    [Theory]
+    [InlineData("Image", 150_000, true)]
+    [InlineData("Image", 90_000, false)]
+    [InlineData("SMask", 150_000, true)]
+    [InlineData("SMask", 90_000, false)]
+    public void ThePixelsOfJbig2ImagesAreOperationsOfThePage(string use, int maxOperations, bool isValid)
+    {
+        // Two images of 1,000 x 1,000 pixels, whose data is short: the arithmetic decoder decodes their rows, which differ from
+        // the previous ones, pixel by pixel
+        var bitmap = new byte[125 * 1000];
+        for (var y = 0; y < 1000; y += 2)
+        {
+            bitmap.AsSpan(y * 125, 125).Fill(0xFF);
+        }
+
+        var data = Encoding.Latin1.GetString(Filters.Jbig2.Jbig2Encoder.Encode(bitmap, 1000, 1000));
+        var image = HandWrittenPdf.Stream(data, " /Type /XObject /Subtype /Image /Width 1000 /Height 1000 /BitsPerComponent 1 /ColorSpace /DeviceGray /Filter /JBIG2Decode");
+        var masked = " /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask ";
+        string[] objects = use == "Image" ? [image, image] : [HandWrittenPdf.Stream("a", masked + "7 0 R"), HandWrittenPdf.Stream("a", masked + "8 0 R"), image, image];
+        var options = new PdfRenderOptions { UseSystemFonts = false, MaxOperations = maxOperations };
+
+        if (isValid)
+        {
+            Render().Dispose();
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(Render);
+        }
+
+        Image<Rgba32> Render() => RenderHandWritten("q 100 0 0 100 0 0 cm /Im1 Do /Im2 Do Q", "<< /XObject << /Im1 5 0 R /Im2 6 0 R >> >>", options: options, objects: objects);
+    }
+
     [Fact]
     public void AContentStreamThatIsAJbig2BitmapIsSkipped()
     {
@@ -722,6 +756,22 @@ public sealed class PdfRendererTests
 
         Assert.Equal((right - left) * (top - bottom), CountPixels(image, pixel => pixel != new Rgba32(255, 255, 255)));
         Assert.Equal((right - left) * (top - bottom), CountPixels(image, left, bottom, right, top, pixel => pixel == new Rgba32(255, 0, 0)));
+    }
+
+    [Theory]
+    [InlineData("/W 2 /H 1 /BPC 8 /CS /RGB /F /AHx /D [0 1 0 1 0 1] /Width 1 /Height 2 /BitsPerComponent 4 /ColorSpace /DeviceGray /Filter /ASCII85Decode /Decode [1 0 1 0 1 0]")]
+    [InlineData("/Width 1 /Height 2 /BitsPerComponent 4 /ColorSpace /DeviceGray /Filter /ASCII85Decode /Decode [1 0 1 0 1 0] /W 2 /H 1 /BPC 8 /CS /RGB /F /AHx /D [0 1 0 1 0 1]")]
+    public void TheAbbreviatedKeysOfAnInlineImageReplaceTheFullOnes(string keys)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(Size).CreateContentBuilder().AppendRawContent(Encoding.ASCII.GetBytes($"q 100 0 0 100 0 0 cm BI {keys} ID FF00000000FF> EI Q"));
+
+        using var image = Render(document);
+
+        AssertColor(Pixel(image, 25, 50), 255, 0, 0);
+        AssertColor(Pixel(image, 75, 50), 0, 0, 255);
+        var occurrence = Assert.Single(document.Pages[0].GetImages());
+        Assert.Equal((2, 1, 8), (occurrence.Width, occurrence.Height, occurrence.BitsPerComponent));
     }
 
     [Fact]
@@ -1027,6 +1077,37 @@ public sealed class PdfRendererTests
 
         AssertColor(Pixel(image, 25, 50), 0, 255, 255);
         AssertColor(Pixel(image, 75, 50), 255, 0, 0);
+    }
+
+    [Theory]
+    [InlineData("/TR 5 0 R")]
+    [InlineData("/TR [5 0 R 5 0 R 5 0 R 5 0 R]")]
+    public void ATransferFunctionMapsTheValuesOfTheComponents(string state)
+    {
+        // The inversion of a gray of 20% is a gray of 80%, not the inversion of the light it stands for
+        using var image = RenderHandWritten(
+            "/G gs 0.2 g 0 0 100 100 re f",
+            "<< /ExtGState << /G << " + state + " >> >> >>",
+            objects: "<< /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>");
+
+        AssertColor(Pixel(image, 50, 50), 204, 204, 204);
+    }
+
+    [Fact]
+    public void TheTransferFunctionOfASoftMaskMapsItsLuminosity()
+    {
+        // A mask of 20%, inverted: the red is 80% opaque
+        using var image = RenderHandWritten(
+            "/G gs 1 0 0 rg 0 0 100 100 re f",
+            "<< /ExtGState << /G << /SMask 5 0 R >> >> >>",
+            objects:
+            [
+                "<< /S /Luminosity /G 6 0 R /TR 7 0 R >>",
+                HandWrittenPdf.Stream("0.2 g 0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >>"),
+                "<< /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>",
+            ]);
+
+        AssertColor(Pixel(image, 50, 50), 255, 51, 51);
     }
 
     [Fact]
@@ -2959,39 +3040,7 @@ public sealed class PdfRendererTests
     {
         // The accent (side bearing 50, from 50 to 200) of a glyph whose side bearing is 20, with adx 150 and ady 120: FreeType
         // moves it by adx - asb + sbx = 120, to 170..320. The base character is a square of 10 at its own side bearing (20).
-        static byte[] Charstring(params int[] tokens)
-        {
-            // Numbers from -107 to 107, operators written as their code minus 139, and 1000 + n for the escaped operator 12 n
-            var result = new List<byte>();
-            foreach (var token in tokens)
-            {
-                if (token >= 1000)
-                {
-                    result.AddRange([12, (byte)(token - 1000)]);
-                }
-                else
-                {
-                    result.Add((byte)(token + 139));
-                }
-            }
-
-            return [.. result];
-        }
-
-        static byte[] Encrypt(byte[] plain, int key)
-        {
-            var result = new byte[plain.Length];
-            var r = key;
-            for (var i = 0; i < plain.Length; i++)
-            {
-                result[i] = (byte)(plain[i] ^ (r >> 8));
-                r = (((result[i] + r) * 52845) + 22719) & 0xFFFF;
-            }
-
-            return result;
-        }
-
-        const int Hsbw = 13 - 139, RMoveTo = 21 - 139, RLineTo = 5 - 139, ClosePath = 9 - 139, EndChar = 14 - 139, Seac = 1006;
+        const int Seac = 1006;
         (string Name, byte[] Charstring)[] glyphs =
         [
             ("A", Charstring(20, 100, Hsbw, 0, 0, RMoveTo, 10, 0, RLineTo, 0, 10, RLineTo, -10, 0, RLineTo, ClosePath, EndChar)),
@@ -2999,9 +3048,66 @@ public sealed class PdfRendererTests
             ("Aacute", [.. Charstring(20, 100, Hsbw, 50), 247, 42, 247, 12, .. Charstring(65), 247, 86, .. Charstring(Seac)]),
         ];
 
+        var program = CreateType1Program(glyphs);
+        var font = Rendering.Fonts.Type1FontProgram.Read(program, length2: 0);
+        using var cache = new RenderCache(new PdfRenderOptions());
+        var bounds = font.GetPath("Aacute", cache)!.GetTightBounds();
+        Assert.Equal((20, 0, 320, 220), (bounds.Left, bounds.Top, bounds.Right, bounds.Bottom));
+    }
+
+    // The operators of a Type 1 charstring, for Charstring
+    private const int Hsbw = 13 - 139, RMoveTo = 21 - 139, RLineTo = 5 - 139, ClosePath = 9 - 139, CallSubr = 10 - 139, Return = 11 - 139, EndChar = 14 - 139;
+
+    private static byte[] Charstring(params int[] tokens)
+    {
+        // Numbers from -107 to 107, operators written as their code minus 139, and 1000 + n for the escaped operator 12 n
+        var result = new List<byte>();
+        foreach (var token in tokens)
+        {
+            if (token >= 1000)
+            {
+                result.AddRange([12, (byte)(token - 1000)]);
+            }
+            else
+            {
+                result.Add((byte)(token + 139));
+            }
+        }
+
+        return [.. result];
+    }
+
+    private static byte[] Encrypt(byte[] plain, int key)
+    {
+        var result = new byte[plain.Length];
+        var r = key;
+        for (var i = 0; i < plain.Length; i++)
+        {
+            result[i] = (byte)(plain[i] ^ (r >> 8));
+            r = (((result[i] + r) * 52845) + 22719) & 0xFFFF;
+        }
+
+        return result;
+    }
+
+    /// <summary>Creates a Type 1 font whose charstrings are not encrypted, with the glyphs in the order given.</summary>
+    private static byte[] CreateType1Program((string Name, byte[] Charstring)[] glyphs, params byte[][][] subroutines)
+    {
         var privateText = new List<byte>();
         privateText.AddRange([1, 2, 3, 4]);
-        privateText.AddRange(Encoding.Latin1.GetBytes("dup /Private 2 dict dup begin\n/lenIV -1 def\n2 index /CharStrings 3 dict dup begin\n"));
+        privateText.AddRange(Encoding.Latin1.GetBytes("dup /Private 2 dict dup begin\n/lenIV -1 def\n"));
+        foreach (var array in subroutines)
+        {
+            privateText.AddRange(Encoding.Latin1.GetBytes(string.Create(CultureInfo.InvariantCulture, $"/Subrs {array.Length} array\n")));
+            for (var i = 0; i < array.Length; i++)
+            {
+                privateText.AddRange(Encoding.Latin1.GetBytes(string.Create(CultureInfo.InvariantCulture, $"dup {i} {array[i].Length} RD ")));
+                privateText.AddRange(array[i]);
+                privateText.AddRange(" NP\n"u8.ToArray());
+            }
+        }
+
+        privateText.AddRange("2 index /CharStrings 16 dict dup begin\n"u8.ToArray());
         foreach (var (name, charstring) in glyphs)
         {
             privateText.AddRange(Encoding.Latin1.GetBytes(string.Create(CultureInfo.InvariantCulture, $"/{name} {charstring.Length} RD ")));
@@ -3010,18 +3116,99 @@ public sealed class PdfRendererTests
         }
 
         privateText.AddRange("end\nend\nmark currentfile closefile\n"u8.ToArray());
-        byte[] program = [.. "%!PS-AdobeFont-1.0: Test\n/FontMatrix [0.001 0 0 0.001 0 0] readonly def\n/Encoding StandardEncoding def\ncurrentfile eexec\n"u8.ToArray(), .. Encrypt([.. privateText], 55665)];
-
-        var font = Rendering.Fonts.Type1FontProgram.Read(program, length2: 0);
-        using var cache = new RenderCache(new PdfRenderOptions());
-        var bounds = font.GetPath("Aacute", cache)!.GetTightBounds();
-        Assert.Equal((20, 0, 320, 220), (bounds.Left, bounds.Top, bounds.Right, bounds.Bottom));
+        return [.. "%!PS-AdobeFont-1.0: Test\n/FontMatrix [0.001 0 0 0.001 0 0] readonly def\n/Encoding StandardEncoding def\ncurrentfile eexec\n"u8.ToArray(), .. Encrypt([.. privateText], 55665)];
     }
 
     [Fact]
-    public void CompositeFontsWithAType1ProgramAreReplaced()
+    public void TheFirstSubroutinesOfAType1ProgramAreTheOnesOfItsGlyphs()
     {
-        // A CIDFont cannot have a Type 1 program: the font is replaced, and draws the H of its ToUnicode CMap
+        // A program for two resolutions: the second subroutines, for the low one, are empty
+        var square = Charstring(30, 0, RLineTo, 0, 30, RLineTo, -30, 0, RLineTo, Return);
+        var program = CreateType1Program([("A", Charstring(0, 100, Hsbw, 0, 0, RMoveTo, 0, CallSubr, ClosePath, EndChar))], [square], [Charstring(Return)]);
+        using var cache = new RenderCache(new PdfRenderOptions());
+
+        var bounds = Rendering.Fonts.Type1FontProgram.Read(program, length2: 0).GetPath("A", cache)!.GetTightBounds();
+
+        Assert.Equal((30, 30), (bounds.Width, bounds.Height));
+    }
+
+    [Fact]
+    public void TheLengthsOfAType1ProgramCanBeLargerThanItsData()
+    {
+        // A PFB segment and a subroutine of 2147483647 bytes: the segment ends with the data, the subroutine is not read
+        var program = CreateType1Program([("A", Charstring(0, 100, Hsbw, 0, 0, RMoveTo, 30, 0, RLineTo, 0, 30, RLineTo, ClosePath, EndChar))]);
+        var privateIndex = program.AsSpan().IndexOf("eexec\n"u8) + 6;
+        var privateText = Rendering.Fonts.Type1FontProgram.Decrypt(program.AsSpan(privateIndex), 55665, skip: 0);
+        byte[] data =
+        [
+            0x80, 1, 0xFF, 0xFF, 0xFF, 0x7F,
+            .. program.AsSpan(0, privateIndex),
+            .. Encrypt([1, 2, 3, 4, .. "/Subrs 1 array\ndup 0 2147483647 RD "u8, .. privateText.AsSpan(4)], 55665),
+        ];
+        using var cache = new RenderCache(new PdfRenderOptions());
+
+        var bounds = Rendering.Fonts.Type1FontProgram.Read(data, length2: 0).GetPath("A", cache)!.GetTightBounds();
+
+        Assert.Equal((30, 30), (bounds.Width, bounds.Height));
+    }
+
+    [Fact]
+    public void AType1GlyphWithoutOutlineIsNotReplacedByNotdef()
+    {
+        // The space has no outline; the font has no B
+        var box = Charstring(0, 100, Hsbw, 0, 0, RMoveTo, 60, 0, RLineTo, 0, 60, RLineTo, -60, 0, RLineTo, ClosePath, EndChar);
+        var stream = new PdfStream(new PdfDictionary());
+        stream.SetData(CreateType1Program([(".notdef", box), ("space", Charstring(0, 100, Hsbw, EndChar))]));
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var font = RenderFontFactory.Create(
+            new PdfDictionary
+            {
+                [PdfNames.Type] = PdfNames.Font,
+                [PdfNames.Subtype] = PdfName.Create("Type1"),
+                [PdfNames.Encoding] = PdfName.Create("WinAnsiEncoding"),
+                [PdfNames.FontDescriptor] = new PdfDictionary { [PdfNames.FontFile] = stream },
+            },
+            cache)!;
+
+        Assert.True(font.GetGlyphPath(' ') is null or { IsEmpty: true });
+        Assert.Equal(0.06, font.GetGlyphPath('B')!.GetTightBounds().Height, tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void TheCidsOfACompositeFontWithAType1ProgramAreTheIndexesOfItsGlyphs()
+    {
+        // The squares of 30, 60 and 90 units, scaled to 1000 units; .notdef, the second one, is exchanged with the first
+        static byte[] Square(int side) => Charstring(0, 100, Hsbw, 0, 0, RMoveTo, side, 0, RLineTo, 0, side, RLineTo, -side, 0, RLineTo, ClosePath, EndChar);
+        var program = CreateType1Program([("first", Square(30)), (".notdef", Square(60)), ("last", Square(90))]);
+        var stream = new PdfStream(new PdfDictionary());
+        stream.SetData(program);
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var font = RenderFontFactory.Create(
+            new PdfDictionary
+            {
+                [PdfNames.Type] = PdfNames.Font,
+                [PdfNames.Subtype] = PdfName.Create("Type0"),
+                [PdfNames.Encoding] = PdfName.Create("Identity-H"),
+                [PdfNames.DescendantFonts] = new PdfArray(new PdfDictionary
+                {
+                    [PdfNames.Subtype] = PdfName.Create("CIDFontType0"),
+                    [PdfNames.FontDescriptor] = new PdfDictionary { [PdfNames.FontFile] = stream },
+                }),
+            },
+            cache)!;
+
+        Assert.Equal(0.06, GetHeight(0)!.Value, tolerance: 1e-9);
+        Assert.Equal(0.03, GetHeight(1)!.Value, tolerance: 1e-9);
+        Assert.Equal(0.09, GetHeight(2)!.Value, tolerance: 1e-9);
+        Assert.Null(GetHeight(3));
+
+        double? GetHeight(byte cid) => font.GetGlyphPath(font.Decoder.ReadCode([0, cid]).Code)?.GetTightBounds().Height;
+    }
+
+    [Fact]
+    public void CompositeFontsWithAnUnreadableType1ProgramAreReplaced()
+    {
+        // The program has no glyph: the font is replaced, and draws the H of its ToUnicode CMap
         using var image = RenderHandWritten(
             "BT /F1 100 Tf 10 20 Td <0001> Tj ET",
             resources: "<< /Font << /F1 5 0 R >> >>",
@@ -3051,6 +3238,36 @@ public sealed class PdfRendererTests
         Assert.Equal(0.3, font.GetGlyphPath('B')!.Bounds.Height, tolerance: 1e-9);
     }
 
+    [Theory]
+    [InlineData("<20> <00E4>", true)]
+    [InlineData("<20> <0020>", false)]
+    [InlineData("<20> <00A0>", false)]
+    public void TheCodeOfASpaceCanBeAnotherCharacterOfATrueTypeFont(string mapping, bool isDrawn)
+    {
+        // A subset without encoding whose first character has the code 32 and the glyph 0
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var toUnicode = new PdfStream(new PdfDictionary());
+        toUnicode.SetData(Encoding.ASCII.GetBytes($"begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar {mapping} endbfchar endcmap"));
+        var font = CreateTrueTypeFont(CreateTrueTypeProgram(hasCmap: true), flags: 4, cache, encoding: null, toUnicode);
+
+        Assert.Equal(isDrawn, font.GetGlyphPath(' ') is { IsEmpty: false });
+    }
+
+    [Theory]
+    [InlineData(70, 0.08, 0.08, 0.08)]
+    [InlineData(2, 0.08, 0.08, 0.08)]
+    [InlineData(0, 0, 0, 0)]
+    public void TheSideBearingsPlaceTheGlyphsOfATrueTypeFont(int metricCount, double notdef, double first, double second)
+    {
+        // The outlines start at 0 and the side bearings are 80; without metrics, the outlines keep their coordinates
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var program = Rendering.Fonts.TrueTypeFontProgram.Read(CreateTrueTypeProgram(hasCmap: true, metricCount: metricCount), cache);
+
+        Assert.Equal(notdef * 1000, program.GetPath(0)!.GetTightBounds().Left, tolerance: 1e-9);
+        Assert.Equal(first * 1000, program.GetPath(1)!.GetTightBounds().Left, tolerance: 1e-9);
+        Assert.Equal(second * 1000, program.GetPath(2)!.GetTightBounds().Left, tolerance: 1e-9);
+    }
+
     [Fact]
     public void TheCodesOfATrueTypeFontWithoutACmapAreItsGlyphs()
     {
@@ -3061,23 +3278,57 @@ public sealed class PdfRendererTests
         Assert.Equal(0.5, font.GetGlyphPath('B')!.Bounds.Height, tolerance: 1e-9);
     }
 
-    private static RenderFont CreateTrueTypeFont(byte[] program, int flags, RenderCache cache)
+    [Fact]
+    public void TheGlyphsOfATrueTypeFontCanBeInAnyOrder()
+    {
+        // The location of the next glyph is before the one of each glyph: a glyph ends where the next data starts
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var font = CreateTrueTypeFont(CreateTrueTypeProgram(hasCmap: true, isReversed: true), flags: 4, cache);
+
+        Assert.Equal(1, font.GetGlyphPath('A')!.Bounds.Height, tolerance: 1e-9);
+        Assert.Equal(0.3, font.GetGlyphPath('B')!.Bounds.Height, tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void AGlyphNameWithANumberIsTheIdentifierOfAGlyph()
+    {
+        // B is the glyph 1, a square of 1000, C the glyph 2, of 500, and the font has no glyph 999
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var encoding = new PdfDictionary
+        {
+            [PdfNames.Differences] = new PdfArray(PdfInteger.Get('B'), PdfName.Create("g1"), PdfName.Create("g2"), PdfName.Create("g999")),
+        };
+        var font = CreateTrueTypeFont(CreateTrueTypeProgram(hasCmap: true), flags: 32, cache, encoding);
+
+        Assert.Equal(1, font.GetGlyphPath('B')!.Bounds.Height, tolerance: 1e-9);
+        Assert.Equal(0.5, font.GetGlyphPath('C')!.Bounds.Height, tolerance: 1e-9);
+        Assert.Equal(0.3, font.GetGlyphPath('D')!.Bounds.Height, tolerance: 1e-9);
+    }
+
+    private static RenderFont CreateTrueTypeFont(byte[] program, int flags, RenderCache cache, PdfObject? encoding = null, PdfStream? toUnicode = null)
     {
         var stream = new PdfStream(new PdfDictionary());
         stream.SetData(program);
-        return RenderFontFactory.Create(
-            new PdfDictionary
-            {
-                [PdfNames.Type] = PdfNames.Font,
-                [PdfNames.Subtype] = PdfName.Create("TrueType"),
-                [PdfNames.Encoding] = PdfName.Create("WinAnsiEncoding"),
-                [PdfNames.FontDescriptor] = new PdfDictionary { [PdfNames.Flags] = PdfInteger.Get(flags), [PdfNames.FontFile2] = stream },
-            },
-            cache)!;
+        var font = new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfName.Create("TrueType"),
+            [PdfNames.FontDescriptor] = new PdfDictionary { [PdfNames.Flags] = PdfInteger.Get(flags), [PdfNames.FontFile2] = stream },
+        };
+        if (toUnicode is not null)
+        {
+            font[PdfNames.ToUnicode] = toUnicode;
+        }
+        else
+        {
+            font[PdfNames.Encoding] = encoding ?? PdfName.Create("WinAnsiEncoding");
+        }
+
+        return RenderFontFactory.Create(font, cache)!;
     }
 
-    /// <summary>Creates a font of 70 glyphs, squares of 1000 units: the glyph 0 has a side of 300, the glyph 1 (A in the cmap) of 1000, and the others of 500.</summary>
-    private static byte[] CreateTrueTypeProgram(bool hasCmap)
+    /// <summary>Creates a font of 70 glyphs, squares of 1000 units: the glyph 0 has a side of 300, the glyph 1 (A in the cmap) of 1000, and the others of 500. The data of the glyphs can be in the reverse order of their identifiers. The first glyphs can have an advance width (1000), and all of them a side bearing (80).</summary>
+    private static byte[] CreateTrueTypeProgram(bool hasCmap, bool isReversed = false, int metricCount = 0)
     {
         const int GlyphCount = 70;
         static byte[] Shorts(params int[] values) => [.. values.SelectMany(value => new[] { (byte)(value >> 8), (byte)value })];
@@ -3088,15 +3339,21 @@ public sealed class PdfRendererTests
         var glyphs = Enumerable.Range(0, GlyphCount).Select(glyph => Square(glyph switch { 0 => 300, 1 => 1000, _ => 500 })).ToArray();
         var tables = new List<(string Tag, byte[] Data)>
         {
-            ("glyf", [.. glyphs.SelectMany(glyph => glyph)]),
+            ("glyf", [.. (isReversed ? glyphs.Reverse() : glyphs).SelectMany(glyph => glyph)]),
             ("head", [.. new byte[18], .. Shorts(1000), .. new byte[34]]),
-            ("loca", Shorts([.. Enumerable.Range(0, GlyphCount + 1).Select(glyph => glyph * glyphs[0].Length / 2)])),
+            ("loca", Shorts([.. Enumerable.Range(0, GlyphCount + 1).Select(glyph => (isReversed && glyph < GlyphCount ? GlyphCount - 1 - glyph : glyph) * glyphs[0].Length / 2)])),
             ("maxp", Shorts(0, 1, GlyphCount)),
         };
         if (hasCmap)
         {
             // A subtable of format 6 for the platform 3 and the encoding 1: one character, A, whose glyph is 1
             tables.Add(("cmap", Shorts(0, 1, 3, 1, 0, 12, 6, 12, 0, 'A', 1, 1)));
+        }
+
+        if (metricCount > 0)
+        {
+            tables.Add(("hhea", [.. new byte[34], .. Shorts(metricCount)]));
+            tables.Add(("hmtx", Shorts([.. Enumerable.Range(0, GlyphCount).SelectMany(glyph => glyph < metricCount ? new[] { 1000, 80 } : [80])])));
         }
 
         var directory = new List<byte>(Shorts(0, 1, tables.Count, 0, 0, 0));
@@ -3137,7 +3394,7 @@ public sealed class PdfRendererTests
             .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
-            .Add(4, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FirstChar 72 /LastChar 72 /Widths [{width}] /Encoding /WinAnsiEncoding >>"))
+            .Add(4, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Font /Subtype /TrueType /BaseFont /Corporate /FirstChar 72 /LastChar 72 /Widths [{width}] /Encoding /WinAnsiEncoding >>"))
             .Add(5, HandWrittenPdf.Stream("BT /F1 100 Tf 10 20 Td (H) Tj ET"))
             .ToArray();
 
@@ -3146,6 +3403,163 @@ public sealed class PdfRendererTests
         var right = Enumerable.Range(0, 200).Where(x => Pixel(image, x, 60).R < 128).DefaultIfEmpty(-1).Max();
         Assert.Equal(reachesRight, right > 120);
         Assert.Equal(!reachesRight, right is > 0 and < 50);
+    }
+
+    [Theory]
+    [InlineData("Helvetica,Bold")]
+    [InlineData("Arial")]
+    public void TheGlyphsOfAStandardFontKeepTheirWidths(string name)
+    {
+        // The document gives a width of 361 to the H, which is 722 wide: the next glyph is closer, the H is not narrowed
+        using var image = RenderHandWritten(
+            "BT /F1 100 Tf 10 20 Td (H) Tj ET",
+            resources: "<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /" + name + " /FirstChar 72 /LastChar 72 /Widths [361] /Encoding /WinAnsiEncoding >> >> >>");
+
+        Assert.True(Enumerable.Range(0, 100).Where(x => Pixel(image, x, 60).R < 128).Max() > 65);
+    }
+
+    [Theory]
+    [InlineData("MeziantouBoxes-Regular", "", 2, true)]
+    [InlineData("MeziantouBoxes", "", 2, true)]
+    [InlineData("MeziantouBoxes-Regular", "/CIDToGIDMap 7 0 R", 1, true)]
+    [InlineData("MeziantouBoxes-Regular", "/CIDToGIDMap 7 0 R", 2, false)]
+    [InlineData("AnotherFont", "", 2, false)]
+    public void TheCidsWithoutTextAreGlyphsOfTheFontTheDocumentNames(string name, string map, int cid, bool isDrawn)
+    {
+        // The glyph 2 of the font is a rectangle from (128, 0) to (896, 768), on 1024 units; the map gives it to the CID 1
+        var face = FontLoader.Load(FontSamples.Boxes().Build(), new PooledFontEnvironment(FontResourceLimits.Default, 1 << 24))[0];
+        using var image = RenderHandWritten(
+            string.Create(CultureInfo.InvariantCulture, $"BT /F1 100 Tf 0 0 Td <{cid:X4}> Tj ET"),
+            resources: "<< /Font << /F1 5 0 R >> >>",
+            options: new PdfRenderOptions { UseSystemFonts = false, FontResolver = _ => face },
+            objects:
+            [
+                "<< /Type /Font /Subtype /Type0 /BaseFont /" + name + " /Encoding /Identity-H /DescendantFonts [6 0 R] >>",
+                "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /" + name + " /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 " + map + " >>",
+                HandWrittenPdf.Stream("\0\0\0\u0002\0\0"),
+            ]);
+
+        Assert.Equal(isDrawn, Pixel(image, 50, 40).R < 64);
+    }
+
+    [Theory]
+    [InlineData("Wingdings-Regular", true)]
+    [InlineData("AnotherFont", false)]
+    public void TheCodesOfAPictureFontAreThoseOfItsSymbolCmap(string name, bool isDrawn)
+    {
+        // The code 0x6E is a square of Wingdings, not the letter n of the encoding
+        var builder = new FontBuilder { FamilyName = "Wingdings", PostScriptName = "Wingdings-Regular" };
+        builder.AddGlyph(FontGlyph.Empty(1024));
+        builder.AddGlyph(FontGlyph.Rectangle(1024, 0, 0, 1024, 768), 0xF06E);
+        var face = FontLoader.Load(builder.Build(), new PooledFontEnvironment(FontResourceLimits.Default, 1 << 24))[0];
+        using var image = RenderHandWritten(
+            "BT /F1 100 Tf 0 0 Td (n) Tj ET",
+            resources: "<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /" + name + " /FirstChar 110 /LastChar 110 /Widths [1000] /Encoding /MacRomanEncoding >> >> >>",
+            options: new PdfRenderOptions { UseSystemFonts = false, FontResolver = _ => face });
+
+        Assert.Equal(isDrawn, Pixel(image, 50, 40).R < 64);
+    }
+
+    [Fact]
+    public void ATrueTypeFontWithAChineseNameHasGbkCodes()
+    {
+        // The name is SimSun in Chinese, in GBK; D6D0 is U+4E2D, 1 em wide, and A has the width of the document
+        var builder = new FontBuilder();
+        builder.AddGlyph(FontGlyph.Empty(1024));
+        builder.AddGlyph(FontGlyph.Rectangle(1024, 0, 0, 1024, 768), 0x4E2D);
+        builder.AddGlyph(FontGlyph.Rectangle(512, 0, 0, 512, 256), 'A');
+        var face = FontLoader.Load(builder.Build(), new PooledFontEnvironment(FontResourceLimits.Default, 1 << 24))[0];
+        var requests = new List<PdfFontRequest>();
+        var document = OpenHandWritten(
+            "BT /F1 40 Tf 0 0 Td <41D6D041> Tj ET",
+            "<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /#CB#CE#CC#E5,Bold /FirstChar 65 /LastChar 65 /Widths [500] /Encoding /WinAnsiEncoding >> >> >>");
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, FontResolver = request => { requests.Add(request); return face; } });
+
+        Assert.Equal("SimSun", Assert.Single(requests).Name);
+        Assert.Equal("A\u4E2DA", document.Pages[0].ExtractText());
+        Assert.True(Pixel(image, 10, 5).R < 64);
+        Assert.True(Pixel(image, 10, 20).R > 192);
+        Assert.True(Pixel(image, 40, 20).R < 64);
+        Assert.True(Pixel(image, 70, 5).R < 64);
+        Assert.True(Pixel(image, 70, 20).R > 192);
+        Assert.True(Pixel(image, 90, 5).R > 192);
+    }
+
+    [Theory]
+    [InlineData("", "", 255)]
+    [InlineData("/SMask 8 0 R", "", 0)]
+    [InlineData("/SMask 8 0 R", "/Group << /S /Transparency /K true >>", 0)]
+    public void TheSoftMaskOfAnImageReplacesTheOneOfTheGraphicsState(string imageMask, string group, int green)
+    {
+        // The mask of the graphics state hides everything: its group paints nothing
+        using var image = RenderHandWritten(
+            "/G gs 100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /ExtGState << /G << /SMask 5 0 R >> >> /XObject << /Im1 7 0 R >> >>",
+            pageEntries: group,
+            objects:
+            [
+                "<< /S /Luminosity /G 6 0 R >>",
+                HandWrittenPdf.Stream("", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >>"),
+                HandWrittenPdf.Stream("\u00FF\0\0", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB " + imageMask),
+                HandWrittenPdf.Stream("\u00FF", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray"),
+            ]);
+
+        AssertColor(Pixel(image, 50, 50), 255, green, green);
+    }
+
+    [Theory]
+    [InlineData("/Subtype /Line /L [10 50 90 50]")]
+    [InlineData("/Subtype /PolyLine /Vertices [10 50 50 50 90 50]")]
+    [InlineData("/Subtype /Ink /InkList [[10 50 50 50 90 50]]")]
+    public void AGeneratedAppearanceIsNotClippedByAWrongRectangle(string entries)
+    {
+        using var image = RenderHandWritten(
+            "",
+            pageEntries: "/Annots [5 0 R]",
+            objects: "<< /Type /Annot " + entries + " /Rect [0 0 20 20] /C [1 0 0] /BS << /W 10 >> >>");
+
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0);
+        AssertColor(Pixel(image, 80, 47), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 70), 255, 255, 255);
+    }
+
+    [Fact]
+    public void TheIndexedColorSpaceOfAJpeg2000ImageReplacesThePaletteOfTheFile()
+    {
+        static byte[] Box(string type, params byte[] content) => [0, 0, (byte)((content.Length + 8) >> 8), (byte)(content.Length + 8), .. Encoding.Latin1.GetBytes(type), .. content];
+
+        // The samples are the indexes 0 and 1: green and blue in the palette of the file, red and white in the one of the document
+        using var source = Image.ImportPixelData<Gray8>([new Gray8(0), new Gray8(1)], 2, 1);
+        using var gray = new MemoryStream();
+        source.Save(gray, new Imaging.Formats.Jpeg2000Encoder());
+        var codestream = Rendering.Images.Jpeg2000Boxes.GetCodestream(gray.ToArray())!;
+        byte[] jpx =
+        [
+            .. Box("jP  ", 0x0D, 0x0A, 0x87, 0x0A),
+            .. Box("ftyp", [.. "jp2 "u8, 0, 0, 0, 0, .. "jp2 "u8]),
+            .. Box("jp2h",
+            [
+                .. Box("ihdr", 0, 0, 0, 1, 0, 0, 0, 2, 0, 1, 7, 7, 0, 0),
+                .. Box("colr", 1, 0, 0, 0, 0, 0, 16),
+                .. Box("pclr", 0, 2, 3, 7, 7, 7, 0, 255, 0, 0, 0, 255),
+                .. Box("cmap", 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 2),
+            ]),
+            .. Box("jp2c", codestream),
+        ];
+
+        using var ownPalette = RenderJpx("");
+        AssertColor(Pixel(ownPalette, 25, 50), 0, 255, 0);
+        AssertColor(Pixel(ownPalette, 75, 50), 0, 0, 255);
+
+        using var documentPalette = RenderJpx("/ColorSpace [/Indexed /DeviceRGB 1 <FF0000FFFFFF>]");
+        AssertColor(Pixel(documentPalette, 25, 50), 255, 0, 0);
+        AssertColor(Pixel(documentPalette, 75, 50), 255, 255, 255);
+
+        Image<Rgba32> RenderJpx(string colorSpace) => RenderHandWritten(
+            "100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encoding.Latin1.GetString(jpx), " /Type /XObject /Subtype /Image /Width 2 /Height 1 /Filter /JPXDecode " + colorSpace));
     }
 
     [Theory]

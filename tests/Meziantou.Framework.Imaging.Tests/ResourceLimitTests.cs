@@ -170,7 +170,7 @@ public sealed class ResourceLimitTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new ImageResourceLimits { MaxWidth = -1 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ImageResourceLimits { MaxFrames = int.MinValue });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ImageResourceLimits { MaxEncodedBytes = -1 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ImageConfiguration { MaxDegreeOfParallelism = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ImageConfiguration { MaxDegreeOfParallelism = -2 });
         Assert.Equal(Environment.ProcessorCount, new ImageConfiguration { MaxDegreeOfParallelism = Environment.ProcessorCount }.MaxDegreeOfParallelism);
     }
 

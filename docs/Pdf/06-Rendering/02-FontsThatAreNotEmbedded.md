@@ -12,7 +12,13 @@ A document can use a font without embedding it: the standard fonts, such as Helv
 
 The bundled Liberation fonts have the characters of the Latin encodings of PDF. The bundled DejaVu Sans has those of Symbol and ZapfDingbats, except four glyphs of Symbol that are not drawn: the extenders of the arrows and of the radical sign, and the Apple logo. The bundled fonts take about 160 KB: a trimmed application that neither renders documents nor converts them to PDF/A does not include them.
 
-The document gives the width of each glyph, which places the next one. A glyph of the replacement font is scaled horizontally to that width, so that the glyphs of a wider or narrower font neither overlap nor leave gaps (the text of vertical writing is not scaled).
+The document gives the width of each glyph, which places the next one. A glyph of the replacement font is scaled horizontally to that width, so that the glyphs of a wider or narrower font neither overlap nor leave gaps. The text of vertical writing is not scaled, nor are the glyphs of the bundled font of a standard font.
+
+Some fonts need more than a font that looks like them:
+
+- A composite font with the `Identity-H` or `Identity-V` encoding and no `ToUnicode` map gives the identifiers of the glyphs, not their characters. Its text is drawn only with the font the document names: the one the resolver returns when it has that name, or the one installed on the system. Without it, the text is missing.
+- The codes of Wingdings and Webdings are those of the font itself: they are drawn as pictures when the replacement font has the same name.
+- The TrueType fonts named in Chinese in the GBK encoding (SimSun, NSimSun, SimHei, KaiTi and FangSong) have GBK codes. The resolver receives their English name, and another Chinese font of the system replaces them when they are not installed.
 
 ## Give the fonts of the application
 

@@ -74,4 +74,4 @@ The number of rows and the duration of a read are not limited. Set [AllowViews](
 
 When you give an open `SqliteConnection`, its settings are yours: set `PRAGMA trusted_schema` and the limits of SQLite before you call the reader. With a token, `ReadFeaturesAsync` uses the progress handler of the connection (`sqlite3_progress_handler`), and removes the one it had.
 
-The reader opens the file in read-only mode and needs the native SQLite library of `Microsoft.Data.Sqlite`, with its R-tree module to read a region.
+The reader opens the file in read-only mode and needs the native SQLite library, with its R-tree module to read a region. The package brings it for `Microsoft.Data.Sqlite`, with the [SQLite](https://www.nuget.org/packages/SQLite) package.

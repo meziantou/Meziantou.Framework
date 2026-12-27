@@ -13,6 +13,9 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+
+    <!-- The native library of SQLite, more recent than the one that Microsoft.Data.Sqlite brings -->
+    <PackageReference Include="SQLite" Version="3.55.0" />
   </ItemGroup>
 
   <ItemGroup>

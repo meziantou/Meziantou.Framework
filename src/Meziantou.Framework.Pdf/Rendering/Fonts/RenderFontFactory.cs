@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.Pdf.Fonts;
@@ -26,12 +27,13 @@ internal static class RenderFontFactory
 
     public static RenderFont? Create(PdfDictionary font, RenderCache cache)
     {
-        var decoder = PdfFontDecoder.Create(font);
+        var decoder = PdfFontDecoder.Create(font, cache.DerivedObjects);
         var subtype = font.GetName(PdfNames.Subtype)?.Value;
         return subtype switch
         {
             "Type3" when decoder is SimpleFontDecoder simple => new Type3RenderFont(decoder, new Type3Glyphs(font, simple)),
             "Type0" when decoder is CompositeFontDecoder composite => CreateComposite(font, composite, cache),
+            _ when decoder is GbkFontDecoder gbk => CreateGbk(font, gbk, cache),
             _ when decoder is SimpleFontDecoder simple => CreateSimple(font, simple, cache),
             _ => null,
         };
@@ -42,17 +44,6 @@ internal static class RenderFontFactory
         if (font.Get<PdfArray>(PdfNames.DescendantFonts) is not { } descendants || !descendants.TryGetResolved<PdfDictionary>(0, out var descendant))
             return null;
 
-        var result = CreateComposite(font, descendant, decoder, cache);
-        if (result is not null && decoder.IsVertical)
-        {
-            result.VerticalMetrics = new VerticalMetrics(descendant);
-        }
-
-        return result;
-    }
-
-    private static RenderFont? CreateComposite(PdfDictionary font, PdfDictionary descendant, CompositeFontDecoder decoder, RenderCache cache)
-    {
         var descriptor = descendant.Get<PdfDictionary>(PdfNames.FontDescriptor);
         var program = LoadProgram(descriptor, cache);
         switch (program)
@@ -60,26 +51,58 @@ internal static class RenderFontFactory
             case TrueTypeFontProgram trueType:
                 {
                     // CIDFontType2: the CID selects a glyph through /CIDToGIDMap, the identity by default (9.7.4.2)
-                    var map = descendant.GetResolved(PdfNames.CIDToGIDMap) is PdfStream mapStream ? mapStream.GetDecodedData() : null;
-                    return new RenderFont(decoder, trueType.FontMatrix, code =>
-                    {
-                        var cid = decoder.GetCid(code);
-                        var glyph = map is null ? cid : (2 * cid) + 1 < map.Length ? BinaryPrimitives.ReadUInt16BigEndian(map.AsSpan(2 * cid)) : 0;
-                        return trueType.GetPath(glyph);
-                    });
+                    var map = ReadCidToGidMap(descendant, cache);
+                    return new RenderFont(decoder, trueType.FontMatrix, code => trueType.GetPath(MapCid(map, decoder.GetCid(code))));
                 }
 
             case CffFontProgram cff:
                 return new RenderFont(decoder, cff.FontMatrix, code => cff.GetPath(cff.GetGlyphByCid(decoder.GetCid(code))));
+
+            case Type1FontProgram { GlyphNames.Count: > 0 } type1:
+                // A program a CIDFont cannot have (9.7.4.1: its glyphs have names, not CIDs): the other readers draw the
+                // glyphs of these indexes
+                return new RenderFont(decoder, type1.FontMatrix, code => decoder.GetCid(code) is var cid && cid < type1.GlyphNames.Count ? type1.GetPath(type1.GlyphNames[cid], cache) : null);
         }
 
-        // Not embedded, or a program a CIDFont cannot have (a Type 1 font, 9.7.4.1: its glyphs have names, not CIDs): the
-        // text of the codes in a font of the system
-        var face = FontSubstitution.Resolve(CreateRequest(font, descriptor), cache);
-        if (face is null)
-            return null;
+        // Not embedded: the text of the codes in a font of the system
+        var request = CreateRequest(font, descriptor);
+        var substitute = FontSubstitution.Resolve(request, cache);
+        var byText = substitute is { } value ? CreateSubstitute(decoder, value, code => decoder.GetText(code), cache) : null;
+        if (descendant.GetName(PdfNames.Subtype)?.Value != "CIDFontType2" || !decoder.HasIdentityCids)
+            return byText;
 
-        return CreateSubstitute(decoder, face, code => decoder.GetText(code), cache);
+        // The codes without text are glyphs of the font the document names (9.7.4.2), when the system has it
+        RenderFont? sameFont = null;
+        var isSameFontResolved = false;
+        return new RenderFont(decoder, PdfMatrix.Identity, code =>
+        {
+            if (decoder.GetText(code) is { Length: > 0 })
+                return byText?.GetGlyphPath(code);
+
+            if (!isSameFontResolved)
+            {
+                isSameFontResolved = true;
+                if (FontSubstitution.ResolveSameFont(request, substitute, cache) is { } face)
+                {
+                    var map = ReadCidToGidMap(descendant, cache);
+                    sameFont = CreateFromFace(decoder, face, glyphCode => MapCid(map, decoder.GetCid(glyphCode)), fitsWidths: false, cache);
+                }
+            }
+
+            return sameFont?.GetGlyphPath(code);
+        });
+    }
+
+    private static byte[]? ReadCidToGidMap(PdfDictionary descendant, RenderCache cache) => descendant.GetResolved(PdfNames.CIDToGIDMap) is PdfStream map ? cache.GetSharedData(map) : null;
+
+    private static int MapCid(byte[]? map, int cid) => map is null ? cid : (2 * cid) + 1 < map.Length ? BinaryPrimitives.ReadUInt16BigEndian(map.AsSpan(2 * cid)) : 0;
+
+    /// <summary>The font of a <see cref="ChineseTrueTypeFont"/>: the characters of its codes in the font of the system of its name, or in another Chinese font.</summary>
+    private static RenderFont? CreateGbk(PdfDictionary font, GbkFontDecoder decoder, RenderCache cache)
+    {
+        var request = CreateRequest(font, font.Get<PdfDictionary>(PdfNames.FontDescriptor));
+        request = new PdfFontRequest(ChineseTrueTypeFont.TryGetFamily(font)!, standardName: null, request.IsBold, request.IsItalic, request.IsFixedPitch, request.IsSerif, isSymbolic: false) { IsChinese = true };
+        return FontSubstitution.Resolve(request, cache) is { } substitute ? CreateSubstitute(decoder, substitute, decoder.GetText, cache) : null;
     }
 
     private static RenderFont? CreateSimple(PdfDictionary font, SimpleFontDecoder decoder, RenderCache cache)
@@ -87,11 +110,11 @@ internal static class RenderFontFactory
         var descriptor = font.Get<PdfDictionary>(PdfNames.FontDescriptor);
         var flags = (int)(descriptor?.GetInteger(PdfNames.Flags, 0) ?? 0);
         var program = LoadProgram(descriptor, cache);
-        var names = GetGlyphNames(font, decoder, program);
+        var names = GetGlyphNames(font, decoder, program, cache);
         switch (program)
         {
             case Type1FontProgram type1:
-                return new RenderFont(decoder, type1.FontMatrix, code => names(code) is { } name ? type1.GetPath(name, cache) ?? type1.GetPath(".notdef", cache) : null);
+                return new RenderFont(decoder, type1.FontMatrix, code => names(code) is { } name ? type1.GetPath(type1.HasGlyph(name) ? name : ".notdef", cache) : null);
 
             case CffFontProgram cff:
                 return new RenderFont(decoder, cff.FontMatrix, code =>
@@ -106,24 +129,30 @@ internal static class RenderFontFactory
                 });
 
             case TrueTypeFontProgram trueType:
-                return new RenderFont(decoder, trueType.FontMatrix, code => trueType.GetPath(GetTrueTypeGlyph(trueType, code, names(code), font, flags)));
+                return new RenderFont(decoder, trueType.FontMatrix, code => trueType.GetPath(GetTrueTypeGlyph(trueType, code, names(code), decoder.GetText(code), font, flags)));
         }
 
         // Not embedded: a font of the system, the glyphs found by the characters of their names
         var request = CreateRequest(font, descriptor);
-        var face = FontSubstitution.Resolve(request, cache);
-        if (face is null)
+        if (FontSubstitution.Resolve(request, cache) is not { } substitute)
             return null;
 
+        // The glyph names say nothing of the pictures of these fonts: the codes are those of their own (3,0) cmap subtable
+        if (IsPictureFont(request.Name) && FontSubstitution.IsSameFont(substitute.Face, request))
+        {
+            var face = substitute.Face;
+            return CreateFromFace(decoder, face, code => face.MapCodePoint(0xF000 + (int)code) is not 0 and var glyph ? glyph : face.MapCodePoint((int)code), fitsWidths: true, cache);
+        }
+
         var isZapfDingbats = request.StandardName == "ZapfDingbats";
-        return CreateSubstitute(decoder, face, code => names(code) is { } name ? AdobeGlyphList.ToUnicode(name, isZapfDingbats) : decoder.GetText(code) ?? (code < 256 ? ((char)code).ToString() : null), cache);
+        return CreateSubstitute(decoder, substitute, code => names(code) is { } name ? AdobeGlyphList.ToUnicode(name, isZapfDingbats) : decoder.GetText(code) ?? (code < 256 ? ((char)code).ToString() : null), cache);
     }
 
     /// <summary>
     /// Selects the glyph of a code of a simple TrueType font (9.6.5.4): through the (3,1) subtable by the character of the
     /// glyph name, or through the (3,0) and (1,0) subtables by the code; <see cref="NoGlyph"/> when nothing is painted.
     /// </summary>
-    private static int GetTrueTypeGlyph(TrueTypeFontProgram program, uint code, string? name, PdfDictionary font, int flags)
+    private static int GetTrueTypeGlyph(TrueTypeFontProgram program, uint code, string? name, string? characters, PdfDictionary font, int flags)
     {
         var hasEncoding = font.GetResolved(PdfNames.Encoding) is not null;
         var isSymbolic = (flags & Symbolic) != 0;
@@ -145,6 +174,10 @@ internal static class RenderFontFactory
 
             if (program.GetGlyphByPostName(name) is not 0 and var postGlyph)
                 return postGlyph;
+
+            // The names some applications give to the glyphs without character: g123 is the glyph 123
+            if (TryGetGlyphOfName(name, out var namedGlyph) && namedGlyph < program.GlyphCount)
+                return namedGlyph;
         }
 
         // A symbolic font: the code in the (3,0) subtable, which may hold it at 0xF000 + code, or in the (1,0) subtable
@@ -167,40 +200,34 @@ internal static class RenderFontFactory
         if (!program.HasCmap(3, 1) && !program.HasCmap(3, 0) && !program.HasCmap(1, 0))
             return (int)code;
 
-        // The glyph 0 (.notdef) is often a box: it shows that a character is missing, which a space does not need
-        return name is "space" or "nbspace" || (name is null && code == ' ') ? NoGlyph : 0;
+        // The glyph 0 (.notdef) is often a box: it shows that a character is missing, which a space does not need. The code of
+        // a space can be another character, though, whose glyph some subsets write as the glyph 0
+        return string.IsNullOrWhiteSpace(characters) && (name is "space" or "nbspace" || (name is null && code == ' ')) ? NoGlyph : 0;
     }
 
+    private static bool TryGetGlyphOfName(string name, out int glyph)
+    {
+        glyph = 0;
+        foreach (var prefix in (ReadOnlySpan<string>)["glyph", "gid", "g"])
+        {
+            if (name.StartsWith(prefix, StringComparison.Ordinal))
+                return int.TryParse(name.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out glyph) && glyph > 0;
+        }
+
+        return false;
+    }
+
+    private static bool IsPictureFont(string name) => name.StartsWith("Wingdings", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Webdings", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Gets the glyph names of the codes: the encoding of the font, or the built-in encoding of the program when the font has no base encoding, with the differences (9.6.5).</summary>
-    private static Func<uint, string?> GetGlyphNames(PdfDictionary font, SimpleFontDecoder decoder, object? program)
+    private static Func<uint, string?> GetGlyphNames(PdfDictionary font, SimpleFontDecoder decoder, object? program, RenderCache cache)
     {
         var encoding = font.GetResolved(PdfNames.Encoding);
         var hasBaseEncoding = encoding is PdfName || (encoding is PdfDictionary dictionary && dictionary.GetResolved(PdfNames.BaseEncoding) is not null);
         if (hasBaseEncoding || program is not (Type1FontProgram or CffFontProgram))
             return decoder.GetGlyphName;
 
-        var differences = new string?[256];
-        if (encoding is PdfDictionary encodingDictionary && encodingDictionary.Get<PdfArray>(PdfNames.Differences) is { } array)
-        {
-            var code = 0;
-            foreach (var item in array)
-            {
-                switch (PdfReference.ResolveIfReference(item))
-                {
-                    case PdfNumber number:
-                        code = (int)number.DoubleValue;
-                        break;
-                    case PdfName name:
-                        if (code is >= 0 and < 256)
-                        {
-                            differences[code] = name.Value;
-                        }
-
-                        code++;
-                        break;
-                }
-            }
-        }
+        var differences = encoding is PdfDictionary encodingDictionary && encodingDictionary.Get<PdfArray>(PdfNames.Differences) is { } array ? SimpleFontDecoder.GetDifferences(array, cache.DerivedObjects) : null;
 
         var builtin = program is Type1FontProgram { BuiltinEncoding: { } names } ? names : null;
         return code =>
@@ -208,7 +235,7 @@ internal static class RenderFontFactory
             if (code >= 256)
                 return null;
 
-            if (differences[code] is { } difference)
+            if (differences?[code] is { } difference)
                 return difference;
 
             if (program is CffFontProgram)
@@ -224,33 +251,61 @@ internal static class RenderFontFactory
         if (descriptor is null)
             return null;
 
+        // Several fonts can refer to the same program
+        if (descriptor.Get<PdfStream>(PdfNames.FontFile2) is { } fontFile2)
+            return GetProgram(fontFile2, PdfNames.FontFile2, cache);
+
+        if (descriptor.Get<PdfStream>(PdfNames.FontFile3) is { } fontFile3)
+            return GetProgram(fontFile3, PdfNames.FontFile3, cache);
+
+        if (descriptor.Get<PdfStream>(PdfNames.FontFile) is { } fontFile)
+            return GetProgram(fontFile, PdfNames.FontFile, cache);
+
+        return null;
+    }
+
+    private static object? GetProgram(PdfStream stream, PdfName key, RenderCache cache)
+    {
+        var result = cache.DerivedObjects.GetOrCreate(stream, () => ReadProgram(stream, key, cache), static program => program.Length / DerivedObjectCache.BytesPerUnit)!;
+
+        // A stream that is programs of several types is not a valid file: only the first one is kept
+        return result.Key == key ? result.Program : ReadProgram(stream, key, cache).Program;
+    }
+
+    /// <summary>Reads a font program; it is <see langword="null"/> when it cannot be read.</summary>
+    /// <param name="stream">The stream of the program.</param>
+    /// <param name="key">The entry of the font descriptor that refers to the stream: the type of the program.</param>
+    /// <param name="cache">The cache that owns the program.</param>
+    private static FontProgram ReadProgram(PdfStream stream, PdfName key, RenderCache cache)
+    {
         try
         {
-            if (descriptor.Get<PdfStream>(PdfNames.FontFile2) is { } fontFile2)
-                return TrueTypeFontProgram.Read(fontFile2.GetDecodedData(), cache);
-
-            if (descriptor.Get<PdfStream>(PdfNames.FontFile3) is { } fontFile3)
-            {
-                var data = fontFile3.GetDecodedData();
-                if (fontFile3.Dictionary.GetName(PdfNames.Subtype)?.Value == "OpenType" || (data.Length >= 4 && BinaryPrimitives.ReadUInt32BigEndian(data) is 0x4F54544F or 0x00010000 or 0x74727565))
-                {
-                    // An OpenType font: its CFF table, or its TrueType outlines
-                    var cff = FindTable(data, 0x43464620);
-                    return cff is not null ? new CffFontProgram(cff, cache) : TrueTypeFontProgram.Read(data, cache);
-                }
-
-                return new CffFontProgram(data, cache);
-            }
-
-            if (descriptor.Get<PdfStream>(PdfNames.FontFile) is { } fontFile)
-                return Type1FontProgram.Read(fontFile.GetDecodedData(), fontFile.Dictionary.GetInteger(PdfNames.Length2, 0));
+            var data = stream.GetDecodedData();
+            return new FontProgram(key, ReadProgram(data, stream, key, cache), data.Length);
         }
         catch (Exception ex) when (RenderCache.IsContentError(ex) || ex is ArgumentException)
         {
             // A program that cannot be read: the font is replaced as if it were not embedded
+            return new FontProgram(key, Program: null, Length: 0);
+        }
+    }
+
+    private static object? ReadProgram(byte[] data, PdfStream stream, PdfName key, RenderCache cache)
+    {
+        if (key == PdfNames.FontFile2)
+            return TrueTypeFontProgram.Read(data, cache);
+
+        if (key != PdfNames.FontFile3)
+            return Type1FontProgram.Read(data, stream.Dictionary.GetInteger(PdfNames.Length2, 0));
+
+        if (stream.Dictionary.GetName(PdfNames.Subtype)?.Value == "OpenType" || (data.Length >= 4 && BinaryPrimitives.ReadUInt32BigEndian(data) is 0x4F54544F or 0x00010000 or 0x74727565))
+        {
+            // An OpenType font: its CFF table, or its TrueType outlines
+            var cff = FindTable(data, 0x43464620);
+            return cff is not null ? new CffFontProgram(cff, cache) : TrueTypeFontProgram.Read(data, cache);
         }
 
-        return null;
+        return new CffFontProgram(data, cache);
     }
 
     private static byte[]? FindTable(byte[] data, uint tag)
@@ -295,32 +350,39 @@ internal static class RenderFontFactory
     /// <summary>
     /// A font that draws the characters of the codes with the glyphs of a font of the system, through its character map.
     /// The glyphs are scaled horizontally to the widths of the document, so that a replacement font of other metrics
-    /// neither overlaps the glyphs nor leaves gaps between them (the widths place the glyphs, 9.2.4).
+    /// neither overlaps the glyphs nor leaves gaps between them (the widths place the glyphs, 9.2.4). The bundled font of a
+    /// standard font already has its widths: a document that gives others spaces the glyphs without changing them.
     /// </summary>
-    private static RenderFont CreateSubstitute(PdfFontDecoder decoder, FontFace face, Func<uint, string?> text, RenderCache cache)
+    private static RenderFont CreateSubstitute(PdfFontDecoder decoder, FontSubstitute substitute, Func<uint, string?> text, RenderCache cache)
+    {
+        var face = substitute.Face;
+        return CreateFromFace(decoder, face, code =>
+        {
+            if (text(code) is not { Length: > 0 } characters)
+                return 0;
+
+            var character = char.ConvertToUtf32(characters, 0);
+            var glyph = face.MapCodePoint(character);
+            return glyph == 0 && SymbolCharacters.GetEquivalent(character) is { } equivalent ? face.MapCodePoint(equivalent) : glyph;
+        }, fitsWidths: substitute.Source != FontSubstituteSource.Standard, cache);
+    }
+
+    /// <summary>A font that draws the codes with the glyphs of a font that is not in the document; the glyph 0 paints nothing.</summary>
+    private static RenderFont CreateFromFace(PdfFontDecoder decoder, FontFace face, Func<uint, int> getGlyph, bool fitsWidths, RenderCache cache)
     {
         var scale = 1.0 / face.UnitsPerEm;
         var scratch = cache.CreateGlyphScratch(face.Data.Environment, "PDF substituted font");
         return new RenderFont(decoder, new PdfMatrix(scale, 0, 0, scale, 0, 0), code =>
         {
-            if (text(code) is not { Length: > 0 } characters)
-                return null;
-
-            var character = char.ConvertToUtf32(characters, 0);
-            var glyph = face.MapCodePoint(character);
-            if (glyph == 0 && SymbolCharacters.GetEquivalent(character) is { } equivalent)
-            {
-                glyph = face.MapCodePoint(equivalent);
-            }
-
-            if (glyph == 0)
+            var glyph = getGlyph(code);
+            if (glyph <= 0 || glyph >= face.GlyphCount)
                 return null;
 
             var sink = new GlyphPathSink();
             var budget = new GlyphBudget(face.Data.Environment.Limits);
             face.DecodeOutline(glyph, sink, scratch, ref budget);
             var path = sink.ToPath();
-            if (path is null || decoder.IsVertical)
+            if (path is null || !fitsWidths || decoder.IsVertical)
                 return path;
 
             var fit = GetWidthFit(decoder.GetWidth(code), face.GetAdvanceWidth(glyph) * scale);
@@ -337,4 +399,7 @@ internal static class RenderFontFactory
         var fit = documentWidth / glyphWidth;
         return Math.Abs(fit - 1) < 0.01 || fit is < 0.25 or > 4 ? 1 : fit;
     }
+
+    /// <summary>A font program, <see langword="null"/> when it cannot be read, the entry of the font descriptor it was read for and the length of its data.</summary>
+    private sealed record FontProgram(PdfName Key, object? Program, int Length);
 }

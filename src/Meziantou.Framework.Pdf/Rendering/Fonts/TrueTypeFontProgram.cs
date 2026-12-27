@@ -7,12 +7,16 @@ namespace Meziantou.Framework.Pdf.Rendering.Fonts;
 /// <summary>
 /// A TrueType font program embedded as <c>/FontFile2</c>: the outlines are decoded by the <c>glyf</c> reader of
 /// Meziantou.Framework.Fonts. The programs of PDF files often have only the tables a PDF reader needs (ISO 32000-2,
-/// 9.9): the directory is read here, and only <c>head</c>, <c>loca</c> and <c>glyf</c> are required. The glyphs keep
-/// their coordinates: the origin is at 0, whatever the left side bearings say.
+/// 9.9): the directory is read here, and only <c>head</c>, <c>loca</c> and <c>glyf</c> are required. The left side
+/// bearings of <c>hmtx</c> place the glyphs, as in the other readers; a glyph without one keeps its coordinates.
 /// </summary>
 internal sealed class TrueTypeFontProgram
 {
     private const int MaxGlyphs = 65536;
+
+    // The data of the glyphs whose locations are not in order is copied for each glyph: a program whose glyphs share their
+    // data keeps up to this many times the size of its table
+    private const int MaxReorderedGrowth = 4;
 
     private readonly byte[] _loca;
     private readonly byte[] _glyf;
@@ -44,16 +48,24 @@ internal sealed class TrueTypeFontProgram
         var maxp = tables.GetValueOrDefault(Tag("maxp"));
         var glyphCount = maxp is { Length: >= 6 } ? BinaryPrimitives.ReadUInt16BigEndian(maxp.AsSpan(4)) : locaCount;
         GlyphCount = Math.Clamp(Math.Min(glyphCount, locaCount), 0, MaxGlyphs);
+        if (HasUnorderedLocations())
+        {
+            (_glyf, _loca) = OrderGlyphs();
+            _longLocations = true;
+        }
 
-        // The horizontal metrics the reader places the outlines with: a left side bearing equal to the left of each
-        // glyph, so that the outlines keep their coordinates
+        // The horizontal metrics the reader places the outlines with: the left side bearing of the program, or the left of
+        // the glyph when the program does not have it, so that the outline keeps its coordinates
+        var metrics = tables.GetValueOrDefault(Tag("hmtx"));
+        var metricCount = tables.GetValueOrDefault(Tag("hhea")) is { Length: >= 36 } hhea ? BinaryPrimitives.ReadUInt16BigEndian(hhea.AsSpan(34)) : 0;
         _hmtx = new byte[Math.Max(1, GlyphCount) * 4];
         for (var glyph = 0; glyph < GlyphCount; glyph++)
         {
             var (start, end) = GetGlyphRange(glyph);
             if (end - start >= 10)
             {
-                BinaryPrimitives.WriteInt16BigEndian(_hmtx.AsSpan((glyph * 4) + 2), BinaryPrimitives.ReadInt16BigEndian(_glyf.AsSpan(start + 2)));
+                var left = ReadLeftSideBearing(metrics, metricCount, glyph) ?? BinaryPrimitives.ReadInt16BigEndian(_glyf.AsSpan(start + 2));
+                BinaryPrimitives.WriteInt16BigEndian(_hmtx.AsSpan((glyph * 4) + 2), left);
             }
         }
 
@@ -137,22 +149,74 @@ internal sealed class TrueTypeFontProgram
         return sink.ToPath();
     }
 
+    /// <summary>Reads the left side bearing of a glyph: after its advance width, or after all the widths for the last glyphs, which share one.</summary>
+    private static short? ReadLeftSideBearing(byte[]? hmtx, int metricCount, int glyph)
+    {
+        if (hmtx is null || metricCount == 0)
+            return null;
+
+        var offset = glyph < metricCount ? (glyph * 4) + 2 : (metricCount * 4) + ((glyph - metricCount) * 2);
+        return offset + 2 <= hmtx.Length ? BinaryPrimitives.ReadInt16BigEndian(hmtx.AsSpan(offset)) : null;
+    }
+
     private (int Start, int End) GetGlyphRange(int glyph)
     {
-        int start;
-        int end;
-        if (_longLocations)
+        var start = GetLocation(glyph);
+        var end = GetLocation(glyph + 1);
+        return start <= end && end <= _glyf.Length ? (start, end) : (0, 0);
+    }
+
+    private int GetLocation(int index) => _longLocations
+        ? (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(_loca.AsSpan(index * 4)), int.MaxValue)
+        : BinaryPrimitives.ReadUInt16BigEndian(_loca.AsSpan(index * 2)) * 2;
+
+    private bool HasUnorderedLocations()
+    {
+        for (var glyph = 0; glyph < GlyphCount; glyph++)
         {
-            start = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(_loca.AsSpan(glyph * 4)), int.MaxValue);
-            end = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(_loca.AsSpan((glyph + 1) * 4)), int.MaxValue);
-        }
-        else
-        {
-            start = BinaryPrimitives.ReadUInt16BigEndian(_loca.AsSpan(glyph * 2)) * 2;
-            end = BinaryPrimitives.ReadUInt16BigEndian(_loca.AsSpan((glyph + 1) * 2)) * 2;
+            if (GetLocation(glyph + 1) < GetLocation(glyph))
+                return true;
         }
 
-        return start <= end && end <= _glyf.Length ? (start, end) : (0, 0);
+        return false;
+    }
+
+    /// <summary>
+    /// Writes the glyphs in the order of their identifiers. Some subsets have glyphs in another order: the location of the
+    /// next glyph does not say where a glyph ends, the next location in the table does.
+    /// </summary>
+    private (byte[] Glyf, byte[] Loca) OrderGlyphs()
+    {
+        var locations = new int[GlyphCount + 1];
+        for (var i = 0; i < locations.Length; i++)
+        {
+            locations[i] = GetLocation(i);
+        }
+
+        var sorted = locations.AsSpan().ToArray();
+        Array.Sort(sorted);
+        var loca = new byte[locations.Length * 4];
+        var glyf = new List<byte>(_glyf.Length);
+        for (var glyph = 0; glyph < GlyphCount; glyph++)
+        {
+            var start = locations[glyph];
+
+            // Two equal locations are a glyph without outline
+            if (start < _glyf.Length && locations[glyph + 1] != start)
+            {
+                var next = Array.BinarySearch(sorted, start + 1);
+                next = next < 0 ? ~next : next;
+                var end = next < sorted.Length ? Math.Min(sorted[next], _glyf.Length) : _glyf.Length;
+                if (glyf.Count + (long)(end - start) <= (long)_glyf.Length * MaxReorderedGrowth)
+                {
+                    glyf.AddRange(_glyf.AsSpan(start, end - start));
+                }
+            }
+
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan((glyph + 1) * 4), (uint)glyf.Count);
+        }
+
+        return ([.. glyf], loca);
     }
 
     /// <summary>Reads the subtables of the <c>cmap</c> table (see <see cref="TrueTypeCmapSubtable"/>): the first one of each platform and encoding.</summary>

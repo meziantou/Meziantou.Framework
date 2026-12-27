@@ -12,7 +12,7 @@ internal static class PerformanceExamples
     {
         // The configuration is captured by the loaded image: its resizes, transformations, convolutions and blurs split
         // large frames into bands processed concurrently. The result is the same as with one worker.
-        var configuration = new ImageConfiguration { MaxDegreeOfParallelism = Environment.ProcessorCount };
+        var configuration = new ImageConfiguration { MaxDegreeOfParallelism = -1 }; // -1: all the processors
 
         using var image = Image.Load(inputPath, new ImageDecodeOptions { Configuration = configuration });
         image.Resize(new ResizeOptions(image.Width / 2, image.Height / 2) { Filter = ResamplingFilter.Lanczos3 });
@@ -26,7 +26,7 @@ internal static class PerformanceExamples
     {
         // The configuration of the image lets its draw calls composite large shapes on several threads.
         // The pixels are the same as with one thread.
-        var configuration = new ImageConfiguration { MaxDegreeOfParallelism = Environment.ProcessorCount };
+        var configuration = new ImageConfiguration { MaxDegreeOfParallelism = -1 }; // -1: all the processors
         using var poster = new Image<Rgba32>(2400, 1600, new Rgba32(255, 255, 255), configuration);
         poster.Draw(canvas =>
         {

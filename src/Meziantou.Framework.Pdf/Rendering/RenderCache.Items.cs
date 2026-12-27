@@ -125,7 +125,7 @@ internal sealed partial class RenderCache
     {
         item.Remove = remove;
         item.Node = _items.AddLast(item);
-        CachedBytes += item.Bytes;
+        _cachedBytes += item.Bytes;
         var lease = new Lease<T>(item);
         for (var node = _items.First; node is not null && CachedBytes > maxCachedBytes;)
         {
@@ -164,7 +164,7 @@ internal sealed partial class RenderCache
         {
             _items.Remove(node);
             item.Node = null;
-            CachedBytes -= item.Bytes;
+            _cachedBytes -= item.Bytes;
         }
 
         item.Remove?.Invoke();

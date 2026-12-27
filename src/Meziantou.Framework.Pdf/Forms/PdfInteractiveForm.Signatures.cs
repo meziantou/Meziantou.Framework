@@ -35,6 +35,7 @@ public sealed partial class PdfInteractiveForm
         var signatures = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         var widgets = new Dictionary<PdfPage, List<(PdfObject Item, PdfDictionary Dictionary)>>();
         var pending = new Stack<PdfFormField>();
+        var visitedKids = new HashSet<PdfArray>(ReferenceEqualityComparer.Instance);
         foreach (var field in fields)
         {
             pending.Push(field);
@@ -54,7 +55,8 @@ public sealed partial class PdfInteractiveForm
                 signatures.Add(signature);
             }
 
-            foreach (var (widget, reference) in node.GetWidgetDictionaries())
+            var isNewKids = node.TryEnterKids(visitedKids);
+            foreach (var (widget, reference) in node.GetWidgetDictionaries(includeKids: isNewKids))
             {
                 removed.Add(widget);
                 if (FindPage(widget, reference) is not { } page)
@@ -69,7 +71,7 @@ public sealed partial class PdfInteractiveForm
                 list.Add(((PdfObject?)reference ?? widget, widget));
             }
 
-            if (node.Depth < MaxDepth)
+            if (isNewKids && node.Depth < MaxDepth)
             {
                 foreach (var child in node.Children)
                 {
@@ -153,10 +155,11 @@ public sealed partial class PdfInteractiveForm
     internal Dictionary<PdfDictionary, PdfFormField> GetFieldsByDictionary()
     {
         var fields = new Dictionary<PdfDictionary, PdfFormField>(ReferenceEqualityComparer.Instance);
+        var visitedKids = new HashSet<PdfArray>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<(PdfFormField Field, int Depth)>(Fields.Select(item => (item, 0)));
         while (pending.TryPop(out var item) && fields.Count < MaxFields)
         {
-            if (!fields.TryAdd(item.Field.Dictionary, item.Field) || item.Depth >= MaxDepth)
+            if (!fields.TryAdd(item.Field.Dictionary, item.Field) || item.Depth >= MaxDepth || !item.Field.TryEnterKids(visitedKids))
                 continue;
 
             foreach (var child in item.Field.Children)

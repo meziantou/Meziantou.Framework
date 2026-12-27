@@ -75,12 +75,15 @@ public sealed class MapiAttachment
     /// <summary>Gets whether the attachment is an embedded message.</summary>
     public bool IsEmbeddedMessage => Properties.Find(new MapiPropertyTag(PropertyIds.AttachDataBinary, MapiPropertyType.ObjectReference)) is not null || Method == MapiAttachmentMethod.EmbeddedMessage;
 
+    /// <summary>Gets the property that has the content, or <see langword="null"/> when the attachment has no binary content.</summary>
+    internal MapiProperty? ContentProperty => Properties.Find(new MapiPropertyTag(PropertyIds.AttachDataBinary, MapiPropertyType.Binary));
+
     /// <summary>Opens a stream on the content of the attachment. Large contents are read block by block.</summary>
     /// <returns>A read-only stream; an empty stream when the attachment has no binary content (such as an embedded message).</returns>
     /// <exception cref="InvalidEmailDataException">The content is malformed.</exception>
     public Stream OpenRead()
     {
-        var property = Properties.Find(new MapiPropertyTag(PropertyIds.AttachDataBinary, MapiPropertyType.Binary));
+        var property = ContentProperty;
         return property is null ? new MemoryStream([], writable: false) : property.OpenRead();
     }
 
@@ -90,7 +93,7 @@ public sealed class MapiAttachment
     /// <exception cref="EmailResourceLimitException">The content is larger than <see cref="PstReadOptions.MaxPropertySize"/>.</exception>
     public byte[] GetContent()
     {
-        var property = Properties.Find(new MapiPropertyTag(PropertyIds.AttachDataBinary, MapiPropertyType.Binary));
+        var property = ContentProperty;
         return property is null ? [] : property.GetBytes();
     }
 

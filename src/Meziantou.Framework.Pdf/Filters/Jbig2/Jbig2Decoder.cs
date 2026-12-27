@@ -23,18 +23,18 @@ internal sealed class Jbig2Decoder
     private int _segmentCount;
     private int _pageMaxStripeSize;
 
-    public Jbig2Decoder(long limit)
+    public Jbig2Decoder(long limit, Action<long>? chargeWork = null)
     {
-        _budget = new Jbig2Budget(limit);
+        _budget = new Jbig2Budget(limit, chargeWork);
     }
 
     /// <summary>Creates a decoder that starts with global segments decoded before (<see cref="GetGlobals"/>).</summary>
-    /// <remarks>The memory and the work of the global segments are charged again: the limit applies to each image as if it decoded them.</remarks>
-    public Jbig2Decoder(long limit, Jbig2Globals globals)
-        : this(limit)
+    /// <remarks>The memory and the work of the global segments are charged again: the limit applies to each image as if it decoded them. The work is not reported again.</remarks>
+    public Jbig2Decoder(long limit, Jbig2Globals globals, Action<long>? chargeWork = null)
+        : this(limit, chargeWork)
     {
         _budget.ChargeMemory(globals.Memory);
-        _budget.ChargeWork(globals.Work);
+        _budget.AddWork(globals.Work);
         foreach (var (number, result) in globals.Results)
         {
             _results[number] = result;
@@ -290,7 +290,7 @@ internal sealed class Jbig2Decoder
                 }
 
             case 53:
-                _results[header.Number] = new SegmentResult { Table = Jbig2HuffmanTable.Read(data, offset, length) };
+                _results[header.Number] = new SegmentResult { Table = Jbig2HuffmanTable.Read(data, offset, length, _budget) };
                 break;
 
             default:
@@ -445,7 +445,7 @@ internal sealed class Jbig2Decoder
             var refinementY = Jbig2SymbolDictionary.SelectTable((huffmanFlags >> 12) & 3, [14, 15], tables);
             var refinementSize = ((huffmanFlags >> 14) & 1) == 0 ? Jbig2HuffmanTable.StandardTables[1] : Jbig2SymbolDictionary.NextTable(tables);
             var bits = new Jbig2BitReader(data, reader.Position, reader.Remaining);
-            var symbolIds = Jbig2HuffmanTable.ReadSymbolIdTable(bits, symbols.Count);
+            var symbolIds = Jbig2HuffmanTable.ReadSymbolIdTable(bits, symbols.Count, _budget);
             huffmanTables = new Jbig2TextRegionHuffman
             {
                 Reader = bits,

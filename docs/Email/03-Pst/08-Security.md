@@ -7,7 +7,7 @@ The reader checks every structure it reads: the checksums of the pages and the b
 
 ## Limits
 
-[PstReadOptions](cref:Meziantou.Framework.Email.Storage.PstReadOptions) limits the memory and the time a file can use: the size of a value loaded in memory, the depth of the trees, of the folders and of the embedded messages, the number of embedded messages of an item, and the number of pages and blocks kept in a cache. A file that exceeds them throws an [EmailResourceLimitException](cref:Meziantou.Framework.Email.EmailResourceLimitException):
+[PstReadOptions](cref:Meziantou.Framework.Email.Storage.PstReadOptions) limits the memory and the time a file can use: the size of a value loaded in memory, the depth of the trees, of the folders and of the embedded messages, the number of embedded messages of an item, the size of the content of an item, and the number of pages and blocks kept in a cache. A file that exceeds them throws an [EmailResourceLimitException](cref:Meziantou.Framework.Email.EmailResourceLimitException):
 
 <!-- ref:../../../tests/Meziantou.Framework.Email.Tests/PstFileTests.cs;region=PstReadOptions_Limits;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -29,9 +29,11 @@ catch (EmailException)
 ```
 <!-- endref -->
 
-The embedded messages of an item are counted at all levels ([MaxEmbeddedMessageCount](cref:Meziantou.Framework.Email.Storage.PstReadOptions.MaxEmbeddedMessageCount)): in a malformed file, the attachments can share their content, so that a small file has billions of messages. The names of the named properties longer than 4,096 characters are ignored.
+The embedded messages of an item are counted at all levels ([MaxEmbeddedMessageCount](cref:Meziantou.Framework.Email.Storage.PstReadOptions.MaxEmbeddedMessageCount)): in a malformed file, the attachments can share their content, so that a small file has billions of messages. [EmailMessage.FromMapi](cref:Meziantou.Framework.Email.EmailMessage.FromMapi) loads the bodies and the attachments of an item in memory: their total size, with the ones of the embedded messages, is limited by [MaxItemContentSize](cref:Meziantou.Framework.Email.Storage.PstReadOptions.MaxItemContentSize) (1 GB by default). The attachments of a message that refer to the same data of the file share it in memory, but each one counts.
 
-The content of an attachment read with [OpenRead](cref:Meziantou.Framework.Email.Mapi.MapiAttachment.OpenRead) is not limited: it is read block by block.
+The names of the named properties longer than 4,096 characters are ignored.
+
+The content of an attachment read with [OpenRead](cref:Meziantou.Framework.Email.Mapi.MapiAttachment.OpenRead) is not limited: it is read block by block, and the attachments can refer to the same data. Limit the total size you write when you save all the attachments of an item.
 
 ## Names of the attachments
 

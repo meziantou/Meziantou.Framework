@@ -182,7 +182,9 @@ internal sealed partial class TdsQueryEngineExecutor
             (workingTable, recursiveQueries) = TranslateRecursiveMembers(cteType);
         }
 
-        var convertedRecursiveQueries = recursiveQueries.Select(query => query.ElementType == cteType ? query : ConvertRows(query, cteType)).ToArray();
+        // These queries are run by the expression below, and are not part of the query of the statement
+        anchorQuery = PrepareQuery(anchorQuery);
+        var convertedRecursiveQueries = recursiveQueries.Select(query => PrepareQuery(query.ElementType == cteType ? query : ConvertRows(query, cteType))).ToArray();
         var result = (IEnumerable)Activator.CreateInstance(
             typeof(RecursiveCommonTableExpression<>).MakeGenericType(cteType),
             cteName,

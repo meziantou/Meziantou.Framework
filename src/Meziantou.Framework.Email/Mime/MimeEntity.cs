@@ -31,13 +31,17 @@ public abstract class MimeEntity
         set => Headers.Set("Content-Disposition", value is null ? null : MimeHeader.CreateRaw("Content-Disposition", value.ToString()));
     }
 
-    /// <summary>Gets or sets the identifier of the content, without its angle brackets, which an HTML body references with <c>cid:</c> URLs.</summary>
+    /// <summary>Gets or sets the identifier of the content, without its angle brackets, which an HTML body references with <c>cid:</c> URLs. The angle brackets and the control characters of the identifier are not written.</summary>
     public string? ContentId
     {
         // A msg-id cannot contain encoded words (RFC 2047, section 5): decoding them can give line breaks, which a header
         // cannot hold, so that the identifier is written as another one
         get => Headers.Find("Content-ID")?.RawValue.Trim().TrimStart('<').TrimEnd('>');
-        set => Headers.Set("Content-ID", value is null ? null : MimeHeader.CreateRaw("Content-ID", "<" + value + ">"));
+        set
+        {
+            var id = value is null ? "" : string.Concat(value.Where(c => c is not ('<' or '>' or '\u2028' or '\u2029') && !char.IsControl(c))).Trim();
+            Headers.Set("Content-ID", id.Length == 0 ? null : MimeHeader.CreateRaw("Content-ID", "<" + id + ">"));
+        }
     }
 
     /// <summary>Gets the content type an entity has when it has no Content-Type header: <c>text/plain</c>, or <c>message/rfc822</c> in a <c>multipart/digest</c>.</summary>

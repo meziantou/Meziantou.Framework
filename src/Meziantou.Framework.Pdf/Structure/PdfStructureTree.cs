@@ -397,6 +397,8 @@ public sealed class PdfStructureTree
             var isElementRemoved = PdfPageReferenceRemover.IsPage(element[PgName], dictionaries);
             switch (element.GetResolved(PdfNames.K))
             {
+                case PdfArray kids when !walk.TryEnter(kids, isElementRemoved):
+                    break;
                 case PdfArray kids:
                     for (var i = kids.Count - 1; i >= 0; i--)
                     {
@@ -502,6 +504,9 @@ public sealed class PdfStructureTree
         walk.Start(_root);
         while (walk.TryPop(out var parent))
         {
+            if (parent.GetResolved(PdfNames.K) is PdfArray kids && !walk.TryEnter(kids))
+                continue;
+
             foreach (var element in GetChildren(parent))
             {
                 if (walk.Push(element.Dictionary) && !element.Dictionary.ContainsKey(NSName) && IsPdf2Type(element.Type))
@@ -535,7 +540,7 @@ public sealed class PdfStructureTree
     /// <summary>Reads the number tree of the parent tree of a document (7.9.7), so that the elements added keep the keys it has.</summary>
     private void ReadParentTree(PdfDictionary root)
     {
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
         if (root.GetResolved(ParentTreeName) is PdfDictionary tree)
         {
             ReadNumberTree(tree, visited, depth: 0);
@@ -545,12 +550,13 @@ public sealed class PdfStructureTree
         _nextKey = (int)Math.Max(next, Math.Clamp(root.GetInteger(ParentTreeNextKeyName, 0), 0, int.MaxValue));
     }
 
-    private void ReadNumberTree(PdfDictionary node, HashSet<PdfDictionary> visited, int depth)
+    /// <summary>Reads the entries of a node. Several nodes can refer to the same array: it is read once.</summary>
+    private void ReadNumberTree(PdfDictionary node, HashSet<PdfObject> visited, int depth)
     {
         if (depth > 32 || !visited.Add(node))
             return;
 
-        if (node.Get<PdfArray>(NumsName) is { } nums)
+        if (node.Get<PdfArray>(NumsName) is { } nums && visited.Add(nums))
         {
             for (var i = 0; i + 1 < nums.Count; i += 2)
             {
@@ -561,7 +567,7 @@ public sealed class PdfStructureTree
             }
         }
 
-        if (node.Get<PdfArray>(PdfNames.Kids) is { } kids)
+        if (node.Get<PdfArray>(PdfNames.Kids) is { } kids && visited.Add(kids))
         {
             foreach (var kid in kids)
             {

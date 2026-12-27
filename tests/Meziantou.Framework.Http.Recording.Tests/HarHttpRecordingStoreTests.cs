@@ -614,6 +614,29 @@ public sealed class HarHttpRecordingStoreTests
     }
 
     [Theory]
+    [InlineData(2, true)]
+    [InlineData(5, true)]
+    [InlineData(6, false)]
+    [InlineData(40, false)]
+    public async Task RoundTrip_SeveralEncodings(int count, bool isDecoded)
+    {
+        using var temporaryFile = TemporaryFile.Create("compressed.har");
+        var filePath = (string)temporaryFile;
+        var store = new HarHttpRecordingStore(filePath);
+        var body = "hello"u8.ToArray();
+        for (var i = 0; i < count; i++)
+        {
+            body = Compress(body, static stream => new GZipStream(stream, CompressionLevel.Optimal));
+        }
+
+        await store.SaveAsync([CreateCompressedEntry(string.Join(", ", Enumerable.Repeat("gzip", count)), body)], CancellationToken.None);
+
+        var entry = Assert.Single(await store.LoadAsync(CancellationToken.None));
+        Assert.Equal(isDecoded ? "hello"u8.ToArray() : body, entry.ResponseBody);
+        Assert.Equal(!isDecoded, entry.ResponseHeaders!.ContainsKey("Content-Encoding"));
+    }
+
+    [Theory]
     [InlineData("gzip", true)]
     [InlineData("unknown", false)]
     public async Task LoadAsync_EncodedBodySavedByAPreviousVersion(string contentEncoding, bool isDecoded)

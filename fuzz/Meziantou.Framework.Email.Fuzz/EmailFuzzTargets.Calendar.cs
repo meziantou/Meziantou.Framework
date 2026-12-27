@@ -93,6 +93,7 @@ public static partial class EmailFuzzTargets
                 }
             }
 
+            CheckSharedOccurrences(written);
             foreach (var todo in calendar.Todos)
             {
                 try
@@ -108,6 +109,34 @@ public static partial class EmailFuzzTargets
 
             CheckMeetingMessage(calendar);
         }
+    }
+
+    /// <summary>The events that have the same modified occurrences give the same recurrences as when each of them is converted alone.</summary>
+    private static void CheckSharedOccurrences(string text)
+    {
+        var events = VCalendar.Parse(text)[0].Events.Take(9).ToList();
+        if (events.Count is < 2 or > 8 || !events.Exists(ev => ev.RecurrenceId is not null))
+        {
+            return;
+        }
+
+        for (var i = 0; i < events.Count; i++)
+        {
+            string shared;
+            try
+            {
+                shared = Describe(events[i]);
+            }
+            catch (NotSupportedException)
+            {
+                continue;
+            }
+
+            FuzzAssert.Equal(Describe(VCalendar.Parse(text)[0].Events.ElementAt(i)), shared, "An event converted after the other ones has another recurrence");
+        }
+
+        static string Describe(VEvent ev) => ev.ToMapiAppointmentBuilder().Recurrence is not { } recurrence ? "" :
+            string.Join(',', recurrence.DeletedInstanceDates.Select(date => date.Ticks)) + "|" + string.Join(',', recurrence.Exceptions.Select(exception => exception.OriginalStartDate.Ticks + " " + exception.StartDateTime.Ticks + " " + exception.EndDateTime.Ticks + " " + exception.Subject));
     }
 
     /// <summary>The dates of a recurrence of Outlook are in order, and the appointment has the same occurrences as its event.</summary>
@@ -517,6 +546,8 @@ public static partial class EmailFuzzTargets
             ("period", TimeZone + "BEGIN:VEVENT\r\nDTSTART;TZID=T:20260101T090000\r\nRDATE;VALUE=PERIOD;TZID=T:20260102T090000/PT1H,20260103T090000/20260103T100000\r\nEND:VEVENT\r\n"),
             ("deleted", "BEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;COUNT=5\r\nEXDATE:20260104T090000Z,20260102T090000Z,20260102T090000Z\r\nRDATE:20260103T150000Z\r\nEND:VEVENT\r\n"),
             ("modified", "METHOD:REQUEST\r\n" + TimeZone + "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260101T090000\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=T:20260102T090000\r\nDTSTART:20260102T130000Z\r\nSUMMARY:Moved\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T080000Z\r\nDTSTART:20260103T080000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n"),
+            ("same-uid", TimeZone + "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260101T090000\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;VALUE=DATE:20260103\r\nDTSTART:20260103T130000Z\r\nSEQUENCE:1\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T090000Z\r\nDTSTART:20260103T140000Z\r\nEND:VEVENT\r\n"),
+            ("folded-without-value", "X-A;B=\r\n =\r\n =\r\n ;ENCODING=QUOTED-PRINTABLE:a=\r\nb\r\n"),
             ("cancelled-without-start", "BEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T090000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n"),
             ("modified-offset-change", "BEGIN:VTIMEZONE\r\nTZID:T\r\nBEGIN:STANDARD\r\nDTSTART:20251026T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20260329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260327T090000\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=T:20260329T090000\r\nDTSTART;TZID=T:20260329T013000\r\nDTEND;TZID=T:20260329T043000\r\nEND:VEVENT\r\n"),
             ("all-day", "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260101\r\nRRULE:FREQ=DAILY;UNTIL=20260105\r\nBEGIN:VALARM\r\nTRIGGER;RELATED=END:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\n"),

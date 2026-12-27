@@ -6,6 +6,9 @@ namespace Meziantou.Framework.Pdf.Filters;
 /// <summary>Applies the filters of a stream (ISO 32000-2, 7.4) in order.</summary>
 internal static class PdfFilterPipeline
 {
+    /// <summary>The number of filters of a stream. A stream has one or two, and each filter reads what the previous one decoded.</summary>
+    internal const int MaxFilters = 32;
+
     /// <summary>Gets the names of the filters of a dictionary; the entries of a <c>/Filter</c> array that are not names are left out.</summary>
     public static IReadOnlyList<PdfName> GetFilterNames(PdfDictionary dictionary)
     {
@@ -93,6 +96,10 @@ internal static class PdfFilterPipeline
         return Decode(stream.EncodedData, stream.Dictionary, limits, stopBeforeImageFilters: false, out _, stream);
     }
 
+    /// <summary>Decodes the data of a stream, and counts the work of its filters: see <see cref="PdfDecodeLimits.ChargeWork"/>.</summary>
+    public static byte[] Decode(PdfStream stream, Action<long> chargeWork)
+        => Decode(stream.EncodedData, stream.Dictionary, stream.DecodeLimits.WithWork(chargeWork), stopBeforeImageFilters: false, out _, stream);
+
     /// <summary>Decodes data with the filters of a dictionary (a stream or an inline image).</summary>
     /// <param name="data">The encoded data.</param>
     /// <param name="dictionary">The dictionary that declares the filters and their parameters.</param>
@@ -113,10 +120,15 @@ internal static class PdfFilterPipeline
     {
         imageFilter = null;
         var filters = GetFilters(dictionary);
-        var limit = limits.MaxDecodedStreamLength;
+        if (filters.Count > MaxFilters)
+            throw new PdfResourceLimitException(string.Create(CultureInfo.InvariantCulture, $"A stream has more than {MaxFilters} filters"));
+
+        // The data the filters pass to the next ones is limited as a whole, as the data of the last one is
+        var intermediateLimit = limits.MaxDecodedStreamLength;
         byte[]? current = null;
         for (var i = 0; i < filters.Count; i++)
         {
+            var limit = i == filters.Count - 1 ? limits.MaxDecodedStreamLength : intermediateLimit;
             ReadOnlyMemory<byte> input = current is null ? data : current;
             var (filter, filterParameters) = filters[i];
             if (stopBeforeImageFilters && IsImageFilter(filter))
@@ -143,17 +155,18 @@ internal static class PdfFilterPipeline
                 "DCTDecode" => ImageFilters.DecodeDct(input.Span, filterParameters, limit),
                 "JPXDecode" => ImageFilters.DecodeJpx(input.Span, limit),
                 "CCITTFaxDecode" => CcittFaxFilter.Decode(input.Span, filterParameters, limit),
-                "JBIG2Decode" => Jbig2Filter.Decode(input, filterParameters, limit),
+                "JBIG2Decode" => Jbig2Filter.Decode(input, filterParameters, limit, limits.ChargeWork),
                 _ => throw new UnsupportedPdfFeatureException($"The filter '{filter.Value}' is not supported"),
             };
+            intermediateLimit = Math.Max(0, intermediateLimit - current.Length);
         }
 
         if (current is not null)
             return current;
 
         // No filter changes the data: it is checked before it is copied
-        if (data.Length > limit)
-            throw new PdfResourceLimitException($"The decoded data of a stream exceeds {limit.ToString(CultureInfo.InvariantCulture)} bytes ({nameof(PdfReadOptions)}.{nameof(PdfReadOptions.MaxDecodedStreamLength)})");
+        if (data.Length > limits.MaxDecodedStreamLength)
+            throw new PdfResourceLimitException($"The decoded data of a stream exceeds {limits.MaxDecodedStreamLength.ToString(CultureInfo.InvariantCulture)} bytes ({nameof(PdfReadOptions)}.{nameof(PdfReadOptions.MaxDecodedStreamLength)})");
 
         return data.ToArray();
     }

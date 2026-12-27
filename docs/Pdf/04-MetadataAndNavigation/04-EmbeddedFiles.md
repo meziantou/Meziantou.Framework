@@ -39,7 +39,11 @@ var notes = ((PdfFileAttachmentAnnotation)read.Pages[0].Annotations[0]).File!;
 
 [EmbeddedFiles](cref:Meziantou.Framework.Pdf.PdfDocument.EmbeddedFiles) lists the files of the document, and [PdfFileAttachmentAnnotation.File](cref:Meziantou.Framework.Pdf.PdfFileAttachmentAnnotation.File) the file of an annotation. A [PdfEmbeddedFile](cref:Meziantou.Framework.Pdf.PdfEmbeddedFile) gives [FileName](cref:Meziantou.Framework.Pdf.PdfEmbeddedFile.FileName), [Description](cref:Meziantou.Framework.Pdf.PdfEmbeddedFile.Description), [MimeType](cref:Meziantou.Framework.Pdf.PdfEmbeddedFile.MimeType), [Size](cref:Meziantou.Framework.Pdf.PdfEmbeddedFile.Size), the dates and [Relationship](cref:Meziantou.Framework.Pdf.PdfEmbeddedFile.Relationship), and [GetData](cref:Meziantou.Framework.Pdf.PdfEmbeddedFile.GetData) reads its content. `EmbeddedFiles.Remove` removes a file from the document.
 
-The content of a file comes from the document: treat it as untrusted input, as the document itself.
+Each call of `GetData` decodes the content again, up to [MaxDecodedStreamLength](cref:Meziantou.Framework.Pdf.PdfReadOptions.MaxDecodedStreamLength) for each file. The entries of a document can refer to the same content: when you extract all the files of an untrusted document, limit their number and their total length.
+
+## Names of the files
+
+The [FileName](cref:Meziantou.Framework.Pdf.PdfEmbeddedFile.FileName) is the one the document contains, unchanged. It can contain directory separators, `..` or a drive: do not combine it with a path to save the file. Choose the name of the file yourself, or keep only valid characters and check that the full path is in the folder you expect.
 
 ## Files and PDF/A
 

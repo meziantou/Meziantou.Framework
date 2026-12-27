@@ -26,3 +26,7 @@ var result = scripts.SetValue("Quantity", "3");
 `SetValue` runs the keystroke and validation scripts of the field (which may reject the value), the calculation scripts
 of the form in their order, then the format scripts of the fields that changed. The result lists the changes and the
 diagnostics: script errors, limits exceeded, blocked calls and alerts.
+
+The limits apply to each script. The scripts of an operation (the creation of the session, or a call that sets values)
+also share a budget: `OperationTimeout`, `MaxOperationStatements` and `OperationMemoryLimit`, 10 times the time and the
+statements of a script and 4 times its memory by default.

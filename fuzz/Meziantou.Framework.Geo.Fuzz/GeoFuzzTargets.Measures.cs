@@ -83,9 +83,9 @@ public static partial class GeoFuzzTargets
 
     /// <summary>
     /// <c>start, positions</c>: rings on the globe, that can cross the 180th meridian or go around a pole. Whether a polygon
-    /// contains a position does not depend on the direction of its rings, on the sphere. The split along the 180th meridian
-    /// and the label do not depend on the position each ring starts at when the exterior ring goes around a pole, and are
-    /// on the globe.
+    /// contains a position does not depend on the direction of its rings, on the sphere. The label does not depend on the
+    /// position each ring starts at, nor does the split along the 180th meridian when the exterior ring goes around a pole,
+    /// and they are on the globe.
     /// </summary>
     [FuzzTarget("geo-globe-polygon", MaxLength = 512)]
     [FuzzSeedSource(nameof(GetGlobePolygonSeeds))]
@@ -114,13 +114,14 @@ public static partial class GeoFuzzTargets
         var label = polygon.LabelPosition!.Value;
         FuzzAssert.True(Math.Abs(label.Longitude) <= 180 && Math.Abs(label.Latitude) <= 90, $"The label {Describe(label)} is outside of the globe: {Describe(polygon)}");
 
+        var rotated = new GeoPolygon(globeRings.Select(ring => Rotate(ring, start)));
+        var rotatedLabel = rotated.LabelPosition!.Value;
+        FuzzAssert.True(label == rotatedLabel, $"The label {Describe(label)} is {Describe(rotatedLabel)} from another first position: {Describe(polygon)}");
+
         if (GetTurn(globeRings[0]) is 0)
             return;
 
-        var rotated = new GeoPolygon(globeRings.Select(ring => Rotate(ring, start)));
         FuzzAssert.True(Math.Abs(GetArea(split) - GetArea(rotated.SplitAtAntimeridian())) <= 1e-3, $"The split depends on the first position of the rings: {Describe(polygon)}");
-        var rotatedLabel = rotated.LabelPosition!.Value;
-        FuzzAssert.True(Math.Abs(label.Longitude - rotatedLabel.Longitude) <= 1e-6 && Math.Abs(label.Latitude - rotatedLabel.Latitude) <= 1e-6, $"The label {Describe(label)} is {Describe(rotatedLabel)} from another first position: {Describe(polygon)}");
 
         // Whole longitudes that never are ±180 nor half a turn apart twice, so that the way of each edge is not ambiguous
         static GeoPosition ToGlobe(GeoPosition position) => new(Math.IEEERemainder((position.Longitude * 1.4) + 0.05, 360), Math.Clamp(position.Latitude, -90, 90));

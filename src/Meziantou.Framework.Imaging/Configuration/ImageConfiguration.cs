@@ -163,6 +163,7 @@ public sealed class ImageConfiguration
     /// Gets the maximum number of workers an internal operation may use concurrently. Defaults to 1, meaning operations run on
     /// the calling thread only.
     /// </summary>
+    /// <value>1 to run on the calling thread, a larger value to use up to this many workers, or -1 to use <see cref="Environment.ProcessorCount"/>.</value>
     /// <remarks>
     /// <para>
     /// Currently, <see cref="ImageProcessingExtensions.Resize"/>, the transformations,
@@ -218,14 +219,19 @@ public sealed class ImageConfiguration
     /// <c>n</c> concurrent operations may use up to <c>n</c> times this many threads.
     /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is 0 or less than -1.</exception>
     public int MaxDegreeOfParallelism
     {
         get;
         init
         {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            if (value is 0 or < -1)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The maximum degree of parallelism must be -1 or a positive number.");
+
             field = value;
         }
     } = 1;
+
+    /// <summary>Gets the number of workers that <see cref="MaxDegreeOfParallelism"/> allows, at least 1: the operations read this value, never -1.</summary>
+    internal int EffectiveMaxDegreeOfParallelism => MaxDegreeOfParallelism is -1 ? Environment.ProcessorCount : MaxDegreeOfParallelism;
 }

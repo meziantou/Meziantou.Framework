@@ -335,6 +335,26 @@ public sealed class PstFileTests
         Assert.Throws<EmailResourceLimitException>(() => MapiMessageBuilder.FromMessage(item));
     }
 
+    [Theory]
+    [InlineData(1_000_000, true)]
+    [InlineData(999_999, false)]
+    public void Attachments_WithTheSameContent(int maxContentSize, bool isValid)
+    {
+        // The attachments refer to the same data of the file, which is loaded once. Their total size is limited.
+        using var file = PstFile.Open(MalformedFiles.PstWithSharedContent(count: 10, size: 100_000), new PstReadOptions { MaxItemContentSize = maxContentSize });
+        var item = file.Store.IpmSubtree!.EnumerateItems().Single();
+        if (!isValid)
+        {
+            Assert.Throws<EmailResourceLimitException>(() => EmailMessage.FromMapi(item));
+            return;
+        }
+
+        var message = EmailMessage.FromMapi(item);
+        Assert.HasCount(10, message.Attachments);
+        Assert.All(message.Attachments, attachment => Assert.Equal(new byte[100_000], attachment.Content.ToArray()));
+        Assert.All(message.Attachments, attachment => Assert.True(attachment.Content.Span.Overlaps(message.Attachments[0].Content.Span)));
+    }
+
     [Fact]
     public void Folders_CycleOfTwoFolders()
     {

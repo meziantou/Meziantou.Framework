@@ -12,31 +12,29 @@ namespace Meziantou.Framework.Pdf.Text;
 /// </remarks>
 internal sealed class CompositeFontDecoder : PdfFontDecoder
 {
-    private const int MaxWidthEntries = 65536;
-
     private static readonly uint[] LengthOffsets = [0, 0, 0x100, 0x10100, 0x1010100];
 
     private readonly CMap _encoding;
     private readonly bool _keepsValues;
     private readonly CidCollection? _collection;
-    private readonly Dictionary<int, double> _widths = [];
+    private readonly CidMetrics<double>? _widths;
     private readonly double _defaultWidth = 1;
-    private readonly Dictionary<int, (double Advance, double OriginX, double OriginY)> _verticalMetrics = [];
+    private readonly CidMetrics<(double Advance, double OriginX, double OriginY)>? _verticalMetrics;
     private readonly double _defaultVerticalOrigin = 0.88;
     private readonly double _defaultVerticalAdvance = -1;
 
-    public CompositeFontDecoder(PdfDictionary font, CMap? toUnicode)
-        : this(font, GetDescendant(font), toUnicode)
+    public CompositeFontDecoder(PdfDictionary font, CMap? toUnicode, DerivedObjectCache cache)
+        : this(font, GetDescendant(font), toUnicode, cache)
     {
     }
 
-    private CompositeFontDecoder(PdfDictionary font, PdfDictionary? cidFont, CMap? toUnicode)
+    private CompositeFontDecoder(PdfDictionary font, PdfDictionary? cidFont, CMap? toUnicode, DerivedObjectCache cache)
         : base(font, cidFont?.Get<PdfDictionary>(PdfNames.FontDescriptor), toUnicode)
     {
         var encoding = font.GetResolved(PdfNames.Encoding) switch
         {
             PdfName name => CMap.TryGetPredefined(name.Value),
-            PdfStream stream => TryParse(stream),
+            PdfStream stream => CMap.Get(stream, cache),
             _ => null,
         };
         _encoding = encoding ?? CMap.Identity(vertical: font.GetName(PdfNames.Encoding)?.Value.EndsWith("-V", StringComparison.Ordinal) is true);
@@ -50,7 +48,7 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
             _defaultWidth = cidFont.GetNumber(PdfNames.DW, 1000) / 1000;
             if (cidFont.Get<PdfArray>(PdfNames.W) is { } widths)
             {
-                ReadWidths(widths);
+                _widths = CidMetrics.GetWidths(widths, cache);
             }
 
             // The default vertical metrics: the position vector's vertical component and the displacement (9.7.4.3)
@@ -62,12 +60,15 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
 
             if (cidFont.Get<PdfArray>(PdfNames.W2) is { } verticalMetrics)
             {
-                ReadVerticalMetrics(verticalMetrics);
+                _verticalMetrics = CidMetrics.GetVerticalMetrics(verticalMetrics, cache);
             }
         }
     }
 
     public override bool IsVertical => _encoding.IsVertical;
+
+    /// <summary>Gets whether the CIDs are the codes of the Identity CMap, not those of a character collection: glyph identifiers for a TrueType font (9.7.4.2).</summary>
+    public bool HasIdentityCids => _encoding.IsIdentity && _collection is null;
 
     public override (uint Code, int Length) ReadCode(ReadOnlySpan<byte> data)
     {
@@ -85,18 +86,18 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
     public override double GetWidth(uint code)
     {
         var (value, length) = Split(code);
-        return _encoding.GetCid(value, length) is { } cid && _widths.TryGetValue(cid, out var width) ? width : _defaultWidth;
+        return _encoding.GetCid(value, length) is { } cid && _widths is not null && _widths.TryGetValue(cid, out var width) ? width : _defaultWidth;
     }
 
     public override (double Advance, double OriginX, double OriginY) GetVerticalMetrics(uint code)
     {
         var (value, length) = Split(code);
         var cid = _encoding.GetCid(value, length);
-        if (cid is not null && _verticalMetrics.TryGetValue(cid.Value, out var metrics))
+        if (cid is not null && _verticalMetrics is not null && _verticalMetrics.TryGetValue(cid.Value, out var metrics))
             return metrics;
 
         // The horizontal component of the default position vector is half the width of the glyph
-        var width = cid is not null && _widths.TryGetValue(cid.Value, out var w) ? w : _defaultWidth;
+        var width = cid is not null && _widths is not null && _widths.TryGetValue(cid.Value, out var w) ? w : _defaultWidth;
         return (_defaultVerticalAdvance, width / 2, _defaultVerticalOrigin);
     }
 
@@ -146,95 +147,5 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
     private static PdfDictionary? GetDescendant(PdfDictionary font)
     {
         return font.Get<PdfArray>(PdfNames.DescendantFonts) is { Count: > 0 } descendants && descendants.GetResolved(0) is PdfDictionary cidFont ? cidFont : null;
-    }
-
-    private static CMap? TryParse(PdfStream stream)
-    {
-        try
-        {
-            return CMap.Parse(stream);
-        }
-        catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Reads the /W array: <c>c [w1 w2 ...]</c> or <c>cFirst cLast w</c> (9.7.4.3).</summary>
-    private void ReadWidths(PdfArray widths)
-    {
-        // A budget of assignments: repeated ranges would otherwise cost the square of the size of the array
-        var budget = MaxWidthEntries * 4;
-        var i = 0;
-        while (i < widths.Count && _widths.Count < MaxWidthEntries && budget > 0)
-        {
-            if (!widths.TryGetResolved<PdfNumber>(i, out var first))
-                break;
-
-            if (widths.TryGetResolved<PdfArray>(i + 1, out var list))
-            {
-                for (var j = 0; j < list.Count && _widths.Count < MaxWidthEntries && budget-- > 0; j++)
-                {
-                    _widths[(int)Math.Clamp(first.DoubleValue + j, 0, int.MaxValue)] = list.GetNumber(j) / 1000;
-                }
-
-                i += 2;
-            }
-            else if (widths.TryGetResolved<PdfNumber>(i + 1, out var last) && widths.TryGetResolved<PdfNumber>(i + 2, out var width))
-            {
-                var start = (int)Math.Clamp(first.DoubleValue, 0, int.MaxValue - MaxWidthEntries);
-                var end = (int)Math.Clamp(last.DoubleValue, 0, start + MaxWidthEntries);
-                for (var cid = start; cid <= end && _widths.Count < MaxWidthEntries && budget-- > 0; cid++)
-                {
-                    _widths[cid] = width.DoubleValue / 1000;
-                }
-
-                i += 3;
-            }
-            else
-            {
-                break;
-            }
-        }
-    }
-
-    /// <summary>Reads the /W2 array: <c>c [w1y vx vy w1y vx vy ...]</c> or <c>cFirst cLast w1y vx vy</c> (9.7.4.3).</summary>
-    private void ReadVerticalMetrics(PdfArray metrics)
-    {
-        var budget = MaxWidthEntries * 4;
-        var i = 0;
-        while (i < metrics.Count && _verticalMetrics.Count < MaxWidthEntries && budget > 0)
-        {
-            if (!metrics.TryGetResolved<PdfNumber>(i, out var first))
-                break;
-
-            if (metrics.TryGetResolved<PdfArray>(i + 1, out var list))
-            {
-                for (var j = 0; j + 2 < list.Count && _verticalMetrics.Count < MaxWidthEntries && budget-- > 0; j += 3)
-                {
-                    var cid = (int)Math.Clamp(first.DoubleValue + (j / 3), 0, int.MaxValue);
-                    _verticalMetrics[cid] = (list.GetNumber(j) / 1000, list.GetNumber(j + 1) / 1000, list.GetNumber(j + 2) / 1000);
-                }
-
-                i += 2;
-            }
-            else if (metrics.TryGetResolved<PdfNumber>(i + 1, out var last) && metrics.TryGetResolved<PdfNumber>(i + 2, out var advance)
-                && metrics.TryGetResolved<PdfNumber>(i + 3, out var originX) && metrics.TryGetResolved<PdfNumber>(i + 4, out var originY))
-            {
-                var start = (int)Math.Clamp(first.DoubleValue, 0, int.MaxValue - MaxWidthEntries);
-                var end = (int)Math.Clamp(last.DoubleValue, 0, start + MaxWidthEntries);
-                var value = (advance.DoubleValue / 1000, originX.DoubleValue / 1000, originY.DoubleValue / 1000);
-                for (var cid = start; cid <= end && _verticalMetrics.Count < MaxWidthEntries && budget-- > 0; cid++)
-                {
-                    _verticalMetrics[cid] = value;
-                }
-
-                i += 5;
-            }
-            else
-            {
-                break;
-            }
-        }
     }
 }

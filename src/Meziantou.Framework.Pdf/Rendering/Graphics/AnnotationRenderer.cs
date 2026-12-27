@@ -60,9 +60,15 @@ internal static class AnnotationRenderer
         };
 
         // The constant opacity of the annotation does not apply to the appearance it has, only to a generated one (12.5.2, table 166)
-        if (appearance is null && AppearanceGenerator.Generate(page, annotation, rectangle) is { } generated)
+        var appearanceRectangle = rectangle;
+        if (appearance is null)
         {
-            appearance = AnnotationOpacity.Apply(document: null, annotation, generated);
+            // The geometry of the annotation says where it is drawn, even when its rectangle is somewhere else
+            appearanceRectangle = AppearanceGenerator.GetBounds(annotation, rectangle);
+            if (AppearanceGenerator.Generate(page, annotation, appearanceRectangle) is { } generated)
+            {
+                appearance = AnnotationOpacity.Apply(document: null, annotation, generated);
+            }
         }
 
         // The appearance can have an optional content group too: it is a form (8.10.2)
@@ -79,9 +85,9 @@ internal static class AnnotationRenderer
         if (right - left <= 0 || top - bottom <= 0)
             return;
 
-        var scaleX = (rectangle.Right - rectangle.Left) / (right - left);
-        var scaleY = (rectangle.Top - rectangle.Bottom) / (top - bottom);
-        var toRectangle = PdfMatrix.CreateTranslation(-left, -bottom) * PdfMatrix.CreateScale(scaleX, scaleY) * PdfMatrix.CreateTranslation(rectangle.Left, rectangle.Bottom);
+        var scaleX = (appearanceRectangle.Right - appearanceRectangle.Left) / (right - left);
+        var scaleY = (appearanceRectangle.Top - appearanceRectangle.Bottom) / (top - bottom);
+        var toRectangle = PdfMatrix.CreateTranslation(-left, -bottom) * PdfMatrix.CreateScale(scaleX, scaleY) * PdfMatrix.CreateTranslation(appearanceRectangle.Left, appearanceRectangle.Bottom);
         var placement = GetPlacement(page, flags, rectangle, pageMatrix);
         var ctm = toRectangle * placement;
 

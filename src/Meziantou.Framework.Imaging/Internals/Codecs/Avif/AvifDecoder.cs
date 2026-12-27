@@ -94,7 +94,7 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
         var movie = structure.Movie ?? throw new InvalidOperationException("The AVIF file is not an image sequence.");
         var sink = _sink!;
         sink.BeginFrame(duration);
-        _colorDecoder ??= new Av1Decoder(_context.Scope, _context.Tracker) { MaxDegreeOfParallelism = _context.Configuration.MaxDegreeOfParallelism };
+        _colorDecoder ??= new Av1Decoder(_context.Scope, _context.Tracker) { MaxDegreeOfParallelism = _context.Configuration.EffectiveMaxDegreeOfParallelism };
         using var colorImage = DecodeSample(_colorDecoder, color, movie.Color);
         structure.SetBitstreamColorDescription(colorImage.Format);
         AvifPlanarImage? alphaImage = null;
@@ -102,7 +102,7 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
         {
             if (alpha is not null)
             {
-                _alphaDecoder ??= new Av1Decoder(_context.Scope, _context.Tracker) { MaxDegreeOfParallelism = _context.Configuration.MaxDegreeOfParallelism };
+                _alphaDecoder ??= new Av1Decoder(_context.Scope, _context.Tracker) { MaxDegreeOfParallelism = _context.Configuration.EffectiveMaxDegreeOfParallelism };
                 alphaImage = DecodeSample(_alphaDecoder, alpha, movie.Alpha!);
             }
 
@@ -140,12 +140,12 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
 
         // An image that the edit list leaves out: it is decoded for the images that refer to it, and counts toward the
         // pixel limit like a frame of the bitstream that is not shown
-        _colorDecoder ??= new Av1Decoder(_context.Scope, _context.Tracker) { MaxDegreeOfParallelism = _context.Configuration.MaxDegreeOfParallelism };
+        _colorDecoder ??= new Av1Decoder(_context.Scope, _context.Tracker) { MaxDegreeOfParallelism = _context.Configuration.EffectiveMaxDegreeOfParallelism };
         using var colorImage = DecodeSample(_colorDecoder, color, movie.Color);
         structure.SetBitstreamColorDescription(colorImage.Format);
         if (alpha is not null)
         {
-            _alphaDecoder ??= new Av1Decoder(_context.Scope, _context.Tracker) { MaxDegreeOfParallelism = _context.Configuration.MaxDegreeOfParallelism };
+            _alphaDecoder ??= new Av1Decoder(_context.Scope, _context.Tracker) { MaxDegreeOfParallelism = _context.Configuration.EffectiveMaxDegreeOfParallelism };
             using var alphaImage = DecodeSample(_alphaDecoder, alpha, movie.Alpha!);
         }
 
@@ -190,7 +190,7 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
             if (!image.IsGrid)
             {
                 ChargeDecoding(_context, structure, image, 0);
-                var frame = DecodePreparedTile(image, PrepareTile(structure, image, 0), _context.Tracker, _context.Configuration.MaxDegreeOfParallelism, decodeWindow);
+                var frame = DecodePreparedTile(image, PrepareTile(structure, image, 0), _context.Tracker, _context.Configuration.EffectiveMaxDegreeOfParallelism, decodeWindow);
                 if (frame.Header.FilmGrain is null)
                 {
                     try
@@ -209,7 +209,7 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
             {
                 // The tiles decoded at once filter their frames on their own worker: the threads would multiply otherwise
                 var selection = window.IsAll(image) ? null : window.GetTiles(image);
-                var filterWorkers = HeifGridTiles.GetWorkerCount(_context, image, selection?.Length ?? image.Tiles.Length) is 1 ? _context.Configuration.MaxDegreeOfParallelism : 1;
+                var filterWorkers = HeifGridTiles.GetWorkerCount(_context, image, selection?.Length ?? image.Tiles.Length) is 1 ? _context.Configuration.EffectiveMaxDegreeOfParallelism : 1;
                 var canCopyTiles = HeifPlanarImage.CanCopyTiles(image);
                 HeifGridTiles.Decode(
                     _context,

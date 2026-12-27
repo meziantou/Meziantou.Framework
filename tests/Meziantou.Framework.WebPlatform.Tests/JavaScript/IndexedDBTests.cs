@@ -835,6 +835,7 @@ public sealed class IndexedDBTests : IDisposable
         var name = "race-" + Guid.NewGuid().ToString("N");
         using var lookedUp = new ManualResetEventSlim();
         using var resume = new ManualResetEventSlim();
+        using var secondCompleted = new ManualResetEventSlim();
         var paused = 0;
         StorageBucketBackends.LookedUp = bucket =>
         {
@@ -847,12 +848,20 @@ public sealed class IndexedDBTests : IDisposable
 
         try
         {
-            // The first group looked the bucket up (it does not exist), and pauses before it stores the new identity
-            var firstOpen = Task.Run(() => new StorageBucketBackends(first, storageKey).Open(name, expired: null, []));
+            // The first group looked the bucket up (it does not exist), and pauses before it stores the new identity. It holds
+            // the lock of the buckets of the process meanwhile: the other tests that use buckets wait for it on the threads of
+            // the pool. So nothing here waits for a thread of the pool until the first group resumes.
+            var firstOpen = Task.Factory.StartNew(() => new StorageBucketBackends(first, storageKey).Open(name, expired: null, []), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             Assert.True(lookedUp.Wait(TimeSpan.FromSeconds(30)));
-            var secondOpen = Task.Run(() => new StorageBucketBackends(second, storageKey).Open(name, expired: null, []));
-            var secondCompletedFirst = await Task.WhenAny(secondOpen, Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken)) == secondOpen;
+            var secondOpen = Task.Factory.StartNew(() =>
+            {
+                var identity = new StorageBucketBackends(second, storageKey).Open(name, expired: null, []);
+                secondCompleted.Set();
+                return identity;
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            var secondCompletedFirst = secondCompleted.Wait(TimeSpan.FromMilliseconds(500));
             resume.Set();
+            await Task.WhenAll(firstOpen, secondOpen);
 
             Assert.False(secondCompletedFirst);
             Assert.Equal(await firstOpen, await secondOpen);

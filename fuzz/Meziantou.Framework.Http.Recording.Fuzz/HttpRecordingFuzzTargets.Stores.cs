@@ -124,6 +124,9 @@ public static partial class HttpRecordingFuzzTargets
         FuzzAssert.Equal(string.Join('&', expectedParameters), GetQuery(Normalize(redactedUri)), "The query of the message");
     }
 
+    /// <summary>The number of encodings above which a body is not decoded.</summary>
+    private const int MaxDecodedEncodingCount = 5;
+
     /// <summary>
     /// The lines are the URL, the content types of the request and of the response, the encodings of the response, and the two
     /// bodies follow, separated by a NUL byte. The options select whether the response body is compressed with its encodings, and
@@ -150,6 +153,10 @@ public static partial class HttpRecordingFuzzTargets
         var isCompressed = (options & 1) is not 0 && decodedBody.Length > 0;
         var responseBody = isCompressed ? Compress(decodedBody, ref contentEncoding) : decodedBody;
 
+        // The body then stays encoded
+        var hasTooManyEncodings = isCompressed && contentEncoding.Count(',') >= MaxDecodedEncodingCount;
+        isCompressed &= !hasTooManyEncodings;
+
         HttpRequestMessage CreateRequest()
         {
             var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = new ByteArrayContent(requestBody) };
@@ -175,7 +182,7 @@ public static partial class HttpRecordingFuzzTargets
             var entry = Complete(CreateStore(path, isHar).LoadAsync(CancellationToken.None).AsTask()).Single();
             FuzzAssert.True(Uri.TryCreate(entry.RequestUri, UriKind.Absolute, out var recordedUri), "The recorded URL is not valid");
             FuzzAssert.Equal("", recordedUri.UserInfo + recordedUri.Fragment, "The recorded URL has a user information or a fragment");
-            FuzzAssert.Equal(uri.PathAndQuery, recordedUri.PathAndQuery, "The recorded URL is not the one of the request");
+            FuzzAssert.Equal(Normalize(uri).PathAndQuery, Normalize(recordedUri).PathAndQuery, "The recorded URL is not the one of the request");
             FuzzAssert.Equal(null, entry.FinalRequestUri, "The recording has another final URL, but nothing changed it");
 
             using var replayHandler = new HttpRecordingHandler(CreateStore(path, isHar), new HttpRecordingOptions { Mode = HttpRecordingMode.Replay });
@@ -198,6 +205,7 @@ public static partial class HttpRecordingFuzzTargets
             // The HAR file holds the decoded body, unless the encoding is unknown or the body is not encoded with it
             var hasContentEncoding = replayResponse.Content.Headers.NonValidated.Contains("Content-Encoding");
             var isDecoded = isHar && !hasContentEncoding && contentEncoding.Length > 0;
+            FuzzAssert.True(!hasTooManyEncodings || hasContentEncoding, "A body with too many encodings is decoded");
             FuzzAssert.True(!isCompressed || !isHar || !hasContentEncoding, $"The body encoded with {FuzzAssert.Format(contentEncoding)} is not decoded");
             if (!isDecoded || isCompressed)
             {
@@ -267,7 +275,7 @@ public static partial class HttpRecordingFuzzTargets
 
     private static byte[] Compress(byte[] body, ref string contentEncoding)
     {
-        var encodings = contentEncoding.Split(',').Select(encoding => encoding.Trim()).Where(encoding => encoding is "gzip" or "deflate" or "br").Take(3).ToArray();
+        var encodings = contentEncoding.Split(',').Select(encoding => encoding.Trim()).Where(encoding => encoding is "gzip" or "deflate" or "br").Take(MaxDecodedEncodingCount + 2).ToArray();
         contentEncoding = string.Join(", ", encodings);
         foreach (var encoding in encodings)
         {
@@ -384,6 +392,7 @@ public static partial class HttpRecordingFuzzTargets
             "https://example.com/api?b=2&a=1\ntext/plain\napplication/json\n\nhello\0{\"id\":1}", "https://user:password@example.com/#token\n\n\n\n\0", "http://example.com:8080/\ntext/plain; charset=iso-8859-1\ntext/plain; charset=iso-8859-1\n\né\0é",
             "\napplication/octet-stream\nimage/png\ngzip\n\u0001\0\u0089PNG", "\n\ntext/plain; charset=\"utf-16\"\nbr\n\0ab", "\nmultipart/form-data; boundary=a\ntext/html\ngzip, br\n--a\r\n\r\nb\r\n--a--\0<p>", "\n\ntext/plain; charset=unknown\nunknown\n\0text",
             "\n\ntext/plain; charset=utf-7\nidentity\n\0+AGE-", "\n\ntext/plain\ndeflate\n\0", "\n\ntext/plain\ngzip,,deflate , gzip\n\0hello",
+            "\n\ntext/plain\ngzip, gzip, deflate, br, gzip\n\0hello", "\n\ntext/plain\ngzip, gzip, deflate, br, gzip, gzip\n\0hello",
         ];
         for (var i = 0; i < inputs.Length; i++)
         {

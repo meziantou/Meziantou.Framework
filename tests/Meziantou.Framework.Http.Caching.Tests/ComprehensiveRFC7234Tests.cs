@@ -1231,6 +1231,59 @@ public sealed class ComprehensiveRFC7234Tests
         Assert.True(response2.Headers.Contains("X-Other"));
     }
 
+    [Theory]
+    [InlineData("max-age=3600")]
+    [InlineData("public, max-age=3600")]
+    [InlineData("s-maxage=3600, private=\"X-Other\"")]
+    public async Task WhenSharedCacheAndResponseSetsACookieThenItIsNotStored(string cacheControl)
+    {
+        await using var context = new HttpTestContext(new HttpCachingOptions { IsSharedCache = true });
+        context.AddResponse(HttpStatusCode.OK, "alice", ("Cache-Control", cacheControl), ("Set-Cookie", "session=alice"));
+        context.AddResponse(HttpStatusCode.OK, "bob", ("Cache-Control", cacheControl), ("Set-Cookie", "session=bob"));
+
+        using var response1 = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+        Assert.Equal("session=alice", Assert.Single(response1.Headers.GetValues("Set-Cookie")));
+
+        using var response2 = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+        Assert.Equal("session=bob", Assert.Single(response2.Headers.GetValues("Set-Cookie")));
+        Assert.Equal("bob", await response2.Content.ReadAsStringAsync(XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task WhenPrivateCacheAndResponseSetsACookieThenItIsStored()
+    {
+        await using var context = new HttpTestContext(new HttpCachingOptions());
+        context.AddResponse(HttpStatusCode.OK, "alice", ("Cache-Control", "max-age=3600"), ("Set-Cookie", "session=alice"));
+
+        using var response1 = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+        using var response2 = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+        Assert.NotNull(response2.Headers.Age);
+        Assert.Equal("session=alice", Assert.Single(response2.Headers.GetValues("Set-Cookie")));
+    }
+
+    [Fact]
+    public async Task WhenSharedCacheAndRevalidationSetsACookieThenTheResponseIsNoLongerStored()
+    {
+        await using var context = new HttpTestContext(new HttpCachingOptions { IsSharedCache = true });
+        context.AddResponse(HttpStatusCode.OK, "v1", ("Cache-Control", "max-age=1"), ("ETag", "\"v1\""));
+        context.AddResponse(HttpStatusCode.NotModified, ("Cache-Control", "max-age=600"), ("ETag", "\"v1\""), ("Set-Cookie", "session=alice"));
+        context.AddResponse(HttpStatusCode.OK, "v2", ("Cache-Control", "max-age=600"));
+
+        Assert.Equal("v1", await context.HttpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken));
+        context.TimeProvider.Advance(TimeSpan.FromSeconds(5));
+
+        // The user who sent the request gets the cookie, and not the next one
+        using (var revalidated = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken))
+        {
+            Assert.Equal("v1", await revalidated.Content.ReadAsStringAsync(XunitCancellationToken));
+            Assert.True(revalidated.Headers.Contains("Set-Cookie"));
+        }
+
+        using var next = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+        Assert.False(next.Headers.Contains("Set-Cookie"));
+        Assert.Equal("v2", await next.Content.ReadAsStringAsync(XunitCancellationToken));
+    }
+
     [Fact]
     public async Task WhenSharedCacheAndRevalidationMakesResponsePrivateThenItIsNoLongerStored()
     {

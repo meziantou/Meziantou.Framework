@@ -50,6 +50,26 @@ public sealed class SnapshotTestingToolTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task Approve_DeletesTheDiffFilesOfTheApprovedSnapshots()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        await temp.CreateTextFileAsync("__snapshots__/a.actual.jpg", "new-value", XunitCancellationToken);
+        await temp.CreateTextFileAsync("__snapshots__/a.diff.jpg", "diff", XunitCancellationToken);
+        await temp.CreateTextFileAsync("__snapshots__/a.diff.jpg.png", "diff", XunitCancellationToken);
+        await temp.CreateTextFileAsync("__snapshots__/a.diff.png", "diff of another snapshot", XunitCancellationToken);
+        await temp.CreateTextFileAsync("__snapshots__/ab.diff.jpg", "diff of another snapshot", XunitCancellationToken);
+        await temp.CreateTextFileAsync("__snapshots__/a.diff.jpg.verified.txt", "committed", XunitCancellationToken);
+
+        var result = await RunTool(["approve", "--folder", temp.FullPath]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Found 1 snapshot(s). Approved: 1.", result.Output);
+        Assert.Equal(
+            ["a.diff.jpg.verified.txt", "a.diff.png", "a.verified.jpg", "ab.diff.jpg"],
+            [.. Directory.GetFiles(temp.GetFullPath("__snapshots__")).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)]);
+    }
+
+    [Fact]
     public async Task Approve_RecursesByDefault()
     {
         await using var temp = TemporaryDirectory.Create();

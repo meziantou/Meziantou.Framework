@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Drawing;
+using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.Typography;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering.Colors;
@@ -56,6 +57,9 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
     private const int FunctionStepsPerOperation = 32;
     private const int MaxPendingFunctionSteps = 64 * 1024;
 
+    // The pixels of a JBIG2 image that are one operation of the page
+    private const int CodedPixelsPerOperation = 32;
+
     private readonly Dictionary<(PdfObject Value, PdfDictionary? ColorSpaces), RenderColorSpace> _colorSpaces = new(ReferenceKeyComparer.Instance);
     private readonly Dictionary<PdfObject, RenderFunction> _functions = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfObject, object?> _objects = new(ReferenceEqualityComparer.Instance);
@@ -69,6 +73,7 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
     private int _creating;
     private int _softMaskImages;
     private long _operations;
+    private long _cachedBytes;
     private long _functionBytes;
     private long _functionSteps;
     private CancellationToken _cancellationToken;
@@ -87,7 +92,10 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
     public double DeviceResolution { get; set; } = 72;
 
     /// <summary>Gets the size of the objects the caches keep, measured roughly.</summary>
-    public long CachedBytes { get; private set; }
+    public long CachedBytes => _cachedBytes + (DerivedObjects.Weight * DerivedObjectCache.BytesPerUnit);
+
+    /// <summary>Gets what the fonts, the color spaces and the images share: CMaps, widths, font programs, profiles, color tables.</summary>
+    public DerivedObjectCache DerivedObjects { get; } = new();
 
     /// <summary>Starts the rendering of a page: its work is counted from 0, and the caches are emptied when they hold too much.</summary>
     /// <param name="cancellationToken">The token of the rendering of the page, which <see cref="Charge"/> checks.</param>
@@ -132,10 +140,47 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
         {
             value = create();
             _colorSpaces[cacheKey] = value;
-            CachedBytes += ObjectCost;
+            _cachedBytes += ObjectCost;
         }
 
         return value;
+    }
+
+    /// <summary>Gets the decoded data of a stream that several objects can refer to, such as the map of the glyphs of a font. It must not be changed.</summary>
+    /// <exception cref="InvalidPdfContentException">The stream cannot be decoded.</exception>
+    public byte[] GetSharedData(PdfStream stream)
+    {
+        return DerivedObjects.GetOrCreate(stream, Decode, static data => data.Length / DerivedObjectCache.BytesPerUnit) ?? throw new InvalidPdfContentException("The data of a stream cannot be decoded");
+
+        byte[]? Decode()
+        {
+            try
+            {
+                return stream.GetDecodedData();
+            }
+            catch (Exception ex) when (IsContentError(ex))
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>Gets the ICC profile of a stream that several color spaces and images can refer to, or <see langword="null"/> when it cannot be read.</summary>
+    public IccProfile? GetIccProfile(PdfStream stream)
+    {
+        return DerivedObjects.GetOrCreate(stream, Read, static profile => profile.Data.Length / DerivedObjectCache.BytesPerUnit);
+
+        IccProfile? Read()
+        {
+            try
+            {
+                return new IccProfile(new MetadataBlob(stream.GetDecodedData()));
+            }
+            catch (Exception ex) when (ex is InvalidImageContentException or UnsupportedImageFeatureException or InvalidPdfContentException or ArgumentException)
+            {
+                return null;
+            }
+        }
     }
 
     /// <summary>Gets a halftone of the page being rendered, reading it once: its screens depend on the resolution of the page, and its images on the size of the device.</summary>
@@ -169,7 +214,7 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
     public void AddFunction(PdfObject value, RenderFunction function)
     {
         _functions[value] = function;
-        CachedBytes += ObjectCost;
+        _cachedBytes += ObjectCost;
     }
 
     /// <summary>Counts the memory a function needs, before it is allocated.</summary>
@@ -180,7 +225,7 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
         if (_functionBytes > MaxFunctionBytes)
             throw new PdfResourceLimitException("The functions of the page have too many samples");
 
-        CachedBytes += bytes;
+        _cachedBytes += bytes;
     }
 
     /// <summary>Gets the colors an axial or radial shading takes along its axis, computing them once: a shading is often painted many times.</summary>
@@ -190,7 +235,7 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
         {
             colors = create();
             _shadingColors[shading] = colors;
-            CachedBytes += colors.Length * 4L;
+            _cachedBytes += colors.Length * 4L;
         }
 
         return colors;
@@ -206,7 +251,7 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
         {
             mesh = create();
             _meshes[stream] = mesh;
-            CachedBytes += ObjectCost + (mesh.Triangles.Count * 256L);
+            _cachedBytes += ObjectCost + (mesh.Triangles.Count * 256L);
         }
 
         return mesh;
@@ -242,7 +287,7 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
         }
 
         _objects[key] = result;
-        CachedBytes += ObjectCost;
+        _cachedBytes += ObjectCost;
         return result;
     }
 
@@ -451,6 +496,14 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
         }
     }
 
+    /// <summary>
+    /// Counts the pixels that a JBIG2 decoder codes one by one: they cost much more than the samples of the other images,
+    /// and a few bytes of data can have many of them.
+    /// </summary>
+    /// <exception cref="PdfResourceLimitException">The page does more work than <see cref="PdfRenderOptions.MaxOperations"/>.</exception>
+    /// <exception cref="OperationCanceledException">The rendering of the page was canceled.</exception>
+    public void ChargeCodedPixels(long count) => Charge(count / CodedPixelsPerOperation);
+
     /// <summary>Checks that the rendering of the page is not canceled, in a loop whose work is charged before it.</summary>
     /// <exception cref="OperationCanceledException">The rendering of the page was canceled.</exception>
     public void ThrowIfCancellationRequested() => _cancellationToken.ThrowIfCancellationRequested();
@@ -473,13 +526,14 @@ internal sealed partial class RenderCache(PdfRenderOptions options, long maxCach
         _colorSpaces.Clear();
         _functions.Clear();
         _objects.Clear();
+        DerivedObjects.Clear();
         _shadingColors.Clear();
         _blendModes.Clear();
         _meshes.Clear();
         DropItems();
         GlyphMasks?.Clear();
         DisposeAll(_cachedDisposables);
-        CachedBytes = 0;
+        _cachedBytes = 0;
     }
 
     /// <summary>The key of the image of a soft mask: the mask, the matrix it was set with, the resources of its group, the device and the nesting it is rendered at.</summary>

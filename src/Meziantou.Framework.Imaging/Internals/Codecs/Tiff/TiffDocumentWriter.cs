@@ -606,7 +606,7 @@ internal sealed class TiffDocumentWriter : IDisposable
     {
         var page = _page;
         var stripCount = page.BlockCount;
-        if (_configuration.MaxDegreeOfParallelism <= 1 || _compression is not (TiffFormat.CompressionLzw or TiffFormat.CompressionAdobeDeflate) || stripCount < 2 || (long)page.Size.Width * page.Size.Height < RowBands.MinPixelsForParallelism)
+        if (_configuration.EffectiveMaxDegreeOfParallelism <= 1 || _compression is not (TiffFormat.CompressionLzw or TiffFormat.CompressionAdobeDeflate) || stripCount < 2 || (long)page.Size.Width * page.Size.Height < RowBands.MinPixelsForParallelism)
             return null;
 
         var stripLength = (long)page.BlockRowLength * page.BlockHeight;
@@ -627,7 +627,7 @@ internal sealed class TiffDocumentWriter : IDisposable
         if (available < workerBytes)
             return null;
 
-        var workers = (int)Math.Min(1 + (available / workerBytes), Math.Min(_configuration.MaxDegreeOfParallelism, stripCount));
+        var workers = (int)Math.Min(1 + (available / workerBytes), Math.Min(_configuration.EffectiveMaxDegreeOfParallelism, stripCount));
         var blocks = (int)Math.Min(workers + ((available - ((workers - 1) * workerBytes)) / blockBytes), Math.Min((long)BlocksPerWorker * workers, stripCount));
         var created = new StripWorkers(workers, blocks);
         try

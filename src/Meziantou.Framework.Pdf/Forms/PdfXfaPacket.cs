@@ -15,20 +15,24 @@ namespace Meziantou.Framework.Pdf;
 public sealed class PdfXfaPacket
 {
     private readonly PdfXfaForm _form;
+    private readonly PdfXfaPacketSource _source;
     private readonly PdfStream? _stream;
     private readonly int _elementIndex;
+    private long _chargedLength;
 
-    internal PdfXfaPacket(PdfXfaForm form, string name, PdfStream stream)
+    internal PdfXfaPacket(PdfXfaForm form, PdfXfaPacketSource source, string name, PdfStream stream)
     {
         _form = form;
+        _source = source;
         Name = name;
         _stream = stream;
         _elementIndex = -1;
     }
 
-    internal PdfXfaPacket(PdfXfaForm form, string name, int elementIndex)
+    internal PdfXfaPacket(PdfXfaForm form, PdfXfaPacketSource source, string name, int elementIndex)
     {
         _form = form;
+        _source = source;
         Name = name;
         _elementIndex = elementIndex;
     }
@@ -40,13 +44,17 @@ public sealed class PdfXfaPacket
     /// <returns>The document, whose root is the element of the packet.</returns>
     /// <exception cref="InvalidPdfContentException">The packet is not a well-formed XML document.</exception>
     /// <exception cref="PdfException">The stream cannot be decoded.</exception>
-    /// <remarks>Document type definitions are not processed: a packet that has one is rejected.</remarks>
+    /// <remarks>
+    /// Document type definitions are not processed: a packet that has one is rejected. The packets of the same list
+    /// (<see cref="PdfXfaForm.Packets"/>) are together at most as long as <see cref="PdfReadOptions.MaxDecodedStreamLength"/>:
+    /// several of them can be the same stream.
+    /// </remarks>
     public XDocument Load()
     {
         if (_stream is not null)
-            return PdfXfaXml.Load(_stream.GetDecodedData());
+            return PdfXfaXml.Load(_source.GetDecodedData(_stream, ref _chargedLength));
 
-        var xdp = _form.LoadSingleStream();
+        var xdp = _source.LoadSingleStream(_form);
         var element = PdfXfaForm.GetPacketElement(xdp, _elementIndex) ?? throw new InvalidPdfContentException($"The XFA packet '{Name}' was removed from the XFA stream");
         return new XDocument(PdfXfaXml.Detach(element));
     }

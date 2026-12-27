@@ -38,6 +38,7 @@ public sealed class HttpCachingOptions
     /// <remarks>
     /// A shared cache does not store the responses marked <c>private</c>, does not store the responses to requests with an
     /// <c>Authorization</c> header unless the response allows it (<c>public</c>, <c>s-maxage</c> or <c>must-revalidate</c>),
+    /// does not store the responses with a <c>Set-Cookie</c> header unless they have <c>private="Set-Cookie"</c>,
     /// uses <c>s-maxage</c> over <c>max-age</c> and <c>Expires</c>, and honors <c>proxy-revalidate</c>.
     /// Default is <see langword="false"/> (a private cache that belongs to a single user).
     /// </remarks>

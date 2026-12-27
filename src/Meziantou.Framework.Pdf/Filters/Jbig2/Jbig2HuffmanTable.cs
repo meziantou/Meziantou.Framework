@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Pdf.Filters.Jbig2;
 
 /// <summary>
@@ -8,8 +10,14 @@ internal sealed class Jbig2HuffmanTable
 {
     private const int MaxPrefixLength = 32;
 
-    private readonly Dictionary<(int Length, uint Code), Line> _lines = [];
-    private readonly int _maxLength;
+    // The memory of a table without its lines (the object, its arrays, the codes of the 32 lengths), and of a line
+    private const int TableSize = 640;
+    private const int LineSize = 16;
+
+    // The lines that have a code, by prefix length then in the order of the table: the codes of a length are consecutive,
+    // so the first code of the length and the index of its line give the line of a code
+    private readonly Line[] _lines = [];
+    private readonly LengthCodes[] _codes = [];
 
     // The length of the codes of a table whose codes are the values themselves, 0 to the count - 1
     private readonly int? _fixedLength;
@@ -21,35 +29,51 @@ internal sealed class Jbig2HuffmanTable
         _fixedLengthCount = count;
     }
 
-    private Jbig2HuffmanTable(List<Line> lines)
+    private Jbig2HuffmanTable(List<Line> lines, Jbig2Budget? budget)
     {
         // B.3: the codes of each length are consecutive, in the order of the lines
-        var counts = new int[MaxPrefixLength + 2];
+        Span<int> counts = stackalloc int[MaxPrefixLength + 1];
+        counts.Clear();
+        var maxLength = 0;
+        long work = 0;
         foreach (var line in lines)
         {
-            if (line.PrefixLength is < 0 or > MaxPrefixLength)
+            if (line.PrefixLength > MaxPrefixLength)
                 throw new InvalidPdfContentException("A JBIG2 Huffman table has a prefix longer than 32 bits");
 
             counts[line.PrefixLength]++;
-            _maxLength = Math.Max(_maxLength, line.PrefixLength);
+            maxLength = Math.Max(maxLength, line.PrefixLength);
+            work += line.PrefixLength + 1;
         }
 
+        // A line whose prefix length is 0 has no code: it is not kept
+        var codeCount = lines.Count - counts[0];
         counts[0] = 0;
+        budget?.ChargeWork(work);
+        budget?.ChargeMemory(TableSize + (codeCount * (long)LineSize));
+
+        _codes = new LengthCodes[maxLength + 1];
+        Span<int> nextLines = stackalloc int[MaxPrefixLength + 1];
+        nextLines.Clear();
         long firstCode = 0;
-        for (var length = 1; length <= _maxLength; length++)
+        var firstLine = 0;
+        for (var length = 1; length <= maxLength; length++)
         {
             firstCode = (firstCode + counts[length - 1]) * 2;
-            var code = firstCode;
-            foreach (var line in lines)
-            {
-                if (line.PrefixLength == length)
-                {
-                    if (code >= 1L << length)
-                        throw new InvalidPdfContentException("A JBIG2 Huffman table has more codes than its prefix lengths allow");
+            if (counts[length] > 0 && firstCode + counts[length] > 1L << length)
+                throw new InvalidPdfContentException("A JBIG2 Huffman table has more codes than its prefix lengths allow");
 
-                    _lines[(length, (uint)code)] = line;
-                    code++;
-                }
+            _codes[length] = new LengthCodes(firstCode, firstLine, counts[length]);
+            nextLines[length] = firstLine;
+            firstLine += counts[length];
+        }
+
+        _lines = new Line[codeCount];
+        foreach (var line in lines)
+        {
+            if (line.PrefixLength > 0)
+            {
+                _lines[nextLines[line.PrefixLength]++] = line;
             }
         }
     }
@@ -73,11 +97,14 @@ internal sealed class Jbig2HuffmanTable
         }
 
         uint code = 0;
-        for (var length = 1; length <= _maxLength; length++)
+        for (var length = 1; length < _codes.Length; length++)
         {
             code = (code << 1) | (uint)reader.ReadBit();
-            if (_lines.TryGetValue((length, code), out var line))
+            var codes = _codes[length];
+            var index = code - codes.FirstCode;
+            if (index >= 0 && index < codes.Count)
             {
+                var line = _lines[codes.FirstLine + (int)index];
                 if (line.Kind == LineKind.OutOfBand)
                     return null;
 
@@ -97,7 +124,7 @@ internal sealed class Jbig2HuffmanTable
     public int DecodeValue(Jbig2BitReader reader) => Decode(reader) ?? throw new InvalidPdfContentException("The JBIG2 data has an out-of-band value where a value is expected");
 
     /// <summary>Reads a table of a tables segment (7.4.13).</summary>
-    public static Jbig2HuffmanTable Read(byte[] data, int offset, int length)
+    public static Jbig2HuffmanTable Read(byte[] data, int offset, int length, Jbig2Budget budget)
     {
         if (length < 9)
             throw new InvalidPdfContentException("A JBIG2 tables segment is too short");
@@ -132,11 +159,13 @@ internal sealed class Jbig2HuffmanTable
             lines.Add(new Line((int)reader.ReadBits(prefixSize), 0, 0, LineKind.OutOfBand));
         }
 
-        return new Jbig2HuffmanTable(lines);
+        // The bits of the lines, even of those that have no code
+        budget.ChargeWork(lines.Count * (long)(prefixSize + rangeSize));
+        return new Jbig2HuffmanTable(lines, budget);
     }
 
     /// <summary>Creates a table of the symbol identifiers of a text region (7.4.3.1.7): their code lengths, with the prefix lengths of the code lengths given before them.</summary>
-    public static Jbig2HuffmanTable ReadSymbolIdTable(Jbig2BitReader reader, int symbolCount)
+    public static Jbig2HuffmanTable ReadSymbolIdTable(Jbig2BitReader reader, int symbolCount, Jbig2Budget budget)
     {
         var runCodeLines = new List<Line>(35);
         for (var i = 0; i < 35; i++)
@@ -144,7 +173,7 @@ internal sealed class Jbig2HuffmanTable
             runCodeLines.Add(new Line((int)reader.ReadBits(4), 0, i, LineKind.Normal));
         }
 
-        var runCodes = new Jbig2HuffmanTable(runCodeLines);
+        var runCodes = new Jbig2HuffmanTable(runCodeLines, budget);
         var lengths = new List<Line>(symbolCount);
         var previous = 0;
         while (lengths.Count < symbolCount)
@@ -184,7 +213,7 @@ internal sealed class Jbig2HuffmanTable
         }
 
         reader.AlignToByte();
-        return new Jbig2HuffmanTable(lengths);
+        return new Jbig2HuffmanTable(lengths, budget);
     }
 
     private static int ReadInt32(byte[] data, int offset) => (data[offset] << 24) | (data[offset + 1] << 16) | (data[offset + 2] << 8) | data[offset + 3];
@@ -216,7 +245,7 @@ internal sealed class Jbig2HuffmanTable
                 result.Add(new Line(outOfBandPrefix, 0, 0, LineKind.OutOfBand));
             }
 
-            return new Jbig2HuffmanTable(result);
+            return new Jbig2HuffmanTable(result, budget: null);
         }
 
         return
@@ -240,7 +269,7 @@ internal sealed class Jbig2HuffmanTable
         ];
     }
 
-    private enum LineKind
+    private enum LineKind : byte
     {
         Normal,
         Lower,
@@ -248,5 +277,23 @@ internal sealed class Jbig2HuffmanTable
         OutOfBand,
     }
 
-    private sealed record Line(int PrefixLength, int RangeLength, long RangeLow, LineKind Kind);
+    /// <summary>The codes of a length: the first one, the index of its line, and how many they are.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct LengthCodes(long FirstCode, int FirstLine, int Count);
+
+    /// <summary>A line of a table; the bytes and the 64-bit value take 16 bytes.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct Line(int prefixLength, int rangeLength, long rangeLow, LineKind kind)
+    {
+        private readonly byte _prefixLength = (byte)prefixLength;
+        private readonly byte _rangeLength = (byte)rangeLength;
+
+        public int PrefixLength => _prefixLength;
+
+        public int RangeLength => _rangeLength;
+
+        public long RangeLow { get; } = rangeLow;
+
+        public LineKind Kind { get; } = kind;
+    }
 }

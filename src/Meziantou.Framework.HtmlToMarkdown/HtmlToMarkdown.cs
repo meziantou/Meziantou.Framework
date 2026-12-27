@@ -44,7 +44,8 @@ public static partial class HtmlToMarkdown
         Document document;
         try
         {
-            document = new HtmlDocumentParser(new HtmlParserOptions { MaxElementCount = maxElementCount }).Parse("<body>" + html + "</body>");
+            // The Markdown holds the text of the options once: the selectedcontent elements are not filled with the selected one
+            document = new HtmlDocumentParser(new HtmlParserOptions { MaxElementCount = maxElementCount, UpdatesSelectedContent = false }).Parse("<body>" + html + "</body>");
         }
         catch (HtmlParserLimitExceededException ex)
         {

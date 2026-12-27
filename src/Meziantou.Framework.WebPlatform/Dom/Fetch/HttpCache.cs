@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Html;
@@ -13,7 +12,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// <summary>
 /// The HTTP cache (https://httpwg.org/specs/rfc9111.html) used by the fetch algorithm (https://fetch.spec.whatwg.org/#http-network-or-cache-fetch):
 /// a private cache of the responses of the GET requests, shared by the browsing contexts and the workers that use the same
-/// <see cref="DocumentLoader"/>. It is partitioned by the top-level site of the request and whether the request comes from a
+/// <see cref="DocumentLoader"/> and the same <see cref="CookieJar"/>. It is partitioned by the top-level site of the request and whether the request comes from a
 /// cross-site frame (https://fetch.spec.whatwg.org/#http-cache-partitions), and the requests with and without credentials
 /// have their own entries. The freshness is computed with the clock of the event loop of the request.
 /// </summary>
@@ -46,7 +45,7 @@ internal sealed class HttpCache
         "Content-Length", "Content-Encoding", "Content-Range", "Transfer-Encoding", "TE", "Connection", "Keep-Alive", "Proxy-Connection", "Trailer", "Upgrade",
     };
 
-    private static readonly ConditionalWeakTable<DocumentLoader, HttpCache> Caches = [];
+    private static readonly UserAgentStores<HttpCache> Caches = new(static hasCookieJar => new HttpCache { MatchesAuthorization = !hasCookieJar });
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, List<HttpCacheEntry>> _entries = new(StringComparer.Ordinal);
@@ -78,8 +77,14 @@ internal sealed class HttpCache
     // The keys of the entries whose response has a No-Vary-Search header, and their URL, by the key without the query
     private readonly Dictionary<string, Dictionary<string, UrlRecord>> _searchVariants = new(StringComparer.Ordinal);
 
-    /// <summary>The HTTP cache of the requests sent by a loader.</summary>
-    public static HttpCache Get(DocumentLoader loader) => Caches.GetValue(loader, static _ => new HttpCache());
+    /// <summary>
+    /// Whether a stored response is only used by the requests that have the <c>Authorization</c> header of its request: the
+    /// browsing contexts without cookie jar are not known to be the ones of the same user.
+    /// </summary>
+    internal bool MatchesAuthorization { get; init; }
+
+    /// <summary>The HTTP cache of the requests sent by a loader with the cookies of a jar (see <see cref="UserAgentStores{T}"/>).</summary>
+    public static HttpCache Get(DocumentLoader loader, CookieJar? cookieJar) => Caches.Get(loader, cookieJar);
 
     /// <summary>
     /// The key of the entries of a URL in a partition (https://fetch.spec.whatwg.org/#determine-the-http-cache-partition):
@@ -437,8 +442,11 @@ internal sealed class HttpCache
     }
 
     /// <summary>https://httpwg.org/specs/rfc9111.html#caching.negotiated.responses</summary>
-    private static bool MatchesVary(HttpCacheEntry entry, IReadOnlyList<KeyValuePair<string, string>> requestHeaders, Lazy<string?> cookieHeader)
+    private bool MatchesVary(HttpCacheEntry entry, IReadOnlyList<KeyValuePair<string, string>> requestHeaders, Lazy<string?> cookieHeader)
     {
+        if (MatchesAuthorization && !string.Equals(HeaderList.Get(entry.RequestHeaders, "Authorization"), HeaderList.Get(requestHeaders, "Authorization"), StringComparison.Ordinal))
+            return false;
+
         foreach (var name in GetVaryNames(entry.Headers))
         {
             if (name == "*")

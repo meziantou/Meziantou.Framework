@@ -53,6 +53,7 @@ internal sealed class JsWrappedFunction : JsFunction
     /// </summary>
     public static JsException CreateTypeErrorCopy(JsRealm realm, JsValue originalError)
     {
+        const string Prefix = "An exception crossed the boundary of a ShadowRealm: ";
         string detail;
         if (originalError.Cell is JsErrorObject error && error.GetOwnProperty("message", out var descriptor) && descriptor.IsDataDescriptor && descriptor.Value.Cell is JsString message)
         {
@@ -63,7 +64,14 @@ internal sealed class JsWrappedFunction : JsFunction
             detail = JsOperations.DescribeForError(originalError);
         }
 
-        return new JsException(new JsValue(realm.CreateError(ErrorType.TypeError, "An exception crossed the boundary of a ShadowRealm: " + detail)));
+        // The message of an error that already crossed a boundary keeps a single prefix
+        var text = detail.StartsWith(Prefix, StringComparison.Ordinal) ? detail : Prefix + detail;
+
+        // No code runs between the copies of an error that goes through nested wrapped functions: the limits are checked here. The
+        // stack trace of the error and the message of the .NET exception are other copies of the text.
+        JsEngine.EnsureCurrentCanAllocate(2L * text.Length * sizeof(char));
+        JsEngine.CountCurrentWork(2L * text.Length);
+        return new JsException(new JsValue(realm.CreateError(ErrorType.TypeError, text)));
     }
 
     /// <summary>[[Call]](thisArgument, argumentsList) (https://tc39.es/proposal-shadowrealm/#sec-wrapped-function-exotic-objects-call-thisargument-argumentslist)</summary>

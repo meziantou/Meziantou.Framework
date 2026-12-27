@@ -423,6 +423,39 @@ public sealed class SelectorTests
     }
 
     [Fact]
+    public void QuerySelectorAll_HasInALargeDocument()
+    {
+        // The results of the descendants searched by :has() are shared by the anchors of a query (see SelectorMatchingCache): the
+        // query matches the same elements as the elements matched one by one
+        var random = new Random(42);
+        string[] names = ["a", "b", "i", "p", "span"];
+        for (var iteration = 0; iteration < 5; iteration++)
+        {
+            var document = Parse("<!DOCTYPE html><body>" + string.Concat(Enumerable.Repeat("<u></u>", 600)));
+            var elements = new List<Element> { document.Body! };
+            for (var i = 0; i < 150; i++)
+            {
+#pragma warning disable CA5394 // The tree is reproducible (seeded), not secret
+                var element = document.CreateElement(names[random.Next(names.Length)]);
+                elements[Math.Max(0, elements.Count - 1 - random.Next(12))].AppendChild(element);
+#pragma warning restore CA5394
+                elements.Add(element);
+            }
+
+            var allElements = document.QuerySelectorAll("*").Cast<Element>().ToArray();
+            string[] selectors =
+            [
+                ":has(a)", ":has(a b)", ":has(a > b)", ":has(> a)", ":has(> a b)", ":has(> a > b)", ":has(a + b)", ":has(a ~ b i)", ":has(+ a b)", ":has(~ a b)", ":has(+ a + b i)", ":has(+ a ~ b i)",
+                ":not(:has(a)) b", ":has(i) b", "p:has(a):has(b)", ":has(a, > b i)", ":has(a b i)", ":has(:is(p a) b)", ":has(a:not(p b))", ":has(> a b > i)",
+            ];
+            foreach (var selector in selectors)
+            {
+                Assert.Equal(allElements.Where(e => e.Matches(selector)), document.QuerySelectorAll(selector).Cast<Element>());
+            }
+        }
+    }
+
+    [Fact]
     public void QuerySelectorAll_DirAuto()
     {
         // A query computes the auto directionality of a dir=auto element once for all its descendants (see SelectorMatchingCache)

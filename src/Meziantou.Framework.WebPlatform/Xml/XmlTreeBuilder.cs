@@ -23,6 +23,10 @@ internal sealed partial class XmlTreeBuilder
     private readonly Stack<Node> _openNodes = new();
     private readonly bool _fragment;
     private Node _current;
+
+    // The nodes copied in the selectedcontent elements, created with the first select element
+    private SelectedContentCopyBudget? _selectedContentCopyBudget;
+
     private int _defaultAttributeCount;
     private bool _hasHiddenSpaceAttributes;
     private int _workBeforeInterruptCheck = InterruptInterval;
@@ -407,7 +411,7 @@ internal sealed partial class XmlTreeBuilder
             }
             else if (element is HtmlSelectElement select)
             {
-                select.OnPushedOntoStackOfOpenElements();
+                select.OnPushedOntoStackOfOpenElements(_selectedContentCopyBudget ??= new(parser: null));
             }
 
             _openNodes.Push(_current);

@@ -74,6 +74,8 @@ A small HTML document can create many elements: the parser writes the open forma
 
 An input over a limit throws an `ArgumentException`. Lower the limits for untrusted HTML when you know the size of your documents, and raise them to convert larger documents that you trust.
 
+The conversion of a string does not copy the selected option of a `select` element into its `selectedcontent` elements, so its text is converted once.
+
 The limits apply to the conversion of a string. A document that you parse yourself is converted whatever its size: set [HtmlParserOptions.MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount) when you parse untrusted HTML.
 
 The time and the memory of the conversion grow with the size of the document, not with the depth of its elements. For that, at most 64 block quotes, lists and definitions are nested in the Markdown: the content of the deeper ones is written in the last level.

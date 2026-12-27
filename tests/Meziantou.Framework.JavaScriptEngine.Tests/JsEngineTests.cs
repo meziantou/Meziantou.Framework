@@ -1508,11 +1508,66 @@ public sealed class JsEngineTests
     [InlineData("let a = 1n << 100000000n; a * (a - 1n)")]
     [InlineData("(1n << 50000000n).toString()")]
     [InlineData("(1n << 100000000n).toString(16)")]
+    [InlineData("new Intl.ListFormat('en').formatToParts(new Array(2e5).fill('a'))")]
     public void ExecutionLimits_MemoryLimitStopsBuiltins(string code)
     {
         using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 16 * 1024 * 1024 });
         var exception = Assert.Throws<JsTerminationException>(() => engine.CreateRealm().Execute(code));
         Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+    }
+
+    // The parts of the list are not created when they do not fit in the limit
+    [Theory]
+    [InlineData("format")]
+    [InlineData("formatToParts")]
+    public void ExecutionLimits_ListFormatChecksTheMemoryLimitBeforeItCreatesTheParts(string method)
+    {
+        const long Limit = 32 * 1024 * 1024;
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = Limit });
+        var realm = engine.CreateRealm();
+        realm.Execute("var list = new Array(3e5).fill('a'); var listFormat = new Intl.ListFormat('en'); listFormat.formatToParts(['a', 'b', 'c'])");
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute($"listFormat.{method}(list)"));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - start, 0, Limit);
+    }
+
+    [Fact]
+    public void ExecutionLimits_ListFormatCountsItsWork()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var list = new Array(1e5).fill('a'); var listFormat = new Intl.ListFormat('en')");
+        var start = engine.WorkCounter;
+        Assert.Equal(199_999, realm.Execute("listFormat.formatToParts(list).length").AsNumber());
+        Assert.True(engine.WorkCounter - start > 1_000_000);
+    }
+
+    // No code runs between the copies of an error that goes through nested wrapped functions: each copy checks the limits
+    [Fact]
+    public void ExecutionLimits_ErrorThroughManyShadowRealmBoundaries()
+    {
+        const string Code = "var f = new ShadowRealm().evaluate('f => f'); var m = 'a'.repeat(1e6); var g = () => { throw new Error(m) }; for (var i = 0; i < 200; i++) g = f(g);";
+        const string Call = "try { g() } catch (e) { e.message }";
+        using (var engine = new JsEngine())
+        {
+            var realm = engine.CreateRealm();
+            realm.Execute(Code);
+            var start = engine.WorkCounter;
+            Assert.Equal("An exception crossed the boundary of a ShadowRealm: " + new string('a', 1_000_000), realm.Execute(Call).AsString());
+            Assert.True(engine.WorkCounter - start > 200_000_000);
+        }
+
+        const long Limit = 64 * 1024 * 1024;
+        using (var engine = new JsEngine(new JsEngineOptions { MemoryLimit = Limit }))
+        {
+            var realm = engine.CreateRealm();
+            realm.Execute(Code);
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(Call));
+            Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - start, 0, Limit + (4 * 1024 * 1024));
+        }
     }
 
     // The parsers check the limits while they run, not only once their result is allocated

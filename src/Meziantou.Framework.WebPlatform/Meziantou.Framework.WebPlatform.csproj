@@ -42,8 +42,10 @@
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.SystemCodecs.Tests" />
     <!-- The HTML tool decodes and encodes the files with the encodings of the parser, and reads their tokens -->
     <InternalsVisibleTo Include="Meziantou.Framework.Html.Tool" />
-    <!-- The HTML sanitizer copies the attributes it keeps in one pass -->
+    <!-- The HTML sanitizer copies the attributes it keeps in one pass, and does not update the selectedcontent elements -->
     <InternalsVisibleTo Include="Meziantou.Framework.HtmlSanitizer" />
+    <!-- The Markdown converter does not update the selectedcontent elements -->
+    <InternalsVisibleTo Include="Meziantou.Framework.HtmlToMarkdown" />
   </ItemGroup>
   <ItemGroup>
     <!-- The scripts of the WebIDL bindings; the build compresses them (WebIdlRealm.LoadEmbeddedScript reads them) -->

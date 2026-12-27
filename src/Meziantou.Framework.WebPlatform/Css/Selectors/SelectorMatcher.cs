@@ -1461,20 +1461,8 @@ internal static class SelectorMatcher
             var last = selector.Compounds.Length - 1;
             if (combinator is Combinator.Descendant or Combinator.Child)
             {
-                if (GetMaxRelativeDepth(selector) is { } maxDepth)
-                {
-                    // Without descendant combinator (e.g. :has(> img)), the subject is at most maxDepth levels below the anchor
-                    if (MatchesHasDescendants(selector, last, descendantsRoot, maxDepth, context, anchor))
-                        return true;
-                }
-                else
-                {
-                    for (var node = descendantsRoot.FirstChild; node is not null; node = node.GetNextInTreeOrder(descendantsRoot))
-                    {
-                        if (node.AsElement is { } candidate && MatchesFrom(selector, last, candidate, context, anchor))
-                            return true;
-                    }
-                }
+                if (descendantsRoot.FirstChild is not null && MatchesHasInDescendants(selector, combinator, descendantsRoot, context, anchor))
+                    return true;
             }
             else if (!isHost)
             {
@@ -1531,6 +1519,7 @@ internal static class SelectorMatcher
             return MatchesHasFollowingSiblings(selector, anchor, context);
 
         var last = selector.Compounds.Length - 1;
+        var siblingCount = GetMaxHasSiblingCount(selector);
         for (var sibling = anchor.NextSibling; sibling is not null; sibling = sibling.NextSibling)
         {
             if (sibling.AsElement is not { } siblingElement)
@@ -1540,16 +1529,216 @@ internal static class SelectorMatcher
                 return true;
 
             if (siblingsOnly)
-                continue;
-
-            for (var node = siblingElement.FirstChild; node is not null; node = node.GetNextInTreeOrder(siblingElement))
             {
-                if (node.AsElement is { } candidate && MatchesFrom(selector, last, candidate, context, anchor))
-                    return true;
+                if (--siblingCount == 0)
+                    break;
+
+                continue;
             }
+
+            if (siblingElement.FirstChild is not null && MatchesHasAnyDescendant(selector, siblingElement, context, anchor, GetHasDescendantResults(selector, context), isMonotonic: false))
+                return true;
+
+            // The subject of a selector such as :has(+ p i) is a descendant of the next sibling
+            if (--siblingCount == 0)
+                break;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Returns the number of next siblings of the anchor that can contain the subject of a relative selector starting with a sibling
+    /// combinator, or <see cref="int.MaxValue"/> with a subsequent-sibling combinator before the first child or descendant combinator.
+    /// </summary>
+    private static int GetMaxHasSiblingCount(ComplexSelector selector)
+    {
+        if (selector.RelativeCombinator != Combinator.NextSibling)
+            return int.MaxValue;
+
+        var count = 1;
+        foreach (var combinator in selector.Combinators)
+        {
+            switch (combinator)
+            {
+                case Combinator.NextSibling:
+                    count++;
+                    break;
+                case Combinator.SubsequentSibling:
+                    return int.MaxValue;
+                default:
+                    return count;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>The number of elements tried by the queries of a relative selector above which its results are kept: keeping them costs more than trying the elements of a small tree again.</summary>
+    private const int MinHasElementCountForResults = 512;
+
+    /// <summary>The results of a relative selector shared by the anchors, or null when they are not shared. The ancestors in a use-element shadow tree stop at its root: its results are not shared.</summary>
+    private static HasDescendantResults? GetHasDescendantResults(ComplexSelector selector, in SelectorContext context) =>
+        context.UseInstanceRoot is null ? SelectorMatchingCache.GetCurrent(context)?.GetHasDescendantResults(selector, context) : null;
+
+    /// <summary>
+    /// Returns whether a descendant of the anchor matches a relative selector starting with a child or descendant combinator. The result
+    /// for each anchor is kept: the selector on the right of :has() (e.g. <c>:has(i) b</c>) tries the same anchors for each element.
+    /// </summary>
+    private static bool MatchesHasInDescendants(ComplexSelector selector, Combinator combinator, Node root, in SelectorContext context, Element anchor)
+    {
+        var results = GetHasDescendantResults(selector, context);
+        if (results is not null && results.GetState(root) is var state and not HasDescendantStates.None)
+        {
+            if (state.HasFlag(HasDescendantStates.AnchorMatches))
+                return true;
+
+            if ((state & (HasDescendantStates.AnchorFails | HasDescendantStates.HasNoCandidate)) is not HasDescendantStates.None)
+                return false;
+        }
+
+        // Without descendant combinator (e.g. :has(> img)), the subject is at most maxDepth levels below the anchor
+        var result = GetMaxRelativeDepth(selector) is { } maxDepth
+            ? MatchesHasDescendants(selector, selector.Compounds.Length - 1, root, maxDepth, context, anchor, results)
+            : MatchesHasAnyDescendant(selector, root, context, anchor, results, isMonotonic: combinator == Combinator.Descendant);
+        if (results is { ElementCount: >= MinHasElementCountForResults })
+        {
+            results.AddState(root, result ? HasDescendantStates.AnchorMatches : HasDescendantStates.AnchorFails);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Returns whether a descendant of <paramref name="root"/> matches a relative selector. An element that does not match the selector
+    /// when its anchor is ignored does not match it for any anchor: the subtrees without other elements are only walked once.
+    /// </summary>
+    /// <param name="isMonotonic">
+    /// Whether the elements that match the selector for an anchor match it for the ancestors of the anchor too: the root is the anchor,
+    /// and the selector starts with a descendant combinator.
+    /// </param>
+    private static bool MatchesHasAnyDescendant(ComplexSelector selector, Node root, in SelectorContext context, Element anchor, HasDescendantResults? results, bool isMonotonic)
+    {
+        var last = selector.Compounds.Length - 1;
+        if (results is not { ElementCount: >= MinHasElementCountForResults })
+        {
+            for (var descendant = root.FirstChild; descendant is not null; descendant = descendant.GetNextInTreeOrder(root))
+            {
+                if (descendant.AsElement is not { } candidate)
+                    continue;
+
+                if (results is not null)
+                {
+                    results.ElementCount++;
+                }
+
+                if (MatchesFrom(selector, last, candidate, context, anchor))
+                    return true;
+            }
+
+            return false;
+        }
+
+        var node = root.FirstChild;
+        while (node is not null)
+        {
+            if (node.AsElement is { } candidate)
+            {
+                var state = results.GetState(candidate);
+                if (isMonotonic && state.HasFlag(HasDescendantStates.AnchorMatches))
+                    return true;
+
+                if (!state.HasFlag(HasDescendantStates.HasNoCandidate))
+                {
+                    results.ElementCount++;
+                    if (MatchesFrom(selector, last, candidate, context, anchor: null))
+                    {
+                        var matches = MatchesFrom(selector, last, candidate, context, anchor);
+
+                        // The ancestors of an element that matches the only compound selector are anchors that match too
+                        AddStateToAncestors(candidate, results, matches && isMonotonic && last == 0 ? HasDescendantStates.HasCandidate | HasDescendantStates.AnchorMatches : HasDescendantStates.HasCandidate);
+                        if (matches)
+                            return true;
+                    }
+
+                    if (candidate.FirstChild is { } child)
+                    {
+                        node = child;
+                        continue;
+                    }
+
+                    OnSubtreeWalked(candidate, results);
+                }
+            }
+
+            while (node.NextSibling is null)
+            {
+                node = node.ParentNode;
+                if (node is null || ReferenceEquals(node, root))
+                {
+                    if (isMonotonic && last > 0)
+                    {
+                        AddFailureToDescendants(root, results);
+                    }
+
+                    return false;
+                }
+
+                OnSubtreeWalked(node, results);
+            }
+
+            node = node.NextSibling;
+        }
+
+        return false;
+
+        static void OnSubtreeWalked(Node element, HasDescendantResults results)
+        {
+            if (!results.GetState(element).HasFlag(HasDescendantStates.HasCandidate))
+            {
+                results.AddState(element, HasDescendantStates.HasNoCandidate);
+            }
+        }
+
+        // All the ancestors are flagged, also above the root: the ancestors of a flagged element are flagged
+        static void AddStateToAncestors(Element candidate, HasDescendantResults results, HasDescendantStates states)
+        {
+            results.AddState(candidate, HasDescendantStates.HasCandidate);
+            for (var ancestor = candidate.ParentNode; ancestor is not null; ancestor = ancestor.ParentNode)
+            {
+                if ((results.GetState(ancestor) & states) == states)
+                    break;
+
+                results.AddState(ancestor, states);
+            }
+        }
+
+        // No descendant of the root matches for the root: none matches for an anchor in the root either
+        static void AddFailureToDescendants(Node root, HasDescendantResults results)
+        {
+            var descendant = root.FirstChild;
+            while (descendant is not null)
+            {
+                var hasCandidate = descendant.IsElement && results.GetState(descendant).HasFlag(HasDescendantStates.HasCandidate);
+                if (hasCandidate)
+                {
+                    results.AddState(descendant, HasDescendantStates.AnchorFails);
+                }
+
+                descendant = hasCandidate ? descendant.GetNextInTreeOrder(root) : GetNextSkippingChildren(descendant, root);
+            }
+        }
+
+        static Node? GetNextSkippingChildren(Node? node, Node root)
+        {
+            for (; node is not null && !ReferenceEquals(node, root); node = node.ParentNode)
+            {
+                if (node.NextSibling is { } nextSibling)
+                    return nextSibling;
+            }
+
+            return null;
+        }
     }
 
     /// <summary>
@@ -1655,7 +1844,7 @@ internal static class SelectorMatcher
     }
 
     /// <summary>Returns whether a descendant of the node, at most <paramref name="maxDepth"/> levels below it, matches the relative selector.</summary>
-    private static bool MatchesHasDescendants(ComplexSelector selector, int last, Node root, int maxDepth, in SelectorContext context, Element anchor)
+    private static bool MatchesHasDescendants(ComplexSelector selector, int last, Node root, int maxDepth, in SelectorContext context, Element anchor, HasDescendantResults? results)
     {
         // The descendants are walked in tree order without recursion: maxDepth is the number of compound selectors of the selector
         var depth = 1;
@@ -1664,6 +1853,11 @@ internal static class SelectorMatcher
         {
             if (node.AsElement is { } candidate)
             {
+                if (results is not null)
+                {
+                    results.ElementCount++;
+                }
+
                 if (MatchesFrom(selector, last, candidate, context, anchor))
                     return true;
 

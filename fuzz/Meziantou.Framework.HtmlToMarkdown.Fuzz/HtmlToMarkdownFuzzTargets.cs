@@ -399,6 +399,8 @@ public static partial class HtmlToMarkdownFuzzTargets
         yield return "<p style=\"white-space: pre !important; white-space: normal\"><span>a</span>\tb\n\nc</p><mark title=\"a\n\nb\"><!--a\n\nsecret\n-->x</mark><x-a><pre>a\n<script>x</script>\nb</pre><textarea>a\n\nb</textarea></x-a>";
         yield return "<table>" + string.Concat(Enumerable.Repeat("<tr><td colspan=\"1000\" rowspan=\"0\">x</td></tr>", 20)) + "</table>";
 
+        yield return string.Concat(Enumerable.Repeat("<select><button><selectedcontent></selectedcontent></button><option selected><template>", 16)) + "<i>a</i>";
+
         foreach (var html in GetSpecificationExamples())
         {
             yield return html;

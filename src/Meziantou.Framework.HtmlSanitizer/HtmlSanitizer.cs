@@ -202,6 +202,9 @@ public sealed partial class HtmlSanitizer
                 MaxElementCount = GetParserLimit(MaxElementCount),
                 MaxDepth = GetParserLimit(MaxDepth),
                 MaxTotalAttributeLength = GetParserLimit(MaxTotalAttributeLength),
+
+                // The browser copies the selected option in the selectedcontent elements when it parses the output
+                UpdatesSelectedContent = false,
             };
             fragment = new HtmlDocumentParser(options).ParseFragment(html, body);
         }

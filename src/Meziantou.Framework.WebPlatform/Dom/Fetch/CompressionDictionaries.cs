@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Compression;
@@ -10,7 +9,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// <summary>
 /// Compression Dictionary Transport (https://www.rfc-editor.org/rfc/rfc9842): the dictionaries registered by the
 /// <c>Use-As-Dictionary</c> header of the responses, shared by the browsing contexts and the workers that use the same
-/// <see cref="DocumentLoader"/>. As the HTTP cache, they are partitioned by the top-level site of the request and whether it
+/// <see cref="DocumentLoader"/> and the same <see cref="CookieJar"/>. As the HTTP cache, they are partitioned by the top-level site of the request and whether it
 /// comes from a cross-site frame (<see cref="HttpCache.GetPartition"/>), and they are used while their response would be
 /// fresh in the HTTP cache (or within its <c>stale-while-revalidate</c> window). The best matching dictionary of a request
 /// is announced by its <c>Available-Dictionary</c> and <c>Dictionary-ID</c> headers, and decodes a response whose content
@@ -26,21 +25,21 @@ internal sealed class CompressionDictionaries
     internal const string AcceptEncoding = "dcb, dcz";
 
     /// <summary>
-    /// The most bytes the dictionaries of a loader keep, all partitions together: registering a dictionary removes the
+    /// The most bytes the dictionaries of a loader and of a cookie jar keep, all partitions together: registering a dictionary removes the
     /// dictionaries registered the longest ago until the others fit (https://www.rfc-editor.org/rfc/rfc9842#section-2.1:
     /// a client can limit the dictionaries it keeps). Each dictionary is at most <see cref="HttpCache.MaxBodyLength"/>
     /// bytes, as the bodies the HTTP cache stores; its URL and its headers are counted too (see <see cref="CompressionDictionary.Size"/>).
     /// </summary>
     internal const long MaxTotalLength = 4L * (HttpCache.MaxBodyLength + (64 * 1024));
 
-    private static readonly ConditionalWeakTable<DocumentLoader, CompressionDictionaries> Stores = [];
+    private static readonly UserAgentStores<CompressionDictionaries> Stores = new(static _ => new CompressionDictionaries());
 
     private readonly Lock _lock = new();
     private readonly List<CompressionDictionary> _dictionaries = [];
     private long _sequence;
 
-    /// <summary>The dictionaries of the requests sent by a loader.</summary>
-    public static CompressionDictionaries Get(DocumentLoader loader) => Stores.GetValue(loader, static _ => new CompressionDictionaries());
+    /// <summary>The dictionaries of the requests sent by a loader with the cookies of a jar (see <see cref="UserAgentStores{T}"/>).</summary>
+    public static CompressionDictionaries Get(DocumentLoader loader, CookieJar? cookieJar) => Stores.Get(loader, cookieJar);
 
     /// <summary>
     /// Parses the value of a <c>Use-As-Dictionary</c> header (https://www.rfc-editor.org/rfc/rfc9842#section-2.1): a

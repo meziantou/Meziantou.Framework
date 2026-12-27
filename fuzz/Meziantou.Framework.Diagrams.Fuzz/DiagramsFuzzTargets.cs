@@ -727,6 +727,7 @@ public static partial class DiagramsFuzzTargets
         yield return FuzzSeed.FromText("note-beside-transitions", "stateDiagram-v2\n direction LR\n a --> b\n b --> c\n note right of b: a note\n");
         yield return FuzzSeed.FromText("architecture-same-sides", "architecture-beta\n service a(server)[A]\n service b(server)[B]\n a:R --> R:b\n");
         yield return FuzzSeed.FromText("packet-of-many-rows", "packet\n0-6399: \"" + new string('x', 200) + "\"\n");
+        yield return FuzzSeed.FromText("quadrant-chart-long-runs", "quadrantChart\n x-axis a" + new string(' ', 1000) + "-" + new string(' ', 10) + "--> b" + new string('-', 1000) + "c\n d" + new string(' ', 1000) + "e" + new string(' ', 1000) + ": [0.3, 0.6]\n");
         yield return FuzzSeed.FromText("script-link", "flowchart TB\n a[x]\n click a href \"java\tscript:alert(1)\"\n");
         yield return FuzzSeed.FromText("lone-markdown-delimiters", "flowchart TB\n a[\"`2 * 3 = 6, **4 * 5 and a_b_c, *5* * x`\"]\n");
 

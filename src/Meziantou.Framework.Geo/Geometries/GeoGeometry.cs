@@ -46,7 +46,7 @@ public abstract class GeoGeometry
     /// </summary>
     /// <remarks>
     /// RFC 7946 wants such geometries split along the 180th meridian: the operations of this class draw the edge from
-    /// 179 to -179 the long way, through the Greenwich meridian. Split them with <see cref="SplitAtAntimeridian"/>, or
+    /// 179 to -179 the long way, through the Greenwich meridian. Split them with <see cref="SplitAtAntimeridian()"/>, or
     /// use <see cref="GeoEdgeType.Geodesic"/> edges.
     /// </remarks>
     public bool CrossesAntimeridian => AntimeridianOperations.CrossesAntimeridian(this);
@@ -93,7 +93,12 @@ public abstract class GeoGeometry
     /// </para>
     /// </returns>
     /// <exception cref="InvalidOperationException">A coordinate of a polygon to split is not a number between -100,000 and 100,000.</exception>
-    public GeoGeometry SplitAtAntimeridian() => AntimeridianOperations.Split(this);
+    public GeoGeometry SplitAtAntimeridian() => SplitAtAntimeridian(CancellationToken.None);
+
+    /// <inheritdoc cref="SplitAtAntimeridian()" />
+    /// <param name="cancellationToken">A token to cancel the operation, whose time depends on the shape of the geometries.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public GeoGeometry SplitAtAntimeridian(CancellationToken cancellationToken) => AntimeridianOperations.Split(this, cancellationToken);
 
     /// <summary>Gets the simple geometries of the geometry: itself for a simple geometry, its parts for a multi-geometry or a collection, recursively.</summary>
     /// <returns>The points, line strings and polygons of the geometry.</returns>
@@ -122,7 +127,12 @@ public abstract class GeoGeometry
     /// </returns>
     /// <exception cref="InvalidOperationException">A coordinate of a polygon is not a number between -100,000 and 100,000.</exception>
     /// <remarks>The computation is exact on the grid of ten-millionths of a degree, as on an equirectangular map: the edges are straight in degrees.</remarks>
-    public GeoGeometry MakeValid() => GeoOperations.MakeValid(this);
+    public GeoGeometry MakeValid() => MakeValid(CancellationToken.None);
+
+    /// <inheritdoc cref="MakeValid()" />
+    /// <param name="cancellationToken">A token to cancel the operation, whose time depends on the shape of the geometries.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public GeoGeometry MakeValid(CancellationToken cancellationToken) => GeoOperations.MakeValid(this, cancellationToken);
 
     /// <summary>Cuts the geometry to a box: the parts of the points, lines and polygons that are inside it.</summary>
     /// <param name="bounds">The box.</param>
@@ -131,26 +141,38 @@ public abstract class GeoGeometry
     /// it is entirely inside. A line that leaves the box and comes back becomes a <see cref="GeoMultiLineString"/>. Where a
     /// line only touches the box, the result has a point: a <see cref="GeoPoint"/> or a <see cref="GeoMultiPoint"/>, in a
     /// <see cref="GeoGeometryCollection"/> with the parts of the line when there are some. The
-    /// polygons are cut as by <see cref="Intersection"/>. Where a line crosses the side of the box, the new position gets
+    /// polygons are cut as by <see cref="Intersection(GeoGeometry)"/>. Where a line crosses the side of the box, the new position gets
     /// the altitude, the measure and the time interpolated between the positions around it, when both have one.
     /// </returns>
     /// <exception cref="ArgumentException">The box is empty: its south side is north of its north side.</exception>
     /// <remarks>
     /// A box whose west side is east of its east side crosses the 180th meridian (see <see cref="GeoBounds.CrossesAntimeridian()"/>):
     /// the result is the part of the geometry east of its west side and the part west of its east side, as a multi-geometry.
-    /// Split the geometries that cross the 180th meridian with <see cref="SplitAtAntimeridian"/> first.
+    /// Split the geometries that cross the 180th meridian with <see cref="SplitAtAntimeridian()"/> first.
     /// </remarks>
-    public GeoGeometry? Clip(GeoBounds bounds) => bounds.CrossesAntimeridian() && bounds.South <= bounds.North ? AntimeridianOperations.ClipWrapped(this, bounds) : GeoOperations.Clip(this, bounds);
+    public GeoGeometry? Clip(GeoBounds bounds) => Clip(bounds, CancellationToken.None);
+
+    /// <inheritdoc cref="Clip(GeoBounds)" />
+    /// <param name="bounds">The box.</param>
+    /// <param name="cancellationToken">A token to cancel the operation, whose time depends on the shape of the geometries.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public GeoGeometry? Clip(GeoBounds bounds, CancellationToken cancellationToken) => bounds.CrossesAntimeridian() && bounds.South <= bounds.North ? AntimeridianOperations.ClipWrapped(this, bounds, cancellationToken) : GeoOperations.Clip(this, bounds, cancellationToken);
 
     /// <summary>
     /// Simplifies the lines and the rings of the geometry with the Douglas–Peucker algorithm: the positions that are closer
     /// than the tolerance to the line between the positions kept around them are removed. The simplified polygons are
-    /// repaired with <see cref="MakeValid"/>, since removing positions can make a ring cross itself or another one.
+    /// repaired with <see cref="MakeValid()"/>, since removing positions can make a ring cross itself or another one.
     /// </summary>
     /// <param name="tolerance">The largest distance between the geometry and its simplification, in degrees: 0.001° is about 100 meters.</param>
     /// <returns>The simplified geometry, or <see langword="null"/> when every line and ring collapses. The points are unchanged.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, infinite or not a number.</exception>
-    public GeoGeometry? Simplify(double tolerance) => GeoOperations.Simplify(this, tolerance);
+    public GeoGeometry? Simplify(double tolerance) => Simplify(tolerance, CancellationToken.None);
+
+    /// <inheritdoc cref="Simplify(double)" />
+    /// <param name="tolerance">The largest distance between the geometry and its simplification, in degrees: 0.001° is about 100 meters.</param>
+    /// <param name="cancellationToken">A token to cancel the operation, whose time depends on the shape of the geometries.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public GeoGeometry? Simplify(double tolerance, CancellationToken cancellationToken) => GeoOperations.Simplify(this, tolerance, cancellationToken);
 
     /// <summary>Gets the union of the area of this geometry and of the area of another one.</summary>
     /// <param name="other">The other geometry: a polygon, a multi-polygon or a collection of polygons.</param>
@@ -159,13 +181,19 @@ public abstract class GeoGeometry
     /// <exception cref="ArgumentException"><paramref name="other"/> is not a polygon, a multi-polygon or a collection of polygons.</exception>
     /// <remarks>
     /// The exterior ring of each polygon adds its area, and its holes remove theirs, whatever their direction: call
-    /// <see cref="MakeValid"/> first on polygons whose rings cross. The result is a <see cref="GeoPolygon"/> or a
+    /// <see cref="MakeValid()"/> first on polygons whose rings cross. The result is a <see cref="GeoPolygon"/> or a
     /// <see cref="GeoMultiPolygon"/> whose positions are on the grid of ten-millionths of a degree.
     /// </remarks>
-    public GeoGeometry? Union(GeoGeometry other)
+    public GeoGeometry? Union(GeoGeometry other) => Union(other, CancellationToken.None);
+
+    /// <inheritdoc cref="Union(GeoGeometry)" />
+    /// <param name="other">The other geometry: a polygon, a multi-polygon or a collection of polygons.</param>
+    /// <param name="cancellationToken">A token to cancel the operation, whose time depends on the shape of the geometries.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public GeoGeometry? Union(GeoGeometry other, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return GeoOperations.Combine(this, other, PolygonCombineMode.Union, nameof(other));
+        return GeoOperations.Combine(this, other, PolygonCombineMode.Union, nameof(other), cancellationToken);
     }
 
     /// <summary>Gets the area that this geometry and another one have in common.</summary>
@@ -173,11 +201,17 @@ public abstract class GeoGeometry
     /// <returns>The intersection, or <see langword="null"/> when it is empty.</returns>
     /// <exception cref="InvalidOperationException">This geometry is not a polygon, a multi-polygon or a collection of polygons.</exception>
     /// <exception cref="ArgumentException"><paramref name="other"/> is not a polygon, a multi-polygon or a collection of polygons.</exception>
-    /// <remarks>See <see cref="Union"/> for how the rings are read and what the result is made of.</remarks>
-    public GeoGeometry? Intersection(GeoGeometry other)
+    /// <remarks>See <see cref="Union(GeoGeometry)"/> for how the rings are read and what the result is made of.</remarks>
+    public GeoGeometry? Intersection(GeoGeometry other) => Intersection(other, CancellationToken.None);
+
+    /// <inheritdoc cref="Intersection(GeoGeometry)" />
+    /// <param name="other">The other geometry: a polygon, a multi-polygon or a collection of polygons.</param>
+    /// <param name="cancellationToken">A token to cancel the operation, whose time depends on the shape of the geometries.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public GeoGeometry? Intersection(GeoGeometry other, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return GeoOperations.Combine(this, other, PolygonCombineMode.Intersect, nameof(other));
+        return GeoOperations.Combine(this, other, PolygonCombineMode.Intersect, nameof(other), cancellationToken);
     }
 
     /// <summary>Gets the area of this geometry that is outside another one.</summary>
@@ -185,11 +219,17 @@ public abstract class GeoGeometry
     /// <returns>The difference, or <see langword="null"/> when it is empty.</returns>
     /// <exception cref="InvalidOperationException">This geometry is not a polygon, a multi-polygon or a collection of polygons.</exception>
     /// <exception cref="ArgumentException"><paramref name="other"/> is not a polygon, a multi-polygon or a collection of polygons.</exception>
-    /// <remarks>See <see cref="Union"/> for how the rings are read and what the result is made of.</remarks>
-    public GeoGeometry? Difference(GeoGeometry other)
+    /// <remarks>See <see cref="Union(GeoGeometry)"/> for how the rings are read and what the result is made of.</remarks>
+    public GeoGeometry? Difference(GeoGeometry other) => Difference(other, CancellationToken.None);
+
+    /// <inheritdoc cref="Difference(GeoGeometry)" />
+    /// <param name="other">The other geometry: a polygon, a multi-polygon or a collection of polygons.</param>
+    /// <param name="cancellationToken">A token to cancel the operation, whose time depends on the shape of the geometries.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public GeoGeometry? Difference(GeoGeometry other, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return GeoOperations.Combine(this, other, PolygonCombineMode.Exclude, nameof(other));
+        return GeoOperations.Combine(this, other, PolygonCombineMode.Exclude, nameof(other), cancellationToken);
     }
 
     /// <summary>Gets the smallest convex polygon that contains every position of the geometry.</summary>
@@ -233,11 +273,18 @@ public abstract class GeoGeometry
     /// <remarks>
     /// The positions at the distance are computed on the WGS 84 ellipsoid, and joined by edges straight in degrees: the
     /// circles are polygons of 4 × <see cref="GeoBufferOptions.SegmentsPerQuarterCircle"/> sides. The edges of the geometry
-    /// are cut in pieces that span less than half a degree of latitude. The result is combined as by <see cref="Union"/>: its positions are on
+    /// are cut in pieces that span less than half a degree of latitude. The result is combined as by <see cref="Union(GeoGeometry)"/>: its positions are on
     /// the grid of ten-millionths of a degree. A buffer that contains a pole is not handled, and one that crosses the
     /// 180th meridian has longitudes beyond 180 or -180.
     /// </remarks>
-    public GeoGeometry? Buffer(double distance, GeoBufferOptions? options = null) => GeoBuffer.Buffer(this, distance, options ?? new GeoBufferOptions());
+    public GeoGeometry? Buffer(double distance, GeoBufferOptions? options = null) => Buffer(distance, options, CancellationToken.None);
+
+    /// <inheritdoc cref="Buffer(double, GeoBufferOptions?)" />
+    /// <param name="distance">The distance, in meters. A negative distance shrinks the polygons; the points and lines then have no buffer.</param>
+    /// <param name="options">The shape of the joins and of the ends of the lines, or <see langword="null"/> for round ones.</param>
+    /// <param name="cancellationToken">A token to cancel the operation, whose time depends on the shape of the geometries.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public GeoGeometry? Buffer(double distance, GeoBufferOptions? options, CancellationToken cancellationToken) => GeoBuffer.Buffer(this, distance, options ?? new GeoBufferOptions(), cancellationToken);
 
     /// <summary>Gets a geometry of the same type whose positions are transformed, such as positions in another coordinate system converted to longitudes and latitudes.</summary>
     /// <param name="transform">The function that transforms each position. Return <c>position with { Longitude = ..., Latitude = ... }</c> to keep its altitude, measure and time.</param>

@@ -197,3 +197,24 @@ var point = (GeoPoint)mercator.Transform(position => projection.Invert(position.
 ## Precision
 
 The operations on polygons are exact on a grid of ten-millionths of a degree, about a centimeter: the positions of the polygons they return are on that grid, and lose their altitude, measure and time. An edge that passes within about a unit and a half of a vertex is cut at that vertex, so a part only a few units wide, a few centimeters, can move by a few units or disappear. The edges are straight lines in degrees, as on an equirectangular map: split the shapes that cross the 180th meridian with [SplitAtAntimeridian](cref:Meziantou.Framework.Geo.GeoGeometry.SplitAtAntimeridian) first. The coordinates of the polygons must be between -100,000 and 100,000: convert projected coordinates to degrees with [Transform](cref:Meziantou.Framework.Geo.GeoGeometry.Transform) first.
+
+## Cost and cancellation
+
+The time of the operations depends on the shape of the geometries, not only on their number of positions:
+
+- [MakeValid](cref:Meziantou.Framework.Geo.GeoGeometry.MakeValid), [Union](cref:Meziantou.Framework.Geo.GeoGeometry.Union), [Intersection](cref:Meziantou.Framework.Geo.GeoGeometry.Intersection), [Difference](cref:Meziantou.Framework.Geo.GeoGeometry.Difference), [Clip](cref:Meziantou.Framework.Geo.GeoGeometry.Clip), [SplitAtAntimeridian](cref:Meziantou.Framework.Geo.GeoGeometry.SplitAtAntimeridian) and [Buffer](cref:Meziantou.Framework.Geo.GeoGeometry.Buffer) are nearly linear for edges that do not cross, even when they are long and close to each other. The time and the memory then grow with the number of places where the edges cross, or with the number of pairs of edges that share a position. Edges that all cross each other have as many crossings as pairs of edges: 20,000 random edges have about 50 million of them. `Buffer` crosses its own pieces, so a distance much longer than the edges of the geometry costs more.
+- [Simplify](cref:Meziantou.Framework.Geo.GeoGeometry.Simplify) is nearly linear, except when many positions are at the same distance from the line that would replace them, to the last digits, such as a long regular zigzag that is not along an axis: the time is then up to the square of the number of positions.
+
+No operation has a limit on the size of the geometries. When they come from users, call the overload that takes a `CancellationToken` to stop an operation that takes too long. It throws an `OperationCanceledException` soon after the token is canceled:
+
+<!-- ref:../../tests/Meziantou.Framework.Geo.Tests/GeometryTests.cs;region=GeoGeometry_Cancel;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The edges of this ring cross each other tens of millions of times: repairing it would take minutes
+var random = new Random(1);
+var ring = Enumerable.Range(0, 20_000).Select(_ => new GeoPosition(random.NextDouble() * 40, random.NextDouble() * 40));
+var polygon = new GeoPolygon([ring]);
+
+using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+Assert.Throws<OperationCanceledException>(() => polygon.MakeValid(cancellationTokenSource.Token));
+```
+<!-- endref -->

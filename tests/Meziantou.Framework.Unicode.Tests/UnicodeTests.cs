@@ -1102,11 +1102,12 @@ public sealed class UnicodeTests
         Assert.Equal(expected, info.Value.DecompositionMapping);
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)]
     public void GetCharacterInfo_ReturnsTheSameNameInstanceOnEveryLookup()
     {
         // Names are decoded from the resource on demand and cached, so a second lookup must not
-        // pay for decoding again.
+        // pay for decoding again. Two threads that decode a name at once may get different instances:
+        // no other test may read the names meanwhile.
         var first = Unicode.GetCharacterInfo(new Rune(0x1F600));
         var second = Unicode.GetCharacterInfo(new Rune(0x1F600));
 
@@ -1169,7 +1170,33 @@ public sealed class UnicodeTests
         Assert.NotNull(first);
         Assert.NotNull(second);
         Assert.Equal(expectedName, first.Value.Name);
-        Assert.Same(first.Value.Name, second.Value.Name);
+        Assert.Equal(expectedName, second.Value.Name);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void GetCharacterInfo_CachesTheLastNamesDerivedFromTheCodePoint()
+    {
+        // The cache has a fixed size, and the code points with the same low 8 bits share a slot: a test that reads the
+        // names of other characters at the same time could evict the ones of this test.
+        var ideograph = Unicode.GetCharacterInfo(new Rune(0x3400));
+        var sameSlotAsIdeograph = Unicode.GetCharacterInfo(new Rune(0x17000));
+        var syllable = Unicode.GetCharacterInfo(new Rune(0xAC01));
+
+        Assert.NotNull(ideograph);
+        Assert.NotNull(sameSlotAsIdeograph);
+        Assert.NotNull(syllable);
+
+        var ideographName = ideograph.Value.Name;
+        var syllableName = syllable.Value.Name;
+        Assert.Same(ideographName, ideograph.Value.Name);
+        Assert.Same(syllableName, syllable.Value.Name);
+
+        // The names that share a slot replace each other, and the ones of the other slots stay
+        var otherName = sameSlotAsIdeograph.Value.Name;
+        Assert.Equal("TANGUT IDEOGRAPH-17000", otherName);
+        Assert.Same(otherName, sameSlotAsIdeograph.Value.Name);
+        Assert.Equal("CJK UNIFIED IDEOGRAPH-3400", ideograph.Value.Name);
+        Assert.Same(syllableName, syllable.Value.Name);
     }
 
     [Fact]

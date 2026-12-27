@@ -360,10 +360,11 @@ public sealed class ScreenshotTests : IDisposable
 
     [Theory]
     [InlineData("<div style='width: 2000px; height: 2000px; background: green; filter: url(#f)'></div>", "<feTurbulence baseFrequency='0.5' numOctaves='100' /><feTurbulence baseFrequency='0.4' numOctaves='100' />")]
-    [InlineData("<div style='width: 2000px; height: 2000px; background: green; filter: url(#f)'></div>", "<feConvolveMatrix order='16' kernelMatrix='KERNEL' />")]
+    [InlineData("<div style='width: 2000px; height: 2000px; background: green; filter: url(#f)'></div>", "<feConvolveMatrix order='15' kernelMatrix='KERNEL' />")]
     public void Screenshot_CanceledDuringTheDrawing_Stops(string html, string primitives)
     {
-        primitives = primitives.Replace("KERNEL", string.Join(' ', Enumerable.Repeat("1", 256)), StringComparison.Ordinal);
+        // A matrix of 16x16 exceeds MaxTotalPixels before the first convolution, which can happen before the cancellation
+        primitives = primitives.Replace("KERNEL", string.Join(' ', Enumerable.Repeat("1", 15 * 15)), StringComparison.Ordinal);
         var context = _pages.Load("<svg width=0 height=0 style='position: absolute'><filter id=f x=0 y=0 width=1 height=1>" + string.Concat(Enumerable.Repeat(primitives, 5)) + "</filter></svg>" + html, width: 2000, height: 2000);
         using (var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
         {

@@ -19,6 +19,24 @@
     <NoWarn>$(NoWarn);NU5104</NoWarn> <!-- Allow prerelease dependencies -->
   </PropertyGroup>
 
+  <!--
+    SelectedTargetFramework=net10.0 builds the projects for this target framework only. The build_and_test jobs of ci.yml
+    that run the tests of one target framework set it. "dotnet build -graph" builds the references of a project for all
+    their target frameworks, even with the framework option: the static graph does not know the one a reference resolves to.
+    The projects that only target LatestTargetFramework keep it.
+  -->
+  <PropertyGroup Condition="'$(SelectedTargetFramework)' != ''">
+    <LatestTargetFrameworks>$(SelectedTargetFramework)</LatestTargetFrameworks>
+    <LatestTargetFrameworksWindows>$(SelectedTargetFramework)-windows</LatestTargetFrameworksWindows>
+    <!-- A project built for an older target framework only does not target the latest one -->
+    <ValidateProjectTargets>false</ValidateProjectTargets>
+    <!-- NU1510: a package reference that only the other target frameworks need looks useless -->
+    <NoWarn>$(NoWarn);NU1510</NoWarn>
+    <!-- The files of ref/ contain the public API of all the target frameworks -->
+    <PublicApiGeneratorGenerateOnBuild>false</PublicApiGeneratorGenerateOnBuild>
+    <PublicApiGeneratorVerifyNoChangeOnBuild>false</PublicApiGeneratorVerifyNoChangeOnBuild>
+  </PropertyGroup>
+
   <PropertyGroup>
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
     <LangVersion>preview</LangVersion>

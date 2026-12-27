@@ -25,15 +25,12 @@ const string StepTemplates = "templates";
 const string StepBom = "bom";
 const string StepSnippets = "snippets";
 const string StepPublicSuffix = "public-suffix";
-const string StepValidateTestProjects = "validate-testprojects";
 const string StepDocs = "docs";
 const string StepRef = "ref";
 const string StepEmbeddedData = "embedded-data";
 const string AnalyzerRulesSectionMarker = "<!-- analyzer-rules -->";
-string[] defaultSteps = [StepReadme, StepTrimmable, StepSlnx, StepTemplates, StepSnippets, StepDocs, StepPublicSuffix, StepRef, StepEmbeddedData, StepBom];
-string[] knownSteps = [StepReadme, StepTrimmable, StepSlnx, StepTemplates, StepSnippets, StepDocs, StepPublicSuffix, StepRef, StepEmbeddedData, StepBom, StepValidateTestProjects];
+string[] knownSteps = [StepReadme, StepTrimmable, StepSlnx, StepTemplates, StepSnippets, StepDocs, StepPublicSuffix, StepRef, StepEmbeddedData, StepBom];
 var updatedFiles = new ConcurrentQueue<string>();
-var outputPath = "slnx";
 var selectedSteps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
 for (var i = 0; i < args.Length; i++)
@@ -41,10 +38,10 @@ for (var i = 0; i < args.Length; i++)
     switch (args[i])
     {
         case "--help" or "-h":
-            Console.WriteLine("Usage: dotnet run ./eng/update-all.cs [-- --step <name>] [--output-path <path>]");
+            Console.WriteLine("Usage: dotnet run ./eng/update-all.cs [-- --step <name>]");
             Console.WriteLine("Runs source generation/update steps.");
             Console.WriteLine("Available step names:");
-            Console.WriteLine("  readme, trimmable, slnx, templates, snippets, docs, public-suffix, bom, validate-testprojects, all");
+            Console.WriteLine("  readme, trimmable, slnx, templates, snippets, docs, public-suffix, bom, all");
             Console.WriteLine("Default order: readme -> trimmable -> slnx -> templates -> snippets -> docs -> public-suffix -> bom");
             Console.WriteLine();
             Console.WriteLine("A tool is built only when the content of a file it depends on changed since its last build. Delete");
@@ -55,10 +52,6 @@ for (var i = 0; i < args.Length; i++)
             Console.WriteLine($"  {MachineWideLimits.MaxBuildsVariable}: number of builds of the tools at the same time (default: 1)");
             Console.WriteLine($"  {MachineWideLimits.MaxProcessesVariable}: number of other processes at the same time (default: the number of processors)");
             return 0;
-
-        case "--output-path" when i + 1 < args.Length:
-            outputPath = args[++i];
-            break;
 
         case "--step" when i + 1 < args.Length:
             selectedSteps.Add(args[++i]);
@@ -80,7 +73,7 @@ var rootPath = GetRepositoryRoot();
 using var runLock = new FileLockSemaphore(rootPath / "artifacts" / "update-all", "run", 1, "[update-all] Waiting for the other run of update-all in this folder to finish")
     .Acquire();
 
-bool ShouldRunStep(string stepName) => selectedSteps.Count is 0 ? defaultSteps.Contains(stepName, StringComparer.OrdinalIgnoreCase) : selectedSteps.Contains(stepName);
+bool ShouldRunStep(string stepName) => selectedSteps.Count is 0 || selectedSteps.Contains(stepName);
 
 var latestTargetFramework = GetLatestTargetFramework(rootPath);
 var documentationUrls = new Lazy<SortedDictionary<string, string>?>(() => GetDocumentationUrls(rootPath), LazyThreadSafetyMode.ExecutionAndPublication);
@@ -132,13 +125,7 @@ if (ShouldRunStep(StepTrimmable))
 if (ShouldRunStep(StepSlnx))
 {
     Console.WriteLine("[update-all] Running slnx");
-    tasks.Add(Task.Run(() => RunUpdateProjectSlnxStep(rootPath, outputPath)));
-}
-
-if (ShouldRunStep(StepValidateTestProjects))
-{
-    Console.WriteLine("[update-all] Running validate-testprojects");
-    tasks.Add(Task.Run(() => RunValidateTestProjectsConfigurationStep(rootPath)));
+    tasks.Add(Task.Run(() => RunUpdateSolutionStep(rootPath)));
 }
 
 if (ShouldRunStep(StepTemplates))
@@ -528,7 +515,6 @@ void RunUpdateTrimmableStep(FullPath rootPath)
     sb.Append($"    <TrimmerSingleWarn>false</TrimmerSingleWarn>{lf}");
     sb.Append($"    <PublishTrimmed>true</PublishTrimmed>{lf}");
     sb.Append($"    <TrimMode>full</TrimMode>{lf}");
-    sb.Append($"    <ExcludeFromGeneratedSlnx>true</ExcludeFromGeneratedSlnx>{lf}");
     sb.Append($"  </PropertyGroup>{lf}");
     sb.Append(lf);
     sb.Append($"  <ItemGroup>{lf}");
@@ -579,182 +565,109 @@ void RunUpdateTrimmableStep(FullPath rootPath)
     }
 }
 
-void RunUpdateProjectSlnxStep(FullPath rootPath, string outputPath)
+void RunUpdateSolutionStep(FullPath rootPath)
 {
-    var srcRootPath = rootPath / "src";
-    var testsRootPath = rootPath / "tests";
-    var toolsRootPath = rootPath / "tools";
-    var outputRootPath = rootPath / outputPath;
     var mainSolutionPath = rootPath / "Meziantou.Framework.slnx";
 
-    var srcProjects = GetProjectFiles(srcRootPath);
-    var testsProjects = GetProjectFiles(testsRootPath);
-    testsProjects.AddRange(GetProjectFiles(rootPath / "fuzz"));
-    var toolsProjects = GetProjectFiles(toolsRootPath);
-
-    var solutionFolderByProjectPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    if (File.Exists(mainSolutionPath))
+    var allDiskProjects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var dir in new[] { "src", "tests", "fuzz", "tools", "samples", "benchmarks" })
     {
-        var mainDoc = XDocument.Load(mainSolutionPath);
-        var solutionElement = mainDoc.Root;
-        if (solutionElement is not null)
+        allDiskProjects.UnionWith(GetProjectFiles(rootPath / dir));
+    }
+
+    if (!File.Exists(mainSolutionPath))
+        return;
+
+    var doc = XDocument.Load(mainSolutionPath);
+    var solutionElement = doc.Root;
+    if (solutionElement is null)
+        return;
+
+    var projectsInSlnx = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var folderElement in solutionElement.Elements("Folder"))
+    {
+        foreach (var projectElement in folderElement.Elements("Project").ToList())
         {
-            foreach (var folderElement in solutionElement.Elements("Folder"))
-            {
-                var folderName = folderElement.Attribute("Name")?.Value;
-                if (string.IsNullOrWhiteSpace(folderName))
-                    continue;
-
-                foreach (var projectElement in folderElement.Elements("Project"))
-                {
-                    var projectPath = projectElement.Attribute("Path")?.Value;
-                    if (projectPath is null)
-                        continue;
-
-                    string fullPath = rootPath / projectPath;
-                    if (File.Exists(fullPath))
-                    {
-                        solutionFolderByProjectPath[fullPath] = folderName;
-                    }
-                }
-            }
-        }
-    }
-
-    var srcProjectSet = new HashSet<string>(srcProjects, StringComparer.OrdinalIgnoreCase);
-    var testsProjectSet = new HashSet<string>(testsProjects, StringComparer.OrdinalIgnoreCase);
-    var projectReferencesCache = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-
-    (string SrcName, string ToolName)[] toolProjectsBySrcName =
-    [
-        ("Meziantou.Framework.Fonts", "Meziantou.Framework.Fonts.StandardFonts.Generator"),
-        ("Meziantou.Framework.Globalization.Dates", "Meziantou.Framework.Globalization.Data.Generator"),
-        ("Meziantou.Framework.Globalization.DisplayNames", "Meziantou.Framework.Globalization.Data.Generator"),
-        ("Meziantou.Framework.Globalization.Lists", "Meziantou.Framework.Globalization.Data.Generator"),
-        ("Meziantou.Framework.Globalization.Locales", "Meziantou.Framework.Globalization.Data.Generator"),
-        ("Meziantou.Framework.Globalization.PluralRules", "Meziantou.Framework.Globalization.Data.Generator"),
-        ("Meziantou.Framework.Globalization.RelativeTime", "Meziantou.Framework.Globalization.Data.Generator"),
-        ("Meziantou.Framework.Globalization.Units", "Meziantou.Framework.Globalization.Data.Generator"),
-        ("Meziantou.Framework.HtmlToMarkdown", "Meziantou.Framework.HtmlToMarkdown.Emoji.Generator"),
-        ("Meziantou.Framework.Http.Hsts", "Meziantou.Framework.Http.Hsts.Generator"),
-        ("Meziantou.Framework.JavaScriptEngine", "Meziantou.Framework.Globalization.Data.Generator"),
-        ("Meziantou.Framework.Unicode", "Meziantou.Framework.Unicode.Generator"),
-        ("Meziantou.Framework.Uri", "Meziantou.Framework.Uri.PublicSuffix.Generator"),
-        ("Meziantou.Framework.WebPlatform", "Meziantou.Framework.Uri.PublicSuffix.Generator"),
-        ("Meziantou.Framework.WebPlatform", "Meziantou.Framework.WebPlatform.Analyzers"),
-        ("Meziantou.Framework.WebPlatform", "Meziantou.Framework.WebPlatform.ChromiumDiff"),
-        ("Meziantou.Framework.WebPlatform", "Meziantou.Framework.WebPlatform.SpecGen"),
-        ("Meziantou.Framework.WebPlatform", "Meziantou.Framework.WebPlatform.SpecUpdate"),
-    ];
-
-    var srcProjectByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    foreach (var project in srcProjects)
-    {
-        srcProjectByName[Path.GetFileNameWithoutExtension(project)] = project;
-    }
-
-    var toolsBySrcProject = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-    foreach (var project in srcProjects)
-    {
-        toolsBySrcProject[project] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    }
-
-    foreach (var toolProject in toolsProjects)
-    {
-        var toolProjectName = Path.GetFileNameWithoutExtension(toolProject);
-        foreach (var (srcName, toolName) in toolProjectsBySrcName)
-        {
-            if (!string.Equals(toolName, toolProjectName, StringComparison.OrdinalIgnoreCase))
+            var projectPath = projectElement.Attribute("Path")?.Value;
+            if (projectPath is null)
                 continue;
 
-            if (srcProjectByName.TryGetValue(srcName, out var srcProject))
+            string fullPath = rootPath / projectPath;
+            if (File.Exists(fullPath))
             {
-                toolsBySrcProject[srcProject].Add(toolProject);
+                projectsInSlnx.Add(fullPath);
+            }
+            else
+            {
+                projectElement.Remove();
             }
         }
     }
 
-    var testsBySrcProject = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-    foreach (var project in srcProjects)
+    foreach (var projectOnDisk in allDiskProjects)
     {
-        testsBySrcProject[project] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (projectsInSlnx.Contains(projectOnDisk))
+            continue;
+
+        var relativePath = FullPath.FromPath(projectOnDisk).MakePathRelativeTo(rootPath).Replace('\\', '/');
+        var folderName = GetMainSlnxFolder(relativePath);
+
+        var folderElement = solutionElement.Elements("Folder")
+            .FirstOrDefault(f => string.Equals(f.Attribute("Name")?.Value, folderName, StringComparison.Ordinal));
+
+        if (folderElement is null)
+        {
+            folderElement = new XElement("Folder", new XAttribute("Name", folderName));
+            solutionElement.Add(folderElement);
+        }
+
+        folderElement.Add(new XElement("Project", new XAttribute("Path", relativePath)));
     }
 
-    foreach (var testProject in testsProjects.Where(project => !IsExcludedProject(project)))
+    foreach (var folderElement in solutionElement.Elements("Folder"))
     {
-        foreach (var reference in GetProjectReferencesInSet(testProject, srcProjectSet))
+        var fileElements = folderElement.Elements("File").ToList();
+        var projectElements = folderElement.Elements("Project").ToList();
+
+        foreach (var elem in fileElements)
+            elem.Remove();
+        foreach (var elem in projectElements)
+            elem.Remove();
+
+        foreach (var fileElem in fileElements.OrderBy(f => f.Attribute("Path")?.Value, StringComparer.OrdinalIgnoreCase))
         {
-            testsBySrcProject[reference].Add(testProject);
-        }
-    }
-
-    if (!Directory.Exists(outputRootPath))
-    {
-        Directory.CreateDirectory(outputRootPath);
-    }
-
-    var generatedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    var allProjectSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    allProjectSet.UnionWith(srcProjectSet);
-    allProjectSet.UnionWith(testsProjectSet);
-    allProjectSet.UnionWith(toolsProjects);
-
-    foreach (var project in srcProjects.OrderBy(p => p, StringComparer.Ordinal))
-    {
-        var fileName = $"{Path.GetFileNameWithoutExtension(project)}.slnx";
-        var outputFile = outputRootPath / fileName;
-        generatedFiles.Add(outputFile);
-
-        var allProjectsToInclude = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { project };
-        foreach (var dependency in GetTransitiveReferences(project, srcProjectSet))
-        {
-            allProjectsToInclude.Add(dependency);
+            folderElement.Add(fileElem);
         }
 
-        foreach (var testProject in testsBySrcProject[project])
+        foreach (var projElem in projectElements.OrderBy(p => p.Attribute("Path")?.Value, StringComparer.OrdinalIgnoreCase))
         {
-            allProjectsToInclude.Add(testProject);
-            foreach (var dependency in GetTransitiveReferences(testProject, testsProjectSet))
-            {
-                allProjectsToInclude.Add(dependency);
-            }
-        }
-
-        foreach (var toolProject in toolsBySrcProject[project])
-        {
-            allProjectsToInclude.Add(toolProject);
-        }
-
-        var expanded = new HashSet<string>(allProjectsToInclude, StringComparer.OrdinalIgnoreCase);
-        foreach (var included in allProjectsToInclude)
-        {
-            foreach (var dep in GetTransitiveReferences(included, allProjectSet))
-            {
-                expanded.Add(dep);
-            }
-        }
-
-        var projectsByFolder = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        AddProjectsToFolders(projectsByFolder, expanded);
-
-        var content = GenerateSlnx(outputFile, projectsByFolder);
-        WriteIfChanged(outputFile, content);
-    }
-
-    if (Directory.Exists(outputRootPath))
-    {
-        foreach (var file in Directory.EnumerateFiles(outputRootPath, "*.slnx"))
-        {
-            if (!generatedFiles.Contains(file))
-            {
-                File.Delete(file);
-            }
+            folderElement.Add(projElem);
         }
     }
 
-    UpdateMainSolution();
+    var settings = new XmlWriterSettings
+    {
+        Indent = true,
+        IndentChars = "  ",
+        OmitXmlDeclaration = true,
+        NewLineChars = "\n",
+        NewLineHandling = NewLineHandling.Replace,
+    };
 
-    List<string> GetProjectFiles(string rootDir)
+    using var sw = new StringWriter();
+    using (var writer = XmlWriter.Create(sw, settings))
+    {
+        doc.Save(writer);
+    }
+
+    var content = sw.ToString() + "\n";
+    if (string.Equals(File.ReadAllText(mainSolutionPath), content, StringComparison.Ordinal))
+        return;
+
+    File.WriteAllText(mainSolutionPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    updatedFiles.Enqueue(mainSolutionPath.MakePathRelativeTo(rootPath));
+
+    static List<string> GetProjectFiles(string rootDir)
     {
         if (!Directory.Exists(rootDir))
             return [];
@@ -763,260 +676,6 @@ void RunUpdateProjectSlnxStep(FullPath rootPath, string outputPath)
         result.AddRange(Directory.EnumerateFiles(rootDir, "*.csproj", SearchOption.AllDirectories));
         result.AddRange(Directory.EnumerateFiles(rootDir, "*.fsproj", SearchOption.AllDirectories));
         return result;
-    }
-
-    List<string> GetProjectReferences(string projectPath)
-    {
-        if (projectReferencesCache.TryGetValue(projectPath, out var cached))
-            return cached;
-
-        List<string> references;
-        try
-        {
-            var doc = XDocument.Load(projectPath);
-            references = [];
-            foreach (var projRef in doc.Descendants("ProjectReference"))
-            {
-                var include = projRef.Attribute("Include")?.Value;
-                if (string.IsNullOrEmpty(include))
-                    continue;
-
-                var normalizedInclude = include.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
-                var candidatePath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(projectPath)!, normalizedInclude));
-                if (!File.Exists(candidatePath))
-                    continue;
-
-                references.Add(candidatePath);
-            }
-        }
-        catch
-        {
-            references = [];
-        }
-
-        projectReferencesCache[projectPath] = references;
-        return references;
-    }
-
-    List<string> GetProjectReferencesInSet(string projectPath, HashSet<string> projectSet)
-    {
-        return GetProjectReferences(projectPath).Where(r => projectSet.Contains(r)).ToList();
-    }
-
-    HashSet<string> GetTransitiveReferences(string projectPath, HashSet<string> projectSet)
-    {
-        var queue = new Queue<string>();
-        foreach (var reference in GetProjectReferencesInSet(projectPath, projectSet))
-        {
-            queue.Enqueue(reference);
-        }
-
-        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            if (!result.Add(current))
-                continue;
-
-            foreach (var reference in GetProjectReferencesInSet(current, projectSet))
-            {
-                queue.Enqueue(reference);
-            }
-        }
-
-        return result;
-    }
-
-    string GetFolderForProject(string projectFullPath)
-    {
-        if (solutionFolderByProjectPath.TryGetValue(projectFullPath, out var folderName))
-            return folderName;
-
-        var relativePathFromRoot = FullPath.FromPath(projectFullPath).MakePathRelativeTo(rootPath).Replace('\\', '/');
-        return relativePathFromRoot switch
-        {
-            _ when relativePathFromRoot.StartsWith("src/", StringComparison.Ordinal) => "/src/",
-            _ when relativePathFromRoot.StartsWith("tests/SourceGenerators/", StringComparison.Ordinal) => "/tests/SourceGenerators/",
-            _ when relativePathFromRoot.StartsWith("tests/", StringComparison.Ordinal) => "/tests/",
-            _ when relativePathFromRoot.StartsWith("fuzz/", StringComparison.Ordinal) => "/fuzz/",
-            _ when relativePathFromRoot.StartsWith("tools/", StringComparison.Ordinal) => "/tools/",
-            _ when relativePathFromRoot.StartsWith("samples/", StringComparison.Ordinal) => "/samples/",
-            _ when relativePathFromRoot.StartsWith("benchmarks/", StringComparison.Ordinal) => "/benchmarks/",
-            _ => "/other/",
-        };
-    }
-
-    void AddProjectsToFolders(Dictionary<string, List<string>> projectsByFolder, HashSet<string> projects)
-    {
-        foreach (var project in projects)
-        {
-            var folder = GetFolderForProject(project);
-            if (!projectsByFolder.TryGetValue(folder, out var list))
-            {
-                list = [];
-                projectsByFolder[folder] = list;
-            }
-
-            list.Add(project);
-        }
-    }
-
-    string GenerateSlnx(string outputFile, Dictionary<string, List<string>> projectsByFolder)
-    {
-        var outputDir = FullPath.FromPath(outputFile).Parent;
-        var sb = new StringBuilder();
-        sb.Append("<Solution>\n");
-
-        foreach (var folder in projectsByFolder.Keys.OrderBy(f => f, StringComparer.Ordinal))
-        {
-            var projects = projectsByFolder[folder];
-            sb.Append("  <Folder Name=\"").Append(folder).Append("\">\n");
-
-            var relativePaths = new List<string>(projects.Count);
-            foreach (var project in projects)
-            {
-                relativePaths.Add(FullPath.FromPath(project).MakePathRelativeTo(outputDir).Replace('\\', '/'));
-            }
-
-            relativePaths.Sort(StringComparer.Ordinal);
-            foreach (var relativePath in relativePaths)
-            {
-                sb.Append("    <Project Path=\"").Append(relativePath).Append("\" />\n");
-            }
-
-            sb.Append("  </Folder>\n");
-        }
-
-        sb.Append("</Solution>\n");
-        return sb.ToString();
-    }
-
-    void WriteIfChanged(string path, string content)
-    {
-        if (File.Exists(path))
-        {
-            var existing = File.ReadAllText(path);
-            if (string.Equals(existing, content, StringComparison.Ordinal))
-                return;
-        }
-
-        File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        updatedFiles.Enqueue(FullPath.FromPath(path).MakePathRelativeTo(rootPath));
-    }
-
-    void UpdateMainSolution()
-    {
-        var allDiskProjects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var dir in new[] { "src", "tests", "fuzz", "tools", "samples", "benchmarks" })
-        {
-            allDiskProjects.UnionWith(GetProjectFiles(rootPath / dir));
-        }
-
-        if (!File.Exists(mainSolutionPath))
-            return;
-
-        var doc = XDocument.Load(mainSolutionPath);
-        var solutionElement = doc.Root;
-        if (solutionElement is null)
-            return;
-
-        var projectsInSlnx = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var folderElement in solutionElement.Elements("Folder"))
-        {
-            foreach (var projectElement in folderElement.Elements("Project").ToList())
-            {
-                var projectPath = projectElement.Attribute("Path")?.Value;
-                if (projectPath is null)
-                    continue;
-
-                string fullPath = rootPath / projectPath;
-                if (File.Exists(fullPath))
-                {
-                    projectsInSlnx.Add(fullPath);
-                }
-                else
-                {
-                    projectElement.Remove();
-                }
-            }
-        }
-
-        foreach (var projectOnDisk in allDiskProjects)
-        {
-            if (projectsInSlnx.Contains(projectOnDisk))
-                continue;
-
-            var relativePath = FullPath.FromPath(projectOnDisk).MakePathRelativeTo(rootPath).Replace('\\', '/');
-            var folderName = GetMainSlnxFolder(relativePath);
-
-            var folderElement = solutionElement.Elements("Folder")
-                .FirstOrDefault(f => string.Equals(f.Attribute("Name")?.Value, folderName, StringComparison.Ordinal));
-
-            if (folderElement is null)
-            {
-                folderElement = new XElement("Folder", new XAttribute("Name", folderName));
-                solutionElement.Add(folderElement);
-            }
-
-            folderElement.Add(new XElement("Project", new XAttribute("Path", relativePath)));
-        }
-
-        foreach (var folderElement in solutionElement.Elements("Folder"))
-        {
-            var fileElements = folderElement.Elements("File").ToList();
-            var projectElements = folderElement.Elements("Project").ToList();
-
-            foreach (var elem in fileElements)
-                elem.Remove();
-            foreach (var elem in projectElements)
-                elem.Remove();
-
-            foreach (var fileElem in fileElements.OrderBy(f => f.Attribute("Path")?.Value, StringComparer.OrdinalIgnoreCase))
-            {
-                folderElement.Add(fileElem);
-            }
-
-            foreach (var projElem in projectElements.OrderBy(p => p.Attribute("Path")?.Value, StringComparer.OrdinalIgnoreCase))
-            {
-                folderElement.Add(projElem);
-            }
-        }
-
-        var settings = new XmlWriterSettings
-        {
-            Indent = true,
-            IndentChars = "  ",
-            OmitXmlDeclaration = true,
-            NewLineChars = "\n",
-            NewLineHandling = NewLineHandling.Replace,
-        };
-
-        using var sw = new StringWriter();
-        using (var writer = XmlWriter.Create(sw, settings))
-        {
-            doc.Save(writer);
-        }
-
-        WriteIfChanged(mainSolutionPath, sw.ToString() + "\n");
-    }
-
-    bool IsExcludedProject(string projectPath)
-    {
-        var value = GetProjectProperty(projectPath, "ExcludeFromGeneratedSlnx");
-        return string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
-    }
-
-    string? GetProjectProperty(string projectPath, string propertyName)
-    {
-        try
-        {
-            var doc = XDocument.Load(projectPath);
-            return doc.Root?.Descendants(propertyName).FirstOrDefault()?.Value;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     static string GetMainSlnxFolder(string relativePath)
@@ -1051,127 +710,6 @@ void RunUpdateProjectSlnxStep(FullPath rootPath, string outputPath)
             return "/benchmarks/";
 
         return "/other/";
-    }
-}
-
-void RunValidateTestProjectsConfigurationStep(FullPath rootPath)
-{
-    var testsRootPath = rootPath / "tests";
-    var tfmCache = new ConcurrentDictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-
-    var testProjects = Directory.GetFiles(testsRootPath, "*.csproj", SearchOption.AllDirectories);
-
-    var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = 5 };
-    Parallel.ForEach(testProjects, parallelOptions, proj =>
-    {
-        var testProjectTfms = GetProjectTargetFrameworksWithRetry(proj)
-            .Select(SimplifyTfm)
-            .ToList();
-
-        var doc = XDocument.Load(proj);
-        var projDir = FullPath.FromPath(proj).Parent;
-        var references = doc.Descendants("ProjectReference")
-            .Where(e => !string.Equals((string?)e.Attribute("OutputItemType"), "Analyzer", StringComparison.OrdinalIgnoreCase))
-            .Where(e => !string.Equals((string?)e.Attribute("ReferenceOutputAssembly"), "false", StringComparison.OrdinalIgnoreCase))
-            .Select(e => e.Attribute("Include")?.Value)
-            .Where(v => v is not null)
-            .Select(v => (string)(projDir / v!))
-            .ToList();
-
-        foreach (var refProj in references)
-        {
-            if (!Path.GetFileNameWithoutExtension(proj).StartsWith(Path.GetFileNameWithoutExtension(refProj), StringComparison.Ordinal))
-                continue;
-
-            var refTfms = GetProjectTargetFrameworksWithRetry(refProj);
-            foreach (var refTfmRaw in refTfms)
-            {
-                var refTfm = SimplifyTfm(refTfmRaw);
-
-                if (refTfm == "netstandard2.0")
-                    continue;
-
-                if (!testProjectTfms.Contains(refTfm, StringComparer.Ordinal))
-                {
-                    var errorMsg = $"Project {proj} does not target {refTfm}, but it references {refProj} which does. ({string.Join(", ", testProjectTfms)}) != ({string.Join(", ", refTfms)})";
-                    Console.Error.WriteLine($"ERROR: {errorMsg}");
-                    updatedFiles.Enqueue(FullPath.FromPath(proj).MakePathRelativeTo(rootPath));
-                }
-            }
-        }
-    });
-
-    string[] GetProjectTargetFrameworksWithRetry(string projectPath)
-    {
-        projectPath = Path.GetFullPath(projectPath);
-        return tfmCache.GetOrAdd(projectPath, key => DotNetBuildGetTfmsWithRetry(key));
-    }
-
-    static string SimplifyTfm(string tfm)
-    {
-        var dashIndex = tfm.IndexOf('-', StringComparison.Ordinal);
-        return dashIndex >= 0 ? tfm[..dashIndex] : tfm;
-    }
-
-    static string[] DotNetBuildGetTfmsWithRetry(string projectPath)
-    {
-        var delays = new[] { TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10) };
-        Exception? lastEx = null;
-        for (var i = 0; i <= delays.Length; i++)
-        {
-            try
-            {
-                return DotNetBuildGetTfms(projectPath);
-            }
-            catch (Exception ex)
-            {
-                lastEx = ex;
-                if (i == delays.Length)
-                    break;
-
-                Console.Error.WriteLine($"WARNING: Failed to evaluate target frameworks for '{projectPath}' (attempt {i + 1}/{delays.Length + 1}). Retrying in {delays[i].TotalSeconds:F0}s...");
-                Console.Error.WriteLine(ex.Message);
-                Thread.Sleep(delays[i]);
-            }
-        }
-
-        throw new InvalidOperationException($"Unable to evaluate target frameworks for '{projectPath}' after retries.", lastEx);
-    }
-
-    static string[] DotNetBuildGetTfms(string projectPath)
-    {
-        using var slot = MachineWideLimits.Processes.Acquire();
-        using var process = Process.Start(new ProcessStartInfo("dotnet", $"msbuild \"{projectPath}\" -nologo -v:q -getProperty:TargetFramework -getProperty:TargetFrameworks")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            Environment = { ["TERM"] = "dumb" },
-        })!;
-
-        process.WaitForExit();
-        var output = process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"dotnet msbuild failed for '{projectPath}' with code {process.ExitCode}:{Environment.NewLine}{error}");
-        }
-
-        var targetFramework = Regex.Match(output, "\"TargetFramework\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, Timeout.InfiniteTimeSpan).Groups[1].Value;
-        var targetFrameworks = Regex.Match(output, "\"TargetFrameworks\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, Timeout.InfiniteTimeSpan).Groups[1].Value;
-
-        if (!string.IsNullOrEmpty(targetFramework))
-        {
-            return [targetFramework];
-        }
-
-        if (!string.IsNullOrEmpty(targetFrameworks))
-        {
-            return targetFrameworks.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        }
-
-        return [];
     }
 }
 

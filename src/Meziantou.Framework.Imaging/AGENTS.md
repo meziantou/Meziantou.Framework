@@ -2516,8 +2516,7 @@ thin public types over its `FontFace`.
 ## Tests
 
 ```shell
-dotnet build slnx/Meziantou.Framework.Imaging.slnx
-dotnet test --solution slnx/Meziantou.Framework.Imaging.slnx
+for project in tests/Meziantou.Framework.Imaging*.Tests; do dotnet test --project "$project"; done
 dotnet test --project tests/Meziantou.Framework.Imaging.Png.Tests/Meziantou.Framework.Imaging.Png.Tests.csproj --framework net11.0
 dotnet publish tests/Meziantou.Framework.Imaging.AotSmoke -c Release -f net11.0 --use-current-runtime -o artifacts/aot
 ```

@@ -100,7 +100,7 @@ jobs:
           dotnet pack $solution -mt --configuration Release --no-build --output (Join-Path $env:RUNNER_TEMP "map-packages")
           if ($LASTEXITCODE -ne 0) { throw "The projects of the maps failed to pack (exit code $LASTEXITCODE)" }
 
-          # The projects are part of eng/Trimmable and of the solution files
+          # The projects are part of eng/Trimmable and of the solution
           dotnet run ./eng/update-all.cs -- --step trimmable --step slnx --step bom
           if ($LASTEXITCODE -ne 0) { throw "update-all failed with exit code $LASTEXITCODE" }
 
@@ -109,7 +109,7 @@ jobs:
 
           git config --global user.email "git@meziantou.net"
           git config --global user.name "meziantou"
-          git add --all -- $env:PinsPath $env:MapsDirectory ref slnx eng/Trimmable Meziantou.Framework.slnx
+          git add --all -- $env:PinsPath $env:MapsDirectory ref eng/Trimmable Meziantou.Framework.slnx
           if ($LASTEXITCODE -ne 0) { throw "git add failed with exit code $LASTEXITCODE" }
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) { throw "git reported a change of the maps but nothing is staged" }

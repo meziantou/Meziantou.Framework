@@ -9,7 +9,8 @@ cd "$root"
 
 dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -c Release -- update wpt
 dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate -c Release -- fetch-tests
-dotnet build slnx/Meziantou.Framework.WebPlatform.slnx -c Release
+dotnet build tests/Meziantou.Framework.WebPlatform.Tests -c Release
+dotnet build tests/Meziantou.Framework.WebPlatform.Wpt -c Release
 
 status=0
 dotnet test --project tests/Meziantou.Framework.WebPlatform.Tests -c Release --no-build || status=1

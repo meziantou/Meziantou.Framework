@@ -16,11 +16,17 @@ namespace Meziantou.Framework.SnapshotTesting;
 /// actual one, and both kinds are split at their last marker: an extension containing a marker is far less likely
 /// than a name containing one.
 /// </para>
+/// <para>
+/// The diff file of an actual file is named <c>Name.diff.ext</c>, or <c>Name.diff.ext.diffext</c> when the diff has another
+/// format than the snapshot, so <c>Name.verified.jpg</c> and <c>Name.verified.png</c> have different diff files. A file
+/// that contains one of the other markers is never a diff file.
+/// </para>
 /// </remarks>
 internal static class SnapshotFileName
 {
     public const string VerifiedMarker = ".verified.";
     public const string ActualMarker = ".actual.";
+    public const string DiffMarker = ".diff.";
 
     /// <summary>Splits the name of a verified file, <c>Name.verified.ext</c>, into <c>Name</c> and <c>ext</c>.</summary>
     public static bool TryParseVerified(ReadOnlySpan<char> fileName, out ReadOnlySpan<char> name, out ReadOnlySpan<char> extension)
@@ -57,6 +63,58 @@ internal static class SnapshotFileName
             return null;
 
         return string.Concat(name, VerifiedMarker, extension);
+    }
+
+    /// <summary>
+    /// Returns the name of the diff file of an actual file, or <see langword="null" /> when the name is not the one of an
+    /// actual file, or when the extension cannot be part of the name of a diff file.
+    /// </summary>
+    public static string? GetDiffFileName(string actualFileName, string? diffExtension)
+    {
+        if (!TryParseActual(actualFileName, out var name, out var extension))
+            return null;
+
+        diffExtension = diffExtension?.TrimStart('.');
+        if (string.IsNullOrEmpty(diffExtension))
+        {
+            diffExtension = "bin";
+        }
+
+        if (diffExtension.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            return null;
+
+        var diffFileName = string.Concat(name, DiffMarker, extension);
+        if (!extension.Equals(diffExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            diffFileName += "." + diffExtension;
+        }
+
+        return IsDiffFileOf(diffFileName, actualFileName) ? diffFileName : null;
+    }
+
+    /// <summary>Indicates whether a file may be a diff file: it has the marker of a diff file, and none of the other ones.</summary>
+    public static bool IsDiffFile(ReadOnlySpan<char> fileName)
+    {
+        return fileName.Contains(DiffMarker, StringComparison.Ordinal) &&
+               !fileName.Contains(VerifiedMarker, StringComparison.Ordinal) &&
+               !fileName.Contains(ActualMarker, StringComparison.Ordinal);
+    }
+
+    /// <summary>Indicates whether a file is the diff file of an actual file, whatever the format of the diff.</summary>
+    public static bool IsDiffFileOf(ReadOnlySpan<char> fileName, ReadOnlySpan<char> actualFileName)
+    {
+        if (!IsDiffFile(fileName) || !TryParseActual(actualFileName, out var name, out var extension))
+            return false;
+
+        if (!fileName.StartsWith(name, StringComparison.Ordinal))
+            return false;
+
+        var remaining = fileName[name.Length..];
+        if (!remaining.StartsWith(DiffMarker, StringComparison.Ordinal))
+            return false;
+
+        remaining = remaining[DiffMarker.Length..];
+        return remaining.StartsWith(extension, StringComparison.Ordinal) && (remaining.Length == extension.Length || remaining[extension.Length] is '.');
     }
 
     private static bool TrySplit(ReadOnlySpan<char> fileName, string marker, out ReadOnlySpan<char> name, out ReadOnlySpan<char> extension)

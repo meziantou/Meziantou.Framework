@@ -46,6 +46,7 @@ The tool does not follow the links to other folders (symbolic links and junction
 ## What gets approved
 
 - `Name.actual.ext` replaces `Name.verified.ext`, including for extensions that contain dots (`Name.actual.g.cs`).
+- The [diff file](../03-WritingTests/03-SnapshotFiles.md#diff-files) of an approved snapshot is deleted. A diff file is never approved.
 - A read-only verified file is replaced. When the verified file is a symbolic link, the file it points to is replaced, and the link is kept.
 - A file whose name contains `.verified.` is never approved, even when it also matches `*.actual.*`: it is the verified file of a test whose name contains `.actual.`, as earlier versions named them.
 - The library deletes the actual files that are no longer relevant (see [The lifetime of an actual file](../03-WritingTests/03-SnapshotFiles.md#the-lifetime-of-an-actual-file)), so an actual file left by an earlier failed run cannot be approved over a correct snapshot.

@@ -31,4 +31,21 @@ public interface ISnapshotComparer
         mismatchReason = null;
         return Equals(expected, actual);
     }
+
+    /// <summary>
+    /// Creates a file that shows the differences between two snapshots that do not match, such as an image that highlights
+    /// the pixels that differ.
+    /// </summary>
+    /// <param name="expected">The verified snapshot.</param>
+    /// <param name="actual">The snapshot produced by the test.</param>
+    /// <returns>
+    /// The content of the file and its extension, which may be another one than the extension of the snapshots, or
+    /// <see langword="null"/> when there is nothing to show.
+    /// </returns>
+    /// <remarks>
+    /// The method is only called for two snapshots that this comparer reported as different. The file is written next to the
+    /// actual file (<c>Name.diff.png</c>), is listed in the assertion message, and is deleted when it is no longer relevant.
+    /// The default implementation returns <see langword="null"/>.
+    /// </remarks>
+    SnapshotData? CreateDiff(SnapshotData expected, SnapshotData actual) => null;
 }

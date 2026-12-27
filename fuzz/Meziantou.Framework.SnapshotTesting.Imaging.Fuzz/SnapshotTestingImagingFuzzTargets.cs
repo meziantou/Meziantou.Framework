@@ -126,6 +126,82 @@ public static class SnapshotTestingImagingFuzzTargets
         FuzzAssert.Equal(-1, ReferenceIndexOfDifferentFrame<Rgba64>(expected, actual), "The bytes after the images do not change the pixels.");
     }
 
+    /// <summary>
+    /// The diff image has the size of the area that the two images cover, and highlights exactly the pixels that differ and the
+    /// ones that a single image has. The subtraction shows the same pixels, and the ones that a single image has are white. The
+    /// input is the sizes of the images (4 bytes, the highest bit of the first one selects the subtraction), then their pixels: 1 byte each, with 2 bits
+    /// per channel, so that equal and transparent pixels are frequent.
+    /// </summary>
+    [FuzzTarget("snapshot-diff-image")]
+    [FuzzSeedSource(nameof(GetDiffSeeds))]
+    internal static void CreateDiff(ReadOnlySpan<byte> data)
+    {
+        var isSubtraction = !data.IsEmpty && (data[0] & 0x80) is not 0;
+        var expectedSize = (Width: (FuzzReader.ReadByte(ref data) % 16) + 1, Height: (FuzzReader.ReadByte(ref data) % 16) + 1);
+        var actualSize = (Width: (FuzzReader.ReadByte(ref data) % 16) + 1, Height: (FuzzReader.ReadByte(ref data) % 16) + 1);
+        var expectedPixels = ReadPixels(ref data, expectedSize.Width * expectedSize.Height);
+        var actualPixels = ReadPixels(ref data, actualSize.Width * actualSize.Height);
+        using var expected = Image.ImportPixelData<Rgba32>(expectedPixels, expectedSize.Width, expectedSize.Height);
+        using var actual = Image.ImportPixelData<Rgba32>(actualPixels, actualSize.Width, actualSize.Height);
+
+        var comparer = new ImageComparer(new ImageComparisonSettings
+        {
+            GenerateDiffImage = true,
+            DiffImageOptions = isSubtraction ? new DifferenceMapOptions { Kind = DifferenceMapKind.Absolute } : null,
+        });
+        var diff = comparer.CreateDiff(new SnapshotData("png", Encode(expected, new PngEncoder())), new SnapshotData("png", Encode(actual, new PngEncoder())));
+        FuzzAssert.True(diff is not null, "Two valid images have a diff image.");
+
+        using var map = Image.Load<Rgba32>(diff.Data);
+        FuzzAssert.Equal(Math.Max(expectedSize.Width, actualSize.Width), map.Width, "The diff image does not have the width of the largest image.");
+        FuzzAssert.Equal(Math.Max(expectedSize.Height, actualSize.Height), map.Height, "The diff image does not have the height of the tallest image.");
+        for (var y = 0; y < map.Height; y++)
+        {
+            for (var x = 0; x < map.Width; x++)
+            {
+                var expectedPixel = GetPixel(expectedPixels, expectedSize, x, y);
+                var actualPixel = GetPixel(actualPixels, actualSize, x, y);
+                var mapPixel = map.Frames[0][x, y];
+                if (isSubtraction)
+                {
+                    FuzzAssert.True(mapPixel.R == mapPixel.G && mapPixel.R == mapPixel.B && mapPixel.A is 255, $"The pixel ({x}, {y}) is {mapPixel}, not an opaque gray level.");
+                    FuzzAssert.True((expectedPixel is null) == (actualPixel is null) || mapPixel.R is 255, $"The pixel ({x}, {y}) of a single image is {mapPixel}, not white.");
+                }
+
+                // The highlight color is red, and the other pixels are faded toward white
+                var isDifferent = isSubtraction ? mapPixel.R > 0 : mapPixel is { R: > 128, G: < 128 };
+                FuzzAssert.Equal(expectedPixel != actualPixel, isDifferent, $"The pixel ({x}, {y}) is {expectedPixel} and {actualPixel}.");
+            }
+        }
+
+        static Rgba32[] ReadPixels(ref ReadOnlySpan<byte> data, int count)
+        {
+            var pixels = new Rgba32[count];
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var value = FuzzReader.ReadByte(ref data);
+                pixels[i] = new Rgba32((byte)((value & 3) * 85), (byte)(((value >> 2) & 3) * 85), (byte)(((value >> 4) & 3) * 85), (byte)(255 - ((value >> 6) * 85)));
+            }
+
+            return pixels;
+        }
+
+        static Rgba32? GetPixel(Rgba32[] pixels, (int Width, int Height) size, int x, int y)
+            => x < size.Width && y < size.Height ? NormalizeTransparentPixel(pixels[(y * size.Width) + x]) : null;
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetDiffSeeds()
+    {
+        yield return ("same-image", [1, 1, 1, 1, 1, 2, 3, 4, 1, 2, 3, 4]);
+        yield return ("one-pixel", [1, 1, 1, 1, 1, 2, 3, 4, 1, 2, 7, 4]);
+        yield return ("transparent-hidden-color", [1, 0, 1, 0, 0xC1, 0xC2, 0xC3, 0x42]);
+        yield return ("larger-actual", [0, 0, 2, 1, 5, 5, 0xC0, 0xC0, 1, 2, 3]);
+        yield return ("larger-expected", [2, 1, 0, 0, 5, 0xC0, 0xC0, 1, 2, 3, 5]);
+        yield return ("wide-and-tall", [3, 0, 0, 3, 1, 2, 3, 4, 1, 5, 6, 7]);
+        yield return ("subtraction-one-pixel", [0x81, 1, 1, 1, 1, 2, 3, 4, 1, 2, 7, 4]);
+        yield return ("subtraction-wide-and-tall", [0x83, 0, 0, 3, 1, 2, 3, 0xC4, 1, 5, 0xC6, 7]);
+    }
+
     private static readonly byte[][] PnmTokens = FuzzDictionary.Binary(["P1\n", "P2\n", "P4\n", "P5\n", "P6\n", "P7\n", "\n", "#", "\0\0\0\0", "ENDHDR\n"]);
 
     private static IEnumerable<(string Name, byte[] Data)> GetPnmSeeds()

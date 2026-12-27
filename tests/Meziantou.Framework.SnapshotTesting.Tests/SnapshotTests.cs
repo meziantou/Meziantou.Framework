@@ -1740,6 +1740,178 @@ public sealed partial class SnapshotTests
         Assert.DoesNotContain("value_0'", exception.Message);
     }
 
+    [Theory]
+    [InlineData("txt", "snapshot.diff.txt")]
+    [InlineData(".txt", "snapshot.diff.txt")]
+    [InlineData("png", "snapshot.diff.txt.png")]
+    [InlineData(null, "snapshot.diff.txt.bin")]
+    public void Validate_WritesTheDiffFileOfAChangedSnapshot(string? diffExtension, string diffFileName)
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "old");
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDiffSettings(directory, "new", diffExtension)));
+
+        var diffPath = directory.GetFullPath(diffFileName);
+        Assert.Equal("old/new", File.ReadAllText(diffPath));
+        Assert.Matches(@"    Actual:   [^\r\n]+\r?\n    Diff:     " + Regex.Escape(diffPath.Value) + @"\r?\n", exception.Message);
+        Assert.Equal(["snapshot.actual.txt", diffFileName, "snapshot.verified.txt"], GetFileNames(directory));
+    }
+
+    [Theory]
+    [InlineData("actual.txt")]
+    [InlineData("verified.txt")]
+    [InlineData("a/b")]
+    public void Validate_DoesNotWriteADiffFileWhoseNameIsNotTheOneOfADiffFile(string diffExtension)
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "old");
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDiffSettings(directory, "new", diffExtension)));
+
+        Assert.DoesNotContain("Diff:", exception.Message);
+        Assert.Equal(["snapshot.actual.txt", "snapshot.verified.txt"], GetFileNames(directory));
+    }
+
+    [Fact]
+    public void Validate_DoesNotWriteADiffFileForANewSnapshot()
+    {
+        using var directory = TemporaryDirectory.Create();
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDiffSettings(directory, "new")));
+
+        Assert.DoesNotContain("Diff:", exception.Message);
+        Assert.Equal(["snapshot.actual.txt"], GetFileNames(directory));
+    }
+
+    [Fact]
+    public void Validate_WritesTheDiffFileOfEachChangedSnapshot()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var settings = new SnapshotSettings
+        {
+            AutoDetectContinuousEnvironment = false,
+            SnapshotUpdateStrategy = SnapshotUpdateStrategy.Disallow,
+            SnapshotPathStrategy = CreateIndexedSnapshotPathStrategy(directory),
+        };
+        settings.Serializers.Add(new FixedCountSerializer(count: 3));
+        settings.Comparers.Set(SnapshotType.Default, new DiffSnapshotComparer("txt"));
+        File.WriteAllText(directory.GetFullPath("snapshot_0.verified.txt"), "value_0");
+        File.WriteAllText(directory.GetFullPath("snapshot_1.verified.txt"), "other");
+
+        Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", settings));
+
+        Assert.Equal("other/value_1", File.ReadAllText(directory.GetFullPath("snapshot_1.diff.txt")));
+        Assert.Equal(["snapshot_1.diff.txt"], GetFileNames(directory).Where(name => name.Contains(".diff.", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Validate_DeletesTheDiffFileThisProcessWrote_WhenTheSnapshotMatchesAgain()
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "correct");
+        Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDiffSettings(directory, "wrong", "png")));
+        Assert.True(File.Exists(directory.GetFullPath("snapshot.diff.txt.png")));
+
+        Snapshot.Validate("sample", CreateDiffSettings(directory, "correct", "png"));
+
+        Assert.Equal(["snapshot.verified.txt"], GetFileNames(directory));
+    }
+
+    [Fact]
+    public void Validate_ReplacesTheDiffFileThisProcessWrote()
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "correct");
+        Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDiffSettings(directory, "wrong", "png")));
+
+        Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDiffSettings(directory, "bad")));
+        Assert.Equal("correct/bad", File.ReadAllText(directory.GetFullPath("snapshot.diff.txt")));
+        Assert.Equal(["snapshot.actual.txt", "snapshot.diff.txt", "snapshot.verified.txt"], GetFileNames(directory));
+
+        // The default comparer creates no diff
+        Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDeterministicSnapshotSettings(directory, "bad")));
+        Assert.Equal(["snapshot.actual.txt", "snapshot.verified.txt"], GetFileNames(directory));
+    }
+
+    // Approving the snapshot by renaming the actual file leaves the diff file alone in the folder
+    [Theory]
+    [InlineData("snapshot.verified.txt", "snapshot.diff.txt.png")]
+    [InlineData("snapshot.txt", "snapshot.diff.txt.png")]
+    public void Validate_DeletesTheDiffFileLeftByAnEarlierRun_WhenTheSnapshotMatches(string verifiedFileName, string diffFileName)
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath(verifiedFileName), "correct");
+        foreach (var name in (string[])[diffFileName, "other.diff.txt"])
+        {
+            File.WriteAllText(directory.GetFullPath(name), "stale");
+            File.SetLastWriteTimeUtc(directory.GetFullPath(name), DateTime.UtcNow.AddDays(-1));
+        }
+
+        Snapshot.Validate("sample", CreateDeterministicSnapshotSettings(directory, "correct") with { SnapshotPathStrategy = _ => directory / verifiedFileName });
+
+        Assert.Equal(["other.diff.txt", verifiedFileName], GetFileNames(directory));
+    }
+
+    [Fact]
+    public void Validate_KeepsTheDiffFileAnotherProcessWrote_WhenTheSnapshotMatches()
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "correct");
+        File.WriteAllText(directory.GetFullPath("snapshot.diff.txt"), "diff of the other process");
+
+        Snapshot.Validate("sample", CreateDiffSettings(directory, "correct"));
+
+        Assert.Equal("diff of the other process", File.ReadAllText(directory.GetFullPath("snapshot.diff.txt")));
+    }
+
+    [Fact]
+    public void Validate_OverwriteStrategies_DoNotLeaveADiffFile()
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "old");
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDiffSettings(directory, "new") with { SnapshotUpdateStrategy = SnapshotUpdateStrategy.Overwrite }));
+        Assert.DoesNotContain("Diff:", exception.Message);
+        Assert.Equal(["snapshot.verified.txt"], GetFileNames(directory));
+
+        Snapshot.Validate("sample", CreateDiffSettings(directory, "newer") with { SnapshotUpdateStrategy = SnapshotUpdateStrategy.OverwriteWithoutFailure });
+        Assert.Equal(["snapshot.verified.txt"], GetFileNames(directory));
+    }
+
+    [Fact]
+    public void Validate_ReportsTheDifference_WhenTheDiffFileCannotBeWritten()
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "old");
+        Directory.CreateDirectory(directory.GetFullPath("snapshot.diff.txt"));
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDiffSettings(directory, "new")));
+
+        Assert.Contains("Changed snapshot files:", exception.Message);
+        Assert.DoesNotContain("Diff:", exception.Message);
+        Assert.Equal("new", File.ReadAllText(directory.GetFullPath("snapshot.actual.txt")));
+    }
+
+    private static SnapshotSettings CreateDiffSettings(TemporaryDirectory directory, string serializedValue, string? diffExtension = "txt")
+    {
+        var settings = CreateDeterministicSnapshotSettings(directory, serializedValue);
+        settings.Comparers.Set(SnapshotType.Default, new DiffSnapshotComparer(diffExtension));
+        return settings;
+    }
+
+    private static string[] GetFileNames(TemporaryDirectory directory)
+    {
+        return [.. Directory.GetFiles(directory.FullPath).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
+    }
+
+    private sealed class DiffSnapshotComparer(string? diffExtension) : ISnapshotComparer
+    {
+        public bool Equals(SnapshotData expected, SnapshotData actual) => expected.Data.AsSpan().SequenceEqual(actual.Data);
+
+        public SnapshotData? CreateDiff(SnapshotData expected, SnapshotData actual) => new(diffExtension, [.. expected.Data, .. "/"u8, .. actual.Data]);
+    }
+
     private sealed class ExplainingSnapshotComparer : ISnapshotComparer
     {
         public bool Equals(SnapshotData expected, SnapshotData actual) => Equals(expected, actual, out _);

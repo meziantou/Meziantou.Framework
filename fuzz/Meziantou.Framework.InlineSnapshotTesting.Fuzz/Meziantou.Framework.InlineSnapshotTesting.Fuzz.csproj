@@ -2,6 +2,7 @@
   <!-- Fuzz targets of Meziantou.Framework.InlineSnapshotTesting. See fuzz/README.md. -->
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <GlobalizationSensitive>true</GlobalizationSensitive>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
     <RootNamespace>Meziantou.Framework.InlineSnapshotTestingFuzz</RootNamespace>
   </PropertyGroup>

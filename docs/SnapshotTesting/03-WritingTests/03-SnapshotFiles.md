@@ -20,6 +20,12 @@ To store the snapshots somewhere else, set [SnapshotSettings.SnapshotPathStrateg
 - It is deleted once it is no longer relevant: when the snapshot matches again, when the assertion no longer produces that snapshot, and after an update strategy replaced the verified file. A stale actual file left by an earlier failed run can therefore never be approved over a correct snapshot.
 - A test project that targets several frameworks runs one test process per framework, and their output may differ. An actual file is only deleted as stale when it was written before the current test process started (with a margin of a few seconds) or by the current process itself, so a process whose snapshot matches does not delete the actual file that the other framework's process just wrote.
 
+## Diff files
+
+A comparer can also write a *diff* file that shows the differences, such as the [diff image](../07-Extensions/02-Images.md#generate-a-diff-image) of two images. It is next to the actual file, and follows the same rules: it is written when a snapshot changed, and deleted once it is no longer relevant.
+
+The diff file of `Name.verified.png` is `Name.diff.png`. When the diff has another format than the snapshot, its extension is added: the diff image of `Name.verified.jpg` is `Name.diff.jpg.png`.
+
 ## File names
 
 The name of a snapshot file is built from the name of the test (see [Naming snapshots](04-NamingSnapshots.md)), an optional suffix, `.verified.` or `.actual.`, and the extension of the [snapshot type](02-SnapshotTypes.md):
@@ -52,7 +58,7 @@ A verified file can be a symbolic link, for instance to share a snapshot between
 
 ## Storing snapshots in git
 
-Commit the verified files with the tests, and leave the actual files out.
+Commit the verified files with the tests, and leave the actual files and the diff files out: add `**/__snapshots__/*.actual.*` and `**/__snapshots__/*.diff.*` to your `.gitignore` file.
 
 Snapshots are often binary: images, the PNG pages of a PDF document, and `.bin` files for values whose format is unknown. Add the line `**/__snapshots__/** -text` to the `.gitattributes` file of your repository, so that git never applies line-ending conversion to them.
 

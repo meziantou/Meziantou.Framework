@@ -95,6 +95,7 @@ internal static class Program
             {
                 Approve(actualFile, verifiedFile);
                 approvedCount++;
+                DeleteDiffFiles(actualFile, error);
             }
             catch (Exception ex)
             {
@@ -121,6 +122,25 @@ internal static class Program
         }
 
         File.Move(actualFile, targetFile, overwrite: true);
+    }
+
+    /// <summary>Deletes the files that show the differences of a snapshot. The snapshot is approved, whether they can be deleted or not.</summary>
+    private static void DeleteDiffFiles(FullPath actualFile, TextWriter error)
+    {
+        foreach (var file in ReadDirectory(actualFile.Parent, static path => Directory.GetFiles(path, "*" + SnapshotFileName.DiffMarker + "*", SearchOption.TopDirectoryOnly), error))
+        {
+            if (!SnapshotFileName.IsDiffFileOf(Path.GetFileName(file.AsSpan()), actualFile.Name))
+                continue;
+
+            try
+            {
+                File.Delete(file);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                error.WriteLine($"Warning: The file '{file}' cannot be deleted: {ex.Message}");
+            }
+        }
     }
 
     private static List<FullPath> FindActualSnapshotFiles(FullPath rootPath, bool recurse, TextWriter error)

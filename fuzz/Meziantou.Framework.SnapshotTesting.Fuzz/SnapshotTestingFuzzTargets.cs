@@ -79,7 +79,7 @@ public static partial class SnapshotTestingFuzzTargets
         }
     }
 
-    /// <summary>The input is the name of a file: the names of the verified file and of the actual file are the inverse of each other.</summary>
+    /// <summary>The input is the name of a file: the names of the verified file and of the actual file are the inverse of each other, and a diff file is neither of them.</summary>
     [FuzzTarget("snapshot-file-name")]
     [FuzzSeedSource(nameof(GetFileNameSeeds))]
     [FuzzDictionary(nameof(NameTokens))]
@@ -102,6 +102,14 @@ public static partial class SnapshotTestingFuzzTargets
             FuzzAssert.Equal(fileName, SnapshotFileName.GetVerifiedFileName(actualFileName), "The verified file of the actual file is another file.");
         }
 
+        FuzzAssert.True(!SnapshotFileName.IsDiffFile(fileName) || (actualFileName is null && verifiedFileName is null), $"{FuzzText.Escape(fileName)} is a diff file and another file.");
+        if (verifiedFileName is not null)
+        {
+            CheckDiffFileName(fileName, "png");
+            CheckDiffFileName(fileName, diffExtension: null);
+            CheckDiffFileName(fileName, Path.GetExtension(fileName));
+        }
+
         var hashedNames = new List<SnapshotHashedName>();
         SnapshotHashedName.Parse(fileName, hashedNames);
         foreach (var hashedName in hashedNames)
@@ -110,6 +118,17 @@ public static partial class SnapshotTestingFuzzTargets
             FuzzAssert.True(fileName.StartsWith(hashedName.Stem + "_" + hashedName.Hash + hashedName.OrdinalPart, StringComparison.Ordinal), $"The parts of {FuzzText.Escape(fileName)} are not in the name.");
             FuzzAssert.True(hashedName.Matches(hashedName), $"The parts of {FuzzText.Escape(fileName)} do not match themselves.");
         }
+    }
+
+    private static void CheckDiffFileName(string actualFileName, string? diffExtension)
+    {
+        if (SnapshotFileName.GetDiffFileName(actualFileName, diffExtension) is not { } diffFileName)
+            return;
+
+        FuzzAssert.True(SnapshotFileName.IsDiffFileOf(diffFileName, actualFileName), $"{FuzzText.Escape(diffFileName)} is not the diff file of {FuzzText.Escape(actualFileName)}.");
+        FuzzAssert.True(!SnapshotFileName.TryParseActual(diffFileName, out _, out _), $"{FuzzText.Escape(diffFileName)} would be approved.");
+        FuzzAssert.True(!SnapshotFileName.TryParseVerified(diffFileName, out _, out _), $"{FuzzText.Escape(diffFileName)} is a verified file.");
+        FuzzAssert.True(!SnapshotFileName.IsDiffFileOf(diffFileName, "a" + actualFileName), $"{FuzzText.Escape(diffFileName)} is the diff file of another snapshot.");
     }
 
     /// <summary>

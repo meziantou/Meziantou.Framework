@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Imaging.Formats;
 
 namespace Meziantou.Framework.SnapshotTesting.Imaging;
 
@@ -52,20 +54,11 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
             return false;
         }
 
-        for (var i = 0; i < frameCount; i++)
+        if (GetFrameMismatch(expectedImage, actualImage) is { } mismatch)
         {
-            var expectedFrame = expectedImage.Frames[i];
-            var actualFrame = actualImage.Frames[i];
-            if (expectedFrame.Size != actualFrame.Size)
-            {
-                mismatchReason = ImageMismatchReasons.InFrame(i, frameCount, ImageMismatchReasons.DifferentSizes(expectedFrame.Width, expectedFrame.Height, actualFrame.Width, actualFrame.Height));
-                return false;
-            }
+            mismatchReason = ImageMismatchReasons.InFrame(mismatch.Index, frameCount, mismatch.Reason);
         }
 
-        mismatchReason = settings is null || !settings.HasSimilarityThreshold
-            ? GetPixelMismatch(expectedImage, actualImage, ImageMismatchReasons.DifferentPixels)
-            : GetSimilarityMismatch(settings, expectedImage, actualImage);
         if (mismatchReason is null && settings is not { IgnoreAnimationTiming: true })
         {
             mismatchReason = GetTimingMismatch(expectedImage, actualImage);
@@ -74,8 +67,133 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
         return mismatchReason is null;
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The PNG file is only created when <see cref="ImageComparisonSettings.GenerateDiffImage"/> is set. It shows the first frame
+    /// that does not match, as <see cref="ImageComparisonSettings.DiffImageOptions"/> describes: by default, the expected image,
+    /// faded, with the pixels that differ in red.
+    /// </remarks>
+    public SnapshotData? CreateDiff(SnapshotData expected, SnapshotData actual)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(actual);
+
+        if (settings is not { GenerateDiffImage: true })
+            return null;
+
+        try
+        {
+            using var expectedImage = DecodedSnapshot.Load(expected.Data);
+            using var actualImage = DecodedSnapshot.Load(actual.Data);
+            if (GetIndexOfFrameToDraw(expectedImage, actualImage) is not { } index)
+                return null;
+
+            var options = settings.DiffImageOptions ?? new DifferenceMapOptions();
+            using var map = expectedImage.Frames[index].Size == actualImage.Frames[index].Size
+                ? ImageSimilarity.CreateDifferenceMap(expectedImage.Frames[index], actualImage.Frames[index], options)
+                : CreateDifferenceMapOfDifferentSizes(expectedImage, actualImage, index, options);
+
+            using var stream = new MemoryStream();
+            map.Save(stream, new PngEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported });
+            return new SnapshotData("png", stream.ToArray());
+        }
+        catch (Exception ex) when (ex is ImageException or NotSupportedException)
+        {
+            // The mismatch is reported without the image: a snapshot cannot be decoded, a sample is not a number, or the map
+            // exceeds a limit
+            return null;
+        }
+    }
+
+    /// <summary>Gets the frame that <see cref="Equals(SnapshotData, SnapshotData, out string?)"/> reports, or <see langword="null"/> when the frames match.</summary>
+    private int? GetIndexOfFrameToDraw(DecodedSnapshot expected, DecodedSnapshot actual)
+    {
+        // The snapshots do not match, so there is no need to compute the measures again to find the frame
+        if (expected.Frames.Count is 1 && actual.Frames.Count is 1)
+            return 0;
+
+        return GetFrameMismatch(expected, actual)?.Index;
+    }
+
+    /// <summary>Draws the map of two frames aligned at the top left. The area that only one of them covers is entirely different.</summary>
+    private static Image<Rgba32> CreateDifferenceMapOfDifferentSizes(DecodedSnapshot expected, DecodedSnapshot actual, int index, DifferenceMapOptions options)
+    {
+        var expectedSize = expected.Frames[index].Size;
+        var actualSize = actual.Frames[index].Size;
+        var width = Math.Max(expectedSize.Width, actualSize.Width);
+        var height = Math.Max(expectedSize.Height, actualSize.Height);
+
+        using var expectedCanvas = CreateCanvas(expected, index, width, height);
+        using var actualCanvas = CreateCanvas(actual, index, width, height);
+        var map = ImageSimilarity.CreateDifferenceMap(expectedCanvas.Frames[0], actualCanvas.Frames[0], options);
+
+        // The other kinds are gray levels, where white is the largest difference and black is none
+        var isHighlight = options.Kind is DifferenceMapKind.Highlight;
+        var highlight = options.HighlightColor;
+        var differentColor = isHighlight ? new Rgba32(highlight.R, highlight.G, highlight.B) : Colors.White;
+        var emptyColor = isHighlight ? default : Colors.Black;
+
+        // The pixels of this area can be transparent, as the rest of the canvas is
+        map.Frames[0].ProcessPixelRows((Expected: expectedSize, Actual: actualSize, DifferentColor: differentColor, EmptyColor: emptyColor), static (pixels, state) =>
+        {
+            for (var y = 0; y < pixels.Height; y++)
+            {
+                var expectedWidth = y < state.Expected.Height ? state.Expected.Width : 0;
+                var actualWidth = y < state.Actual.Height ? state.Actual.Width : 0;
+                var row = pixels.GetRowSpan(y);
+                row[Math.Min(expectedWidth, actualWidth)..Math.Max(expectedWidth, actualWidth)].Fill(state.DifferentColor);
+                row[Math.Max(expectedWidth, actualWidth)..].Fill(state.EmptyColor);
+            }
+        });
+
+        return map;
+    }
+
+    /// <summary>Copies a frame at the top left of a transparent image. The pixels are floating-point numbers to keep the samples of every format.</summary>
+    private static Image<RgbaFloat> CreateCanvas(DecodedSnapshot snapshot, int index, int width, int height)
+    {
+        using var converted = snapshot.ConvertTo<RgbaFloat>();
+        var canvas = new Image<RgbaFloat>(width, height);
+        try
+        {
+            ((ImageFrame<RgbaFloat>)converted.Frames[index]).ProcessPixelRows(canvas.Frames[0], static (source, destinationFrame) =>
+            {
+                destinationFrame.ProcessPixelRows(new RowsSource<RgbaFloat>(source), static (destination, state) =>
+                {
+                    for (var y = 0; y < state.Source.Height; y++)
+                    {
+                        state.Source.GetRowSpan(y).CopyTo(destination.GetRowSpan(y));
+                    }
+                });
+            });
+
+            return canvas;
+        }
+        catch
+        {
+            canvas.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Compares the size, then the content, of the frames that both snapshots have, and returns the first mismatch.</summary>
+    private FrameMismatch? GetFrameMismatch(DecodedSnapshot expected, DecodedSnapshot actual)
+    {
+        for (var i = 0; i < Math.Min(expected.Frames.Count, actual.Frames.Count); i++)
+        {
+            var expectedFrame = expected.Frames[i];
+            var actualFrame = actual.Frames[i];
+            if (expectedFrame.Size != actualFrame.Size)
+                return new FrameMismatch(i, ImageMismatchReasons.DifferentSizes(expectedFrame.Width, expectedFrame.Height, actualFrame.Width, actualFrame.Height));
+        }
+
+        return settings is null || !settings.HasSimilarityThreshold
+            ? GetPixelMismatch(expected, actual, ImageMismatchReasons.DifferentPixels)
+            : GetSimilarityMismatch(settings, expected, actual);
+    }
+
     /// <summary>Compares the pixels exactly, and returns the reason of the first mismatch.</summary>
-    private static string? GetPixelMismatch(DecodedSnapshot expected, DecodedSnapshot actual, string reason)
+    private static FrameMismatch? GetPixelMismatch(DecodedSnapshot expected, DecodedSnapshot actual, string reason)
     {
         int index;
         if (expected.HasFloatingPointSamples || actual.HasFloatingPointSamples)
@@ -94,13 +212,13 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
             index = IndexOfDifferentFrame<Rgba32>(expected, actual);
         }
 
-        return index < 0 ? null : ImageMismatchReasons.InFrame(index, expected.Frames.Count, reason);
+        return index < 0 ? null : new FrameMismatch(index, reason);
     }
 
     /// <summary>Compares the frames with the thresholds of the settings, and returns the reason of the first mismatch.</summary>
-    private static string? GetSimilarityMismatch(ImageComparisonSettings settings, DecodedSnapshot expected, DecodedSnapshot actual)
+    private static FrameMismatch? GetSimilarityMismatch(ImageComparisonSettings settings, DecodedSnapshot expected, DecodedSnapshot actual)
     {
-        for (var i = 0; i < expected.Frames.Count; i++)
+        for (var i = 0; i < Math.Min(expected.Frames.Count, actual.Frames.Count); i++)
         {
             List<string>? reasons;
             try
@@ -114,7 +232,7 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
             }
 
             if (reasons is not null)
-                return ImageMismatchReasons.InFrame(i, expected.Frames.Count, string.Join(' ', reasons));
+                return new FrameMismatch(i, string.Join(' ', reasons));
         }
 
         return null;
@@ -219,7 +337,7 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
     {
         using var expectedPixels = expected.ConvertTo<TPixel>();
         using var actualPixels = actual.ConvertTo<TPixel>();
-        for (var i = 0; i < expectedPixels.Frames.Count; i++)
+        for (var i = 0; i < Math.Min(expectedPixels.Frames.Count, actualPixels.Frames.Count); i++)
         {
             if (!AreFramesEqual((ImageFrame<TPixel>)expectedPixels.Frames[i], (ImageFrame<TPixel>)actualPixels.Frames[i]))
                 return i;
@@ -290,6 +408,15 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
             mismatchReason = ImageMismatchReasons.CannotDecode(name, ex);
             return null;
         }
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct FrameMismatch(int Index, string Reason);
+
+    private readonly ref struct RowsSource<TPixel>(PixelAccessor<TPixel> source)
+        where TPixel : unmanaged
+    {
+        public PixelAccessor<TPixel> Source { get; } = source;
     }
 
     private readonly ref struct FrameComparison<TPixel>(ImageFrame<TPixel> actual, ref bool equal)

@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging;
+
 namespace Meziantou.Framework.SnapshotTesting.Imaging;
 
 /// <summary>
@@ -159,6 +161,29 @@ public sealed class ImageComparisonSettings
     /// frames, or the number of times they play. The default value is <see langword="false"/>.
     /// </summary>
     public bool IgnoreAnimationTiming { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether to write a PNG file that shows where the images differ, next to the actual
+    /// file (<c>Name.diff.png</c>), when they do not match. The default value is <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// By default, the file shows the expected image, faded, with the pixels that differ in red: see
+    /// <see cref="DiffImageOptions"/>. Every different pixel is shown, including the differences that the thresholds of these
+    /// settings tolerate. When the images have different sizes, they are aligned at the top left, and the area that only one
+    /// of them covers is shown as different. For images with several frames, the file shows the first frame that
+    /// does not match. No file is written when an image cannot be decoded, or when only the number of frames or the timing differs.
+    /// </remarks>
+    public bool GenerateDiffImage { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the file of <see cref="GenerateDiffImage"/> shows. When <see langword="null"/>, the default value, the
+    /// pixels that differ are highlighted in red over the expected image (<see cref="DifferenceMapKind.Highlight"/>).
+    /// </summary>
+    /// <remarks>
+    /// <see cref="DifferenceMapKind.Absolute"/> subtracts the images: identical pixels are black, and the other ones are
+    /// brighter as they differ more. Small differences are almost black: increase <see cref="DifferenceMapOptions.Gain"/> to see them.
+    /// </remarks>
+    public DifferenceMapOptions? DiffImageOptions { get; set; }
 
     internal bool HasSimilarityThreshold => SimilarityThreshold is not null || DHashThreshold is not null || PHashThreshold is not null
         || PsnrThreshold is not null || Ssimulacra2Threshold is not null || ButteraugliThreshold is not null;

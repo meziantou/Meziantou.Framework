@@ -15,7 +15,7 @@ The test fails as with [Disallow](cref:Meziantou.Framework.SnapshotTesting.Snaps
 
 ## Review the actual files of a CI run
 
-The actual files are written on the build server too. Publish the `**/__snapshots__/*.actual.*` files as build artifacts when a run fails: you can download them, review them, and copy them over the verified files of your branch.
+The actual files are written on the build server too. Publish the `**/__snapshots__/*.actual.*` and `**/__snapshots__/*.diff.*` files as build artifacts when a run fails: you can download them, review them, and copy them over the verified files of your branch.
 
 ## Allow updates in such an environment
 

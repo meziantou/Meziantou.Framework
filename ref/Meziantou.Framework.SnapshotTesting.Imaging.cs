@@ -11,6 +11,7 @@ namespace Meziantou.Framework.SnapshotTesting.Imaging
     public sealed class ImageComparer : Meziantou.Framework.SnapshotTesting.ISnapshotComparer
     {
         public ImageComparer(Meziantou.Framework.SnapshotTesting.Imaging.ImageComparisonSettings? settings = null) { }
+        public Meziantou.Framework.SnapshotTesting.SnapshotData? CreateDiff(Meziantou.Framework.SnapshotTesting.SnapshotData expected, Meziantou.Framework.SnapshotTesting.SnapshotData actual) => throw null;
         public bool Equals(Meziantou.Framework.SnapshotTesting.SnapshotData expected, Meziantou.Framework.SnapshotTesting.SnapshotData actual) => throw null;
         public bool Equals(Meziantou.Framework.SnapshotTesting.SnapshotData expected, Meziantou.Framework.SnapshotTesting.SnapshotData actual, out string? mismatchReason) => throw null;
     }
@@ -19,6 +20,8 @@ namespace Meziantou.Framework.SnapshotTesting.Imaging
     {
         public double? ButteraugliThreshold { get => throw null; set { } }
         public int? DHashThreshold { get => throw null; set { } }
+        public Meziantou.Framework.Imaging.DifferenceMapOptions? DiffImageOptions { get => throw null; set { } }
+        public bool GenerateDiffImage { get => throw null; set { } }
         public bool IgnoreAnimationTiming { get => throw null; set { } }
         public int? PHashThreshold { get => throw null; set { } }
         public double? PsnrThreshold { get => throw null; set { } }

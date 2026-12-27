@@ -79,6 +79,51 @@ The comparer decodes both snapshots, so every format the library reads is suppor
 
 When images do not match, the failure message says why under the changed file: a snapshot cannot be decoded, the images have a different number of frames, a different size, different pixels or a different timing, or a score is beyond its threshold. For images with several frames, it names the first frame that does not match.
 
+## Generate a diff image
+
+Set [GenerateDiffImage](cref:Meziantou.Framework.SnapshotTesting.Imaging.ImageComparisonSettings.GenerateDiffImage) to write an image that shows where the snapshots differ:
+
+<!-- ref:../../../tests/Meziantou.Framework.SnapshotTesting.Imaging.Tests/ImageSnapshotTests.cs;region=SnapshotTestingImaging_GenerateDiffImage;format=md-fenced-code-block;dedent=true -->
+```csharp
+var settings = new SnapshotSettings(); // SnapshotSettings.Default in the module initializer
+settings.AddImaging(new ImageComparisonSettings { GenerateDiffImage = true });
+```
+<!-- endref -->
+
+When `Name.verified.png` does not match, the test writes `Name.diff.png` next to `Name.actual.png`, and the failure message gives its path. The diff image is the verified image, faded, with the pixels that differ in red. It is always a PNG file: the one of `Name.verified.jpg` is `Name.diff.jpg.png`.
+
+- When the images have different sizes, they are aligned at the top left, and the area that only one of them covers is red (white in a subtraction).
+- For images with several frames, the file shows the first frame that does not match.
+- Every pixel that differs is shown, including the differences that the [thresholds](#allow-small-differences) accept.
+- No file is written for a new snapshot, when an image cannot be decoded, or when only the number of frames or the timing of an animation differs.
+
+Set [DiffImageOptions](cref:Meziantou.Framework.SnapshotTesting.Imaging.ImageComparisonSettings.DiffImageOptions) to change what the file shows, for instance to subtract the images:
+
+<!-- ref:../../../tests/Meziantou.Framework.SnapshotTesting.Imaging.Tests/ImageSnapshotTests.cs;region=SnapshotTestingImaging_DiffImageOptions;format=md-fenced-code-block;dedent=true -->
+```csharp
+var settings = new SnapshotSettings(); // SnapshotSettings.Default in the module initializer
+settings.AddImaging(new ImageComparisonSettings
+{
+    GenerateDiffImage = true,
+    DiffImageOptions = new DifferenceMapOptions
+    {
+        Kind = DifferenceMapKind.Absolute, // Subtract the images: identical pixels are black
+        Gain = 10,                         // A difference of 10% is white
+    },
+});
+```
+<!-- endref -->
+
+| [Kind](cref:Meziantou.Framework.Imaging.DifferenceMapOptions.Kind) | Shows | Use it to |
+| --- | --- | --- |
+| [Highlight](cref:Meziantou.Framework.Imaging.DifferenceMapKind.Highlight), the default | The pixels that differ in red, even by a small amount, over the faded image | Find where the images differ |
+| [Absolute](cref:Meziantou.Framework.Imaging.DifferenceMapKind.Absolute) | The difference of each pixel, from black (identical) to white | See how much the pixels differ, and tell a real change from rendering noise |
+| [Ssim](cref:Meziantou.Framework.Imaging.DifferenceMapKind.Ssim) | The structural difference around each pixel, from black (identical) to white | Find what lowers the SSIM score |
+
+Small differences are almost black in a subtraction: increase [Gain](cref:Meziantou.Framework.Imaging.DifferenceMapOptions.Gain) to see them. In a highlight, increase [Threshold](cref:Meziantou.Framework.Imaging.DifferenceMapOptions.Threshold) to ignore them.
+
+The library deletes the file with the actual file. Do not commit it: add `**/__snapshots__/*.diff.*` to your `.gitignore` file.
+
 ## Allow small differences
 
 Rendering can differ slightly between platforms, for instance in antialiasing or font hinting. Pass [ImageComparisonSettings](cref:Meziantou.Framework.SnapshotTesting.Imaging.ImageComparisonSettings) with thresholds to accept images that are close enough:

@@ -290,7 +290,7 @@ internal sealed class Jbig2Decoder
                 }
 
             case 53:
-                _results[header.Number] = new SegmentResult { Table = Jbig2HuffmanTable.Read(data, offset, length) };
+                _results[header.Number] = new SegmentResult { Table = Jbig2HuffmanTable.Read(data, offset, length, _budget) };
                 break;
 
             default:
@@ -445,7 +445,7 @@ internal sealed class Jbig2Decoder
             var refinementY = Jbig2SymbolDictionary.SelectTable((huffmanFlags >> 12) & 3, [14, 15], tables);
             var refinementSize = ((huffmanFlags >> 14) & 1) == 0 ? Jbig2HuffmanTable.StandardTables[1] : Jbig2SymbolDictionary.NextTable(tables);
             var bits = new Jbig2BitReader(data, reader.Position, reader.Remaining);
-            var symbolIds = Jbig2HuffmanTable.ReadSymbolIdTable(bits, symbols.Count);
+            var symbolIds = Jbig2HuffmanTable.ReadSymbolIdTable(bits, symbols.Count, _budget);
             huffmanTables = new Jbig2TextRegionHuffman
             {
                 Reader = bits,

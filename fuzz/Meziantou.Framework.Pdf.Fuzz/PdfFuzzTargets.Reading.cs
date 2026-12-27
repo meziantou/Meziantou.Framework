@@ -779,6 +779,11 @@ public static partial class PdfFuzzTargets
         yield return ("JBIG2Decode-huffman-refinements", [jbig2, 0, 0, 0, 0, .. symbolPage, .. symbols, .. Jbig2Segment(1, 0, refinements, 0), .. Jbig2Segment(3, 6, text, 1)]);
         yield return ("JBIG2Decode-huffman-symbols-truncated", [jbig2, 0, 0, 0, 0, .. symbolPage, .. Jbig2Segment(0, 0, symbolDictionary[..^1])]);
 
+        // The same text region, whose positions use the codes of a tables segment: the values 0 to 15, on 4 bits after a bit
+        var tables = Jbig2Segment(4, 53, [0x24, 0, 0, 0, 0, 0, 0, 0, 16, .. Bits("001100", "000", "000")]);
+        byte[] tablesText = [.. Jbig2RegionInfo(32, 8, 0, 0, 0), 0, 0x11, 0, 3, 0, 0, 0, 2, .. Bits("0000", "0001", new string('0', 4 * 33), "0"), .. Bits("0", "0", "00000", "0", "001", "0", "01")];
+        yield return ("JBIG2Decode-huffman-tables", [jbig2, 0, 0, 0, 0, .. symbolPage, .. symbols, .. tables, .. Jbig2Segment(5, 6, tablesText, 0, 4)]);
+
         // The same symbol, then its aggregate, coded with the arithmetic coder, and the text region that places the aggregate
         yield return ("JBIG2Decode-arithmetic-symbols", [jbig2, 0, 0, 0, 0, .. Convert.FromHexString("000000000000010000001E000003FFFDFF02FEFEFE00000001000000014A7D82C2908468538899549F000000010020000100000019100203FFFDFF02FEFEFE00000001000000014A53B099F9B5B300000002300001000000130000002000000008000000000000000000000000000003062001010000001A0000002000000008000000000000000000001000000002A9687F")]);
 
@@ -787,6 +792,123 @@ public static partial class PdfFuzzTargets
         byte[] coded = [0x5A, 0x31, 0xC2, 0x07, 0x99, 0x10, 0xFF, 0xAC];
         yield return ("JBIG2Decode-refinement", [jbig2, 0, 0, 0, 0, .. page, .. Jbig2Segment(1, 38, region), .. Jbig2Segment(2, 42, [.. Jbig2RegionInfo(BitmapWidth, BitmapHeight, 0, 0, 0), 1, .. coded])]);
         yield return ("JBIG2Decode-halftone", [jbig2, 0, 0, 0, 0, .. Jbig2Segment(0, 16, [6, 4, 4, 0, 0, 0, 1, .. coded]), .. Jbig2Segment(1, 48, Jbig2PageInformation(16, 16, flags: 0)), .. Jbig2Segment(2, 22, [.. Jbig2RegionInfo(16, 16, 0, 0, 0), 6, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, .. coded], 0)]);
+    }
+
+    /// <summary>
+    /// The input is a tables segment of JBIG2 (T.88, B.2), the length of the segment first, then the bits to decode with the
+    /// table. The values are those of a table that lists the code of each line as B.3 assigns them, and the lines that have a
+    /// code are charged to the budget.
+    /// </summary>
+    [FuzzTarget("pdf-jbig2-huffman-table", MaxLength = 4096)]
+    [FuzzSeedSource(nameof(GetJbig2HuffmanTableSeeds))]
+    [FuzzDictionary(nameof(Jbig2Tokens))]
+    internal static void Jbig2HuffmanTable(byte lengthByte, ReadOnlySpan<byte> data)
+    {
+        var length = Math.Min((int)lengthByte, data.Length);
+        var segment = data[..length].ToArray();
+        var bits = data[length..].ToArray();
+        var budget = new Filters.Jbig2.Jbig2Budget(1 << 24);
+        Filters.Jbig2.Jbig2HuffmanTable table;
+        try
+        {
+            table = Filters.Jbig2.Jbig2HuffmanTable.Read(segment, 0, segment.Length, budget);
+        }
+        catch (PdfException)
+        {
+            return;
+        }
+
+        var codes = ReadCodes(segment);
+        FuzzAssert.True(budget.Memory >= codes.Count * 16L && budget.Work >= codes.Sum(code => (long)code.Key.Length), "The lines of the table are not charged");
+        var actual = new Filters.Jbig2.Jbig2BitReader(bits, 0, bits.Length);
+        var expected = new Filters.Jbig2.Jbig2BitReader(bits, 0, bits.Length);
+        while (!actual.IsPastEnd)
+        {
+            string? value;
+            try
+            {
+                value = table.Decode(actual)?.ToString(CultureInfo.InvariantCulture) ?? "out of band";
+            }
+            catch (InvalidPdfContentException)
+            {
+                value = null;
+            }
+
+            FuzzAssert.Equal(Decode(codes, expected), value, "The value of a code is not the one of its line");
+            if (value is null)
+                break;
+        }
+
+        static string? Decode(Dictionary<string, (int Range, long Low, char Kind)> codes, Filters.Jbig2.Jbig2BitReader reader)
+        {
+            var code = "";
+            while (code.Length < 32)
+            {
+                code += reader.ReadBit() == 1 ? '1' : '0';
+                if (!codes.TryGetValue(code, out var line))
+                    continue;
+
+                if (line.Kind == 'o')
+                    return "out of band";
+
+                var offset = (long)reader.ReadBits(line.Range);
+                var value = line.Kind == 'l' ? line.Low - offset : line.Low + offset;
+                return value is < int.MinValue or > int.MaxValue ? null : value.ToString(CultureInfo.InvariantCulture);
+            }
+
+            return null;
+        }
+
+        static Dictionary<string, (int Range, long Low, char Kind)> ReadCodes(byte[] segment)
+        {
+            var prefixSize = ((segment[0] >> 1) & 7) + 1;
+            var rangeSize = ((segment[0] >> 4) & 7) + 1;
+            long low = BinaryPrimitives.ReadInt32BigEndian(segment.AsSpan(1));
+            long high = BinaryPrimitives.ReadInt32BigEndian(segment.AsSpan(5));
+            var reader = new Filters.Jbig2.Jbig2BitReader(segment, 9, segment.Length - 9);
+            var lines = new List<(int Prefix, int Range, long Low, char Kind)>();
+            var current = low;
+            while (current < high)
+            {
+                var prefix = (int)reader.ReadBits(prefixSize);
+                var range = (int)reader.ReadBits(rangeSize);
+                lines.Add((prefix, range, current, 'n'));
+                current += 1L << range;
+            }
+
+            lines.Add(((int)reader.ReadBits(prefixSize), 32, low - 1, 'l'));
+            lines.Add(((int)reader.ReadBits(prefixSize), 32, high, 'u'));
+            if ((segment[0] & 1) != 0)
+            {
+                lines.Add(((int)reader.ReadBits(prefixSize), 0, 0, 'o'));
+            }
+
+            // The codes are consecutive: the next one, with zeros up to the length of the line
+            var result = new Dictionary<string, (int Range, long Low, char Kind)>(StringComparer.Ordinal);
+            ulong next = 0;
+            var length = 0;
+            foreach (var line in lines.Where(line => line.Prefix > 0).OrderBy(line => line.Prefix))
+            {
+                next <<= line.Prefix - length;
+                length = line.Prefix;
+                result.Add(Convert.ToString((long)next, 2).PadLeft(length, '0'), (line.Range, line.Low, line.Kind));
+                next++;
+            }
+
+            return result;
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetJbig2HuffmanTableSeeds()
+    {
+        yield return Seed("standard-1", [0x42, .. BigEndian(0), .. BigEndian(65808), .. Bits("0100100", "1001000", "1110000", "00", "11")], Bits("00101", "1000000100", "1100000000000000001", "11100000000000000000000000000000010"));
+        yield return Seed("out-of-band", [0x05, .. BigEndian(0), .. BigEndian(3), .. Bits("0010", "0100", "0110", "000", "000", "011")], Bits("0", "10", "110", "111", "0"));
+        yield return Seed("lines-without-code", [0x04, .. BigEndian(0), .. BigEndian(4), .. Bits("0000", "0010", "0000", "0010", "000", "000")], Bits("0", "1", "0"));
+        yield return Seed("too-many-codes", [0x04, .. BigEndian(0), .. BigEndian(3), .. Bits("0010", "0010", "0010", "000", "000")], Bits("0", "1"));
+        yield return Seed("long-codes", [0x0A, .. BigEndian(0), .. BigEndian(2), .. Bits("1000000", "1000000", "100000", "100000")], [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 5]);
+        yield return Seed("truncated", [0x04, .. BigEndian(0), .. BigEndian(1000), 0x12], []);
+
+        static (string Name, byte[] Data) Seed(string name, byte[] segment, byte[] bits) => (name, [(byte)segment.Length, .. segment, .. bits]);
     }
 
     private static byte[] Bits(params string[] codes)

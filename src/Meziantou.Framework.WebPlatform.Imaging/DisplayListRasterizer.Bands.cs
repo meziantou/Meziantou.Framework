@@ -31,8 +31,8 @@ internal sealed partial class DisplayListRasterizer
     /// <summary>The pixels that the layer of a filter can have in addition to <see cref="MaxFilterLayerScale"/>.</summary>
     private const double MinFilterLayerPixels = 1 << 20;
 
-    /// <summary>The configuration of the bitmaps of the bands.</summary>
-    private static readonly ImageConfiguration BandConfiguration = ImagingImageDecoder.CreateConfiguration(MaxWorkingBytes);
+    /// <summary>The most pixels of a layer of a drawing on a bitmap of <paramref name="pixels"/> pixels.</summary>
+    internal static double GetMaxLayerPixels(double pixels) => (MaxFilterLayerScale * pixels) + MinFilterLayerPixels;
 
     /// <summary>Receives the pixels of some rows of the result: <paramref name="count"/> rows of a frame from <paramref name="frameRow"/>, which are the rows from <paramref name="row"/> of the bitmap.</summary>
     public delegate void BandAction<TPixel>(ImageFrame<TPixel> frame, int frameRow, int row, int count)
@@ -70,7 +70,7 @@ internal sealed partial class DisplayListRasterizer
                     if (filter is not FilterGraph { Primitives: { Length: > 1 } primitives })
                         continue;
 
-                    var bytes = ((MaxFilterLayerScale * pixels) + MinFilterLayerPixels) * 16 * 2 * (primitives.Length + 1);
+                    var bytes = GetMaxLayerPixels(pixels) * 16 * 2 * (primitives.Length + 1);
                     foreach (var primitive in primitives)
                     {
                         if (primitive is ImagePrimitive image)
@@ -145,7 +145,7 @@ internal sealed partial class DisplayListRasterizer
 
             try
             {
-                using var band = new Image<TPixel>(width, bottom - top, BandConfiguration);
+                using var band = new Image<TPixel>(width, bottom - top, backend.CreateDrawingConfiguration(width, bottom - top, MaxWorkingBytes));
                 var frame = band.Frames[0];
                 if (source is not null)
                 {

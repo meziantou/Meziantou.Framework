@@ -47,6 +47,37 @@ public sealed class ImagingRenderingBackend : RenderingBackend
     /// <summary>The most bytes of the coverages of the glyphs kept by a backend.</summary>
     private const long MaxGlyphCacheBytes = 32L * 1024 * 1024;
 
+    /// <summary>The fewest pixels of a drawing for each of its threads (the ones of a batch of rows of the drawing API).</summary>
+    private const long MinPixelsPerThread = 32 * 1024;
+
+    /// <summary>The bytes of the buffers of a thread that do not depend on the width of the bitmap (more than what the drawing API uses).</summary>
+    private const long MaxThreadBytes = 512 * 1024;
+
+    /// <summary>The bytes of the buffers of a thread for each pixel of the width of the bitmap (more than what the drawing API uses).</summary>
+    private const long MaxThreadBytesPerColumn = 128;
+
+    /// <summary>Creates the configuration of a bitmap to draw on, with the threads of <see cref="ImagingRenderingBackendOptions.MaxDegreeOfParallelism"/>.</summary>
+    /// <param name="width">The width of the bitmap.</param>
+    /// <param name="height">The height of the bitmap.</param>
+    /// <param name="maxLiveAllocationBytes">
+    /// The most bytes of the pixels and of the buffers of a drawing by one thread. The buffers of the threads are added to it, so
+    /// that the drawings that fit in the memory, and the bands of rows, do not depend on the number of threads.
+    /// </param>
+    internal Meziantou.Framework.Imaging.ImageConfiguration CreateDrawingConfiguration(int width, int height, long maxLiveAllocationBytes)
+    {
+        // A thread cannot wait for the other ones on the browser
+        var threads = OperatingSystem.IsBrowser() ? 1 : Options.MaxDegreeOfParallelism is -1 ? Environment.ProcessorCount : Options.MaxDegreeOfParallelism;
+        if (threads > 1)
+        {
+            // The layer of a filter can be larger than the bitmap
+            var maxPixels = DisplayListRasterizer.GetMaxLayerPixels((double)width * height);
+            var usedThreads = Math.Min(threads, (long)(maxPixels / MinPixelsPerThread) + 1);
+            maxLiveAllocationBytes += usedThreads * (MaxThreadBytes + (MaxThreadBytesPerColumn * width));
+        }
+
+        return ImagingImageDecoder.CreateConfiguration(maxLiveAllocationBytes, threads);
+    }
+
     /// <inheritdoc/>
     internal override RenderingSurface? CreateSurface(int width, int height, RenderingSurfaceOptions options)
     {

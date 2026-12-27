@@ -97,6 +97,27 @@ internal static class ReadmeExamples
         Console.WriteLine($"{pages.Count} printed pages, title of {title.Width}x{title.Height} pixels");
     }
 
+    public static async Task TakeLargeScreenshot()
+    {
+        #region WebPlatform_DrawingThreads
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            Viewport = new ViewportOptions { Width = 1920, Height = 1080, DevicePixelRatio = 2 },
+            DocumentLoader = DocumentLoader.Create(),
+            RenderingBackend = new ImagingRenderingBackend(new ImagingRenderingBackendOptions
+            {
+                MaxDegreeOfParallelism = -1, // all the processors
+            }),
+        });
+
+        context.Navigate("https://example.com/");
+        await context.EventLoop.RunUntilIdleAsync();
+        using var screenshot = context.TakeScreenshot(); // the same pixels as with one thread
+        #endregion
+
+        Console.WriteLine($"Screenshot of {screenshot.Width}x{screenshot.Height} pixels");
+    }
+
     public static void UseSystemFonts()
     {
         #region WebPlatform_SystemFonts

@@ -39,7 +39,9 @@ public static class SceneImageRenderer
         if (!(width <= int.MaxValue) || !(height <= int.MaxValue))
             throw new ArgumentOutOfRangeException(nameof(options), "The output image dimensions are too large.");
 
-        var image = new Image<Rgba32>((int)width, (int)height, Colors.Transparent);
+        // A thread cannot wait for the other ones on the browser
+        var configuration = options.MaxDegreeOfParallelism is not 1 && !OperatingSystem.IsBrowser() ? new ImageConfiguration { MaxDegreeOfParallelism = options.MaxDegreeOfParallelism } : null;
+        var image = new Image<Rgba32>((int)width, (int)height, Colors.Transparent, configuration);
         try
         {
             image.Draw((scene, options), static (canvas, state) => SceneRenderer.Draw(canvas, state.scene, default, state.options));

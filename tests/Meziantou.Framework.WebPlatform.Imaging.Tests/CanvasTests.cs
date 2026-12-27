@@ -37,6 +37,35 @@ public sealed class CanvasTests : IDisposable
         Assert.StartsWith("data:image/png;base64,", canvas.ToDataUrl(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(CanvasColorType.Unorm8)]
+    [InlineData(CanvasColorType.Float16)]
+    public void MaxDegreeOfParallelism_DoesNotChangeThePixels(CanvasColorType colorType)
+    {
+        var expected = Draw(maxDegreeOfParallelism: 1);
+        var actual = Draw(maxDegreeOfParallelism: 4);
+        Assert.Equal(expected.Length, expected.AsSpan().CommonPrefixLength(actual));
+
+        byte[] Draw(int maxDegreeOfParallelism)
+        {
+            var page = _pages.Load("<canvas id=c width=800 height=600></canvas>", maxDegreeOfParallelism: maxDegreeOfParallelism);
+            var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+            var context = (CanvasRenderingContext2D)canvas.GetContext("2d", new CanvasRenderingContext2DSettings { ColorType = colorType })!;
+            context.FillStyle = "rgba(200, 30, 90, 0.7)";
+            context.FillRect(10.5, 10.5, 700, 500);
+            context.Filter = "blur(8px)";
+            context.FillStyle = "teal";
+            context.FillRect(100, 80, 600, 400);
+            context.Filter = "none";
+            context.ShadowColor = "navy";
+            context.ShadowBlur = 20;
+            context.BeginPath();
+            context.Arc(400, 300, 260, 0, 6);
+            context.Fill();
+            return context.GetImageData(0, 0, 800, 600).Data.ToArray();
+        }
+    }
+
     [Fact]
     public void GetContext_ReturnsTheSameContext()
     {

@@ -40,5 +40,6 @@ The library implements the protocol of SQL Server, not a database. This page lis
 - `LIKE` compares characters ordinally, so it is case-sensitive.
 - The XML methods take XPath 1.0, not XQuery.
 - The nesting and the size of a statement are limited. See [Limits of a statement](08-SupportedSql.md#limits-of-a-statement).
-- The size of the text values that a statement computes is not limited: nested `REPLACE` or `CONCAT` calls can build long texts.
+- The size of the text values that a statement computes is not limited: nested `REPLACE` or `CONCAT` calls can build long texts. The XML methods are the exception: see [XML methods](08-SupportedSql.md#xml-methods).
+- The number of rows that a query reads or joins is not limited. With LINQ to objects, a query stops when it is canceled. See [Cancellation](07-QueryEngine.md#cancellation).
 - A stored procedure that returns an `IQueryable` is enumerated synchronously.

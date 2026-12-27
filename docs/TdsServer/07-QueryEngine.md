@@ -302,6 +302,14 @@ queryEngineOptions.AddScalarFunction(
 
 The function receives the arguments of the SQL function as LINQ expressions and returns the expression of the call. [ScalarFunctions](cref:Meziantou.Framework.Tds.QueryEngine.TdsQueryEngineOptions.ScalarFunctions) lists the mappings, keyed by SQL function name. A replaced mapping also replaces the handling of `NULL` arguments: `UPPER(NULL)` returns `NULL` with the built-in mapping, and calls `ToUpper` on `null` with this one.
 
+## Cancellation
+
+When the query roots are LINQ to objects queries (`AsQueryable()`), a canceled query stops while it reads a source, produces the rows of a join or evaluates the expression of an XML method, even when it returns no row, and whatever [MaterializeAsync](cref:Meziantou.Framework.Tds.QueryEngine.TdsQueryEngineOptions.MaterializeAsync) does with its token. A query stops only between two rows of a source: the enumeration of your own source must return for the token to be checked.
+
+The engine does not change the queries of the other providers, such as Entity Framework Core: [MaterializeAsync](cref:Meziantou.Framework.Tds.QueryEngine.TdsQueryEngineOptions.MaterializeAsync) must give the token to the provider.
+
+See [Cancellation](05-HandlingQueries.md#cancellation) for the cases where the token is canceled.
+
 ## Errors
 
 The engine returns SQL Server-style errors instead of throwing:

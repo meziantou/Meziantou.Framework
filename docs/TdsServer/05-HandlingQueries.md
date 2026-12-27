@@ -203,7 +203,7 @@ When the handler rejects a request of the client, the transaction is unchanged. 
 
 ## Cancellation
 
-The `CancellationToken` of the handler is canceled when the client cancels the command (`SqlCommand.Cancel`, or the command timeout), when the client disconnects, and when the server stops. Pass it to the asynchronous calls of the handler.
+The `CancellationToken` of the handler is canceled when the client cancels the command (`SqlCommand.Cancel`, or the command timeout), when the client disconnects, and when the server stops. Pass it to the asynchronous calls of the handler. The query engine checks it while it runs a query: see [Cancellation](07-QueryEngine.md#cancellation).
 
 When the client cancels, the server acknowledges the cancellation at once, even when the handler ignores the token, and the connection stays usable. The exception is a commit or a rollback: see [Transactions](#transactions). The result of the abandoned handler is discarded. When the response is already being sent, it ends after the current row. The token is also canceled while rows are [streamed](06-ReturningResults.md#stream-rows), and the enumeration stops.
 

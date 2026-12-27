@@ -62,7 +62,7 @@ internal sealed class FlacReader : IMediaTagReader
 
                     try
                     {
-                        VorbisComment.VorbisCommentReader.TryParse(blockData.AsSpan(0, blockSize), tags);
+                        VorbisComment.VorbisCommentReader.TryParseBlock(blockData.AsSpan(0, blockSize), tags);
                     }
                     finally
                     {
@@ -96,6 +96,7 @@ internal sealed class FlacReader : IMediaTagReader
                     break;
             }
 
+            VorbisComment.VorbisCommentReader.SetRepeatedCommentValues(tags);
             return MediaTagResult<MediaTagInfo>.Success(tags);
         }
         catch (Exception ex) when (MediaTagErrors.TryMap(ex, out var error))

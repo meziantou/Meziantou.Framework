@@ -78,7 +78,9 @@ internal sealed partial class PowerShellParser
     /// Reads the redirection at the current position, which has to be the start of a token: <c>a 2>b</c> redirects, but
     /// <c>a2>b</c> is a word.
     /// </summary>
-    private bool TryParseRedirection(List<ShellSyntaxNode>? previousNodes, [NotNullWhen(true)] out ShellRedirectionSyntax? redirection)
+    /// <param name="redirectedStreams">The streams that the command already redirects, as a set of <see cref="GetStreamFlag"/>.</param>
+    /// <param name="redirection">The redirection.</param>
+    private bool TryParseRedirection(ref int redirectedStreams, [NotNullWhen(true)] out ShellRedirectionSyntax? redirection)
     {
         redirection = null;
         if (!IsAtRedirection())
@@ -134,9 +136,15 @@ internal sealed partial class PowerShellParser
         }
 
         redirection = new ShellRedirectionSyntax(ioNumberToken, operatorToken, target);
-        if (!isInput && IsRedirected(previousNodes, stream))
+        if (!isInput)
         {
-            AddDiagnostic(span, "SHELL0028", "The stream is already redirected.");
+            var streamFlag = GetStreamFlag(stream);
+            if ((redirectedStreams & streamFlag) != 0)
+            {
+                AddDiagnostic(span, "SHELL0028", "The stream is already redirected.");
+            }
+
+            redirectedStreams |= streamFlag;
         }
 
         return true;
@@ -145,23 +153,13 @@ internal sealed partial class PowerShellParser
     /// <summary>Returns whether a redirection operator starts at the current position. Only the streams 1 to 6 and <c>*</c> can be redirected.</summary>
     private bool IsAtRedirection() => _lexer.Current is '>' or '<' || (_lexer.Current is (>= '1' and <= '6') or '*' && _lexer.Peek(1) == '>');
 
-    private static bool IsRedirected(List<ShellSyntaxNode>? nodes, char stream)
+    /// <summary>Gets the bit of a stream in a set of streams. <c>&gt;</c> alone redirects the stream 1.</summary>
+    private static int GetStreamFlag(char stream) => stream switch
     {
-        if (nodes is null)
-            return false;
-
-        foreach (var node in nodes)
-        {
-            if (node is ShellRedirectionSyntax redirection && redirection.OperatorToken()?.RawKind != (int)SyntaxKind.LessThanToken)
-            {
-                var other = redirection.GetSlot(0) is Meziantou.Framework.Language.InternalSyntax.SyntaxToken { Text: [var number] } ? number : '1';
-                if (other == (stream == '\0' ? '1' : stream))
-                    return true;
-            }
-        }
-
-        return false;
-    }
+        '\0' => 1 << 1,
+        '*' => 1,
+        _ => 1 << (stream - '0'),
+    };
 
     // ---- commands ----
 
@@ -234,13 +232,14 @@ internal sealed partial class PowerShellParser
 
         // After `--`, a word that starts with a dash is not a parameter.
         var allowsParameters = true;
+        var redirectedStreams = 0;
         while (true)
         {
             AccumulateInlineTrivia();
             if (IsAtCommandEnd())
                 break;
 
-            if (TryParseRedirection(elements, out var redirection))
+            if (TryParseRedirection(ref redirectedStreams, out var redirection))
             {
                 elements.Add(redirection);
                 continue;

@@ -16,6 +16,35 @@ internal static class VorbisCommentReader
     /// <param name="isOpus">Whether they are the comments of an Opus file, whose gains are the R128 ones.</param>
     public static bool TryParse(ReadOnlySpan<byte> data, MediaTagInfo tags, bool isOpus = false)
     {
+        if (!TryParseBlock(data, tags, isOpus))
+            return false;
+
+        SetRepeatedCommentValues(tags);
+        return true;
+    }
+
+    /// <summary>Sets the values the fields of the repeated comments have, once all the comments of the file are read.</summary>
+    /// <param name="tags">The tags of the file.</param>
+    public static void SetRepeatedCommentValues(MediaTagInfo tags)
+    {
+        if (tags.RepeatedVorbisComments is { } repeatedComments)
+        {
+            for (var i = 0; i < repeatedComments.Count; i++)
+            {
+                repeatedComments[i] = repeatedComments[i] with { FieldValue = VorbisCommentFields.GetValue(tags, repeatedComments[i].Field) };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Parses one of the Vorbis Comments of a file that can have several ones. A later comment can complete a field, so the
+    /// caller calls <see cref="SetRepeatedCommentValues"/> after the last one.
+    /// </summary>
+    /// <param name="data">The comments.</param>
+    /// <param name="tags">The tags to fill.</param>
+    /// <param name="isOpus">Whether they are the comments of an Opus file, whose gains are the R128 ones.</param>
+    public static bool TryParseBlock(ReadOnlySpan<byte> data, MediaTagInfo tags, bool isOpus = false)
+    {
         if (data.Length < 4)
             return false;
 
@@ -78,15 +107,6 @@ internal static class VorbisCommentReader
         foreach (var (fieldName, canonicalName, value) in fallbackComments ?? [])
         {
             ProcessField(fieldName, canonicalName, value, isOpus, tags);
-        }
-
-        // A later comment can complete a field, so the values the fields have are only known now.
-        if (tags.RepeatedVorbisComments is { } repeatedComments)
-        {
-            for (var i = 0; i < repeatedComments.Count; i++)
-            {
-                repeatedComments[i] = repeatedComments[i] with { FieldValue = VorbisCommentFields.GetValue(tags, repeatedComments[i].Field) };
-            }
         }
 
         return true;

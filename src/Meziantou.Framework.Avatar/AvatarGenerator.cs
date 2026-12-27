@@ -393,7 +393,7 @@ public static class AvatarGenerator
     {
         // Normalization requires ICU. Under InvariantGlobalization it is a no-op, so a name that is not
         // already in Form C selects a different entry there. See the readme.
-        var normalizedName = sanitizedName.Trim().Normalize(NormalizationForm.FormC);
+        var normalizedName = LinearNormalization.Normalize(sanitizedName.Trim(), NormalizationForm.FormC);
         var hash = XxHash32.HashToUInt32(Encoding.UTF8.GetBytes(normalizedName));
         return (int)(hash % (uint)paletteCount);
     }

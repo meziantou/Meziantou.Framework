@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework;
 
 namespace SpecGen;
 
@@ -74,6 +75,16 @@ internal sealed class CodeWriter
         {
             Line(line.ToString().TrimEnd());
         }
+    }
+
+    /// <summary>Writes the value of a property of type <c>ReadOnlySpan&lt;byte&gt;</c>, as a UTF-8 string literal when it looks like a text.</summary>
+    public CodeWriter Bytes(byte[] values, int bytesPerLine)
+    {
+        // The expression starts with a new line, which ends the line of the declaration
+        _builder.Length--;
+        CSharpByteLiteral.AppendExpression(_builder, values, new string(' ', _indentation * 4), bytesPerLine, detectText: true);
+        _builder.Append(";\n");
+        return this;
     }
 
     public static string Literal(string value)

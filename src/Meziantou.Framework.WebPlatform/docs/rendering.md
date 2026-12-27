@@ -406,7 +406,10 @@ sample is published with Native AOT on CI), and the same document gives the same
   0.8 by default, lossless at 1); the PNG screenshots are encoded by the core library. The high dynamic range images are a JPEG
   image clipped to the standard dynamic range with the gain map of the highlights (4:4:4, one gain per component), and a
   WebP image of PQ samples whose ICC profile has a `cicp` tag.
-- **Options** (`ImagingRenderingBackendOptions`): `AntiAlias` (true). It does not apply to the glyphs of Ahem.
+- **Options** (`ImagingRenderingBackendOptions`): `AntiAlias` (true), which does not apply to the glyphs of Ahem, and
+  `MaxDegreeOfParallelism` (1; -1 is one per processor), the threads of the large drawings. Create the bitmaps to draw on with
+  `ImagingRenderingBackend.CreateDrawingConfiguration`: it adds the buffers of the threads to the memory limit, so that the
+  number of threads never decides whether a drawing fits, or the bands it is drawn in.
 - **Tests**: `tests/Meziantou.Framework.WebPlatform.Imaging.Tests` tests the surfaces, the drawing of the display list items
   and the codecs on small bitmaps, and compares screenshots of simple documents (Ahem text, colored boxes, borders,
   transforms, images) with the expected PNG files of its `Screenshots` directory, with a tolerance per channel and a number

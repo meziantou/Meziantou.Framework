@@ -310,12 +310,16 @@ public sealed record YamlSerializerOptions
     /// copies separately.
     /// </para>
     /// <para>
+    /// A node with a long text counts for one more node for each 256 characters of its value and its tag.
+    /// </para>
+    /// <para>
     /// The limit applies to a whole input: the documents of a stream, or all the <see cref="Nodes.YamlNode"/> values that
     /// the serializer reads from it.
     /// </para>
     /// <para>
     /// The serializer applies the same limit to the nodes a merge key replays when its value is an alias
-    /// (<c>&lt;&lt;: *defaults</c>), as a merged mapping can itself merge other mappings.
+    /// (<c>&lt;&lt;: *defaults</c>), as a merged mapping can itself merge other mappings. It converts the text of a scalar
+    /// again for each alias, so an alias to a scalar counts too, but only for the 256-character parts of the scalar.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Value is less than 0.</exception>
@@ -452,6 +456,9 @@ public sealed record YamlSerializerOptions
     internal Utf8YamlReaderOptions WrittenTextReaderOptions => new() { MaxDepth = MaxDepth, MaxTagLength = int.MaxValue };
 
     internal const int DefaultMaxAliasExpansionNodeCount = 100_000;
+
+    /// <summary>Gets the number of nodes that an alias to a text counts for, in addition to the one of its node: 1 for 256 characters.</summary>
+    internal static int GetAliasExpansionTextCost(string? value, string? tag) => ((value?.Length ?? 0) + (tag?.Length ?? 0)) / 256;
 
     internal int EffectiveMaxAliasExpansionNodeCount => MaxAliasExpansionNodeCount == 0 ? DefaultMaxAliasExpansionNodeCount : MaxAliasExpansionNodeCount;
 

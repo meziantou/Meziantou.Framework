@@ -39,7 +39,7 @@ public sealed class GeoPolygon : GeoGeometry
     /// <remarks>
     /// The test is made on the longitudes and latitudes, as on an equirectangular map: the edges are straight in degrees,
     /// not great circles, as <see cref="GeoEdgeType.Planar"/> says. A polygon that crosses the 180th meridian must be split
-    /// along it first, with <see cref="GeoGeometry.SplitAtAntimeridian"/>. The result is unspecified for a position on an edge.
+    /// along it first, with <see cref="GeoGeometry.SplitAtAntimeridian()"/>. The result is unspecified for a position on an edge.
     /// </remarks>
     public bool Contains(GeoPosition position)
     {

@@ -11,6 +11,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/LinearNormalization.cs" Link="Internals/LinearNormalization.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="System.IO.Hashing" Version="11.0.1" />
   </ItemGroup>
 

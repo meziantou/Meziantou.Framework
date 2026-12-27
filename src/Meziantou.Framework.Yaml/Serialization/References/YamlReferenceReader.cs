@@ -46,7 +46,7 @@ internal sealed class YamlReferenceReader
             recording.Depth += parsingEvent.NestingIncrease;
             if (parsingEvent.NestingIncrease >= 0)
             {
-                recording.NodeCount++;
+                recording.NodeCount += 1 + GetTextCost(parsingEvent);
             }
 
             if (recording.Depth == 0)
@@ -64,7 +64,7 @@ internal sealed class YamlReferenceReader
                 var recording = new NodeRecording(_nextDeclaration, isMapping: parsingEvent is MappingStart);
                 recording.Events.Add(parsingEvent);
                 recording.Depth = 1;
-                recording.NodeCount = 1;
+                recording.NodeCount = 1 + GetTextCost(parsingEvent);
                 _nodeAnchors[anchor] = recording;
                 _recordings[parsingEvent] = recording;
                 _activeRecordings.Add(recording);
@@ -110,6 +110,17 @@ internal sealed class YamlReferenceReader
 
         return recording.Events;
     }
+
+    /// <summary>Counts an alias to a scalar, whose text is converted again. Only a long text counts.</summary>
+    /// <returns><see langword="false"/> when the alias exceeds the alias expansion limit.</returns>
+    public bool TryChargeScalar(Scalar scalar)
+    {
+        _replayedNodeCount += GetTextCost(scalar);
+        return _replayedNodeCount <= _maxReplayedNodeCount;
+    }
+
+    private static int GetTextCost(ParsingEvent parsingEvent)
+        => parsingEvent is NodeEvent node ? YamlSerializerOptions.GetAliasExpansionTextCost((node as Scalar)?.Value, node.Tag) : 0;
 
     /// <summary>Tells that <paramref name="replacement"/> is the start of the same node as <paramref name="original"/>.</summary>
     public void ReplaceNode(ParsingEvent original, ParsingEvent replacement)

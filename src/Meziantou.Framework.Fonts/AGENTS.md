@@ -147,7 +147,7 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
     points of `gvar`), `MVAR` metrics and `GPOS` deltas are rounded with `ItemVariationStore.Round` (halves upward).
   - `GvarTable.AddDeltas` reads the packed points and deltas as streams, without storing them, into sums that live in
     the work stack of `GlyphScratch` (`RentWork`; spans of it do not survive another rental). Tuple variations charge
-    `GlyphBudget` per tuple and per point.
+    `GlyphBudget` per tuple, per run of point numbers and per point.
   - The subset of an instance has the metrics of the instance: `MvarTable` gives the field of each metric, the axes give
     the classes of `OS/2` and the slant of `post`. The oracle is `hb-subset --instance`; `xAvgCharWidth` is the one of the font.
   - The charstrings of `CFF2` are run by the same interpreter as CFF (`blend`, `vsindex`, no width); the tag of the

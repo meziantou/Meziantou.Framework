@@ -418,4 +418,81 @@ public class StringExtensionsTests
     {
         Assert.Equal(expected, value.RemoveDiacritics());
     }
+
+    [Fact]
+    public void RemoveDiacritics_LongRunOfMarks_IsLinear()
+    {
+        // Four times the input takes about four times the time when linear, and sixteen times when quadratic
+        Measure(1_000);
+        var small = Measure(25_000);
+        var large = Measure(100_000);
+        Assert.True(large < (8 * small) + TimeSpan.FromMilliseconds(100), $"25,000 marks took {small}, 100,000 marks took {large}");
+
+        static TimeSpan Measure(int count)
+        {
+            // The marks are in the opposite of the canonical order
+            var text = "a" + string.Concat(Enumerable.Repeat("\u0301\u0327", count / 2));
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            var result = text.RemoveDiacritics();
+            var elapsed = stopwatch.Elapsed;
+            Assert.Equal("a", result);
+            return elapsed;
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void LinearNormalization_MatchesTheRuntime()
+    {
+        // The marks of the Basic Multilingual Plane, then characters that decompose into marks, that compose with marks, or that
+        // the marks are not moved across
+        var random = new Random(42);
+        var marks = Enumerable.Range(0x0300, 0xD800 - 0x0300).Select(i => (char)i).Where(c => char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark).ToArray();
+        string[] others = ["a", "\u00E9", "\u1EBF", "\u0344", "\u0F73", "\u0F81", "\u09C7", "\u09BE", "\uAC00", "\u1161", "\u0378", "\U0001D165", "\U0001E8D0", "\U0001E944"];
+        var orderedCount = 0;
+        for (var i = 0; i < 500; i++)
+        {
+            var usedMarks = Enumerable.Range(0, random.Next(1, 30)).Select(_ => marks[random.Next(marks.Length)]).ToArray();
+            var builder = new StringBuilder();
+            while (builder.Length < 400)
+            {
+                builder.Append(others[random.Next(others.Length)]);
+                for (var count = random.Next(150); count > 0; count--)
+                {
+                    builder.Append(usedMarks[random.Next(usedMarks.Length)]);
+                }
+            }
+
+            var text = builder.ToString();
+            if (LinearNormalization.OrderLongMarkRuns(text) != text)
+            {
+                orderedCount++;
+            }
+
+            foreach (var form in new[] { NormalizationForm.FormC, NormalizationForm.FormD, NormalizationForm.FormKC, NormalizationForm.FormKD })
+            {
+                Assert.Equal(text.Normalize(form), LinearNormalization.Normalize(text, form));
+            }
+        }
+
+        // The runtime does not normalize the strings in invariant globalization mode, so the marks are not moved
+        Assert.Equal("\u00E9".Normalize(NormalizationForm.FormD).Length is 2, orderedCount > 100);
+    }
+
+    [Theory]
+    [InlineData(63)]
+    [InlineData(64)]
+    [InlineData(65)]
+    [InlineData(200)]
+    public void LinearNormalization_OnlyChangesTheLongRuns(int length)
+    {
+        foreach (var prefixLength in new[] { 0, 1, 62, 63, 64, 100 })
+        {
+            var run = string.Concat(Enumerable.Range(0, length).Select(i => i % 2 is 0 ? "\u0301" : "\u0327"));
+            var text = new string('a', prefixLength) + run + "b" + run[..10];
+            var isOrdered = length < 64 || "\u00E9".Normalize(NormalizationForm.FormD).Length is not 2;
+            var expected = isOrdered ? text : new string('a', prefixLength) + new string('\u0327', length / 2) + new string('\u0301', length - (length / 2)) + "b" + run[..10];
+            Assert.Equal(expected, LinearNormalization.OrderLongMarkRuns(text));
+        }
+    }
 }

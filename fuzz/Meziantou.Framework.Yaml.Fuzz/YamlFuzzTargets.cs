@@ -1895,6 +1895,9 @@ public static class YamlFuzzTargets
         // The aliases do not build a model deeper than the limit of the text
         FuzzAssert.True(GetDepth(stream) <= LoadOptions.MaxDepth, "The model is deeper than MaxDepth");
 
+        // A long text counts for several nodes of the limit of the aliases, so the copies have at most 256 characters per node
+        FuzzAssert.True(GetTextLength(stream) <= yaml.Length + (256L * LoadOptions.MaxAliasExpansionNodeCount), "The aliases create more text than the limit");
+
         // The events can be enumerated several times
         var events = stream.EnumerateEvents();
         FuzzAssert.Equal(events.Count(), events.Count(), "The second enumeration gives another number of events");
@@ -2141,6 +2144,22 @@ public static class YamlFuzzTargets
         }
 
         return depth;
+    }
+
+    private static long GetTextLength(YamlStream stream)
+    {
+        var length = 0L;
+        var pending = new Stack<YamlNode>(stream.Select(document => document.Contents).OfType<YamlNode>());
+        while (pending.TryPop(out var node))
+        {
+            length += (node as YamlValue)?.Value?.Length ?? 0;
+            foreach (var child in GetChildren(node))
+            {
+                pending.Push(child);
+            }
+        }
+
+        return length;
     }
 
     private static IEnumerable<YamlNode> GetChildren(YamlNode node) => node switch
@@ -2769,6 +2788,8 @@ public static class YamlFuzzTargets
         ("aliases-of-nested-anchors", "- &a [x, &b {k: &c [y, *a]}, *b]\n- [*c]\n- [*b, *c]\n"),
         ("nested-anchor-redefinition", "outer: &x [ &x inner ]\nafter: *x\nother: &x { &x key: &x value }\nlast: *x\n"),
         ("anchors-of-two-documents", "- &a first\n- *a\n---\n- &a second\n- *a\n"),
+        ("aliases-of-long-scalars", "- &a " + new string('1', 600) + "\n- *a\n- [*a, {k: *a}]\n- &b [*a, *a]\n- *b\n"),
+        ("aliases-of-a-very-long-scalar", "- &a " + new string('x', 2_500) + "\n- [" + string.Concat(Enumerable.Repeat("*a,", 400)) + "]\n"),
         ("recursive-aliases", "&a [*a, &b {k: *b, l: [*a]}]"),
         ("anchored-arrays", "&a [1, &b [2, 3, &c []], *b, {k: &d [*c]}, *a]"),
         ("mapping-of-nine-keys", "{a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9}"),

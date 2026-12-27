@@ -1164,6 +1164,99 @@ public sealed class ShapefileTests
     }
 
     [Fact]
+    public async Task ReadZip_MaxDocumentLength()
+    {
+        Assert.Equal(4L * 1024 * 1024 * 1024, new ShapefileReaderOptions().MaxDocumentLength);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ShapefileReaderOptions { MaxDocumentLength = -1 });
+
+        // The two files share the limit
+        var length = new FileInfo(GetPath("points.shp")).Length + new FileInfo(GetPath("points.dbf")).Length;
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            archive.CreateEntryFromFile(GetPath("points.shp"), "points.shp");
+            archive.CreateEntryFromFile(GetPath("points.dbf"), "points.dbf");
+        }
+
+        await AssertCount(stream, maxLength: null, expected: 3);
+        await AssertCount(stream, length, expected: 3);
+        await AssertCount(stream, length / 2, expected: null);
+        await AssertCount(stream, maxLength: 0, expected: null);
+
+        // The limit does not apply to files that are not compressed
+        Assert.HasCount(3, Shapefile.Read(GetPath("points.shp"), new ShapefileReaderOptions { MaxDocumentLength = 0 }));
+
+        static async Task AssertCount(MemoryStream zip, long? maxLength, int? expected)
+        {
+            var options = new ShapefileReaderOptions { MaxDocumentLength = maxLength };
+            zip.Position = 0;
+            var read = () => Shapefile.ReadZip(zip, options);
+            var readAsync = async () => await Shapefile.ReadZipFeaturesAsync(zip, options: options, cancellationToken: TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken);
+            if (expected is { } count)
+            {
+                Assert.HasCount(count, read());
+                zip.Position = 0;
+                Assert.HasCount(count, await readAsync());
+            }
+            else
+            {
+                Assert.Throws<FormatException>(() => read());
+                zip.Position = 0;
+                await Assert.ThrowsAsync<FormatException>(readAsync);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ReadZip_MaxDocumentLength_StopsWhileDecompressing()
+    {
+        // A line of 2 million positions, all at (0, 0): 32 MB in an archive of about 32 KB
+        const int Count = 2_000_000;
+        var shp = new byte[100 + 8 + 48 + (16 * Count)];
+        BinaryPrimitives.WriteInt32BigEndian(shp, 9994);
+        BinaryPrimitives.WriteInt32BigEndian(shp.AsSpan(24), shp.Length / 2);
+        BinaryPrimitives.WriteInt32LittleEndian(shp.AsSpan(28), 1000);
+        BinaryPrimitives.WriteInt32LittleEndian(shp.AsSpan(32), 3);
+        BinaryPrimitives.WriteInt32BigEndian(shp.AsSpan(100), 1);
+        BinaryPrimitives.WriteInt32BigEndian(shp.AsSpan(104), (shp.Length - 108) / 2);
+        BinaryPrimitives.WriteInt32LittleEndian(shp.AsSpan(108), 3);
+        BinaryPrimitives.WriteInt32LittleEndian(shp.AsSpan(108 + 36), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(shp.AsSpan(108 + 40), Count);
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entry = archive.CreateEntry("line.shp", CompressionLevel.SmallestSize).Open();
+            entry.Write(shp);
+        }
+
+        Assert.InRange(stream.Length, 1, 200_000);
+        stream.Position = 0;
+        Assert.HasCount(Count, ((GeoLineString)Shapefile.ReadZip(stream)[0].Geometry!).Positions);
+
+        var options = new ShapefileReaderOptions { MaxDocumentLength = 1_000_000 };
+        stream.Position = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<FormatException>(() => Shapefile.ReadZip(stream, options));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
+        stream.Position = 0;
+        await Assert.ThrowsAsync<FormatException>(async () => await Shapefile.ReadZipFeaturesAsync(stream, options: options, cancellationToken: TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Documentation_MaxDocumentLength()
+    {
+        File.Copy(GetPath("countries.zip"), "upload.zip", overwrite: true);
+
+        #region Geo_ShapefileMaxDocumentLength
+        // An archive from a user: do not decompress more than 50 MB
+        using var zip = File.OpenRead("upload.zip");
+        var features = Shapefile.ReadZip(zip, new ShapefileReaderOptions { MaxDocumentLength = 50_000_000 });
+
+        Assert.Equal("countries", features.Name);
+        #endregion
+    }
+
+    [Fact]
     public async Task ReadFeaturesAsync_Invalid()
     {
         using var shp = new MemoryStream([1, 2, 3]);
@@ -1335,6 +1428,76 @@ public sealed class ShapefileTests
         Assert.HasCount(1 + Branches, polygons[0].Rings);
 
         static GeoPosition Polar(double angle, double radius) => new(radius * Math.Cos(angle), radius * Math.Sin(angle));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Assemble_HolesInTheBoxesOfManyRings(bool isNested)
+    {
+        // Each hole is in the boxes of all the triangles and in none of them, so each pair is tested
+        var rings = CreateTriangles(200, isNested);
+        var budget = new ShapefileRingBudget(1_000_000);
+        var polygons = Assert.IsType<GeoMultiPolygon>(ShapefileRings.Assemble(rings, budget)).Polygons;
+        Assert.HasCount(isNested ? 300 : 400, polygons);
+        Assert.InRange(budget.Count, 200 * 200, 5 * 200 * 200);
+
+        Assert.Throws<FormatException>(() => ShapefileRings.Assemble(rings, new ShapefileRingBudget(budget.Count - 1)));
+    }
+
+    [Fact]
+    public void Read_HolesInTheBoxesOfTooManyRings_ThrowsFormatException()
+    {
+        using var shp = new MemoryStream(CreateShp(CreatePartsContent(ShapefileShapeType.Polygon, [.. CreateTriangles(7_000, isNested: false)], partTypes: null, hasZ: false)));
+        var exception = Assert.Throws<FormatException>(() => Shapefile.Read(shp, dbf: null));
+        Assert.Equal("The rings of a polygon of the shapefile overlap too much to be grouped into polygons and holes.", exception.Message);
+    }
+
+    [Fact]
+    public void Assemble_ManyHolesInALargeRing_ReadsFewNodes()
+    {
+        // A comb of 20,000 teeth, whose edges all cross the latitudes of the holes
+        const int Teeth = 20_000;
+        const int Holes = 1_000;
+        var exterior = new List<GeoPosition>();
+        for (var i = 0; i < Teeth; i++)
+        {
+            exterior.AddRange([new(i, 0), new(i, 10), new(i + 0.5, 10), new(i + 0.5, 1)]);
+        }
+
+        exterior.AddRange([new(Teeth, 1), new(Teeth, 0), exterior[0]]);
+        List<GeoPosition[]> rings = [[.. exterior]];
+        for (var i = 0; i < Holes; i++)
+        {
+            var x = (i * (Teeth / Holes)) + 0.1;
+            rings.Add([new(x, 5), new(x + 0.1, 5), new(x + 0.1, 6), new(x, 5)]);
+        }
+
+        var budget = ShapefileRingBudget.Create(rings.Sum(ring => (long)ring.Length));
+        Assert.HasCount(1 + Holes, Assert.IsType<GeoPolygon>(ShapefileRings.Assemble(rings, budget)).Rings);
+        Assert.True(budget.Count < 100 * Holes, $"{budget.Count} nodes read");
+        Assert.True(budget.Count < budget.Limit / 100);
+    }
+
+    // Half squares, clockwise, and holes in their boxes near the opposite corner; or only counterclockwise rings
+    private static List<GeoPosition[]> CreateTriangles(int count, bool isNested)
+    {
+        var rings = new List<GeoPosition[]>();
+        for (var i = 0; i < count; i++)
+        {
+            var offset = i * 1e-7;
+            GeoPosition[] triangle = [new(-offset, -offset), new(-offset, 10 + offset), new(10 + offset, -offset), new(-offset, -offset)];
+            rings.Add(isNested ? [.. triangle.Reverse()] : triangle);
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var x = 9 + (i % 1000 * 0.0005);
+            var y = 9 + (i / 1000 * 0.0005);
+            rings.Add([new(x, y), new(x + 0.0001, y), new(x, y + 0.0001), new(x, y)]);
+        }
+
+        return rings;
     }
 
     [Fact]

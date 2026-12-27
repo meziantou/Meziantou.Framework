@@ -696,4 +696,56 @@ public sealed class FlacTests
 
         static byte[] CreateData(int length, int seed) => [.. Enumerable.Range(0, length).Select(i => (byte)((i * 31) + (i >> 8) + seed))];
     }
+
+    [Fact]
+    public void WriteTags_RepeatedCommentsInSeveralBlocks_AreKept()
+    {
+        // The last block completes the field that the second one repeats
+        var file = BuildFlac(["TRACKNUMBER=1", "CUSTOM=a"], ["TRACKNUMBER=2", "CUSTOM=b"], ["TRACKTOTAL=5", "CUSTOM=c"]);
+        var tags = MediaFile.ReadTags(new MemoryStream(file), MediaFormat.Flac).Value;
+        Assert.Equal(1, tags.TrackNumber);
+        Assert.Equal(5, tags.TrackTotal);
+        Assert.Equal("a", tags.CustomFields["CUSTOM"]);
+
+        using var output = new MemoryStream();
+        Assert.True(MediaFile.WriteTags(new MemoryStream(file), output, tags, MediaFormat.Flac).IsSuccess);
+        foreach (var comment in new[] { "TRACKNUMBER=1", "TRACKNUMBER=2", "TRACKTOTAL=5", "CUSTOM=a", "CUSTOM=b", "CUSTOM=c" })
+        {
+            Assert.True(output.ToArray().AsSpan().IndexOf(Encoding.UTF8.GetBytes(comment)) >= 0, comment);
+        }
+    }
+
+    [Fact]
+    public void ReadTags_ManyVorbisCommentBlocks_AllocatesInProportionToTheBlocks()
+    {
+        _ = Measure(10);
+        var reference = Measure(1_000);
+        var allocated = Measure(8_000);
+        Assert.True(allocated < 16 * reference, $"{allocated} bytes allocated for 8,000 blocks, {reference} bytes for 1,000 blocks");
+
+        static long Measure(int count)
+        {
+            using var stream = new MemoryStream(BuildFlac([.. Enumerable.Repeat<string[]>(["TRACKNUMBER=1", "TRACKNUMBER=2"], count)]));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.True(MediaFile.ReadTags(stream, MediaFormat.Flac).IsSuccess);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    private static byte[] BuildFlac(params string[][] commentBlocks)
+    {
+        var file = new List<byte>([.. "fLaC"u8, 0, 0, 0, 34, .. new byte[34]]);
+        for (var i = 0; i < commentBlocks.Length; i++)
+        {
+            var block = new List<byte>([0, 0, 0, 0, (byte)commentBlocks[i].Length, 0, 0, 0]);
+            foreach (var comment in commentBlocks[i])
+            {
+                block.AddRange([(byte)comment.Length, 0, 0, 0, .. Encoding.UTF8.GetBytes(comment)]);
+            }
+
+            file.AddRange([(byte)(i == commentBlocks.Length - 1 ? 0x84 : 0x04), 0, (byte)(block.Count >> 8), (byte)block.Count, .. block]);
+        }
+
+        return [.. file];
+    }
 }

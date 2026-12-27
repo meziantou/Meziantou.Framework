@@ -3,19 +3,23 @@ namespace Meziantou.Framework.Geo.Internals;
 /// <summary>The geometry operations: repair, clip, simplify, and the boolean operations on polygons.</summary>
 internal static class GeoOperations
 {
-    public static GeoGeometry MakeValid(GeoGeometry geometry)
+    /// <summary>The number of comparisons, for each position of a line, after which <see cref="FurthestPositionFinder"/> replaces them.</summary>
+    private const int MaxComparisonsPerPosition = 64;
+
+    public static GeoGeometry MakeValid(GeoGeometry geometry, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ValidateCoordinates(geometry, paramName: null);
-        return MakeValidCore(geometry);
+        return MakeValidCore(geometry, cancellationToken);
     }
 
-    private static GeoGeometry MakeValidCore(GeoGeometry geometry) => geometry switch
+    private static GeoGeometry MakeValidCore(GeoGeometry geometry, CancellationToken cancellationToken) => geometry switch
     {
-        GeoPolygon polygon => ToGeometry(RepairPolygon(polygon), asMultiPolygon: false),
-        GeoMultiPolygon multiPolygon => ToGeometry(RepairMultiPolygon(multiPolygon.Polygons), asMultiPolygon: true),
+        GeoPolygon polygon => ToGeometry(RepairPolygon(polygon, cancellationToken), asMultiPolygon: false, cancellationToken),
+        GeoMultiPolygon multiPolygon => ToGeometry(RepairMultiPolygon(multiPolygon.Polygons, cancellationToken), asMultiPolygon: true, cancellationToken),
         GeoLineString lineString => RepairLine(lineString),
         GeoMultiLineString multiLineString => new GeoMultiLineString(multiLineString.LineStrings.Select(RepairLine)),
-        GeoGeometryCollection collection => new GeoGeometryCollection(collection.Geometries.Select(MakeValidCore)),
+        GeoGeometryCollection collection => new GeoGeometryCollection(collection.Geometries.Select(part => MakeValidCore(part, cancellationToken))),
         _ => geometry,
     };
 
@@ -26,7 +30,7 @@ internal static class GeoOperations
         return GeoLineString.FromOwnedArray(positions.Length is 1 && lineString.Positions.Count > 1 ? [positions[0], lineString.Positions[^1]] : positions);
     }
 
-    public static GeoGeometry? Clip(GeoGeometry geometry, GeoBounds bounds)
+    public static GeoGeometry? Clip(GeoGeometry geometry, GeoBounds bounds, CancellationToken cancellationToken)
     {
         if (!(bounds.West <= bounds.East && bounds.South <= bounds.North))
             throw new ArgumentException("The box must have its west side before its east side and its south side below its north side.", nameof(bounds));
@@ -35,11 +39,12 @@ internal static class GeoOperations
             throw new ArgumentException(UnsupportedCoordinateMessage, nameof(bounds));
 
         ValidateCoordinates(geometry, paramName: null);
-        return ClipCore(geometry, bounds);
+        return ClipCore(geometry, bounds, cancellationToken);
     }
 
-    private static GeoGeometry? ClipCore(GeoGeometry geometry, GeoBounds bounds)
+    private static GeoGeometry? ClipCore(GeoGeometry geometry, GeoBounds bounds, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (geometry.GetBounds() is not { } geometryBounds)
             return null;
 
@@ -66,11 +71,11 @@ internal static class GeoOperations
 
             case GeoPolygon or GeoMultiPolygon:
                 var rectangle = new[] { new GeoPosition(bounds.West, bounds.South), new GeoPosition(bounds.East, bounds.South), new GeoPosition(bounds.East, bounds.North), new GeoPosition(bounds.West, bounds.North) };
-                var contours = PolygonCombiner.Combine(GetOrientedRings(geometry), [rectangle], PolygonCombineMode.Intersect, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise);
-                return contours.Count == 0 ? null : ToGeometry(contours, asMultiPolygon: geometry is GeoMultiPolygon);
+                var contours = PolygonCombiner.Combine(GetOrientedRings(geometry), [rectangle], PolygonCombineMode.Intersect, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise, cancellationToken);
+                return contours.Count == 0 ? null : ToGeometry(contours, asMultiPolygon: geometry is GeoMultiPolygon, cancellationToken);
 
             case GeoGeometryCollection collection:
-                var clipped = collection.Geometries.Select(part => ClipCore(part, bounds)).OfType<GeoGeometry>().ToArray();
+                var clipped = collection.Geometries.Select(part => ClipCore(part, bounds, cancellationToken)).OfType<GeoGeometry>().ToArray();
                 return clipped.Length == 0 ? null : new GeoGeometryCollection(clipped);
 
             default:
@@ -78,19 +83,20 @@ internal static class GeoOperations
         }
     }
 
-    public static GeoGeometry? Simplify(GeoGeometry geometry, double tolerance)
+    public static GeoGeometry? Simplify(GeoGeometry geometry, double tolerance, CancellationToken cancellationToken)
     {
         if (!(tolerance >= 0) || double.IsInfinity(tolerance))
             throw new ArgumentOutOfRangeException(nameof(tolerance), tolerance, "The tolerance must be a finite number that is not negative.");
 
+        cancellationToken.ThrowIfCancellationRequested();
         if (tolerance == 0)
             return geometry;
 
         ValidateCoordinates(geometry, paramName: null);
-        return SimplifyCore(geometry, tolerance);
+        return SimplifyCore(geometry, tolerance, cancellationToken);
     }
 
-    public static GeoGeometry? Combine(GeoGeometry first, GeoGeometry second, PolygonCombineMode mode, string paramName)
+    public static GeoGeometry? Combine(GeoGeometry first, GeoGeometry second, PolygonCombineMode mode, string paramName, CancellationToken cancellationToken)
     {
         if (!IsPolygonal(first))
             throw new InvalidOperationException("The boolean operations only apply to polygons, multi-polygons and collections of polygons.");
@@ -98,10 +104,11 @@ internal static class GeoOperations
         if (!IsPolygonal(second))
             throw new ArgumentException("The boolean operations only apply to polygons, multi-polygons and collections of polygons.", paramName);
 
+        cancellationToken.ThrowIfCancellationRequested();
         ValidateCoordinates(first, paramName: null);
         ValidateCoordinates(second, paramName);
-        var contours = PolygonCombiner.Combine(GetOrientedRings(first), GetOrientedRings(second), mode, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise);
-        return contours.Count == 0 ? null : ToGeometry(contours, asMultiPolygon: false);
+        var contours = PolygonCombiner.Combine(GetOrientedRings(first), GetOrientedRings(second), mode, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise, cancellationToken);
+        return contours.Count == 0 ? null : ToGeometry(contours, asMultiPolygon: false, cancellationToken);
     }
 
     public static GeoGeometry Transform(GeoGeometry geometry, Func<GeoPosition, GeoPosition> transform) => geometry switch
@@ -168,31 +175,31 @@ internal static class GeoOperations
 
     private static GeoPolygon TransformPolygon(GeoPolygon polygon, Func<GeoPosition, GeoPosition> transform) => new(polygon.Rings.Select(ring => ring.Select(transform)));
 
-    private static GeoGeometry? SimplifyCore(GeoGeometry geometry, double tolerance)
+    private static GeoGeometry? SimplifyCore(GeoGeometry geometry, double tolerance, CancellationToken cancellationToken)
     {
         switch (geometry)
         {
             case GeoLineString lineString:
-                var line = SimplifyLine(lineString.Positions, tolerance);
+                var line = SimplifyLine(lineString.Positions, tolerance, cancellationToken);
                 return IsCollapsed(line) ? null : new GeoLineString(line);
 
             case GeoMultiLineString multiLineString:
                 var lines = multiLineString.LineStrings
-                    .Select(part => SimplifyLine(part.Positions, tolerance))
+                    .Select(part => SimplifyLine(part.Positions, tolerance, cancellationToken))
                     .Where(part => !IsCollapsed(part))
                     .Select(part => new GeoLineString(part))
                     .ToArray();
                 return lines.Length == 0 ? null : new GeoMultiLineString(lines);
 
             case GeoPolygon polygon:
-                return SimplifyPolygon(polygon, tolerance) is { } simplified ? NullWhenEmpty(MakeValid(simplified)) : null;
+                return SimplifyPolygon(polygon, tolerance, cancellationToken) is { } simplified ? NullWhenEmpty(MakeValid(simplified, cancellationToken)) : null;
 
             case GeoMultiPolygon multiPolygon:
-                var polygons = multiPolygon.Polygons.Select(part => SimplifyPolygon(part, tolerance)).OfType<GeoPolygon>().ToArray();
-                return polygons.Length == 0 ? null : NullWhenEmpty(MakeValid(new GeoMultiPolygon(polygons)));
+                var polygons = multiPolygon.Polygons.Select(part => SimplifyPolygon(part, tolerance, cancellationToken)).OfType<GeoPolygon>().ToArray();
+                return polygons.Length == 0 ? null : NullWhenEmpty(MakeValid(new GeoMultiPolygon(polygons), cancellationToken));
 
             case GeoGeometryCollection collection:
-                var parts = collection.Geometries.Select(part => SimplifyCore(part, tolerance)).OfType<GeoGeometry>().ToArray();
+                var parts = collection.Geometries.Select(part => SimplifyCore(part, tolerance, cancellationToken)).OfType<GeoGeometry>().ToArray();
                 return parts.Length == 0 ? null : new GeoGeometryCollection(parts);
 
             default:
@@ -206,12 +213,12 @@ internal static class GeoOperations
     }
 
     /// <summary>Simplifies the rings of a polygon, without repairing it: the rings that collapse are dropped, and the polygon when its exterior ring does.</summary>
-    private static GeoPolygon? SimplifyPolygon(GeoPolygon polygon, double tolerance)
+    private static GeoPolygon? SimplifyPolygon(GeoPolygon polygon, double tolerance, CancellationToken cancellationToken)
     {
         var rings = new List<GeoPosition[]>(polygon.Rings.Count);
         for (var i = 0; i < polygon.Rings.Count; i++)
         {
-            var ring = SimplifyRing(polygon.Rings[i], tolerance);
+            var ring = SimplifyRing(polygon.Rings[i], tolerance, cancellationToken);
             if (ring is null)
             {
                 if (i == 0)
@@ -227,7 +234,7 @@ internal static class GeoOperations
     }
 
     /// <summary>Simplifies a ring, cut at its first position and at the position that is the furthest from it, so that its two halves are simplified as lines.</summary>
-    private static GeoPosition[]? SimplifyRing(IReadOnlyList<GeoPosition> ring, double tolerance)
+    private static GeoPosition[]? SimplifyRing(IReadOnlyList<GeoPosition> ring, double tolerance, CancellationToken cancellationToken)
     {
         var count = IsClosed(ring) ? ring.Count - 1 : ring.Count;
         if (count < 3)
@@ -245,8 +252,8 @@ internal static class GeoOperations
             }
         }
 
-        var first = SimplifyLine([.. ring.Take(furthest + 1)], tolerance);
-        var second = SimplifyLine([.. ring.Skip(furthest).Take(count - furthest), ring[0]], tolerance);
+        var first = SimplifyLine([.. ring.Take(furthest + 1)], tolerance, cancellationToken);
+        var second = SimplifyLine([.. ring.Skip(furthest).Take(count - furthest), ring[0]], tolerance, cancellationToken);
 
         // Three distinct positions, closed by the first one
         var result = new List<GeoPosition>(first.Count + second.Count);
@@ -256,7 +263,7 @@ internal static class GeoOperations
     }
 
     /// <summary>The Douglas–Peucker algorithm: keeps the ends, and the positions that are further than the tolerance from the segment between the positions that are kept around them.</summary>
-    private static List<GeoPosition> SimplifyLine(IReadOnlyList<GeoPosition> positions, double tolerance)
+    private static List<GeoPosition> SimplifyLine(IReadOnlyList<GeoPosition> positions, double tolerance, CancellationToken cancellationToken)
     {
         var deduplicated = RemoveDuplicates(positions);
         if (deduplicated.Length <= 2)
@@ -266,21 +273,39 @@ internal static class GeoOperations
         keep[0] = true;
         keep[^1] = true;
         var squaredTolerance = tolerance * tolerance;
+
+        // Most lines are cut in parts of similar lengths, and each position is compared a few times. When the parts are not,
+        // as for a zigzag whose positions are kept one by one, the furthest positions are searched in a tree.
+        FurthestPositionFinder? finder = null;
+        var comparisons = 0L;
+        var maxComparisons = (long)MaxComparisonsPerPosition * deduplicated.Length;
         var stack = new Stack<(int Start, int End)>();
         stack.Push((0, deduplicated.Length - 1));
         while (stack.Count > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var (start, end) = stack.Pop();
-            var index = -1;
-            var max = squaredTolerance;
-            for (var i = start + 1; i < end; i++)
+            if (finder is null && comparisons > maxComparisons)
             {
-                var d = SquaredDistanceToSegment(deduplicated[i], deduplicated[start], deduplicated[end]);
-                if (d > max)
+                if (HasUsualCoordinates(deduplicated))
                 {
-                    max = d;
-                    index = i;
+                    finder = new FurthestPositionFinder(deduplicated);
                 }
+                else
+                {
+                    maxComparisons = long.MaxValue;
+                }
+            }
+
+            int index;
+            if (finder is not null && end - start > FurthestPositionFinder.LeafLength)
+            {
+                index = finder.Find(start, end, squaredTolerance);
+            }
+            else
+            {
+                index = FindFurthest(deduplicated, start, end, squaredTolerance);
+                comparisons += end - start;
             }
 
             if (index < 0)
@@ -301,6 +326,36 @@ internal static class GeoOperations
         }
 
         return result;
+    }
+
+    /// <summary>Finds the first of the positions that are the furthest from the segment between two positions of a line, among the ones between them, or -1 when none is further than the tolerance.</summary>
+    private static int FindFurthest(GeoPosition[] positions, int start, int end, double squaredTolerance)
+    {
+        var index = -1;
+        var max = squaredTolerance;
+        for (var i = start + 1; i < end; i++)
+        {
+            var distance = SquaredDistanceToSegment(positions[i], positions[start], positions[end]);
+            if (distance > max)
+            {
+                max = distance;
+                index = i;
+            }
+        }
+
+        return index;
+    }
+
+    /// <summary>Gets a value indicating whether the squares of the coordinates of a line can be computed with their usual precision: the lines are not on the grid of the combiner, and can have any coordinates.</summary>
+    private static bool HasUsualCoordinates(GeoPosition[] positions)
+    {
+        var max = 0.0;
+        foreach (ref readonly var position in positions.AsSpan())
+        {
+            max = Math.Max(max, Math.Max(Math.Abs(position.Longitude), Math.Abs(position.Latitude)));
+        }
+
+        return max is >= 1 / FurthestPositionFinder.MaxCoordinate and <= FurthestPositionFinder.MaxCoordinate;
     }
 
     /// <summary>Cuts lines to a box: the pieces that are inside the box, and the positions where the lines only touch it.</summary>
@@ -482,18 +537,18 @@ internal static class GeoOperations
     }
 
     /// <summary>Repairs a polygon: the area its rings fill with the even-odd rule.</summary>
-    private static List<(long X, long Y)[]> RepairPolygon(GeoPolygon polygon) => PolygonCombiner.Combine(polygon.Rings, second: null, PolygonCombineMode.Union, PolygonFillRule.EvenOdd, PolygonFillRule.EvenOdd);
+    private static List<(long X, long Y)[]> RepairPolygon(GeoPolygon polygon, CancellationToken cancellationToken) => PolygonCombiner.Combine(polygon.Rings, second: null, PolygonCombineMode.Union, PolygonFillRule.EvenOdd, PolygonFillRule.EvenOdd, cancellationToken);
 
     /// <summary>Repairs a multi-polygon: the union of the areas its polygons fill, each one with the even-odd rule.</summary>
-    private static List<(long X, long Y)[]> RepairMultiPolygon(IReadOnlyList<GeoPolygon> polygons)
+    private static List<(long X, long Y)[]> RepairMultiPolygon(IReadOnlyList<GeoPolygon> polygons, CancellationToken cancellationToken)
     {
-        var parts = polygons.Select(RepairPolygon).Where(contours => contours.Count != 0).ToList();
+        var parts = polygons.Select(polygon => RepairPolygon(polygon, cancellationToken)).Where(contours => contours.Count != 0).ToList();
         if (parts.Count <= 1)
             return parts.Count == 0 ? [] : parts[0];
 
         // The contours of the repaired polygons are oriented: the counter-clockwise rule unites them
         var rings = parts.SelectMany(contours => contours).Select(contour => (IReadOnlyList<GeoPosition>)Array.ConvertAll(contour, PolygonCombiner.ToPosition));
-        return PolygonCombiner.Combine(rings, second: null, PolygonCombineMode.Union, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise);
+        return PolygonCombiner.Combine(rings, second: null, PolygonCombineMode.Union, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise, cancellationToken);
     }
 
     /// <summary>Gets the rings of the polygons of a geometry, the exterior rings counter-clockwise and the holes clockwise.</summary>
@@ -516,7 +571,7 @@ internal static class GeoOperations
     private static bool IsPolygonal(GeoGeometry geometry) => geometry.GetSimpleGeometries().All(simple => simple is GeoPolygon);
 
     /// <summary>Builds polygons from contours: each counter-clockwise contour is an exterior ring, and each clockwise one a hole of the smallest exterior ring around it.</summary>
-    internal static GeoGeometry ToGeometry(List<(long X, long Y)[]> contours, bool asMultiPolygon)
+    internal static GeoGeometry ToGeometry(List<(long X, long Y)[]> contours, bool asMultiPolygon, CancellationToken cancellationToken)
     {
         var shells = new List<(long X, long Y)[]>();
         var holes = new List<(long X, long Y)[]>();
@@ -535,27 +590,14 @@ internal static class GeoOperations
             }
         }
 
-        var shellAreas = shells.ConvertAll(shell => GetDoubledArea(shell));
-        var shellBounds = shells.ConvertAll(GetBounds);
+        var shellIndex = new ContourIndex(shells, [.. shells.Select(GetDoubledArea)]);
         var shellHoles = shells.ConvertAll(_ => new List<(long X, long Y)[]>());
         foreach (var hole in holes)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             // The middle of an edge of the hole is on no other contour: the contours only meet at vertices
-            var x = hole[0].X + hole[1].X;
-            var y = hole[0].Y + hole[1].Y;
-            var best = -1;
-            for (var i = 0; i < shells.Count; i++)
-            {
-                var (minX, minY, maxX, maxY) = shellBounds[i];
-                if (2 * minX > x || 2 * maxX < x || 2 * minY > y || 2 * maxY < y)
-                    continue;
-
-                if ((best < 0 || shellAreas[i] < shellAreas[best]) && ContainsDoubled(shells[i], x, y))
-                {
-                    best = i;
-                }
-            }
-
+            var best = shellIndex.FindSmallest(hole[0].X + hole[1].X, hole[0].Y + hole[1].Y);
             if (best >= 0)
             {
                 shellHoles[best].Add(hole);
@@ -587,45 +629,6 @@ internal static class GeoOperations
             ring[^1] = ring[0];
             return ring;
         }
-    }
-
-    /// <summary>Gets a value indicating whether a point, in halves of a unit of the grid, is inside a contour: the even-odd rule, exactly.</summary>
-    private static bool ContainsDoubled((long X, long Y)[] contour, long x, long y)
-    {
-        var inside = false;
-        for (int i = 0, j = contour.Length - 1; i < contour.Length; j = i++)
-        {
-            var ax = 2 * contour[i].X;
-            var ay = 2 * contour[i].Y;
-            var bx = 2 * contour[j].X;
-            var by = 2 * contour[j].Y;
-            if ((ay > y) == (by > y))
-                continue;
-
-            // x < ax + (y - ay) * (bx - ax) / (by - ay), multiplied by by - ay
-            var left = (Int128)(x - ax) * (by - ay);
-            var right = (Int128)(y - ay) * (bx - ax);
-            if (by > ay ? left < right : left > right)
-            {
-                inside = !inside;
-            }
-        }
-
-        return inside;
-    }
-
-    private static (long MinX, long MinY, long MaxX, long MaxY) GetBounds((long X, long Y)[] contour)
-    {
-        var (minX, minY, maxX, maxY) = (long.MaxValue, long.MaxValue, long.MinValue, long.MinValue);
-        foreach (var (x, y) in contour)
-        {
-            minX = Math.Min(minX, x);
-            minY = Math.Min(minY, y);
-            maxX = Math.Max(maxX, x);
-            maxY = Math.Max(maxY, y);
-        }
-
-        return (minX, minY, maxX, maxY);
     }
 
     private static Int128 GetDoubledArea((long X, long Y)[] contour)
@@ -694,7 +697,7 @@ internal static class GeoOperations
         return (dx * dx) + (dy * dy);
     }
 
-    private static double SquaredDistanceToSegment(GeoPosition point, GeoPosition a, GeoPosition b)
+    internal static double SquaredDistanceToSegment(in GeoPosition point, in GeoPosition a, in GeoPosition b)
     {
         var dx = b.Longitude - a.Longitude;
         var dy = b.Latitude - a.Latitude;

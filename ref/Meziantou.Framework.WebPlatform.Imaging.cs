@@ -29,6 +29,7 @@ namespace Meziantou.Framework.WebPlatform.Imaging
     public sealed class ImagingRenderingBackendOptions
     {
         public bool AntiAlias { get => throw null; init { } }
+        public int MaxDegreeOfParallelism { get => throw null; init { } }
     }
 
     public static class ImagingScreenshotExtensions

@@ -89,6 +89,39 @@ public static class EmbeddedConstantsGeneratorFuzzTargets
     }
 
     /// <summary>
+    /// The writer that the package shares with the generators of the repository: the first byte is the number of bytes per line and the detection of the texts,
+    /// the rest is the bytes.
+    /// </summary>
+    [FuzzTarget("csharp-byte-literal")]
+    [FuzzSeedSource(nameof(GetContentSeeds))]
+    [FuzzDictionary(nameof(ContentTokens))]
+    internal static void ByteLiteral(byte options, ReadOnlySpan<byte> content)
+    {
+        var bytes = content.ToArray();
+        var bytesPerLine = (options & 0x3F) + 1;
+        var detectText = (options & 0x40) is 0;
+        var sb = new StringBuilder("namespace N\n{\n    class C\n    {\n        static global::System.ReadOnlySpan<byte> P =>");
+        CSharpByteLiteral.AppendExpression(sb, bytes, "            ", bytesPerLine, detectText);
+        sb.Append(";\n    }\n}\n");
+
+        var code = sb.ToString();
+        var property = (PropertyDeclarationSyntax)Compile(code, "14").Members.Single();
+        var lines = GetLines(property.ExpressionBody!.Expression);
+        FuzzAssert.True(bytes.AsSpan().SequenceEqual([.. lines.SelectMany(static line => line)]), $"The bytes are not the same:\n{code}");
+        FuzzAssert.True(detectText || property.ExpressionBody.Expression is CollectionExpressionSyntax, $"The format is not the requested one:\n{code}");
+
+        // A line only exceeds the limit when it has a single character, or to limit the depth of the concatenation
+        if (property.ExpressionBody.Expression is CollectionExpressionSyntax || bytes.Length < 100)
+        {
+            FuzzAssert.True(lines.All(line => line.Length <= Math.Max(bytesPerLine, 4)), $"A line is too long:\n{code}");
+        }
+        else
+        {
+            FuzzAssert.True(lines.Count <= 128, $"There are too many literals:\n{code}");
+        }
+    }
+
+    /// <summary>
     /// The first byte is the options, then the namespace, the name of the class, the visibility of the class and of the members, then the path and
     /// the name of each file.
     /// </summary>
@@ -184,6 +217,28 @@ public static class EmbeddedConstantsGeneratorFuzzTargets
                 FuzzAssert.Equal("global::System.ReadOnlySpan<byte>.Empty", expression.ToString(), "The bytes");
                 return [];
         }
+    }
+
+    /// <summary>Gets the bytes of each literal of a concatenation, or of each line of a collection expression.</summary>
+    private static List<byte[]> GetLines(ExpressionSyntax expression)
+    {
+        if (expression is CollectionExpressionSyntax collection)
+        {
+            return [.. collection.Elements
+                .GroupBy(static element => element.GetLocation().GetLineSpan().StartLinePosition.Line)
+                .Select(static line => line.Select(static element => (byte)(int)((LiteralExpressionSyntax)((ExpressionElementSyntax)element).Expression).Token.Value!).ToArray())];
+        }
+
+        var lines = new List<byte[]>();
+        while (expression is BinaryExpressionSyntax binary)
+        {
+            lines.Add(GetBytes(binary.Right));
+            expression = binary.Left;
+        }
+
+        lines.Add(GetBytes(expression));
+        lines.Reverse();
+        return lines;
     }
 
     private static string? DecodeText(byte[] bytes)

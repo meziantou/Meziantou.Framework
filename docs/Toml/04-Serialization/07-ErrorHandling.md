@@ -72,6 +72,8 @@ Assert.Null(config);
 - `UnmappedMemberHandling = TomlUnmappedMemberHandling.Disallow` rejects keys that your model does not expect.
 - [MaxInputLength](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MaxInputLength) limits the length of the input. The serializer reads the document into a [TomlDocument](cref:Meziantou.Framework.Toml.TomlDocument), which uses pooled memory proportional to the input and allocates no object per value. This memory can be up to [200 times the length of the input](../09-ReadOnlyDocument.md#errors-and-options) when the keys and values are very short. To check untrusted input without deserializing it, use [TomlDocument](../09-ReadOnlyDocument.md), with [TomlDocumentOptions.MaxInputLength](cref:Meziantou.Framework.Toml.TomlDocumentOptions.MaxInputLength), or [Utf8TomlReader](../08-Utf8Reader.md).
 
+The sets and the dictionaries that the serializer creates use the default comparer of .NET. The hash code of a number is easy to compute, so a document can have many different numbers with the same hash code: a `HashSet<long>` of 40,000 of them then takes a second instead of milliseconds, as with `System.Text.Json`. [MaxInputLength](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MaxInputLength) limits this time. Another solution is to [fill a collection](04-MappingMembers.md#fill-existing-values) that has its own comparer, which the serializer keeps.
+
 ## Errors of the values
 
 Some values that TOML accepts cannot be held by .NET types, and some .NET values cannot be written as TOML. Each throws a [TomlException](cref:Meziantou.Framework.Toml.TomlException):

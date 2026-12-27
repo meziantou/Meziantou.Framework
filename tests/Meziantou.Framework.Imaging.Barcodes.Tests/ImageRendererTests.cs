@@ -1535,6 +1535,38 @@ public sealed class ImageRendererTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ReadBarcodes2D_AztecOnACheckerboard(int cellSize)
+    {
+        // Each cell of a checkerboard looks like a small bullseye: there are more of them than the reader looks at, before
+        // the symbol in the order of the rows
+        using var image = new Image<Rgba32>(500, 500, Colors.White);
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                image.Frames[0][x, y] = ((x / cellSize) + (y / cellSize)) % 2 is 0 ? Colors.Black : Colors.White;
+            }
+        }
+
+        image.Draw(canvas => canvas.DrawBarcode2D(Barcode2D.CreateAztec("Aztec"), new PointD(330, 330), new Barcode2DRenderOptions { ModuleSize = 6 }));
+
+        Assert.Equal("Aztec", Assert.Single(image.ReadBarcodes2D(new Barcode2DReadingOptions { Types = [Barcode2DType.Aztec] })).Text);
+    }
+
+    [Theory]
+    [InlineData(150)]
+    [InlineData(600)]
+    public void LocateAztec_Checkerboard_LooksAtALimitedNumberOfModules(int size)
+    {
+        // The last bullseye can go over the limit by the modules looked at for one symbol
+        using var binary = CreateBinaryImage(size, size, (x, y) => ((x / 2) + (y / 2)) % 2 is 0);
+        var sampledModules = Internal.Barcode2DLocator.LocateAztec(binary, [], [], maximumResults: 1, CancellationToken.None);
+        Assert.InRange(sampledModules, 1, Internal.Barcode2DLocator.MaximumSampledModules + 1_000_000);
+    }
+
+    [Theory]
     [InlineData("8x18", RotateMode.Rotate90)]
     [InlineData("8x18", RotateMode.Rotate270)]
     [InlineData("Portrait 8x32", RotateMode.Rotate90)]

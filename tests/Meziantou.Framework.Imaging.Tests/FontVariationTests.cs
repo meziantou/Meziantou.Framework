@@ -966,6 +966,42 @@ public sealed class FontVariationTests
     }
 
     [Fact]
+    public void ThePointNumbersThatTupleVariationsShareAreCounted()
+    {
+        // 1,000 point numbers in runs of 1, that no tuple variation uses: they are read to find what follows them
+        const int Runs = 1000;
+        byte[] points = [0x80 | (Runs >> 8), Runs & 0xFF, .. new byte[Runs * 2]];
+
+        // A glyph of a table of one axis, without shared tuples, and with 32-bit offsets
+        byte[] glyph = [0x80, 0, 0, 4, .. points];
+        var gvar = new byte[28 + glyph.Length];
+        gvar[1] = 1;
+        gvar[5] = 1;
+        gvar[11] = 28;
+        gvar[13] = 1;
+        gvar[15] = 1;
+        gvar[19] = 28;
+        BinaryPrimitives.WriteInt32BigEndian(gvar.AsSpan(24), glyph.Length);
+        glyph.CopyTo(gvar.AsSpan(28));
+        var budget = new GlyphBudget(FontResourceLimits.Default);
+        var variations = GvarTable.Read(gvar, axisCount: 1);
+        Assert.NotNull(variations);
+        variations.AddDeltas(gvar, 0, [0x4000], 4, 0, new double[4], new double[4], contours: default, work: default, ref budget);
+        Assert.Equal(Runs, budget.Used);
+
+        byte[] cvar = [0, 1, 0, 0, 0x80, 0, 0, 8, .. points];
+        budget = new GlyphBudget(FontResourceLimits.Default);
+        CvarTable.AddDeltas(cvar, 1, [0x4000], new double[4], ref budget);
+        Assert.Equal(Runs, budget.Used);
+
+        Assert.Throws<FontResourceLimitException>(() =>
+        {
+            var small = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = Runs - 1 });
+            variations.AddDeltas(gvar, 0, [0x4000], 4, 0, new double[4], new double[4], contours: default, work: default, ref small);
+        });
+    }
+
+    [Fact]
     public void AnInstanceIsHintedWithItsInstructions()
     {
         // The variable font of the hinting suite: the instance is hinted with the TrueType instructions, from its own

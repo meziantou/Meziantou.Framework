@@ -564,13 +564,27 @@ internal static class Barcode2DLocator
 
     // ───── Aztec ─────
 
-    private static void LocateAztec(BinaryImage image, List<Barcode2DImageResult> results, List<UnreadPattern> unread, int maximumResults, CancellationToken cancellationToken)
+    // More than a thousand symbols in an image, and the few patterns of a photograph that look like a bullseye
+    private const int MaximumBullseyes = 4096;
+
+    // The modules looked at in a binary image to read its Aztec symbols: more than a hundred symbols of the largest size,
+    // which is the last one tried, or thousands of small ones
+    internal const long MaximumSampledModules = 1 << 24;
+
+    // The dark center of the bullseye and the 4 rings around it
+    private const int BullseyeRadius = 4;
+    private const int BullseyeModules = ((2 * BullseyeRadius) + 1) * ((2 * BullseyeRadius) + 1);
+
+    /// <summary>Adds the Aztec symbols of a binary image to the results.</summary>
+    /// <returns>The number of modules looked at, which <see cref="MaximumSampledModules"/> limits.</returns>
+    internal static long LocateAztec(BinaryImage image, List<Barcode2DImageResult> results, List<UnreadPattern> unread, int maximumResults, CancellationToken cancellationToken)
     {
+        var sampledModules = 0L;
         foreach (var (center, bullseyeModuleSize, isFullRange) in FindBullseyes(image, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (results.Count >= maximumResults)
-                return;
+            if (results.Count >= maximumResults || sampledModules > MaximumSampledModules)
+                break;
 
             var angle = EstimateBullseyeAngle(image, center, bullseyeModuleSize);
             var moduleSize = EstimateBullseyeModuleSize(image, center, bullseyeModuleSize, angle);
@@ -581,7 +595,7 @@ internal static class Barcode2DLocator
             var isRead = false;
             foreach (var compact in isFullRange ? (ReadOnlySpan<bool>)[true, false] : [true])
             {
-                if ((TryDecodeAztec(image, center, u, v, moduleSize, compact) ?? TryDecodeAztecInPerspective(image, center, bullseyeModuleSize, compact)) is { } result)
+                if ((TryDecodeAztec(image, center, u, v, moduleSize, compact, ref sampledModules) ?? TryDecodeAztecInPerspective(image, center, bullseyeModuleSize, compact, ref sampledModules)) is { } result)
                 {
                     Add(results, result);
                     isRead = true;
@@ -594,9 +608,11 @@ internal static class Barcode2DLocator
                 unread.Add(new UnreadPattern(center, bullseyeModuleSize, IsWhole: true));
             }
         }
+
+        return sampledModules;
     }
 
-    private static Barcode2DImageResult? TryDecodeAztec(BinaryImage image, PointD center, PointD u, PointD v, double moduleSize, bool compact)
+    private static Barcode2DImageResult? TryDecodeAztec(BinaryImage image, PointD center, PointD u, PointD v, double moduleSize, bool compact, ref long sampledModules)
     {
         // The orientation marks around the bullseye: 3, 2, 1 and 0 dark modules at the corners of the mode message ring
         if (!HasOrientationMarks(image, center, u, v, moduleSize, compact ? 5 : 7))
@@ -644,7 +660,7 @@ internal static class Barcode2DLocator
                 if (created is not { } transform)
                     continue;
 
-                if (TryDecodeAztec(image, transform, size, compact) is { } result)
+                if (TryDecodeAztec(image, transform, size, compact, ref sampledModules) is { } result)
                     return result;
 
                 if (layers > 2 && scale is 1 && size * moduleSize * 0.01 < 0.25)
@@ -660,7 +676,7 @@ internal static class Barcode2DLocator
     /// light ring 3 modules from the center of a compact bullseye has its outer edge 3.5 modules from it, the light ring 5
     /// modules from the center of a full-range bullseye 5.5 modules: the larger square extrapolates better.
     /// </summary>
-    private static Barcode2DImageResult? TryDecodeAztecInPerspective(BinaryImage image, PointD center, double moduleSize, bool compact)
+    private static Barcode2DImageResult? TryDecodeAztecInPerspective(BinaryImage image, PointD center, double moduleSize, bool compact, ref long sampledModules)
     {
         var ring = compact ? 3 : 5;
         if (PatternCorners.Find(image, center, moduleSize, transitions: ring + 1) is not { } corners)
@@ -668,8 +684,8 @@ internal static class Barcode2DLocator
 
         // The corners of a single edge are a fraction of a pixel off, which the largest symbols multiply: the edges of the
         // rings inside it average these errors, and the spread of the ink, which moves every other edge the other way
-        return TryDecodeAztecInPerspective(image, corners, ring, moduleSize, compact) ??
-            (FitRingCorners(image, center, moduleSize, corners, ring) is { } fitted ? TryDecodeAztecInPerspective(image, fitted, ring, moduleSize, compact) : null);
+        return TryDecodeAztecInPerspective(image, corners, ring, moduleSize, compact, ref sampledModules) ??
+            (FitRingCorners(image, center, moduleSize, corners, ring) is { } fitted ? TryDecodeAztecInPerspective(image, fitted, ring, moduleSize, compact, ref sampledModules) : null);
     }
 
     // The corners of the outer edge of a light ring, on the transform that fits the corners of this edge and of the edges inside it
@@ -716,7 +732,7 @@ internal static class Barcode2DLocator
         }
     }
 
-    private static Barcode2DImageResult? TryDecodeAztecInPerspective(BinaryImage image, PointD[] corners, int ring, double moduleSize, bool compact)
+    private static Barcode2DImageResult? TryDecodeAztecInPerspective(BinaryImage image, PointD[] corners, int ring, double moduleSize, bool compact, ref long sampledModules)
     {
         // The bullseye is at the center of every size: it is checked once on a transform from the center, before the
         // transform of each size checks it again
@@ -737,7 +753,7 @@ internal static class Barcode2DLocator
             if (Homography.Create([new(low, low), new(high, low), new(high, high), new(low, high)], corners) is not { } transform)
                 return null;
 
-            if (TryDecodeAztec(image, transform, size, compact) is { } result)
+            if (TryDecodeAztec(image, transform, size, compact, ref sampledModules) is { } result)
                 return result;
         }
 
@@ -746,13 +762,18 @@ internal static class Barcode2DLocator
 
     // Samples and decodes the modules of a symbol, once its bullseye is where the transform puts it: most sizes and scales
     // tried are wrong, and the bullseye is checked on 81 modules rather than on the whole symbol
-    private static Barcode2DImageResult? TryDecodeAztec(BinaryImage image, Homography transform, int size, bool compact)
+    private static Barcode2DImageResult? TryDecodeAztec(BinaryImage image, Homography transform, int size, bool compact, ref long sampledModules)
     {
+        sampledModules += BullseyeModules;
         if (!HasBullseye(image, transform, (size / 2) + 0.5))
             return null;
 
+        if (!compact && !HasReferenceGrid(image, transform, size, ref sampledModules))
+            return null;
+
+        sampledModules += size * size;
         var modules = Sample(image, transform, size, size);
-        if ((compact || HasReferenceGrid(modules)) && Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
+        if (Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
             return new Barcode2DImageResult(result, OrderCorners([transform.Transform(0, 0), transform.Transform(size, 0), transform.Transform(size, size), transform.Transform(0, size)]));
 
         return null;
@@ -769,12 +790,11 @@ internal static class Barcode2DLocator
     /// <param name="center">The coordinate of the center of the central module, along both axes.</param>
     private static bool HasBullseye(BinaryImage image, Homography transform, double center)
     {
-        const int Radius = 4;
-        const int MaximumErrors = ((2 * Radius) + 1) * ((2 * Radius) + 1) / 5;
+        const int MaximumErrors = BullseyeModules / 5;
         var errors = 0;
-        for (var y = -Radius; y <= Radius; y++)
+        for (var y = -BullseyeRadius; y <= BullseyeRadius; y++)
         {
-            for (var x = -Radius; x <= Radius; x++)
+            for (var x = -BullseyeRadius; x <= BullseyeRadius; x++)
             {
                 var isDark = Math.Max(Math.Abs(x), Math.Abs(y)) % 2 is 0;
                 var point = transform.Transform(center + x, center + y);
@@ -787,39 +807,51 @@ internal static class Barcode2DLocator
     }
 
     /// <summary>
-    /// Indicates whether the sampled modules have the reference grid of a full-range symbol outside its 15x15 core: every
-    /// 16th row and column from the center has alternating modules, dark where they are an even number of modules from the
-    /// center. The decoder does not read them, and the mode message can declare as few as 1 or 2 check codewords: without
-    /// this check, modules sampled on a wrong grid can have their mode message and their data corrected to a wrong text. A
-    /// fifth of the modules can be wrong: the grid can be damaged.
+    /// Indicates whether the modules have the reference grid of a full-range symbol outside its 15x15 core: every 16th row
+    /// and column from the center has alternating modules, dark where they are an even number of modules from the center.
+    /// The decoder does not read them, and the mode message can declare as few as 1 or 2 check codewords: without this
+    /// check, modules sampled on a wrong grid can have their mode message and their data corrected to a wrong text. A fifth
+    /// of the modules can be wrong: the grid can be damaged. Most sizes tried are wrong, so the grid is looked at before
+    /// the other modules of the symbol are sampled.
     /// </summary>
-    private static bool HasReferenceGrid(bool[,] modules)
+    private static bool HasReferenceGrid(BinaryImage image, Homography transform, int size, ref long sampledModules)
     {
-        var size = modules.GetLength(0);
+        const int Spacing = 16;
+        const int CoreRadius = 7;
+        const int CoreModules = (2 * ((2 * CoreRadius) + 1)) - 1;
         var center = size / 2;
-        var count = 0;
+        var lines = (2 * (center / Spacing)) + 1;
+        var maximumErrors = ((2 * lines * size) - (lines * lines) - CoreModules) / 5;
         var errors = 0;
-        for (var y = 0; y < size; y++)
+        for (var line = -(center / Spacing) * Spacing; line <= center; line += Spacing)
         {
-            var dy = Math.Abs(y - center);
-            for (var x = 0; x < size; x++)
+            for (var i = -center; i <= center; i++)
             {
-                var dx = Math.Abs(x - center);
-                var isRow = dy % 16 is 0;
-                var isColumn = dx % 16 is 0;
-                if ((!isRow && !isColumn) || Math.Max(dx, dy) <= 7)
+                if (Math.Max(Math.Abs(line), Math.Abs(i)) <= CoreRadius)
                     continue;
 
-                var isDark = isRow ? dx % 2 is 0 : dy % 2 is 0;
-                count++;
-                if (modules[y, x] != isDark)
-                {
-                    errors++;
-                }
+                var isDark = i % 2 is 0;
+                sampledModules++;
+                if (IsDark(i, line) != isDark && ++errors > maximumErrors)
+                    return false;
+
+                // The modules where a row and a column cross are in the row
+                if (i % Spacing is 0)
+                    continue;
+
+                sampledModules++;
+                if (IsDark(line, i) != isDark && ++errors > maximumErrors)
+                    return false;
             }
         }
 
-        return errors <= count / 5;
+        return true;
+
+        bool IsDark(int x, int y)
+        {
+            var point = transform.Transform(center + x + 0.5, center + y + 0.5);
+            return image.IsDark(point.X, point.Y);
+        }
     }
 
     private static bool HasOrientationMarks(BinaryImage image, PointD center, PointD u, PointD v, double moduleSize, int radius)
@@ -924,7 +956,10 @@ internal static class Barcode2DLocator
             }
         }
 
-        return [.. found.Select(item => (item.Center, item.ModuleSize, item.IsFullRange))];
+        // A texture, such as a checkerboard, can look like a bullseye every few pixels: the largest patterns are more likely
+        // to be the ones of a symbol
+        var bullseyes = found.Count <= MaximumBullseyes ? found : found.OrderByDescending(item => item.ModuleSize).Take(MaximumBullseyes);
+        return [.. bullseyes.Select(item => (item.Center, item.ModuleSize, item.IsFullRange))];
     }
 
     /// <summary>

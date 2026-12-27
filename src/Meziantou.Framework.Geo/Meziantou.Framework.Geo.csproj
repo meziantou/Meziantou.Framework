@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.Geo.Fuzz" />
     <InternalsVisibleTo Include="Meziantou.Framework.Geo.Tests" />
   </ItemGroup>
 

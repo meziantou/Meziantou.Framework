@@ -29,6 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/CSharpByteLiteral.cs" Link="CSharpByteLiteral.cs" />
     <Compile Include="../../common/MSBuildMultiThreadableTaskAttribute.cs" Link="MSBuildMultiThreadableTaskAttribute.cs" />
   </ItemGroup>
 

@@ -39,6 +39,35 @@ public sealed class CanvasTests : IDisposable
         Assert.StartsWith("data:image/png;base64,", canvas.ToDataUrl(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(CanvasColorType.Unorm8)]
+    [InlineData(CanvasColorType.Float16)]
+    public void MaxDegreeOfParallelism_DoesNotChangeThePixels(CanvasColorType colorType)
+    {
+        var expected = Draw(maxDegreeOfParallelism: 1);
+        var actual = Draw(maxDegreeOfParallelism: 4);
+        Assert.Equal(expected.Length, expected.AsSpan().CommonPrefixLength(actual));
+
+        byte[] Draw(int maxDegreeOfParallelism)
+        {
+            var page = _pages.Load("<canvas id=c width=800 height=600></canvas>", maxDegreeOfParallelism: maxDegreeOfParallelism);
+            var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+            var context = (CanvasRenderingContext2D)canvas.GetContext("2d", new CanvasRenderingContext2DSettings { ColorType = colorType })!;
+            context.FillStyle = "rgba(200, 30, 90, 0.7)";
+            context.FillRect(10.5, 10.5, 700, 500);
+            context.Filter = "blur(8px)";
+            context.FillStyle = "teal";
+            context.FillRect(100, 80, 600, 400);
+            context.Filter = "none";
+            context.ShadowColor = "navy";
+            context.ShadowBlur = 20;
+            context.BeginPath();
+            context.Arc(400, 300, 260, 0, 6);
+            context.Fill();
+            return context.GetImageData(0, 0, 800, 600).Data.ToArray();
+        }
+    }
+
     [Fact]
     public void GetContext_ReturnsTheSameContext()
     {
@@ -1219,13 +1248,15 @@ public sealed class CanvasTests : IDisposable
 
     // The drawings are done by the call that reads the pixels: the limits of the script stop them
     [Theory]
-    [InlineData("context.filter = 'blur(500px)'; for (let i = 0; i < 100; i++) context.fillRect(100, 100, 1800, 1800); context.filter = 'none'")]
-    [InlineData("context.setLineDash([0.01, 0.01]); context.lineWidth = 5; for (let i = 0; i < 200; i++) context.strokeRect(100, 100, 1800, 1800)")]
-    public void Drawings_StopAtTheTimeoutOfTheScript(string script)
+    [InlineData("context.filter = 'blur(500px)'; for (let i = 0; i < 100; i++) context.fillRect(100, 100, 1800, 1800); context.filter = 'none'", 1)]
+    [InlineData("context.filter = 'blur(500px)'; for (let i = 0; i < 100; i++) context.fillRect(100, 100, 1800, 1800); context.filter = 'none'", 4)]
+    [InlineData("context.setLineDash([0.01, 0.01]); context.lineWidth = 5; for (let i = 0; i < 200; i++) context.strokeRect(100, 100, 1800, 1800)", 1)]
+    [InlineData("context.setLineDash([0.01, 0.01]); context.lineWidth = 5; for (let i = 0; i < 200; i++) context.strokeRect(100, 100, 1800, 1800)", 4)]
+    public void Drawings_StopAtTheTimeoutOfTheScript(string script, int threads)
     {
         Exception? termination = null;
         using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(2), MemoryLimit = null });
-        var page = _pages.Load("<canvas id=c width=2000 height=2000></canvas><script>addEventListener('error', () => {}); const context = document.getElementById('c').getContext('2d'); " + script + "; context.fillStyle = 'red'; context.fillRect(0, 0, 10, 10); document.title = 'started'; context.getImageData(0, 0, 1, 1); document.title = 'done'</script>", scriptEngine: engine, unhandledScriptError: error => termination = error.TerminationException);
+        var page = _pages.Load("<canvas id=c width=2000 height=2000></canvas><script>addEventListener('error', () => {}); const context = document.getElementById('c').getContext('2d'); " + script + "; context.fillStyle = 'red'; context.fillRect(0, 0, 10, 10); document.title = 'started'; context.getImageData(0, 0, 1, 1); document.title = 'done'</script>", scriptEngine: engine, unhandledScriptError: error => termination = error.TerminationException, maxDegreeOfParallelism: threads);
         Assert.Equal("started", page.Document!.Title);
         Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(termination).Reason);
 

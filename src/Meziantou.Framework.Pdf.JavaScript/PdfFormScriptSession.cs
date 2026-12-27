@@ -478,6 +478,7 @@ public sealed class PdfFormScriptSession : IDisposable
     {
         var result = new List<JsValue>();
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var visitedKids = new HashSet<PdfArray>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<PdfFormField>();
         if (FindField(name) is { } root)
         {
@@ -495,6 +496,10 @@ public sealed class PdfFormScriptSession : IDisposable
                 result.Add(JsValue.FromString(field.FullName));
                 continue;
             }
+
+            // Several fields can refer to the same array of kids, whose fields are those of the first one
+            if (field.Dictionary.Get<PdfArray>("Kids") is { } kids && !visitedKids.Add(kids))
+                continue;
 
             foreach (var child in field.Children.Reverse())
             {

@@ -11,6 +11,7 @@ namespace Meziantou.Framework.Pdf;
 internal sealed class StructureWalk
 {
     private readonly HashSet<PdfDictionary> _visited = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<(PdfArray Kids, bool IsRemoved)> _kids = [];
     private readonly Stack<PdfDictionary> _pending = new();
 
     /// <summary>Starts a walk from a root.</summary>
@@ -31,12 +32,22 @@ internal sealed class StructureWalk
         return true;
     }
 
+    /// <summary>
+    /// Records that the kids of a node are read. Several nodes can refer to the same array: its dictionaries are visited
+    /// once, so it is read once.
+    /// </summary>
+    /// <param name="kids">The kids.</param>
+    /// <param name="isRemoved">Whether the content of the node is removed: such a walk reads again an array that another node kept.</param>
+    /// <returns><see langword="false"/> when the array was already read.</returns>
+    public bool TryEnter(PdfArray kids, bool isRemoved = false) => _kids.Add((kids, isRemoved));
+
     public bool TryPop([NotNullWhen(true)] out PdfDictionary? dictionary) => _pending.TryPop(out dictionary);
 
     /// <summary>Forgets the dictionaries of the walk, which would otherwise be kept in memory.</summary>
     public void Clear()
     {
         _visited.Clear();
+        _kids.Clear();
         _pending.Clear();
     }
 }

@@ -173,6 +173,54 @@ public sealed class PdfFilterTests
         Assert.Throws<PdfResourceLimitException>(() => RunLengthFilter.Decode([129, 0, 129, 0, 129, 0, 129, 0, 129, 0, 129, 0, 129, 0, 129, 0, 129, 0], 1000));
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(32, true)]
+    [InlineData(33, false)]
+    public void TheCountOfFiltersOfAStreamIsLimited(int count, bool isValid)
+    {
+        var data = "abc"u8.ToArray();
+        for (var i = 0; i < count; i++)
+        {
+            data = RunLengthFilter.Encode(data);
+        }
+
+        var file = HandWrittenPdf.CreateSimple().Add(6, HandWrittenPdf.Stream(Encoding.Latin1.GetString(data), " /Filter [" + string.Concat(Enumerable.Repeat("/RunLengthDecode ", count)) + "]"));
+        Assert.True(PdfDocument.Open(file.ToArray()).Objects.TryGetReference(6, out var reference));
+        var stream = (PdfStream)reference.Resolve();
+        if (isValid)
+        {
+            Assert.Equal("abc"u8.ToArray(), stream.GetDecodedData());
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(() => stream.GetDecodedData());
+        }
+    }
+
+    [Theory]
+    [InlineData(10_000, true)]
+    [InlineData(9_999, false)]
+    public void TheOutputsOfTheFiltersOfAStreamShareTheLimitOfTheDecodedData(int limit, bool isValid)
+    {
+        // Each fax filter gives 5,000 bytes from any data: the outputs of the first two are the data of the next ones
+        const string Parameters = "<< /K -1 /Columns 400 /Rows 100 >>";
+        var file = HandWrittenPdf.CreateSimple()
+            .Add(6, HandWrittenPdf.Stream("0", " /Filter [/CCITTFaxDecode /CCITTFaxDecode /CCITTFaxDecode] /DecodeParms [" + Parameters + Parameters + Parameters + "]"));
+        var document = PdfDocument.Open(file.ToArray(), new PdfReadOptions { MaxDecodedStreamLength = limit });
+        Assert.True(document.Objects.TryGetReference(6, out var reference));
+        var stream = (PdfStream)reference.Resolve();
+
+        if (isValid)
+        {
+            Assert.HasCount(5000, stream.GetDecodedData());
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(() => stream.GetDecodedData());
+        }
+    }
+
     [Fact]
     public void PngPredictors()
     {

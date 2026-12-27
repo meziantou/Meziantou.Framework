@@ -82,7 +82,7 @@ internal static class PdfNameTree
     public static List<(PdfString Key, PdfObject Value)> GetEntries(PdfDictionary root, PdfDocument? trackedBy = null)
     {
         var result = new List<(PdfString Key, PdfObject Value)>();
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
         AddEntries(root, result, visited, trackedBy?.Objects.ChangeScope, depth: 0);
         return result;
     }
@@ -125,7 +125,8 @@ internal static class PdfNameTree
         root[PdfNames.Names] = names;
     }
 
-    private static void AddEntries(PdfDictionary node, List<(PdfString Key, PdfObject Value)> result, HashSet<PdfDictionary> visited, byte? changeScope, int depth)
+    /// <summary>Adds the entries of a node. Several nodes can refer to the same array: it is read once, since its entries are the same for all of them.</summary>
+    private static void AddEntries(PdfDictionary node, List<(PdfString Key, PdfObject Value)> result, HashSet<PdfObject> visited, byte? changeScope, int depth)
     {
         if (depth > MaxDepth || !visited.Add(node))
             return;
@@ -137,7 +138,7 @@ internal static class PdfNameTree
             node.Get<PdfArray>(PdfNames.Kids)?.Track(scope);
         }
 
-        if (node.Get<PdfArray>(PdfNames.Names) is { } names)
+        if (node.Get<PdfArray>(PdfNames.Names) is { } names && visited.Add(names))
         {
             for (var i = 0; i + 1 < names.Count; i += 2)
             {
@@ -148,7 +149,7 @@ internal static class PdfNameTree
             }
         }
 
-        if (node.Get<PdfArray>(PdfNames.Kids) is { } kids)
+        if (node.Get<PdfArray>(PdfNames.Kids) is { } kids && visited.Add(kids))
         {
             foreach (var kid in kids)
             {

@@ -339,10 +339,15 @@ public sealed class EmailMessage
     /// <summary>Creates the model of an item of an Outlook data file.</summary>
     /// <param name="message">The item.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="EmailException">The item is malformed.</exception>
+    /// <exception cref="EmailException">The item is malformed, or its bodies and its attachments are larger than <see cref="Storage.PstReadOptions.MaxItemContentSize"/>.</exception>
     public static EmailMessage FromMapi(MapiMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
+        return CreateFromMapi(message, new ItemContentReader(message.Source.Options));
+    }
+
+    private static EmailMessage CreateFromMapi(MapiMessage message, ItemContentReader contents)
+    {
         // The author is the user the message was sent on behalf of, and the sender the user who sent it, when they differ
         var senderAddress = message.SenderSmtpAddress ?? message.SenderEmailAddress;
         var sender = senderAddress is null && message.SenderName is null ? null : new MailboxAddress(message.SenderName, senderAddress ?? "");
@@ -361,10 +366,10 @@ public sealed class EmailMessage
             Date = (message.ClientSubmitTime ?? message.MessageDeliveryTime) is { } date ? new DateTimeOffset(DateTime.SpecifyKind(date, DateTimeKind.Utc)) : null,
             MessageId = TrimId(message.InternetMessageId),
             InReplyTo = TrimId(message.InReplyToId),
-            TextBody = message.GetTextBody(),
-            HtmlBody = message.GetHtmlBody(),
+            TextBody = contents.Add(message.GetTextBody()),
+            HtmlBody = contents.Add(message.GetHtmlBody()),
             CalendarBody = message is MapiMeetingMessage meeting ? CreateCalendarBody(meeting) : null,
-            RtfBody = message.GetRtfBody() is { } rtf ? Encoding.Latin1.GetString(rtf) : null,
+            RtfBody = message.GetRtfBody() is { } rtf ? contents.Add(Encoding.Latin1.GetString(rtf)) : null,
             Importance = (EmailImportance)message.Importance,
         };
 
@@ -419,8 +424,8 @@ public sealed class EmailMessage
                 ContentType = attachment.MimeType ?? (embedded is null ? "application/octet-stream" : "message/rfc822"),
                 ContentId = attachment.ContentId,
                 IsInline = attachment.IsHidden,
-                Content = embedded is null ? attachment.GetContent() : default,
-                EmbeddedMessage = embedded is null ? null : FromMapi(embedded),
+                Content = embedded is null ? contents.GetContent(attachment) : default,
+                EmbeddedMessage = embedded is null ? null : CreateFromMapi(embedded, contents),
             });
         }
 
@@ -555,8 +560,8 @@ public sealed class EmailMessage
         else
         {
             var slash = attachment.ContentType.IndexOf('/', StringComparison.Ordinal);
-            var contentType = slash > 0 ? new MimeContentType(attachment.ContentType[..slash], attachment.ContentType[(slash + 1)..]) : new MimeContentType("application", "octet-stream");
-            if (MimeContentType.Parse(contentType.ToString()).IsMimeType("multipart", "*"))
+            var contentType = slash > 0 ? MimeContentType.Parse(attachment.ContentType) : new MimeContentType("application", "octet-stream");
+            if (contentType.IsMimeType("multipart", "*"))
             {
                 // A multipart cannot be encoded in base64 ([RFC 2045] 6.4), and has no parts without its boundary
                 contentType = new MimeContentType("application", "octet-stream");

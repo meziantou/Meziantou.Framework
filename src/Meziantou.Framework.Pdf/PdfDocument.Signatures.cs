@@ -133,6 +133,7 @@ public sealed partial class PdfDocument
             var pending = new Stack<(PdfFormField Field, int Depth)>();
             pending.Push((field, 0));
             var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+            var visitedKids = new HashSet<PdfArray>(ReferenceEqualityComparer.Instance);
             while (pending.TryPop(out var item))
             {
                 if (!visited.Add(item.Field.Dictionary) || item.Depth > 32)
@@ -141,10 +142,14 @@ public sealed partial class PdfDocument
                 if (item.Depth > 0 && item.Field.Dictionary.ContainsKey(PdfSignatureFields.ValueName))
                     continue;
 
-                foreach (var (widget, _) in item.Field.GetWidgetDictionaries())
+                var isNewKids = item.Field.TryEnterKids(visitedKids);
+                foreach (var (widget, _) in item.Field.GetWidgetDictionaries(includeKids: isNewKids))
                 {
                     PdfFieldAppearance.WriteEmptyAppearance(this, widget);
                 }
+
+                if (!isNewKids)
+                    continue;
 
                 foreach (var child in item.Field.Children)
                 {

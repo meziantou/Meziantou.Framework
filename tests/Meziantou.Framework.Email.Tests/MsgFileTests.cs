@@ -312,6 +312,19 @@ public sealed class MsgFileTests
         Assert.Throws<InvalidEmailDataException>(() => MsgFile.Load(bytes));
     }
 
+    [Theory]
+    [InlineData(10_000)]
+    [InlineData(1_000)]
+    public void CompoundFile_StreamsWithTheSameSectors_Throws(int size)
+    {
+        // The content of an attachment can be read again, and the one of another attachment is not in the same sectors
+        var attachments = MsgFile.Load(MalformedFiles.MsgWithSharedContent(count: 3, size)).Attachments;
+        Assert.Equal(new byte[size], attachments[0].GetContent());
+        Assert.Equal(new byte[size], attachments[0].GetContent());
+        Assert.Throws<InvalidEmailDataException>(() => attachments[1].GetContent());
+        Assert.Throws<InvalidEmailDataException>(() => EmailMessage.FromMapi(MsgFile.Load(MalformedFiles.MsgWithSharedContent(count: 3, size))));
+    }
+
     [Fact]
     public void CompoundFile_StreamLargerThanTheMiniStream_Throws()
     {

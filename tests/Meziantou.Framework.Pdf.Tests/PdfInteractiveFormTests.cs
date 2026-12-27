@@ -2026,6 +2026,62 @@ public sealed class PdfInteractiveFormTests
     }
 
     [Theory]
+    [InlineData(true, 60, true)]
+    [InlineData(true, 70, false)]
+    [InlineData(false, 60, true)]
+    [InlineData(false, 70, false)]
+    public void TheLengthOfTheNamesOfTheFormDataIsLimited(bool isFdf, int count, bool isValid)
+    {
+        // The fields have the name of their parent, which has 1 MB
+        var name = new string('n', 1_000_000);
+        Func<PdfFormData> parse;
+        if (isFdf)
+        {
+            var kids = string.Concat(Enumerable.Range(0, count).Select(i => $"<< /T (f{i}) /V (a) >>"));
+            var fdf = Encoding.Latin1.GetBytes("%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [<< /T (" + name + ") /Kids [" + kids + "] >>] >> >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
+            parse = () => PdfFormData.ParseFdf(fdf);
+        }
+        else
+        {
+            var fields = string.Concat(Enumerable.Range(0, count).Select(i => $"<field name=\"f{i}\"><value>a</value></field>"));
+            parse = () => PdfFormData.ParseXfdf("<xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><fields><field name=\"" + name + "\">" + fields + "</field></fields></xfdf>");
+        }
+
+        if (isValid)
+        {
+            Assert.HasCount(count, parse().Fields);
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(parse);
+        }
+    }
+
+    [Theory]
+    [InlineData(4, true)]
+    [InlineData(5, false)]
+    public void TheXfaPacketsShareTheLimitOfTheDecodedData(int count, bool isValid)
+    {
+        var packet = "<a>" + new string(' ', 993) + "</a>";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /XFA [" + string.Concat(Enumerable.Repeat("(p) 4 0 R ", count)) + "] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(4, HandWrittenPdf.Stream(packet));
+        var packets = PdfDocument.Open(file.ToArray(), new PdfReadOptions { MaxDecodedStreamLength = 4000 }).Form.Xfa!.Packets;
+
+        Assert.HasCount(count, packets);
+        Assert.All(packets.Take(4), packet => Assert.Equal("a", packet.Load().Root!.Name.LocalName));
+
+        // A packet that is loaded again does not count twice
+        Assert.All(packets.Take(4), packet => Assert.Equal("a", packet.Load().Root!.Name.LocalName));
+        if (!isValid)
+        {
+            Assert.Throws<PdfResourceLimitException>(packets[4].Load);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void TheLongestXfaPathIsReadBack(bool singleStream)

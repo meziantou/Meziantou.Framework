@@ -134,6 +134,22 @@ internal static class MimeParameters
         return MimeEncoding.DecodeText(bytes.ToArray(), charset);
     }
 
+    /// <summary>Checks that a type or the name of a parameter is read back as it is written: the text after a delimiter would be another parameter. The other characters that a token cannot contain ([RFC 2045] 5.1) are accepted, as messages that are read can have them.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="delimiters">The characters that end the value, in addition to the white spaces, the comments and the semicolon.</param>
+    /// <param name="parameterName">The name of the parameter of the caller.</param>
+    public static void ValidateToken(string value, string delimiters, string parameterName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(value, parameterName);
+        foreach (var c in value)
+        {
+            if (char.IsWhiteSpace(c) || c is ';' or '(' || delimiters.Contains(c, StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"The value is not a token: it contains the character U+{(int)c:X4}.", parameterName);
+            }
+        }
+    }
+
     /// <summary>Formats parameters: quoted when needed, encoded as UTF-8 ([RFC 2231]) when they are not ASCII, and in several sections when they do not fit on a line.</summary>
     public static void Format(StringBuilder builder, IEnumerable<KeyValuePair<string, string>> parameters)
     {

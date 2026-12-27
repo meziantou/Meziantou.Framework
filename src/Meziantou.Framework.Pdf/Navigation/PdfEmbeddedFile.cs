@@ -38,6 +38,7 @@ public sealed class PdfEmbeddedFile
     public PdfReference? Reference { get; }
 
     /// <summary>Gets the name of the file: <c>/UF</c>, or <c>/F</c>, or the key of the name tree of the document.</summary>
+    /// <remarks>The name is the one the document contains, unchanged: it can contain directory separators, <c>..</c> or a drive. Do not combine it with a path to save the file.</remarks>
     public string FileName => Dictionary.GetText(UFName) ?? Dictionary.GetText(PdfNames.F) ?? Key ?? "";
 
     /// <summary>Gets the description of the file (<c>/Desc</c>), or <see langword="null"/>.</summary>

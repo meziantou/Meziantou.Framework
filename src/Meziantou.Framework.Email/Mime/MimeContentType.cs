@@ -9,6 +9,7 @@ public sealed class MimeContentType
     /// <summary>Initializes a new instance of the <see cref="MimeContentType"/> class.</summary>
     /// <param name="mediaType">The media type, such as <c>text</c>.</param>
     /// <param name="mediaSubtype">The media subtype, such as <c>plain</c>.</param>
+    /// <exception cref="ArgumentException">The type or the subtype is not a token: it is empty, or has a space, a semicolon...</exception>
     public MimeContentType(string mediaType, string mediaSubtype)
     {
         ArgumentNullException.ThrowIfNull(mediaType);
@@ -18,16 +19,32 @@ public sealed class MimeContentType
     }
 
     /// <summary>Gets or sets the media type, such as <c>text</c> or <c>multipart</c>.</summary>
-    public string MediaType { get; set; }
+    public string MediaType
+    {
+        get;
+        set
+        {
+            MimeParameters.ValidateToken(value, "/", nameof(value));
+            field = value;
+        }
+    }
 
     /// <summary>Gets or sets the media subtype, such as <c>plain</c> or <c>mixed</c>.</summary>
-    public string MediaSubtype { get; set; }
+    public string MediaSubtype
+    {
+        get;
+        set
+        {
+            MimeParameters.ValidateToken(value, "", nameof(value));
+            field = value;
+        }
+    }
 
     /// <summary>Gets the type and the subtype, such as <c>text/plain</c>.</summary>
     public string MimeType => MediaType + "/" + MediaSubtype;
 
-    /// <summary>Gets the parameters, with case-insensitive names.</summary>
-    public IDictionary<string, string> Parameters { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Gets the parameters, with case-insensitive names. Adding a parameter whose name is not a token, such as a name with a space or a semicolon, throws an <see cref="ArgumentException"/>.</summary>
+    public IDictionary<string, string> Parameters { get; } = new MimeParameterCollection();
 
     /// <summary>Gets or sets the charset parameter.</summary>
     public string? Charset

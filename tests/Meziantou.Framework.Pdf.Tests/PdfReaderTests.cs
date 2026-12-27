@@ -1406,6 +1406,83 @@ public sealed class PdfReaderTests
         Assert.Throws<PdfResourceLimitException>(() => Rendering.PdfRenderer.RenderPage(page, new Rendering.PdfRenderOptions { UseSystemFonts = false }));
     }
 
+    [Theory]
+    [InlineData("PageKids", "0 pages, 1 diagnostics")]
+    [InlineData("NameTree", "5000 files")]
+    [InlineData("PageLabels", "3000 labels")]
+    [InlineData("FieldKids", "4000 fields, 48000000 widgets")]
+    [InlineData("OutlineTitles", "3000 items, 150000")]
+    [InlineData("JavaScripts", "3000 scripts, 90000")]
+    [InlineData("ChoiceOptions", "2000 fields, 10000")]
+    [InlineData("ToUnicode", "1000 characters")]
+    [InlineData("CidWidths", "1500 characters")]
+    [InlineData("FontEncodings", "rendered")]
+    [InlineData("IndexedLookups", "rendered")]
+    public void TheObjectsThatManyObjectsShareAreReadOnce(string sharedObject, string expected)
+    {
+        var (data, read) = Create();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = read(PdfDocument.Open(data));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Reading the shared object each time allocates at least 200 MB
+        Assert.Equal(expected, result);
+        Assert.InRange(allocated, 0, 100_000_000);
+
+        (byte[] Data, Func<PdfDocument, string> Read) Create() => sharedObject switch
+        {
+            "PageKids" => (Build("", "", ["[" + Repeat("3 0 R ", 9000) + "]"], pages: "<< /Type /Pages /Kids [" + Repeat("<< /Kids 4 0 R >>", 3000) + "] >>"),
+                document => $"{document.Pages.Count - 1} pages, {document.Diagnostics.Count(diagnostic => diagnostic.Message.Contains("kids of another node", StringComparison.Ordinal))} diagnostics"),
+            "NameTree" => (Build("/Names << /EmbeddedFiles 4 0 R >>", "", ["<< /Kids [" + Repeat("<< /Names 5 0 R >>", 2000) + "] >>", "[" + string.Concat(Enumerable.Range(0, 5000).Select(i => $"(n{i:D4}) 6 0 R ")) + "]", "<< /Type /Filespec /F (a) /EF << /F 7 0 R >> >>", HandWrittenPdf.Stream("a")]),
+                document => document.EmbeddedFiles.Count + " files"),
+            "PageLabels" => (Build("/PageLabels 4 0 R", "", ["<< /Kids [" + Repeat("<< /Nums 5 0 R >>", 3000) + "] >>", "[" + string.Concat(Enumerable.Range(0, 3000).Select(i => i + " 6 0 R ")) + "]", "<< /S /D /P (abc) >>"]),
+                document => document.PageLabels.Count + " labels"),
+            "FieldKids" => (Build("/AcroForm << /Fields 4 0 R >>", "", ["[" + Repeat("<< /T (a) /FT /Tx /Kids 5 0 R >>", 4000) + "]", "[" + Repeat("6 0 R ", 12000) + "]", "<< /Subtype /Widget >>"]),
+                document => $"{document.Form.GetFields().Count} fields, {document.Form.GetFields().Sum(field => field.GetWidgetDictionaries().Count)} widgets"),
+            "OutlineTitles" => (Build("/Outlines 4 0 R", "", ["<< /First 6 0 R /Last 6 0 R >>", "(" + new string('t', 150_000) + ")", .. Enumerable.Range(7, 3000).Select(i => $"<< /Title 5 0 R /Next {i} 0 R >>")]),
+                document => $"{document.Outlines.Count} items, {document.Outlines[0].Title.Length}"),
+            "JavaScripts" => (Build("/Names << /JavaScript << /Names [" + string.Concat(Enumerable.Range(0, 3000).Select(i => $"(f{i:D6}) << /S /JavaScript /JS 4 0 R >>")) + "] >> >>", "", ["(" + new string('j', 90_000) + ")"]),
+                document => $"{document.JavaScripts.Count} scripts, {document.JavaScripts.First().Value.Length}"),
+            "ChoiceOptions" => (Build("/AcroForm << /Fields [" + Repeat("<< /FT /Ch /T (a) /Opt 4 0 R >>", 2000) + "] >>", "", ["[" + Repeat("(aa)", 10_000) + "]"]),
+                document =>
+                {
+                    var fields = document.Form.GetFields().OfType<PdfChoiceField>().ToList();
+                    return $"{fields.Count} fields, {fields.Select(field => field.Options).ToList().Min(options => options.Count)}";
+                }),
+            "ToUnicode" => (Build("", "/Resources << /Font << " + string.Concat(Enumerable.Range(0, 1000).Select(i => $"/F{i} << /Type /Font /Subtype /Type1 /ToUnicode 5 0 R >>")) + ">> >> /Contents 4 0 R", [FontContent(1000, "a"), HandWrittenPdf.Stream("1 beginbfchar " + Repeat("<01> <0041>", 5000) + " <61> <0062> endbfchar")]),
+                ReadCharacters),
+            "CidWidths" => (Build("", "/Resources << /Font << " + string.Concat(Enumerable.Range(0, 1500).Select(i => $"/F{i} << /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R /DescendantFonts [<< /W 5 0 R >>] >>")) + ">> >> /Contents 4 0 R", [FontContent(1500, "\\000a"), "[" + Repeat("1 [1] ", 15_000) + "]", HandWrittenPdf.Stream("1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0061> <0062> endbfchar")]),
+                ReadCharacters),
+            "FontEncodings" => (Build("", "/Resources << /Font << " + string.Concat(Enumerable.Range(0, 200).Select(i => $"/F{i} << /Type /Font /Subtype /Type0 /Encoding 5 0 R /DescendantFonts [<< >>] >>")) + ">> >> /Contents 4 0 R", [FontContent(200, "a"), HandWrittenPdf.Stream(new string(' ', 2_000_000))]),
+                Render),
+            _ => (Build("", "/Resources << /ColorSpace << " + string.Concat(Enumerable.Range(0, 200).Select(i => $"/C{i} [/Indexed /DeviceRGB 255 5 0 R]")) + ">> >> /Contents 4 0 R", [HandWrittenPdf.Stream(string.Concat(Enumerable.Range(0, 200).Select(i => $"/C{i} cs 1 sc 0 0 1 1 re f "))), HandWrittenPdf.Stream(new string(' ', 2_000_000))]),
+                Render),
+        };
+
+        static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
+        static string FontContent(int count, string text) => HandWrittenPdf.Stream("BT " + string.Concat(Enumerable.Range(0, count).Select(i => $"/F{i} 9 Tf ({text}) Tj ")) + "ET");
+        static string ReadCharacters(PdfDocument document) => document.Pages[0].ExtractText().Count(c => c == 'b') + " characters";
+        static string Render(PdfDocument document)
+        {
+            using var image = Rendering.PdfRenderer.RenderPage(document.Pages[0], new Rendering.PdfRenderOptions { UseSystemFonts = false });
+            return image.Width > 0 ? "rendered" : "";
+        }
+
+        static byte[] Build(string catalog, string page, string[] objects, string pages = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        {
+            var file = new HandWrittenPdf()
+                .Add(1, "<< /Type /Catalog /Pages 2 0 R " + catalog + " >>")
+                .Add(2, pages)
+                .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " + page + " >>");
+            for (var i = 0; i < objects.Length; i++)
+            {
+                file.Add(i + 4, objects[i]);
+            }
+
+            return file.ToArray();
+        }
+    }
+
     [Fact]
     public void TheContentTheApplicationAddsDoesNotCountInTheLimitOfTheFile()
     {

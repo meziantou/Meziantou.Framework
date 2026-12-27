@@ -10,7 +10,7 @@ internal sealed class MorkParser
     private readonly MorkDocument _document;
     private readonly byte[] _data;
     private readonly Dictionary<string, string> _columns = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, byte[]> _atoms = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Atom> _atoms = new(StringComparer.Ordinal);
     private readonly Dictionary<MorkTable, TableRows> _tableRows = [];
     private int _position;
     private int _end;
@@ -162,7 +162,7 @@ internal sealed class MorkParser
                     }
                     else
                     {
-                        _atoms[id] = value;
+                        _atoms[id] = new Atom(value);
                     }
                 }
                 else
@@ -382,11 +382,11 @@ internal sealed class MorkParser
             if (colon >= 0)
             {
                 var id = reference[..colon];
-                value = reference[(colon + 1)..] == "C" && _columns.TryGetValue(id, out var name) ? name : _atoms.TryGetValue(id, out var atom) ? Decode(atom) : "";
+                value = reference[(colon + 1)..] == "C" && _columns.TryGetValue(id, out var name) ? name : _atoms.TryGetValue(id, out var atom) ? atom.Text : "";
             }
             else
             {
-                value = _atoms.TryGetValue(reference, out var atom) ? Decode(atom) : _columns.GetValueOrDefault(reference, "");
+                value = _atoms.TryGetValue(reference, out var atom) ? atom.Text : _columns.GetValueOrDefault(reference, "");
             }
         }
         else
@@ -539,6 +539,14 @@ internal sealed class MorkParser
     private bool StartsWith(string value) => _data.AsSpan(_position, _end - _position).StartsWith(Encoding.ASCII.GetBytes(value));
 
     private static string Decode(byte[] value) => Encoding.UTF8.GetString(value);
+
+    /// <summary>A value of a dictionary, decoded when a cell refers to it. The cells that refer to it share the text.</summary>
+    private sealed class Atom(byte[] value)
+    {
+        private string? _text;
+
+        public string Text => _text ??= Decode(value);
+    }
 
     /// <summary>The rows of a table while the file is read: a list, and the position of each row, so that a row is added and removed in constant time.</summary>
     private sealed class TableRows

@@ -66,31 +66,24 @@ internal abstract class PdfFontDecoder
     /// <summary>Gets a value indicating whether the font is written vertically (Identity-V).</summary>
     public virtual bool IsVertical => false;
 
-    public static PdfFontDecoder Create(PdfDictionary? font)
+    /// <summary>Creates the decoder of a font.</summary>
+    /// <param name="font">The font dictionary, or <see langword="null"/>.</param>
+    /// <param name="cache">What the fonts share: CMaps, widths, encodings.</param>
+    public static PdfFontDecoder Create(PdfDictionary? font, DerivedObjectCache cache)
     {
         if (font is null)
-            return new SimpleFontDecoder(new PdfDictionary(), toUnicode: null);
+            return new SimpleFontDecoder(new PdfDictionary(), toUnicode: null, cache);
 
-        CMap? toUnicode = null;
-        if (font.Get<PdfStream>(PdfNames.ToUnicode) is { } toUnicodeStream)
-        {
-            try
-            {
-                toUnicode = CMap.Parse(toUnicodeStream);
-            }
-            catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
-            {
-                // A damaged ToUnicode CMap: the encoding gives the text
-            }
-        }
+        // Without a ToUnicode CMap, or with a damaged one, the encoding gives the text
+        var toUnicode = font.Get<PdfStream>(PdfNames.ToUnicode) is { } toUnicodeStream ? CMap.Get(toUnicodeStream, cache) : null;
 
         if (font.GetName(PdfNames.Subtype) == PdfNames.Type0)
-            return new CompositeFontDecoder(font, toUnicode);
+            return new CompositeFontDecoder(font, toUnicode, cache);
 
         if (ChineseTrueTypeFont.TryGetFamily(font) is not null)
             return new GbkFontDecoder(font, toUnicode);
 
-        return new SimpleFontDecoder(font, toUnicode);
+        return new SimpleFontDecoder(font, toUnicode, cache);
     }
 
     /// <summary>

@@ -516,6 +516,43 @@ public static partial class PdfFuzzTargets
             if (name.Contains("/encryption/", StringComparison.Ordinal))
                 yield return (name + "-password", [1, .. data]);
         }
+
+        foreach (var (name, data) in GetSharedObjectSeeds())
+        {
+            yield return (name, [0, .. data]);
+        }
+    }
+
+    /// <summary>Files whose objects refer to the same arrays, strings and streams.</summary>
+    private static IEnumerable<(string Name, byte[] Data)> GetSharedObjectSeeds()
+    {
+        const string Pages = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+        const string Page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>";
+        yield return ("shared-page-kids", Create("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [<< /Kids 4 0 R >> << /Kids 4 0 R >> << /Kids 4 0 R >>] >>", Page, "[3 0 R 3 0 R]"));
+        yield return ("shared-name-tree", Create("<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 4 0 R /JavaScript 4 0 R >> /PageLabels 4 0 R >>", Pages, Page, "<< /Kids [<< /Names 5 0 R /Nums 6 0 R >> << /Names 5 0 R /Nums 6 0 R >> << /Kids 7 0 R >> << /Kids 7 0 R >>] >>", "[(a) << /F (a) /S /JavaScript /JS 8 0 R /EF << /F 8 0 R >> >>]", "[0 << /S /D >>]", "[<< /Names 5 0 R /Nums 6 0 R >>]", Stream("", "app.alert(1)")));
+        yield return ("shared-field-kids", Create("<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R] >> >>", Pages, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots 6 0 R >>", "<< /T (a) /FT /Ch /Kids 6 0 R /Opt 8 0 R /V (b) >>", "<< /T (b) /FT /Ch /Kids 6 0 R /Opt 8 0 R >>", "[7 0 R]", "<< /Type /Annot /Subtype /Widget /Rect [0 0 50 50] >>", "[(a) [(b) (c)]]"));
+        yield return ("shared-structure-kids", Create("<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 4 0 R >>", Pages, Page, "<< /Type /StructTreeRoot /K 5 0 R >>", "[<< /S /P /K 6 0 R >> << /S /P /K 6 0 R >>]", "[<< /S /Span /K 0 >>]"));
+        yield return ("shared-fonts", Create("<< /Type /Catalog /Pages 2 0 R >>", Pages, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /Font << /A 5 0 R /B 6 0 R >> /ColorSpace << /C [/Indexed /DeviceRGB 1 9 0 R] /D [/Indexed /DeviceRGB 1 9 0 R] >> >> >>",
+            Stream("", "/C cs 1 sc BT /A 9 Tf 9 9 Td <00610062> Tj /D cs 1 sc /B 9 Tf <00610062> Tj ET"), "<< /Type /Font /Subtype /Type0 /BaseFont /A /Encoding 7 0 R /ToUnicode 7 0 R /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /W 8 0 R >>] >>", "<< /Type /Font /Subtype /Type0 /BaseFont /B /Encoding 7 0 R /ToUnicode 7 0 R /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /W 8 0 R /W2 8 0 R >>] >>",
+            Stream("", "1 begincodespacerange <0000> <FFFF> endcodespacerange 1 begincidrange <0000> <FFFF> 0 endcidrange 1 beginbfrange <0061> <0062> <0041> endbfrange"), "[97 [500 600] 98 99 700]", Stream("", "abcdef")));
+        yield return ("many-filters", Create("<< /Type /Catalog /Pages 2 0 R >>", Pages, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>", Stream("/Filter [" + string.Concat(Enumerable.Repeat("/AHx ", 33)) + "]", "00>")));
+
+        static string Stream(string entries, string data) => $"<< {entries} /Length {data.Length.ToString(CultureInfo.InvariantCulture)} >>\nstream\n{data}\nendstream";
+
+        static byte[] Create(params string[] objects)
+        {
+            var file = new StringBuilder("%PDF-2.0\n");
+            var table = new StringBuilder();
+            for (var i = 0; i < objects.Length; i++)
+            {
+                table.Append(CultureInfo.InvariantCulture, $"{file.Length:D10} 00000 n \n");
+                file.Append(CultureInfo.InvariantCulture, $"{i + 1} 0 obj\n{objects[i]}\nendobj\n");
+            }
+
+            var start = file.Length;
+            file.Append(CultureInfo.InvariantCulture, $"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n{table}trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n");
+            return Encoding.ASCII.GetBytes(file.ToString());
+        }
     }
 
     /// <summary>

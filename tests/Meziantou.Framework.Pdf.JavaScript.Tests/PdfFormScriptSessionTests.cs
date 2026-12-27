@@ -452,6 +452,29 @@ public sealed class PdfFormScriptSessionTests
         Assert.Equal(expected, total.Value);
     }
 
+    [Fact]
+    public void TheKidsThatManyFieldsShareAreReadOnce()
+    {
+        // 2,000 fields under "p" have the same array of 2,000 kids
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        var total = document.Form.AddTextField(page, "total", new PdfRectangle(50, 720, 200, 740));
+        SetActions(total, calculate: "AFSimple_Calculate('SUM', 'p');");
+        var kid = document.Objects.Add(new PdfDictionary { [PdfName.Create("T")] = PdfString.FromText("x"), [PdfName.Create("FT")] = PdfName.Create("Tx"), [PdfName.Create("V")] = PdfString.FromText("2") });
+        var kids = document.Objects.Add(new PdfArray(Enumerable.Repeat<PdfObject>(kid, 2000)));
+        var parents = new PdfArray(Enumerable.Range(0, 2000).Select(i => (PdfObject)new PdfDictionary { [PdfName.Create("T")] = PdfString.FromText("f" + i.ToString(CultureInfo.InvariantCulture)), [PdfName.Create("Kids")] = kids }));
+        document.Form.Dictionary!.Get<PdfArray>("Fields")!.Add(document.Objects.Add(new PdfDictionary { [PdfName.Create("T")] = PdfString.FromText("p"), [PdfName.Create("Kids")] = parents }));
+        document.Form.Dictionary![PdfName.Create("CO")] = new PdfArray(total.Reference!);
+        using var scripts = document.Form.CreateScriptSession();
+
+        var before = GC.GetTotalAllocatedBytes();
+        var result = scripts.Recalculate();
+
+        Assert.InRange(GC.GetTotalAllocatedBytes() - before, 0, 150_000_000);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal("2", total.Value);
+    }
+
     [Theory]
     [InlineData("12345678901.23", "0.1", "12345678901.33")]
     [InlineData("9007199254740991", "0", "9007199254740991")]

@@ -380,7 +380,7 @@ public sealed class PdfTextExtractionTests
         Assert.Equal([72, 77, 87], glyphs.Select(glyph => Math.Round(glyph.Origin.X, 6, MidpointRounding.AwayFromZero)));
 
         var font = document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F1"))!;
-        var decoder = (CompositeFontDecoder)PdfFontDecoder.Create(font);
+        var decoder = (CompositeFontDecoder)PdfFontDecoder.Create(font, new DerivedObjectCache());
         var (shortCode, shortLength) = decoder.ReadCode([0x41]);
         var (longCode, longLength) = decoder.ReadCode([0x00, 0x41]);
         Assert.Equal((1, 2), (shortLength, longLength));
@@ -1128,6 +1128,59 @@ public sealed class PdfTextExtractionTests
         };
 
         Assert.Equal(expectedWidth, document.TextDecoders.Get(font).GetWidth('A') * 1000, 6);
+    }
+
+    [Fact]
+    public void TheLastRangeOfACodeGivesItsValue()
+    {
+        var random = 42u;
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            var map = new RangeMap<int>();
+            var expected = new (int Value, uint Low)?[64];
+            var count = Next(12);
+            for (var i = 0; i < count; i++)
+            {
+                var low = Next(64);
+                var high = low + Next(64 - low);
+                map.Add((uint)low, (uint)high, i);
+                Array.Fill(expected, (i, (uint)low), low, high - low + 1);
+            }
+
+            map.Build();
+            for (var code = 0u; code < 64; code++)
+            {
+                (int Value, uint Low)? actual = map.TryFind(code, out var value, out var low) ? (value, low) : null;
+                Assert.Equal(expected[code], actual);
+            }
+        }
+
+        // The same sequence on each run
+        int Next(int maxValue)
+        {
+            random = unchecked((random * 1664525u) + 1013904223u);
+            return (int)((random >> 16) % (uint)maxValue);
+        }
+    }
+
+    [Fact]
+    public void TheCMapsThatUseAnotherOneAddTheirMappingsToIt()
+    {
+        var used = new PdfStream(new PdfDictionary(), "1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <41> <43> <0061> endbfrange"u8.ToArray());
+        var first = new PdfStream(new PdfDictionary { [PdfName.Create("UseCMap")] = used }, "1 beginbfchar <42> <0031> endbfchar"u8.ToArray());
+        var second = new PdfStream(new PdfDictionary { [PdfName.Create("UseCMap")] = used }, "1 beginbfchar <44> <0032> endbfchar"u8.ToArray());
+        var itself = new PdfStream(new PdfDictionary(), "1 beginbfchar <41> <0033> endbfchar"u8.ToArray());
+        itself.Dictionary[PdfName.Create("UseCMap")] = itself;
+        var cache = new DerivedObjectCache();
+
+        // The mappings of a CMap are not added to the one it uses, which the others share
+        Assert.Equal("a1c-", Read(first));
+        Assert.Equal("abc2", Read(second));
+        Assert.Equal("abc-", Read(used));
+        Assert.Equal("3---", Read(itself));
+        Assert.Same(CMap.Get(used, cache), CMap.Get(used, cache));
+
+        string Read(PdfStream stream) => string.Concat(Enumerable.Range(0x41, 4).Select(code => CMap.Get(stream, cache)!.GetUnicode((uint)code, 1) ?? "-"));
     }
 
     [Fact]

@@ -10,7 +10,11 @@ namespace Meziantou.Framework.Pdf.Objects;
 /// </remarks>
 public sealed class PdfString : PdfObject, IEquatable<PdfString>
 {
+    /// <summary>The length of the shortest strings whose text is kept: several objects can refer to a long string, and share its text.</summary>
+    private const int MinCachedTextLength = 128;
+
     private readonly byte[] _bytes;
+    private string? _text;
 
     internal PdfString(byte[] bytes, bool isHexadecimal)
     {
@@ -50,7 +54,7 @@ public sealed class PdfString : PdfObject, IEquatable<PdfString>
 
     /// <summary>Decodes the string as a text string (ISO 32000-2, 7.9.2.2): UTF-16BE or UTF-8 when it starts with their byte order mark, otherwise PDFDocEncoding.</summary>
     /// <returns>The text. A byte that has no character in PDFDocEncoding gives U+FFFD.</returns>
-    public string ToText() => PdfTextStringEncoding.Decode(_bytes);
+    public string ToText() => _bytes.Length < MinCachedTextLength ? PdfTextStringEncoding.Decode(_bytes) : _text ??= PdfTextStringEncoding.Decode(_bytes);
 
     /// <inheritdoc/>
     public bool Equals([NotNullWhen(true)] PdfString? other) => other is not null && _bytes.AsSpan().SequenceEqual(other._bytes);

@@ -16,12 +16,12 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
     private readonly string?[] _texts = new string?[256];
     private readonly bool[] _hasText = new bool[256];
 
-    public SimpleFontDecoder(PdfDictionary font, CMap? toUnicode)
-        : this(font, font.Get<PdfDictionary>(PdfNames.FontDescriptor), toUnicode)
+    public SimpleFontDecoder(PdfDictionary font, CMap? toUnicode, DerivedObjectCache cache)
+        : this(font, font.Get<PdfDictionary>(PdfNames.FontDescriptor), toUnicode, cache)
     {
     }
 
-    private SimpleFontDecoder(PdfDictionary font, PdfDictionary? descriptor, CMap? toUnicode)
+    private SimpleFontDecoder(PdfDictionary font, PdfDictionary? descriptor, CMap? toUnicode, DerivedObjectCache cache)
         : base(font, descriptor, toUnicode)
     {
         var subtype = font.GetName(PdfNames.Subtype);
@@ -66,22 +66,12 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
         baseEncoding.CopyTo(_glyphNames, 0);
         if (encoding is PdfDictionary encodingDictionary && encodingDictionary.Get<PdfArray>(PdfNames.Differences) is { } differences)
         {
-            var code = 0;
-            foreach (var item in differences)
+            var names = GetDifferences(differences, cache);
+            for (var code = 0; code < names.Length; code++)
             {
-                switch (PdfReference.ResolveIfReference(item))
+                if (names[code] is { } name)
                 {
-                    case PdfNumber number:
-                        code = (int)number.DoubleValue;
-                        break;
-                    case PdfName name:
-                        if (code is >= 0 and < 256)
-                        {
-                            _glyphNames[code] = name.Value;
-                        }
-
-                        code++;
-                        break;
+                    _glyphNames[code] = name;
                 }
             }
         }
@@ -119,6 +109,37 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
     }
 
     public override (uint Code, int Length) ReadCode(ReadOnlySpan<byte> data) => (data[0], 1);
+
+    /// <summary>
+    /// Gets the names of the glyphs of the codes that a <c>/Differences</c> array changes (9.6.5.1), <see langword="null"/>
+    /// for the other codes. The fonts that refer to the array share the result, which must not be changed.
+    /// </summary>
+    public static string?[] GetDifferences(PdfArray array, DerivedObjectCache cache) => cache.GetOrCreate(array, () => ReadDifferences(array), static names => names.Length)!;
+
+    private static string?[] ReadDifferences(PdfArray array)
+    {
+        var result = new string?[256];
+        var code = 0;
+        foreach (var item in array)
+        {
+            switch (PdfReference.ResolveIfReference(item))
+            {
+                case PdfNumber number:
+                    code = (int)number.DoubleValue;
+                    break;
+                case PdfName name:
+                    if (code is >= 0 and < 256)
+                    {
+                        result[code] = name.Value;
+                    }
+
+                    code++;
+                    break;
+            }
+        }
+
+        return result;
+    }
 
     /// <summary>Gets the glyph name of a code in the encoding of the font: its base encoding and its differences.</summary>
     public string? GetGlyphName(uint code) => code < 256 ? _glyphNames[code] : null;

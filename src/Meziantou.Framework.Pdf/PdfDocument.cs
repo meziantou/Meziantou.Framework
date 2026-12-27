@@ -392,7 +392,7 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>Gets the decoders of the fonts the text extraction read, shared by the pages of the document.</summary>
-    internal Text.TextDecoderCache TextDecoders => field ??= new();
+    internal Text.TextDecoderCache TextDecoders => field ??= new(Objects);
 
     /// <summary>Gets or sets a value indicating whether content was redacted: the document can only be saved as a whole.</summary>
     internal bool HasRedactions { get; set; }

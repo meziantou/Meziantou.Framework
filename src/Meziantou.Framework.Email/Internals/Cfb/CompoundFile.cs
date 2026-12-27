@@ -29,6 +29,10 @@ internal sealed class CompoundFile
     private readonly long _maxStreamSize;
     private byte[]? _miniStream;
 
+    /// <summary>The entry whose stream has each sector and each mini sector, for the streams that are read: its identifier, plus one.</summary>
+    private int[]? _sectorOwners;
+    private int[]? _miniSectorOwners;
+
     private CompoundFile(ReadOnlyMemory<byte> data, long maxStreamSize)
     {
         _data = data;
@@ -148,11 +152,11 @@ internal sealed class CompoundFile
 
         if (entry.Size < MiniStreamCutoff)
         {
-            _miniStream ??= ReadChain(Root.StartSector, Root.Size);
-            return ReadMiniChain(entry.StartSector, entry.Size);
+            _miniStream ??= ReadChain(Root.StartSector, Root.Size, Root);
+            return ReadMiniChain(entry);
         }
 
-        return ReadChain(entry.StartSector, entry.Size);
+        return ReadChain(entry.StartSector, entry.Size, entry);
     }
 
     internal Dictionary<string, CfbEntry> GetChildren(CfbEntry storage)
@@ -239,8 +243,27 @@ internal sealed class CompoundFile
         return _data.Span.Slice((int)offset, _sectorSize);
     }
 
+    /// <summary>Records that a sector is in the stream of an entry. A sector has the content of one stream: with streams that share their sectors, the content of a small file can be very large.</summary>
+    private static void SetOwner(ref int[]? owners, int count, uint sector, CfbEntry entry)
+    {
+        if (sector >= count)
+        {
+            return;
+        }
+
+        var items = owners ?? Interlocked.CompareExchange(ref owners, new int[count], comparand: null) ?? owners;
+        var owner = Interlocked.CompareExchange(ref items[sector], entry.Id + 1, comparand: 0);
+        if (owner != 0 && owner != entry.Id + 1)
+        {
+            throw new InvalidEmailDataException($"The stream '{entry.Name}' of the compound file has a sector of another stream.");
+        }
+    }
+
     /// <summary>Reads a chain of sectors of the FAT, up to a size.</summary>
-    private byte[] ReadChain(uint start, long size)
+    /// <param name="start">The first sector.</param>
+    /// <param name="size">The size, or <see cref="long.MaxValue"/> to read the whole chain.</param>
+    /// <param name="entry">The entry whose stream is read, or <see langword="null"/> for the structures of the file.</param>
+    private byte[] ReadChain(uint start, long size, CfbEntry? entry = null)
     {
         if (start > MaxRegularSector)
         {
@@ -263,6 +286,11 @@ internal sealed class CompoundFile
                 throw new InvalidEmailDataException("A chain of sectors of the compound file has a loop.");
             }
 
+            if (entry is not null)
+            {
+                SetOwner(ref _sectorOwners, _fat.Length, sector, entry);
+            }
+
             var data = GetSector(sector);
             var length = (int)Math.Min(_sectorSize, size - result.Length);
             result.Write(data[..length]);
@@ -277,8 +305,9 @@ internal sealed class CompoundFile
         return result.ToArray();
     }
 
-    private byte[] ReadMiniChain(uint start, long size)
+    private byte[] ReadMiniChain(CfbEntry entry)
     {
+        var size = entry.Size;
         var miniStream = _miniStream!;
         if (size > miniStream.Length)
         {
@@ -287,7 +316,7 @@ internal sealed class CompoundFile
 
         var result = new byte[size];
         var position = 0;
-        var sector = start;
+        var sector = entry.StartSector;
         var count = 0;
         while (position < size)
         {
@@ -303,6 +332,7 @@ internal sealed class CompoundFile
                 throw new InvalidEmailDataException($"The mini sector {sector} is outside the mini stream of the compound file.");
             }
 
+            SetOwner(ref _miniSectorOwners, _miniFat.Length, sector, entry);
             miniStream.AsSpan((int)offset, length).CopyTo(result.AsSpan(position));
             position += length;
             sector = sector < _miniFat.Length ? _miniFat[sector] : EndOfChain;

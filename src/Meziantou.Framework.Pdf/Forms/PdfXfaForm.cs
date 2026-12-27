@@ -47,10 +47,11 @@ public sealed class PdfXfaForm
         get
         {
             var result = new List<PdfXfaPacket>();
+            var source = new PdfXfaPacketSource();
             switch (_dictionary.GetResolved(XfaName))
             {
                 case PdfStream:
-                    var root = LoadSingleStream().Root;
+                    var root = source.LoadSingleStream(this).Root;
                     if (root is not null)
                     {
                         var index = 0;
@@ -59,7 +60,7 @@ public sealed class PdfXfaForm
                             if (result.Count >= MaxPackets)
                                 break;
 
-                            result.Add(new PdfXfaPacket(this, element.Name.LocalName, index++));
+                            result.Add(new PdfXfaPacket(this, source, element.Name.LocalName, index++));
                         }
                     }
 
@@ -70,7 +71,7 @@ public sealed class PdfXfaForm
                     {
                         if (array.GetResolved(i) is PdfString name && array.GetResolved(i + 1) is PdfStream stream)
                         {
-                            result.Add(new PdfXfaPacket(this, name.ToText(), stream));
+                            result.Add(new PdfXfaPacket(this, source, name.ToText(), stream));
                         }
                     }
 
@@ -312,20 +313,15 @@ public sealed class PdfXfaForm
         return current;
     }
 
-    internal XDocument LoadSingleStream()
-    {
-        if (_dictionary.GetResolved(XfaName) is not PdfStream stream)
-            throw new InvalidOperationException("The XFA form is not one stream");
+    internal XDocument LoadSingleStream() => PdfXfaXml.Load(GetSingleStream().GetDecodedData());
 
-        return PdfXfaXml.Load(stream.GetDecodedData());
-    }
+    /// <summary>Gets the stream of the XDP document.</summary>
+    /// <exception cref="InvalidOperationException">The packets are streams of their own, or the form was removed.</exception>
+    internal PdfStream GetSingleStream() => _dictionary.GetResolved(XfaName) as PdfStream ?? throw new InvalidOperationException("The XFA form is not one stream");
 
     internal void SaveSingleStream(XDocument document)
     {
-        if (_dictionary.GetResolved(XfaName) is not PdfStream stream)
-            throw new InvalidOperationException("The XFA form is not one stream");
-
-        stream.SetData(PdfXfaXml.Serialize(document));
+        GetSingleStream().SetData(PdfXfaXml.Serialize(document));
     }
 
     internal static XElement? GetPacketElement(XDocument xdp, int index) => xdp.Root?.Elements().ElementAtOrDefault(index);

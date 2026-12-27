@@ -330,6 +330,50 @@ public static partial class PdfFuzzTargets
         yield return ("same-start", [1, 128, 0, 128, 40, 200, 0, 128, 255]);
     }
 
+    /// <summary>The input is a list of ranges of codes: the value of each code is the one of the last range that contains it.</summary>
+    [FuzzTarget("pdf-range-map", MaxLength = 128)]
+    [FuzzSeedSource(nameof(GetRangeMapSeeds))]
+    internal static void RangeMapLookup(ReadOnlySpan<byte> data)
+    {
+        // The codes are around the first one, the middle and the last one
+        uint[] origins = [0, 0x8000_0000 - 32, uint.MaxValue - 63];
+        var map = new RangeMap<int>();
+        var ranges = new List<(uint Low, uint High)>();
+        for (var i = 0; i + 1 < data.Length; i += 2)
+        {
+            var low = origins[(data[i] >> 6) % 3] + (uint)(data[i] & 63);
+            var high = data[i + 1] == 255 ? uint.MaxValue : uint.Max(low, origins[(data[i + 1] >> 6) % 3] + (uint)(data[i + 1] & 63));
+            map.Add(low, high, ranges.Count);
+            ranges.Add((low, high));
+        }
+
+        map.Build();
+        foreach (var origin in origins)
+        {
+            for (var i = 0u; i < 64; i++)
+            {
+                var code = origin + i;
+                var expected = ranges.FindLastIndex(range => code >= range.Low && code <= range.High);
+                var found = map.TryFind(code, out var actual, out var low);
+                FuzzAssert.Equal(expected >= 0, found, "A code is not in the ranges of the map");
+                if (found)
+                {
+                    FuzzAssert.Equal(expected, actual, "The value of a code is not the one of the last range");
+                    FuzzAssert.Equal(ranges[expected].Low, low, "The first code of the range is not the one of the last range");
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetRangeMapSeeds()
+    {
+        yield return ("nested", [0, 63, 10, 20, 12, 14, 12, 12]);
+        yield return ("overlapping", [0, 20, 10, 30, 5, 12, 25, 40]);
+        yield return ("same", [5, 9, 5, 9, 5, 5, 9, 9]);
+        yield return ("adjacent", [0, 4, 5, 9, 10, 14]);
+        yield return ("last-code", [0, 255, 128, 191, 191, 255, 64, 128]);
+    }
+
     /// <summary>
     /// The input chooses the color of a rectangle: a spot color, a tiling pattern or a shading pattern, with bytes for its
     /// numbers. The page is equivalent to the page with other names for its resources, and not to the page where the

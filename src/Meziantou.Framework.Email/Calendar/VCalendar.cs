@@ -31,9 +31,14 @@ public sealed class VCalendar : CalendarComponent
 {
     private const long MaxSize = 64 * 1024 * 1024;
     private const int MaxDepth = 32;
+    private const int MaxCachedOccurrences = 1_000_000;
 
     private readonly ComponentIndex<VTimeZone> _timeZones;
     private readonly ComponentIndex<VEvent> _modifiedOccurrences;
+    private readonly Lock _seriesLock = new();
+    private readonly Dictionary<(string Uid, bool IsDate, bool IsUtc, string? TimeZoneId, VTimeZone? TimeZone), ModifiedOccurrences> _seriesOccurrences = [];
+    private (int Events, int TimeZones) _seriesVersion;
+    private int _seriesOccurrenceCount;
 
     /// <summary>Creates a calendar with the properties <c>VERSION:2.0</c> and <c>PRODID</c>.</summary>
     public VCalendar()
@@ -46,7 +51,7 @@ public sealed class VCalendar : CalendarComponent
     {
         Calendar = this;
         _timeZones = new(ComponentList, ["TZID"], timeZone => timeZone.Id);
-        _modifiedOccurrences = new(ComponentList, ["UID", "RECURRENCE-ID"], ev => ev.RecurrenceId is null ? null : ev.Uid);
+        _modifiedOccurrences = new(ComponentList, ["UID", "RECURRENCE-ID", "DTSTART", "SEQUENCE", "STATUS"], ev => ev.RecurrenceId is null ? null : ev.Uid);
         if (addDefaults)
         {
             Properties.Add(new ContentLine("VERSION", "2.0"));
@@ -83,7 +88,48 @@ public sealed class VCalendar : CalendarComponent
     public VTimeZone? FindTimeZone(string id) => _timeZones.FindFirst(id);
 
     /// <summary>Returns the events that replace an occurrence of a recurring event: the ones with its <c>UID</c> and a <c>RECURRENCE-ID</c>.</summary>
-    internal IReadOnlyList<VEvent> FindModifiedOccurrences(string uid) => _modifiedOccurrences.Find(uid);
+    /// <param name="ev">The recurring event.</param>
+    /// <param name="start">The start of <paramref name="ev"/>.</param>
+    /// <param name="timeZone">The time zone of <paramref name="start"/>, or <see langword="null"/>.</param>
+    internal ModifiedOccurrences FindModifiedOccurrences(VEvent ev, CalendarDateTime start, VTimeZone? timeZone)
+    {
+        if (ev.Uid is not { } uid || ev.RecurrenceId is not null || _modifiedOccurrences.FindFirst(uid) is null)
+        {
+            return ModifiedOccurrences.Empty;
+        }
+
+        // The other events with the same UID have the same occurrences: they are read once
+        if (_modifiedOccurrences.GetVersion() is not { } eventsVersion || _timeZones.GetVersion() is not { } timeZonesVersion)
+        {
+            return ModifiedOccurrences.Create(_modifiedOccurrences.Find(uid), ev, start, timeZone);
+        }
+
+        var version = (eventsVersion, timeZonesVersion);
+        var key = (uid, start.IsDate, start.IsUtc, timeZone is null ? null : start.TimeZoneId, timeZone);
+        lock (_seriesLock)
+        {
+            if (_seriesVersion == version && _seriesOccurrences.TryGetValue(key, out var cached) && cached.IsCurrent)
+            {
+                return cached;
+            }
+        }
+
+        var result = ModifiedOccurrences.Create(_modifiedOccurrences.Find(uid), ev, start, timeZone);
+        lock (_seriesLock)
+        {
+            if (_seriesVersion != version || _seriesOccurrenceCount > MaxCachedOccurrences)
+            {
+                _seriesOccurrences.Clear();
+                _seriesOccurrenceCount = 0;
+                _seriesVersion = version;
+            }
+
+            _seriesOccurrences[key] = result;
+            _seriesOccurrenceCount += result.Count;
+        }
+
+        return result;
+    }
 
     /// <summary>Adds a component, such as an event.</summary>
     /// <typeparam name="T">The type of the component.</typeparam>

@@ -275,7 +275,7 @@ public static class PdfOptimizer
         // form, which runs its scripts, such as those that calculate its value (/CO, 12.7.3).
         if (catalog.GetResolved(AcroFormName) is PdfDictionary form)
         {
-            var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+            var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
             var pending = new Stack<PdfArray>();
             foreach (var key in FieldListNames)
             {
@@ -297,7 +297,7 @@ public static class PdfOptimizer
                         PlanActions(field, field.GetText(FieldNameKey) is { } name ? $"the field {name}" : "a widget that is on no page", pageIndex: null, actions);
                     }
 
-                    if (field.GetResolved(PdfNames.Kids) is PdfArray kids)
+                    if (field.GetResolved(PdfNames.Kids) is PdfArray kids && visited.Add(kids))
                     {
                         pending.Push(kids);
                     }

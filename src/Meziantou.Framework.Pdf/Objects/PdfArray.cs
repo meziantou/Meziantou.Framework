@@ -57,6 +57,15 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
         _isTracked = true;
     }
 
+    /// <summary>Reports that another object replaces the array, or a change of its items.</summary>
+    internal void ReportChange()
+    {
+        if (_isTracked)
+        {
+            PdfObjectChangeTracker.ReportChange(_changeScope);
+        }
+    }
+
     /// <summary>Gets or sets the item at an index. The item is not resolved: it may be a <see cref="PdfReference"/>.</summary>
     /// <param name="index">The index.</param>
     /// <returns>The item.</returns>
@@ -190,9 +199,6 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     private void OnChanged()
     {
         Version++;
-        if (_isTracked)
-        {
-            PdfObjectChangeTracker.ReportChange(_changeScope);
-        }
+        ReportChange();
     }
 }

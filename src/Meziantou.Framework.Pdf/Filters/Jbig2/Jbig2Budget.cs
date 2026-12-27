@@ -15,8 +15,14 @@ namespace Meziantou.Framework.Pdf.Filters.Jbig2;
 /// is at most three times the pixels of its page, and 16 million units for its dictionaries and small pages; it is also
 /// at most 6 units per byte of the limit of the bitmaps.
 /// </para>
+/// <para>
+/// The limits are those of one stream: a page can have many. The work is also reported to <c>chargeWork</c> while the
+/// stream is decoded, for the limit of the page.
+/// </para>
 /// </remarks>
-internal sealed class Jbig2Budget(long maxMemory)
+/// <param name="maxMemory">The limit of the bytes of the bitmaps.</param>
+/// <param name="chargeWork">What counts the work of all the streams, or <see langword="null"/>. It can throw to stop the decoding.</param>
+internal sealed class Jbig2Budget(long maxMemory, Action<long>? chargeWork = null)
 {
     // The units of work (pixels decoded, bytes placed) per byte of the limit of the bitmaps
     private const long WorkPerByte = 6;
@@ -25,8 +31,12 @@ internal sealed class Jbig2Budget(long maxMemory)
     private const long WorkPerPagePixel = 3;
     private const long BaseWork = 1 << 24;
 
+    // The units of work that are reported together
+    private const long ReportedWork = 1 << 20;
+
     private long _memory;
     private long _work;
+    private long _pendingWork;
     private long _pageArea;
 
     /// <summary>Gets the memory charged: the bytes of the bitmaps.</summary>
@@ -60,7 +70,27 @@ internal sealed class Jbig2Budget(long maxMemory)
 
     public void ChargeWork(long pixels)
     {
-        _work += Math.Max(pixels, 1);
+        pixels = Math.Max(pixels, 1);
+        AddWork(pixels);
+        _pendingWork += pixels;
+        if (_pendingWork >= ReportedWork)
+        {
+            ReportWork();
+        }
+    }
+
+    /// <summary>Reports the work that is not reported yet.</summary>
+    public void ReportWork()
+    {
+        var work = _pendingWork;
+        _pendingWork = 0;
+        chargeWork?.Invoke(work);
+    }
+
+    /// <summary>Charges work that was done, and reported, for another stream.</summary>
+    public void AddWork(long pixels)
+    {
+        _work += pixels;
         if (_work > Math.Min(maxMemory * WorkPerByte, BaseWork + (WorkPerPagePixel * _pageArea)))
             throw new PdfResourceLimitException("The JBIG2 data decodes more pixels than its page needs, or than the limit allows");
     }

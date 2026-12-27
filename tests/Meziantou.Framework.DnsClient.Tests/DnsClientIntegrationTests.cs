@@ -1637,7 +1637,7 @@ public sealed class DnsClientIntegrationTests
         };
         await using var listener = await QuicListener.ListenAsync(new System.Net.Quic.QuicListenerOptions
         {
-            ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ListenEndPoint = QuicTestHelpers.GetUnusedLoopbackEndPoint(),
             ApplicationProtocols = [new SslApplicationProtocol("doq")],
             ConnectionOptionsCallback = (_, _, _) => ValueTask.FromResult(serverOptions),
         }, XunitCancellationToken);

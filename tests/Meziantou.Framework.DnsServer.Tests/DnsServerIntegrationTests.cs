@@ -1526,7 +1526,7 @@ public sealed class DnsServerIntegrationTests
         using var certificate = CreateSelfSignedCertificate();
         await using var squatter = await System.Net.Quic.QuicListener.ListenAsync(new System.Net.Quic.QuicListenerOptions
         {
-            ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ListenEndPoint = QuicTestHelpers.GetUnusedLoopbackEndPoint(),
             ApplicationProtocols = [new SslApplicationProtocol("doq")],
             ConnectionOptionsCallback = (_, _, _) => throw new InvalidOperationException("No connection is expected."),
         }, XunitCancellationToken);

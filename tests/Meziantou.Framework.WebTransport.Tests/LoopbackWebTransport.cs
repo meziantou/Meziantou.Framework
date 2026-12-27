@@ -29,7 +29,7 @@ internal sealed class LoopbackWebTransport : IAsyncDisposable
         var certificate = CreateCertificate();
         var options = new WebTransportListenerOptions
         {
-            ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ListenEndPoint = QuicTestHelpers.GetUnusedLoopbackEndPoint(),
             ServerCertificate = certificate,
         };
         configure?.Invoke(options);

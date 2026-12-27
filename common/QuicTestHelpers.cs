@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+
 namespace TestUtilities;
 
 internal static class QuicTestHelpers
@@ -13,5 +16,17 @@ internal static class QuicTestHelpers
             && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI"))
             && Environment.GetEnvironmentVariable(OptInVariable) is not "1";
         global::Xunit.Assert.SkipWhen(promptsFirewall, "The QUIC server would trigger a Windows firewall prompt. Set " + OptInVariable + "=1 to run this test.");
+    }
+
+    // A QUIC listener that uses the port 0 can share its port with another process on Linux: MsQuic sets SO_REUSEPORT on
+    // the sockets of the servers, and the system can give a port that has this option to several processes of the same user.
+    // The clients then reach the server of the other process, such as the same tests on another framework. The socket used
+    // here does not set the option, so the system gives it a port that no process uses.
+    public static IPEndPoint GetUnusedLoopbackEndPoint()
+    {
+        // MsQuic binds its sockets to the wildcard addresses
+        using var socket = new Socket(AddressFamily.InterNetworkV6, SocketType.Dgram, ProtocolType.Udp) { DualMode = true };
+        socket.Bind(new IPEndPoint(IPAddress.IPv6Any, 0));
+        return new IPEndPoint(IPAddress.Loopback, ((IPEndPoint)socket.LocalEndPoint!).Port);
     }
 }

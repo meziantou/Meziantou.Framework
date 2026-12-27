@@ -46,7 +46,6 @@ internal sealed partial class DrawingSession
     /// <exception cref="ArgumentException">A coordinate of the rectangle is not a finite number.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The opacity, the blend mode or the mask mode is not valid.</exception>
     /// <exception cref="ImageResourceLimitException">The images of the group exceed the limits of the image that is drawn on.</exception>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The session and the images are owned by the level of the layer, released by PopLayer.")]
     public DrawingSession PushGroup(RectangleD? bounds, double opacity, BlendMode blend, bool isIsolated, bool isKnockout, MaskMode maskMode)
     {
         _ = ImageEvaluator.GetOpacityCoverage(opacity, nameof(opacity));
@@ -126,7 +125,6 @@ internal sealed partial class DrawingSession
     /// <returns>The session the element is drawn by.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The opacity or the mask mode is not valid.</exception>
     /// <exception cref="ImageResourceLimitException">The image of the element exceeds the limits of the image that is drawn on.</exception>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The session and the images are owned by the level of the layer, released by PopLayer.")]
     public DrawingSession PushKnockoutElement(double opacity, MaskMode maskMode)
     {
         if (_group is not { IsKnockout: true } target || _layerDepth != 0)

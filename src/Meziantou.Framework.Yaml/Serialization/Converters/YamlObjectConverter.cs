@@ -1947,10 +1947,6 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         [UnconditionalSuppressMessage(
             "Trimming",
-            "IL2070",
-            Justification = "Contract discovery uses reflection and is only exercised by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
-        [UnconditionalSuppressMessage(
-            "Trimming",
             "IL2067",
             Justification = "Contract discovery and instance creation use reflection and are only exercised by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
         [UnconditionalSuppressMessage(
@@ -2450,10 +2446,6 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             "AOT",
             "IL3050",
             Justification = "Extension-data enumeration uses reflection and is only exercised by reflection-based serialization. NativeAOT scenarios should use source-generated metadata.")]
-        [UnconditionalSuppressMessage(
-            "Trimming",
-            "IL2060",
-            Justification = "Extension-data enumeration uses reflection and is only exercised by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
         private static Func<object, IEnumerable<KeyValuePair<string, object?>>> CreateReadOnlyDictionaryEnumerator(Type valueType)
         {
             var method = typeof(YamlObjectConverter<T>)

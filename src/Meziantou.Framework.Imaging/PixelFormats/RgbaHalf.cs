@@ -11,7 +11,6 @@ namespace Meziantou.Framework.Imaging;
 /// <see cref="Half"/> (11 significant bits, finite values up to 65,504). Components are stored in native endianness.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct RgbaHalf : IEquatable<RgbaHalf>
 {
     /// <summary>The red component.</summary>

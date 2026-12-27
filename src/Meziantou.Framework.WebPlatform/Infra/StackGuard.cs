@@ -79,9 +79,7 @@ internal static class StackGuard
             {
                 result = function();
             }
-#pragma warning disable CA1031 // The exception is rethrown by the waiting thread
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 exception = ExceptionDispatchInfo.Capture(ex);
             }

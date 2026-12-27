@@ -1,4 +1,3 @@
-#pragma warning disable CA2234 // Pass system uri objects instead of strings
 using Meziantou.Framework.Http.Recording;
 
 namespace Meziantou.Framework.Http.Samples;

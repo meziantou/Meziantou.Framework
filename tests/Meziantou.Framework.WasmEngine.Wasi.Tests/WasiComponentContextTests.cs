@@ -2002,7 +2002,6 @@ public sealed class WasiComponentContextTests
     }
 
     [Fact]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The component disposes the responses")]
     public void HttpClient_TheOpenRequestsAreLimitedAndClosedWithTheStore()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new WasiOptions { MaxConcurrentHttpRequests = -1 });
@@ -2054,7 +2053,6 @@ public sealed class WasiComponentContextTests
     }
 
     [Fact]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The component disposes the responses")]
     public void HttpClient_TheMemoryOfTheBodiesThatAreNotReadIsLimited()
     {
         var client = new WasiInMemoryHttpClient((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new OpenContent(new StrongBox<int>()) }));
@@ -2095,7 +2093,6 @@ public sealed class WasiComponentContextTests
     }
 
     [Fact]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The component disposes the responses")]
     public void HttpClient_AClientThatDoesNotReadTheBodyDoesNotBlockTheComponent()
     {
         var client = new WasiInMemoryHttpClient((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));

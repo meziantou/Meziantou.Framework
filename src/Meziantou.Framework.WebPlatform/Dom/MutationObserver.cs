@@ -340,9 +340,7 @@ public sealed class MutationObserver
                     eventLoop.QueueMicrotask(() => NotifyMutationObservers(eventLoop, notifySet, signalSet, index + 1));
                     throw;
                 }
-#pragma warning disable CA1031 // "report the exception": exceptions of callbacks do not stop the notification of the other observers
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     Scripting.ScriptErrors.Report(ex);
                 }

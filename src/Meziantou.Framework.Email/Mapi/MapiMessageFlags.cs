@@ -2,9 +2,7 @@ namespace Meziantou.Framework.Email.Mapi;
 
 /// <summary>The flags of a message (PidTagMessageFlags, [MS-OXCMSG] 2.2.1.6).</summary>
 [Flags]
-#pragma warning disable CA1711 // The name of the property is MessageFlags
 public enum MapiMessageFlags
-#pragma warning restore CA1711
 {
     /// <summary>No flag.</summary>
     None = 0,

@@ -2,9 +2,7 @@ namespace Meziantou.Framework.Email.Storage;
 
 /// <summary>The flags of a message of a Maildir folder: the letters after <c>:2,</c> in the name of its file.</summary>
 [Flags]
-#pragma warning disable CA1711 // The name of the type is the name of the concept
 public enum MaildirFlags
-#pragma warning restore CA1711
 {
     /// <summary>No flag.</summary>
     None = 0,

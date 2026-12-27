@@ -171,7 +171,6 @@ public sealed class ParallelConvolutionTests
     [Theory]
     [InlineData(PixelFormat.RgbaFloat)]
     [InlineData(PixelFormat.RgbaHalf)]
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void FloatingPointBoxBlursAndMediansDoNotDependOnTheWorkerCount(PixelFormat format)
     {
         if (format == PixelFormat.RgbaFloat)

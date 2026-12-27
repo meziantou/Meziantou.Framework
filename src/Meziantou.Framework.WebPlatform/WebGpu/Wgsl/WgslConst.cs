@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the values of the const-expressions
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 /// <summary>

@@ -128,7 +128,6 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     /// <summary>Indicates whether any pattern in the collection finds a match in the specified URL.</summary>
     /// <param name="url">The URL to test.</param>
     /// <returns><see langword="true"/> if any pattern matches; otherwise, <see langword="false"/>.</returns>
-    [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings")]
     public bool IsMatch(string url)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -171,7 +170,6 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     /// <summary>Returns the first pattern in the collection that matches the given URL.</summary>
     /// <param name="url">The URL to match against.</param>
     /// <returns>The first matching pattern, or <see langword="null"/> if no pattern matches.</returns>
-    [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings")]
     public UrlPattern? FindPattern(string url)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -207,7 +205,6 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     /// <remarks>
     /// <see href="https://urlpattern.spec.whatwg.org/#dom-urlpattern-exec">WHATWG URL Pattern Spec - exec method</see>
     /// </remarks>
-    [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings")]
     public UrlPatternResult? Match(string url)
     {
         ArgumentNullException.ThrowIfNull(url);

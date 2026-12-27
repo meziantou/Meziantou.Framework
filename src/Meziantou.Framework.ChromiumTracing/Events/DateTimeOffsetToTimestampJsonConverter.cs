@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace Meziantou.Framework.ChromiumTracing;
 
-[SuppressMessage("Usage", "CA1812:Avoid uninstantiated internal classes", Justification = "Instantiated dynamically")]
 internal sealed class DateTimeOffsetToTimestampJsonConverter : JsonConverter<DateTimeOffset>
 {
     // The Unix epoch keeps the timestamps below 2^53, the largest integer that the viewers written in JavaScript read

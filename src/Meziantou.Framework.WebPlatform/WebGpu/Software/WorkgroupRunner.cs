@@ -64,9 +64,7 @@ internal sealed class WorkgroupRunner<TState> : IDisposable
         {
             RunWorkgroups(isHelperThread: false);
         }
-#pragma warning disable CA1031 // The exception is rethrown once the other threads stopped
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             Fail(ex);
         }
@@ -86,9 +84,7 @@ internal sealed class WorkgroupRunner<TState> : IDisposable
             {
                 _budget.CheckInterrupt();
             }
-#pragma warning disable CA1031 // The exception is rethrown once the other threads stopped
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 Fail(ex);
             }
@@ -124,9 +120,7 @@ internal sealed class WorkgroupRunner<TState> : IDisposable
         catch (ShaderStoppedException)
         {
         }
-#pragma warning disable CA1031 // The exception is rethrown by the thread of the commands
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             Fail(ex);
         }

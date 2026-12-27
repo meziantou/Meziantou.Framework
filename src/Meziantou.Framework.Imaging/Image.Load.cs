@@ -411,7 +411,6 @@ public abstract partial class Image
     /// });
     /// </code>
     /// </example>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The new image is returned to the caller, or disposed when the conversion fails.")]
     public static Image ImportCustomPixelData<TPixel>(ReadOnlySpan<TPixel> source, int width, int height, int strideInPixels = 0, ImageConfiguration? configuration = null)
         where TPixel : unmanaged, ICustomPixel<TPixel>
     {

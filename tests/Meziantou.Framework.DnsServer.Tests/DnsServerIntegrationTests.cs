@@ -407,7 +407,6 @@ public sealed class DnsServerIntegrationTests
     }
 
     [Fact]
-    [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation")]
     public async Task Documentation_DnsOverHttps()
     {
         using var certificate = CreateSelfSignedCertificate();

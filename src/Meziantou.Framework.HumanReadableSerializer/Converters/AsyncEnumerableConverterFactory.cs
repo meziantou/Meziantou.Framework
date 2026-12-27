@@ -28,7 +28,6 @@ internal sealed class AsyncEnumerableConverterFactory : HumanReadableConverterFa
         return (HumanReadableConverter)Activator.CreateInstance(typeof(AsyncEnumerableConverter<>).MakeGenericType(GetValueType(typeToConvert)!))!;
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class AsyncEnumerableConverter<T> : HumanReadableConverter<IAsyncEnumerable<T>>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, IAsyncEnumerable<T>? value, HumanReadableSerializerOptions options)

@@ -130,9 +130,7 @@ internal sealed class ScriptElementCore(Element element)
             ScriptText = TrustedTypesAlgorithms.GetCompliantString(TrustedTypeName.TrustedScript, Element.NodeDocument, childTextContent, TextSinkName);
             return true;
         }
-#pragma warning disable CA1031 // The exceptions of the default policy are reported and the script does not run
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             // "If that algorithm threw an error, then return": the error of the default policy is reported
             if (ex is not TypeErrorException)
@@ -519,9 +517,7 @@ internal sealed class ScriptElementCore(Element element)
                 engine.FetchModuleScriptGraph(window, url.Serialize(), options.WithRootUrl(url), Element, script => window.QueueGlobalTask(() => MarkAsReady(script)));
             }
         }
-#pragma warning disable CA1031 // An exception thrown by the engine is a failure of the graph
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             Scripting.ScriptErrors.Report(ex, window);
             MarkAsReady(null);

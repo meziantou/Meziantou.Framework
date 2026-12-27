@@ -44,7 +44,6 @@ public sealed class ImageFrameCollection<TPixel> : ImageFrameCollection, IReadOn
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <summary>Enumerates the frames of an <see cref="ImageFrameCollection{TPixel}"/>.</summary>
-    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "Standard collection enumerator pattern.")]
     public new struct Enumerator : IEnumerator<ImageFrame<TPixel>>
     {
         private ImageFrameCollection.Enumerator _inner;

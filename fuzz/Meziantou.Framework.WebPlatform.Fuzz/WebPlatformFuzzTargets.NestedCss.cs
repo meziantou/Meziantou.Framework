@@ -66,9 +66,7 @@ public static partial class WebPlatformFuzzTargets
                 _ = document.GetStyleEngine().GetStyle(element).GetComputedValue(property);
                 result = supported + text;
             }
-#pragma warning disable CA1031 // The exception is rethrown by the calling thread
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 exception = ex;
             }

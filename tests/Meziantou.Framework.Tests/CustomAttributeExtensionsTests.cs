@@ -2,7 +2,6 @@ using System.Reflection;
 
 namespace Meziantou.Framework.Tests;
 
-#pragma warning disable CS0612 // Type or member is obsolete
 #pragma warning disable MA0070 // Obsolete attributes should include explanations
 #pragma warning disable CA1822 // Mark members as static
 

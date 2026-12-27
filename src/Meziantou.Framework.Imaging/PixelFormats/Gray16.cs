@@ -4,7 +4,6 @@ namespace Meziantou.Framework.Imaging;
 
 /// <summary>An opaque 16-bit grayscale pixel, stored in native endianness.</summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct Gray16 : IEquatable<Gray16>
 {
     /// <summary>The gray level (0 is black, 65535 is white), in the encoded (not linear) scale.</summary>

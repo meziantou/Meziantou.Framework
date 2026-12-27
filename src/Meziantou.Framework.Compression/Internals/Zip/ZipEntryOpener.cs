@@ -52,7 +52,6 @@ internal static class ZipEntryOpener
     public static async ValueTask<Stream> OpenAsync(bool async, ZipEntryInfo info, Stream raw, long uncompressedSize, ArchiveReaderOptions options, ZipEntryEndAction? onEnd, Func<bool>? isValid, Func<Stream>? createDecoder, CancellationToken cancellationToken)
     {
         // The streams are disposed by the returned stream, or by the catch block
-#pragma warning disable CA2000 // Dispose objects before losing scope
         Stream data = raw;
         try
         {
@@ -89,7 +88,6 @@ internal static class ZipEntryOpener
             raw.Dispose();
             throw;
         }
-#pragma warning restore CA2000
     }
 
     /// <summary>

@@ -230,9 +230,7 @@ internal sealed class DnsUdpListener : BackgroundService
                 _pendingRequests.Begin();
 
                 // Fire and forget to handle concurrent requests
-#pragma warning disable CA2025 // The socket outlives the task
                 _ = HandleRequestAsync(socket, buffer.AsSpan(0, receivedBytes).ToArray(), remoteEndPoint, packetInformation, stoppingToken);
-#pragma warning restore CA2025
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

@@ -6,9 +6,7 @@ namespace Meziantou.Framework.Pdf;
 /// must.
 /// </summary>
 [Flags]
-#pragma warning disable CA1714 // Flags enums should have plural names: the name is plural
 public enum PdfPermissions
-#pragma warning restore CA1714
 {
     /// <summary>No operation.</summary>
     None = 0,

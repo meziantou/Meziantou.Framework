@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -123,7 +122,6 @@ public static class NodeJsFuzzTargets
         }
     }
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The caller checks the exception")]
     private static Exception? GetException(Task task)
     {
         try

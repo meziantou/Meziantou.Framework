@@ -39,7 +39,6 @@ internal sealed class AsyncEnumerableKeyValuePairConverterFactory : HumanReadabl
         return null;
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class AsyncEnumerableKeyValuePairConverter<T> : HumanReadableConverter<IAsyncEnumerable<KeyValuePair<string, T>>>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, IAsyncEnumerable<KeyValuePair<string, T>>? value, HumanReadableSerializerOptions options)

@@ -4,7 +4,7 @@ using Meziantou.Framework.Win32.ProjectedFileSystem;
 [assembly: SupportedOSPlatform("windows10.0.17763")]
 
 // The example is a complete program: the file system type follows the top-level statements
-#pragma warning disable CA1050, MA0047, MA0048
+#pragma warning disable MA0047, MA0048
 
 #region ProjectedFileSystemBase_Usage
 var rootPath = @"C:\MyVirtualFS";

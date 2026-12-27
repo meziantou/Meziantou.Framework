@@ -3,9 +3,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
-#pragma warning disable IDE1006 // Naming Styles
 namespace Meziantou.Extensions.Logging.Xunit.v3;
-#pragma warning restore IDE1006
 
 /// <summary>Provides an implementation of <see cref="ILoggerProvider"/> that creates loggers writing to xUnit.net's <see cref="ITestOutputHelper"/>.</summary>
 /// <example>

@@ -284,22 +284,18 @@ public sealed class YamlSerializerCollectionSupportReflectionTests
 
     private sealed class ReadOnlySetPayload
     {
-        [SuppressMessage("Performance", "CA1859: Use concrete types when possible for improved performance", Justification = "Test class")]
         public IReadOnlySet<string>? Tags { get; set; }
     }
 
     private sealed class ReadOnlySetReferencePayload
     {
-        [SuppressMessage("Performance", "CA1859: Use concrete types when possible for improved performance", Justification = "Test class")]
         public IReadOnlySet<int>? Primary { get; set; }
 
-        [SuppressMessage("Performance", "CA1859: Use concrete types when possible for improved performance", Justification = "Test class")]
         public IReadOnlySet<int>? Secondary { get; set; }
     }
 
     private sealed class PopulateReadOnlySetPayload
     {
-        [SuppressMessage("Performance", "CA1859: Use concrete types when possible for improved performance", Justification = "Test class")]
         [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
         public IReadOnlySet<string> Tags { get; } = new HashSet<string>(StringComparer.Ordinal);
     }
@@ -323,7 +319,6 @@ public sealed class YamlSerializerCollectionSupportReflectionTests
         [SuppressMessage("Performance", "CA1859: Use concrete types when possible for improved performance", Justification = "Test class")]
         public IDictionary<int, string>? Primary { get; set; }
 
-        [SuppressMessage("Performance", "CA1859: Use concrete types when possible for improved performance", Justification = "Test class")]
         public IDictionary<int, string>? Secondary { get; set; }
     }
 
@@ -332,7 +327,6 @@ public sealed class YamlSerializerCollectionSupportReflectionTests
         [SuppressMessage("Performance", "CA1859:Use concrete types when possible for improved performance", Justification = "Test class")]
         public IReadOnlyDictionary<TestColor, int>? Primary { get; set; }
 
-        [SuppressMessage("Performance", "CA1859:Use concrete types when possible for improved performance", Justification = "Test class")]
         public IReadOnlyDictionary<TestColor, int>? Secondary { get; set; }
     }
 

@@ -554,9 +554,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             {
                 read = reader.ReadAsync();
             }
-#pragma warning disable CA1031 // A failure of the body errors the stream
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 read = Task.FromException<ReadOnlyMemory<byte>?>(ex);
             }

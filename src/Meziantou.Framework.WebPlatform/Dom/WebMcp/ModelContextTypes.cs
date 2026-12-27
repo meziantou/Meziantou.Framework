@@ -53,9 +53,7 @@ public sealed class ToolExecuteCallbackOptions
 /// <param name="options">The options of the execution.</param>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#callbackdef-toolexecutecallback"/>
 [IdlInterface("ToolExecuteCallback", "https://webmachinelearning.github.io/webmcp/#callbackdef-toolexecutecallback")]
-#pragma warning disable CA1711 // The name of the IDL callback function
 public delegate Task<object?> ToolExecuteCallback(object inputObject, ToolExecuteCallbackOptions options);
-#pragma warning restore CA1711
 
 /// <summary>A tool registered with <see cref="ModelContext.RegisterTool"/> (https://webmachinelearning.github.io/webmcp/#dictdef-modelcontexttool).</summary>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#dictdef-modelcontexttool"/>

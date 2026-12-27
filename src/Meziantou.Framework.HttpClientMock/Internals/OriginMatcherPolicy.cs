@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Routing.Matching;
 namespace Meziantou.Framework.Internals;
 
 // RequireHost is not used because it does not support IPv6 addresses, and matches every port when the URL has none
-[SuppressMessage("Performance", "CA1812", Justification = "Use by dependency injection")]
 internal sealed class OriginMatcherPolicy : MatcherPolicy, IEndpointSelectorPolicy
 {
     public override int Order => 0;

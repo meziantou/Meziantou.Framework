@@ -53,9 +53,7 @@ internal static class CodeCache
         {
             return typeof(CodeCache).Module.ModuleVersionId.ToByteArray();
         }
-#pragma warning disable CA1031 // A platform without the identity of the module uses the version of the assembly
         catch (Exception)
-#pragma warning restore CA1031
         {
             var version = typeof(CodeCache).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
             return SHA256.HashData(Encoding.UTF8.GetBytes(version))[..EngineIdSize];

@@ -86,9 +86,7 @@ public sealed class LockManagerSnapshot
 /// <param name="lock">The granted lock; null when the lock is not available and the <see cref="LockOptions.IfAvailable"/> option is set.</param>
 /// <seealso href="https://w3c.github.io/web-locks/#callbackdef-lockgrantedcallback"/>
 [IdlInterface("LockGrantedCallback", "https://w3c.github.io/web-locks/#callbackdef-lockgrantedcallback")]
-#pragma warning disable CA1711 // The name of the IDL callback function
 public delegate Task<object?> LockGrantedCallback(WebLock? @lock);
-#pragma warning restore CA1711
 
 /// <summary>
 /// A granted lock (https://w3c.github.io/web-locks/#api-lock): the <c>Lock</c> interface, named <c>WebLock</c> in .NET as
@@ -560,9 +558,7 @@ internal sealed class LockManagerState
         {
             waiting = request.Callback(heldLock is null ? null : new WebLock(heldLock.Name, heldLock.Mode)) ?? Task.FromResult<object?>(null);
         }
-#pragma warning disable CA1031 // The exception of the callback rejects the promise of the request
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             waiting = Task.FromException<object?>(ex);
         }

@@ -255,7 +255,6 @@ public sealed class AsyncReaderWriterLock
     /// <remarks>Only the first disposal of a releaser releases the lock. Disposing the same releaser again, or disposing
     /// a copy of an already-disposed releaser, does nothing instead of releasing an acquisition made in the meantime.</remarks>
     [StructLayout(LayoutKind.Auto)]
-    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "<Pending>")]
     public readonly struct Releaser : IDisposable
     {
         // Identifies the acquisition this releaser was handed out for, and carries everything needed to release it.

@@ -1,4 +1,3 @@
-#pragma warning disable MA0004 // Use Task.ConfigureAwait
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text;

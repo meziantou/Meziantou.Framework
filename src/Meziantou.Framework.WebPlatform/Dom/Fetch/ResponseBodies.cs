@@ -58,9 +58,7 @@ internal static class ResponseBodies
             {
                 await body.GetAsyncEnumerator(CancellationToken.None).DisposeAsync().ConfigureAwait(false);
             }
-#pragma warning disable CA1031 // The body is not needed
             catch (Exception)
-#pragma warning restore CA1031
             {
             }
         }
@@ -91,9 +89,7 @@ internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> 
         {
             cancellation.Cancel();
         }
-#pragma warning disable CA1031 // The body was read (the source is disposed), or a callback of the loader failed
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
 

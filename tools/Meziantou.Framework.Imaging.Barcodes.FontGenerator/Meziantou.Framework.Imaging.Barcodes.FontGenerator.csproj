@@ -10,8 +10,8 @@
     <ValidateProjectTargets>false</ValidateProjectTargets>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <!-- MA0048, MA0051: the glyph transcriptions are long methods with small records next to them; CA1814: the skeleton is a grid -->
-    <NoWarn>$(NoWarn);MA0048;MA0051;CA1814</NoWarn>
+    <!-- MA0048: the glyph transcriptions have small records next to them; CA1814: the skeleton is a grid -->
+    <NoWarn>$(NoWarn);MA0048;CA1814</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

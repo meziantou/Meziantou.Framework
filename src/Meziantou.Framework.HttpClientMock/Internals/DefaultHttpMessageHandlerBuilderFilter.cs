@@ -11,7 +11,6 @@ namespace Meziantou.Framework.Internals;
 /// A filter runs before the configuration of the client. Otherwise, this handler would replace the one that the services
 /// of the mock set (AddHttpClient(""), ConfigureHttpClientDefaults), and the requests would reach the network.
 /// </remarks>
-[SuppressMessage("Performance", "CA1812", Justification = "Use by dependency injection")]
 internal sealed class DefaultHttpMessageHandlerBuilderFilter : IHttpMessageHandlerBuilderFilter
 {
     public Action<HttpMessageHandlerBuilder> Configure(Action<HttpMessageHandlerBuilder> next)

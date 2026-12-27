@@ -401,9 +401,7 @@ public sealed class LayoutChild
             {
                 data = context.GlobalScope.SerializeData(constraints.Data);
             }
-#pragma warning disable CA1031 // The exception of the serialization (a DataCloneError) rejects the promise
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 return Task.FromException<LayoutFragment>(ex);
             }

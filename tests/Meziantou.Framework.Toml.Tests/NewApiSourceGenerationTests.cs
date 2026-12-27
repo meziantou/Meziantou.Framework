@@ -375,9 +375,9 @@ public struct GeneratedIncludedNonPublicSetterStruct
     public int PrivateSet { get; private set; }
 
     [TomlInclude]
-#pragma warning disable IDE0044, CS0649 // Set by the serializer
+#pragma warning disable IDE0044 // Set by the serializer
     private int _privateField;
-#pragma warning restore IDE0044, CS0649
+#pragma warning restore IDE0044
 
     public readonly int GetPrivateField() => _privateField;
 }
@@ -754,10 +754,8 @@ internal sealed partial class TestTomlSerializerContextPascalCase : TomlSerializ
 
 internal sealed class GeneratedMemberSelectionModel
 {
-#pragma warning disable CA1051 // The test needs public fields
     public int Field = 1;
     public readonly int ReadOnlyField = 2;
-#pragma warning restore CA1051
 
     public int GetOnly { get; } = 3;
 
@@ -767,9 +765,7 @@ internal sealed class GeneratedMemberSelectionModel
 internal sealed class GeneratedIncludedReadOnlyFieldModel
 {
     [TomlInclude]
-#pragma warning disable CA1051 // The test needs public fields
     public readonly int ReadOnlyField = 2;
-#pragma warning restore CA1051
 }
 
 [TomlSerializable(typeof(GeneratedMemberSelectionModel))]
@@ -2811,9 +2807,9 @@ public sealed class GeneratedConstNewDerived : GeneratedNonHidingBase
 
 public sealed class GeneratedInternalNewDerived : GeneratedNonHidingBase
 {
-#pragma warning disable CS0649, IDE0044, IDE1006 // The member only needs to exist, with the name of the base member
+#pragma warning disable CS0649, IDE1006 // The member only needs to exist, with the name of the base member
     internal new int X;
-#pragma warning restore CS0649, IDE0044, IDE1006
+#pragma warning restore CS0649, IDE1006
 }
 
 public class GeneratedNonHidingGenericBase<T>

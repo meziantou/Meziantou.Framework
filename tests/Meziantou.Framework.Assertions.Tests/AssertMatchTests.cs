@@ -103,7 +103,6 @@ public sealed partial class AssertMatchTests
     }
 
     [Fact]
-    [SuppressMessage("Security", "MA0009:Add regex evaluation timeout", Justification = "The test checks the default timeout")]
     public void Pattern_UsesTheDefaultMatchTimeout()
     {
         // Guards against a regular expression created before the module initializer, as the pattern below would then run for hours

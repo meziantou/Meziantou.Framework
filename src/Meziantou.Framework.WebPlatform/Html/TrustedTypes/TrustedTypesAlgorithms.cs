@@ -271,9 +271,7 @@ internal static class TrustedTypesAlgorithms
         {
             convertedScriptSource = ProcessValueWithDefaultPolicy(TrustedTypeName.TrustedScript, TrustedTypePolicyFactory.Get(document), encodedScriptSource, "Location href");
         }
-#pragma warning disable CA1031 // An exception thrown by the default policy is a violation
         catch (Exception)
-#pragma warning restore CA1031
         {
             convertedScriptSource = null;
         }

@@ -261,7 +261,6 @@ internal sealed class Ktx2CollectionCache : IDisposable
         }
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The copy and the charge are returned to the caller, or the charge is disposed when the copy fails.")]
     private static (PooledBuffer Buffer, long Offset, AllocationCharge? RestOfLevel) CopyImage(PooledBuffer level, Ktx2Level entry, int offset, int length, AllocationScope scope)
     {
         var rest = scope.Charge(Math.Max(0, scope.GetChargedSize(entry.UncompressedLength) - scope.GetChargedSize(length)), AllocationKind.DecoderState);

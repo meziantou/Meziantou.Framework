@@ -75,7 +75,6 @@ public static class SemaphoreSlimExtensions
     }
 
     /// <summary>Represents a disposable struct that releases a semaphore when disposed. Every copy of the struct releases the semaphore, so dispose exactly one copy exactly once.</summary>
-    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "<Pending>")]
     public readonly struct SemaphoreDisposer : IDisposable
     {
         // Nullable so the default instance, which never acquired a semaphore, disposes without throwing.

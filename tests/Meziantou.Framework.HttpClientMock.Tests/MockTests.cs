@@ -509,7 +509,6 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [SuppressMessage("Usage", "ASP0022:Route conflict detected between route handlers", Justification = "false-positive")]
     public async Task MultipleMocks()
     {
         using var logger1 = new InMemoryLoggerProvider();
@@ -1296,7 +1295,6 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
 
     private sealed class SlowHostedService : IHostedService
     {
-        [SuppressMessage("Reliability", "CA2007:Consider calling ConfigureAwait on the awaited task", Justification = "The service resumes on the current synchronization context")]
         public async Task StartAsync(CancellationToken cancellationToken) => await Task.Delay(50, cancellationToken);
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

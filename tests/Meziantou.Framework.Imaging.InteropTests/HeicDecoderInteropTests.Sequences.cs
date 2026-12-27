@@ -345,7 +345,6 @@ public sealed partial class HeicDecoderInteropTests
             Assert.Equal(i, closest, message: $"{name}: the image {i} of heif-dec is the image {closest} of the reference decoders.");
         }
 
-#pragma warning disable CS0162 // Unreachable code: one of the two branches, by the value of the constant
         if (usesInterPrediction && !InterPredictionIsDecoded)
         {
             var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(path).Dispose());
@@ -354,7 +353,6 @@ public sealed partial class HeicDecoderInteropTests
             WriteOutput($"{name}: {frameCount} frames, slice types {string.Join(' ', sliceTypes)}, presentation order {string.Join(' ', order.Select(entry => entry.SampleIndex))}: rejected, inter prediction is not decoded ({exception.Message})");
             return [];
         }
-#pragma warning restore CS0162
 
         using var image = Image.Load(path);
         Assert.Equal(ImageFormat.Heic, image.Metadata.SourceFormat);

@@ -192,7 +192,6 @@ public sealed class MediaTagInfo
     /// written while the property is unchanged.
     /// </para>
     /// </remarks>
-    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "null keeps the fields of the file")]
     public IList<MediaNativeField>? NativeFields { get; set; }
 
     /// <summary>Gets or sets the source format that the tags were read from.</summary>

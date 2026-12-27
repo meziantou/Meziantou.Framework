@@ -251,9 +251,7 @@ public sealed class BatteryManager : EventTarget
         {
             status = provider.GetStatus();
         }
-#pragma warning disable CA1031 // An error of the provider keeps the last status
         catch (Exception)
-#pragma warning restore CA1031
         {
             return;
         }

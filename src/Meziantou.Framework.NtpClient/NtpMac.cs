@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Meziantou.Framework.Ntp;
@@ -83,8 +82,6 @@ internal static class NtpMac
         return CryptographicOperations.FixedTimeEquals(expected, packet.Slice(macOffset + KeyIdSize, digestSize));
     }
 
-    [SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms", Justification = "RFC 5905 defines the SHA-1 MAC; the caller chooses it to interoperate with servers that support nothing else")]
-    [SuppressMessage("Security", "CA5351:Do Not Use Broken Cryptographic Algorithms", Justification = "RFC 5905 defines the MD5 MAC; the caller chooses it to interoperate with servers that support nothing else")]
     private static void ComputeDigest(NtpAuthenticationKey key, ReadOnlySpan<byte> data, Span<byte> destination)
     {
         if (key.Algorithm is NtpAuthenticationAlgorithm.AesCmac)

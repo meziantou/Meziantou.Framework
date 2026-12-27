@@ -433,9 +433,7 @@ internal sealed class ComponentStoreState : IDisposable
             {
                 handle.Type.HostDestructor!(handle.Resource);
             }
-#pragma warning disable CA1031 // The other destructors run, then the exception is thrown
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 (exceptions ??= []).Add(ex);
             }
@@ -591,7 +589,6 @@ internal sealed class ContinuationAbandonedException : Exception
 /// The signals between a worker and the thread that resumes its continuation. They belong to the worker, which runs many
 /// short continuations: the first wait on a new semaphore is slow.
 /// </summary>
-[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "A thread can wait for a semaphore until the store is disposed")]
 internal sealed class ContinuationSignals
 {
     /// <summary>Released to let the blocked body continue.</summary>
@@ -664,9 +661,7 @@ internal sealed class Continuation(ComponentThread thread)
         {
             // Nothing waits for the continuation: its store is disposed
         }
-#pragma warning disable CA1031 // The exception is thrown by the thread that resumed the continuation
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             _error = ex;
         }

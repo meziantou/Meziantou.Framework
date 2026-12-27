@@ -242,9 +242,7 @@ public sealed class LayoutWorkletGlobalScope : WorkletGlobalScope
         {
             instance = definition.ClassConstructor.Construct();
         }
-#pragma warning disable CA1031 // An exception of the constructor is reported, and the box falls back to the flow layout
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             definition.IsConstructorValid = false;
             definition.ClassConstructor.ReportException(ex);

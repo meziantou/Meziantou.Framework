@@ -166,7 +166,6 @@ public static class HumanReadableHttpExtensions
         return value is not HttpHeaders httpHeaders || httpHeaders.NonValidated.Count is 0;
     }
 
-    [SuppressMessage("Performance", "CA1812")]
     private sealed class RequestMessageAsUriConverter : HumanReadableConverter<HttpRequestMessage>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, HttpRequestMessage? value, HumanReadableSerializerOptions options)

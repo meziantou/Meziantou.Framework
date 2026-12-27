@@ -119,9 +119,7 @@ internal static class Fetching
         {
             completion.TrySetResult(await task.ConfigureAwait(false));
         }
-#pragma warning disable CA1031 // The exception is given to the deferred task
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             completion.TrySetException(ex);
         }
@@ -208,9 +206,7 @@ internal static class Fetching
         {
             return FetchAsync(request, cancellationToken);
         }
-#pragma warning disable CA1031 // A failure of the fetch is a network error
         catch (Exception)
-#pragma warning restore CA1031
         {
             return Task.FromResult(FetchResponse.NetworkError());
         }
@@ -372,9 +368,7 @@ internal static class Fetching
         {
             return DiscardUnusedBodyAsync(request, Core());
         }
-#pragma warning disable CA1031 // A failure of the fetch is a network error
         catch (Exception)
-#pragma warning restore CA1031
         {
             return Task.FromResult(FetchResponse.NetworkError());
         }
@@ -1382,9 +1376,7 @@ internal static class Fetching
                     ClientHints.ProcessResponse(request, response);
                 }
             }
-#pragma warning disable CA1031 // A failure of the revalidation keeps the stored response
             catch (Exception)
-#pragma warning restore CA1031
             {
             }
             finally
@@ -2187,9 +2179,7 @@ internal static class Fetching
         {
             resource?.Connection?.Dispose();
         }
-#pragma warning disable CA1031 // The connection is not used
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
     }
@@ -2205,9 +2195,7 @@ internal static class Fetching
         {
             response = load(request, cancellationToken);
         }
-#pragma warning disable CA1031 // An exception thrown by the loader is a network error
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             request.LoaderException = ex;
             return Task.FromResult<DocumentResource?>(null);
@@ -2240,9 +2228,7 @@ internal static class Fetching
                 task.Wait(cancellationToken);
                 return task.GetAwaiter().GetResult();
             }
-#pragma warning disable CA1031 // An exception thrown by the loader is a network error
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 request.LoaderException = ex;
                 return null;
@@ -2255,9 +2241,7 @@ internal static class Fetching
             {
                 return completedResponse.Result;
             }
-#pragma warning disable CA1031 // An exception thrown by the loader (including a cancellation) is a network error
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 request.LoaderException = ex;
                 return null;

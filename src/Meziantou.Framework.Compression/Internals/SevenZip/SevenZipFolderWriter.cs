@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
@@ -7,7 +6,6 @@ namespace Meziantou.Framework.Compression.Internals.SevenZip;
 /// Writes the content of entries to folders, one entry at a time: an entry is appended to the current (solid) folder, or
 /// starts a new one when the folder is full or uses other filters. Packed folders of another archive can be copied as-is.
 /// </summary>
-[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Abandon releases the output")]
 internal sealed class SevenZipFolderWriter
 {
     private const int CopyBufferSize = 81920;

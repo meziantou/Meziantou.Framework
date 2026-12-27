@@ -1,8 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 
-#pragma warning disable CA1819 // Properties should not return arrays
-
 namespace Meziantou.Framework.Imaging.TestHarness.Dng;
 
 /// <summary>

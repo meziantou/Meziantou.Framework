@@ -55,9 +55,7 @@ internal sealed class WebTransportHostStream
         {
             result = new ReadResult(Chunk: null, IsReset: true, ex.ErrorCode, IsFailure: false);
         }
-#pragma warning disable CA1031 // The session is closed: the stream is errored by the cleanup of the session
         catch (Exception)
-#pragma warning restore CA1031
         {
             result = new ReadResult(Chunk: null, IsReset: false, ErrorCode: null, IsFailure: true);
         }
@@ -84,9 +82,7 @@ internal sealed class WebTransportHostStream
         {
             result = new WriteResult(IsSuccess: false, IsStopSending: true, ex.ErrorCode);
         }
-#pragma warning disable CA1031 // The session is closed: the stream is errored by the cleanup of the session
         catch (Exception)
-#pragma warning restore CA1031
         {
             result = new WriteResult(IsSuccess: false, IsStopSending: false, ErrorCode: null);
         }
@@ -111,9 +107,7 @@ internal sealed class WebTransportHostStream
         {
             _session.QueueTask(() => callback(ex.ErrorCode));
         }
-#pragma warning disable CA1031 // The writes ended otherwise
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
     }
@@ -148,9 +142,7 @@ internal sealed class WebTransportHostStream
         {
             await _stream.DisposeAsync().ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // The stream is released anyway
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
     }

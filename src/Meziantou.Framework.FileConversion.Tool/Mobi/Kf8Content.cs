@@ -324,11 +324,9 @@ internal sealed partial class Kf8Content
         return true;
     }
 
-    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
     [GeneratedRegex("""kindle:embed:(?<index>[0-9A-Va-v]{1,10})(?:\?mime=[^"'()\s<>]*)?""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex EmbedRegex();
 
-    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
     [GeneratedRegex("""kindle:flow:(?<index>[0-9A-Va-v]{1,10})(?:\?mime=(?<mime>[^"'()\s<>]*))?""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex FlowRegex();
 
@@ -336,7 +334,6 @@ internal sealed partial class Kf8Content
     [GeneratedRegex("""<img\b[^<>]*kindle:flow:(?<index>[0-9A-Va-v]{1,10})\?mime=image/svg\+xml[^<>]*>""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
     private static partial Regex SvgImageRegex();
 
-    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
     [GeneratedRegex("""kindle:pos:fid:(?<fid>[0-9A-Va-v]{1,10}):off:(?<offset>[0-9A-Va-v]{1,10})""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex PositionRegex();
 
@@ -344,7 +341,6 @@ internal sealed partial class Kf8Content
     [GeneratedRegex("""<[A-Za-z][^<>]*\s(?:id|name)\s*=\s*["'](?<id>[^"'<>]*)["']""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex IdRegex();
 
-    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
     [GeneratedRegex("""<body\b""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BodyRegex();
 

@@ -2412,7 +2412,6 @@ public sealed class CanvasTests : IDisposable
     }
 #pragma warning restore WEBPLATEXP0021
 
-#pragma warning disable WEBPLATEXP0023
     [Theory]
     [InlineData("<img src='/a.png' style='display: block'>", "painted")]
     [InlineData("<img src='https://other.example/a.png' style='display: block'>", "omitted")]
@@ -3053,5 +3052,4 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([0, 255, 0, 255], GetPixel(context, 15, 15));
         Assert.Equal([0, 0, 255, 255], GetPixel(context, 7, 32));
     }
-#pragma warning restore WEBPLATEXP0023
 }

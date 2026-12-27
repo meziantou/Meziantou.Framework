@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the unions of WebGPU
 using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.WebCodecs;

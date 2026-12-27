@@ -94,7 +94,6 @@ public class ExpressionCollectionStatement : Statement, IEnumerable<Expression>
         item.Parent = null;
     }
 
-    [SuppressMessage("Style", "IDE0016:Use 'throw' expression", Justification = "It would change the behavior")]
     public Expression this[int index]
     {
         get => _expressions[index];

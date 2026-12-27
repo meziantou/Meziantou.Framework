@@ -40,7 +40,6 @@ internal sealed class CSharpUnionConverterFactory : HumanReadableConverterFactor
         return false;
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class CSharpUnionConverter<T> : HumanReadableConverter<T>
     {
         private readonly PropertyInfo _valueProperty;

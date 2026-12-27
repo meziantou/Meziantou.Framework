@@ -404,7 +404,6 @@ internal sealed class NodeJsChannel
     }
 
     // Whatever the reason why the connection cannot be read anymore, the host is notified, as the pending calls would never complete
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to the callers")]
     private async Task ReadMessagesAsync()
     {
         Exception? error = null;
@@ -606,7 +605,6 @@ internal sealed class NodeJsChannel
         }
     }
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception of the delegate is reported to the JavaScript code")]
     private async Task InvokeCallbackAsync(long call, JSCallback? callback, JsonElement[] arguments)
     {
         // The calls made by the delegate do not wait for the concurrency limit held by the call waiting for it
@@ -644,7 +642,6 @@ internal sealed class NodeJsChannel
     }
 
     // The JavaScript promise would never complete without a result, so what cannot be serialized is replaced by an error that can be
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to the JavaScript code")]
     private PooledBufferWriter SerializeCallbackResult(long call, JsonNode? result, Exception? error)
     {
         if (error is null)

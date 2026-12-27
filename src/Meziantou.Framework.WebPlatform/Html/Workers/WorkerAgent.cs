@@ -219,9 +219,7 @@ internal sealed class WorkerAgent
             ScriptEngine = _ownerScriptEngine?.CreateWorkerScriptEngine(_termination.Token);
             EventLoop.RunWorker(() => _closing, _termination.Token);
         }
-#pragma warning disable CA1031 // The thread of a worker must not end the process
         catch (Exception)
-#pragma warning restore CA1031
         {
             // The exceptions of a terminated worker are ignored. An exception that is not an error of a script (e.g. a
             // constraint of the script engine) ends the worker, as if the agent had crashed
@@ -269,9 +267,7 @@ internal sealed class WorkerAgent
             {
                 ScriptEngine?.DestroyRealm(global);
             }
-#pragma warning disable CA1031 // The engine is released anyway
             catch (Exception)
-#pragma warning restore CA1031
             {
             }
         }
@@ -670,9 +666,7 @@ internal static class WorkerScriptFetching
         {
             fetch = Fetching.FetchAsync(request, cancellationToken);
         }
-#pragma warning disable CA1031 // A failure of the fetch is a network error
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             fetch = Task.FromException<FetchResponse>(ex);
         }
@@ -736,9 +730,7 @@ internal static class WorkerScriptFetching
         {
             response = Fetching.FetchAsync(request, CancellationToken.None).GetAwaiter().GetResult();
         }
-#pragma warning disable CA1031 // A failure of the fetch is a network error
         catch (Exception)
-#pragma warning restore CA1031
         {
             response = FetchResponse.NetworkError();
         }

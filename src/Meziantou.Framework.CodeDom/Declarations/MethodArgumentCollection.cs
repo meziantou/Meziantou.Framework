@@ -113,7 +113,6 @@ public class MethodArgumentCollection : CodeObject, IList<MethodArgumentDeclarat
         Detach(item);
     }
 
-    [SuppressMessage("Style", "IDE0016:Use 'throw' expression", Justification = "It would change the behavior")]
     public MethodArgumentDeclaration this[int index]
     {
         get => _list[index];

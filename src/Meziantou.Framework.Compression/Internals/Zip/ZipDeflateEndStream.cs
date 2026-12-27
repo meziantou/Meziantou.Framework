@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.Deflate64;
 using Meziantou.Framework.Compression.Internals.IO;
 
@@ -12,10 +11,8 @@ namespace Meziantou.Framework.Compression.Internals.Zip;
 /// </summary>
 internal sealed class ZipDeflateEndStream : ReadOnlyStreamBase
 {
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The reader owns the input")]
     private readonly PushbackStream _input;
 
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The reader owns the decoder")]
     private readonly Deflate64DecoderStream _decoder;
     private bool _ended;
 

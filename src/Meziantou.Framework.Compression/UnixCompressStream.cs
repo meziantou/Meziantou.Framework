@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.Lzw;
 
 namespace Meziantou.Framework.Compression;
@@ -14,7 +13,6 @@ namespace Meziantou.Framework.Compression;
 /// </remarks>
 public sealed class UnixCompressStream : Stream
 {
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed unless the stream stays open")]
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
     private readonly UnixCompressDecoderStream _decoder;

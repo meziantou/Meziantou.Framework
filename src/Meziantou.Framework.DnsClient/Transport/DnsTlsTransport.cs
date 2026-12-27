@@ -28,7 +28,6 @@ internal sealed class DnsTlsTransport : IDnsTransport, IDnsStreamTransport
         return _connections.SendAsync(query, cancellationToken);
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The connection owns the stream and the client")]
     public async Task<DnsStreamConnection> ConnectAsync(CancellationToken cancellationToken)
     {
         var client = new TcpClient { NoDelay = true };

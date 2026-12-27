@@ -101,9 +101,7 @@ internal static class ContentSecurityPolicyEval
                         throw new TypeErrorException($"This document requires 'TrustedScript' assignment ({compilationSink})");
                     }
                 }
-#pragma warning disable CA1031 // Any error of the algorithm (including the one of the default policy) is an EvalError
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     throw new EvalErrorException($"The compilation of a string is blocked by Trusted Types ({compilationSink}): {ex.Message}", ex);
                 }

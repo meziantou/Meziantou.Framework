@@ -129,6 +129,116 @@ public static partial class PdfFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The input is a number of columns, the alignments of the columns, then the cells: an alignment byte, a span byte and a
+    /// text up to a zero byte. A table whose alignments come from its columns and its cells is laid out as the same table with
+    /// the alignment in the style of each paragraph, also when its rows are split between pages.
+    /// </summary>
+    [FuzzTarget("pdf-flow-table-alignment", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetFlowTableAlignmentSeeds))]
+    internal static void FlowTableAlignment(byte columnCountByte, ushort columnAlignmentBits, ReadOnlySpan<byte> data)
+    {
+        var columnCount = 1 + (columnCountByte % 4);
+        var columnAlignments = new PdfTextAlignment?[columnCount];
+        for (var i = 0; i < columnCount; i++)
+        {
+            columnAlignments[i] = GetAlignment(columnAlignmentBits >> (i * 3));
+        }
+
+        // The columns are filled from left to right, so the first column of each cell is known
+        var hasHeader = (columnCountByte & 4) != 0;
+        var rows = new List<List<(string Text, PdfTextAlignment? Cell, PdfTextAlignment? Paragraph, int Column, int Span)>> { new() };
+        var column = 0;
+        while (data.Length >= 2 && rows.Count <= 32)
+        {
+            var alignmentByte = data[0];
+            var spanByte = data[1];
+            data = data[2..];
+            var end = data.IndexOf((byte)0);
+            var text = new string([.. (end < 0 ? data : data[..end]).ToArray().Select(value => value == '\n' ? '\n' : (char)(' ' + (value % 95)))]);
+            data = end < 0 ? [] : data[(end + 1)..];
+            if (column == columnCount)
+            {
+                rows.Add([]);
+                column = 0;
+            }
+
+            var span = 1 + (spanByte % (columnCount - column));
+            rows[^1].Add((text, GetAlignment(alignmentByte), GetAlignment(alignmentByte >> 3), column, span));
+            column += span;
+        }
+
+        var actual = Build(resolve: false);
+        var expected = Build(resolve: true);
+        FuzzAssert.Equal(expected.Pages.Count, actual.Pages.Count, "The alignments change the number of pages");
+        for (var i = 0; i < expected.Pages.Count; i++)
+        {
+            FuzzAssert.True(expected.Pages[i].GetContentData().AsSpan().SequenceEqual(actual.Pages[i].GetContentData()), "The alignment of a cell or of a column is not the one of its paragraphs");
+        }
+
+        PdfDocument Build(bool resolve)
+        {
+            var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = new PdfSize(240, 160), MarginLeft = 20, MarginRight = 20, MarginTop = 20, MarginBottom = 20 });
+            flow.Table(table =>
+            {
+                table.Columns(Enumerable.Repeat(1d, columnCount).ToArray());
+                if (!resolve)
+                {
+                    table.ColumnAlignments(columnAlignments);
+                }
+
+                for (var i = 0; i < rows.Count; i++)
+                {
+                    var row = rows[i];
+                    if (i == 0 && hasHeader)
+                    {
+                        table.HeaderRow(cells => AddCells(cells, row));
+                    }
+                    else
+                    {
+                        table.Row(cells => AddCells(cells, row));
+                    }
+                }
+            });
+            return flow.Build();
+
+            void AddCells(PdfFlowRowBuilder cells, List<(string Text, PdfTextAlignment? Cell, PdfTextAlignment? Paragraph, int Column, int Span)> row)
+            {
+                foreach (var cell in row)
+                {
+                    var alignment = resolve ? cell.Paragraph ?? cell.Cell ?? columnAlignments[cell.Column] : cell.Paragraph;
+                    var style = new PdfParagraphStyle { SpaceAfter = 0, Alignment = alignment };
+                    if (resolve || cell.Cell is null)
+                    {
+                        cells.Cell(content => content.Paragraph(cell.Text, style), cell.Span);
+                    }
+                    else if (cell.Paragraph is null)
+                    {
+                        cells.Cell(cell.Text, cell.Cell.Value, cell.Span);
+                    }
+                    else
+                    {
+                        cells.Cell(content => content.Paragraph(cell.Text, style), cell.Cell.Value, cell.Span);
+                    }
+                }
+            }
+        }
+
+        // The values from 4 are no alignment
+        static PdfTextAlignment? GetAlignment(int bits) => (bits & 7) is < 4 and var value ? (PdfTextAlignment)value : null;
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFlowTableAlignmentSeeds()
+    {
+        var words = string.Join(' ', Enumerable.Repeat("word", 60));
+
+        // Two columns, at the left and at the right, with a header row; the cells have no alignment (0x3F) unless they give one
+        yield return FuzzSeed.FromText("invoice", [5, 0x10, 0x00], "\u003F\0Description\0\u003F\0Amount\0\u003F\0Training\0\u003F\0950.00\0\u003A\0Total\0\u003F\0950.00");
+        yield return FuzzSeed.FromText("spans", [2, 0x0A, 0x00], "\u003F\u0001Two columns\0\u003F\0a\0\u0039\u0002Three columns");
+        yield return FuzzSeed.FromText("style", [1, 0x12, 0x00], "\u0002\0Left\0\u000A\0Center\0\u0017\0Right\0\u001F\0Justified text of several lines");
+        yield return FuzzSeed.FromText("tall-row", [5, 0x10, 0x00], "\u003F\0a\0\u003F\0b\0\u003F\0c\0\u003F\0" + words);
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetFlowDirectionSeeds()
     {
         // Letters of the characters above: 22 and more are the Arabic ones

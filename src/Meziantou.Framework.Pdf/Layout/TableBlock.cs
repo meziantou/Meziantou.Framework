@@ -17,6 +17,10 @@ internal sealed record TableBlock(double[] Weights, int RowCount, int HeaderRowC
         if (columnCount > MaxColumns)
             throw new ArgumentException($"A table has at most {MaxColumns} columns", nameof(builder));
 
+        var alignments = builder.Alignments;
+        if (alignments.Count > columnCount)
+            throw new ArgumentException($"The table has {alignments.Count} column alignments for {columnCount} columns", nameof(builder));
+
         var weights = builder.ColumnWeights.Count > 0 ? [.. builder.ColumnWeights] : Enumerable.Repeat(1d, columnCount).ToArray();
         var occupied = new HashSet<(int Row, int Column)>();
         var cells = new List<TableCell>();
@@ -48,7 +52,8 @@ internal sealed record TableBlock(double[] Weights, int RowCount, int HeaderRowC
                     }
                 }
 
-                cells.Add(new TableCell(row, column, cell.ColumnSpan, rowSpan, builder.Rows[row].IsHeader, cell.Blocks));
+                var alignment = cell.Alignment ?? (column < alignments.Count ? alignments[column] : null);
+                cells.Add(new TableCell(row, column, cell.ColumnSpan, rowSpan, builder.Rows[row].IsHeader, alignment, cell.Blocks));
                 column += cell.ColumnSpan;
             }
         }

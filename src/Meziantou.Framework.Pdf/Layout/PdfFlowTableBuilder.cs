@@ -20,6 +20,8 @@ public sealed class PdfFlowTableBuilder
 
     internal List<double> ColumnWeights { get; } = [];
 
+    internal List<PdfTextAlignment?> Alignments { get; } = [];
+
     internal List<(List<FlowCell> Cells, bool IsHeader)> Rows { get; } = [];
 
     /// <summary>Gets or sets the width of the borders of the cells, in points; 0 for none. The default is 0.5.</summary>
@@ -69,6 +71,21 @@ public sealed class PdfFlowTableBuilder
 
         ColumnWeights.Clear();
         ColumnWeights.AddRange(weights);
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the alignments of the text of the columns, in their header rows and their other rows, from the first column. The
+    /// alignment of a cell (<see cref="PdfFlowRowBuilder.Cell(string, PdfTextAlignment, int, int)"/>) or of a paragraph
+    /// (<see cref="PdfParagraphStyle.Alignment"/>) overrides the one of the column, and a cell that spans columns has the
+    /// alignment of the first of them. The images, the drawings and the nested tables of the cells are not aligned.
+    /// </summary>
+    /// <param name="alignments">The alignments, one per column. A column whose alignment is <see langword="null"/>, or that has none, starts its text at the left, or at the right when the text is right-to-left. The table is refused when there are more alignments than columns.</param>
+    /// <returns>The builder.</returns>
+    public PdfFlowTableBuilder ColumnAlignments(params ReadOnlySpan<PdfTextAlignment?> alignments)
+    {
+        Alignments.Clear();
+        Alignments.AddRange(alignments);
         return this;
     }
 

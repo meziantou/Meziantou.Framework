@@ -492,6 +492,121 @@ public sealed class PdfFlowDocumentTests
     }
 
     [Fact]
+    public void Example_FlowDocumentTableAlignment()
+    {
+        #region PdfFlowDocument_TableAlignment
+        var flow = new PdfFlowDocument(new PdfFlowOptions { Title = "Invoice", Language = "en-US" });
+        flow.Table(table => table
+            .Columns(3, 1)
+            .ColumnAlignments(PdfTextAlignment.Left, PdfTextAlignment.Right) // also for the header row
+            .HeaderRow("Description", "Amount")
+            .Row("Consulting, 3 days", "2,400.00")
+            .Row("Training", "950.00")
+            .Row(row => row
+                .Cell("Total", PdfTextAlignment.Right) // instead of the alignment of the column
+                .Cell("3,350.00")));
+
+        var document = flow.Build();
+        #endregion
+
+        // The page is 595 points wide: the content is from 72 to 523, and the second column starts at 410
+        var lines = GetWordBounds(document);
+        Assert.InRange(lines["Description"].Left, 75.5, 78);
+        Assert.InRange(lines["Training"].Left, 75.5, 78);
+        Assert.InRange(lines["Total"].Right, 404, 407);
+        Assert.All(["Amount", "2,400.00", "950.00", "3,350.00"], text => Assert.InRange(lines[text].Right, 517, 520));
+    }
+
+    [Fact]
+    public void TheAlignmentOfAParagraphIsTheOneOfItsStyleThenOfItsCellThenOfItsColumn()
+    {
+        // The content is from 30 to 270: the columns start at 30, 110 and 190
+        var flow = new PdfFlowDocument(SmallPages).Table(table => table
+            .ColumnAlignments(null, PdfTextAlignment.Right)
+            .Columns(1, 1, 1)
+            .Row("none", "column", "missing")
+            .Row(row => row
+                .Cell("cell", PdfTextAlignment.Right)
+                .Cell(cell => cell
+                    .Paragraph("style", new PdfParagraphStyle { Alignment = PdfTextAlignment.Left })
+                    .Heading(2, "title")
+                    .List(["item"])
+                    .Table(nested => nested.Row("nested")))
+                .Cell(cell => cell.Paragraph("blocks"), PdfTextAlignment.Right))
+            .Row(row => row.Cell("first", columnSpan: 2).Cell("x"))
+            .Row(row => row.Cell("y").Cell("second", columnSpan: 2)));
+
+        var words = GetWordBounds(flow.Build());
+
+        AssertLeft("none", 30);
+        AssertRight("column", 190);
+        AssertLeft("missing", 190);
+        AssertRight("cell", 110);
+        AssertLeft("style", 110);
+        AssertRight("title", 190);
+        AssertRight("item", 190);
+        AssertLeft("nested", 114);
+        AssertRight("blocks", 270);
+        AssertLeft("first", 30);
+        AssertRight("second", 270);
+
+        // The label of the item is next to its text
+        Assert.InRange(words["item"].Left - words["•"].Right, 0, 12);
+
+        void AssertLeft(string text, double cellLeft) => Assert.InRange(words[text].Left, cellLeft + 3, cellLeft + 6);
+        void AssertRight(string text, double cellRight) => Assert.InRange(words[text].Right, cellRight - 6, cellRight - 3);
+    }
+
+    [Fact]
+    public void TheCellsOfARightToLeftTextWithoutAlignmentStartAtTheRight()
+    {
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans-hebrew" / "NotoSansHebrew-Regular.ttf");
+        var flow = new PdfFlowDocument(Small(font)).Table(table => table.Columns(1).ColumnAlignments([null]).Row("שלום עולם"));
+        var aligned = new PdfFlowDocument(Small(font)).Table(table => table.Columns(1).ColumnAlignments(PdfTextAlignment.Left).Row("שלום עולם"));
+
+        Assert.True(Assert.Single(flow.Build().Pages[0].ExtractTextLayout().Lines).Bounds.Left > 150);
+        Assert.True(Assert.Single(aligned.Build().Pages[0].ExtractTextLayout().Lines).Bounds.Left < 40);
+    }
+
+    [Fact]
+    public void TheAlignmentOfAColumnIsKeptInTheRowsSplitBetweenThePages()
+    {
+        var flow = new PdfFlowDocument(TinyPages()).Table(table => table
+            .ColumnAlignments(PdfTextAlignment.Left, PdfTextAlignment.Right)
+            .HeaderRow("a", "b")
+            .Row("c", string.Join(' ', Enumerable.Repeat("word", 60))));
+
+        var read = PdfDocument.Open(flow.Build().ToByteArray());
+
+        Assert.True(read.Pages.Count > 1);
+        var rights = read.Pages.SelectMany(page => page.ExtractTextLayout().Lines).SelectMany(line => line.Words).Where(word => word.Text == "word").GroupBy(word => (word.Bounds.Bottom, word.Bounds.Top)).Select(line => line.Max(word => word.Bounds.Right)).ToList();
+        Assert.All(rights, right => Assert.InRange(right, rights[0] - 0.1, rights[0] + 0.1));
+        Assert.All(read.Pages, page => Assert.InRange(page.ExtractTextLayout().Lines[0].Words.Single(word => word.Text == "b").Bounds.Right, rights[0] - 1, rights[0] + 1));
+    }
+
+    [Fact]
+    public void ATableWithMoreAlignmentsThanColumnsIsRefused()
+    {
+        var flow = new PdfFlowDocument();
+
+        Assert.Throws<ArgumentException>(() => flow.Table(table => table.ColumnAlignments(PdfTextAlignment.Left, PdfTextAlignment.Right).Row("a")));
+
+        // The last call gives the alignments
+        flow.Table(table => table.ColumnAlignments(PdfTextAlignment.Left, PdfTextAlignment.Right).ColumnAlignments(PdfTextAlignment.Center).Row("a"));
+    }
+
+    private static Dictionary<string, PdfRectangle> GetWordBounds(PdfDocument document)
+    {
+        var result = new Dictionary<string, PdfRectangle>(StringComparer.Ordinal);
+        foreach (var word in PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractTextLayout().Lines.SelectMany(line => line.Words))
+        {
+            result.TryAdd(word.Text, word.Bounds);
+        }
+
+        return result;
+    }
+
+    [Fact]
     public void ADocumentWithEmbeddedFontsIsPdfUA()
     {
         var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf");

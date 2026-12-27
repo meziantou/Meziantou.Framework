@@ -1064,6 +1064,8 @@ namespace Meziantou.Framework.Pdf
         internal PdfFlowRowBuilder() { }
         public Meziantou.Framework.Pdf.PdfFlowRowBuilder Cell(System.Action<Meziantou.Framework.Pdf.PdfFlowContainer> content, int columnSpan = 1, int rowSpan = 1) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowRowBuilder Cell(string text, int columnSpan = 1, int rowSpan = 1) => throw null;
+        public Meziantou.Framework.Pdf.PdfFlowRowBuilder Cell(System.Action<Meziantou.Framework.Pdf.PdfFlowContainer> content, Meziantou.Framework.Pdf.PdfTextAlignment alignment, int columnSpan = 1, int rowSpan = 1) => throw null;
+        public Meziantou.Framework.Pdf.PdfFlowRowBuilder Cell(string text, Meziantou.Framework.Pdf.PdfTextAlignment alignment, int columnSpan = 1, int rowSpan = 1) => throw null;
     }
 
     public sealed class PdfFlowTableBuilder
@@ -1073,6 +1075,7 @@ namespace Meziantou.Framework.Pdf
         public double CellPadding { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfColor? HeaderBackground { get => throw null; set { } }
         internal PdfFlowTableBuilder() { }
+        public Meziantou.Framework.Pdf.PdfFlowTableBuilder ColumnAlignments(params System.ReadOnlySpan<Meziantou.Framework.Pdf.PdfTextAlignment?> alignments) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowTableBuilder Columns(params System.ReadOnlySpan<double> weights) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowTableBuilder HeaderRow(System.Action<Meziantou.Framework.Pdf.PdfFlowRowBuilder> build) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowTableBuilder HeaderRow(params System.Collections.Generic.IEnumerable<string> cells) => throw null;

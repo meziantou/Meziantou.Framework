@@ -2353,11 +2353,12 @@ public sealed class PdfRendererTests
     }
 
     [Theory]
-    [InlineData(0, 255, 0, 0)]
-    [InlineData(8, 255, 255, 255)]
-    public void NoZoomAnnotationsKeepTheirSize(int flags, int r, int g, int b)
+    [InlineData(0)]
+    [InlineData(8)]
+    [InlineData(24)]
+    public void TheResolutionIsNotTheZoomOfTheAnnotations(int flags)
     {
-        // At 144 dpi, a rectangle of 20 points is 40 pixels, or 20 with NoZoom, from its upper-left corner
+        // At 144 dpi, a rectangle of 20 points is 40 pixels, with the NoZoom flag too
         var document = OpenHandWritten(
             "",
             pageEntries: "/Annots [5 0 R]",
@@ -2370,7 +2371,23 @@ public sealed class PdfRendererTests
         using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { Dpi = 144 });
 
         AssertColor(image.Frames[0][10, 10], 255, 0, 0);
-        AssertColor(image.Frames[0][30, 30], r, g, b);
+        AssertColor(image.Frames[0][38, 38], 255, 0, 0);
+        AssertColor(image.Frames[0][42, 42], 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("/Subtype /Line /L [20 50 80 50]")]
+    [InlineData("/Subtype /PolyLine /Vertices [20 50 80 50]")]
+    [InlineData("/Subtype /Ink /InkList [[20 50 80 50]]")]
+    public void TheWidthOfALineIsNotClippedByTheRectangleOfTheAnnotation(string entries)
+    {
+        // The points are in the rectangle, from 45 to 55, and the line is 30 wide: from 35 to 65
+        using var image = RenderHandWritten("", pageEntries: "/Annots [<< /Type /Annot " + entries + " /Rect [20 45 80 55] /C [1 0 0] /BS << /W 30 >> >>]");
+
+        AssertColor(Pixel(image, 50, 38), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 62), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 30), 255, 255, 255);
+        AssertColor(Pixel(image, 50, 70), 255, 255, 255);
     }
 
     [Theory]
@@ -3305,6 +3322,122 @@ public sealed class PdfRendererTests
         Assert.Equal(0.3, font.GetGlyphPath('D')!.Bounds.Height, tolerance: 1e-9);
     }
 
+    [Fact]
+    public void TheDataOfTheLastGlyphOfATrueTypeFontCanLackItsPadding()
+    {
+        // The glyphs end with two bytes of padding: the location of the end of the last one is after the data
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var program = Rendering.Fonts.TrueTypeFontProgram.Read(CreateTrueTypeProgram(hasCmap: true, missingBytes: 2), cache);
+
+        Assert.Equal(1000, program.GetPath(1)!.GetTightBounds().Height, tolerance: 1e-9);
+        Assert.Equal(500, program.GetPath(program.GlyphCount - 1)!.GetTightBounds().Height, tolerance: 1e-9);
+    }
+
+    [Theory]
+    [InlineData("Helvetica", "", 0.278)]
+    [InlineData("Times-Roman", "", 0.25)]
+    [InlineData("Courier", "", 0.6)]
+    [InlineData("Helvetica", "/Widths [500] /FirstChar 65", 0)]
+    [InlineData("Helvetica", "/FontDescriptor << /MissingWidth 300 >>", 0.3)]
+    public void TheUndefinedCodesOfAStandardFontHaveTheWidthOfItsSpace(string name, string entries, double expected)
+    {
+        var document = OpenHandWritten("", "<< /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /" + name + " /Encoding /WinAnsiEncoding " + entries + " >> >> >>");
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+
+        var font = RenderFontFactory.Create(document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F1"))!, cache)!;
+
+        Assert.Equal(expected, font.GetWidth(1), tolerance: 1e-9);
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("/FirstChar 65 /LastChar 65 /Widths [1000]", false)]
+    public void TheGlyphsOfAFontWithoutWidthsHaveThoseOfTheFontThatReplacesIt(string widths, bool isSecondGlyphNear)
+    {
+        // The A of the replacement font is a box of 0.25 em, 0.5 em wide
+        var builder = new FontBuilder();
+        builder.AddGlyph(FontGlyph.Empty(1024));
+        builder.AddGlyph(FontGlyph.Rectangle(512, 0, 0, 256, 768), 'A');
+        var face = FontLoader.Load(builder.Build(), new PooledFontEnvironment(FontResourceLimits.Default, 1 << 24))[0];
+        using var image = RenderHandWritten(
+            "BT /F1 40 Tf 0 0 Td (AA) Tj ET",
+            resources: "<< /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Custom /Encoding /WinAnsiEncoding " + widths + " >> >> >>",
+            options: new PdfRenderOptions { UseSystemFonts = false, FontResolver = _ => face });
+
+        Assert.True(Pixel(image, 5, 5).R < 64);
+        Assert.Equal(isSecondGlyphNear, Pixel(image, 25, 5).R < 64);
+        Assert.Equal(!isSecondGlyphNear, Pixel(image, 45, 5).R < 64);
+    }
+
+    [Theory]
+    [InlineData("Japan1", "Ryumin-Light", "MS Mincho", "MS Gothic")]
+    [InlineData("Japan1", "HeiseiMin-W3", "MS Mincho", "MS Gothic")]
+    [InlineData("Japan1", "HeiseiKakuGo-W5", "MS Gothic", "MS Mincho")]
+    [InlineData("GB1", "STSong-Light", "SimSun", "SimHei")]
+    [InlineData("GB1", "SimHei", "SimHei", "SimSun")]
+    [InlineData("CNS1", "MSung-Light", "MingLiU", "Microsoft JhengHei")]
+    [InlineData("CNS1", "MHei-Medium", "Microsoft JhengHei", "MingLiU")]
+    [InlineData("Korea1", "HYSMyeongJo-Medium", "Batang", "Malgun Gothic")]
+    [InlineData("KR", "HYGoThic-Medium", "Malgun Gothic", "Batang")]
+    [InlineData(null, "SimSun", null, null)]
+    public void TheFontsOfACharacterCollectionReplaceItsFonts(string? collection, string name, string? first, string? other)
+    {
+        var request = new PdfFontRequest(name, standardName: null, isBold: false, isItalic: false, isFixedPitch: false, isSerif: false, isSymbolic: false) { CharacterCollection = collection };
+
+        var families = FontSubstitution.GetFamiliesOfCollection(request).ToArray();
+
+        Assert.Equal(first, families.FirstOrDefault());
+        Assert.Equal(other is not null, families.Contains(other));
+        Assert.HasCount(families.Length, families.Distinct(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("MS-PGothic", "MS PGothic")]
+    [InlineData("MS-Gothic", "MS Gothic")]
+    [InlineData("MSPGothic", "MS PGothic")]
+    [InlineData("HeiseiKakuGo-W5", "MS Gothic")]
+    public void TheFontOfTheNameIsPreferredToTheFontsOfTheCollection(string name, string expected)
+    {
+        using var directory = TemporaryDirectory.Create();
+        foreach (var family in (string[])["MS Gothic", "MS PGothic"])
+        {
+            var builder = new FontBuilder { FamilyName = family, PostScriptName = family.Replace(' ', '-') };
+            builder.AddGlyph(FontGlyph.Empty(1024));
+            builder.AddGlyph(FontGlyph.Rectangle(512, 0, 0, 512, 768), 'A');
+            File.WriteAllBytes(directory.GetFullPath(family + ".ttf"), builder.Build());
+        }
+
+        var collection = SystemFontCollection.Create([directory.FullPath]);
+        var request = new PdfFontRequest(name, standardName: null, isBold: false, isItalic: false, isFixedPitch: false, isSerif: false, isSymbolic: false) { CharacterCollection = "Japan1" };
+
+        Assert.Equal(expected, FontSubstitution.FindFonts(collection, request).First().FamilyName);
+    }
+
+    [Fact]
+    public void TheLatinLettersOfAJapaneseFontAreNotWidened()
+    {
+        // The A is 0.5 em wide in the replacement font and 1 em in the document; the width of the B is the one of its CID, 265
+        var builder = new FontBuilder();
+        builder.AddGlyph(FontGlyph.Empty(1024));
+        builder.AddGlyph(FontGlyph.Rectangle(512, 0, 0, 512, 768), 'A');
+        builder.AddGlyph(FontGlyph.Rectangle(1024, 0, 0, 1024, 768), 'B');
+        var face = FontLoader.Load(builder.Build(), new PooledFontEnvironment(FontResourceLimits.Default, 1 << 24))[0];
+        using var image = RenderHandWritten(
+            "BT /F1 40 Tf 0 0 Td (AB) Tj ET",
+            resources: "<< /Font << /F1 5 0 R >> >>",
+            options: new PdfRenderOptions { UseSystemFonts = false, FontResolver = _ => face },
+            objects:
+            [
+                "<< /Type /Font /Subtype /Type0 /BaseFont /Custom /Encoding /90ms-RKSJ-H /DescendantFonts [6 0 R] >>",
+                "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Custom /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /DW 1000 /W [265 [500]] >>",
+            ]);
+
+        Assert.True(Pixel(image, 10, 5).R < 64);
+        Assert.True(Pixel(image, 30, 5).R > 192);
+        Assert.True(Pixel(image, 50, 5).R < 64);
+        Assert.True(Pixel(image, 70, 5).R > 192);
+    }
+
     private static RenderFont CreateTrueTypeFont(byte[] program, int flags, RenderCache cache, PdfObject? encoding = null, PdfStream? toUnicode = null)
     {
         var stream = new PdfStream(new PdfDictionary());
@@ -3328,7 +3461,7 @@ public sealed class PdfRendererTests
     }
 
     /// <summary>Creates a font of 70 glyphs, squares of 1000 units: the glyph 0 has a side of 300, the glyph 1 (A in the cmap) of 1000, and the others of 500. The data of the glyphs can be in the reverse order of their identifiers. The first glyphs can have an advance width (1000), and all of them a side bearing (80).</summary>
-    private static byte[] CreateTrueTypeProgram(bool hasCmap, bool isReversed = false, int metricCount = 0)
+    private static byte[] CreateTrueTypeProgram(bool hasCmap, bool isReversed = false, int metricCount = 0, int missingBytes = 0)
     {
         const int GlyphCount = 70;
         static byte[] Shorts(params int[] values) => [.. values.SelectMany(value => new[] { (byte)(value >> 8), (byte)value })];
@@ -3339,7 +3472,7 @@ public sealed class PdfRendererTests
         var glyphs = Enumerable.Range(0, GlyphCount).Select(glyph => Square(glyph switch { 0 => 300, 1 => 1000, _ => 500 })).ToArray();
         var tables = new List<(string Tag, byte[] Data)>
         {
-            ("glyf", [.. (isReversed ? glyphs.Reverse() : glyphs).SelectMany(glyph => glyph)]),
+            ("glyf", [.. (isReversed ? glyphs.Reverse() : glyphs).SelectMany(glyph => glyph).SkipLast(missingBytes)]),
             ("head", [.. new byte[18], .. Shorts(1000), .. new byte[34]]),
             ("loca", Shorts([.. Enumerable.Range(0, GlyphCount + 1).Select(glyph => (isReversed && glyph < GlyphCount ? GlyphCount - 1 - glyph : glyph) * glyphs[0].Length / 2)])),
             ("maxp", Shorts(0, 1, GlyphCount)),

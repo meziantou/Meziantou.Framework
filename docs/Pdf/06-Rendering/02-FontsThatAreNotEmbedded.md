@@ -12,7 +12,9 @@ A document can use a font without embedding it: the standard fonts, such as Helv
 
 The bundled Liberation fonts have the characters of the Latin encodings of PDF. The bundled DejaVu Sans has those of Symbol and ZapfDingbats, except four glyphs of Symbol that are not drawn: the extenders of the arrows and of the radical sign, and the Apple logo. The bundled fonts take about 160 KB: a trimmed application that neither renders documents nor converts them to PDF/A does not include them.
 
-The document gives the width of each glyph, which places the next one. A glyph of the replacement font is scaled horizontally to that width, so that the glyphs of a wider or narrower font neither overlap nor leave gaps. The text of vertical writing is not scaled, nor are the glyphs of the bundled font of a standard font.
+A font of the character collections of Adobe for Chinese, Japanese or Korean (`GB1`, `CNS1`, `Japan1`, `Korea1`, `KR`) is replaced by a font of the system for the same script, serif or sans serif as its name says: MS Mincho, Hiragino Mincho or Noto Serif CJK for Ryumin, for instance. The bundled fonts do not have these characters: without such a font on the system, or with `UseSystemFonts` set to `false`, give one with the resolver, or the characters are missing.
+
+The document gives the width of each glyph, which places the next one. A glyph of the replacement font is scaled horizontally to that width, so that the glyphs of a wider or narrower font neither overlap nor leave gaps. The text of vertical writing is not scaled, nor are the glyphs of the bundled font of a standard font, and the glyphs of a Chinese, Japanese or Korean font are only narrowed. When the document gives no widths, the glyphs have those of the replacement font.
 
 Some fonts need more than a font that looks like them:
 

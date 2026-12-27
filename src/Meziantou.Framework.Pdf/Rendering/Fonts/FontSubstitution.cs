@@ -16,8 +16,20 @@ internal static class FontSubstitution
     private static readonly string[] Serif = ["Times New Roman", "Times", "Liberation Serif", "Nimbus Roman", "Tinos", "DejaVu Serif", "FreeSerif", "Noto Serif"];
     private static readonly string[] Monospaced = ["Courier New", "Courier", "Liberation Mono", "Nimbus Mono PS", "Cousine", "DejaVu Sans Mono", "FreeMono", "Noto Sans Mono", "Consolas"];
 
-    // The fonts of the Chinese families, on the systems that do not have those of Windows
-    private static readonly string[] Chinese = ["SimSun", "NSimSun", "Songti SC", "STSong", "Noto Serif CJK SC", "Noto Sans CJK SC", "Source Han Serif SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", "WenQuanYi Zen Hei", "AR PL UMing CN"];
+    // The Chinese, Japanese and Korean fonts of Windows, macOS and Linux, by order of preference
+    private static readonly string[] SimplifiedChineseSerif = ["SimSun", "NSimSun", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "AR PL UMing CN"];
+    private static readonly string[] SimplifiedChineseSansSerif = ["SimHei", "Microsoft YaHei", "Heiti SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Zen Hei", "PingFang SC"];
+    private static readonly string[] TraditionalChineseSerif = ["MingLiU", "PMingLiU", "Songti TC", "LiSong Pro", "Noto Serif CJK TC", "Source Han Serif TC", "AR PL UMing TW"];
+    private static readonly string[] TraditionalChineseSansSerif = ["Microsoft JhengHei", "Heiti TC", "Noto Sans CJK TC", "Source Han Sans TC", "PingFang TC"];
+    private static readonly string[] JapaneseSerif = ["MS Mincho", "MS PMincho", "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", "Source Han Serif", "IPAMincho", "IPAexMincho"];
+    private static readonly string[] JapaneseSansSerif = ["MS Gothic", "MS PGothic", "Yu Gothic", "Meiryo", "Hiragino Sans", "Noto Sans CJK JP", "Source Han Sans", "IPAGothic", "IPAexGothic", "TakaoGothic"];
+    private static readonly string[] KoreanSerif = ["Batang", "AppleMyungjo", "Noto Serif CJK KR", "Source Han Serif K", "NanumMyeongjo", "UnBatang"];
+    private static readonly string[] KoreanSansSerif = ["Malgun Gothic", "Gulim", "Dotum", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Source Han Sans K", "NanumGothic", "UnDotum"];
+
+    // The parts of the names of the serif and sans serif fonts of these scripts: many descriptors do not have the Serif flag.
+    // The serif ones come first, as HeiseiMin has Hei too
+    private static readonly string[] SerifNames = ["Min", "Song", "Sun", "Batang", "Myungjo", "Myeongjo", "Serif", "Kai", "FangSong"];
+    private static readonly string[] SansSerifNames = ["Goth", "KakuGo", "MaruGo", "KozGo", "Hei", "Dotum", "Gulim", "Sans", "Meiryo", "Malgun"];
 
     private static readonly ConcurrentDictionary<(string Path, int Index), FontFace?> SystemFaces = new();
 
@@ -60,13 +72,33 @@ internal static class FontSubstitution
         if (GetCollection() is not { } collection)
             return null;
 
-        foreach (var family in GetFamilies(request))
+        foreach (var descriptor in FindFonts(collection, request))
         {
-            if (Match(collection, family, request) is { } descriptor && Load(descriptor, cache) is { } face)
+            if (Load(descriptor, cache) is { } face)
                 return face;
         }
 
         return null;
+    }
+
+    /// <summary>Finds the fonts of a collection that can replace a font, by order of preference: its family, the font of its name, then the families that look like it.</summary>
+    internal static IEnumerable<SystemFontDescriptor> FindFonts(SystemFontCollection collection, PdfFontRequest request)
+    {
+        if (request.StandardName is null)
+        {
+            if (Match(collection, GetFamilyName(request.Name), request) is { } sameFamily)
+                yield return sameFamily;
+
+            // The name of the family can have a hyphen in the PostScript name: "MS-PGothic" is "MS PGothic"
+            if (collection.FindByName(request.Name) is { } sameName)
+                yield return sameName;
+        }
+
+        foreach (var family in GetFamilies(request))
+        {
+            if (Match(collection, family, request) is { } descriptor)
+                yield return descriptor;
+        }
     }
 
     private static SystemFontCollection? GetCollection()
@@ -117,15 +149,9 @@ internal static class FontSubstitution
     {
         if (request.StandardName is null)
         {
-            var family = GetFamilyName(request.Name);
-            yield return family;
-
-            if (request.IsChinese)
+            foreach (var name in GetFamiliesOfCollection(request))
             {
-                foreach (var chinese in Chinese)
-                {
-                    yield return chinese;
-                }
+                yield return name;
             }
         }
 
@@ -142,6 +168,24 @@ internal static class FontSubstitution
                 yield return family;
             }
         }
+    }
+
+    /// <summary>Gets the families that have the characters of the character collection of a font: those of its kind, then the others.</summary>
+    internal static IEnumerable<string> GetFamiliesOfCollection(PdfFontRequest request)
+    {
+        var (serif, sansSerif) = request.CharacterCollection switch
+        {
+            "GB1" => (SimplifiedChineseSerif, SimplifiedChineseSansSerif),
+            "CNS1" => (TraditionalChineseSerif, TraditionalChineseSansSerif),
+            "Japan1" => (JapaneseSerif, JapaneseSansSerif),
+            "Korea1" or "KR" => (KoreanSerif, KoreanSansSerif),
+            _ => ([], []),
+        };
+
+        var isSansSerif = !HasPart(SerifNames) && HasPart(SansSerifNames);
+        return isSansSerif ? sansSerif.Concat(serif) : serif.Concat(sansSerif);
+
+        bool HasPart(string[] parts) => Array.Exists(parts, part => request.Name.Contains(part, StringComparison.OrdinalIgnoreCase));
     }
 
     private static FontFace? Load(SystemFontDescriptor descriptor, RenderCache cache)

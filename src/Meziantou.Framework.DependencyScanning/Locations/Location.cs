@@ -9,7 +9,7 @@ namespace Meziantou.Framework.DependencyScanning;
 public abstract class Location
 {
     private string? _currentValue;
-    private Location[] _siblings = [];
+    private Internals.LocationSiblings? _siblings;
     private Internals.LocationGroup? _group;
 
     protected IFileSystem FileSystem { get; }
@@ -50,16 +50,17 @@ public abstract class Location
         if (ReferenceEquals(sibling, this))
             return;
 
-        while (true)
+        var siblings = Volatile.Read(ref _siblings);
+        if (siblings is null)
         {
-            var siblings = Volatile.Read(ref _siblings);
-            if (Array.IndexOf(siblings, sibling) >= 0)
-                return;
-
-            if (Interlocked.CompareExchange(ref _siblings, [.. siblings, sibling], siblings) == siblings)
-                return;
+            var newSiblings = new Internals.LocationSiblings();
+            siblings = Interlocked.CompareExchange(ref _siblings, newSiblings, comparand: null) ?? newSiblings;
         }
+
+        siblings.Add(sibling);
     }
+
+    internal Location[] GetSiblings() => Volatile.Read(ref _siblings)?.GetLocations() ?? [];
 
     /// <summary>Records the group of the locations reported by the same scan of a file. Returns <see langword="false"/> when the location already has a group, or never moves.</summary>
     internal bool TryJoinGroup(Internals.LocationGroup group)
@@ -83,7 +84,7 @@ public abstract class Location
             }
         }
 
-        foreach (var sibling in Volatile.Read(ref _siblings))
+        foreach (var sibling in GetSiblings())
         {
             if (group is null || Volatile.Read(ref sibling._group) != group)
             {
@@ -119,7 +120,7 @@ public abstract class Location
     /// <param name="holdsValue">Determines whether a location of the updated file holds a value. It returns <see langword="true"/> when it cannot tell.</param>
     private protected void EnsureSiblingsHoldTheirValues(Func<Location, string, bool> holdsValue)
     {
-        foreach (var sibling in Volatile.Read(ref _siblings))
+        foreach (var sibling in GetSiblings())
         {
             if (sibling.CurrentValue is { } value && string.Equals(sibling.FilePath, FilePath, StringComparison.Ordinal) && !holdsValue(sibling, value))
                 throw new DependencyScannerException($"The value '{value}' of the dependency was not found at the recorded location '{sibling}'. The file was probably modified since last scan.");

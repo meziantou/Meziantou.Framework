@@ -2461,6 +2461,49 @@ public sealed class DependencyScannerTests
         }
     }
 
+    [Fact]
+    public void LinkSibling_ManyDependenciesShareALocation()
+    {
+        // Copying the siblings for each new one would allocate more than 1 GB
+        const int Count = 20_000;
+        var fileSystem = new InMemoryFileSystem();
+        var shared = new TestLocation(fileSystem);
+        var names = Enumerable.Range(0, Count).Select(_ => new TestLocation(fileSystem)).ToArray();
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 2; i++)
+        {
+            foreach (var name in names)
+            {
+                _ = new Dependency("a", "1", DependencyType.DockerImage, name, shared);
+            }
+        }
+
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+        Assert.True(allocatedBytes < 50_000_000, $"{allocatedBytes} bytes");
+        Assert.Equal(names, shared.GetSiblings());
+        Assert.All(names, name => Assert.Same(shared, Assert.Single(name.GetSiblings())));
+    }
+
+    [Fact]
+    public void LinkSibling_ConcurrentCalls()
+    {
+        var fileSystem = new InMemoryFileSystem();
+        var shared = new TestLocation(fileSystem);
+        var names = Enumerable.Range(0, 1000).Select(_ => new TestLocation(fileSystem)).ToArray();
+        Parallel.For(0, names.Length * 4, i => shared.LinkSibling(names[i % names.Length]));
+        shared.LinkSibling(shared);
+        Assert.True(shared.GetSiblings().ToHashSet().SetEquals(names));
+        Assert.HasCount(names.Length, shared.GetSiblings());
+    }
+
+    private sealed class TestLocation(IFileSystem fileSystem) : Location(fileSystem, "Dockerfile")
+    {
+        public override bool IsUpdatable => false;
+
+        protected internal override Task UpdateCoreAsync(string? oldValue, string newValue, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
     private sealed class SingleStreamFileSystem(Stream stream) : IFileSystem
     {
         public Stream OpenRead(string path) => stream;

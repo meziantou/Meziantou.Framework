@@ -65,8 +65,10 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
 
     /// <summary>Creates a configuration with the limits of <see cref="Configuration"/>, but the one of the memory.</summary>
     /// <param name="maxLiveAllocationBytes">The most bytes of the pixels of an image and of the buffers of the operations on it.</param>
-    internal static ImageConfiguration CreateConfiguration(long maxLiveAllocationBytes) => new()
+    /// <param name="maxDegreeOfParallelism">The most threads of an operation on the image.</param>
+    internal static ImageConfiguration CreateConfiguration(long maxLiveAllocationBytes, int maxDegreeOfParallelism = 1) => new()
     {
+        MaxDegreeOfParallelism = maxDegreeOfParallelism,
         DecodingStrictness = DecodingStrictness.Lenient,
         Limits = new ImageResourceLimits
         {

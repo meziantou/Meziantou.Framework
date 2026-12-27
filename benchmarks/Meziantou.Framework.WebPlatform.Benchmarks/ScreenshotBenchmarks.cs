@@ -14,6 +14,7 @@ public class ScreenshotBenchmarks
 {
     private BrowsingContext? _context;
     private BrowsingContext? _longDocumentContext;
+    private Dictionary<int, BrowsingContext> _effectsContexts = [];
 
     [GlobalSetup]
     public void Setup()
@@ -33,6 +34,8 @@ public class ScreenshotBenchmarks
         var document = _longDocumentContext.Navigate("https://example.com/", _ => CreateLongDocument(sections: 60));
         _ = document.DefaultView!.ScrollTo(0, 20_000);
         using var longDocumentWarmup = _longDocumentContext.TakeScreenshot();
+
+        _effectsContexts = new[] { 1, 4, 8 }.ToDictionary(threads => threads, CreateEffectsContext);
     }
 
     [GlobalCleanup]
@@ -40,6 +43,10 @@ public class ScreenshotBenchmarks
     {
         _context?.Dispose();
         _longDocumentContext?.Dispose();
+        foreach (var context in _effectsContexts.Values)
+        {
+            context.Dispose();
+        }
     }
 
     [Benchmark]
@@ -58,6 +65,39 @@ public class ScreenshotBenchmarks
 
     [Benchmark]
     public int TakeScreenshotAsPng_LongDocument() => _longDocumentContext!.TakeScreenshotAsPng().Length;
+
+    /// <summary>Draws a 1920x1080 page of large gradients, shadows, blurs and translucent layers with a number of threads.</summary>
+    [Benchmark]
+    [Arguments(1)]
+    [Arguments(4)]
+    [Arguments(8)]
+    public int TakeScreenshot_LargeEffects(int threads)
+    {
+        using var image = _effectsContexts[threads].TakeScreenshot();
+        return image.Width;
+    }
+
+    private static BrowsingContext CreateEffectsContext(int threads)
+    {
+        var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            Viewport = new ViewportOptions { Width = 1920, Height = 1080 },
+            RenderingBackend = new ImagingRenderingBackend(new ImagingRenderingBackendOptions { MaxDegreeOfParallelism = threads }),
+        });
+        context.Navigate("https://example.com/", _ => """
+            <!DOCTYPE html>
+            <style>
+              body { margin: 0; height: 100vh; background: linear-gradient(135deg, #1e3a8a, #9333ea) }
+              div { position: absolute; width: 800px; height: 420px; border-radius: 32px }
+            </style>
+            <div style="left: 80px; top: 60px; background: white; box-shadow: 0 24px 60px rgb(0 0 0 / 0.4)"></div>
+            <div style="left: 1000px; top: 60px; background: radial-gradient(gold, crimson); filter: blur(12px)"></div>
+            <div style="left: 80px; top: 580px; background: teal; opacity: 0.6; transform: rotate(3deg)"></div>
+            <div style="left: 900px; top: 400px; backdrop-filter: blur(16px); background: rgb(255 255 255 / 0.2)"></div>
+            """);
+        using var warmup = context.TakeScreenshot();
+        return context;
+    }
 
     /// <summary>A long article: a grid with a navigation column, sections of paragraphs, floats, tables, cards with rounded borders and shadows.</summary>
     private static string CreateLongDocument(int sections)

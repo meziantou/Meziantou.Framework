@@ -1542,6 +1542,75 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(top.B > top.R && bottom.R > bottom.B, $"{top}, {bottom}");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public void MaxDegreeOfParallelism_InvalidValue(int value)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => new ImagingRenderingBackendOptions { MaxDegreeOfParallelism = value });
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(7)]
+    public void MaxDegreeOfParallelism_DoesNotChangeThePixels(int maxDegreeOfParallelism)
+    {
+        const string LargeEffects = """
+            <style>.large { position: absolute; left: 60px; width: 900px; height: 420px }</style>
+            <div class=large style='top: 40px; background: linear-gradient(red, blue); border-radius: 60px; box-shadow: 0 20px 40px 10px teal, inset 0 0 50px gold'></div>
+            <div class=large style='top: 500px; background: radial-gradient(gold, purple); filter: blur(9px) hue-rotate(40deg)'></div>
+            <div class=large style='top: 700px; opacity: 0.6; background: orange; transform: rotate(4deg)'><div style='margin: 40px; height: 200px; background: navy; mix-blend-mode: screen'></div></div>
+            <div class=large style='top: 900px; backdrop-filter: blur(6px) invert(1)'></div>
+            """;
+        var html = CreateDocumentOfOverflowingDrawings() + LargeEffects;
+        var expected = Render(threads: 1, out var sequentialPasses);
+        var actual = Render(maxDegreeOfParallelism, out var parallelPasses);
+        Assert.Equal(expected.Length, expected.AsSpan().CommonPrefixLength(actual));
+        Assert.Empty(sequentialPasses);
+        Assert.NotEmpty(parallelPasses);
+        Assert.All(parallelPasses, workers => Assert.InRange(workers, 2, maxDegreeOfParallelism));
+
+        byte[] Render(int threads, out List<int> passes)
+        {
+            var observed = new List<int>();
+            var context = _pages.Load(html, width: 1100, height: 1400, maxDegreeOfParallelism: threads);
+            Meziantou.Framework.Imaging.Internals.EffectWorkers.TestPassObserver = observed.Add;
+            try
+            {
+                using var screenshot = context.TakeScreenshot();
+                passes = observed;
+                var pixels = new byte[screenshot.Width * screenshot.Height * 4];
+                screenshot.Frames[0].CopyPixelBytesTo(pixels, 0);
+                return pixels;
+            }
+            finally
+            {
+                Meziantou.Framework.Imaging.Internals.EffectWorkers.TestPassObserver = null;
+            }
+        }
+    }
+
+    [Fact]
+    public void MaxDegreeOfParallelism_AddsTheBuffersOfTheThreadsToTheMemoryLimit()
+    {
+        const long Limit = 512L * 1024 * 1024;
+        Assert.Equal(Limit, GetLimit(threads: 1));
+
+        // A buffer of 32768 pixels and one of a few rows for each thread, at least
+        Assert.InRange(GetLimit(threads: 8) - Limit, 8 * 320 * 1024, 64L * 1024 * 1024);
+
+        // The threads that would have nothing to draw do not count
+        Assert.InRange(GetLimit(int.MaxValue) - Limit, 8 * 320 * 1024, Limit);
+
+        // -1 is one thread per processor
+        Assert.Equal(GetLimit(Environment.ProcessorCount), GetLimit(threads: -1));
+
+        static long GetLimit(int threads)
+        {
+            var configuration = new ImagingRenderingBackend(new ImagingRenderingBackendOptions { MaxDegreeOfParallelism = threads }).CreateDrawingConfiguration(2000, 1000, Limit);
+            Assert.Equal(threads, configuration.MaxDegreeOfParallelism);
+            return configuration.Limits.MaxLiveAllocationBytes;
+        }
+    }
+
     private static string CreateDocumentOfOverflowingDrawings()
     {
         // A long and wide document whose drawings reach beyond their boxes: text overflowing its box (large, slanted, emboldened,

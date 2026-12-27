@@ -42,6 +42,9 @@ public sealed class TdsServerOptions
 
     internal List<TdsTcpListenerOptions> TcpListeners { get; } = [];
 
+    /// <summary>Gets or sets the clock that measures <see cref="LoginTimeout"/>.</summary>
+    internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
+
     /// <summary>Gets the default value of <see cref="ServerVersion"/>, the version of SQL Server 2022 (16.0.1000.6).</summary>
     public static Version DefaultServerVersion { get; } = new(16, 0, 1000, 6);
 

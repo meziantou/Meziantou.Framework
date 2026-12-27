@@ -24,6 +24,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.SqlServer.Management.SqlParser.SqlCodeDom;
 using Meziantou.Xunit;
 using SqlParser = Microsoft.SqlServer.Management.SqlParser.Parser.Parser;
@@ -5631,9 +5632,12 @@ public sealed class TdsServerProtocolTests
     [InlineData(true, true)]
     public async Task RawClient_ClientThatDoesNotLogIn_IsDisconnectedAfterTheLoginTimeout(bool hosted, bool sendPreLogin)
     {
+        // Without PRELOGIN, nothing tells the client that the server started to measure the time, so the server uses the real clock
+        var timeProvider = new FakeTimeProvider();
+        var options = sendPreLogin ? new TdsServerOptions { TimeProvider = timeProvider } : new TdsServerOptions { LoginTimeout = TimeSpan.FromMilliseconds(500) };
         await using var server = await ConnectionServer.StartAsync(
             hosted,
-            new TdsServerOptions { LoginTimeout = TimeSpan.FromMilliseconds(500) },
+            options,
             (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
             (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
 
@@ -5645,6 +5649,7 @@ public sealed class TdsServerProtocolTests
         {
             await stream.WriteAsync(RawTdsConnection.CreateTdsMessage(0x12, [0x01, 0x00, 0x06, 0x00, 0x01, 0xFF, 0x02]), cancellationTokenSource.Token);
             _ = await RawTdsClient.ReadTdsMessageAsync(stream, cancellationTokenSource.Token);
+            timeProvider.Advance(TdsServerOptions.DefaultLoginTimeout);
         }
 
         // The client stalls: the server closes the connection
@@ -5657,11 +5662,14 @@ public sealed class TdsServerProtocolTests
     public async Task RawClient_SlowAuthenticationHandler_IsCanceledAfterTheLoginTimeout(bool hosted)
     {
         var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var timeProvider = new FakeTimeProvider();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var server = await ConnectionServer.StartAsync(
             hosted,
-            new TdsServerOptions { LoginTimeout = TimeSpan.FromMilliseconds(500) },
+            new TdsServerOptions { TimeProvider = timeProvider },
             async (context, cancellationToken) =>
             {
+                started.TrySetResult();
                 try
                 {
                     await Task.Delay(Timeout.Infinite, cancellationToken);
@@ -5678,6 +5686,10 @@ public sealed class TdsServerProtocolTests
 
         using var client = await RawTdsConnection.ConnectAsync(server.Port);
         await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7());
+
+        // The clock of the server only moves here, so the timeout cannot elapse before the handler starts
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        timeProvider.Advance(TdsServerOptions.DefaultLoginTimeout);
         await canceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
         _ = await Assert.ThrowsAnyAsync<IOException>(() => client.ReadMessageAsync());
     }
@@ -5729,16 +5741,19 @@ public sealed class TdsServerProtocolTests
     [InlineData(true)]
     public async Task RawClient_AuthenticationHandlerThatIgnoresItsToken_TheConnectionClosesAfterTheLoginTimeout(bool hosted)
     {
+        var timeProvider = new FakeTimeProvider();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var itemDisposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var recorder = new ConnectionClosedRecorder();
-        recorder.Options.LoginTimeout = TimeSpan.FromMilliseconds(500);
+        recorder.Options.TimeProvider = timeProvider;
         await using var server = await ConnectionServer.StartAsync(
             hosted,
             recorder.Options,
             async (context, cancellationToken) =>
             {
                 context.Items["item"] = new DisposeRecorder(itemDisposed);
+                started.TrySetResult();
 
                 // The handler ignores its cancellation token
                 await release.Task;
@@ -5751,6 +5766,10 @@ public sealed class TdsServerProtocolTests
         {
             using var client = await RawTdsConnection.ConnectAsync(server.Port);
             await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7());
+
+            // The clock of the server only moves here, so the timeout cannot elapse before the handler starts
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            timeProvider.Advance(TdsServerOptions.DefaultLoginTimeout);
 
             // The connection closes while the handler is still running, and its items live until it returns
             _ = await Assert.ThrowsAnyAsync<IOException>(() => client.ReadMessageAsync());
@@ -8582,12 +8601,14 @@ public sealed class TdsServerProtocolTests
     [InlineData(true, true)]
     public async Task RawClient_LoginTimeout_CancellationCallbackThatThrowsOrBlocks_ClosesTheConnection(bool hosted, bool blocks)
     {
+        var timeProvider = new FakeTimeProvider();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var releaseCallback = new ManualResetEventSlim();
         var loginCount = 0;
         await using var server = await ConnectionServer.StartAsync(
             hosted,
-            new TdsServerOptions { LoginTimeout = TimeSpan.FromMilliseconds(500) },
+            new TdsServerOptions { TimeProvider = timeProvider },
             async (context, cancellationToken) =>
             {
                 if (Interlocked.Increment(ref loginCount) is 1)
@@ -8603,6 +8624,7 @@ public sealed class TdsServerProtocolTests
 
                         releaseCallback.Wait();
                     });
+                    started.TrySetResult();
                     await release.Task;
                 }
 
@@ -8613,6 +8635,10 @@ public sealed class TdsServerProtocolTests
         {
             using var client = await RawTdsConnection.ConnectAsync(server.Port);
             await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7());
+
+            // The clock of the server only moves here, so the timeout cannot elapse before the handler starts
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            timeProvider.Advance(TdsServerOptions.DefaultLoginTimeout);
             await Assert.ThrowsAnyAsync<IOException>(() => client.ReadMessageAsync().WaitAsync(TimeSpan.FromSeconds(20)));
             using var otherClient = await RawTdsConnection.LoginAsync(server.Port);
         }
@@ -8630,11 +8656,12 @@ public sealed class TdsServerProtocolTests
     [InlineData(true, true)]
     public async Task RawClient_SynchronousAuthenticationHandler_SeesTheTimeoutOrTheDisconnection(bool hosted, bool disconnect)
     {
+        var timeProvider = new FakeTimeProvider();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var isCanceled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var server = await ConnectionServer.StartAsync(
             hosted,
-            new TdsServerOptions { LoginTimeout = disconnect ? TimeSpan.FromMinutes(2) : TimeSpan.FromMilliseconds(500) },
+            new TdsServerOptions { TimeProvider = timeProvider },
             (context, cancellationToken) =>
             {
                 started.TrySetResult();
@@ -8648,6 +8675,10 @@ public sealed class TdsServerProtocolTests
         if (disconnect)
         {
             client.Dispose();
+        }
+        else
+        {
+            timeProvider.Advance(TdsServerOptions.DefaultLoginTimeout);
         }
 
         Assert.True(await isCanceled.Task.WaitAsync(TimeSpan.FromSeconds(30)));
@@ -9378,6 +9409,7 @@ public sealed class TdsServerProtocolTests
                 hostedOptions.AddTcpListener(0, IPAddress.Loopback);
                 hostedOptions.TcpKeepAliveTime = options.TcpKeepAliveTime;
                 hostedOptions.LoginTimeout = options.LoginTimeout;
+                hostedOptions.TimeProvider = options.TimeProvider;
                 hostedOptions.MaxMarsSessions = options.MaxMarsSessions;
                 hostedOptions.BulkLoadHandler = options.BulkLoadHandler;
             });

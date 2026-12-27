@@ -107,6 +107,8 @@ public static partial class TdsServerFuzzTargets
 
     private static readonly TdsQueryDelegate QueryEngineHandler = QueryEngineRpcHandlers[(int)QueryEngineAuthorization.AllowAll];
 
+    private static readonly TdsQueryDelegate OtherProviderQueryEngineHandler = TdsQueryEngine.CreateQueryHandler(CreateQueryEngineOptions(QueryEngineAuthorization.AllowAll, useOtherProvider: true));
+
     private static readonly HashSet<string> StoredProcedureNames = new(CreateQueryEngineOptions(QueryEngineAuthorization.AllowAll).StoredProcedures.Keys, StringComparer.OrdinalIgnoreCase);
 
     // The procedure and parameter names as UTF-16, and the SQL of the custom scalar functions
@@ -665,7 +667,22 @@ public static partial class TdsServerFuzzTargets
         }
 
         // The engine builds the result sets from the query, so the serializer must accept them
-        _ = TdsWire.ReadTabularResult(TdsResponseSerializer.CreateQueryResponse(result, PayloadSizePerPacket, LatestProtocolWithJson), PayloadSizePerPacket, LatestProtocolWithJson);
+        var response = TdsResponseSerializer.CreateQueryResponse(result, PayloadSizePerPacket, LatestProtocolWithJson);
+        _ = TdsWire.ReadTabularResult(response, PayloadSizePerPacket, LatestProtocolWithJson);
+
+        // With LINQ to objects, the values that an expression uses several times are stored in variables. Another provider
+        // gets the expression without variables, whose cost doubles with each nested function: only the short statements
+        // are compared, and not the ones that read the current time.
+        if (text.Length <= 512 && text.Count('(') + CaseRegex().Count(text) <= 10 && !text.Contains("DATE", StringComparison.OrdinalIgnoreCase))
+        {
+            var otherResult = OtherProviderQueryEngineHandler(context, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            FuzzAssert.Equal(result.Error?.Number, otherResult.Error?.Number, "The error must not depend on the query provider");
+            if (result.Error is null)
+            {
+                var otherResponse = TdsResponseSerializer.CreateQueryResponse(otherResult, PayloadSizePerPacket, LatestProtocolWithJson);
+                FuzzAssert.True(response.AsSpan().SequenceEqual(otherResponse), "The result must not depend on the query provider");
+            }
+        }
     }
 
     /// <summary>
@@ -1674,7 +1691,7 @@ public static partial class TdsServerFuzzTargets
 
     private static bool IsError(byte[] tabularResult) => tabularResult is [0xAA, ..];
 
-    private static TdsQueryEngineOptions CreateQueryEngineOptions(QueryEngineAuthorization authorization)
+    private static TdsQueryEngineOptions CreateQueryEngineOptions(QueryEngineAuthorization authorization, bool useOtherProvider = false)
     {
         var options = new TdsQueryEngineOptions();
         options.IsAuthorized = authorization switch
@@ -1723,31 +1740,33 @@ public static partial class TdsServerFuzzTargets
 
         // A recursive common table expression can grow exponentially, or without end with MAXRECURSION 0
         options.MaxRecursiveCommonTableExpressionRows = 1000;
-        options.AddQueryRoot("customers", _ => Customers.AsQueryable());
-        options.AddQueryRoot("employees", _ => new[] { new Employee(1, "Alice", null), new Employee(2, "Bob", 1), new Employee(3, "Carol", 1), new Employee(4, "Dave", 2), new Employee(5, "Eve", 4) }.AsQueryable());
+        options.AddQueryRoot("customers", _ => CreateRoot(Customers.AsQueryable()));
+        options.AddQueryRoot("employees", _ => CreateRoot(new[] { new Employee(1, "Alice", null), new Employee(2, "Bob", 1), new Employee(3, "Carol", 1), new Employee(4, "Dave", 2), new Employee(5, "Eve", 4) }.AsQueryable()));
 
         // Each request reads new rows, so an UPDATE does not change the rows of the next input
-        options.AddQueryRoot("products", _ => new[] { new Product { Id = 1, Name = "Keyboard", Price = 49.90m, Stock = 5 }, new Product { Id = 2, Name = "Mouse", Price = 19.50m } }.AsQueryable(), new TdsQueryRootWriteHandlers<Product>
+        options.AddQueryRoot("products", _ => CreateRoot(new[] { new Product { Id = 1, Name = "Keyboard", Price = 49.90m, Stock = 5 }, new Product { Id = 2, Name = "Mouse", Price = 19.50m } }.AsQueryable()), new TdsQueryRootWriteHandlers<Product>
         {
             Insert = (_, rows, _) => CountModifiedRows(rows),
             Update = (_, rows, _) => CountModifiedRows(rows),
             Delete = (_, rows, _) => CountModifiedRows(rows),
         });
-        options.AddQueryRoot("orders", _ => new[] { new Order(1, "North", 10), new Order(2, "North", 20), new Order(3, "South", 5) }.AsQueryable());
-        options.AddQueryRoot("nullable_customers", _ => new[] { new NullableCustomer(1, "Alice", 100), new NullableCustomer(2, "Bob", 5), new NullableCustomer(3, null, null) }.AsQueryable());
-        options.AddQueryRoot("json_docs", _ => new[]
+        options.AddQueryRoot("orders", _ => CreateRoot(new[] { new Order(1, "North", 10), new Order(2, "North", 20), new Order(3, "South", 5) }.AsQueryable()));
+        options.AddQueryRoot("nullable_customers", _ => CreateRoot(new[] { new NullableCustomer(1, "Alice", 100), new NullableCustomer(2, "Bob", 5), new NullableCustomer(3, null, null) }.AsQueryable()));
+        options.AddQueryRoot("json_docs", _ => CreateRoot(new[]
         {
             new JsonDocumentRow(1, """{"name":"Alice","address":{"city":"Paris"},"items":[1,2]}"""),
             new JsonDocumentRow(2, """{"name":"Bob"}"""),
             new JsonDocumentRow(3, "{ invalid }"),
             new JsonDocumentRow(4, null),
-        }.AsQueryable());
-        options.AddQueryRoot("xml_docs", _ => new[]
+        }.AsQueryable()));
+        options.AddQueryRoot("xml_docs", _ => CreateRoot(new[]
         {
             new XmlDocumentRow(1, "<root><item id=\"1\">Alpha</item><item id=\"2\">Beta</item></root>"),
             new XmlDocumentRow(2, "<root><item id=\"3\">Gamma</item></root>"),
-        }.AsQueryable());
+        }.AsQueryable()));
         return options;
+
+        IQueryable<T> CreateRoot<T>(IQueryable<T> source) => useOtherProvider ? new OtherProviderQueryable<T>(source, expression: null) : source;
     }
 
     private static ValueTask CountModifiedRows(IReadOnlyList<Product> rows)
@@ -2061,6 +2080,13 @@ public static partial class TdsServerFuzzTargets
         yield return FuzzSeed.FromText("recursive-exponential", "WITH c AS (SELECT Id, Region FROM orders UNION ALL SELECT o.Id, o.Region FROM orders o INNER JOIN c ON o.Region = c.Region) SELECT Id FROM c");
         yield return FuzzSeed.FromText("recursive-errors", "WITH c AS (SELECT Id FROM customers UNION SELECT c.Id FROM c) SELECT Id FROM c; WITH d AS (SELECT Id FROM d) SELECT Id FROM d");
         yield return FuzzSeed.FromText("recursive-delete", "WITH ids (n) AS (SELECT Id FROM products WHERE Id = 1 UNION ALL SELECT n + 1 FROM ids WHERE n < 2) DELETE FROM products WHERE Id IN (SELECT n FROM ids)");
+        yield return FuzzSeed.FromText("nested-functions", $"SELECT {string.Concat(Enumerable.Repeat("UPPER(LTRIM(", 20))}Name{string.Concat(Enumerable.Repeat("))", 20))} AS X FROM nullable_customers");
+        yield return FuzzSeed.FromText("nested-nullif", $"SELECT {string.Concat(Enumerable.Repeat("ISNULL(NULLIF(", 20))}Name{string.Concat(Enumerable.Repeat(", 'Bob'), 'x')", 20))} AS X FROM nullable_customers");
+        yield return FuzzSeed.FromText("shared-values", "SELECT CASE WHEN LEN(UPPER(Name)) > 3 AND LEN(LOWER(Name)) < 9 THEN REPLACE(LOWER(Name), 'a', 'b') ELSE LTRIM(UPPER(Name)) END AS X FROM nullable_customers");
+        yield return FuzzSeed.FromText("shared-values-not-in", "SELECT Id FROM nullable_customers WHERE UPPER(Name) NOT IN ('ALICE', NULL) OR LEN(Score) = 1");
+        yield return FuzzSeed.FromText("nested-too-deeply", $"SELECT Id{string.Concat(Enumerable.Repeat("+1", 1900))} AS X FROM customers");
+        yield return FuzzSeed.FromText("long-condition", $"SELECT Id FROM customers WHERE {string.Join(" OR ", Enumerable.Range(0, 300).Select(i => string.Create(CultureInfo.InvariantCulture, $"Id = {i}")))}");
+        yield return FuzzSeed.FromText("cte-doubling", $"WITH c0 AS (SELECT Id FROM customers){string.Concat(Enumerable.Range(1, 30).Select(i => string.Create(CultureInfo.InvariantCulture, $", c{i} AS (SELECT Id FROM c{i - 1} UNION SELECT Id FROM c{i - 1})")))} SELECT Id FROM c30");
         yield return FuzzSeed.FromText("invalid", "SELECT FROM WHERE");
         yield return FuzzSeed.FromText("custom-functions", "SELECT FUZZ_TEXT(Id) AS Text, FUZZ_COALESCE(Name, 'x') AS Name, FUZZ_TEXT() AS Empty FROM customers");
     }
@@ -2333,6 +2359,9 @@ public static partial class TdsServerFuzzTargets
     private static partial Regex CommandTextRegex();
 
     // [InlineData("SELECT ...")] in the query engine tests
+    [GeneratedRegex("CASE", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex CaseRegex();
+
     [GeneratedRegex("""\[InlineData\("(?<text>(SELECT|INSERT|UPDATE|DELETE|WITH) ([^"\\]|\\.)*)"[,)]""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex InlineDataRegex();
 
@@ -2359,6 +2388,46 @@ public static partial class TdsServerFuzzTargets
         public decimal Price { get => Read(field); set; }
 
         public int? Stock { get => Read(field); set; }
+    }
+
+    /// <summary>A query provider that is not the one of LINQ to objects, which runs the queries.</summary>
+    private sealed class OtherProviderQueryable<T>(IQueryable<T>? source, Expression? expression) : IOrderedQueryable<T>, IQueryProvider, IOtherProviderQueryable
+    {
+        private Expression? _expression = expression;
+
+        public Type ElementType => typeof(T);
+
+        public Expression Expression => _expression ??= Expression.Constant(this, typeof(IQueryable<T>));
+
+        public IQueryProvider Provider => this;
+
+        public IQueryable Source => source!;
+
+        public IQueryable CreateQuery(Expression expression)
+        {
+            var elementType = expression.Type.GetInterfaces().Append(expression.Type).First(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IQueryable<>)).GetGenericArguments()[0];
+            return (IQueryable)Activator.CreateInstance(typeof(OtherProviderQueryable<>).MakeGenericType(elementType), [null, expression])!;
+        }
+
+        public IQueryable<TElement> CreateQuery<TElement>(Expression expression) => new OtherProviderQueryable<TElement>(source: null, expression);
+
+        public object? Execute(Expression expression) => Array.Empty<T>().AsQueryable().Provider.Execute(new SourceVisitor().Visit(expression));
+
+        public TResult Execute<TResult>(Expression expression) => Array.Empty<T>().AsQueryable().Provider.Execute<TResult>(new SourceVisitor().Visit(expression));
+
+        public IEnumerator<T> GetEnumerator() => Array.Empty<T>().AsQueryable().Provider.CreateQuery<T>(new SourceVisitor().Visit(Expression)).GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private interface IOtherProviderQueryable
+    {
+        IQueryable Source { get; }
+    }
+
+    private sealed class SourceVisitor : ExpressionVisitor
+    {
+        protected override Expression VisitConstant(ConstantExpression node) => node.Value is IOtherProviderQueryable queryable ? Expression.Constant(queryable.Source, node.Type) : node;
     }
 
     private sealed record JsonDocumentRow(int Id, string? Payload);

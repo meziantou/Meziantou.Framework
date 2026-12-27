@@ -39,4 +39,6 @@ The library implements the protocol of SQL Server, not a database. This page lis
 - Recursive common table expressions are computed in memory, with LINQ to objects.
 - `LIKE` compares characters ordinally, so it is case-sensitive.
 - The XML methods take XPath 1.0, not XQuery.
+- The nesting and the size of a statement are limited. See [Limits of a statement](08-SupportedSql.md#limits-of-a-statement).
+- The size of the text values that a statement computes is not limited: nested `REPLACE` or `CONCAT` calls can build long texts.
 - A stored procedure that returns an `IQueryable` is enumerated synchronously.

@@ -90,6 +90,60 @@ internal static class AppearanceGenerator
         return new PdfStream(dictionary, Encoding.Latin1.GetBytes(content.ToString()));
     }
 
+    /// <summary>
+    /// Gets the rectangle to generate the appearance of an annotation in: its own rectangle, or one that also contains its
+    /// line, vertices, strokes or quadrilaterals when some of them are outside of its rectangle, as in the documents of
+    /// applications that write a wrong <c>/Rect</c> for a rotated page.
+    /// </summary>
+    public static PdfRectangle GetBounds(PdfDictionary annotation, PdfRectangle rectangle)
+    {
+        var (left, bottom, right, top) = (double.PositiveInfinity, double.PositiveInfinity, double.NegativeInfinity, double.NegativeInfinity);
+        switch (annotation.GetName(PdfNames.Subtype)?.Value)
+        {
+            case "Line":
+                Include(annotation.Get<PdfArray>(PdfName.Create("L")));
+                break;
+            case "Polygon" or "PolyLine":
+                Include(annotation.Get<PdfArray>(PdfName.Create("Vertices")));
+                break;
+            case "Highlight" or "Underline" or "StrikeOut" or "Squiggly":
+                Include(annotation.Get<PdfArray>(PdfName.Create("QuadPoints")));
+                break;
+            case "Ink" when annotation.Get<PdfArray>(PdfName.Create("InkList")) is { } paths:
+                var points = 0;
+                foreach (var item in paths)
+                {
+                    if (PdfReference.ResolveIfReference(item) is PdfArray path && (points += path.Count) <= MaxPoints)
+                    {
+                        Include(path);
+                    }
+                }
+
+                break;
+        }
+
+        // The points can be on the edges of the rectangle, once rounded
+        const double Tolerance = 1;
+        if (!(left <= right) || (left >= rectangle.Left - Tolerance && right <= rectangle.Right + Tolerance && bottom >= rectangle.Bottom - Tolerance && top <= rectangle.Top + Tolerance))
+            return rectangle;
+
+        // The width of the line and its endings (AppendLineEndings) are around the points
+        var margin = (BorderWidth(annotation) * 4) + 4;
+        return new PdfRectangle(Math.Min(rectangle.Left, left - margin), Math.Min(rectangle.Bottom, bottom - margin), Math.Max(rectangle.Right, right + margin), Math.Max(rectangle.Top, top + margin));
+
+        void Include(PdfArray? coordinates)
+        {
+            for (var i = 0; coordinates is not null && i + 1 < coordinates.Count && i < MaxPoints; i += 2)
+            {
+                var (x, y) = (coordinates.GetNumber(i), coordinates.GetNumber(i + 1));
+                if (double.IsFinite(x) && double.IsFinite(y))
+                {
+                    (left, bottom, right, top) = (Math.Min(left, x), Math.Min(bottom, y), Math.Max(right, x), Math.Max(top, y));
+                }
+            }
+        }
+    }
+
     /// <summary>Indicates whether a widget annotation gets a new appearance even if it has one: the interactive form asks for it (12.7.3, <c>/NeedAppearances</c>), and it is a field whose appearance this class generates.</summary>
     public static bool NeedsAppearance(PdfPage page, PdfDictionary annotation)
     {

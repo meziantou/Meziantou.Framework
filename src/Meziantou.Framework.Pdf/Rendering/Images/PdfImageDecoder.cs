@@ -208,6 +208,17 @@ internal static class PdfImageDecoder
             return null;
 
         var isGray = info.ColorModel is ImageColorModel.Grayscale or ImageColorModel.GrayscaleAlpha;
+        if (isJpx && !isGray && !isStencil && IsIndexed(dictionary, resources, cache) && Jpeg2000Boxes.GetCodestream(data) is { } codestream)
+        {
+            // The color space of the dictionary replaces the one of the file (7.4.9): the samples are the indexes of its
+            // palette, without the palette of the file, which can be wrong
+            var codestreamInfo = Image.Identify(codestream, new ImageIdentifyOptions { Configuration = options.Configuration });
+            if (codestreamInfo.ColorModel is ImageColorModel.Grayscale or ImageColorModel.GrayscaleAlpha)
+            {
+                (data, info, isGray) = (codestream, codestreamInfo, true);
+            }
+        }
+
         var colorSpace = isCmyk ? RenderColorSpace.Cmyk : isGray ? RenderColorSpace.Gray : RenderColorSpace.Rgb;
         try
         {
@@ -258,6 +269,18 @@ internal static class PdfImageDecoder
 
         var samples = LoadSamples(data, dictionary, options, components, isJpx, out var width, out var height, out var opacity);
         return DecodeSamples(samples, dictionary, colorSpace, decode, width, height, bitsPerComponent: 8, cache, colorKey, opacity);
+    }
+
+    private static bool IsIndexed(PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache)
+    {
+        try
+        {
+            return dictionary.GetResolved(PdfNames.ColorSpace) is { } value && RenderColorSpace.Read(value, resources, cache).IsIndexed;
+        }
+        catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

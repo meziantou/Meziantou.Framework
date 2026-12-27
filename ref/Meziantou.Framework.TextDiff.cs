@@ -172,6 +172,31 @@ namespace Meziantou.Framework
         public override string ToString() => throw null;
     }
 
+    public sealed class UnifiedDiffFormatOptions
+    {
+        public bool EscapeControlCharacters { get => throw null; set { } }
+        public bool IncludeFileNames { get => throw null; set { } }
+        public string Indentation { get => throw null; set { } }
+        public int? MaxLineLength { get => throw null; set { } }
+        public int? MaxLines { get => throw null; set { } }
+        public string NewLine { get => throw null; set { } }
+    }
+
+    public sealed class UnifiedDiffFormatResult
+    {
+        public bool HasTrailingWhitespaceOnlyChanges { get => throw null; }
+        public int HiddenChangeCount { get => throw null; }
+        public int LineCount { get => throw null; }
+        public string Text { get => throw null; }
+        internal UnifiedDiffFormatResult() { }
+        public override string ToString() => throw null;
+    }
+
+    public static class UnifiedDiffFormatter
+    {
+        public static Meziantou.Framework.UnifiedDiffFormatResult Format(Meziantou.Framework.UnifiedDiffFile diff, Meziantou.Framework.UnifiedDiffFormatOptions? options = null) => throw null;
+    }
+
     public sealed class UnifiedDiffHunk
     {
         public string Header { get => throw null; }

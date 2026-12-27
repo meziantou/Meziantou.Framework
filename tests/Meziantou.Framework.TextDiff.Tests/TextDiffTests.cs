@@ -535,6 +535,174 @@ public sealed class TextDiffTests
         Assert.Equal(patch[patch.IndexOf("---", StringComparison.Ordinal)..], file.ToString());
     }
 
+    [Fact]
+    public void DocumentationExample_FormatUnifiedDiff()
+    {
+        #region TextDiff_FormatUnifiedDiff
+        var diff = UnifiedDiff.Create("a\nb\nc\n", "A\nb\nC\nd\n");
+
+        var result = UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions
+        {
+            Indentation = "  ",
+            NewLine = "\n",
+            IncludeFileNames = false,
+            MaxLines = 5,
+            MaxLineLength = 200,
+            EscapeControlCharacters = true,
+        });
+
+        Assert.Equal(
+            "  @@ -1,3 +1,4 @@\n" +
+            "  -a\n" +
+            "  +A\n" +
+            "   b\n" +
+            "  -c\n",
+            result.Text);
+        Assert.Equal(5, result.LineCount);
+        Assert.Equal(2, result.HiddenChangeCount); // "+C" and "+d"
+        #endregion
+    }
+
+    private static UnifiedDiffFormatResult Format(string oldText, string newText, UnifiedDiffFormatOptions options)
+    {
+        options.NewLine = "\n";
+        return UnifiedDiffFormatter.Format(UnifiedDiff.Create(oldText, newText), options);
+    }
+
+    [Theory]
+    [InlineData("a\nb\n", "a\nc\n")]
+    [InlineData("a", "a\n")]
+    [InlineData("a\r\n", "\0\r\n")]
+    [InlineData("a", "a")]
+    public void UnifiedDiffFormatter_WithoutLimit_GivesTheUnifiedDiff(string oldText, string newText)
+    {
+        var diff = UnifiedDiff.Create(oldText, newText, new UnifiedDiffOptions { OldFileName = "a\tb", NewFileName = "c" });
+
+        var result = UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions { NewLine = "\n" });
+
+        Assert.Equal(diff.ToString(), result.Text);
+        Assert.Equal(diff.ToString(), result.ToString());
+        Assert.Equal(result.Text.Count(c => c is '\n'), result.LineCount);
+        Assert.Equal(0, result.HiddenChangeCount);
+        Assert.Equal(diff.ToString().Replace("\n", Environment.NewLine, StringComparison.Ordinal), UnifiedDiffFormatter.Format(diff).Text);
+    }
+
+    [Theory]
+    [InlineData(0, "", 2)]
+    [InlineData(3, "", 2)] // The file names and the header are not written alone
+    [InlineData(4, "--- a|+++ b|@@ -1,2 +1,2 @@| x|", 2)]
+    [InlineData(5, "--- a|+++ b|@@ -1,2 +1,2 @@| x|-y|", 1)]
+    [InlineData(6, "--- a|+++ b|@@ -1,2 +1,2 @@| x|-y|+z|", 0)]
+    public void UnifiedDiffFormatter_MaxLines(int maxLines, string expected, int hiddenChangeCount)
+    {
+        var result = Format("x\ny\n", "x\nz\n", new UnifiedDiffFormatOptions { MaxLines = maxLines });
+
+        Assert.Equal(expected.Replace('|', '\n'), result.Text);
+        Assert.Equal(expected.Count(c => c is '|'), result.LineCount);
+        Assert.Equal(hiddenChangeCount, result.HiddenChangeCount);
+    }
+
+    [Fact]
+    public void UnifiedDiffFormatter_MaxLines_OnlyContextIsMissing()
+    {
+        var result = Format("x\na\nb\n", "y\na\nb\n", new UnifiedDiffFormatOptions { MaxLines = 4, IncludeFileNames = false });
+
+        Assert.Equal("@@ -1,3 +1,3 @@\n-x\n+y\n a\n", result.Text);
+        Assert.Equal(0, result.HiddenChangeCount);
+    }
+
+    [Theory]
+    [InlineData(2, "", 0, 2)]
+    [InlineData(3, "@@ -1 +1 @@|-a|\\ No newline at end of file|", 3, 1)]
+    public void UnifiedDiffFormatter_MaxLines_DoesNotSeparateALineFromItsMarker(int maxLines, string expected, int lineCount, int hiddenChangeCount)
+    {
+        var result = Format("a", "a\n", new UnifiedDiffFormatOptions { MaxLines = maxLines, IncludeFileNames = false });
+
+        Assert.Equal(expected.Replace('|', '\n'), result.Text);
+        Assert.Equal(lineCount, result.LineCount);
+        Assert.Equal(hiddenChangeCount, result.HiddenChangeCount);
+    }
+
+    [Theory]
+    [InlineData("0123456789abcdefghij", "0123456789abcdefghiX", "…hij", "…hiX")]
+    [InlineData("0123456789abcdefghij", "0123X56789abcdefghij", "…23456789ab…", "…23X56789ab…")]
+    [InlineData("0123456789abcdefghij", "X", "0123456789…", "X")]
+    [InlineData("0123456789", "012345678X", "0123456789", "012345678X")]
+    public void UnifiedDiffFormatter_MaxLineLength(string oldLine, string newLine, string expectedOldLine, string expectedNewLine)
+    {
+        var result = Format(oldLine + "\n", newLine + "\n", new UnifiedDiffFormatOptions { MaxLineLength = 10, IncludeFileNames = false });
+
+        Assert.Equal($"@@ -1 +1 @@\n-{expectedOldLine}\n+{expectedNewLine}\n", result.Text);
+    }
+
+    [Fact]
+    public void UnifiedDiffFormatter_MaxLineLength_DoesNotSplitTheSurrogatePairs()
+    {
+        // The length ends in the middle of the second pair
+        var result = Format("a\n", "\U0001F600b\U0001F600c\n", new UnifiedDiffFormatOptions { MaxLineLength = 4, IncludeFileNames = false });
+        Assert.Equal("@@ -1 +1 @@\n-a\n+\U0001F600b…\n", result.Text);
+
+        // The pairs have the same first character, so the first difference is in the middle of the pair
+        result = Format("aaaa\U0001F600\n", "aaaa\U0001F601\n", new UnifiedDiffFormatOptions { MaxLineLength = 3, IncludeFileNames = false });
+        Assert.Equal("@@ -1 +1 @@\n-…\U0001F600\n+…\U0001F601\n", result.Text);
+    }
+
+    [Theory]
+    [InlineData(null, 6)]
+    [InlineData(5, 5)]
+    public void UnifiedDiffFormatter_HunkWithoutLines(int? maxLines, int expectedLineCount)
+    {
+        var diff = Assert.Single(UnifiedDiff.Parse("--- a\n+++ b\n@@ -0,0 +0,0 @@\n@@ -1 +1 @@\n-a\n+b\n"));
+
+        var result = UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions { NewLine = "\n", MaxLines = maxLines });
+
+        Assert.Equal(string.Concat(diff.ToString().Split('\n').Take(result.LineCount).Select(line => line + "\n")), result.Text);
+        Assert.Equal(expectedLineCount, result.LineCount);
+    }
+
+    [Theory]
+    [InlineData(false, "-\t\0\u001B\u007F\r\n")]
+    [InlineData(true, "-\t\u2400\u241B\u2421\u240D\n")]
+    public void UnifiedDiffFormatter_EscapeControlCharacters(bool escape, string expected)
+    {
+        var result = Format("\t\0\u001B\u007F\r\n", "", new UnifiedDiffFormatOptions { EscapeControlCharacters = escape, IncludeFileNames = false });
+
+        Assert.Equal("@@ -1 +0,0 @@\n" + expected, result.Text);
+    }
+
+    [Fact]
+    public void UnifiedDiffFormatter_EscapeControlCharacters_SectionHeading()
+    {
+        var diff = Assert.Single(UnifiedDiff.Parse("--- a\n+++ b\n@@ -1 +1 @@ \u001B[31m\n-a\n+b\n"));
+
+        var result = UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions { NewLine = "\n", EscapeControlCharacters = true, IncludeFileNames = false });
+
+        Assert.Equal("@@ -1 +1 @@ \u241B[31m\n-a\n+b\n", result.Text);
+    }
+
+    [Theory]
+    [InlineData("a\n", "a \n", null, true)]
+    [InlineData("a\r\n", "a\n", null, true)]
+    [InlineData("a\n", "b \n", null, false)]
+    [InlineData("a", "a\n", null, false)]
+    [InlineData("a\n", "a \n", 2, false)] // The inserted line is not visible
+    public void UnifiedDiffFormatter_HasTrailingWhitespaceOnlyChanges(string oldText, string newText, int? maxLines, bool expected)
+    {
+        Assert.Equal(expected, Format(oldText, newText, new UnifiedDiffFormatOptions { MaxLines = maxLines, IncludeFileNames = false }).HasTrailingWhitespaceOnlyChanges);
+    }
+
+    [Fact]
+    public void UnifiedDiffFormatter_InvalidOptions_Throws()
+    {
+        var diff = UnifiedDiff.Create("a", "b");
+
+        Assert.Throws<ArgumentNullException>(() => UnifiedDiffFormatter.Format(null!));
+        Assert.Throws<ArgumentNullException>(() => UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions { Indentation = null! }));
+        Assert.Throws<ArgumentNullException>(() => UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions { NewLine = null! }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions { MaxLines = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UnifiedDiffFormatter.Format(diff, new UnifiedDiffFormatOptions { MaxLineLength = 0 }));
+    }
+
     [Theory]
     [InlineData("a\n", "b\n", "@@ -1 +1 @@")]
     [InlineData("", "a\nb\n", "@@ -0,0 +1,2 @@")]

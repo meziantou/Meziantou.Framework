@@ -4,7 +4,6 @@ namespace Meziantou.Framework.Imaging;
 
 /// <summary>An opaque 8-bit grayscale pixel.</summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct Gray8 : IEquatable<Gray8>
 {
     /// <summary>The gray level (0 is black, 255 is white), in the encoded (not linear) scale.</summary>

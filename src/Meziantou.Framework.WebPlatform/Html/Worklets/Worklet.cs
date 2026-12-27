@@ -220,9 +220,7 @@ public abstract class Worklet
                 }
             });
         }
-#pragma warning disable CA1031 // An exception of the engine is a failure of the graph
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             ScriptErrors.Report(ex, globalScope);
             onComplete(null);
@@ -241,9 +239,7 @@ public abstract class Worklet
         {
             return new AbortSignalException(engine.StructuredDeserialize(window, engine.StructuredSerializeForAgent(globalScope, error, [])));
         }
-#pragma warning disable CA1031 // An error that cannot be cloned is reported as a generic error
         catch (Exception)
-#pragma warning restore CA1031
         {
             return new DomException(engine.ExtractErrorInformation(error).Message, "AbortError");
         }

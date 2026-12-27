@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
@@ -6,7 +5,6 @@ namespace Meziantou.Framework.Compression.Internals.SevenZip;
 /// <summary>The content of an entry: a window of the output of a folder.</summary>
 internal sealed class SevenZipEntryReadStream : ReadOnlyStreamBase
 {
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed only when owned")]
     private readonly SevenZipFolderCursor _cursor;
     private readonly bool _ownsCursor;
     private readonly bool _encrypted;

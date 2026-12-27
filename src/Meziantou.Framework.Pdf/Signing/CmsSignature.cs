@@ -307,9 +307,7 @@ internal static class CmsSignature
     public static byte[] Hash(HashAlgorithmName algorithm, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second)
     {
         // The signatures of older documents use SHA-1: they are checked, not created
-#pragma warning disable CA5350 // Do Not Use Weak Cryptographic Algorithms
         using var hash = IncrementalHash.CreateHash(algorithm);
-#pragma warning restore CA5350
         hash.AppendData(first);
         hash.AppendData(second);
         return hash.GetHashAndReset();

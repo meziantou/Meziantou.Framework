@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the enumerations of WebGPU
 #pragma warning disable CA1720 // The names mirror the values of the specification (e.g. GPUIndexFormat "uint16")
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 

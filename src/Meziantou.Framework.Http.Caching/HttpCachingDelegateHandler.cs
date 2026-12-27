@@ -762,7 +762,6 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
         return headers.IfModifiedSince is { } date && (entry.LastModified ?? entry.ResponseDate) <= date;
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The response owns its content")]
     private static void ConvertToNotModified(HttpResponseMessage response)
     {
         response.StatusCode = HttpStatusCode.NotModified;

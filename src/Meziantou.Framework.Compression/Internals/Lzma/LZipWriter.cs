@@ -11,7 +11,6 @@ internal sealed class LZipWriter : CodecEncoderStream
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The stream does not own it")]
     private readonly Stream _output;
 
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Abort disposes it")]
     private readonly LzmaEncoderStream _encoder;
     private readonly long _memberSize;
     private readonly byte _dictionaryByte;

@@ -193,9 +193,7 @@ public sealed class DevicePosture : EventTarget
         {
             return provider.GetPosture();
         }
-#pragma warning disable CA1031 // An error of the provider is the default posture
         catch (Exception)
-#pragma warning restore CA1031
         {
             return DevicePostureType.Continuous;
         }

@@ -6474,9 +6474,9 @@ public sealed class TdsServerProtocolTests
                     isDisposed = true;
                     if (failure is "dispose")
                     {
-#pragma warning disable CA2219, MA0072 // The disposal of the iterator fails, as when closing the source of the result sets fails
+#pragma warning disable MA0072 // The disposal of the iterator fails, as when closing the source of the result sets fails
                         throw new InvalidOperationException("The source failed to close");
-#pragma warning restore CA2219, MA0072
+#pragma warning restore MA0072
                     }
                 }
             }
@@ -9356,7 +9356,6 @@ public sealed class TdsServerProtocolTests
 
         public int Port { get; }
 
-        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The returned object disposes the server.")]
         public static async Task<ConnectionServer> StartAsync(bool hosted, TdsServerOptions options, TdsAuthenticationDelegate authenticate, TdsQueryDelegate query, ILogger? logger = null, Action<Socket>? onConnected = null, TimeSpan? shutdownTimeout = null)
         {
             if (!hosted)

@@ -271,9 +271,7 @@ internal static class CustomElementReactions
                     {
                         Upgrade(element, reaction.Definition);
                     }
-#pragma warning disable CA1031 // "report the exception"
                     catch (Exception ex)
-#pragma warning restore CA1031
                     {
                         reaction.Definition.Constructor.ReportException(ex, element.NodeDocument);
                     }

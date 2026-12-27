@@ -1,6 +1,5 @@
 namespace Meziantou.Framework.Assertions;
 
-#pragma warning disable CA1822 // Formatter methods intentionally share an instance-based overridable shape.
 internal partial class AssertionFormatter
 {
     public virtual string Format<TValue, TRounded>(EqualWithPrecisionAssertionError<TValue, TRounded> error)

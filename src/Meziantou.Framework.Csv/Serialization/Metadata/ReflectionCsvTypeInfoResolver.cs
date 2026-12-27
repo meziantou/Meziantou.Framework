@@ -29,7 +29,6 @@ public sealed class ReflectionCsvTypeInfoResolver : ICsvTypeInfoResolver
 
     /// <inheritdoc/>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The constructor of the resolver requires unreferenced code.")]
-    [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "The constructor of the resolver requires unreferenced code.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The constructor of the resolver requires dynamic code.")]
     public CsvTypeInfo? GetTypeInfo(Type type, CsvSerializerOptions options)
     {

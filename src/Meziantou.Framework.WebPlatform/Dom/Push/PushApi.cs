@@ -137,9 +137,7 @@ public sealed class PushManager
         {
             endpoint = await subscribe(CallbackContext.For(global), request).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // The failure of the push service is reported to the script
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             global.QueueGlobalTask(() => promise.TrySetException(new DomException("The push service failed: " + ex.Message, "AbortError")));
             return;

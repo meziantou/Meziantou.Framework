@@ -7,7 +7,6 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <see cref="ImageResourceLimitException"/> and never turned into a truncated result. One tracker serves one input (an
 /// eager load, an identify call or a reader).
 /// </summary>
-[SuppressMessage("Design", "MA0182:Unused internal type", Justification = "Shared codec infrastructure; consumed by the codecs and covered by unit tests.")]
 internal sealed class InputResourceTracker
 {
     public InputResourceTracker(ImageResourceLimits limits)

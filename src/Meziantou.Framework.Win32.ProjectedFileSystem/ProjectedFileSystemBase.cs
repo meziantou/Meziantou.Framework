@@ -894,9 +894,7 @@ public abstract class ProjectedFileSystemBase : IDisposable
             completionResult = new HResult(Marshal.GetHRForException(ex));
         }
 
-#pragma warning disable CA2000 // Dispose objects before losing scope (ownHandle: false)
         using var instanceHandle = new ProjFSSafeHandle(namespaceVirtualizationContext, ownHandle: false);
-#pragma warning restore CA2000
 
         var completionHr = extendedParameters is { } value
             ? NativeMethods.PrjCompleteCommandWithExtendedParameters(instanceHandle, commandId, completionResult, in value)

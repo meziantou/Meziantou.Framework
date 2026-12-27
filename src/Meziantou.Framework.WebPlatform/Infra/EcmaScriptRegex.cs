@@ -109,7 +109,6 @@ internal static class EcmaScriptRegex
     /// lone high surrogate from splitting a pair, and an iteration of a quantifier can match the empty string, which does not
     /// change whether an input matches when the pattern has no backreference.
     /// </remarks>
-    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The non-backtracking engine matches in linear time")]
     public static Regex? CreateNonBacktrackingForInputWithoutSurrogates(string pattern, bool ignoreCase)
     {
         var translated = Translate(pattern, matchOnlyWithoutSurrogates: true);

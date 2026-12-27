@@ -345,7 +345,6 @@ internal sealed partial class DrawingSession
     /// </summary>
     /// <returns>The session the drawings of the scope are made by.</returns>
     /// <exception cref="ImageResourceLimitException">The copy exceeds the limits of the image that is drawn on.</exception>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The session and the image are owned by the level of the layer, released by PopLayer.")]
     public DrawingSession PushPrecisionScope()
     {
         _cancellationToken.ThrowIfCancellationRequested();

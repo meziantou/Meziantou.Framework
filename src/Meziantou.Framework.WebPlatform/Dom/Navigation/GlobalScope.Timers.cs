@@ -301,9 +301,7 @@ public abstract partial class GlobalScope
                 {
                     function(arguments);
                 }
-#pragma warning disable CA1031 // The exceptions of the callback are reported
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     ScriptErrors.Report(ex, this);
                 }
@@ -315,9 +313,7 @@ public abstract partial class GlobalScope
                 {
                     action();
                 }
-#pragma warning disable CA1031 // The exceptions of the callback are reported
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     ScriptErrors.Report(ex, this);
                 }

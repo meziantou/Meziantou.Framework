@@ -136,9 +136,7 @@ internal sealed class DecodingMediaPlayer : MetadataMediaPlayer
         {
             return _video.GetFrame(ToMicroseconds(CurrentTime));
         }
-#pragma warning disable CA1031 // A failure of the codec is a decode error of the media element
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             Fail(ex);
             return null;
@@ -157,9 +155,7 @@ internal sealed class DecodingMediaPlayer : MetadataMediaPlayer
         {
             _audio.Read(position, destination);
         }
-#pragma warning disable CA1031 // A failure of the codec is a decode error of the media element
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             destination.Clear();
             Fail(ex);

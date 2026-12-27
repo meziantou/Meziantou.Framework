@@ -7,7 +7,6 @@
 // </auto-generated>
 //------------------------------------------------------------------------------
 
-#pragma warning disable MA0042 // Do not use blocking call
 #nullable enable
 
 using System.Runtime.CompilerServices;

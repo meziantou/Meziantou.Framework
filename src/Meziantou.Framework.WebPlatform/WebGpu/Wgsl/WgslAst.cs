@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the nodes of the syntax tree
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Scripting;
 

@@ -15,10 +15,9 @@
     <!--
       A one-purpose transcription tool rather than a product:
       MA0048 (one type per file): small records live next to the code that uses them;
-      MA0051 (method length): the emitters are kept linear;
       CA1032, MA0009 (exception constructors, regex timeouts): internal types, trusted inputs.
     -->
-    <NoWarn>$(NoWarn);MA0048;MA0051;CA1032;MA0009</NoWarn>
+    <NoWarn>$(NoWarn);MA0048;CA1032;MA0009</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,5 +1,3 @@
-#pragma warning disable CA1848 // Use the LoggerMessage delegates
-#pragma warning disable IDE1006 // Naming Styles
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;

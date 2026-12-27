@@ -1,4 +1,3 @@
-#pragma warning disable MA0004 // Use Task.ConfigureAwait
 using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;

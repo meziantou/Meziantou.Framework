@@ -98,9 +98,7 @@ public sealed class PaymentResponse : EventTarget
         {
             serializedData = details?.Data is { } data ? PaymentRequest.SerializeJson(Request.Window, data) : "null";
         }
-#pragma warning disable CA1031 // The exceptions of the serialization reject the promise
         catch (Exception ex) when (ex is not OutOfMemoryException)
-#pragma warning restore CA1031
         {
             return Task.FromException(ex);
         }
@@ -152,9 +150,7 @@ public sealed class PaymentResponse : EventTarget
             {
                 paymentMethodErrors = errorFields.PaymentMethod is { } paymentMethod ? PaymentRequest.SerializeJson(Request.Window, paymentMethod) : null;
             }
-#pragma warning disable CA1031 // The exceptions of the conversion reject the promise
             catch (Exception ex) when (ex is not OutOfMemoryException)
-#pragma warning restore CA1031
             {
                 return Task.FromException(ex);
             }

@@ -5769,7 +5769,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("UPDATE products SET Price = 1 + 1 WHERE 1 = 1")]
     [InlineData("INSERT INTO products (Id, Name) VALUES (3, 'x')")]
     [InlineData("DELETE FROM products")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_DataModification_DoesNotReadTheTarget_DoesNotRequireTheReadPermission(string commandText)
     {
         var queryEngineOptions = CreateWritableQueryEngineOptions(CreateProducts());
@@ -5783,7 +5782,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("INSERT INTO PRODUCTS (Id, Name) VALUES (3, 'x')", "QueryRootInsert products")]
     [InlineData("UPDATE PRODUCTS SET Name = Name", "QueryRootUpdate products;QueryRoot products")]
     [InlineData("DELETE FROM Products WHERE Id = 1", "QueryRootDelete products;QueryRoot products")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_IsAuthorized_ReceivesTheRegisteredName(string commandText, string expectedResources)
     {
         var resources = new List<string>();
@@ -5819,7 +5817,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("SELECT CAST(Name AS int) AS X FROM customers")]
     [InlineData("SELECT Id FROM customers WHERE TAN(Name) = 0")]
     [InlineData("SELECT CAST(Name AS uniqueidentifier) AS X FROM customers")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_ConversionError_DoesNotContainTheValue(string commandText)
     {
         var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), commandText);
@@ -5832,7 +5829,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("SELECT JSON_VALUE('{\"a\":1,\"a\":2}', '$.a') AS X FROM customers", "several members with the same name")]
     [InlineData("SELECT JSON_QUERY('{\"b\":{\"a\":1,\"a\":2}}', '$.b.a') AS X FROM customers", "several members with the same name")]
     [InlineData("SELECT JSON_PATH_EXISTS('{\"a\":1,\"a\":2}', '$.*') AS X FROM customers", "several members with the same name")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_JsonFunctions_DuplicateMemberNames_ReturnAnError(string commandText, string expectedMessage)
     {
         var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), commandText);
@@ -5843,7 +5839,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("JSON_VALUE")]
     [InlineData("JSON_QUERY")]
     [InlineData("JSON_PATH_EXISTS")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_JsonFunctions_PathThatSelectsTooManyNodes_ReturnsAnError(string functionName)
     {
         var json = string.Concat(Enumerable.Repeat("[", 60)) + "1,2,3" + string.Concat(Enumerable.Repeat("]", 60));
@@ -5857,7 +5852,6 @@ public sealed class TdsQueryEngineTests
     [InlineData("JSON_PATH_EXISTS(Payload, '$[0]')")]
     [InlineData("JSON_VALUE_OR_EMPTY(Payload, '$[0]')")]
     [InlineData("JSON_VALUE_OR_EMPTY(JSON_VALUE_OR_EMPTY(Payload, '$[0]'), '$[0]')")]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task QueryEngine_JsonFunctions_AreCanceledWithTheQuery(string expression)
     {
         using var cancellationTokenSource = new CancellationTokenSource();

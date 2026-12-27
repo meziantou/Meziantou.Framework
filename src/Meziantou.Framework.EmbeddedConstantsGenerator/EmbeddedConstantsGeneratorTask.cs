@@ -102,7 +102,6 @@ internal static class EmbeddedConstantsGeneratorTask
         ["closed"] = new(15, 0),
     };
 
-    [SuppressMessage("MSBuild.TaskAuthoring", "MSBuildTask0005", Justification = "Relative paths are resolved against ProjectDirectory, which the package targets always set. TaskEnvironment requires MSBuild 18 and the task still supports MSBuild 17.")]
     internal static Result Create(GeneratorOptions options, IReadOnlyList<InputFile> files)
     {
         return Create(options, files, File.ReadAllBytes);

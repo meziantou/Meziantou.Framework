@@ -77,7 +77,6 @@ internal static class GlslBits
     public static int ModuloInt(int left, int right) => right is 0 or -1 ? 0 : left % right;
 }
 
-#pragma warning disable MA0048, CA1812
 internal readonly struct FAdd : IGlslBinaryOperation
 {
     public static float Apply(float left, float right) => left + right;
@@ -255,4 +254,3 @@ internal readonly struct LogicalXor : IGlslBinaryOperation
 {
     public static float Apply(float left, float right) => GlslBits.B(GlslBits.IsTrue(left) != GlslBits.IsTrue(right));
 }
-#pragma warning restore MA0048, CA1812

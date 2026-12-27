@@ -156,9 +156,7 @@ public sealed class FileSystem
             {
                 callback();
             }
-#pragma warning disable CA1031 // The exceptions of the callbacks are reported
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 ScriptErrors.Report(ex, Global);
             }

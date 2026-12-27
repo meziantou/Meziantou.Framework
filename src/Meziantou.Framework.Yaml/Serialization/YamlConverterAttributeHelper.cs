@@ -17,10 +17,6 @@ internal static class YamlConverterAttributeHelper
         "Trimming",
         "IL2055",
         Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2068",
-        Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
     [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
     public static Type ResolveConverterType(
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type converterType,

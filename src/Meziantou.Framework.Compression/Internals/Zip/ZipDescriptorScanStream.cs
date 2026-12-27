@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Zip;
@@ -13,7 +12,6 @@ namespace Meziantou.Framework.Compression.Internals.Zip;
 /// </summary>
 internal sealed class ZipDescriptorScanStream : ReadOnlyStreamBase
 {
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The reader owns the input")]
     private readonly PushbackStream _input;
     private readonly bool _zip64;
 

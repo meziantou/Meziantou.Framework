@@ -179,9 +179,7 @@ public partial class HtmlCanvasElement : ICanvasHost
             {
                 callback(blob);
             }
-#pragma warning disable CA1031 // The exceptions of the callbacks are reported
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 if (RelevantGlobal is { } global)
                 {

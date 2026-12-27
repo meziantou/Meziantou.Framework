@@ -550,12 +550,10 @@ public sealed partial class JavaDependencyScanner
 
     // group:artifact:version[:classifier][@extension], where the version is 1.0, 1.+, latest.release, 1.0!!, [1.0,2.0) or [1.0,2.0)!!1.5.
     // Interpolated versions, such as $fooVersion, are not matched.
-    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
     [GeneratedRegex("""^(?<name>[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+):(?<version>(?:[A-Za-z0-9_.+~-]+|[\[\](] *(?:[A-Za-z0-9_.+~-]+ *)?(?:, *(?:[A-Za-z0-9_.+~-]+ *)?)?[\[\])])(?:!![A-Za-z0-9_.+~-]*)?)(?::[^"'$:@\\/\s]+)?(?:@[^"'$:\\/\s]+)?$""", RegexOptions.CultureInvariant)]
     private static partial Regex GradleCoordinateRegex();
 
     // latest.release, latest.integration
-    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
     [GeneratedRegex("""^latest\.[A-Za-z]+$""", RegexOptions.CultureInvariant)]
     private static partial Regex GradleLatestVersionRegex();
 }

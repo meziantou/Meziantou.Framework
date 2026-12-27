@@ -158,9 +158,7 @@ public static partial class WebPlatformFuzzTargets
             action();
             return null;
         }
-#pragma warning disable CA1031 // The exception is checked by the caller
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             return ex;
         }

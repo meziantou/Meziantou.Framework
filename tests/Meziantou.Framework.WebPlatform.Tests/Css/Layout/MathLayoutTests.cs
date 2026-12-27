@@ -814,9 +814,7 @@ public sealed class MathLayoutTests : IDisposable
                 Assert.Same(isEmbellishedOperator ? tree.GetPrincipalBox(document.GetElementById("leaf")!) : null, MathLayoutBoxes.GetCoreOperator(row));
                 Assert.Equal(isSpaceLike, MathLayoutBoxes.IsSpaceLike(row));
             }
-#pragma warning disable CA1031 // The exception is rethrown by the test thread
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 exception = ex;
             }

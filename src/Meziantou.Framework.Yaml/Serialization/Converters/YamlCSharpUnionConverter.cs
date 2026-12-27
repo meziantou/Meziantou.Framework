@@ -5,7 +5,6 @@ using Meziantou.Framework.Yaml.Nodes;
 
 namespace Meziantou.Framework.Yaml.Serialization.Converters;
 
-[SuppressMessage("Performance", "CA1812", Justification = "Instantiated through reflection by the built-in converter factory.")]
 internal sealed class YamlCSharpUnionConverter<T> : YamlConverter<T?>
 {
     private const string UnionAttributeMetadataName = "System.Runtime.CompilerServices.UnionAttribute";
@@ -19,14 +18,6 @@ internal sealed class YamlCSharpUnionConverter<T> : YamlConverter<T?>
     private YamlSerializerOptions? _classifierContextOptions;
     private YamlTypeClassifierContext? _classifierContext;
 
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2070",
-        Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2075",
-        Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
     public YamlCSharpUnionConverter()
     {
         if (!TryCreateCases(_unionType, out _valueProperty!, out _cases))
@@ -39,14 +30,6 @@ internal sealed class YamlCSharpUnionConverter<T> : YamlConverter<T?>
         _nullableCase = FindNullableCase(_cases);
     }
 
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2070",
-        Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2075",
-        Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
     internal static bool CanConvertUnionType(Type typeToConvert)
     {
         ArgumentNullException.ThrowIfNull(typeToConvert);
@@ -130,14 +113,6 @@ internal sealed class YamlCSharpUnionConverter<T> : YamlConverter<T?>
         converter.Write(writer, caseValue);
     }
 
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2070",
-        Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2075",
-        Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
     private static bool TryCreateCases(Type unionType, [NotNullWhen(true)] out PropertyInfo? valueProperty, out ImmutableArray<UnionCase> cases)
     {
         cases = ImmutableArray<UnionCase>.Empty;
@@ -176,10 +151,6 @@ internal sealed class YamlCSharpUnionConverter<T> : YamlConverter<T?>
         "Trimming",
         "IL2070",
         Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2075",
-        Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
     private static bool TryGetCaseParameters(Type unionType, [NotNullWhen(true)] out PropertyInfo? valueProperty, out List<ParameterInfo> parameters)
     {
         parameters = [];
@@ -216,14 +187,6 @@ internal sealed class YamlCSharpUnionConverter<T> : YamlConverter<T?>
     // type is a union being computed, such as 'union U(bool, U?)', never matches: reading it would read the enclosing
     // union again. The converter types are the types whose custom converter, when one is registered, lets the case read
     // any kind as a fallback.
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2067",
-        Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2072",
-        Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
     private static void AddCaseKinds(Type runtimeType, YamlNumberHandling numberHandling, HashSet<Type> visitedUnions, ref UnionCaseKinds exactKinds, ref UnionCaseKinds fallbackKinds, List<Type> converterTypes)
     {
         if (visitedUnions.Contains(runtimeType))

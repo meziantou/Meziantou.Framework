@@ -260,7 +260,6 @@ public sealed class GenericFormTests
         where TComponent : IComponent
         => [.. component.FindAll(".validation-message").Select(message => message.TextContent).Where(text => !string.IsNullOrEmpty(text))];
 
-#pragma warning disable CA1819 // Properties should not return arrays
     public sealed class RestrictedModel
     {
         private readonly string?[] _values = new string?[1];
@@ -272,7 +271,6 @@ public sealed class GenericFormTests
         public string? this[int index] { get => _values[index]; set => _values[index] = value; }
         public string? this[string key] { get => key; set => _values[0] = value; }
     }
-#pragma warning restore CA1819
 
     [Fact]
     public async Task OnlyThePropertiesThatCallersCanSetAreFields()

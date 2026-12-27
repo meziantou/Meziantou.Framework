@@ -5,7 +5,6 @@ namespace Meziantou.Framework.Imaging;
 
 /// <summary>A pixel with 8-bit red, green, blue and straight (non-premultiplied) alpha components, stored in RGBA byte order.</summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct Rgba32 : IEquatable<Rgba32>
 {
     /// <summary>The red component.</summary>

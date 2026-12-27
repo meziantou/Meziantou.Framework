@@ -166,7 +166,6 @@ internal sealed class WasiDirectoryFd(WasiFileSystem fileSystem, string path, st
     public override WasiFileType FileType => WasiFileType.Directory;
 
     /// <summary>Opens a directory that a path of <paramref name="parent"/> designates.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The descriptor owns the directory")]
     public static WasiDirectoryFd Open(WasiDirectoryFd parent, in WasiPathEntry entry, ulong rightsBase, ulong rightsInheriting)
     {
         var fileSystem = parent.FileSystem;

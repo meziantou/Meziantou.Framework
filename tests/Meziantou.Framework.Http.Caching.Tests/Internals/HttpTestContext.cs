@@ -15,7 +15,6 @@ internal sealed class HttpTestContext : IAsyncDisposable
     private readonly HttpClient _httpClient;
     private readonly Queue<ExpectedRequest> _expectedRequests = [];
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope")]
     public HttpTestContext()
         : this(new HttpCachingOptions())
     {
@@ -59,7 +58,6 @@ internal sealed class HttpTestContext : IAsyncDisposable
         });
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope")]
     public void AddResponse(HttpStatusCode statusCode, string content, params (string, string)[] headers)
     {
         AddResponse(async (context) =>
@@ -76,7 +74,6 @@ internal sealed class HttpTestContext : IAsyncDisposable
         });
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope")]
     public void AddNotModifiedResponse((string, string)[] expectedRequestHeaders, params (string, string)[] responseHeaders)
     {
         AddResponse(async (context) =>

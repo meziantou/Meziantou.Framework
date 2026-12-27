@@ -34,7 +34,6 @@ internal sealed partial class IlCompiler
         or Op.Call or Op.CallIndirect or Op.CallRef or Op.ReturnCall or Op.ReturnCallIndirect or Op.ReturnCallRef;
 
     /// <summary>Emits a floating-point instruction, or returns false.</summary>
-#pragma warning disable MA0051 // Method is too long: one case per instruction
     private bool TryEmitFloat(in Instr ins, int h)
     {
         switch (ins.Op)
@@ -173,7 +172,6 @@ internal sealed partial class IlCompiler
                 return false;
         }
     }
-#pragma warning restore MA0051
 
     private static FieldInfo GetConstantField(string name) => typeof(JitConstants).GetField(name) ?? throw new InvalidOperationException($"The field {name} does not exist");
 

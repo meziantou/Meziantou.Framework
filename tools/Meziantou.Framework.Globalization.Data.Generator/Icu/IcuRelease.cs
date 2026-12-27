@@ -1,4 +1,3 @@
-#pragma warning disable MA0004 // Use Task.ConfigureAwait
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 

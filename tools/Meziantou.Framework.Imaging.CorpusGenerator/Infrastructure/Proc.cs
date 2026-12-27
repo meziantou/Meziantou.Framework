@@ -32,10 +32,8 @@ internal static class Proc
         var stdout = new MemoryStream();
         var stderr = new MemoryStream();
         // Both outputs are drained concurrently (a full pipe would block the process) and awaited before disposal
-#pragma warning disable CA2025
         var stdoutTask = process.StandardOutput.BaseStream.CopyToAsync(stdout);
         var stderrTask = process.StandardError.BaseStream.CopyToAsync(stderr);
-#pragma warning restore CA2025
         try
         {
             if (input is not null)

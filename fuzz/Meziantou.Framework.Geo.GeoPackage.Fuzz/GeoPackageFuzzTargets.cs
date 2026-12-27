@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Geo;
 using Microsoft.Data.Sqlite;
@@ -80,7 +79,6 @@ public static class GeoPackageFuzzTargets
     [FuzzTarget("geo-geopackage-geometry")]
     [FuzzSeedSource(nameof(GetGeometrySeeds))]
     [FuzzDictionary(nameof(Tokens))]
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Constant SQL, the geometry is a parameter")]
     internal static void GeometryTarget(ReadOnlySpan<byte> data)
     {
         var box = ReadBox(ref data);

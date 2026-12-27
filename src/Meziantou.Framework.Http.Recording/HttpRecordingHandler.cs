@@ -294,7 +294,6 @@ public sealed class HttpRecordingHandler : DelegatingHandler, IAsyncDisposable
         }
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The response is returned to the caller, which owns it.")]
     private HttpResponseMessage HandleMiss(HttpRequestMessage request, HttpRecordingEntry requestEntry)
     {
         return _missBehavior switch

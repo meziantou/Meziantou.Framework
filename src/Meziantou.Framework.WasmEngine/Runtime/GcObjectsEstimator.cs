@@ -119,7 +119,5 @@ internal sealed class GcObjectsEstimator
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-#pragma warning disable MA0197, S1215 // Do not call GC.Collect: the limit applies to the objects that are used
     private static void Collect() => GC.Collect();
-#pragma warning restore MA0197, S1215
 }

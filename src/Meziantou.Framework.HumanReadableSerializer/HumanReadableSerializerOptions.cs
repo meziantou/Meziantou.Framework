@@ -49,7 +49,6 @@ public sealed record HumanReadableSerializerOptions
         Converters = new ConverterList(this);
     }
 
-    [SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Clone constructor (use by the with keyword)")]
     private HumanReadableSerializerOptions(HumanReadableSerializerOptions options)
     {
         // Field initializers are not executed in a record copy constructor, so every property must be copied explicitly

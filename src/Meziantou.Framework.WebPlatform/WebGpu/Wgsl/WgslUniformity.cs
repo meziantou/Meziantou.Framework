@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the uniformity analysis and its function tags
 using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Wgsl;

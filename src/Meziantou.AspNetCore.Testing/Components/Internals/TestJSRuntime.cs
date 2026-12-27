@@ -85,8 +85,6 @@ internal sealed class TestJSRuntime(ComponentJSInterop interop, PageJSRuntime pa
         return ConvertResult<TValue>(result);
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The results are converted to the types the components expect")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The results are converted to the types the components expect")]
     private static TValue ConvertResult<TValue>(object? result)
     {
         if (result is null)

@@ -263,9 +263,7 @@ internal sealed class DnsQuicListener : BackgroundService, IAsyncDisposable
 
                     _pendingRequests.Begin();
 
-#pragma warning disable CA2025 // The stream is disposed inside HandleStreamAsync
                     streams.Add(HandleStreamAsync(stream, connection.RemoteEndPoint, stoppingToken));
-#pragma warning restore CA2025
 
                     // HandleStreamAsync never throws, so completed entries carry nothing worth observing.
                     streams.RemoveAll(task => task.IsCompleted);

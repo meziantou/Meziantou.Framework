@@ -652,7 +652,6 @@ public class StaleResponseTests
         Assert.Equal("error", await secondResponse.Content.ReadAsStringAsync(CancellationToken.None));
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership is transferred to the caller")]
     private static HttpResponseMessage CreateResponse(HttpStatusCode statusCode, string? content = null, params (string Name, string Value)[] headers)
     {
         var response = new HttpResponseMessage(statusCode);

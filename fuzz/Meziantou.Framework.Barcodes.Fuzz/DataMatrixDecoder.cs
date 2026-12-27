@@ -29,9 +29,7 @@ internal static class DataMatrixDecoder
     private static readonly int[] Exp = new int[255];
     private static readonly int[] Log = new int[256];
 
-#pragma warning disable CA1810 // Initialize reference type static fields inline
     static DataMatrixDecoder()
-#pragma warning restore CA1810
     {
         var value = 1;
         for (var i = 0; i < 255; i++)

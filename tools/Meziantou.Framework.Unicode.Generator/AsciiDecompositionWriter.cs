@@ -1,6 +1,4 @@
-#pragma warning disable MA0004 // Use Task.ConfigureAwait
 #pragma warning disable MA0047 // Declare types in namespaces
-#pragma warning disable MA0048 // File name must match type name
 using System.Text;
 using Meziantou.Framework;
 

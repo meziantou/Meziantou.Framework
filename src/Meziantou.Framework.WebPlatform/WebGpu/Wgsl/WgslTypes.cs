@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the types of WGSL
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 

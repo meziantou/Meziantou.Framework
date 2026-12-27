@@ -5,7 +5,6 @@ namespace Meziantou.Framework.Imaging;
 /// <summary>A pixel with a 16-bit gray level and a 16-bit straight (non-premultiplied) alpha component, stored in native endianness.</summary>
 /// <remarks>It holds a 16-bit grayscale image with transparency in half the memory of <see cref="Rgba64"/>.</remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct La32 : IEquatable<La32>
 {
     /// <summary>The gray level (0 is black, 65535 is white), in the encoded (not linear) scale.</summary>

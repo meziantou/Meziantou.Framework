@@ -587,13 +587,11 @@ public sealed class PdfDocumentTests
     {
         byte[] padding = [0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08, 0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A];
         var input = padding.Concat(owner.Take(32)).Concat(BitConverter.GetBytes(permissions)).Concat(id).ToArray();
-#pragma warning disable CA5351 // The algorithm of the specification
         var hash = System.Security.Cryptography.MD5.HashData(input);
         for (var i = 0; i < 50; i++)
         {
             hash = System.Security.Cryptography.MD5.HashData(hash.AsSpan(0, 16));
         }
-#pragma warning restore CA5351
 
         return hash[..16];
     }
@@ -601,9 +599,7 @@ public sealed class PdfDocumentTests
     /// <summary>Algorithm 1 (7.6.3.3): the RC4 key of an object of generation 0.</summary>
     private static byte[] ComputeObjectKey(byte[] fileKey, int number)
     {
-#pragma warning disable CA5351 // The algorithm of the specification
         return System.Security.Cryptography.MD5.HashData([.. fileKey, (byte)number, (byte)(number >> 8), (byte)(number >> 16), 0, 0]);
-#pragma warning restore CA5351
     }
 
     private static byte[] Rc4(byte[] key, byte[] data)
@@ -4192,7 +4188,6 @@ public sealed class PdfDocumentTests
         Assert.Equal("The file is not a PDF document that can be read", await DescribeUploadAsync(new MemoryStream("Not a PDF file"u8.ToArray()), XunitCancellationToken));
     }
 
-#pragma warning disable xUnit1013 // An example of the documentation, called by DocumentationImageTests
     #region Pdf_DescribeUpload
     public static async Task<string> DescribeUploadAsync(Stream upload, CancellationToken cancellationToken)
     {
@@ -4219,7 +4214,6 @@ public sealed class PdfDocumentTests
         }
     }
     #endregion
-#pragma warning restore xUnit1013
 
     [Fact]
     public void Example_ChangePassword()

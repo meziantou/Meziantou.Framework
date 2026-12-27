@@ -51,9 +51,7 @@ internal sealed class EventHandlerAttribute(EventTarget target, string type)
         {
             return engine.CompileEventHandler(source);
         }
-#pragma warning disable CA1031 // A syntax error is reported to the global object of the element, and the event handler is null
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             ScriptErrors.Report(ex, window);
             return null;

@@ -113,9 +113,7 @@ internal sealed class SvgImage
             var url = image.Url.Length > 0 ? CssLinkParameters.RemoveFragmentDirective(image.Url) : "about:blank";
             document = XmlDocumentParser.ParseDocument(text, new XmlParserOptions { Url = url, ContentType = "image/svg+xml" });
         }
-#pragma warning disable CA1031 // A document that cannot be parsed is a broken image
         catch (Exception)
-#pragma warning restore CA1031
         {
             image.SvgImageFailed = true;
             return null;
@@ -318,9 +316,7 @@ internal sealed class SvgImage
 
             list = Document.GetLayoutEngine().GetDisplayList(wholeDocument: true);
         }
-#pragma warning disable CA1031 // A document that cannot be laid out or painted is a broken image
         catch (Exception)
-#pragma warning restore CA1031
         {
             list = null;
         }

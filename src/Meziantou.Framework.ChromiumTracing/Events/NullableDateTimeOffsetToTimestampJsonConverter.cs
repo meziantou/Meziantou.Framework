@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace Meziantou.Framework.ChromiumTracing;
 
-[SuppressMessage("Usage", "CA1812:Avoid uninstantiated internal classes", Justification = "Instantiated dynamically")]
 internal sealed class NullableDateTimeOffsetToTimestampJsonConverter : JsonConverter<DateTimeOffset?>
 {
     public override DateTimeOffset? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

@@ -55,7 +55,6 @@ public abstract class ImageFrameCollection : IReadOnlyList<ImageFrame>
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <summary>Enumerates the frames of an <see cref="ImageFrameCollection"/>.</summary>
-    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "Standard collection enumerator pattern.")]
     public struct Enumerator : IEnumerator<ImageFrame>
     {
         private readonly ImageFrameCollection _collection;

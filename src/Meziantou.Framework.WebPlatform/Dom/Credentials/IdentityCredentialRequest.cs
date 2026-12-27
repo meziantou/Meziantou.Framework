@@ -183,9 +183,7 @@ internal sealed class IdentityCredentialRequest
         {
             _result.TrySetException(NetworkError("The request was canceled"));
         }
-#pragma warning disable CA1031 // The exceptions (e.g. of the script engine) reject the promise
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             _result.TrySetException(ex);
         }

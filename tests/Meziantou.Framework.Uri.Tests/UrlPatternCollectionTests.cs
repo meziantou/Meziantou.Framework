@@ -694,7 +694,6 @@ public sealed class UrlPatternCollectionTests
         AssertReadOnlyListIndexer(collection, patternA, patternB);
     }
 
-    [SuppressMessage("Performance", "MA0149:Change type of parameter for improved performance", Justification = "Testing IReadOnlyList interface implementation")]
     private static void AssertReadOnlyListIndexer(UrlPatternCollection list, UrlPattern expectedFirst, UrlPattern expectedSecond)
     {
         Assert.Same(expectedFirst, list[0]);

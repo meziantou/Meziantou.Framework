@@ -1070,11 +1070,9 @@ public sealed class PooledMemoryStreamTests
 
         using var firstDestination = new BlockingWriteStream();
         using var secondDestination = new BlockingWriteStream();
-#pragma warning disable CA2025 // False positive: the copies are awaited before the destinations are disposed
         var firstCopy = stream.CopyToAsync(firstDestination);
         stream.Position = 0; // CopyToAsync moves the position to the end before its first write
         var secondCopy = stream.CopyToAsync(secondDestination);
-#pragma warning restore CA2025
         await firstDestination.WriteStarted;
         await secondDestination.WriteStarted;
 
@@ -1101,9 +1099,7 @@ public sealed class PooledMemoryStreamTests
         stream.Position = 0;
 
         using var destination = new BlockingWriteStream();
-#pragma warning disable CA2025 // False positive: the copy is awaited before the destination is disposed
         var copy = stream.CopyToAsync(destination);
-#pragma warning restore CA2025
         var pending = await destination.WriteStarted;
         stream.SetLength(0);
         stream.Write(CreateData(4219 * 2, seed: 23));
@@ -1130,9 +1126,7 @@ public sealed class PooledMemoryStreamTests
         stream.Position = 0;
 
         using var destination = new BlockingWriteStream();
-#pragma warning disable CA2025 // False positive: the copy is awaited before the destination is disposed
         var copy = stream.CopyToAsync(destination);
-#pragma warning restore CA2025
         var pending = await destination.WriteStarted;
         Assert.Equal(data, stream.GetBuffer().AsSpan(0, data.Length).ToArray());
 

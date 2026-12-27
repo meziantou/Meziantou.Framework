@@ -90,9 +90,7 @@ public partial class Window
                 {
                     callback(now);
                 }
-#pragma warning disable CA1031 // The exceptions of the callbacks are reported
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     ScriptErrors.Report(ex, this);
                 }

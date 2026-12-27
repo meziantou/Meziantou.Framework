@@ -618,7 +618,6 @@ public sealed class TorrentFileTests
         Assert.Equal("abcd", torrent.Info.Files[0].Md5Sum);
     }
 
-    [SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms", Justification = "BitTorrent v1 info-hash is SHA-1.")]
     [Fact]
     public void RoundTrip_ExtensionFields_ArePreserved()
     {

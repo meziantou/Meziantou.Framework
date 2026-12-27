@@ -5,7 +5,6 @@ using Microsoft.Extensions.Primitives;
 
 namespace Meziantou.Framework.Internals;
 
-[SuppressMessage("Performance", "CA1812", Justification = "Use by dependency injection")]
 internal sealed class QueryStringMatcherPolicy : MatcherPolicy, IEndpointSelectorPolicy
 {
     public override int Order => 0;

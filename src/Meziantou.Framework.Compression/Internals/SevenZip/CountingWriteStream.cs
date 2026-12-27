@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
@@ -6,7 +5,6 @@ namespace Meziantou.Framework.Compression.Internals.SevenZip;
 /// <summary>Counts the bytes written to a stream.</summary>
 internal sealed class CountingWriteStream : WriteOnlyStreamBase
 {
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed unless leaveOpen")]
     private readonly Stream _inner;
     private readonly bool _leaveOpen;
     private bool _disposed;

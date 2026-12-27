@@ -310,9 +310,7 @@ internal sealed unsafe partial class Machine
         {
             compiled = IlCompiler.Compile(function);
         }
-#pragma warning disable CA1031 // A failure of the compiler must not fail the call: the function is interpreted
         catch (Exception ex) when (!JitOps.ThrowOnInvalidProgram && ex is not OutOfMemoryException)
-#pragma warning restore CA1031
         {
             // A function the compiler does not handle is interpreted
             compiled = null;

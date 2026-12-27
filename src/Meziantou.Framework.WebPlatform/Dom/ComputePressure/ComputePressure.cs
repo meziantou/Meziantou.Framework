@@ -407,9 +407,7 @@ public sealed class PressureObserver
         {
             _callback(records, this);
         }
-#pragma warning disable CA1031 // "report the exception": an exception of a callback does not stop the notification of the other observers
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             ScriptErrors.Report(ex, Global);
         }
@@ -566,9 +564,7 @@ internal sealed class PressureObserverRegistry
             {
                 supported = provider.IsSupported(source);
             }
-#pragma warning disable CA1031 // An error of the provider makes the source unsupported
             catch (Exception)
-#pragma warning restore CA1031
             {
                 supported = false;
             }
@@ -653,9 +649,7 @@ internal sealed class PressureObserverRegistry
         {
             sample = Provider?.GetSample(source);
         }
-#pragma warning disable CA1031 // An error of the provider is a missing sample
         catch (Exception)
-#pragma warning restore CA1031
         {
             sample = null;
         }

@@ -575,9 +575,7 @@ public sealed class HtmlDocumentParser
         {
             next = chunks.MoveNextAsync();
         }
-#pragma warning disable CA1031 // An exception of the response ends the input
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             next = ValueTask.FromException<bool>(ex);
         }

@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace Meziantou.Framework.ChromiumTracing;
 
-[SuppressMessage("Usage", "CA1812:Avoid uninstantiated internal classes", Justification = "Instantiated dynamically")]
 internal sealed class TimeSpanToTimestampJsonConverter : JsonConverter<TimeSpan>
 {
     internal const long TicksPerMicroseconds = 10;

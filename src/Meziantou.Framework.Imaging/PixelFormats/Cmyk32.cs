@@ -15,7 +15,6 @@ namespace Meziantou.Framework.Imaging;
 /// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct Cmyk32 : IEquatable<Cmyk32>
 {
     /// <summary>The cyan ink.</summary>

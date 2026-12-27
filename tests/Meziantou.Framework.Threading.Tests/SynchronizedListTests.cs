@@ -93,7 +93,6 @@ public sealed class SynchronizedListTests
     }
 
     [Fact]
-    [SuppressMessage("Assertions", "xUnit2017:Do not use Contains() to check if a value exists in a collection")]
     public void Contains_ShouldReturnTrueIfItemExists()
     {
         var list = new SynchronizedList<int>([1, 2, 3]);

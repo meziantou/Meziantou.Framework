@@ -1,5 +1,4 @@
 #pragma warning disable CS1718 // Comparison made to same variable
-#pragma warning disable xUnit2013 // Do not use equality check to check for collection size.
 using Meziantou.Framework.Collections;
 
 namespace Meziantou.Framework.Tests.Collections;
@@ -95,12 +94,10 @@ public sealed class ImmutableEquatableSetTests
         var set = ImmutableEquatableSet.Create(new HashSet<string>(StringComparer.Ordinal) { "a" });
 
         Assert.False(set.Equals(null));
-#pragma warning disable MFAS0007 // Preserve == and != operator validation
         Assert.False(set == null);
         Assert.False(null == set);
         Assert.True(set != null);
         Assert.True(null != set);
-#pragma warning restore MFAS0007
     }
 
     [Fact]

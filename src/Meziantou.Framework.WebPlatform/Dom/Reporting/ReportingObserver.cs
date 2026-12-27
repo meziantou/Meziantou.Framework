@@ -142,9 +142,7 @@ public sealed class ReportingObserver
             {
                 observer._callback(reports, observer);
             }
-#pragma warning disable CA1031 // "report the exception": an exception of a callback does not stop the notification of the other observers
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 Scripting.ScriptErrors.Report(ex, observer.Global);
             }

@@ -717,7 +717,6 @@ public sealed class HarEntryExtensionsTests
         Assert.Empty(await message.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
-#pragma warning disable xUnit1051 // The documentation examples do not pass the test cancellation token
     [Fact]
     public async Task Documentation_ConvertRequest()
     {
@@ -838,7 +837,6 @@ public sealed class HarEntryExtensionsTests
         Assert.Equal("user=someone%40example.com&remember=on", await request.Content!.ReadAsStringAsync());
         #endregion
     }
-#pragma warning restore xUnit1051
 
     [Fact]
     public void Documentation_PostDataRawData()

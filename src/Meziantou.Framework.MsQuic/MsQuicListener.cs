@@ -235,9 +235,7 @@ public sealed class MsQuicListener : IAsyncDisposable
 
             MsQuicServerConnectionOptions.Validate(options);
             cancellation.CancelAfter(GetHandshakeTimeout(options));
-#pragma warning disable CA2000 // Dispose objects before losing scope: the listener owns the configurations it caches
             var configuration = GetConfiguration(options);
-#pragma warning restore CA2000
             await connection.StartServerAsync(options, configuration, cancellationToken).ConfigureAwait(false);
 
             // The queue may have filled during the handshake

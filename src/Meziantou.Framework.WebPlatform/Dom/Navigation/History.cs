@@ -142,9 +142,7 @@ public sealed class History
         {
             return _window.ScriptEngine is { } engine ? engine.StructuredDeserialize(_window, serialized) : StructuredClone.Deserialize(serialized);
         }
-#pragma warning disable CA1031 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#restore-the-history-object-state: an exception gives null
         catch (Exception)
-#pragma warning restore CA1031
         {
             return null;
         }

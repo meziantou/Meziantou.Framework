@@ -120,7 +120,6 @@ public sealed class HevcInterDecoderTests
     }
 
     [Fact]
-    [SuppressMessage("Security", "CA5351:Do Not Use Broken Cryptographic Algorithms", Justification = "A digest of test data.")]
     public void LongTermReferencePicturesAndModifiedLists()
     {
         // No pinned encoder writes long-term reference pictures nor modifies its reference picture lists: the streams are

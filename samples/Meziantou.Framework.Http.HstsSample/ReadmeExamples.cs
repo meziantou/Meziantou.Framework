@@ -1,5 +1,4 @@
 #pragma warning disable CA2000 // Dispose objects before losing scope
-#pragma warning disable CA2234 // Pass system uri objects instead of strings
 using System.Net;
 
 namespace Meziantou.Framework.Http.HstsSample;

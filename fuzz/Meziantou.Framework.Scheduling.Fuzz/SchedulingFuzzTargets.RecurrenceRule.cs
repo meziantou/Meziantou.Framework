@@ -24,9 +24,7 @@ public static partial class SchedulingFuzzTargets
         {
             try
             {
-#pragma warning disable MFGS0001 // The humanizer reads the language from the name of the culture, not from its ICU data
                 result.Add((CultureInfo.GetCultureInfo(name), isSupported));
-#pragma warning restore MFGS0001
             }
             catch (CultureNotFoundException)
             {

@@ -8,7 +8,6 @@ namespace Meziantou.Framework.WasmEngine;
 /// <c>-x</c>, which keeps a signaling NaN, while WebAssembly requires a quiet NaN: the JIT does not know the value of a
 /// field that is not read-only.
 /// </summary>
-#pragma warning disable CA2211, MA0069 // Non-constant fields should not be visible: the fields are mutable so that the JIT does not read their values
 internal static class JitConstants
 {
     public static double DoubleZero;
@@ -27,4 +26,3 @@ internal static class JitConstants
     public static Vector128<byte> DoubleOnes = Vector128.Create(1d).AsByte();
     public static Vector128<byte> DoubleNegativeOnes = Vector128.Create(-1d).AsByte();
 }
-#pragma warning restore CA2211, MA0069

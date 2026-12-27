@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the textures, their views, the samplers and the query sets
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.WebCodecs;
 

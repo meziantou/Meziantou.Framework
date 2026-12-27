@@ -90,7 +90,6 @@ internal static class ObjectMethodExecutorFSharpSupport
     /// <param name="coercerExpression">The conversion, when <paramref name="genericAwaitableType"/> is <c>Task&lt;unit&gt;</c> or <c>ValueTask&lt;unit&gt;</c>.</param>
     /// <param name="nonGenericAwaitableType">The <see cref="Task"/> or <see cref="ValueTask"/> type the conversion returns.</param>
     /// <returns><see langword="true"/> if <paramref name="genericAwaitableType"/> is <c>Task&lt;unit&gt;</c> or <c>ValueTask&lt;unit&gt;</c>.</returns>
-    [UnconditionalSuppressMessage("Trimmer", "IL2060", Justification = "Reflecting over FSharp.Core.Unit.")]
     [RequiresDynamicCode("Coercing ValueTask<unit> to ValueTask constructs generic methods at runtime.")]
     public static bool TryBuildCoercerFromUnitAwaitableToVoidAwaitable(
         Type genericAwaitableType,

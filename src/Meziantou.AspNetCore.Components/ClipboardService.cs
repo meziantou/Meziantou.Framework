@@ -45,9 +45,7 @@ public sealed class ClipboardService
     /// <returns>A task that represents the asynchronous operation. The task result contains the text from the clipboard.</returns>
     public ValueTask<string> ReadTextAsync(CancellationToken cancellationToken = default)
     {
-#pragma warning disable BL0016 // Unguarded JS interop call
         return _jsRuntime.InvokeAsync<string>("navigator.clipboard.readText", cancellationToken);
-#pragma warning restore BL0016 // Unguarded JS interop call
     }
 
     /// <summary>Writes text to the clipboard.</summary>
@@ -61,8 +59,6 @@ public sealed class ClipboardService
     /// </exception>
     public ValueTask WriteTextAsync(string text, CancellationToken cancellationToken = default)
     {
-#pragma warning disable BL0016 // Unguarded JS interop call
         return _jsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", cancellationToken, text);
-#pragma warning restore BL0016 // Unguarded JS interop call
     }
 }

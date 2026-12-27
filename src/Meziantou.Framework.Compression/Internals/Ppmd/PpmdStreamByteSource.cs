@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Meziantou.Framework.Compression.Internals.Ppmd;
 
 /// <summary>Reads the bytes of a stream through a buffer.</summary>
 internal sealed class PpmdStreamByteSource : PpmdByteSource
 {
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The decoder stream owns the stream")]
     private readonly Stream _stream;
     private readonly byte[] _buffer = new byte[16384];
     private int _position;

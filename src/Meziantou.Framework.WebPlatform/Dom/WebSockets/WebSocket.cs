@@ -449,9 +449,7 @@ public sealed class WebSocket : EventTarget
                     await connection.CloseOutputAsync(WebSocketCloseStatus.EndpointUnavailable, "", CancellationToken.None).ConfigureAwait(false);
                 }
             }
-#pragma warning disable CA1031 // The connection is closed anyway
             catch (Exception)
-#pragma warning restore CA1031
             {
             }
             finally
@@ -588,9 +586,7 @@ public sealed class WebSocket : EventTarget
         {
             response = await Fetching.FetchAsync(request, cancellationToken).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // A failure is a network error
         catch (Exception)
-#pragma warning restore CA1031
         {
             response = FetchResponse.NetworkError();
         }
@@ -648,9 +644,7 @@ public sealed class WebSocket : EventTarget
             });
 #pragma warning restore CA2000
         }
-#pragma warning disable CA1031 // The connection cannot be used
         catch (Exception)
-#pragma warning restore CA1031
         {
             connection.Dispose();
             Fail();
@@ -767,9 +761,7 @@ public sealed class WebSocket : EventTarget
                 }
             }
         }
-#pragma warning disable CA1031 // The errors of the connection close it
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             // A connection closed without Close frame (e.g. the server dropped it) is closed abnormally; a protocol error (e.g.
             // an invalid frame, or a text message that is not valid UTF-8) fails the connection
@@ -922,9 +914,7 @@ public sealed class WebSocket : EventTarget
                     transmission = new ValueTask(connection.CloseOutputAsync(WebSocketCloseStatus.Empty, statusDescription: null, CancellationToken.None));
                 }
             }
-#pragma warning disable CA1031 // A failure of the connection fails it
             catch (Exception)
-#pragma warning restore CA1031
             {
                 handedToConnection = false;
                 Fail();
@@ -951,9 +941,7 @@ public sealed class WebSocket : EventTarget
         {
             await transmission.ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // A failure of the connection fails it
         catch (Exception)
-#pragma warning restore CA1031
         {
             succeeded = false;
         }

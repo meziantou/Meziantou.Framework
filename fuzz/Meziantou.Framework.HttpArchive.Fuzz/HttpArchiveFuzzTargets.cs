@@ -16,7 +16,7 @@ public static partial class HttpArchiveFuzzTargets
 {
     private static readonly string[] Tokens =
     [
-        "{", "}", "[", "]", ":", ",", "null", "true", "false", "\"\"", "0", "-1", "1.0", "1e3", "1.5", "1e999", "9223372036854775807.0", "9223372036854775808", "2147483648", "\\u00e9", "\\ud800", "\\n", "\\r", "\\u0000", "\\\"",
+        "{", "}", "[", "]", ":", ",", "null", "true", "false", "\"\"", "0", "-1", "1.0", "1e3", "1.5", "1e999", "1e6854775808", "9223372036854775807.0", "9223372036854775808", "2147483648", "\\u00e9", "\\ud800", "\\n", "\\r", "\\u0000", "\\\"",
         "\"log\":", "\"version\":", "\"creator\":", "\"browser\":", "\"name\":", "\"pages\":", "\"startedDateTime\":", "\"id\":", "\"title\":", "\"pageTimings\":", "\"onContentLoad\":", "\"onLoad\":",
         "\"entries\":", "\"pageref\":", "\"time\":", "\"request\":", "\"response\":", "\"cache\":", "\"timings\":", "\"serverIPAddress\":", "\"connection\":", "\"comment\":",
         "\"method\":", "\"url\":", "\"httpVersion\":", "\"cookies\":", "\"headers\":", "\"queryString\":", "\"postData\":", "\"headersSize\":", "\"bodySize\":",
@@ -358,6 +358,18 @@ public static partial class HttpArchiveFuzzTargets
         yield return FuzzSeed.FromText("null-items", [0], """{"log":{"pages":[null],"entries":[null,{"request":{"method":"GET","url":"https://example.com/","headers":[null],"cookies":[null],"queryString":[null],"postData":{"mimeType":"application/x-www-form-urlencoded","params":[null]}},"response":{"cookies":[null]}}]}}""");
         yield return FuzzSeed.FromText("line-breaks-in-headers", [0], """{"log":{"entries":[{"request":{"method":"POST","url":"https://example.com/","headers":[{"name":"A","value":"1\r\nB: 2"},{"name":"Content-Language","value":"en\nB: 2"}],"cookies":[{"name":"a","value":"1\nB: 2"},{"name":"b\u0000","value":"2"},{"name":"c","value":"3"}],"postData":{"mimeType":"text/plain\r\nB: 2","text":"a\r\nb"}},"response":{"status":200,"headers":[{"name":"A","value":"1\rB: 2"}],"cookies":[{"name":"a","value":"1","path":"/\nB: 2"}],"content":{"mimeType":"text/plain\nB: 2","text":"a\nb"}}}]}}""");
         yield return FuzzSeed.FromText("duplicate-fields", [0], """{"log":{"a":1},"LOG":{"_a":1,"_a":{"b":[1.0,"\u00e9<"]},"_A":null,"entries":[]}}""");
+
+        // The exponents do not fit in an int
+        yield return FuzzSeed.FromText("large-exponents-in-unknown-field", [0], """{"log":{"_a":[922337203e6854775808,-1.50E+6854775808,1e-6854775808,0e6854775808,0.1e01234567890123456789],"entries":[{"_b":1e6854775808}]}}""");
+        foreach (var number in new[] { "1e6854775808", "1e-6854775808", "0e6854775808" })
+        {
+            foreach (var entry in new[] { """{"time":NUMBER}""", """{"timings":{"dns":NUMBER}}""", """{"request":{"bodySize":NUMBER}}""", """{"response":{"status":NUMBER}}""", """{"response":{"content":{"compression":NUMBER}}}""" })
+            {
+                var json = """{"log":{"entries":[""" + entry.Replace("NUMBER", number, StringComparison.Ordinal) + "]}}";
+                yield return FuzzSeed.FromText(json, [0], json);
+            }
+        }
+
         for (var i = 0; i < ContentTypes.Length; i++)
         {
             var contentType = JsonSerializer.Serialize(ContentTypes[i]);

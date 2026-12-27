@@ -2698,23 +2698,12 @@ public sealed class PdfSignerTests
         validationDataOptions.Certificates.Add(pki.Root);
         var file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), validationDataOptions, XunitCancellationToken);
         var requestCount = pki.Requests.Count;
-        var trustedRoot = pki.Root;
-        var timestampRoot = authority.Certificate;
-
-        #region PdfSigning_VerifyTrust
-        // The chains are built to the trusted roots at the time of the time stamp, and the revocation of their
-        // certificates is checked offline with the OCSP responses and the revocation lists of the document
         var verificationOptions = new PdfSignatureVerificationOptions();
-        verificationOptions.TrustedRoots.Add(trustedRoot);
-        verificationOptions.TrustedRoots.Add(timestampRoot);
-        var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).Single();
+        verificationOptions.TrustedRoots.Add(pki.Root);
+        verificationOptions.TrustedRoots.Add(authority.Certificate);
+        var (isTrusted, signature) = CheckTrust(file, pki.Root, authority.Certificate);
 
-        // Without a certification, IsValid accepts every change made after the signature: the validation data and the time
-        // stamps are the only ones accepted here
-        var isUnchanged = signature.CoversWholeDocument || signature.Modifications.All(modification => modification.Kind is PdfModificationKind.ValidationData or PdfModificationKind.DocumentTimestamp);
-        var isTrusted = signature.IsValid && isUnchanged && signature.IsTrusted == true && signature.RevocationStatus == PdfRevocationStatus.Good;
-        #endregion
-
+        Assert.NotNull(signature);
         Assert.True(isTrusted, signature.ChainStatus.ToString());
         Assert.False(signature.CoversWholeDocument);
         var changedDocument = PdfDocument.Open(file);
@@ -2749,6 +2738,114 @@ public sealed class PdfSignerTests
         Assert.False(untrusted.IsTimestampTrusted);
         Assert.NotEqual(X509ChainStatusFlags.NoError, untrusted.ChainStatus);
         Assert.Equal(otherOptions.VerificationTime, untrusted.ValidationTime);
+    }
+
+    private static (bool IsTrusted, PdfSignatureInfo? Signature) CheckTrust(byte[] file, X509Certificate2 trustedRoot, X509Certificate2 timestampRoot)
+    {
+        #region PdfSigning_VerifyTrust
+        // The chains are built to the trusted roots at the time of the time stamp, and the revocation of their
+        // certificates is checked offline with the OCSP responses and the revocation lists of the document
+        var verificationOptions = new PdfSignatureVerificationOptions();
+        verificationOptions.TrustedRoots.Add(trustedRoot);
+        verificationOptions.TrustedRoots.Add(timestampRoot);
+
+        // A document time stamp proves a date, not the agreement of a person: a document can have one without being signed
+        var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).SingleOrDefault(item => !item.IsDocumentTimestamp);
+        var isTrusted = signature is not null && signature.IsValid && signature.IsTrusted == true && signature.RevocationStatus == PdfRevocationStatus.Good
+
+            // Without a certification, IsValid accepts every change made after the signature: the validation data and the
+            // time stamps are the only ones accepted here
+            && (signature.CoversWholeDocument || signature.Modifications.All(modification => modification.Kind is PdfModificationKind.ValidationData or PdfModificationKind.DocumentTimestamp));
+        #endregion
+
+        return (isTrusted, signature);
+    }
+
+    [Fact]
+    public async Task ADocumentWithATimestampOnlyIsNotSigned()
+    {
+        using var pki = new TestCertificateAuthority();
+        using var authority = new TestTimestampAuthority(DateTimeOffset.UtcNow);
+        using var httpClient = new HttpClient(authority);
+        var file = await PdfSigner.TimestampAsync(CreateDocument(), new PdfTimestampOptions(new Uri("http://timestamp.example.com/")) { HttpClient = httpClient }, XunitCancellationToken);
+        var verificationOptions = new PdfSignatureVerificationOptions();
+        verificationOptions.TrustedRoots.Add(authority.Certificate);
+
+        // The time stamp is valid, trusted and covers the document: only its format tells that nobody signed it
+        var timestamp = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).Single();
+        Assert.True(timestamp.IsDocumentTimestamp);
+        Assert.True(timestamp.IsValid, timestamp.Error);
+        Assert.True(timestamp.IsTrusted, timestamp.ChainStatus.ToString());
+        Assert.True(timestamp.CoversWholeDocument);
+        Assert.Equal(authority.Certificate.Thumbprint, timestamp.Certificate!.Thumbprint);
+
+        var (isTrusted, signature) = CheckTrust(file, pki.Root, authority.Certificate);
+        Assert.False(isTrusted);
+        Assert.Null(signature);
+        Assert.False(IsSignedByTrustedSigner(file, authority.Certificate));
+    }
+
+    [Theory]
+    [InlineData(X509KeyUsageFlags.None, null, true)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature, null, true)]
+    [InlineData(X509KeyUsageFlags.NonRepudiation, null, true)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, null, true)]
+    [InlineData(X509KeyUsageFlags.KeyEncipherment, null, false)]
+    [InlineData(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, null, false)]
+    [InlineData(X509KeyUsageFlags.KeyEncipherment, EmailProtection, false)]
+    [InlineData(X509KeyUsageFlags.None, AnyPurpose, true)]
+    [InlineData(X509KeyUsageFlags.None, ServerAuthentication + " " + AnyPurpose, true)]
+    [InlineData(X509KeyUsageFlags.NonRepudiation, EmailProtection, true)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature, ClientAuthentication + " " + EmailProtection, true)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature, "1.3.6.1.5.5.7.3.36", true)] // Document signing (RFC 9336)
+    [InlineData(X509KeyUsageFlags.DigitalSignature, "1.3.6.1.4.1.311.10.3.12", true)] // Document signing (Microsoft)
+    [InlineData(X509KeyUsageFlags.DigitalSignature, "1.2.840.113583.1.1.5", true)] // Authentic documents (Adobe)
+    [InlineData(X509KeyUsageFlags.DigitalSignature, "1.3.6.1.5.5.7.3.3", true)] // Code signing
+    [InlineData(X509KeyUsageFlags.DigitalSignature, ClientAuthentication, true)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature, ServerAuthentication, false)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature, ServerAuthentication + " " + ClientAuthentication, false)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature, Timestamping, false)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature, ClientAuthentication + " " + Timestamping, false)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature, OcspSigning, false)]
+    [InlineData(X509KeyUsageFlags.DigitalSignature, Timestamping + " " + OcspSigning, false)]
+    public void TheUsagesOfTheCertificateOfASignerAreChecked(X509KeyUsageFlags keyUsages, string? purposes, bool isTrusted)
+    {
+        using var pki = new TestCertificateAuthority();
+        using var signer = pki.CreateSigner("CN=Other signer", 5, [TestCertificateAuthority.OcspUri.AbsoluteUri], [TestCertificateAuthority.IntermediateCrlUri.AbsoluteUri], keyUsages, purposes?.Split(' '));
+        var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(signer));
+        var verificationOptions = new PdfSignatureVerificationOptions();
+        verificationOptions.TrustedRoots.Add(pki.Root);
+        verificationOptions.ExtraCertificates.Add(pki.Intermediate);
+
+        var signature = PdfSignatureVerifier.Verify(signed, options: null, verificationOptions).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(isTrusted ? X509ChainStatusFlags.NoError : X509ChainStatusFlags.NotValidForUsage, signature.ChainStatus);
+        Assert.Equal(isTrusted, signature.IsTrusted);
+    }
+
+    private const string AnyPurpose = "2.5.29.37.0";
+    private const string ServerAuthentication = "1.3.6.1.5.5.7.3.1";
+    private const string ClientAuthentication = "1.3.6.1.5.5.7.3.2";
+    private const string EmailProtection = "1.3.6.1.5.5.7.3.4";
+    private const string Timestamping = "1.3.6.1.5.5.7.3.8";
+    private const string OcspSigning = "1.3.6.1.5.5.7.3.9";
+
+    [Theory]
+    [InlineData(Timestamping, true)]
+    [InlineData(EmailProtection, false)]
+    public async Task ATimestampAuthorityNeedsTheTimestampingPurpose(string purpose, bool isValid)
+    {
+        using var authority = new TestTimestampAuthority(DateTimeOffset.UtcNow);
+        using var otherAuthority = new TestTimestampAuthority(DateTimeOffset.UtcNow, purpose);
+        using var httpClient = new HttpClient(authority);
+        var stamped = await PdfSigner.TimestampAsync(CreateDocument(), new PdfTimestampOptions(new Uri("http://timestamp.example.com/")) { HttpClient = httpClient }, XunitCancellationToken);
+        var file = ReplaceSignature(stamped, content => otherAuthority.CreateToken(Rfc3161TimestampRequest.CreateFromData(content, HashAlgorithmName.SHA256)));
+
+        var timestamp = PdfSignatureVerifier.Verify(file).Single();
+        Assert.True(timestamp.IsDocumentTimestamp);
+        Assert.Equal(isValid, timestamp.Error is null);
+        Assert.Equal(isValid, timestamp.IsSignatureValid);
+        Assert.Equal(isValid, timestamp.IsValid);
     }
 
     [Fact]
@@ -3180,6 +3277,10 @@ public sealed class PdfSignerTests
     {
         foreach (var signature in PdfSignatureVerifier.Verify(file))
         {
+            // A document time stamp proves a date, not the agreement of a person
+            if (signature.IsDocumentTimestamp)
+                continue;
+
             // Intact and cryptographically valid, and nothing was appended to the file after it
             if (!signature.IsValid || !signature.CoversWholeDocument || signature.Certificate is null)
                 continue;

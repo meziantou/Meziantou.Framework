@@ -24,7 +24,7 @@ public sealed class PdfSignatureInfo
     /// <summary>Gets the format of the signature (<c>/SubFilter</c>): <c>ETSI.CAdES.detached</c>, <c>adbe.pkcs7.detached</c>, <c>adbe.pkcs7.sha1</c> or <c>ETSI.RFC3161</c>.</summary>
     public string? SubFilter { get; internal set; }
 
-    /// <summary>Gets a value indicating whether the signature is a document time stamp (<c>ETSI.RFC3161</c>), not the signature of a person.</summary>
+    /// <summary>Gets a value indicating whether the signature is a document time stamp (<c>ETSI.RFC3161</c>), not the signature of a person: it proves that the document existed at <see cref="TimestampTime"/>, not that somebody agrees with it.</summary>
     public bool IsDocumentTimestamp => SubFilter == "ETSI.RFC3161";
 
     /// <summary>Gets the name of the signer (<c>/Name</c>), as it was signed.</summary>
@@ -106,18 +106,30 @@ public sealed class PdfSignatureInfo
 
     /// <summary>
     /// Gets a value indicating whether the certificate of the signer is trusted: its chain is built to a trusted root
-    /// without error at <see cref="ValidationTime"/>, and no certificate of the chain is revoked.
+    /// without error at <see cref="ValidationTime"/>, no certificate of the chain is revoked, and its usages allow the
+    /// signature of a document.
     /// <see langword="null"/> when the file was verified without <see cref="PdfSignatureVerificationOptions"/>.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The usages of the certificate do not allow it when it has a key usage without <c>digitalSignature</c> and
+    /// <c>nonRepudiation</c>, or an extended key usage with no other purpose than the servers, the time stamps or the OCSP
+    /// responses, with or without the clients: <see cref="ChainStatus"/> has <see cref="X509ChainStatusFlags.NotValidForUsage"/>.
+    /// A certificate that has only the purpose of the clients is accepted. The certificate of a document time stamp must have
+    /// the time stamping purpose: <see cref="IsSignatureValid"/> is <see langword="false"/> otherwise.
+    /// </para>
+    /// <para>
     /// It says nothing about the signature itself: a trusted signer of a signature that is not valid is not a valid
-    /// signature. Check <see cref="IsValid"/> too, and <see cref="RevocationStatus"/> to require revocation evidence.
+    /// signature. Check <see cref="IsValid"/> too, <see cref="IsDocumentTimestamp"/> to tell the signature of a person from a
+    /// time stamp, and <see cref="RevocationStatus"/> to require revocation evidence.
+    /// </para>
     /// </remarks>
     public bool? IsTrusted { get; internal set; }
 
     /// <summary>
     /// Gets the status of the chain of the certificate of the signer, as <see cref="X509Chain"/> built it at
-    /// <see cref="ValidationTime"/>: <see cref="X509ChainStatusFlags.NoError"/> for a trusted chain. <see langword="null"/>
+    /// <see cref="ValidationTime"/>, with <see cref="X509ChainStatusFlags.NotValidForUsage"/> when the usages of the
+    /// certificate do not allow the signature of a document: <see cref="X509ChainStatusFlags.NoError"/> for a trusted chain. <see langword="null"/>
     /// when the file was verified without <see cref="PdfSignatureVerificationOptions"/>, or the signature has no certificate.
     /// </summary>
     public X509ChainStatusFlags? ChainStatus { get; internal set; }

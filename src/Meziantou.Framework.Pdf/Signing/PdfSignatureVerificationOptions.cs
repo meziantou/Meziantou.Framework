@@ -16,7 +16,10 @@ namespace Meziantou.Framework.Pdf.Signing;
 /// </remarks>
 public sealed class PdfSignatureVerificationOptions
 {
-    /// <summary>Gets the trusted root certificates, for <see cref="X509ChainTrustMode.CustomRootTrust"/>.</summary>
+    /// <summary>
+    /// Gets the trusted root certificates, for <see cref="X509ChainTrustMode.CustomRootTrust"/>. The list is the one of the
+    /// signers and of the time stamp authorities: a root added for the time stamps is trusted for the signers too.
+    /// </summary>
     public X509Certificate2Collection TrustedRoots { get; } = [];
 
     /// <summary>Gets the other certificates the chains can be built with, such as intermediate certificate authorities the document does not embed.</summary>

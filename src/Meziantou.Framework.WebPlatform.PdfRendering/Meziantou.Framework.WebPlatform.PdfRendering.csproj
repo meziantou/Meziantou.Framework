@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.PdfRendering.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.Fuzz" />
   </ItemGroup>
 </Project>

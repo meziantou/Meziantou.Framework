@@ -115,7 +115,8 @@ internal static class DnssecCanonicalizer
         return length;
     }
 
-    public static byte[] GetSignedData(IReadOnlyList<DnsRecord> rrset, DnsRrsigRecord signature)
+    /// <summary>Returns the canonical RDATA of the records of an RRset in canonical order, with the index of each record in the RRset. It does not depend on the signature.</summary>
+    public static (byte[] RData, int Index)[] GetCanonicalRrset(IReadOnlyList<DnsRecord> rrset)
     {
         // RFC 4034 6.3: RRs are sorted by their canonical RDATA alone, treated as a left-justified unsigned octet
         // sequence. Sorting by the full canonical RR would order by RDLENGTH first and produce a different sequence.
@@ -126,7 +127,16 @@ internal static class DnssecCanonicalizer
         }
 
         Array.Sort(records, CanonicalRDataComparer.Instance);
+        return records;
+    }
 
+    public static byte[] GetSignedData(IReadOnlyList<DnsRecord> rrset, DnsRrsigRecord signature) => GetSignedData(rrset, GetCanonicalRrset(rrset), signature);
+
+    /// <param name="rrset">The records of the RRset.</param>
+    /// <param name="canonicalRrset">The result of <see cref="GetCanonicalRrset"/> for <paramref name="rrset"/>.</param>
+    /// <param name="signature">The signature of the RRset.</param>
+    public static byte[] GetSignedData(IReadOnlyList<DnsRecord> rrset, (byte[] RData, int Index)[] canonicalRrset, DnsRrsigRecord signature)
+    {
         var writer = new DnsWireWriter(1024);
         try
         {
@@ -135,7 +145,7 @@ internal static class DnssecCanonicalizer
             // The records of an RRset have the same owner name, except for the casing
             string? name = null;
             var signedOwnerName = "";
-            foreach (var (rdata, index) in records)
+            foreach (var (rdata, index) in canonicalRrset)
             {
                 var record = rrset[index];
                 if (name != record.Name)

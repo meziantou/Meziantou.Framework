@@ -473,6 +473,27 @@ internal static partial class DnsSeeds
             Record(nsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
         ]);
 
+        // The apex NSEC3 record of sub.example.com is not the closest encloser proof of a name that only the NSEC3 records of
+        // the parent zone cover
+        var subApexNsec3Owner = Nsec3OwnerName("sub.example.com", "sub.example.com");
+        DnsResourceRecord[] subApexNsec3 =
+        [
+            Record(subApexNsec3Owner, DnsQueryType.NSEC3, new DnsNsec3RecordData { HashAlgorithm = 1, Iterations = 0, Salt = [], NextHashedOwnerName = [.. Enumerable.Repeat((byte)0xFF, 20)], TypeBitMaps = [DnsQueryType.NS, DnsQueryType.SOA, DnsQueryType.RRSIG, DnsQueryType.DNSKEY, DnsQueryType.NSEC3PARAM] }),
+            Record(subApexNsec3Owner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 4, "sub.example.com")),
+        ];
+        DnsResourceRecord[] parentNsec3 =
+        [
+            Record(nsec3CoverAllOwner, DnsQueryType.NSEC3, nsec3CoverAll),
+            Record(nsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 3, "example.com")),
+        ];
+        DnsResourceRecord[] subNsec3 =
+        [
+            Record(subNsec3CoverAllOwner, DnsQueryType.NSEC3, nsec3CoverAll),
+            Record(subNsec3CoverAllOwner, DnsQueryType.RRSIG, Rrsig(DnsQueryType.NSEC3, 13, 4, "sub.example.com")),
+        ];
+        var nxdomainNsec3TwoZones = CreateResponse("x.a.sub.example.com", DnsQueryType.A, [], DnsResponseCode.NameError, [.. subApexNsec3, .. parentNsec3]);
+        var nxdomainNsec3ChildZone = CreateResponse("x.a.sub.example.com", DnsQueryType.A, [], DnsResponseCode.NameError, [.. subApexNsec3, .. subNsec3, .. parentNsec3]);
+
         // ent.example.com has no record, but a.ent.example.com exists
         var emptyNonTerminal = CreateResponse("ent.example.com", DnsQueryType.A, [], DnsResponseCode.NoError,
         [
@@ -522,6 +543,8 @@ internal static partial class DnsSeeds
         yield return Dnssec("nxdomain-existing-wildcard-nsec", nxdomainExistingWildcardNsec, chain);
         yield return Dnssec("wildcard-child-zone-nsec3", wildcardChildZoneNsec3, [.. chain, subDs, subDnskey]);
         yield return Dnssec("wildcard-child-zone-parent-nsec3", wildcardChildZoneParentNsec3, [.. chain, subDs, subDnskey]);
+        yield return Dnssec("nxdomain-nsec3-two-zones", nxdomainNsec3TwoZones, [.. chain, subDs, subDnskey]);
+        yield return Dnssec("nxdomain-nsec3-child-zone", nxdomainNsec3ChildZone, [.. chain, subDs, subDnskey]);
         yield return Dnssec("nodata-empty-non-terminal", emptyNonTerminal, chain);
         yield return Dnssec("nodata-nsec3", CreateNsec3NoData(flags: 0, iterations: 0), chain);
         yield return Dnssec("nodata-nsec3-unknown-flag", CreateNsec3NoData(flags: 0x80, iterations: 0), chain);

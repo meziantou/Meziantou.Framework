@@ -43,7 +43,7 @@ internal sealed class LoopbackQuic : IAsyncDisposable
 
         var listenerOptions = new MsQuicListenerOptions
         {
-            ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ListenEndPoint = QuicTestHelpers.GetUnusedLoopbackEndPoint(),
             ConnectionOptionsCallback = (_, _) => ValueTask.FromResult(serverOptions),
         };
         listenerOptions.ApplicationProtocols.Add(Protocol);

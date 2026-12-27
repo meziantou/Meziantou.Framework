@@ -38,7 +38,7 @@ internal sealed class RawHttp3Server : IAsyncDisposable
         };
         var options = new MsQuicListenerOptions
         {
-            ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ListenEndPoint = QuicTestHelpers.GetUnusedLoopbackEndPoint(),
             ConnectionOptionsCallback = (_, _) => ValueTask.FromResult(connectionOptions),
         };
         options.ApplicationProtocols.Add(SslApplicationProtocol.Http3);

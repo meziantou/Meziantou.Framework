@@ -638,9 +638,9 @@ public sealed class XmlSyntaxTreeTests
     public void Formatter_FormatsManySiblingsInLinearTime()
     {
         // Compare two sizes instead of using a fixed time limit, which depends on the speed of the machine: four times
-        // the input is about four times slower when the time is linear, and sixteen times when it is quadratic. The
-        // fastest of two runs of each size reduces the noise of a busy machine, and a large size that runs fast enough
-        // passes anyway.
+        // the input is about four times slower when the time is linear, and sixteen times when it is quadratic. The CPU
+        // time of the thread does not include the wait for a core on a busy machine, the fastest of two runs of each size
+        // reduces the remaining noise, and a large size that runs fast enough passes anyway.
         const int Count = 20_000;
         Measure(Count / 4);
         var small = Min(Measure(Count), Measure(Count));
@@ -653,7 +653,7 @@ public sealed class XmlSyntaxTreeTests
             var expected = "<r>" + string.Concat(Enumerable.Repeat("\n  <a />", count)) + "\n</r>";
             var carriageReturns = "<r>" + string.Concat(Enumerable.Repeat("x&#13;<a/>", count)) + "</r>";
 
-            var stopwatch = Stopwatch.StartNew();
+            var stopwatch = ThreadCpuStopwatch.StartNew();
             var formatted = Formatter.Format(XmlSyntaxTree.ParseText(compact)).ToFullString();
             var formattedAgain = Formatter.Format(XmlSyntaxTree.ParseText(formatted)).ToFullString();
             var withCarriageReturns = Formatter.Format(XmlSyntaxTree.ParseText(carriageReturns)).ToFullString();

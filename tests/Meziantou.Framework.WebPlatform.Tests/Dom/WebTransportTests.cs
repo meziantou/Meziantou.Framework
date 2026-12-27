@@ -66,7 +66,7 @@ public sealed class WebTransportTests : IDisposable
         using var certificate = X509CertificateLoader.LoadPkcs12(ephemeralCertificate.Export(X509ContentType.Pkcs12), password: null, X509KeyStorageFlags.Exportable);
         await using var listener = await WebTransportListener.ListenAsync(new WebTransportListenerOptions
         {
-            ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ListenEndPoint = QuicTestHelpers.GetUnusedLoopbackEndPoint(),
             ServerCertificate = certificate,
         });
 
@@ -169,7 +169,7 @@ public sealed class WebTransportTests : IDisposable
         using var certificate = X509CertificateLoader.LoadPkcs12(ephemeralCertificate.Export(X509ContentType.Pkcs12), password: null, X509KeyStorageFlags.Exportable);
         await using var listener = await WebTransportListener.ListenAsync(new WebTransportListenerOptions
         {
-            ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ListenEndPoint = QuicTestHelpers.GetUnusedLoopbackEndPoint(),
             ServerCertificate = certificate,
         });
 

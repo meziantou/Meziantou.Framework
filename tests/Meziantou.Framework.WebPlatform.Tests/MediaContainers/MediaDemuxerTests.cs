@@ -342,6 +342,27 @@ public sealed class MediaDemuxerTests
         Assert.Equal(MediaDemuxerReadStatus.EndOfStream, demuxer.TryReadPacket(out _));
     }
 
+    [Theory]
+    [InlineData("flac.flac")]
+    [InlineData("mp3.mp3")]
+    public void Demux_ReceivedInSmallChunks_SearchesTheNextFrameOnce(string name)
+    {
+        // The header of a frame, or the end of the last one, followed by bytes without frame
+        var file = File.ReadAllBytes(FixturePath(name));
+        var frameStart = name is "flac.flac" ? file.AsSpan().IndexOf(ReadAll(MediaDemuxer.Create(file, isComplete: true)!)[0].Data.Span) + 32 : file.Length;
+        byte[] content = [.. file.AsSpan(0, frameStart), .. new byte[512 * 1024]];
+        var demuxer = Assert.IsType<AudioStreamDemuxer>(MediaDemuxer.Create(content.AsMemory(0, frameStart), isComplete: false));
+        for (var length = frameStart; length < content.Length; length += 256)
+        {
+            demuxer.Update(content.AsMemory(0, length), isComplete: false);
+        }
+
+        demuxer.Update(content, isComplete: true);
+        Assert.Null(demuxer.Error);
+        Assert.True(demuxer.IsIndexComplete);
+        Assert.InRange(demuxer.SearchedLength, 1024, 2 * content.Length);
+    }
+
     [Fact]
     public void Demux_Wav()
     {

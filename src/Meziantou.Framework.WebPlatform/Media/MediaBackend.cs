@@ -43,8 +43,9 @@ public abstract class MediaBackend
     /// <remarks>
     /// The method is called when the response arrives. For a response that arrives over time
     /// (<see cref="MediaResource.IsComplete"/> is false), a backend that cannot read the metadata from the first bytes returns
-    /// null: the method is called again with the bytes received so far each time more bytes arrive, and the resource is
-    /// unsupported when the complete resource gives no player.
+    /// null: the method is called again with the bytes received so far when more bytes arrive, and the resource is unsupported
+    /// when the complete resource gives no player. The first chunks give a call each; then the calls are spaced, so that a
+    /// backend that reads the content from its start each time does not read it once per chunk of a long resource.
     /// </remarks>
     /// <param name="resource">The media resource.</param>
     /// <returns>The player of the resource, or null. The media element disposes it when it selects another resource.</returns>

@@ -41,7 +41,11 @@ public sealed class WebTransportClientOptions
     /// <summary>Gets or sets the time without activity after which the connection is closed. <see cref="TimeSpan.Zero"/> keeps the default of MsQuic.</summary>
     public TimeSpan IdleTimeout { get; set; }
 
-    /// <summary>Gets or sets the number of received datagrams kept until <see cref="WebTransportSession.ReceiveDatagramAsync"/> reads them; the oldest are dropped. The default is 1024.</summary>
+    /// <summary>
+    /// Gets or sets the number of received datagrams kept until <see cref="WebTransportSession.ReceiveDatagramAsync"/> reads them;
+    /// the oldest are dropped. The queue holds at most 1500 bytes per datagram of this capacity, so fewer datagrams are kept
+    /// when they are larger than that. The default is 1024.
+    /// </summary>
     public int ReceivedDatagramQueueCapacity { get; set; } = 1024;
 
     /// <summary>Gets or sets the number of streams the server can open at the same time, of each type, from 0 to 65535. The default is 100.</summary>

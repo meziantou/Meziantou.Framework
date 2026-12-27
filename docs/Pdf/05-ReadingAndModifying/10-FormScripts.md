@@ -53,7 +53,7 @@ var result = scripts.SetValue("Quantity", "3");
 
 ## What the scripts can do
 
-- The scripts never run by themselves: opening a document or setting [Value](cref:Meziantou.Framework.Pdf.PdfFormField.Value) runs none. The document-level scripts run once, when the session is created; the open action never runs. The document-level scripts and the field scripts share the document object (`this`): what a document-level script declares or sets on `this` is seen by the field scripts.
+- The scripts never run by themselves: opening a document or setting [Value](cref:Meziantou.Framework.Pdf.PdfFormField.Value) runs none. The document-level scripts run once, when the session is created: a script that has several names runs under the first one only. The open action never runs. The document-level scripts and the field scripts share the document object (`this`): what a document-level script declares or sets on `this` is seen by the field scripts.
 - Setting a field to the value it already has changes nothing: its appearance, written by its format script, is kept.
 - They see the `event` object, the fields (`this.getField`, with `value`, `valueAsString`, `type`, `readonly`, `getArray`, `isBoxChecked`, `checkThisBox`...), the AF functions of the viewers (`AFSimple_Calculate`, `AFNumber_Format`, `AFNumber_Keystroke`, `AFPercent_*`, `AFDate_*`, `AFTime_*`, `AFSpecial_*`, `AFRange_Validate`, `AFMergeChange`), `util.printf`, `util.printd`, `util.scand` and `app.alert`, which calls [Alert](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.Alert). The callback cannot use the session, which throws `InvalidOperationException`: set the other values when the call that ran the script returns.
 - `AFNumber_Keystroke` reads the separators of the style of the field: with a decimal period, `1,234` is 1234; with a decimal comma, `1.234,5` is 1234.5. A separator that cannot separate thousands is a decimal separator (`1,5` is 1.5 in every style). The value of the field is always written with a decimal period.
@@ -61,7 +61,24 @@ var result = scripts.SetValue("Quantity", "3");
 - `AFDate_KeystrokeEx` and `util.scand` read a year of one or two digits as a year between 1950 and 2049, accept the name of the day when the format has one, and reject a time that does not exist (`10:75`).
 - `AFSpecial_KeystrokeEx` checks each character of the mask: `9` is a digit, `A` a letter, `O` a letter or a digit and `X` any character. The other characters are themselves.
 - The calls that reach outside of the form (submitting, mailing, printing, opening a URL or a document, menu items) do nothing, and are reported in the [diagnostics](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptResult.Diagnostics).
-- Each script is limited in time, statements and memory ([PdfFormScriptOptions](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions)). An error or a limit exceeded is a diagnostic, and the other scripts run, as in the viewers; set [ThrowOnScriptError](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.ThrowOnScriptError) to throw instead.
+- Each script, and all the scripts of an operation together, are limited in time, statements and memory (see [Limits](#limits)). An error or a limit exceeded is a diagnostic, and the other scripts run, as in the viewers; set [ThrowOnScriptError](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.ThrowOnScriptError) to throw instead.
 - The numbers and the dates are formatted with fixed rules, not with the culture of the machine: the results are the same everywhere. A script may set a read-only field, as calculations do; [SetValue](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptSession.SetValue) refuses it.
 - Only the commit of a value runs the keystroke script (`event.willCommit` is `true`): there is no typing.
 - The appearance properties a script sets on a field (`textColor`, `display`...) are ignored.
+
+## Limits
+
+[PdfFormScriptOptions](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions) limits each script, and the scripts of an operation together. An operation is the creation of the session, which runs the document-level scripts, or a call to [SetValue](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptSession.SetValue), [SetValues](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptSession.SetValues) or [Recalculate](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptSession.Recalculate).
+
+| Limit | Each script | Default | All the scripts of an operation | Default |
+| --- | --- | --- | --- | --- |
+| Time | [Timeout](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.Timeout) | 1 second | [OperationTimeout](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.OperationTimeout) | 10 times the limit of a script |
+| Statements | [MaxStatements](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.MaxStatements) | 1,000,000 | [MaxOperationStatements](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.MaxOperationStatements) | 10 times the limit of a script |
+| Memory allocated | [MemoryLimit](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.MemoryLimit) | 64 MB | [OperationMemoryLimit](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.OperationMemoryLimit) | 4 times the limit of a script |
+| Depth of the calls | [RecursionLimit](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.RecursionLimit) | 1,000 | | |
+
+- A script that exceeds its limits is stopped and reported, and the next scripts run. When the scripts of an operation exceed theirs, the next scripts of the operation do not run: one diagnostic reports it. The values are kept as after an error: a value whose keystroke or validation script does not run is accepted. The next operation starts with a new budget.
+- The time and the memory of an operation are those of its scripts. The time that the library takes to write the values and the appearances is not counted.
+- What the scripts keep in the variables of the document stays in memory until the session is disposed. Dispose the session when you no longer need it, rather than keeping it for many operations on a document you do not trust.
+- The [diagnostics](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptResult.Diagnostics) of an operation are at most 1,000, then a last one that tells that the next ones are not listed. A message longer than 4,096 characters is cut; the [Alert](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.Alert) callback receives the whole text.
+- [CancellationToken](cref:Meziantou.Framework.Pdf.JavaScript.PdfFormScriptOptions.CancellationToken) stops the scripts of the session.

@@ -15,6 +15,20 @@ public sealed class PdfFormScriptOptions
     /// <summary>Gets the bytes a script may allocate, each time it runs. The default is 64 MB.</summary>
     public long MemoryLimit { get; init; } = 64L * 1024 * 1024;
 
+    /// <summary>
+    /// Gets the time all the scripts of an operation may run together: the document-level scripts, when the session is
+    /// created, then the scripts of each call to <see cref="PdfFormScriptSession.SetValue"/>,
+    /// <see cref="PdfFormScriptSession.SetValues"/> or <see cref="PdfFormScriptSession.Recalculate"/>. The scripts that
+    /// follow do not run. The default, <see langword="null"/>, is 10 times <see cref="Timeout"/>: 10 seconds.
+    /// </summary>
+    public TimeSpan? OperationTimeout { get; init; }
+
+    /// <summary>Gets the number of statements all the scripts of an operation may run together, as <see cref="OperationTimeout"/>. The default, <see langword="null"/>, is 10 times <see cref="MaxStatements"/>: 10,000,000.</summary>
+    public long? MaxOperationStatements { get; init; }
+
+    /// <summary>Gets the bytes all the scripts of an operation may allocate together, as <see cref="OperationTimeout"/>. The default, <see langword="null"/>, is 4 times <see cref="MemoryLimit"/>: 256 MB.</summary>
+    public long? OperationMemoryLimit { get; init; }
+
     /// <summary>Gets the depth of the calls of a script. The default is 1,000.</summary>
     public int RecursionLimit { get; init; } = 1_000;
 

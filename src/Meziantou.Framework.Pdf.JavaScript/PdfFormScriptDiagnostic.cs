@@ -20,7 +20,7 @@ public sealed class PdfFormScriptDiagnostic
     /// <summary>Gets the fully qualified name of the field of the script, or <see langword="null"/> for a document-level script.</summary>
     public string? FieldName { get; }
 
-    /// <summary>Gets the message: the error, the function blocked, the text of the alert.</summary>
+    /// <summary>Gets the message: the error, the function blocked, the text of the alert. A message longer than 4,096 characters is cut, and ends with an ellipsis.</summary>
     public string Message { get; }
 
     /// <inheritdoc/>

@@ -26,8 +26,6 @@
     The projects that only target LatestTargetFramework keep it.
   -->
   <PropertyGroup Condition="'$(SelectedTargetFramework)' != ''">
-    <!-- The projects that only target the oldest framework reference libraries that are not built for it anymore -->
-    <MinimumTargetFramework>$(SelectedTargetFramework)</MinimumTargetFramework>
     <LatestTargetFrameworks>$(SelectedTargetFramework)</LatestTargetFrameworks>
     <LatestTargetFrameworksWindows>$(SelectedTargetFramework)-windows</LatestTargetFrameworksWindows>
     <!-- A project built for an older target framework only does not target the latest one -->

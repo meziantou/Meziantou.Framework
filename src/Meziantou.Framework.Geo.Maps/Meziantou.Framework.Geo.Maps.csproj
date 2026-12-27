@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
-    <!-- Meziantou.Framework.Geo.Maps.Tool embeds the net10.0 assembly, even in a build for another target framework -->
-    <TargetFrameworks Condition="'$(SelectedTargetFramework)' != '' AND '$(SelectedTargetFramework)' != 'net10.0'">$(LatestTargetFrameworks);net10.0</TargetFrameworks>
+    <!-- Meziantou.Framework.Geo.Maps.Tool embeds the assembly built for MinimumTargetFramework, even in a build for another target framework -->
+    <TargetFrameworks Condition="'$(SelectedTargetFramework)' != '' AND '$(SelectedTargetFramework)' != '$(MinimumTargetFramework)'">$(LatestTargetFrameworks);$(MinimumTargetFramework)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Geo.Maps</RootNamespace>
     <Version>1.0.12</Version>
     <Description>Loads offline map bundles: the borders, states and provinces, cities, rivers, lakes, coastlines, land, ocean, seas and physical regions of a region, stored as folders of FlatGeobuf or GeoJSON layers, or in other formats such as GeoPackage.</Description>

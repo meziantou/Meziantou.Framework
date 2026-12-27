@@ -8,8 +8,6 @@ internal static class EmbeddedConstantsGeneratorTask
     private static readonly Version CSharp8 = new(8, 0);
     private static readonly Version CSharp11 = new(11, 0);
 
-    private static readonly UTF8Encoding Utf8NoBomThrowOnInvalidBytes = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     private static readonly HashSet<string> CSharpKeywords =
     [
         with(StringComparer.Ordinal),
@@ -153,7 +151,7 @@ internal static class EmbeddedConstantsGeneratorTask
             {
                 AppendMemberSeparator();
                 sb.Append("        ").Append(options.MemberVisibility).Append(" const string ").Append(entry.BaseName).Append("Text = ");
-                AppendStringLiteral(sb, entry.File.Text!);
+                CSharpByteLiteral.AppendStringLiteral(sb, entry.File.Text!);
                 sb.AppendLine(";");
             }
 
@@ -166,9 +164,9 @@ internal static class EmbeddedConstantsGeneratorTask
                 {
                     sb.Append("global::System.ReadOnlySpan<byte>.Empty");
                 }
-                else if (options.IsLanguageVersionAtLeast(CSharp11) && TryDecodeUtf8(bytes, out var text))
+                else if (options.IsLanguageVersionAtLeast(CSharp11) && CSharpByteLiteral.TryDecodeUtf8(bytes, out var text))
                 {
-                    AppendStringLiteral(sb, text);
+                    CSharpByteLiteral.AppendStringLiteral(sb, text);
                     sb.Append("u8");
                 }
                 else
@@ -408,20 +406,6 @@ internal static class EmbeddedConstantsGeneratorTask
         return bytes;
     }
 
-    private static bool TryDecodeUtf8(byte[] bytes, [NotNullWhen(true)] out string? text)
-    {
-        try
-        {
-            text = Utf8NoBomThrowOnInvalidBytes.GetString(bytes);
-            return true;
-        }
-        catch (DecoderFallbackException)
-        {
-            text = null;
-            return false;
-        }
-    }
-
     /// <summary>
     /// Returns <paramref name="path"/> relative to <paramref name="basePath"/>, or <see langword="null"/>
     /// when it is not under it. The comparison is the one of Path.GetRelativePath, which .NET Standard 2.0 does not have.
@@ -446,67 +430,6 @@ internal static class EmbeddedConstantsGeneratorTask
         {
             return null;
         }
-    }
-
-    private static void AppendStringLiteral(StringBuilder sb, string value)
-    {
-        sb.Append('"');
-        foreach (var ch in value)
-        {
-            switch (ch)
-            {
-                case '\\':
-                    sb.Append(@"\\");
-                    break;
-                case '"':
-                    sb.Append("\\\"");
-                    break;
-                case '\0':
-                    sb.Append(@"\0");
-                    break;
-                case '\a':
-                    sb.Append(@"\a");
-                    break;
-                case '\b':
-                    sb.Append(@"\b");
-                    break;
-                case '\f':
-                    sb.Append(@"\f");
-                    break;
-                case '\n':
-                    sb.Append(@"\n");
-                    break;
-                case '\r':
-                    sb.Append(@"\r");
-                    break;
-                case '\t':
-                    sb.Append(@"\t");
-                    break;
-                case '\v':
-                    sb.Append(@"\v");
-                    break;
-                default:
-                    // The byte order mark is invisible, and the first character of the bytes of many files
-                    if (char.IsControl(ch) || ch is '\uFEFF' || char.GetUnicodeCategory(ch) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
-                    {
-                        AppendUnicodeEscapeSequence(sb, ch);
-                    }
-                    else
-                    {
-                        sb.Append(ch);
-                    }
-
-                    break;
-            }
-        }
-
-        sb.Append('"');
-    }
-
-    private static void AppendUnicodeEscapeSequence(StringBuilder sb, char ch)
-    {
-        const string HexDigits = "0123456789ABCDEF";
-        sb.Append(@"\u").Append(HexDigits[ch >> 12]).Append(HexDigits[(ch >> 8) & 0xF]).Append(HexDigits[(ch >> 4) & 0xF]).Append(HexDigits[ch & 0xF]);
     }
 
     private static void AppendByteArray(StringBuilder sb, byte[] bytes)
@@ -704,7 +627,7 @@ internal static class EmbeddedConstantsGeneratorTask
                 return new EmbeddedFile(file.FullPath, kind, file.ExplicitName, text: null, Array.Empty<byte>(), errors);
             }
 
-            if (!TryDecodeUtf8(textBytes, out var content))
+            if (!CSharpByteLiteral.TryDecodeUtf8(textBytes, out var content))
             {
                 errors.Add(ValidationError.InvalidTextEncoding(file.FullPath));
                 return new EmbeddedFile(file.FullPath, kind, file.ExplicitName, text: null, Array.Empty<byte>(), errors);

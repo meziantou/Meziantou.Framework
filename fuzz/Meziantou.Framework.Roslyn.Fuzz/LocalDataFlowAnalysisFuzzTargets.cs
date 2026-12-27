@@ -67,6 +67,9 @@ public static class LocalDataFlowAnalysisFuzzTargets
         SpecialType.System_Object => true,
         SpecialType.System_Int32 => value is int,
         SpecialType.System_Int64 => value is long,
+        SpecialType.System_Single => value is float,
+        SpecialType.System_Double => value is double,
+        SpecialType.System_Decimal => value is decimal,
         SpecialType.System_String => value is string,
         _ => false,
     };
@@ -115,6 +118,9 @@ public static class LocalDataFlowAnalysisFuzzTargets
         private readonly StringBuilder _source = new();
         private readonly List<string> _integers = ["a", "b"];
         private readonly List<string> _objects = ["o", "s"];
+
+        // Each one can be converted implicitly to some of the next ones
+        private readonly List<string> _numbers = ["l", "m", "f", "d"];
         private int _position;
         private int _readCount;
         private int _localCount;
@@ -159,6 +165,9 @@ public static class LocalDataFlowAnalysisFuzzTargets
                     {
                         int a = 1, b = 2;
                         long l = 3;
+                        decimal m = 4;
+                        float f = 5;
+                        double d = 6;
                         object o = 4;
                         object s = "text";
 
@@ -169,7 +178,7 @@ public static class LocalDataFlowAnalysisFuzzTargets
                 AppendStatement(depth: 0);
             }
 
-            foreach (var variable in _integers.Concat(_objects).Append("l"))
+            foreach (var variable in _integers.Concat(_objects).Concat(_numbers))
             {
                 _source.Append(GetRead(variable)).Append(";\n");
             }
@@ -210,7 +219,7 @@ public static class LocalDataFlowAnalysisFuzzTargets
                     _source.Append(GetRead(Pick(_integers))).Append(";\n");
                     break;
                 case 1:
-                    _source.Append(GetRead(Next(2) is 0 ? Pick(_objects) : "l")).Append(";\n");
+                    _source.Append(GetRead(Next(2) is 0 ? Pick(_objects) : Pick(_numbers))).Append(";\n");
                     break;
                 case 2:
                     _source.Append($"{Pick(_integers)} = {GetInteger(depth: 0)};\n");
@@ -222,7 +231,7 @@ public static class LocalDataFlowAnalysisFuzzTargets
                     _source.Append($"{Pick(_objects)} = {GetObject()};\n");
                     break;
                 case 5:
-                    _source.Append($"l = {GetInteger(depth: 0)};\n");
+                    _source.Append($"{GetNumberAssignment()};\n");
                     break;
                 case 6:
                     _source.Append($"{Pick(_integers)} {(Next(2) is 0 ? "+=" : "-=")} {GetInteger(depth: 0)};\n");
@@ -351,16 +360,33 @@ public static class LocalDataFlowAnalysisFuzzTargets
         {
             0 => "\"value\"",
             1 => GetInteger(depth: 0),
-            2 => "l",
+            2 => Pick(_numbers),
             3 => "(long)" + GetInteger(depth: 1),
             _ => Pick(_objects),
+        };
+
+        private string GetNumberAssignment() => Next(8) switch
+        {
+            0 => $"l = {GetInteger(depth: 0)}",
+            1 => "l = 9007199254740993",
+            2 => $"m = {GetInteger(depth: 0)}",
+            3 => "m = l",
+            4 => $"f = {GetInteger(depth: 0)}",
+            5 => "f = l",
+            6 => $"d = {GetInteger(depth: 0)}",
+            _ => Next(2) is 0 ? "d = l" : "d = f",
         };
 
         private string GetInteger(int depth)
         {
             return Next(depth < 3 ? 14 : 2) switch
             {
-                0 => (10 + Next(10)).ToString(CultureInfo.InvariantCulture),
+                // A float cannot represent the last value
+                0 => Next(11) switch
+                {
+                    10 => "16777217",
+                    var value => (10 + value).ToString(CultureInfo.InvariantCulture),
+                },
                 1 => Pick(_integers),
                 2 or 3 => GetRead(Pick(_integers)),
                 4 or 5 => $"({Pick(_integers)} = {GetInteger(depth + 1)})",

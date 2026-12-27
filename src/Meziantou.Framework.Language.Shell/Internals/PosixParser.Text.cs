@@ -53,6 +53,9 @@ internal sealed partial class PosixParser
         /// <summary>Where the groups of the extended globs end, by position of their parenthesis, or -1.</summary>
         public Dictionary<int, int> ExtendedGlobEnds { get; } = [];
 
+        /// <summary>Where the subscripts end, by position of their bracket, or -1.</summary>
+        public Dictionary<(int Position, bool AllowsBlanks), int> SubscriptEnds { get; } = [];
+
         /// <summary>No bracket expression that starts between these positions is closed.</summary>
         public (int Start, int End) UnclosedBrackets { get; set; } = (-1, -1);
 

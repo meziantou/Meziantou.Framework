@@ -328,6 +328,9 @@ public static class ShellFuzzTargets
         yield return FuzzSeed.FromText("bash", [1, 0], BashScript);
         yield return FuzzSeed.FromText("bash-command", [1, 0x80], "git commit -m \"message\" && git push origin HEAD:refs/heads/main | tee log; echo done");
         yield return FuzzSeed.FromText("sh", [0, 0], ShScript);
+        yield return FuzzSeed.FromText("bash-line-continuation-in-glob", [1, 0], "ls *\\\n* a*\\\n\\\n*b\n");
+        yield return FuzzSeed.FromText("bash-unclosed-subscripts", [1, 0], "a[)a[b[1]a[) a[1 2]=x b[c[d]]=y a[\n");
+        yield return FuzzSeed.FromText("powershell-redirections", [3, 0], "echo a > b 1> c 2>&1 2> d *> e < f; $x 3> a 3>> b");
         yield return FuzzSeed.FromText("sh-depth", [0, 2], "if a; then if b; then if c; then { ( echo $( echo $( echo x ) ) ) }; fi; fi; fi");
         yield return FuzzSeed.FromText("zsh", [2, 0], ZshScript);
         yield return FuzzSeed.FromText("powershell", [3, 0], PowerShellScript);

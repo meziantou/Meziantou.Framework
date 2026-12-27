@@ -1272,6 +1272,36 @@ public sealed class GeometryTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void LabelPosition_Polygon_DoesNotDependOnTheFirstPosition()
+    {
+        // Edges go through the poles, and the centroid is exactly on the South Pole, a side of the bounds of the ring
+        AssertSameLabel([new(12.65, 90), new(-92.35, -90), new(88.25, -90), new(-69.95, 0)]);
+
+        // A flat ring and a ring that crosses itself: their label is the mean of their positions
+        AssertSameLabel([new(0, 0), new(2, 1), new(6, 3)]);
+        AssertSameLabel([new(0, 0), new(2, 2), new(2, 0), new(0, 2.0001)]);
+
+        // Few different positions, so that the rings repeat some of them, and their parts often cancel each other
+        var random = new Random(7);
+        for (var i = 0; i < 2_000; i++)
+        {
+            AssertSameLabel([.. Enumerable.Range(0, random.Next(1, 9)).Select(_ => new GeoPosition((random.Next(8) * 45.3) - 170, (random.Next(5) * 45) - 90))]);
+        }
+
+        static void AssertSameLabel(GeoPosition[] ring)
+        {
+            var label = new GeoPolygon([ring]).LabelPosition;
+            for (var i = 0; i < ring.Length; i++)
+            {
+                GeoPosition[] rotated = [.. ring[i..], .. ring[..i]];
+                Assert.Equal(label, new GeoPolygon([rotated]).LabelPosition);
+                Assert.Equal(label, new GeoPolygon([[.. rotated, rotated[0]]]).LabelPosition);
+            }
+        }
+    }
+
+    [Fact]
     public void LabelPosition_MultiPoint_DoesNotDependOnTheOrder()
     {
         GeoPosition[] positions = [new(170, 0.1), new(-170, 0.2), new(0, 0.3), new(133.3, 0.7)];

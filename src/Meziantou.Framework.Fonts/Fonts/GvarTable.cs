@@ -108,7 +108,7 @@ internal sealed class GvarTable
         if ((countField & SharedPointNumbers) != 0)
         {
             sharedPoints = serialized;
-            serialized = PackedPointNumbers.Skip(data, serialized);
+            serialized = PackedPointNumbers.Skip(data, serialized, ref budget);
         }
 
         for (var tuple = 0; tuple < tupleCount; tuple++)
@@ -152,7 +152,7 @@ internal sealed class GvarTable
             if ((index & PrivatePointNumbers) != 0)
             {
                 var points = new PackedPointNumbers(tupleData, 0);
-                var deltas = PackedPointNumbers.Skip(tupleData, 0);
+                var deltas = PackedPointNumbers.Skip(tupleData, 0, ref budget);
                 budget.Charge(points.Count);
                 AddTuple(tupleData[deltas..], points, scalar, pointCount, first, sumX, sumY, contours, work);
             }

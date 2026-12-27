@@ -38,8 +38,6 @@ In addition to the rules enforced by `.editorconfig`, you SHOULD:
 - There should be no trailing whitespace in any lines.
 - Add a blank line before XML documentation comments (`///`) when they follow other code (methods, properties, fields, etc.).
 
-Do not consider solution files (sln, slnx) in the slnx folders. These files are automatically generated and only for developers working on the project.
-
 Do not manually update files under the `ref/` folder. Their content is generated when building the solution, and any resulting changes must be committed to git. The build never deletes a file there: `dotnet run ./eng/update-all.cs` deletes the files of assemblies that no project of `src/` builds anymore (renamed or removed projects).
 
 The workflows run the actions at the commits recorded in `.github/workflows/actions.lock` (a [workflow lockfile](https://gh.io/actions-lockfile)). Reference actions by their full version tag (`actions/checkout@v7.0.1`), and same-repository actions as `uses: $/.github/actions/<name>`, not `./`. After adding, removing or updating an action in `.github/workflows/` or `.github/actions/`, run `gh actions-lock` (install it with `gh extension install github/gh-actions-lock`) and commit the lockfile. Do not edit the lockfile by hand. CI runs `gh actions-lock --verify`.

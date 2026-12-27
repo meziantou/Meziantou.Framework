@@ -75,7 +75,7 @@ sources.
     repository. The date of the data (`MapDataDate`) is the date of the pins when the layers change; a map whose layers
     do not change keeps the date of its data.
   - The `update-geo-maps-data` workflow runs `update-pins` and `update-projects` every week, and when the code of the tool
-    changes. It opens a pull request with the projects that changed, their `ref/` files and the solution files, and merges
+    changes. It opens a pull request with the projects that changed, their `ref/` files and the solution, and merges
     it to `main` right away. The run fails, and merges nothing, when a project fails to build or pack, or the tests fail.
     The merge publishes the new versions: the `create_nuget` job of the `publish` workflow builds the layers
     (`.github/actions/geo-maps-data`) when it packs a map project.

@@ -124,7 +124,7 @@ internal static partial class UnicodeCharacterInfosWriter
             sb.Append('\n');
             foreach (var name in tableNames)
             {
-                sb.Append(resource.AddProperty($"private static ReadOnlySpan<byte> {name}", tables[name])).Append('\n');
+                sb.Append(resource.AddProperty($"private static ReadOnlySpan<byte> {name}", tables[name], detectText: name is "NameRangeText" or "NameWordText" or "Strings")).Append('\n');
             }
         }
 

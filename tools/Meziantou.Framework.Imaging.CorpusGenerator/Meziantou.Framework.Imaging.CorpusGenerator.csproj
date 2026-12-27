@@ -30,6 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\common\CSharpByteLiteral.cs" Link="Infrastructure\CSharpByteLiteral.cs" />
     <Compile Include="..\..\src\Meziantou.Framework\ExecutableFinder.cs" Link="Infrastructure\ExecutableFinder.cs" />
     <!--
       The independent AVIF reader, the exact color converter and the file builder of the test harness: the generator

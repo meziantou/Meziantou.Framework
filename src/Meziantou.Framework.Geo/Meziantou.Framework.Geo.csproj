@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <!-- Meziantou.Framework.Geo.Maps.Tool embeds the net10.0 assembly, even in a build for another target framework -->
+    <TargetFrameworks Condition="'$(SelectedTargetFramework)' != '' AND '$(SelectedTargetFramework)' != 'net10.0'">$(LatestTargetFrameworks);net10.0</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Geo</RootNamespace>
     <Version>1.0.11</Version>
     <Description>Geographic features and geometries, geometry operations (repair, clip, simplify, union, intersection, difference, distance, buffer, convex hull), map projections, and readers and writers for GeoJSON, GeoJSON sequences, TopoJSON, WKT, WKB, KML, KMZ, GPX, Shapefile and FlatGeobuf, and readers for FIT and TCX, with no dependency outside .NET.</Description>

@@ -58,6 +58,7 @@ internal static partial class DnsSeeds
         "||", "^", "@@", "$", ",", "|", "~", "*", "/", "\\", "#", "!", "[Adblock Plus 2.0]", "0.0.0.0 ", "127.0.0.1 ", "::1 ", "\n", "\r\n", "\t", "'", "\"",
         "important", "badfilter", "dnstype=", "denyallow=", "dnsrewrite=", "client=", "ctag=", "NOERROR", "NXDOMAIN", "REFUSED", "SERVFAIL", ";A;", ";AAAA;", ";CNAME;", ";TXT;", "TYPE65",
         "example.com", "ads.", "xn--", "localhost", "192.168.0.0/24", "2001:db8::/32", "device_pc", "user_child", "(?:", ")", "[a-z]", "\\d+", "\\.", "^(", "$/", ".*", "+", "?", "{2,}",
+        "[]", "[^]", "\\c[", "-[",
     ];
 
     // The steps of the name compression target, the labels of the seeds, and the non-ASCII characters whose case

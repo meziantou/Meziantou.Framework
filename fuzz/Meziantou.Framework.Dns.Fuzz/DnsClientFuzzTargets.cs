@@ -426,12 +426,14 @@ internal static class DnsClientFuzzTargets
             FuzzAssert.True(unsigned.Status is not DnssecValidationStatus.Secure, "A response without its RRSIG records must not validate as Secure with the chain of trust of the cache");
 
             // Secure covers the whole answer section: an unsigned RRset added to it, for another name or for the question
-            // name in another class, was not validated
+            // name in another class, was not validated. Neither was an OPT pseudo-record, which only belongs to the
+            // additional section.
             var question = response.Questions[0];
             DnsRecord[] extraRecords =
             [
                 new DnsARecord { Name = "extra.invalid", RecordType = DnsQueryType.A, RecordClass = DnsQueryClass.IN, TimeToLive = 60, Address = IPAddress.Parse("203.0.113.1") },
                 new DnsARecord { Name = question.Name, RecordType = DnsQueryType.A, RecordClass = question.QueryClass is DnsQueryClass.CH ? DnsQueryClass.IN : DnsQueryClass.CH, TimeToLive = 60, Address = IPAddress.Parse("203.0.113.2") },
+                new DnsOptRecord { Name = "", RecordType = DnsQueryType.OPT, RecordClass = (DnsQueryClass)4096, TimeToLive = 0x8000, UdpPayloadSize = 4096, DnssecOk = true },
             ];
             foreach (var extraRecord in extraRecords)
             {
@@ -444,7 +446,7 @@ internal static class DnsClientFuzzTargets
                 };
 
                 var extra = Validate(messages, [DnssecSigningKey.TrustAnchor], now);
-                FuzzAssert.True(extra.Status is not DnssecValidationStatus.Secure, $"A response with an unsigned answer for {extraRecord.Name} in class {extraRecord.RecordClass} must not validate as Secure");
+                FuzzAssert.True(extra.Status is not DnssecValidationStatus.Secure, $"A response with an unsigned {extraRecord.RecordType} answer for {FuzzAssert.Format(extraRecord.Name)} in class {extraRecord.RecordClass} must not validate as Secure");
             }
 
             // RFC 4592 section 4.7: an NSEC record synthesized from a wildcard never proves a negative answer. Without an

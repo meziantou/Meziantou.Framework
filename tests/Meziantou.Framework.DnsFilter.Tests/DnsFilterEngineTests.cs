@@ -628,6 +628,26 @@ public sealed class DnsFilterEngineTests
     }
 
     [Fact]
+    public void Evaluate_RegexWithAlternationAfterUnusualClassOrEscape_Matches()
+    {
+        // The parentheses are in a character class or after an escape: the alternation is not in a group
+        AssertBlocked(@"/tracker[](]|^ads\.example\.com$/");
+        AssertBlocked(@"/tracker[^](]|^ads\.example\.com$/");
+        AssertBlocked(@"/tracker[a-z-[](]]|^ads\.example\.com$/");
+        AssertBlocked(@"/tracker\c[|^ads\.example\.com$/");
+
+        static void AssertBlocked(string rule)
+        {
+            var ruleSet = new DnsFilterRuleSet();
+            Assert.Empty(ruleSet.AddFromList(rule, DnsFilterListFormat.AdBlock));
+            var engine = new DnsFilterEngine(ruleSet);
+
+            Assert.True(engine.Evaluate("ads.example.com").IsMatched);
+            Assert.False(engine.Evaluate("safe.example.org").IsMatched);
+        }
+    }
+
+    [Fact]
     public void Evaluate_WildcardPattern_Matches()
     {
         var ruleSet = new DnsFilterRuleSet();

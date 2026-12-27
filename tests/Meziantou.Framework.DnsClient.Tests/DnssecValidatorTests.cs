@@ -237,6 +237,25 @@ public sealed class DnssecValidatorTests
     }
 
     [Fact]
+    public async Task ValidateAsync_BogusWhenAnswerContainsAnOptRecord()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.OptInAnswerResponse);
+
+        Assert.Equal(DnssecValidationStatus.Bogus, result.Status);
+        Assert.Contains(result.Issues, issue => issue.Code is DnssecValidationIssueCode.InvalidData && issue.RecordType is DnsQueryType.OPT);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SecureWhenAdditionalSectionContainsAnOptRecord()
+    {
+        var fixture = DnssecTestFixture.Create();
+        var result = await fixture.ValidateAsync(fixture.OptInAdditionalResponse);
+
+        Assert.Equal(DnssecValidationStatus.Secure, result.Status);
+    }
+
+    [Fact]
     public async Task ValidateAsync_IgnoresAnswerOfAnotherClassWhenSelectingTheAnswer()
     {
         var fixture = DnssecTestFixture.Create();
@@ -1862,6 +1881,10 @@ public sealed class DnssecValidatorTests
 
         public required DnsResponseMessage OtherClassFirstResponse { get; init; }
 
+        public required DnsResponseMessage OptInAnswerResponse { get; init; }
+
+        public required DnsResponseMessage OptInAdditionalResponse { get; init; }
+
         public required DnsResponseMessage NxDomainWithAnswerResponse { get; init; }
 
         public required DnsResponseMessage NxDomainAfterCnameResponse { get; init; }
@@ -2093,6 +2116,14 @@ public sealed class DnssecValidatorTests
             chaosA.RecordClass = DnsQueryClass.CH;
             var extraClassResponse = CreateMessage("www.example.com", DnsQueryType.A, [a, aSignature, chaosA]);
             var otherClassFirstResponse = CreateMessage("www.example.com", DnsQueryType.A, [chaosA, a, aSignature]);
+
+            // The OPT pseudo-record is never signed: it belongs to the additional section
+            var opt = CreateRecord(new DnsOptRecord { UdpPayloadSize = 4096, DnssecOk = true }, "", DnsQueryType.OPT);
+            opt.RecordClass = (DnsQueryClass)4096;
+            opt.TimeToLive = 0x8000;
+            var optInAnswerResponse = CreateMessage("www.example.com", DnsQueryType.A, [a, aSignature, opt]);
+            var optInAdditionalResponse = CreateMessage("www.example.com", DnsQueryType.A, [a, aSignature]);
+            optInAdditionalResponse.AdditionalRecords = [opt];
 
             // A genuine NXDOMAIN proof with an unsigned answer for the name it denies
             var forgedMissingA = CreateRecord(new DnsARecord { Address = IPAddress.Parse("203.0.113.68") }, "missing.example.com", DnsQueryType.A);
@@ -2350,6 +2381,8 @@ public sealed class DnssecValidatorTests
                 InsecureDnameResponse = insecureDnameResponse,
                 ExtraOwnerResponse = extraOwnerResponse,
                 ExtraClassResponse = extraClassResponse,
+                OptInAnswerResponse = optInAnswerResponse,
+                OptInAdditionalResponse = optInAdditionalResponse,
                 OtherClassFirstResponse = otherClassFirstResponse,
                 NxDomainWithAnswerResponse = nxDomainWithAnswerResponse,
                 NxDomainAfterCnameResponse = nxDomainAfterCnameResponse,

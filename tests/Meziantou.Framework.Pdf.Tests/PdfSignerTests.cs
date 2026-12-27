@@ -422,6 +422,105 @@ public sealed class PdfSignerTests
         }
     }
 
+    [Theory]
+    [InlineData("Certification", false)]
+    [InlineData("CertificationCopy", false)]
+    [InlineData("Approval", false)]
+    [InlineData("PlantedApproval", false)]
+    [InlineData("Existing", false)]
+    [InlineData("OwnThenOtherUpdates", true)]
+    [InlineData("OwnThenMoved", false)]
+    public void ASignatureFieldIsSignedByItsOwnSignatureOnly(string scenario, bool isPermitted)
+    {
+        using var certificate = CreateCertificate("rsa");
+        var document = CreateDocument();
+        if (scenario == "Existing")
+        {
+            document.Form.AddSignatureField(document.Pages[0], "Added", new PdfRectangle(0, 0, 500, 500));
+        }
+
+        else if (scenario == "PlantedApproval")
+        {
+            // The document that the signers receive has the object of the field, which its form does not list
+            document.Catalog[PdfName.Create("Planted")] = document.Objects.Add(CreateField(document, "Added"));
+        }
+
+        var file = PdfSigner.Sign(document, new PdfSignatureOptions(certificate) { FieldName = "Author", Certification = PdfCertificationLevel.FormFilling });
+        var value = PdfName.Create("V");
+
+        if (scenario is "Approval" or "PlantedApproval")
+        {
+            file = PdfSigner.Sign(PdfDocument.Open(file), new PdfSignatureOptions(certificate) { FieldName = "Approval" });
+        }
+
+        var changed = PdfDocument.Open(file);
+        var source = PdfSignatureFields.GetFields(changed).Single(field => field.Name == (scenario is "Approval" or "PlantedApproval" ? "Approval" : "Author")).Field;
+        if (scenario == "Existing")
+        {
+            PdfSignatureFields.GetFields(changed).Single(field => field.Name == "Added").Field[value] = source[value];
+            file = SaveIncremental(changed);
+        }
+        else
+        {
+            var fieldReference = changed.Catalog[PdfName.Create("Planted")] as PdfReference ?? changed.Objects.Add(CreateField(changed, "Added"));
+            var field = (PdfDictionary)fieldReference.Resolve();
+            if (!scenario.StartsWith("Own", StringComparison.Ordinal))
+            {
+                field[value] = scenario == "CertificationCopy" ? changed.Objects.Add(Copy((PdfDictionary)source.GetResolved(value)!)) : source[value];
+            }
+
+            changed.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!.Get<PdfArray>(PdfName.Create("Fields"))!.Add(fieldReference);
+            changed.Pages[0].Dictionary.Get<PdfArray>(PdfNames.Annots)!.Add(fieldReference);
+            if (!scenario.StartsWith("Own", StringComparison.Ordinal))
+            {
+                file = SaveIncremental(changed);
+            }
+        }
+
+        if (scenario.StartsWith("Own", StringComparison.Ordinal))
+        {
+            file = PdfSigner.Sign(changed, new PdfSignatureOptions(certificate) { FieldName = "Added" });
+            var updated = PdfDocument.Open(file);
+            updated.Catalog[PdfName.Create("DSS")] = new PdfDictionary();
+            file = SaveIncremental(updated);
+            if (scenario == "OwnThenMoved")
+            {
+                var moved = PdfDocument.Open(file);
+                PdfSignatureFields.GetFields(moved).Single(field => field.Name == "Added").Field[PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 595, 842);
+                file = SaveIncremental(moved);
+            }
+        }
+
+        var signature = PdfSignatureVerifier.Verify(file).Single(signature => signature.CertificationLevel is not null && signature.FieldName == "Author");
+        Assert.True(signature.IsDocumentIntact);
+        Assert.True(signature.IsSignatureValid);
+        Assert.Equal(isPermitted, signature.AreModificationsPermitted);
+        Assert.Equal(isPermitted, signature.IsValid);
+        Assert.Equal(!isPermitted, signature.Modifications.Any(modification => modification is { Kind: PdfModificationKind.Other, FieldName: "Added" }));
+
+        static PdfDictionary Copy(PdfDictionary dictionary)
+        {
+            var copy = new PdfDictionary();
+            foreach (var (key, item) in dictionary)
+            {
+                copy[key] = item;
+            }
+
+            return copy;
+        }
+
+        static PdfDictionary CreateField(PdfDocument document, string name) => new()
+        {
+            [PdfNames.Type] = PdfNames.Annot,
+            [PdfNames.Subtype] = PdfName.Create("Widget"),
+            [PdfName.Create("FT")] = PdfName.Create("Sig"),
+            [PdfName.Create("T")] = PdfString.FromText(name),
+            [PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 500, 500),
+            [PdfNames.P] = document.Pages[0].Reference,
+            [PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = document.Objects.Add(new PdfStream(new PdfDictionary { [PdfNames.Type] = PdfNames.XObject, [PdfNames.Subtype] = PdfName.Create("Form"), [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 500, 500) }, "1 1 1 rg 0 0 500 500 re f"u8.ToArray())) },
+        };
+    }
+
     [Fact]
     public void AFieldOfTheSignedRevisionThatIsNotInTheFormIsANewField()
     {
@@ -966,7 +1065,9 @@ public sealed class PdfSignerTests
         Assert.True(signature.IsDocumentIntact);
         Assert.Equal(isPermitted, signature.AreModificationsPermitted);
         Assert.Equal(isPermitted, signature.IsValid);
-        Assert.Equal(isPermitted ? PdfModificationKind.DocumentTimestamp : PdfModificationKind.Signature, signature.Modifications.Single(modification => modification.ObjectNumber == PdfDocument.Open(timestamped).Form.FindField("Signature2")!.Reference!.ObjectNumber).Kind);
+
+        // The time stamp does not cover the appearance that its field has now: the field is not signed
+        Assert.Equal(isPermitted ? PdfModificationKind.DocumentTimestamp : PdfModificationKind.Other, signature.Modifications.Single(modification => modification.ObjectNumber == PdfDocument.Open(timestamped).Form.FindField("Signature2")!.Reference!.ObjectNumber).Kind);
     }
 
     [Fact]

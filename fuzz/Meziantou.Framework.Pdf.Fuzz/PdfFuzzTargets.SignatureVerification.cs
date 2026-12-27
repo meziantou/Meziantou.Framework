@@ -114,8 +114,12 @@ public static partial class PdfFuzzTargets
             if (signed.Reader is not { IsRepaired: false } reader || reader.HasObjectsAffectedByAppendedBytes)
                 return;
 
-            if (AddVisibleSignatureField(file, out var withField))
+            // Without a signature, and with one that covers the file before the field is added: the signature of another field
+            foreach (var hasSignature in new[] { false, true })
             {
+                if (!AddVisibleSignatureField(file, hasSignature, out var withField))
+                    continue;
+
                 var analyzer = new PdfModificationAnalyzer(signed, new PdfModificationAnalyzer.CurrentDocument(withField));
                 FuzzAssert.False(analyzer.GetModifications(PdfCertificationLevel.FormFillingAndAnnotations, fieldLock: null).ArePermitted, "A signature field that is not signed and shows an appearance is added, and the modification is permitted");
             }
@@ -158,7 +162,7 @@ public static partial class PdfFuzzTargets
             && !document.Pages.Any(page => page.Dictionary[PdfNames.Annots] is PdfReference annotations && annotations.ObjectNumber == reference.ObjectNumber)
             && !document.Pages.Any(page => page.Dictionary.GetResolved(PdfNames.Annots) is PdfArray annotations && annotations.Any(item => item is PdfReference annotation && annotation.ObjectNumber == reference.ObjectNumber));
 
-        static bool AddVisibleSignatureField(byte[] file, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PdfDocument? current)
+        static bool AddVisibleSignatureField(byte[] file, bool hasSignature, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PdfDocument? current)
         {
             var document = PdfDocument.Open(file, ReadOptions);
             current = null;
@@ -179,6 +183,16 @@ public static partial class PdfFuzzTargets
                 [PdfNames.P] = document.Pages[0].Reference,
                 [PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = document.Objects.Add(appearance) },
             });
+            if (hasSignature)
+            {
+                ((PdfDictionary)field.Resolve())[PdfName.Create("V")] = new PdfDictionary
+                {
+                    [PdfNames.Type] = PdfName.Create("Sig"),
+                    [PdfNames.Contents] = PdfString.FromText("fuzz"),
+                    [PdfName.Create("ByteRange")] = new PdfArray(PdfInteger.Get(0), PdfInteger.Get(1), PdfInteger.Get(2), PdfInteger.Get(file.Length - 2)),
+                };
+            }
+
             fields.Add(field);
             annotations.Add(field);
             return Save(document, out current);

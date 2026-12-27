@@ -385,8 +385,13 @@ internal sealed class PdfModificationAnalyzer
 
             if (isField)
             {
-                var isNowSigned = signedField is { IsSignature: true, IsSigned: false } && _currentMap.FieldObjects.TryGetValue(number, out var currentField) && currentField.IsSigned;
+                _currentMap.FieldObjects.TryGetValue(number, out var currentField);
+                var isNowSigned = signedField is { IsSignature: true, IsSigned: false } && currentField.IsSigned;
                 if (HasFieldChanged(oldValue, value, isNowSigned))
+                    return (PdfModificationKind.Other, signedName);
+
+                // The signature of another field does not sign this one
+                if (isNowSigned && currentField.SignedLength > 0 && !_currentDocument.IsFieldOfItsSignature(number, currentField.SignedLength, mustBeUnchanged: false))
                     return (PdfModificationKind.Other, signedName);
             }
         }
@@ -553,10 +558,12 @@ internal sealed class PdfModificationAnalyzer
     /// <summary>
     /// Gets a value indicating whether an object is a signature field, or a widget of one, that the form of the signed
     /// revision did not have, that shows something on the pages, and that nobody signed: adding it is not signing the
-    /// document, and its appearance can cover the content of the pages.
+    /// document, and its appearance can cover the content of the pages. A field whose value is the signature of another field,
+    /// or a signature made before the field was added or changed, is not signed.
     /// </summary>
     private bool IsAddedUnsignedField(int number)
-        => _currentMap.FieldObjects.TryGetValue(number, out var field) && field is { IsSignature: true, HasSignature: false, IsVisible: true } && !_signedMap.FieldObjects.ContainsKey(number);
+        => _currentMap.FieldObjects.TryGetValue(number, out var field) && field is { IsSignature: true, IsVisible: true } && !_signedMap.FieldObjects.ContainsKey(number)
+            && (field.SignedLength == 0 || !_currentDocument.IsFieldOfItsSignature(number, field.SignedLength, mustBeUnchanged: true));
 
     /// <summary>Gets a value indicating whether two objects are written the same; streams have the same data.</summary>
     private static bool AreEqual(PdfObject left, PdfObject right)
@@ -598,6 +605,11 @@ internal sealed class PdfModificationAnalyzer
     /// <summary>The current document, whose structure is the same for all the revisions it is compared with.</summary>
     internal sealed class CurrentDocument
     {
+        private const int MaxOpenedRevisions = 500;
+
+        // The objects of the fields of each revision that a signature covers, and whether the document still has them unchanged
+        private readonly Dictionary<long, Dictionary<int, bool>> _signedFields = [];
+
         public CurrentDocument(PdfDocument document)
         {
             Document = document;
@@ -620,16 +632,79 @@ internal sealed class PdfModificationAnalyzer
         public int FormNumber { get; }
 
         public int FieldsNumber { get; }
+
+        /// <summary>
+        /// Gets a value indicating whether the revision that a signature covers has a field, or a widget of a field, with this
+        /// signature: a signature signs the field that is in its own revision, not the ones that refer to it afterwards.
+        /// </summary>
+        /// <param name="number">The object number of the field or of the widget.</param>
+        /// <param name="signedLength">The length of the revision that the signature of the field covers.</param>
+        /// <param name="mustBeUnchanged">Whether the object must be the same in that revision and in the document.</param>
+        public bool IsFieldOfItsSignature(int number, long signedLength, bool mustBeUnchanged)
+        {
+            if (Document.Reader is not { } reader || signedLength > reader.Input.Length)
+                return false;
+
+            // The signature covers the whole file: the field is in its revision
+            if (signedLength == reader.Input.Length && Document.Objects.GetEntry(number) is { IsNew: false })
+                return true;
+
+            if (!_signedFields.TryGetValue(signedLength, out var fields))
+            {
+                fields = _signedFields.Count < MaxOpenedRevisions ? GetSignedFields(signedLength) : [];
+                _signedFields.Add(signedLength, fields);
+            }
+
+            return fields.TryGetValue(number, out var isUnchanged) && (isUnchanged || !mustBeUnchanged);
+        }
+
+        private Dictionary<int, bool> GetSignedFields(long signedLength)
+        {
+            var result = new Dictionary<int, bool>();
+            try
+            {
+                var revision = new PdfRevision(Document, index: 0, signedLength, isLatest: false).Open();
+                foreach (var field in PdfSignatureFields.GetFields(revision))
+                {
+                    if (field.Type != "Sig" || StructureMap.GetSignedLength(field.Field.GetResolved(PdfSignatureFields.ValueName) as PdfDictionary) != signedLength)
+                        continue;
+
+                    Add(field.Reference, field.Field);
+                    if (field.Field.GetResolved(PdfNames.Kids) is PdfArray kids)
+                    {
+                        foreach (var kid in kids)
+                        {
+                            Add(kid as PdfReference, PdfReference.ResolveIfReference(kid));
+                        }
+                    }
+                }
+            }
+            catch (PdfException)
+            {
+                // A revision that cannot be read has no signed field
+            }
+
+            return result;
+
+            void Add(PdfReference? reference, PdfObject? value)
+            {
+                if (reference is not null && value is PdfDictionary && !result.ContainsKey(reference.ObjectNumber))
+                {
+                    var current = Document.Objects.GetEntry(reference.ObjectNumber) is { State: not IndirectObjectState.Free } entry ? Document.Objects.Resolve(entry.Reference) : null;
+                    result.Add(reference.ObjectNumber, AreSameValue(value, current));
+                }
+            }
+        }
     }
 
     /// <summary>A field of the form, or a widget of the field.</summary>
     /// <param name="Name">The fully qualified name of the field.</param>
     /// <param name="IsSignature">Whether the field is a signature field.</param>
     /// <param name="IsSigned">Whether the field is a signature field that has a value.</param>
-    /// <param name="HasSignature">Whether the value of the field is a signature dictionary: it has the bytes of a signature and the ranges of the file they sign (12.8.1).</param>
+    /// <param name="SignedLength">The length of the revision that the signature of the field covers, or 0 when its value is not a signature dictionary: it has no bytes of a signature, or no ranges of the file (12.8.1).</param>
     /// <param name="IsVisible">Whether a widget of the field shows or prints something, or runs an action.</param>
     [StructLayout(LayoutKind.Auto)]
-    internal readonly record struct FieldObject(string Name, bool IsSignature, bool IsSigned, bool HasSignature, bool IsVisible);
+    internal readonly record struct FieldObject(string Name, bool IsSignature, bool IsSigned, long SignedLength, bool IsVisible);
 
     /// <summary>The objects of the signed revision that the fields a signature locks use, with the name of one of these fields.</summary>
     internal sealed class LockedObjects
@@ -714,7 +789,7 @@ internal sealed class PdfModificationAnalyzer
                     kind = value is PdfDictionary signature && PdfSignatureFields.IsDocumentTimestamp(signature) && !isVisible ? PdfModificationKind.DocumentTimestamp : PdfModificationKind.Signature;
                 }
 
-                var fieldObject = new FieldObject(fieldName, isSignature, IsSigned: isSignature && value is PdfDictionary, HasSignature: isSignature && HasSignature(value as PdfDictionary), isVisible);
+                var fieldObject = new FieldObject(fieldName, isSignature, IsSigned: isSignature && value is PdfDictionary, SignedLength: isSignature ? GetSignedLength(value as PdfDictionary) : 0, isVisible);
                 if (field.Reference is { } reference && FieldObjects.TryAdd(reference.ObjectNumber, fieldObject))
                 {
                     Known[reference.ObjectNumber] = new KnownObject(kind, fieldName, IsField: true);
@@ -892,9 +967,17 @@ internal sealed class PdfModificationAnalyzer
             return new FieldWidgets(result, result.Exists(item => IsVisible(item.Widget)));
         }
 
-        /// <summary>Gets a value indicating whether the value of a signature field is a signature dictionary: it has the bytes of a signature and the ranges of the file they sign (12.8.1).</summary>
-        private static bool HasSignature(PdfDictionary? value)
-            => value is not null && value.TryGetResolved<PdfString>(PdfNames.Contents, out var contents) && !contents.Span.IsEmpty && value.GetResolved(PdfSignatureFields.ByteRangeName) is PdfArray { Count: >= 4 };
+        /// <summary>Gets the length of the revision that a signature dictionary covers; 0 when it does not have the bytes of a signature and two ranges of the file from its start (12.8.1).</summary>
+        public static long GetSignedLength(PdfDictionary? value)
+        {
+            if (value is null || !value.TryGetResolved<PdfString>(PdfNames.Contents, out var contents) || contents.Span.IsEmpty || value.GetResolved(PdfSignatureFields.ByteRangeName) is not PdfArray { Count: 4 } ranges)
+                return 0;
+
+            if (!ranges.TryGetResolved<PdfInteger>(0, out var start) || start.Value != 0 || !ranges.TryGetResolved<PdfInteger>(2, out var offset) || !ranges.TryGetResolved<PdfInteger>(3, out var length))
+                return 0;
+
+            return offset.Value > 0 && length.Value > 0 && length.Value <= long.MaxValue - offset.Value ? offset.Value + length.Value : 0;
+        }
 
         /// <summary>
         /// Gets a value indicating whether a widget shows or prints something, or runs an action: it has an appearance, a

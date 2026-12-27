@@ -171,10 +171,11 @@ public static partial class PdfFuzzTargets
     [FuzzSeedSource(nameof(GetGbkSeeds))]
     internal static void GbkTrueTypeFont(ReadOnlySpan<byte> text)
     {
-        var simple = PdfFontDecoder.Create(new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfNames.TrueType, [PdfNames.BaseFont] = PdfName.Create("\u00CB\u00CE\u00CC\u00E5") });
+        var cache = new DerivedObjectCache();
+        var simple = PdfFontDecoder.Create(new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfNames.TrueType, [PdfNames.BaseFont] = PdfName.Create("\u00CB\u00CE\u00CC\u00E5") }, cache);
         var collection = new PdfDictionary { [PdfName.Create("Registry")] = PdfString.FromText("Adobe"), [PdfName.Create("Ordering")] = PdfString.FromText("GB1"), [PdfName.Create("Supplement")] = PdfInteger.Get(2) };
         var descendant = new PdfDictionary { [PdfNames.Subtype] = PdfName.Create("CIDFontType2"), [PdfName.Create("CIDSystemInfo")] = collection };
-        var composite = PdfFontDecoder.Create(new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfName.Create("Type0"), [PdfNames.Encoding] = PdfName.Create("GBK-EUC-H"), [PdfNames.DescendantFonts] = new PdfArray(descendant) });
+        var composite = PdfFontDecoder.Create(new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfName.Create("Type0"), [PdfNames.Encoding] = PdfName.Create("GBK-EUC-H"), [PdfNames.DescendantFonts] = new PdfArray(descendant) }, cache);
         FuzzAssert.True(simple is GbkFontDecoder, "The font is not recognized by its name");
 
         while (!text.IsEmpty)

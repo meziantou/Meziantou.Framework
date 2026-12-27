@@ -1668,12 +1668,14 @@ public ref struct Utf8YamlReader
         }
     }
 
+    private const int MaxImplicitKeyLength = 1024;
+
     private readonly void CheckImplicitKeyLength() => CheckImplicitKeyLength(_scanStart, _scanColon);
 
     // An implicit key, a flow collection included, has at most 1024 Unicode characters, up to its ':'
     private readonly void CheckImplicitKeyLength(int start, int colon)
     {
-        if (colon - start > 1024)
+        if (colon - start > MaxImplicitKeyLength)
         {
             var characters = 0;
             foreach (var b in _buffer[start..colon])
@@ -1684,7 +1686,7 @@ public ref struct Utf8YamlReader
                 }
             }
 
-            if (characters > 1024)
+            if (characters > MaxImplicitKeyLength)
                 throw CreateError(start, "An implicit key cannot be longer than 1024 characters");
         }
     }
@@ -1842,6 +1844,10 @@ public ref struct Utf8YamlReader
 
         if (c == ']')
             return EndFlowCollection(Utf8YamlTokenKind.SequenceEnd);
+
+        // The ':' is not after a key: IsFlowCollectionImplicitKey does not find a key that is too long
+        if (c == ':')
+            throw CreateError(pos, "Expected ',' or ']'. An implicit key must be on a single line and have at most 1024 characters");
 
         throw CreateError(pos, "Expected ',' or ']'");
     }
@@ -2090,7 +2096,25 @@ public ref struct Utf8YamlReader
     // scalar only at the start of a node: inside a plain scalar, it is a character of the scalar.
     private readonly bool IsFlowCollectionImplicitKey(int start)
     {
-        var buffer = _buffer;
+        // An implicit key has at most MaxImplicitKeyLength characters. Looking further would make nested sequences, which
+        // each look ahead over their content, take a quadratic time.
+        const int MaxAsciiLength = MaxImplicitKeyLength + 1; // Includes the ':'
+        const int MaxUtf8Length = (MaxImplicitKeyLength * 4) + 1;
+
+        var remaining = _buffer.Length - start;
+        if (IsFlowCollectionImplicitKey(start, start + Math.Min(remaining, MaxAsciiLength)) is { } isKey)
+            return isKey;
+
+        if (remaining <= MaxAsciiLength || Ascii.IsValid(_buffer.Slice(start, MaxAsciiLength)))
+            return false;
+
+        return IsFlowCollectionImplicitKey(start, start + Math.Min(remaining, MaxUtf8Length)) ?? false;
+    }
+
+    // Returns null when the end of the window is reached before the answer is known
+    private readonly bool? IsFlowCollectionImplicitKey(int start, int end)
+    {
+        var buffer = _buffer[..end];
         var depth = 0;
         var p = start;
         var atNodeStart = true;
@@ -2116,7 +2140,10 @@ public ref struct Utf8YamlReader
                             p++;
                         }
 
-                        if (p >= buffer.Length || buffer[p] != ':')
+                        if (p >= buffer.Length)
+                            return null;
+
+                        if (buffer[p] != ':')
                             return false;
 
                         CheckImplicitKeyLength(start, p);
@@ -2155,7 +2182,10 @@ public ref struct Utf8YamlReader
                 case (byte)'!' when atNodeStart && p + 1 < buffer.Length && buffer[p + 1] == '<':
                     // A verbatim tag ends at its '>': it can contain flow indicators
                     var verbatimEnd = buffer[(p + 2)..].IndexOfAny((byte)'>', (byte)'\r', (byte)'\n');
-                    if (verbatimEnd < 0 || buffer[p + 2 + verbatimEnd] != '>')
+                    if (verbatimEnd < 0)
+                        return null;
+
+                    if (buffer[p + 2 + verbatimEnd] != '>')
                         return false;
 
                     p += 2 + verbatimEnd;
@@ -2174,7 +2204,10 @@ public ref struct Utf8YamlReader
                     p++;
                     while (true)
                     {
-                        if (p >= buffer.Length || buffer[p] is (byte)'\r' or (byte)'\n')
+                        if (p >= buffer.Length)
+                            return null;
+
+                        if (buffer[p] is (byte)'\r' or (byte)'\n')
                             return false;
 
                         if (buffer[p] == '\\' && c == '"')
@@ -2214,7 +2247,7 @@ public ref struct Utf8YamlReader
             p++;
         }
 
-        return false;
+        return null;
     }
 
     // ------------------------------------------------------------------------------------------------------------

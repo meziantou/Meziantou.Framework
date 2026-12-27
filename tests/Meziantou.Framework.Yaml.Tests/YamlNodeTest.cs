@@ -687,6 +687,46 @@ public class YamlNodeTest
         Assert.Equal("item 1", ((YamlSequence)stream[0].Contents!)[0].ToString());
     }
 
+    [Theory]
+    [InlineData("a: |+\n  x\n\n\n")]
+    [InlineData("a: |+\n\n")]
+    [InlineData("a: >+\n\n")]
+    [InlineData("a: >+\n  x\n\n")]
+    [InlineData("a: |\n  x\n")]
+    [InlineData("a: |-\n  x\n")]
+    [InlineData("a: |2\n   x\n")]
+    [InlineData("a: x\u00A0")]
+    [InlineData("a: x\u2003")]
+    [InlineData("a: \"x\\u0085\"")]
+    [InlineData("a: \"x\\u2028\"")]
+    [InlineData("\u00A0k: x")]
+    [InlineData("- \u3000")]
+    [InlineData("--- |+\n\n")]
+    [InlineData("--- |+\n  x\n\n")]
+    [InlineData("a: ' '")]
+    [InlineData("a: ''")]
+    [InlineData("a:")]
+    [InlineData("-")]
+    public void ToString_KeepsTheValues(string yaml)
+    {
+        var stream = YamlStream.Load(new StringReader(yaml));
+        var expected = GetValues(stream);
+
+        Assert.Equal(expected, GetValues(YamlStream.Load(new StringReader(stream.ToString()))));
+        Assert.Equal(expected, GetValues(YamlStream.Load(new StringReader(stream[0].ToString()))));
+        Assert.Equal(expected, GetValues(YamlStream.Load(new StringReader(stream[0].Contents!.ToString()))));
+
+        static string[] GetValues(YamlStream stream) => [.. stream.EnumerateEvents().OfType<Events.Scalar>().Select(scalar => scalar.Value)];
+    }
+
+    [Fact]
+    public void ToString_RemovesOnlyTheFinalLineBreakOfTheText()
+    {
+        Assert.Equal("a: x", new YamlMapping { ["a"] = new YamlValue("x") }.ToString());
+        Assert.Equal("a: |+\n  x\n\n", YamlStream.Load(new StringReader("a: |+\n  x\n\n")).ToString().ReplaceLineEndings("\n"));
+        Assert.Equal("", new YamlStream().ToString());
+    }
+
     [Fact]
     public void StyleTest()
     {

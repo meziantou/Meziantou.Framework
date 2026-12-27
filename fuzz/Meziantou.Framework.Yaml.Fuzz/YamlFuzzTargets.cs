@@ -1915,6 +1915,9 @@ public static class YamlFuzzTargets
 
         FuzzAssert.Equal(saved, Save(reloaded), "Saving the reloaded stream gives a different text");
 
+        // ToString removes a line break of the text, but nothing of the values
+        AssertReadsAs(Represent(reloaded), stream.ToString(), "ToString changes the nodes");
+
         // The emitter writes the nodes directly: the text is the one of their events, for the stream, its documents and their
         // root nodes, with the default settings and with a narrow width that breaks the lines
         var models = new List<IYamlModelNode> { stream };
@@ -2781,6 +2784,11 @@ public static class YamlFuzzTargets
         ("long-flow-collection-key", "[" + string.Join(", ", Enumerable.Repeat("abcdefgh", 100)) + "]: v\n"),
         ("long-explicit-flow-collection-key", "? [" + string.Join(", ", Enumerable.Repeat("abcdefgh", 110)) + "]\n: v\n? {" + string.Join(", ", Enumerable.Range(0, 110).Select(i => $"key{i}: v")) + "}\n: [? [" + string.Join(",", Enumerable.Repeat("abcdefgh", 120)) + "] : v]\n"),
         ("too-long-flow-collection-key", "- [" + string.Join(", ", Enumerable.Repeat("abcdefgh", 110)) + "]: v\n- [[" + new string('k', 1023) + "]: v]\n"),
+        ("flow-collection-keys-of-the-maximum-length", "- [[" + new string('k', 1022) + "]: v]\n- [[" + new string('\u00E9', 1022) + "]: v]\n"),
+        ("quoted-flow-collection-key-of-the-maximum-length", "- [['" + new string('\u20AC', 1019) + "'] : v]\n"),
+        ("tagged-flow-collection-key-of-the-maximum-length", "- [[!<" + new string('t', 1000) + "> k]: v]\n"),
+        ("nested-long-flow-sequences", string.Concat(Enumerable.Repeat("[[a, " + new string('\u00E9', 150) + "], ", 10)) + new string(']', 10) + "\n"),
+        ("values-ending-with-spaces", "a: x\u00A0\nb: \u3000\n\u00A0c: \"\\u2028\"\nd: |+\n  x\n\n\n"),
         ("tag-directives", string.Concat(Enumerable.Range(0, 20).Select(i => $"%TAG !h{i}! tag:example.com,{i}:\n")) + "---\n- !h0!a x\n- !h19!b y\n- !h0!a z\n...\n%TAG !h0! tag:example.org:\n--- !h0!a x\n"),
         ("long-tag", "%TAG !e! tag:" + new string('a', 1000) + "\n---\n- !e!abcdefghijk x\n- !e!abcdefghijkl x\n"),
         ("core-schema-scalars", "[0x1F, 0o17, -12, +.5, 1., 1e5, -.inf, .nan, NaN, Infinity, 1_000, 0x8000000000000000, 0x20000000000001000, !!str 1, !!int 1, !!int 1.5, !!float 1, !!bool true, !!str true, ! 2, '3']\n"),

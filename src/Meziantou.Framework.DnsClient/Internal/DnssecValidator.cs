@@ -134,7 +134,9 @@ internal sealed class DnssecValidator
         }
 
         // Secure covers the whole answer section. Only the RRsets of the chain are validated, so any other RRset (another
-        // owner name, another class) would be returned to the caller under a Secure status without being checked.
+        // owner name, another class) would be returned to the caller under a Secure status without being checked. This
+        // includes an OPT pseudo-record, which is never signed and only belongs to the additional section (RFC 6891
+        // section 6.1.1).
         foreach (var rrset in answerRrsets)
         {
             if (!chain.Rrsets.Contains(rrset, ReferenceEqualityComparer.Instance))
@@ -1370,7 +1372,7 @@ internal sealed class DnssecValidator
             .ToLookup(signature => new RrsetKey(DnssecCanonicalizer.NormalizeName(signature.Name), signature.TypeCovered, signature.RecordClass));
 
         return records
-            .Where(record => record is not DnsRrsigRecord and not DnsOptRecord)
+            .Where(record => record is not DnsRrsigRecord)
             .GroupBy(record => new RrsetKey(DnssecCanonicalizer.NormalizeName(record.Name), record.RecordType, record.RecordClass))
             .Select(group => new DnsRecordRrset(
                 group.Key.Name,

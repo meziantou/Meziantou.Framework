@@ -30,6 +30,15 @@ internal static class PolygonCombiner
     /// <summary>The number of times the segments are cut before they are snapped.</summary>
     private const int DefaultMaxPasses = 8;
 
+    /// <summary>The number of comparisons of the bounds of a pair, for each segment, before the segments that are left are searched with <see cref="SegmentPairFinder{TVisitor}"/>, which costs more for each segment but not for each pair.</summary>
+    private const int MaxComparisonsPerSegment = 2048;
+
+    /// <summary>The cost of the visit of a pair of segments, compared to the one of the comparison of their bounds.</summary>
+    private const int ComparisonsPerVisit = 16;
+
+    /// <summary>The distance under which two segments may have to be cut, in units of the grid: more than the ones of <see cref="AddCutWhenNear"/>.</summary>
+    private const int PairReach = 2;
+
     /// <summary>Computes the outline of what a set of rings fills, or of what two sets of rings fill, combined.</summary>
     /// <param name="first">The rings of the first area.</param>
     /// <param name="second">The rings of the second area, or <see langword="null"/> for the outline of the first one alone.</param>
@@ -39,7 +48,11 @@ internal static class PolygonCombiner
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>The contours, on the grid, without repeating their first vertex.</returns>
     /// <exception cref="InvalidOperationException">The segments still meet elsewhere than at their ends once they are snapped.</exception>
-    public static List<(long X, long Y)[]> Combine(IEnumerable<IReadOnlyList<GeoPosition>> first, IEnumerable<IReadOnlyList<GeoPosition>>? second, PolygonCombineMode mode, PolygonFillRule firstFillRule, PolygonFillRule secondFillRule, CancellationToken cancellationToken = default)
+    public static List<(long X, long Y)[]> Combine(IEnumerable<IReadOnlyList<GeoPosition>> first, IEnumerable<IReadOnlyList<GeoPosition>>? second, PolygonCombineMode mode, PolygonFillRule firstFillRule, PolygonFillRule secondFillRule, CancellationToken cancellationToken) =>
+        Combine(first, second, mode, firstFillRule, secondFillRule, MaxComparisonsPerSegment, cancellationToken);
+
+    /// <summary>Computes the outline with another number of comparisons for each segment before the others are searched in slabs: 0 to always search them in slabs. The outline is the same.</summary>
+    internal static List<(long X, long Y)[]> Combine(IEnumerable<IReadOnlyList<GeoPosition>> first, IEnumerable<IReadOnlyList<GeoPosition>>? second, PolygonCombineMode mode, PolygonFillRule firstFillRule, PolygonFillRule secondFillRule, int maxComparisonsPerSegment, CancellationToken cancellationToken)
     {
         var segments = new List<Segment>();
         foreach (var ring in first)
@@ -58,7 +71,7 @@ internal static class PolygonCombiner
         var contours = new List<(long X, long Y)[]>();
         if (segments.Count != 0)
         {
-            segments = Planarize(segments, DefaultMaxPasses, cancellationToken);
+            segments = Planarize(segments, DefaultMaxPasses, maxComparisonsPerSegment, cancellationToken);
             var edges = BuildEdges(segments);
             ComputeWindings(edges, cancellationToken);
             Trace(edges, mode, firstFillRule, secondFillRule, contours, cancellationToken);
@@ -75,7 +88,7 @@ internal static class PolygonCombiner
 
     /// <summary>Cuts the segments until two of them only meet at their ends.</summary>
     /// <exception cref="InvalidOperationException">The segments still meet elsewhere than at their ends once they are snapped.</exception>
-    private static List<Segment> Planarize(List<Segment> segments, int maxPasses, CancellationToken cancellationToken)
+    private static List<Segment> Planarize(List<Segment> segments, int maxPasses, int maxComparisonsPerSegment, CancellationToken cancellationToken)
     {
         var cuts = new List<Cut>();
 
@@ -93,7 +106,7 @@ internal static class PolygonCombiner
         long segmentCount = segments.Count;
         for (var pass = 0; ; pass++)
         {
-            var isComplete = FindCuts(segments, cuts, previous, out var cutCount, cancellationToken);
+            var isComplete = FindCuts(segments, cuts, previous, out var cutCount, maxComparisonsPerSegment, cancellationToken);
             if (cuts.Count == 0)
                 return segments;
 
@@ -109,7 +122,7 @@ internal static class PolygonCombiner
         }
 
         segments.RemoveAll(segment => segment.Count == 0);
-        segments = Snap(segments, cancellationToken);
+        segments = Snap(segments, maxComparisonsPerSegment, cancellationToken);
 
         // The edges are swept on the assumption that they only meet at their ends: a wrong outline is never returned.
         // The segments of a bundle are snapped to the same points: each one is only checked once.
@@ -123,7 +136,7 @@ internal static class PolygonCombiner
         var unique = new Segment[distinct.Count];
         distinct.CopyTo(unique);
         var check = new PlanarityCheck();
-        Sweep(unique, GetSweepOrder(unique), reach: 0, ref check, cancellationToken);
+        Sweep(unique, GetSweepOrder(unique), reach: 0, ref check, maxComparisonsPerSegment, cancellationToken);
         if (check.IsViolated)
             throw new InvalidOperationException("The outline cannot be computed: the segments of the paths could not be cut so that they only meet at their ends.");
 
@@ -135,9 +148,10 @@ internal static class PolygonCombiner
     /// <param name="cuts">The cuts, once for each pair of merged segments.</param>
     /// <param name="maxCuts">The number of cuts to stop at, counted for each pair of segments before they are merged.</param>
     /// <param name="cutCount">The number of cuts, counted for each pair of segments before they are merged.</param>
+    /// <param name="maxComparisonsPerSegment">The number of comparisons, for each segment, before the others are searched in slabs.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns><see langword="false"/> when the search stopped at the largest number of cuts, which leaves them unsorted.</returns>
-    private static bool FindCuts(List<Segment> segments, List<Cut> cuts, long maxCuts, out long cutCount, CancellationToken cancellationToken)
+    private static bool FindCuts(List<Segment> segments, List<Cut> cuts, long maxCuts, out long cutCount, int maxComparisonsPerSegment, CancellationToken cancellationToken)
     {
         cuts.Clear();
         var span = CollectionsMarshal.AsSpan(segments);
@@ -145,7 +159,7 @@ internal static class PolygonCombiner
 
         // What is within reach of a segment: two units of the grid around it
         var collector = new CutCollector(cuts, maxCuts);
-        var isComplete = Sweep(span, order, reach: 2, ref collector, cancellationToken);
+        var isComplete = Sweep(span, order, reach: PairReach, ref collector, maxComparisonsPerSegment, cancellationToken);
         cutCount = collector.Count;
         if (!isComplete)
             return false;
@@ -178,28 +192,50 @@ internal static class PolygonCombiner
     /// </remarks>
     private static ReadOnlySpan<SweepKey> Merge(Span<Segment> segments, SweepKey[] order)
     {
-        // Such segments have the same start and low coordinates. The bounds of the others that do overlap:
-        // the sweep visits their pairs too, so comparing them costs less than it.
+        const int MinCountToHash = 32;
+
+        // Such segments have the same start and low coordinates
         var kept = 0;
         var firstKept = 0;
+
+        // The segments of the same start and low coordinates by their ends, once there are many of them
+        Dictionary<(long X0, long Y0, long X1, long Y1), int>? indexes = null;
         for (var i = 0; i < order.Length; i++)
         {
             var key = order[i];
             if (kept == 0 || key.Start != order[firstKept].Start || key.Low != order[firstKept].Low)
             {
                 firstKept = kept;
+                indexes = null;
             }
 
             ref var segment = ref segments[key.Index];
             var k = firstKept;
-            while (k < kept && !segment.HasSameEnds(segments[order[k].Index]))
+            if (kept - firstKept < MinCountToHash)
             {
-                k++;
+                while (k < kept && !segment.HasSameEnds(segments[order[k].Index]))
+                {
+                    k++;
+                }
+            }
+            else
+            {
+                if (indexes is null)
+                {
+                    indexes = [];
+                    for (; k < kept; k++)
+                    {
+                        indexes.Add(segments[order[k].Index].Ends, k);
+                    }
+                }
+
+                k = indexes.GetValueOrDefault(segment.Ends, kept);
             }
 
             if (k == kept)
             {
                 order[kept] = key;
+                indexes?.Add(segment.Ends, kept);
                 kept++;
             }
             else
@@ -213,11 +249,17 @@ internal static class PolygonCombiner
         return order.AsSpan(0, kept);
     }
 
-    /// <summary>Gives a visitor each pair of segments whose bounds, enlarged by a number of units of the grid, overlap, until it asks to stop.</summary>
+    /// <summary>
+    /// Gives a visitor the pairs of segments whose bounds, enlarged by a number of units of the grid, overlap, until it asks
+    /// to stop. The pairs whose bounds overlap but that are far from each other can be left out.
+    /// </summary>
     /// <returns><see langword="false"/> when the visitor asked to stop.</returns>
-    private static bool Sweep<TVisitor>(ReadOnlySpan<Segment> span, ReadOnlySpan<SweepKey> order, long reach, ref TVisitor visitor, CancellationToken cancellationToken)
+    private static bool Sweep<TVisitor>(ReadOnlySpan<Segment> span, ReadOnlySpan<SweepKey> order, long reach, ref TVisitor visitor, int maxComparisonsPerSegment, CancellationToken cancellationToken)
         where TVisitor : struct, IPairVisitor
     {
+        // Most of the time, a segment is only compared to a few others: a tree would cost more
+        var comparisons = 0L;
+        var maxComparisons = (long)maxComparisonsPerSegment * order.Length;
         for (var i = 0; i < order.Length; i++)
         {
             if ((i & 63) == 0)
@@ -225,24 +267,52 @@ internal static class PolygonCombiner
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
+            if (comparisons > maxComparisons)
+                return SweepSlabs(span, order[i..], ref visitor, cancellationToken);
+
             var first = order[i].Index;
             ref readonly var s = ref span[first];
             var right = Math.Max(s.X0, s.X1) + reach;
             var top = Math.Min(s.Y0, s.Y1) - reach;
             var bottom = Math.Max(s.Y0, s.Y1) + reach;
-            for (var j = i + 1; j < order.Length && order[j].Start <= right; j++)
+            var j = i + 1;
+            for (; j < order.Length && order[j].Start <= right; j++)
             {
                 var second = order[j].Index;
                 ref readonly var t = ref span[second];
                 if (Math.Min(t.Y0, t.Y1) > bottom || Math.Max(t.Y0, t.Y1) < top)
                     continue;
 
-                if (!visitor.Visit(first, s, second, t))
+                comparisons += ComparisonsPerVisit;
+                if (!visitor.Visit(first, s, second, t, long.MinValue, long.MaxValue))
                     return false;
             }
+
+            comparisons += j - i;
         }
 
         return true;
+    }
+
+    /// <summary>Gives a visitor the pairs of segments that are near each other, between some abscissas, until it asks to stop.</summary>
+    /// <returns><see langword="false"/> when the visitor asked to stop.</returns>
+    private static bool SweepSlabs<TVisitor>(ReadOnlySpan<Segment> span, ReadOnlySpan<SweepKey> order, ref TVisitor visitor, CancellationToken cancellationToken)
+        where TVisitor : struct, IPairVisitor
+    {
+        var segments = new Segment[order.Length];
+        var indexes = new int[order.Length];
+        var items = new SegmentPairFinder<SlabVisitor<TVisitor>>.Item[order.Length];
+        for (var i = 0; i < order.Length; i++)
+        {
+            indexes[i] = order[i].Index;
+            segments[i] = span[order[i].Index];
+            items[i] = new(segments[i].X0, segments[i].Y0, segments[i].X1, segments[i].Y1);
+        }
+
+        var finder = new SegmentPairFinder<SlabVisitor<TVisitor>>(items, PairReach, new SlabVisitor<TVisitor>(segments, indexes, visitor), cancellationToken);
+        var isComplete = finder.Run();
+        visitor = finder.Visitor.Visitor;
+        return isComplete;
     }
 
     /// <summary>
@@ -255,7 +325,7 @@ internal static class PolygonCombiner
     /// squares of two hot points also goes through the square of every hot point between them: the segments that are
     /// made meet at their ends or are the same, and no end is on another one.
     /// </remarks>
-    private static List<Segment> Snap(List<Segment> segments, CancellationToken cancellationToken)
+    private static List<Segment> Snap(List<Segment> segments, int maxComparisonsPerSegment, CancellationToken cancellationToken)
     {
         var span = CollectionsMarshal.AsSpan(segments);
         var hot = new HashSet<(long X, long Y)>();
@@ -266,7 +336,7 @@ internal static class PolygonCombiner
         }
 
         var collector = new CrossingCollector(hot);
-        Sweep(span, GetSweepOrder(span), reach: 0, ref collector, cancellationToken);
+        Sweep(span, GetSweepOrder(span), reach: 0, ref collector, maxComparisonsPerSegment, cancellationToken);
         var points = new (long X, long Y)[hot.Count];
         hot.CopyTo(points);
         Array.Sort(points);
@@ -589,109 +659,105 @@ internal static class PolygonCombiner
     /// </summary>
     private static void ComputeWindings(Edge[] edges, CancellationToken cancellationToken)
     {
-        var rows = new List<long>(edges.Length * 2);
-        foreach (ref readonly var edge in edges.AsSpan())
+        // The edges are in the order of the rows they start on
+        var ends = new long[edges.Length];
+        var ending = new int[edges.Length];
+        for (var i = 0; i < edges.Length; i++)
         {
-            rows.Add(edge.LowY);
-            rows.Add(edge.HighY);
+            ends[i] = edges[i].HighY;
+            ending[i] = i;
         }
 
-        rows.Sort();
-        var active = new List<int>();
-        var horizontal = new List<int>();
+        Array.Sort(ends, ending);
+        var active = new ActiveEdgeTree(edges.Length);
         var next = 0;
-        for (var row = 0; row < rows.Count; row++)
+        var nextEnd = 0;
+        for (var row = 0; nextEnd < ends.Length; row++)
         {
-            var y = rows[row];
-            if (row > 0 && y == rows[row - 1])
-                continue;
+            if ((row & 63) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
 
-            cancellationToken.ThrowIfCancellationRequested();
+            var y = next < edges.Length ? Math.Min(edges[next].LowY, ends[nextEnd]) : ends[nextEnd];
 
             // The edges that end on this row leave; those that start on it come in, at their place from the left
-            var kept = 0;
-            for (var i = 0; i < active.Count; i++)
+            for (; nextEnd < ends.Length && ends[nextEnd] == y; nextEnd++)
             {
-                if (edges[active[i]].HighY != y)
+                if (!edges[ending[nextEnd]].IsHorizontal)
                 {
-                    active[kept++] = active[i];
+                    active.Remove(ending[nextEnd]);
                 }
             }
 
-            active.RemoveRange(kept, active.Count - kept);
-            horizontal.Clear();
-            var following = row + 1;
-            while (following < rows.Count && rows[following] == y)
+            var start = next;
+            while (next < edges.Length && edges[next].LowY == y)
             {
-                following++;
+                next++;
             }
 
-            var inserted = 0;
-            for (; next < edges.Length && edges[next].LowY == y; next++)
+            if (next == start)
+                continue;
+
+            for (var i = start; i < next; i++)
             {
-                if (edges[next].HighY == y)
+                if (!edges[i].IsHorizontal)
                 {
-                    horizontal.Add(next);
-                    continue;
+                    // Twice the row in the middle of this row and of the next one, where no two edges are at the same place
+                    var following = next < edges.Length ? Math.Min(edges[next].LowY, ends[nextEnd]) : ends[nextEnd];
+                    AddActive(active, edges, i, y + following);
                 }
-
-                // Twice the row in the middle of this row and of the next one, where no two edges are at the same place
-                var middle = y + rows[following];
-                var low = 0;
-                var high = active.Count;
-                while (low < high)
-                {
-                    var index = (low + high) >>> 1;
-                    if (ComparePositions(edges[active[index]], edges[next], middle) < 0)
-                    {
-                        low = index + 1;
-                    }
-                    else
-                    {
-                        high = index;
-                    }
-                }
-
-                active.Insert(low, next);
-                inserted++;
             }
 
             // The edges only meet at their ends: the points on the left of an edge are in the same area all along it, so
-            // its winding numbers are those of the row it starts on. Only the edges that start on this row get theirs, and
-            // the edges on the right of the last of them are not visited.
-            var first = 0;
-            var second = 0;
-            for (var i = 0; inserted > 0; i++)
+            // its winding numbers are those of the row it starts on. Only the edges that start on this row get theirs.
+            for (var i = start; i < next; i++)
             {
-                ref var edge = ref edges[active[i]];
-                if (edge.LowY == y)
+                if (!edges[i].IsHorizontal)
                 {
-                    edge.WindingFirst = first;
-                    edge.WindingSecond = second;
-                    inserted--;
+                    (edges[i].WindingFirst, edges[i].WindingSecond) = active.GetSumsBefore(i);
                 }
-
-                first += edge.First;
-                second += edge.Second;
             }
 
             // Under a horizontal edge: on the right of the last edge that goes down from its left end, or from further left
-            foreach (var index in horizontal)
+            for (var i = start; i < next; i++)
             {
-                ref var edge = ref edges[index];
-                edge.WindingFirst = 0;
-                edge.WindingSecond = 0;
-                foreach (var other in active)
-                {
-                    ref readonly var candidate = ref edges[other];
-                    if (!IsAtOrBefore(candidate, y, edge.LowX))
-                        break;
+                ref var edge = ref edges[i];
+                if (!edge.IsHorizontal)
+                    continue;
 
-                    edge.WindingFirst = candidate.WindingFirst + candidate.First;
-                    edge.WindingSecond = candidate.WindingSecond + candidate.Second;
+                var last = -1;
+                for (var other = active.Root; other >= 0;)
+                {
+                    if (IsAtOrBefore(edges[other], y, edge.LowX))
+                    {
+                        last = other;
+                        other = active.GetRight(other);
+                    }
+                    else
+                    {
+                        other = active.GetLeft(other);
+                    }
                 }
+
+                edge.WindingFirst = last < 0 ? 0 : edges[last].WindingFirst + edges[last].First;
+                edge.WindingSecond = last < 0 ? 0 : edges[last].WindingSecond + edges[last].Second;
             }
         }
+    }
+
+    /// <summary>Adds an edge to the ones that are crossed, at its place from the left on a row, given as twice its coordinate.</summary>
+    private static void AddActive(ActiveEdgeTree active, Edge[] edges, int index, long doubledY)
+    {
+        var parent = -1;
+        var isLeft = false;
+        for (var other = active.Root; other >= 0; other = isLeft ? active.GetLeft(other) : active.GetRight(other))
+        {
+            parent = other;
+            isLeft = ComparePositions(edges[other], edges[index], doubledY) >= 0;
+        }
+
+        active.Add(index, parent, isLeft, edges[index].First, edges[index].Second);
     }
 
     /// <summary>Compares the horizontal positions of two edges that are not horizontal on a row both cross, given as twice its coordinate.</summary>
@@ -742,16 +808,21 @@ internal static class PolygonCombiner
 
         var used = new bool[directed.Length];
         var contour = new List<(long X, long Y)>();
+        var steps = 0;
         for (var start = 0; start < directed.Length; start++)
         {
             if (used[start])
                 continue;
 
-            cancellationToken.ThrowIfCancellationRequested();
             contour.Clear();
             var current = start;
             while (true)
             {
+                if ((++steps & 63) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 ref readonly var edge = ref directed[current];
                 used[current] = true;
                 contour.Add((edge.FromX, edge.FromY));
@@ -911,9 +982,25 @@ internal static class PolygonCombiner
 
     private interface IPairVisitor
     {
-        /// <summary>Visits a pair of segments.</summary>
+        /// <summary>Visits a pair of segments, which can be visited several times, with intervals of abscissas that do not overlap.</summary>
+        /// <param name="firstIndex">The index of the segment that is first in the order of the sweep.</param>
+        /// <param name="first">The segment that is first in the order of the sweep.</param>
+        /// <param name="secondIndex">The index of the other segment.</param>
+        /// <param name="second">The other segment.</param>
+        /// <param name="left">The abscissa from which the segments may meet, included.</param>
+        /// <param name="right">The abscissa to which the segments may meet, excluded.</param>
         /// <returns><see langword="false"/> to stop the sweep.</returns>
-        bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second);
+        bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second, long left, long right);
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private struct SlabVisitor<TVisitor>(Segment[] segments, int[] indexes, TVisitor visitor) : ISegmentPairVisitor
+        where TVisitor : struct, IPairVisitor
+    {
+        public readonly TVisitor Visitor => visitor;
+
+        public bool Visit(int first, int second, double left, double right) =>
+            visitor.Visit(indexes[first], segments[first], indexes[second], segments[second], (long)left, (long)right);
     }
 
     /// <summary>A segment, and the number of segments of each source that have its ends and its direction.</summary>
@@ -922,6 +1009,8 @@ internal static class PolygonCombiner
     {
         /// <summary>The number of segments this one stands for: zero when it is merged into another one.</summary>
         public int Count => First + Second;
+
+        public (long X0, long Y0, long X1, long Y1) Ends => (X0, Y0, X1, Y1);
 
         public bool HasSameEnds(in Segment other) => X0 == other.X0 && Y0 == other.Y0 && X1 == other.X1 && Y1 == other.Y1;
     }
@@ -979,10 +1068,18 @@ internal static class PolygonCombiner
         /// <summary>The number of cuts, counted for each pair of segments before they are merged.</summary>
         public long Count { get; private set; }
 
-        public bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second)
+        public bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second, long left, long right)
         {
             var before = cuts.Count;
             AddCuts(firstIndex, first, secondIndex, second, cuts);
+
+            // The cuts of a pair that is visited several times are kept once: at the abscissa of the first one
+            if (cuts.Count > before && (cuts[before].X < left || cuts[before].X >= right))
+            {
+                cuts.RemoveRange(before, cuts.Count - before);
+                return true;
+            }
+
             Count += (long)(cuts.Count - before) * first.Count * second.Count;
             return Count < maxCuts;
         }
@@ -992,7 +1089,7 @@ internal static class PolygonCombiner
     [StructLayout(LayoutKind.Auto)]
     private readonly struct CrossingCollector(HashSet<(long X, long Y)> points) : IPairVisitor
     {
-        public bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second)
+        public bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second, long left, long right)
         {
             if (TryGetCrossing(first, second, out var x, out var y))
             {
@@ -1009,7 +1106,7 @@ internal static class PolygonCombiner
     {
         public bool IsViolated { get; private set; }
 
-        public bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second)
+        public bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second, long left, long right)
         {
             IsViolated = TryGetCrossing(first, second, out _, out _) ||
                 IsInside(first, second.X0, second.Y0) || IsInside(first, second.X1, second.Y1) ||
@@ -1038,6 +1135,8 @@ internal static class PolygonCombiner
         /// <summary>The winding number, around the first path, of the points on the left of the edge (under it when it is horizontal).</summary>
         public int WindingFirst;
         public int WindingSecond;
+
+        public readonly bool IsHorizontal => LowY == HighY;
 
         /// <summary>Compares from the top-left end, then by the other end.</summary>
         public readonly int CompareTo(Edge other)

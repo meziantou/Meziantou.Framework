@@ -12,7 +12,7 @@ public sealed class GeoPackageReaderOptions
     /// <remarks>
     /// When the table has an R-tree spatial index, only the rows that the index finds are read. Otherwise every row is read,
     /// and the geometries whose stored envelope does not intersect the box are skipped without being decoded. The features
-    /// are kept whole: use <see cref="GeoGeometry.Clip"/> to cut them to the box.
+    /// are kept whole: use <see cref="GeoGeometry.Clip(GeoBounds)"/> to cut them to the box.
     /// </remarks>
     public GeoBounds? Bounds { get; set; }
 

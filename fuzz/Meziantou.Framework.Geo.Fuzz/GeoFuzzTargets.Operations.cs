@@ -1,5 +1,6 @@
 using System.Globalization;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Geo.Internals;
 
 namespace Meziantou.Framework.Geo.Fuzz;
 
@@ -36,7 +37,8 @@ public static partial class GeoFuzzTargets
     /// |A \ B| = |A| - |A ∩ B|. A clipped geometry is in its box (to about two units of the grid of the polygon combiner,
     /// for shapes larger than a few units), a simplified line keeps a subset of the positions, and the vertices of a convex
     /// hull are the first positions of their coordinates. A ring of a repaired polygon, or of the result of a boolean
-    /// operation, does not go twice through a position.
+    /// operation, does not go twice through a position. The operations throw with a canceled token, and give the same
+    /// results with another one.
     /// </summary>
     [FuzzTarget("geo-operations")]
     [FuzzSeedSource(nameof(GetOperationsSeeds))]
@@ -109,6 +111,191 @@ public static partial class GeoFuzzTargets
         FuzzAssert.True(Math.Abs(areaUnion + areaIntersection - areaFirst - areaSecond) <= margin, $"|A ∪ B| + |A ∩ B| ≠ |A| + |B|: {Format(areaUnion)} + {Format(areaIntersection)} ≠ {Format(areaFirst)} + {Format(areaSecond)}");
         FuzzAssert.True(Math.Abs(areaDifference - (areaFirst - areaIntersection)) <= margin, $"|A \\ B| ≠ |A| - |A ∩ B|: {Format(areaDifference)} ≠ {Format(areaFirst)} - {Format(areaIntersection)}");
         FuzzAssert.True(areaIntersection <= Math.Min(areaFirst, areaSecond) + margin, "The intersection is larger than a polygon");
+
+        AssertCancellation(token => first.MakeValid(token), validFirst);
+        AssertCancellation(token => validFirst.Union(validSecond, token), union);
+        AssertCancellation(token => validFirst.Intersection(validSecond, token), intersection);
+        AssertCancellation(token => validFirst.Difference(validSecond, token), difference);
+        AssertCancellation(token => first.Clip(box, token), first.Clip(box));
+        AssertCancellation(token => first.Simplify(tolerance, token), first.Simplify(tolerance));
+        AssertCancellation(token => first.SplitAtAntimeridian(token), first.SplitAtAntimeridian());
+    }
+
+    /// <summary>
+    /// <c>scale, tolerance, positions</c>, as for the target of the operations: the search structures of the operations, which
+    /// large geometries use, agree with the comparison of all the segments and positions. The outlines are the same when
+    /// the segments are searched in slabs from the first one. Two segments of the rings that are near each other are
+    /// visited once at each abscissa that they share. The furthest position of a part of a line is the one that a loop
+    /// finds, and the distance is the same with the trees of long edges.
+    /// </summary>
+    [FuzzTarget("geo-operations-indexes", MaxLength = 512)]
+    [FuzzSeedSource(nameof(GetIndexesSeeds))]
+    internal static void OperationsIndexesTarget(byte scaleIndex, byte toleranceByte, ReadOnlySpan<byte> data)
+    {
+        var scale = FuzzReader.Pick(OperationScales, scaleIndex);
+        var (firstRings, secondRings) = ReadPolygons(data, scale);
+        if (firstRings.Count is 0)
+            return;
+
+        foreach (var mode in Enum.GetValues<PolygonCombineMode>())
+        {
+            var expected = PolygonCombiner.Combine(firstRings, secondRings, mode, PolygonFillRule.EvenOdd, PolygonFillRule.CounterClockwise, CancellationToken.None);
+            var actual = PolygonCombiner.Combine(firstRings, secondRings, mode, PolygonFillRule.EvenOdd, PolygonFillRule.CounterClockwise, maxComparisonsPerSegment: 0, CancellationToken.None);
+            FuzzAssert.True(expected.Count == actual.Count && expected.Zip(actual).All(pair => pair.First.AsSpan().SequenceEqual(pair.Second)), $"The outline of {mode} is not the same when the segments are searched in slabs");
+        }
+
+        AssertSegmentPairs(firstRings, secondRings);
+        GeoPosition[] positions = [.. firstRings.SelectMany(ring => ring)];
+        AssertFurthestPositions(positions, toleranceByte * scale / 16);
+
+        // On the globe
+        if (scale > 0.25 || secondRings.Count is 0)
+            return;
+
+        var first = new GeoMultiLineString(firstRings.Select(ring => new GeoLineString(ring)));
+        var second = new GeoMultiLineString(secondRings.Select(ring => new GeoLineString(ring)));
+        var distance = GeoDistance.GetDistance(first, second, CancellationToken.None);
+        var indexedDistance = GeoDistance.GetDistance(first, second, maxOperationsPerItem: 0, CancellationToken.None);
+        FuzzAssert.True(distance.HasValue == indexedDistance.HasValue && Math.Abs(distance.GetValueOrDefault() - indexedDistance.GetValueOrDefault()) <= 1e-4, $"The distance {distance} is {indexedDistance} with the trees of long edges");
+    }
+
+    private static void AssertCancellation(Func<CancellationToken, GeoGeometry?> operation, GeoGeometry? expected)
+    {
+        try
+        {
+            operation(new CancellationToken(canceled: true));
+            FuzzAssert.Fail("An operation ignores a canceled token");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var actual = operation(cancellationTokenSource.Token);
+        FuzzAssert.Equal(expected is null ? "null" : Describe(expected), actual is null ? "null" : Describe(actual), "An operation has another result with a token");
+    }
+
+    private static void AssertSegmentPairs(List<GeoPosition[]> firstRings, List<GeoPosition[]> secondRings)
+    {
+        // In units of the grid, as the combiner does
+        var items = new List<SegmentPairFinder<PairVisitor>.Item>();
+        foreach (var (ring, isSecondSet) in firstRings.Select(ring => (ring, false)).Concat(secondRings.Select(ring => (ring, true))))
+        {
+            for (var i = 1; i < ring.Length; i++)
+            {
+                items.Add(new(PolygonCombiner.ToGrid(ring[i - 1].Longitude), PolygonCombiner.ToGrid(ring[i - 1].Latitude), PolygonCombiner.ToGrid(ring[i].Longitude), PolygonCombiner.ToGrid(ring[i].Latitude), isSecondSet));
+            }
+        }
+
+        var visits = new List<(int First, int Second, double Left, double Right)>();
+        new SegmentPairFinder<PairVisitor>([.. items], reach: 2, new PairVisitor(visits), CancellationToken.None).Run();
+        var intervals = visits.ToLookup(visit => (visit.First, visit.Second));
+        foreach (var pair in intervals)
+        {
+            var end = double.NegativeInfinity;
+            foreach (var (_, _, left, right) in pair.OrderBy(visit => visit.Left))
+            {
+                FuzzAssert.True(left >= end && right > left, "A pair of segments is visited twice at the same abscissa");
+                end = right;
+            }
+        }
+
+        // The segments that share an end are near each other there
+        for (var i = 0; i < items.Count; i++)
+        {
+            for (var j = i + 1; j < items.Count; j++)
+            {
+                var (a, b) = (items[i], items[j]);
+                if (secondRings.Count > 0 && firstRings.Count > 0 && items.Exists(item => item.IsSecondSet) && a.IsSecondSet == b.IsSecondSet)
+                    continue;
+
+                foreach (var (x, y) in new[] { (a.X0, a.Y0), (a.X1, a.Y1) })
+                {
+                    if ((x, y) == (b.X0, b.Y0) || (x, y) == (b.X1, b.Y1))
+                    {
+                        FuzzAssert.True(intervals[(i, j)].Any(visit => visit.Left <= x && x < visit.Right), $"The segments {i} and {j}, which meet at ({Format(x)}, {Format(y)}), are not visited there");
+                    }
+                }
+            }
+        }
+    }
+
+    private static void AssertFurthestPositions(GeoPosition[] positions, double tolerance)
+    {
+        if (positions.Length < 2)
+            return;
+
+        var finder = new FurthestPositionFinder(positions);
+        var squaredTolerance = tolerance * tolerance;
+        for (var start = 0; start < positions.Length - 1; start += 1 + (positions.Length / 16))
+        {
+            for (var end = start + 1; end < positions.Length; end += 1 + (positions.Length / 16))
+            {
+                var expected = -1;
+                var max = squaredTolerance;
+                for (var i = start + 1; i < end; i++)
+                {
+                    var distance = GeoOperations.SquaredDistanceToSegment(positions[i], positions[start], positions[end]);
+                    if (distance > max)
+                    {
+                        (expected, max) = (i, distance);
+                    }
+                }
+
+                FuzzAssert.Equal(expected, finder.Find(start, end, squaredTolerance), $"The furthest position between {start} and {end} is not the one of a loop");
+            }
+        }
+    }
+
+    // The seeds of the operations without their box, and shapes with enough long edges to be in trees
+    private static IEnumerable<(string Name, byte[] Data)> GetIndexesSeeds()
+    {
+        foreach (var (name, data) in GetOperationsSeeds())
+        {
+            yield return (name, data.Length > 6 ? [data[0], data[1], .. data.AsSpan(6)] : data);
+        }
+
+        var comb = new List<byte>();
+        var obliqueComb = new List<byte>();
+        for (var i = 0; i < 30; i++)
+        {
+            var x = (i * 4) - 60;
+            comb.AddRange([(byte)x, unchecked((byte)-100), (byte)x, 100, (byte)(x + 1), 100, (byte)(x + 1), unchecked((byte)-100)]);
+            obliqueComb.AddRange([(byte)(x - 40), unchecked((byte)-100), (byte)(x + 40), 100, (byte)(x + 41), 100, (byte)(x - 39), unchecked((byte)-100)]);
+        }
+
+        yield return ("comb", [4, 8, .. comb]);
+        yield return ("oblique-comb", [4, 8, .. obliqueComb]);
+        yield return ("two-combs", [4, 8, .. comb, GeometrySeparator, .. obliqueComb]);
+
+        var zigzag = new List<byte>();
+        var parallel = new List<byte>();
+        for (var i = 0; i < 100; i++)
+        {
+            zigzag.AddRange([(byte)(i + 1), (byte)((i % 2) * 20)]);
+        }
+
+        for (var i = 0; i < 40; i++)
+        {
+            if (i is 20)
+            {
+                parallel.Add(GeometrySeparator);
+            }
+
+            parallel.AddRange([(byte)(i - 60), unchecked((byte)-50), (byte)(i + 20), 50, RingSeparator]);
+        }
+
+        yield return ("zigzag", [1, 20, .. zigzag]);
+        yield return ("parallel-lines", [1, 0, .. parallel]);
+    }
+
+    private readonly struct PairVisitor(List<(int First, int Second, double Left, double Right)> visits) : ISegmentPairVisitor
+    {
+        public bool Visit(int first, int second, double left, double right)
+        {
+            visits.Add((first, second, left, right));
+            return true;
+        }
     }
 
     /// <summary>

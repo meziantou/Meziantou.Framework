@@ -1,4 +1,5 @@
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Geo.Internals;
 
 namespace Meziantou.Framework.Geo.Fuzz;
 
@@ -35,6 +36,8 @@ public static partial class GeoFuzzTargets
             if (expected < MaxExactDistance)
             {
                 FuzzAssert.True(distance == 0 || Math.Abs(distance - expected) <= 1e-4, $"The distance {Format(distance)} is shorter than {Format(expected)}: {Describe(first)} and {Describe(second)}");
+                var indexed = GeoDistance.GetDistance(first, second, maxOperationsPerItem: 0, CancellationToken.None)!.Value;
+                FuzzAssert.True(Math.Abs(distance - indexed) <= 1e-4, $"The distance {Format(distance)} is {Format(indexed)} with the trees of long edges: {Describe(first)} and {Describe(second)}");
                 FuzzAssert.True(Math.Abs(distance - reversed) <= 1e-4, $"The distance {Format(distance)} is {Format(reversed)} in the other order: {Describe(first)} and {Describe(second)}");
             }
         }

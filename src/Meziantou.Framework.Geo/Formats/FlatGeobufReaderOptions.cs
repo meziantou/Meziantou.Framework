@@ -9,7 +9,7 @@ public sealed class FlatGeobufReaderOptions
     /// </summary>
     /// <remarks>
     /// When the file has a spatial index, the other features are not decoded. The features are kept whole: use
-    /// <see cref="GeoGeometry.Clip"/> to cut them to the box.
+    /// <see cref="GeoGeometry.Clip(GeoBounds)"/> to cut them to the box.
     /// </remarks>
     public GeoBounds? Bounds { get; set; }
 }

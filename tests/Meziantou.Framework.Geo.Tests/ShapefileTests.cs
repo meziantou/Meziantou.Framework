@@ -1164,6 +1164,99 @@ public sealed class ShapefileTests
     }
 
     [Fact]
+    public async Task ReadZip_MaxDocumentLength()
+    {
+        Assert.Equal(4L * 1024 * 1024 * 1024, new ShapefileReaderOptions().MaxDocumentLength);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ShapefileReaderOptions { MaxDocumentLength = -1 });
+
+        // The two files share the limit
+        var length = new FileInfo(GetPath("points.shp")).Length + new FileInfo(GetPath("points.dbf")).Length;
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            archive.CreateEntryFromFile(GetPath("points.shp"), "points.shp");
+            archive.CreateEntryFromFile(GetPath("points.dbf"), "points.dbf");
+        }
+
+        await AssertCount(stream, maxLength: null, expected: 3);
+        await AssertCount(stream, length, expected: 3);
+        await AssertCount(stream, length / 2, expected: null);
+        await AssertCount(stream, maxLength: 0, expected: null);
+
+        // The limit does not apply to files that are not compressed
+        Assert.HasCount(3, Shapefile.Read(GetPath("points.shp"), new ShapefileReaderOptions { MaxDocumentLength = 0 }));
+
+        static async Task AssertCount(MemoryStream zip, long? maxLength, int? expected)
+        {
+            var options = new ShapefileReaderOptions { MaxDocumentLength = maxLength };
+            zip.Position = 0;
+            var read = () => Shapefile.ReadZip(zip, options);
+            var readAsync = async () => await Shapefile.ReadZipFeaturesAsync(zip, options: options, cancellationToken: TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken);
+            if (expected is { } count)
+            {
+                Assert.HasCount(count, read());
+                zip.Position = 0;
+                Assert.HasCount(count, await readAsync());
+            }
+            else
+            {
+                Assert.Throws<FormatException>(() => read());
+                zip.Position = 0;
+                await Assert.ThrowsAsync<FormatException>(readAsync);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ReadZip_MaxDocumentLength_StopsWhileDecompressing()
+    {
+        // A line of 2 million positions, all at (0, 0): 32 MB in an archive of about 32 KB
+        const int Count = 2_000_000;
+        var shp = new byte[100 + 8 + 48 + (16 * Count)];
+        BinaryPrimitives.WriteInt32BigEndian(shp, 9994);
+        BinaryPrimitives.WriteInt32BigEndian(shp.AsSpan(24), shp.Length / 2);
+        BinaryPrimitives.WriteInt32LittleEndian(shp.AsSpan(28), 1000);
+        BinaryPrimitives.WriteInt32LittleEndian(shp.AsSpan(32), 3);
+        BinaryPrimitives.WriteInt32BigEndian(shp.AsSpan(100), 1);
+        BinaryPrimitives.WriteInt32BigEndian(shp.AsSpan(104), (shp.Length - 108) / 2);
+        BinaryPrimitives.WriteInt32LittleEndian(shp.AsSpan(108), 3);
+        BinaryPrimitives.WriteInt32LittleEndian(shp.AsSpan(108 + 36), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(shp.AsSpan(108 + 40), Count);
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entry = archive.CreateEntry("line.shp", CompressionLevel.SmallestSize).Open();
+            entry.Write(shp);
+        }
+
+        Assert.InRange(stream.Length, 1, 200_000);
+        stream.Position = 0;
+        Assert.HasCount(Count, ((GeoLineString)Shapefile.ReadZip(stream)[0].Geometry!).Positions);
+
+        var options = new ShapefileReaderOptions { MaxDocumentLength = 1_000_000 };
+        stream.Position = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<FormatException>(() => Shapefile.ReadZip(stream, options));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
+        stream.Position = 0;
+        await Assert.ThrowsAsync<FormatException>(async () => await Shapefile.ReadZipFeaturesAsync(stream, options: options, cancellationToken: TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Documentation_MaxDocumentLength()
+    {
+        File.Copy(GetPath("countries.zip"), "upload.zip", overwrite: true);
+
+        #region Geo_ShapefileMaxDocumentLength
+        // An archive from a user: do not decompress more than 50 MB
+        using var zip = File.OpenRead("upload.zip");
+        var features = Shapefile.ReadZip(zip, new ShapefileReaderOptions { MaxDocumentLength = 50_000_000 });
+
+        Assert.Equal("countries", features.Name);
+        #endregion
+    }
+
+    [Fact]
     public async Task ReadFeaturesAsync_Invalid()
     {
         using var shp = new MemoryStream([1, 2, 3]);

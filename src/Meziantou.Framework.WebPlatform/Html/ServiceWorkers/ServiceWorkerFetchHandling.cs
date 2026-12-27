@@ -324,12 +324,12 @@ internal static class ServiceWorkerFetchHandling
         networkRequest.ServiceWorkersMode = ServiceWorkersMode.None;
         networkRequest.ReservedClient = null;
         request.Timing.ServiceWorkerStart = registration.Registry.EventLoop.TimeProvider.GetTimestamp();
-#pragma warning disable CA2000, CA2025 // The cancellation is disposed when the network request completes (the fetch event can win before)
+#pragma warning disable CA2000 // The cancellation is disposed when the network request completes (the fetch event can win before)
         var networkCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var race = new RaceNetworkResponse(Fetching.StartFetch(networkRequest, networkCancellation.Token));
         var network = race.Response;
         _ = network.ContinueWith(_ => networkCancellation.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-#pragma warning restore CA2000, CA2025
+#pragma warning restore CA2000
 
         var result = new TaskCompletionSource<(FetchResponse? Response, string UsedRoute)>(TaskCreationOptions.RunContinuationsAsynchronously);
         _ = network.ContinueWith(
@@ -346,9 +346,7 @@ internal static class ServiceWorkerFetchHandling
             TaskScheduler.Default);
 
         // The fetch event is still dispatched when the network wins
-#pragma warning disable CA2025 // The fetch event does not use the cancellation of the network request
         var fetchHandler = CreateFetchEventAndDispatchAsync(request, registration, isNonSubresource, clientId, preload: null, race, cancellationToken);
-#pragma warning restore CA2025
         _ = fetchHandler.ContinueWith(
             completed =>
             {
@@ -426,9 +424,7 @@ internal static class ServiceWorkerFetchHandling
             dispatch.Wait(cancellationToken);
             return dispatch.GetAwaiter().GetResult();
         }
-#pragma warning disable CA1031 // A failure of the service worker is a network error
         catch (Exception)
-#pragma warning restore CA1031
         {
             return FetchResponse.NetworkError(aborted: cancellationToken.IsCancellationRequested);
         }

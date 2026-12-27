@@ -1,4 +1,3 @@
-#pragma warning disable CA1848 // Use the LoggerMessage delegates
 using System.Diagnostics;
 using Meziantou.Extensions.Logging.Xunit.v3;
 using Meziantou.Framework.Diagnostics;

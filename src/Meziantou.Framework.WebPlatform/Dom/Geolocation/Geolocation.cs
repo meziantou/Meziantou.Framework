@@ -331,9 +331,7 @@ public sealed class Geolocation
             {
                 reading = provider.GetPositionAsync(request, cancellation.Token);
             }
-#pragma warning disable CA1031 // An error of the provider is an unavailable position
             catch (Exception)
-#pragma warning restore CA1031
             {
                 // The timer starts before the provider is called: a provider that fails because the timeout elapsed timed out
                 CallBackWithError(errorCallback, cancellation.IsCancellationRequested ? GeolocationPositionError.Timeout : GeolocationPositionError.PositionUnavailable);
@@ -349,9 +347,7 @@ public sealed class Geolocation
 
             var eventLoop = _window.EventLoop;
             eventLoop.BeginOperation();
-#pragma warning disable CA2025 // WaitForPositionAsync owns the source and disposes it (the finally block sees null)
             _ = WaitForPositionAsync(reading.AsTask(), cancellation, eventLoop);
-#pragma warning restore CA2025
             cancellation = null;
         }
         finally
@@ -373,9 +369,7 @@ public sealed class Geolocation
                 {
                     timedOut = true;
                 }
-#pragma warning disable CA1031 // An error of the provider is an unavailable position (see Complete)
                 catch (Exception)
-#pragma warning restore CA1031
                 {
                     // A provider that fails because the timeout elapsed timed out, whichever of the two completions is observed first
                     timedOut = timeout.IsCancellationRequested;
@@ -446,9 +440,7 @@ public sealed class Geolocation
         {
             callback();
         }
-#pragma warning disable CA1031 // The exceptions of the callbacks are reported
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             ScriptErrors.Report(ex, _window);
         }

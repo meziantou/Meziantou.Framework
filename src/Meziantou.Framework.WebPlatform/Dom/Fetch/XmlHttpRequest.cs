@@ -558,9 +558,7 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
         {
             read = reader.ReadAsync();
         }
-#pragma warning disable CA1031 // A failure of the body is a network error
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             read = Task.FromException<ReadOnlyMemory<byte>?>(ex);
         }

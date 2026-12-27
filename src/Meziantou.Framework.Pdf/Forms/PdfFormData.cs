@@ -21,6 +21,12 @@ public sealed class PdfFormData
     private const int MaxDepth = 64;
     private const int MaxFields = 100_000;
 
+    /// <summary>
+    /// The length of all the names and the number of all the values that are read: the fields of a parent that has a long
+    /// name all have it, and several fields can refer to the same array of values.
+    /// </summary>
+    private const long MaxContentLength = 64 * 1024 * 1024;
+
     private static readonly PdfName FdfName = PdfName.Create("FDF");
     private static readonly PdfName FieldsName = PdfName.Create("Fields");
     private static readonly PdfName KidsName = PdfName.Create("Kids");
@@ -45,6 +51,7 @@ public sealed class PdfFormData
     /// <param name="options">The options of the reader, or <see langword="null"/> for the default options.</param>
     /// <returns>The data.</returns>
     /// <exception cref="InvalidPdfContentException">The data is not an FDF file.</exception>
+    /// <exception cref="PdfResourceLimitException">The fully qualified names of the fields have more than 67,108,864 characters in total.</exception>
     /// <exception cref="PdfException">The file cannot be read.</exception>
     /// <remarks>
     /// The names and the values that do not start with a Unicode byte order mark are in the encoding the file declares
@@ -68,8 +75,7 @@ public sealed class PdfFormData
         var result = new PdfFormData { SourceFile = ReadFileSpecification(fdf.GetResolved(FName)) };
         if (fdf.GetResolved(FieldsName) is PdfArray fields)
         {
-            var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-            ReadFdfFields(fields, prefix: null, GetFdfEncoding(fdf.GetName(EncodingName)?.Value), result, visited, depth: 0);
+            ReadFdfFields(fields, prefix: null, new FdfContext(GetFdfEncoding(fdf.GetName(EncodingName)?.Value)), result, depth: 0);
         }
 
         return result;
@@ -79,6 +85,7 @@ public sealed class PdfFormData
     /// <param name="xml">The XFDF document.</param>
     /// <returns>The data.</returns>
     /// <exception cref="InvalidPdfContentException">The text is not an XFDF document.</exception>
+    /// <exception cref="PdfResourceLimitException">The fully qualified names of the fields have more than 67,108,864 characters in total.</exception>
     public static PdfFormData ParseXfdf(string xml)
     {
         ArgumentNullException.ThrowIfNull(xml);
@@ -90,6 +97,7 @@ public sealed class PdfFormData
     /// <param name="stream">The XFDF document, in the encoding of its byte order mark or of its XML declaration, UTF-8 by default.</param>
     /// <returns>The data.</returns>
     /// <exception cref="InvalidPdfContentException">The stream is not an XFDF document.</exception>
+    /// <exception cref="PdfResourceLimitException">The fully qualified names of the fields have more than 67,108,864 characters in total.</exception>
     public static PdfFormData ParseXfdf(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -200,7 +208,7 @@ public sealed class PdfFormData
                     }
                     else if (reader.LocalName == "fields")
                     {
-                        ReadXfdfFields(reader, prefix: null, values: null, result, depth: 0);
+                        ReadXfdfFields(reader, prefix: null, values: null, result, new ContentBudget(), depth: 0);
                         reader.Read();
                         continue;
                     }
@@ -224,7 +232,7 @@ public sealed class PdfFormData
     /// Reads the children of the element the reader is on: its <c>value</c> elements into <paramref name="values"/>, and
     /// its <c>field</c> elements as fields of their own. The reader is left on the end of the element.
     /// </summary>
-    private static void ReadXfdfFields(XmlReader reader, string? prefix, List<string>? values, PdfFormData result, int depth)
+    private static void ReadXfdfFields(XmlReader reader, string? prefix, List<string>? values, PdfFormData result, ContentBudget budget, int depth)
     {
         if (reader.IsEmptyElement)
             return;
@@ -246,9 +254,9 @@ public sealed class PdfFormData
             }
             else if (subtree.LocalName == "field" && depth < MaxDepth)
             {
-                var name = Combine(prefix, subtree.GetAttribute("name") ?? "");
+                var name = budget.Combine(prefix, subtree.GetAttribute("name") ?? "");
                 var fieldValues = new List<string>();
-                ReadXfdfFields(subtree, name, fieldValues, result, depth + 1);
+                ReadXfdfFields(subtree, name, fieldValues, result, budget, depth + 1);
                 if (fieldValues.Count > 0 && result.Fields.Count < MaxFields)
                 {
                     result.Fields.Add(new PdfFormDataField(name, fieldValues));
@@ -317,7 +325,22 @@ public sealed class PdfFormData
     private static string DecodeFdfString(PdfString value, Encoding? encoding) => encoding is null || value.Bytes.Span is [0xFE, 0xFF, ..] or [0xFF, 0xFE, ..] or [0xEF, 0xBB, 0xBF, ..] ? value.ToText() : encoding.GetString(value.Bytes.Span);
 
     /// <summary>Reads a value of an FDF file: a string, a stream that holds a long string (7.9.3), or a name.</summary>
-    private static string? ReadFdfText(PdfObject? value, Encoding? encoding)
+    private static string? ReadFdfText(PdfObject? value, FdfContext context)
+    {
+        // Several fields can refer to the same value
+        if (value is null)
+            return null;
+
+        if (!context.Texts.TryGetValue(value, out var result))
+        {
+            result = DecodeFdfText(value, context.Encoding);
+            context.Texts.Add(value, result);
+        }
+
+        return result;
+    }
+
+    private static string? DecodeFdfText(PdfObject value, Encoding? encoding)
     {
         switch (value)
         {
@@ -338,24 +361,25 @@ public sealed class PdfFormData
         }
     }
 
-    private static void ReadFdfFields(PdfArray fields, string? prefix, Encoding? encoding, PdfFormData result, HashSet<PdfObject> visited, int depth)
+    private static void ReadFdfFields(PdfArray fields, string? prefix, FdfContext context, PdfFormData result, int depth)
     {
         if (depth > MaxDepth)
             return;
 
         for (var i = 0; i < fields.Count && result.Fields.Count < MaxFields; i++)
         {
-            if (!fields.TryGetResolved<PdfDictionary>(i, out var field) || !visited.Add(field))
+            if (!fields.TryGetResolved<PdfDictionary>(i, out var field) || !context.Visited.Add(field))
                 continue;
 
-            var name = Combine(prefix, field.Get<PdfString>(TName) is { } partialName ? DecodeFdfString(partialName, encoding) : "");
+            var name = context.Budget.Combine(prefix, ReadFdfText(field.Get<PdfString>(TName), context) ?? "");
             var value = field.GetResolved(VName);
             if (value is PdfArray array)
             {
+                context.Budget.Charge(array.Count);
                 var values = new List<string>();
                 for (var j = 0; j < array.Count; j++)
                 {
-                    if (ReadFdfText(array.GetResolved(j), encoding) is { } item)
+                    if (ReadFdfText(array.GetResolved(j), context) is { } item)
                     {
                         values.Add(item);
                     }
@@ -363,14 +387,14 @@ public sealed class PdfFormData
 
                 result.Fields.Add(new PdfFormDataField(name, values));
             }
-            else if (ReadFdfText(value, encoding) is { } text)
+            else if (ReadFdfText(value, context) is { } text)
             {
                 result.Fields.Add(new PdfFormDataField(name, text) { IsName = value is PdfName });
             }
 
-            if (field.GetResolved(KidsName) is PdfArray kids)
+            if (field.GetResolved(KidsName) is PdfArray kids && context.Visited.Add(kids))
             {
-                ReadFdfFields(kids, name, encoding, result, visited, depth + 1);
+                ReadFdfFields(kids, name, context, result, depth + 1);
             }
         }
     }
@@ -382,7 +406,40 @@ public sealed class PdfFormData
         _ => null,
     };
 
-    private static string Combine(string? prefix, string name) => prefix is null ? name : prefix + "." + name;
+    /// <summary>What is left of <see cref="MaxContentLength"/> for the names and the values.</summary>
+    private sealed class ContentBudget
+    {
+        private long _remaining = MaxContentLength;
+
+        /// <exception cref="PdfResourceLimitException">The names and the values are longer than the limit.</exception>
+        public void Charge(long length)
+        {
+            _remaining -= length;
+            if (_remaining < 0)
+                throw new PdfResourceLimitException(string.Create(CultureInfo.InvariantCulture, $"The names of the fields of the form data have more than {MaxContentLength} characters"));
+        }
+
+        /// <summary>Gets the fully qualified name of a field from the one of its parent.</summary>
+        public string Combine(string? prefix, string name)
+        {
+            Charge((prefix?.Length ?? 0L) + name.Length + 1);
+            return prefix is null ? name : prefix + "." + name;
+        }
+    }
+
+    /// <summary>The state of the reader of an FDF file.</summary>
+    private sealed class FdfContext(Encoding? encoding)
+    {
+        public Encoding? Encoding { get; } = encoding;
+
+        public ContentBudget Budget { get; } = new();
+
+        /// <summary>Gets the fields and the arrays of kids that were read.</summary>
+        public HashSet<PdfObject> Visited { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>Gets the texts of the names and of the values that were read.</summary>
+        public Dictionary<PdfObject, string?> Texts { get; } = new(ReferenceEqualityComparer.Instance);
+    }
 
     /// <summary>
     /// Builds the hierarchy of partial names; a name given several times keeps its last value. The hierarchy is at most

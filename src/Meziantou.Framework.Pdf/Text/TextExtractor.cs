@@ -65,6 +65,7 @@ internal sealed partial class TextExtractor : IDisposable
     // The decoders of the fonts the page uses. The objects of the document do not change while a page is read, so the
     // cache of the document, which checks that a font has not changed since it was decoded, is asked once for each font
     private readonly Dictionary<PdfDictionary, PdfFontDecoder> _fonts = new(ReferenceEqualityComparer.Instance);
+    private int _generation;
 
     // The items of the line being built, reused from a line to the next
     private readonly List<(int Index, string Text)> _lineItems = [];
@@ -523,7 +524,16 @@ internal sealed partial class TextExtractor : IDisposable
     {
         if (!_fonts.TryGetValue(font, out var decoder))
         {
-            decoder = _decoders.Get(font);
+            decoder = _decoders.Get(font, out var weight);
+            Charge(weight);
+
+            // The fonts of the page take too much memory: only the last ones are kept
+            if (_generation != _decoders.Generation)
+            {
+                _generation = _decoders.Generation;
+                _fonts.Clear();
+            }
+
             _fonts.Add(font, decoder);
         }
 

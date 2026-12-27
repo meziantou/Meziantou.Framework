@@ -34,7 +34,6 @@ internal sealed class ScalarKeyDictionaryConverterFactory : HumanReadableConvert
         return null;
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class ScalarKeyDictionaryConverter<TKey, TValue> : HumanReadableConverter<IEnumerable<KeyValuePair<TKey, TValue>>>
     {
         protected override void WriteValue(HumanReadableTextWriter writer, IEnumerable<KeyValuePair<TKey, TValue>>? value, HumanReadableSerializerOptions options)

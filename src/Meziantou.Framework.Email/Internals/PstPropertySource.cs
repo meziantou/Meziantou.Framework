@@ -71,6 +71,9 @@ internal sealed class PstPropertySource : PropertySource
         return GetSubnode(property.Hnid).GetDataSize();
     }
 
+    public override object? GetContentKey(RawProperty property) =>
+        property.Inline is null && property.Hnid != 0 && !HeapOnNode.IsHid(property.Hnid) ? GetSubnode(property.Hnid).BidData : null;
+
     public override Stream OpenRead(RawProperty property)
     {
         if (property.Inline is null && property.Hnid != 0 && !HeapOnNode.IsHid(property.Hnid))

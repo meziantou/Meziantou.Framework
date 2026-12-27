@@ -98,6 +98,8 @@ A backend tells whether it plays a resource with [Match](cref:Meziantou.Framewor
 | `NotSupported` | The next backend is asked |
 | `NeedMoreData` | The format is the backend's, but the bytes received so far do not describe the media yet. The next backends are not asked, and the backend is asked again when more bytes arrive |
 
+A backend that reads the bytes from the start each time does not read them once per chunk: the first chunks are given to the backend as they arrive, then it is asked again when the size has grown by about 14%, or after a delay (250 ms for a file of less than 32 MB, more for a longer one) when the response is slow. It is always asked with the complete file.
+
 `NeedMoreData` matters for the responses that arrive over time: `MetadataMediaBackend` reads the metadata from the first bytes, so without it a backend that needs more bytes would lose the resource to the backends after it. A backend that does not override `Match` gives the resource to the next backend when its [CreatePlayer](cref:Meziantou.Framework.WebPlatform.Media.MediaBackend.CreatePlayer(Meziantou.Framework.WebPlatform.Media.MediaResource)) returns null.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/MediaElementTests.cs;region=WebPlatform_CombineMediaBackends_Backend;format=md-fenced-code-block;dedent=true -->

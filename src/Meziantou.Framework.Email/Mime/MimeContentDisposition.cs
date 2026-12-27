@@ -14,6 +14,7 @@ public sealed class MimeContentDisposition
 
     /// <summary>Initializes a new instance of the <see cref="MimeContentDisposition"/> class.</summary>
     /// <param name="disposition">The disposition, such as <see cref="Attachment"/>.</param>
+    /// <exception cref="ArgumentException">The disposition is not a token: it is empty, or has a space, a semicolon...</exception>
     public MimeContentDisposition(string disposition)
     {
         ArgumentNullException.ThrowIfNull(disposition);
@@ -21,13 +22,21 @@ public sealed class MimeContentDisposition
     }
 
     /// <summary>Gets or sets the disposition, such as <c>inline</c> or <c>attachment</c>.</summary>
-    public string Disposition { get; set; }
+    public string Disposition
+    {
+        get;
+        set
+        {
+            MimeParameters.ValidateToken(value, "", nameof(value));
+            field = value;
+        }
+    }
 
     /// <summary>Gets whether the disposition is <c>attachment</c>.</summary>
     public bool IsAttachment => Disposition.Equals(Attachment, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Gets the parameters, with case-insensitive names.</summary>
-    public IDictionary<string, string> Parameters { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Gets the parameters, with case-insensitive names. Adding a parameter whose name is not a token, such as a name with a space or a semicolon, throws an <see cref="ArgumentException"/>.</summary>
+    public IDictionary<string, string> Parameters { get; } = new MimeParameterCollection();
 
     /// <summary>Gets or sets the file name.</summary>
     public string? FileName

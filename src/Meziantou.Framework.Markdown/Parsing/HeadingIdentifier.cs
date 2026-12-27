@@ -290,7 +290,7 @@ internal static class HeadingIdentifier
             remaining = remaining[length..];
         }
 
-        return builder.ToString().Normalize(NormalizationForm.FormD);
+        return LinearNormalization.Normalize(builder.ToString(), NormalizationForm.FormD);
 
         static bool IsNonCharacter(int value) => (value & 0xFFFE) == 0xFFFE || value is >= 0xFDD0 and <= 0xFDEF;
     }

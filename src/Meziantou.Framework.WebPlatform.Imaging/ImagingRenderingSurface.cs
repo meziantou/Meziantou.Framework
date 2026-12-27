@@ -55,7 +55,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
 
         try
         {
-            var configuration = CreateConfiguration(width, height, bytesPerPixel: isNarrow ? 4 : 8);
+            var configuration = CreateConfiguration(backend, width, height, bytesPerPixel: isNarrow ? 4 : 8);
             // A transparent surface is initially transparent black, an opaque one opaque black
             if (isHalfFloat)
             {
@@ -79,8 +79,8 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     }
 
     /// <summary>The configuration of an image of the surface: its pixels do not reduce the memory that the drawings can use.</summary>
-    private static ImageConfiguration CreateConfiguration(int width, int height, int bytesPerPixel)
-        => ImagingImageDecoder.CreateConfiguration(((long)width * height * bytesPerPixel) + ImageResourceLimits.DefaultMaxLiveAllocationBytes);
+    private static ImageConfiguration CreateConfiguration(ImagingRenderingBackend backend, int width, int height, int bytesPerPixel)
+        => backend.CreateDrawingConfiguration(width, height, ((long)width * height * bytesPerPixel) + ImageResourceLimits.DefaultMaxLiveAllocationBytes);
 
     /// <inheritdoc/>
     public override void Draw(DisplayList displayList)
@@ -109,8 +109,11 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
         {
             // A single row needs more memory than the limit: it is not drawn, as the browsers lose the drawings they have no memory for
         }
-
-        MakeOpaque();
+        finally
+        {
+            // (also when the limits of the script stop the drawing: the canvas keeps its first drawings)
+            MakeOpaque();
+        }
     }
 
     private void DrawInBands<TPixel>(ref Image<TPixel> image, DisplayList displayList)
@@ -156,7 +159,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     private void WidenImage(Image<Rgba32> image)
     {
         var width = Width;
-        var wideImage = new Image<Rgba64>(width, Height, CreateConfiguration(width, Height, bytesPerPixel: 8));
+        var wideImage = new Image<Rgba64>(width, Height, CreateConfiguration(_backend, width, Height, bytesPerPixel: 8));
         var row = ArrayPool<Rgba64>.Shared.Rent(width);
         try
         {

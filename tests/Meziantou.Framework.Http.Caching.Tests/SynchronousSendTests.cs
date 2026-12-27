@@ -53,7 +53,6 @@ public sealed class SynchronousSendTests
             return CreateResponse();
         }
 
-        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership is transferred to the caller")]
         private static HttpResponseMessage CreateResponse()
         {
             var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("from-origin") };

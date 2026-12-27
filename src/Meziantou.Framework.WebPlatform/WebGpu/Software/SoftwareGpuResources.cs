@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the resources of the software backend
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
 /// <summary>The memory of a buffer, allocated when it is first written (it reads as zeros before).</summary>

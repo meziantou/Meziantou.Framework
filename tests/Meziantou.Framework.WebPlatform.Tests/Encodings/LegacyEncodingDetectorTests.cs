@@ -255,9 +255,7 @@ public sealed class LegacyEncodingDetectorTests
             byteByByte.Feed([], last: true);
             Assert.Equal(byteByByte.GetScores(), whole.GetScores());
             Assert.Equal(byteByByte.Guess(allowUtf8: true), whole.Guess(allowUtf8: true));
-#pragma warning disable CA5394
         }
-#pragma warning restore CA5394
     }
 
     // The extensions of the multi-byte encodings that the decoders do not support are penalized, but do not disqualify

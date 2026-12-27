@@ -13,7 +13,6 @@ internal sealed class ComplexGenericConverterFactory : HumanReadableConverterFac
     }
 
     // Same format as the converter of the non-generic Complex
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class ComplexConverter<T> : HumanReadableConverter<Complex<T>>
         where T : IFloatingPointIeee754<T>, IMinMaxValue<T>
     {

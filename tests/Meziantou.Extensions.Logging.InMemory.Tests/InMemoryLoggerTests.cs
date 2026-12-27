@@ -1,4 +1,3 @@
-#pragma warning disable CA1848 // Use the LoggerMessage delegates
 using System.Collections;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -321,9 +320,7 @@ public sealed partial class InMemoryLoggerTests
         using (logger.BeginScope(new { Name = "test" }))
         using (logger.BeginScope(new { Age = 52, Name = "John" }))
         {
-#pragma warning disable CA1848 // Use the LoggerMessage delegates
             logger.LogInformation("Test {Number}", 1);
-#pragma warning restore CA1848
         }
 
         var log = provider.Logs.Informations.Single();

@@ -24,6 +24,9 @@ internal static class SnapshotEngine
 
     // The actual files this process wrote, so it can tell its own leftovers from the files another process just wrote.
     private static readonly ConcurrentDictionary<FullPath, WrittenActualFile> WrittenActualFiles = new();
+
+    // The diff file this process wrote for each actual file. Its content is in WrittenActualFiles.
+    private static readonly ConcurrentDictionary<FullPath, FullPath> WrittenDiffFiles = new();
     private static readonly DateTime StaleActualFileTimeLimitUtc = GetStaleActualFileTimeLimitUtc();
 
     public static void Validate(SnapshotType? type, object? value, SnapshotSettings settings, string? filePath, int lineNumber, string? memberName, SnapshotTestContext? testContext)
@@ -119,6 +122,7 @@ internal static class SnapshotEngine
         var filesToUpdate = BuildSnapshotFilesToUpdate(actualFiles, comparison.PathsToUpdate);
         DeleteStaleActualSnapshots(actualFiles, comparison, ambiguousFilePaths, listedFiles);
         WriteActualSnapshots(filesToUpdate);
+        var diffPaths = WriteDiffFiles(filesToUpdate, comparison.Diffs, listedFiles);
 
         if (!comparison.HasDifferences && !settings.ForceUpdateSnapshots)
         {
@@ -130,7 +134,7 @@ internal static class SnapshotEngine
         {
             if (comparison.HasDifferences)
             {
-                ThrowAssertion(AppendUpdatesDisabledReason(settings, AppendCaseReport(BuildMessage(comparison, snapshotsUpdated: false), caseReport)));
+                ThrowAssertion(AppendUpdatesDisabledReason(settings, AppendCaseReport(BuildMessage(comparison, diffPaths, snapshotsUpdated: false), caseReport)));
             }
 
             ThrowCaseReport(settings, caseReport);
@@ -154,7 +158,7 @@ internal static class SnapshotEngine
         {
             // Overwrite replaced the verified files: the guidance to approve them no longer applies.
             var snapshotsUpdated = settings.SnapshotUpdateStrategy is AlwaysStrategy;
-            ThrowAssertion(AppendCaseReport(BuildMessage(comparison, snapshotsUpdated), caseReport));
+            ThrowAssertion(AppendCaseReport(BuildMessage(comparison, diffPaths, snapshotsUpdated), caseReport));
         }
 
         ThrowCaseReport(settings, caseReport);
@@ -333,14 +337,16 @@ internal static class SnapshotEngine
             var actualFile = actualFiles[0];
             if (expectedFiles.TryGetValue(actualFile.FilePath, out var expectedData))
             {
-                if (GetComparer(settings, type, actualFile.Data).Equals(expectedData, actualFile.Data, out var mismatchReason))
+                var comparer = GetComparer(settings, type, actualFile.Data);
+                if (comparer.Equals(expectedData, actualFile.Data, out var mismatchReason))
                     return SnapshotComparisonResult.NoDifference;
 
                 // The two sets hold the same single path, so its content is the only thing that can differ.
                 FullPath[] changedPath = [actualFile.FilePath];
                 var summary = FormatSummary(changedPath);
                 var mismatchReasons = mismatchReason is null ? null : new Dictionary<FullPath, string> { [actualFile.FilePath] = mismatchReason };
-                return new SnapshotComparisonResult(HasDifferences: true, mismatchReasons, summary, summary, changedPath, [], [], changedPath);
+                var diffs = comparer.CreateDiff(expectedData, actualFile.Data) is { } diff ? new Dictionary<FullPath, SnapshotData> { [actualFile.FilePath] = diff } : null;
+                return new SnapshotComparisonResult(HasDifferences: true, mismatchReasons, diffs, summary, summary, changedPath, [], [], changedPath);
             }
         }
 
@@ -353,15 +359,22 @@ internal static class SnapshotEngine
 
         var changedPaths = new List<FullPath>();
         Dictionary<FullPath, string>? changedPathReasons = null;
+        Dictionary<FullPath, SnapshotData>? changedPathDiffs = null;
         foreach (var path in expectedPaths.Intersect(actualPaths))
         {
             var actualData = actualByPath[path];
-            if (!GetComparer(settings, type, actualData).Equals(expectedFiles[path], actualData, out var mismatchReason))
+            var comparer = GetComparer(settings, type, actualData);
+            if (!comparer.Equals(expectedFiles[path], actualData, out var mismatchReason))
             {
                 changedPaths.Add(path);
                 if (mismatchReason is not null)
                 {
                     (changedPathReasons ??= [])[path] = mismatchReason;
+                }
+
+                if (comparer.CreateDiff(expectedFiles[path], actualData) is { } diff)
+                {
+                    (changedPathDiffs ??= [])[path] = diff;
                 }
             }
         }
@@ -373,7 +386,7 @@ internal static class SnapshotEngine
 
         FullPath[] changedPathArray = [.. changedPaths];
         var pathsToUpdate = missingPaths.Concat(changedPaths).Distinct().ToArray();
-        return new SnapshotComparisonResult(HasDifferences: true, changedPathReasons, FormatSummary(expectedPaths), FormatSummary(actualPaths), changedPathArray, missingPaths, extraPaths, pathsToUpdate);
+        return new SnapshotComparisonResult(HasDifferences: true, changedPathReasons, changedPathDiffs, FormatSummary(expectedPaths), FormatSummary(actualPaths), changedPathArray, missingPaths, extraPaths, pathsToUpdate);
     }
 
     /// <summary>
@@ -414,8 +427,9 @@ internal static class SnapshotEngine
 
     /// <summary>Describes the differences between the snapshots and the verified files, and how to resolve them.</summary>
     /// <param name="comparison">The differences to describe.</param>
+    /// <param name="diffPaths">The diff files that were written, by verified file.</param>
     /// <param name="snapshotsUpdated">Indicates whether the strategy already replaced the verified files with the actual content.</param>
-    private static string BuildMessage(SnapshotComparisonResult comparison, bool snapshotsUpdated)
+    private static string BuildMessage(SnapshotComparisonResult comparison, Dictionary<FullPath, FullPath>? diffPaths, bool snapshotsUpdated)
     {
         var sb = new StringBuilder();
         sb.AppendLine("Snapshots do not match.");
@@ -427,6 +441,12 @@ internal static class SnapshotEngine
             foreach (var path in comparison.ChangedPaths.OrderBy(static p => p.Value, StringComparer.Ordinal))
             {
                 AppendVerifiedAndActualPaths(sb, '*', path);
+
+                // The diff file is deleted when the strategy promotes the actual file
+                if (diffPaths is not null && diffPaths.TryGetValue(path, out var diffPath) && File.Exists(diffPath))
+                {
+                    sb.Append("    Diff:     ").AppendLine(diffPath.Value);
+                }
 
                 // The comparer's explanation, such as a similarity score that did not reach its threshold
                 if (comparison.MismatchReasons is not null && comparison.MismatchReasons.TryGetValue(path, out var mismatchReason))
@@ -1155,6 +1175,7 @@ internal static class SnapshotEngine
         var namesWithCallOrdinals = new HashSet<string>(StringComparer.Ordinal);
         var fileNames = new HashSet<string>(StringComparer.Ordinal);
         var actualFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var diffFileNames = new List<string>();
         foreach (var path in Directory.EnumerateFiles(directory))
         {
             var fileName = Path.GetFileName(path.AsSpan());
@@ -1163,6 +1184,10 @@ internal static class SnapshotEngine
                 if (SnapshotFileName.TryParseActual(fileName, out _, out _))
                 {
                     actualFileNames.Add(fileName.ToString());
+                }
+                else if (SnapshotFileName.IsDiffFile(fileName))
+                {
+                    diffFileNames.Add(fileName.ToString());
                 }
 
                 continue;
@@ -1207,7 +1232,7 @@ internal static class SnapshotEngine
             }
         }
 
-        var result = new VerifiedSnapshotFileCache(lastWriteTimeUtc, isRacy, fileNames, actualFileNames, filesByName, filesByHash, hashedFileExtensions, namesWithCallOrdinals);
+        var result = new VerifiedSnapshotFileCache(lastWriteTimeUtc, isRacy, fileNames, actualFileNames, diffFileNames, filesByName, filesByHash, hashedFileExtensions, namesWithCallOrdinals);
         VerifiedSnapshotFiles[directory] = result;
         return result;
     }
@@ -1372,6 +1397,12 @@ internal static class SnapshotEngine
                 if (!File.Exists(fileToUpdate.ActualPath))
                 {
                     WrittenActualFiles.TryRemove(fileToUpdate.ActualPath, out _);
+
+                    // Nothing is left to review
+                    if (WrittenDiffFiles.TryGetValue(fileToUpdate.ActualPath, out var diffPath))
+                    {
+                        DeleteStaleDiffFile(fileToUpdate.ActualPath, diffPath);
+                    }
                 }
             }
 
@@ -1391,6 +1422,98 @@ internal static class SnapshotEngine
             SnapshotUpdateStrategy.WriteAllBytesWithRetry(fileToUpdate.ActualPath, fileToUpdate.ActualData);
             WrittenActualFiles[fileToUpdate.ActualPath] = new WrittenActualFile(fileToUpdate.ActualData.LongLength, XxHash3.HashToUInt64(fileToUpdate.ActualData));
             RestoreVerifiedSnapshotFiles(directory, cacheTimestamp);
+        }
+    }
+
+    /// <summary>
+    /// Writes the diff files next to the actual files, removes the ones of an earlier run, and returns the paths of the
+    /// files written, by verified file. A diff file only helps to review a difference, so a file that cannot be written is
+    /// skipped: the difference must still be reported.
+    /// </summary>
+    private static Dictionary<FullPath, FullPath>? WriteDiffFiles(IReadOnlyList<SnapshotFileToUpdate> filesToUpdate, Dictionary<FullPath, SnapshotData>? diffs, ListedVerifiedFiles? listedFiles)
+    {
+        Dictionary<FullPath, FullPath>? result = null;
+        foreach (var fileToUpdate in filesToUpdate)
+        {
+            FullPath? diffPath = null;
+            SnapshotData? diff = null;
+            if (diffs is not null && diffs.TryGetValue(fileToUpdate.VerifiedPath, out diff) &&
+                SnapshotFileName.GetDiffFileName(fileToUpdate.ActualPath.Name, diff.Extension) is { } diffFileName)
+            {
+                diffPath = fileToUpdate.ActualPath.Parent / diffFileName;
+            }
+
+            DeleteStaleDiffFiles(fileToUpdate.ActualPath, listedFiles, fileToKeep: diffPath);
+            if (diff is null || diffPath is not { } path)
+                continue;
+
+            var directory = path.Parent;
+            var cacheTimestamp = CaptureVerifiedSnapshotFilesTimestamp(directory);
+            try
+            {
+                SnapshotUpdateStrategy.WriteAllBytesWithRetry(path, diff.Data);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            WrittenActualFiles[path] = new WrittenActualFile(diff.Data.LongLength, XxHash3.HashToUInt64(diff.Data));
+            WrittenDiffFiles[fileToUpdate.ActualPath] = path;
+            RestoreVerifiedSnapshotFiles(directory, cacheTimestamp);
+            (result ??= [])[fileToUpdate.VerifiedPath] = path;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Removes the diff files of an actual file, with the same rules as <see cref="DeleteStaleActualSnapshots" />. The
+    /// actual file may already be gone: approving it with another tool leaves its diff file.
+    /// </summary>
+    private static void DeleteStaleDiffFiles(FullPath actualPath, ListedVerifiedFiles? listedFiles, FullPath? fileToKeep = null)
+    {
+        // The listing does not have the files written since the directory was listed
+        if (WrittenDiffFiles.TryGetValue(actualPath, out var writtenPath) && writtenPath != fileToKeep)
+        {
+            DeleteStaleDiffFile(actualPath, writtenPath);
+        }
+
+        IEnumerable<string> diffFileNames;
+        if (listedFiles is { } listed && listed.IsInDirectory(actualPath))
+        {
+            if (listed.Files.DiffFileNames.Count is 0)
+                return;
+
+            diffFileNames = listed.Files.DiffFileNames;
+        }
+        else
+        {
+            if (!Directory.Exists(actualPath.Parent))
+                return;
+
+            diffFileNames = Directory.GetFiles(actualPath.Parent, "*" + SnapshotFileName.DiffMarker + "*").Select(static path => Path.GetFileName(path));
+        }
+
+        foreach (var diffFileName in diffFileNames)
+        {
+            if (!SnapshotFileName.IsDiffFileOf(diffFileName, actualPath.Name))
+                continue;
+
+            var diffPath = actualPath.Parent / diffFileName;
+            if (diffPath != fileToKeep)
+            {
+                DeleteStaleDiffFile(actualPath, diffPath);
+            }
+        }
+    }
+
+    private static void DeleteStaleDiffFile(FullPath actualPath, FullPath diffPath)
+    {
+        DeleteFileIfStale(diffPath);
+        if (!File.Exists(diffPath))
+        {
+            WrittenDiffFiles.TryRemove(KeyValuePair.Create(actualPath, diffPath));
         }
     }
 
@@ -1437,11 +1560,18 @@ internal static class SnapshotEngine
     private static void DeleteStaleActualSnapshot(FullPath verifiedPath, ListedVerifiedFiles? listedFiles)
     {
         var actualPath = GetActualSnapshotPath(verifiedPath);
+        DeleteStaleDiffFiles(actualPath, listedFiles);
 
         // The listing ignores case, as a file whose name only differs by case is the same file on a case-insensitive file system.
         if (listedFiles is { } listed && listed.IsInDirectory(actualPath) && !ListedVerifiedFiles.HasFileName(listed.Files.ActualFileNames, actualPath) && !WrittenActualFiles.ContainsKey(actualPath))
             return;
 
+        DeleteFileIfStale(actualPath);
+    }
+
+    /// <summary>Removes an actual file or a diff file, unless another process wrote it.</summary>
+    private static void DeleteFileIfStale(FullPath actualPath)
+    {
         var fileInfo = new FileInfo(actualPath);
         if (!fileInfo.Exists || !IsStaleActualFile(actualPath, fileInfo))
             return;
@@ -1528,6 +1658,7 @@ internal static class SnapshotEngine
     private readonly record struct SnapshotComparisonResult(
         bool HasDifferences,
         Dictionary<FullPath, string>? MismatchReasons,
+        Dictionary<FullPath, SnapshotData>? Diffs,
         string? ExpectedSummary,
         string? ActualSummary,
         IReadOnlyCollection<FullPath> ChangedPaths,
@@ -1535,7 +1666,7 @@ internal static class SnapshotEngine
         IReadOnlyCollection<FullPath> ExtraPaths,
         IReadOnlyCollection<FullPath> PathsToUpdate)
     {
-        public static SnapshotComparisonResult NoDifference { get; } = new(false, null, null, null, [], [], [], []);
+        public static SnapshotComparisonResult NoDifference { get; } = new(false, null, null, null, null, [], [], [], []);
     }
 
     private readonly record struct SnapshotFileToUpdate(FullPath VerifiedPath, FullPath ActualPath, byte[] ActualData);
@@ -1559,6 +1690,7 @@ internal static class SnapshotEngine
     /// Names of the actual files, whatever their case. The engine's own changes to actual files do not drop the cache, so
     /// it does not have the actual files written since the directory was listed: see <see cref="WrittenActualFiles" />.
     /// </param>
+    /// <param name="DiffFileNames">Names of the diff files. As for the actual files, the ones written since are missing: see <see cref="WrittenDiffFiles" />.</param>
     /// <param name="FilesByName">Verified files, by name without the <c>_&lt;index&gt;</c> suffix, whatever its case.</param>
     /// <param name="FilesByHash">Verified files whose name may end with a hash, by hash. See <see cref="SnapshotHashedName" />.</param>
     /// <param name="HashedFileExtensions">Extensions of the files of <paramref name="FilesByHash" />.</param>
@@ -1568,6 +1700,7 @@ internal static class SnapshotEngine
         bool IsRacy,
         HashSet<string> FileNames,
         HashSet<string> ActualFileNames,
+        List<string> DiffFileNames,
         Dictionary<string, List<VerifiedSnapshotFile>> FilesByName,
         Dictionary<string, List<HashedSnapshotFile>> FilesByHash,
         HashSet<string> HashedFileExtensions,

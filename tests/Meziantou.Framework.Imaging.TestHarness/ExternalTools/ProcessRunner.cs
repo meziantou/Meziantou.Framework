@@ -43,10 +43,8 @@ public static class ProcessRunner
 
         // Not disposed: MemoryStream holds no unmanaged resource
         var output = new MemoryStream();
-#pragma warning disable CA2025 // False positive: both tasks are awaited in the finally block below, before the process is disposed
         var outputTask = process.StandardOutput.BaseStream.CopyToAsync(output, cancellationToken);
         var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
-#pragma warning restore CA2025
         try
         {
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);

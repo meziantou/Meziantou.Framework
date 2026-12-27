@@ -31,10 +31,13 @@ public sealed class PdfTrustedListTests
         // The services of the list are trust anchors: the chain of the signer is built to the authority that issued it
         var verificationOptions = new PdfSignatureVerificationOptions();
         verificationOptions.TrustServiceProviders.Add(trustedList);
-        var signature = PdfSignatureVerifier.Verify(signedFile, options: null, verificationOptions).Single();
-        var isQualified = signature.IsValid && signature.IsTrusted == true && signature.TrustService?.IsQualified == true;
+
+        // A document time stamp proves a date, not the agreement of a person: a document can have one without being signed
+        var signature = PdfSignatureVerifier.Verify(signedFile, options: null, verificationOptions).SingleOrDefault(item => !item.IsDocumentTimestamp);
+        var isQualified = signature is not null && signature.IsValid && signature.IsTrusted == true && signature.TrustService?.IsQualified == true;
         #endregion
 
+        Assert.NotNull(signature);
         Assert.True(isQualified, signature.ChainStatus.ToString());
         var service = signature.TrustService!;
         Assert.Equal("FR", service.Territory);

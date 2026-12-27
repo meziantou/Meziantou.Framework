@@ -125,9 +125,7 @@ public abstract class WasiFileSystem
 }
 
 /// <summary>The type of a file (<c>filetype</c>).</summary>
-#pragma warning disable CA1028 // The values are the 8-bit codes of WASI
 public enum WasiFileType : byte
-#pragma warning restore CA1028
 {
     /// <summary>The type of the file is unknown or is not one of the others.</summary>
     Unknown = 0,

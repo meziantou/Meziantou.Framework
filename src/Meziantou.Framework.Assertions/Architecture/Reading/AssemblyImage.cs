@@ -9,7 +9,6 @@ namespace Meziantou.Framework.Assertions.Architecture.Reading;
 
 // The metadata of an assembly, read from memory so that no file stays open.
 // The assemblies of the architecture keep their IL (PEReader), the referenced assemblies only keep their metadata.
-[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "The readers work on managed memory: there is no handle to release, and the model has no IDisposable on purpose")]
 internal sealed class AssemblyImage
 {
     // The readers point to memory owned by these objects: they must stay reachable as long as the image is used

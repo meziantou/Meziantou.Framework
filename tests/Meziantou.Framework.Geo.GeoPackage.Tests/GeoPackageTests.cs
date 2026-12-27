@@ -300,6 +300,30 @@ public sealed class GeoPackageTests
     }
 
     [Fact]
+    public void SQLiteVersion()
+    {
+        // The native library is the one of the SQLite package, not the older one of Microsoft.Data.Sqlite
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        Assert.True(Version.Parse(connection.ServerVersion) >= new Version(3, 55, 0), connection.ServerVersion);
+    }
+
+    [Fact]
+    public async Task Read_DeeplyNestedViews()
+    {
+        // Each view reads the previous one through nested subqueries: SQLite rejects the query instead of running out of stack
+        var views = string.Concat(Enumerable.Range(0, 200).Select(i => string.Create(CultureInfo.InvariantCulture, $"CREATE VIEW {(i is 199 ? "layer" : $"v{i}")} AS SELECT fid, geom FROM {string.Concat(Enumerable.Repeat("(SELECT * FROM ", 40))}{(i is 0 ? "t" : $"v{i - 1}")}{new string(')', 40)};")));
+        await using var file = await TestDatabase.CreateAsync($"""
+            CREATE TABLE gpkg_contents(table_name TEXT, data_type TEXT); INSERT INTO gpkg_contents VALUES('layer', 'features');
+            CREATE TABLE gpkg_geometry_columns(table_name TEXT, column_name TEXT); INSERT INTO gpkg_geometry_columns VALUES('layer', 'geom');
+            CREATE TABLE t(fid INTEGER PRIMARY KEY, geom BLOB); INSERT INTO t VALUES(1, NULL);
+            {views}
+            """);
+        Assert.Throws<FormatException>(() => GeoPackage.Read(file.Path));
+        await Assert.ThrowsAsync<FormatException>(async () => await GeoPackage.ReadFeaturesAsync(file.Path, cancellationToken: TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Read_MaxValueLength()
     {
         await using var file = await TestDatabase.CreateAsync("""

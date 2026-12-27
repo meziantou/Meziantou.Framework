@@ -8,13 +8,17 @@
     <IncludeSharedHttpClient>true</IncludeSharedHttpClient>
     <ServerGarbageCollection>true</ServerGarbageCollection>
 
-    <Version>1.1.3</Version>
+    <Version>1.1.4</Version>
     <Description>CLI tool to insert and update the content of local or remote files, such as code snippets, in source files and documentation</Description>
     <PackageTags>file, reference, snippet, documentation, markdown, cli, dotnet-tool</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="System.CommandLine" Version="3.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Meziantou.Framework/ExecutableFinder.cs" Link="Utils/ExecutableFinder.cs" />
   </ItemGroup>
 
   <ItemGroup>

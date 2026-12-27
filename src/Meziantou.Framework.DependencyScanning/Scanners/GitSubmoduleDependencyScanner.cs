@@ -347,7 +347,10 @@ public sealed class GitSubmoduleDependencyScanner : DependencyScanner
     [UnsupportedOSPlatform("browser")]
     private static Process? StartGitProcess(string processName, string? workingDirectory, IReadOnlyList<string> arguments)
     {
-        var startInfo = new ProcessStartInfo(processName)
+        // The name alone could also start a file of the current directory, which can be the scanned repository
+        var executablePath = ExecutableFinder.GetFullExecutablePathFromAbsoluteDirectories(OperatingSystem.IsWindows() ? processName + ".exe" : processName)
+            ?? throw new Win32Exception(2, $"Cannot find '{processName}' in the PATH");
+        var startInfo = new ProcessStartInfo(executablePath)
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,

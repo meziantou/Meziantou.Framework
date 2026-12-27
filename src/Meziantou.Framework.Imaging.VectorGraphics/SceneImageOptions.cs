@@ -23,6 +23,32 @@ public sealed class SceneImageOptions
     }
 
     /// <summary>
+    /// Gets or sets the maximum number of threads that draw the image of <c>ToImage</c>, the calling thread included. The
+    /// default is 1: only the calling thread. Use -1 for as many threads as there are processors
+    /// (<see cref="Environment.ProcessorCount"/>). The pixels are the same for all the values.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only the shapes, the images, the groups and the effects that cover at least 131,072 pixels are shared between threads:
+    /// a usual chart or diagram does not gain anything. The image keeps the value in its configuration
+    /// (<see cref="ImageConfiguration.MaxDegreeOfParallelism"/>), so the operations on it use the threads too.
+    /// </para>
+    /// <para>
+    /// The value does not apply to <c>DrawScene</c>, which draws with the threads of the image of the canvas. It is ignored on
+    /// the browser (WebAssembly), where the drawings stay on the calling thread.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is 0 or less than -1.</exception>
+    public int MaxDegreeOfParallelism
+    {
+        get => ImageConfiguration.MaxDegreeOfParallelism;
+        set => ImageConfiguration = new ImageConfiguration { MaxDegreeOfParallelism = value };
+    }
+
+    /// <summary>The configuration that holds, and validates, <see cref="MaxDegreeOfParallelism"/>.</summary>
+    internal ImageConfiguration ImageConfiguration { get; private set; } = ImageConfiguration.Default;
+
+    /// <summary>
     /// Gets or sets the fonts of the texts, or <see langword="null"/> to use <see cref="Font"/>, <see cref="BoldFont"/>,
     /// <see cref="ItalicFont"/> and <see cref="BoldItalicFont"/>. The layout measures the texts with them, and each text is
     /// drawn with the face of its family (<see cref="SceneFont.Family"/>). The fonts of a scene (<see cref="Scene.Fonts"/>)

@@ -111,6 +111,9 @@ internal sealed partial class HtmlTreeBuilder
     // The length of the attributes of the elements created, checked against MaxTotalAttributeLength
     private long _createdAttributeLength;
 
+    // The nodes copied in the selectedcontent elements, created with the first select element
+    private SelectedContentCopyBudget? _selectedContentCopyBudget;
+
     // Pending table character tokens (in table text insertion mode)
     private System.Text.StringBuilder? _pendingTableCharacters;
     private bool _pendingTableCharactersContainNonWhitespace;
@@ -135,6 +138,24 @@ internal sealed partial class HtmlTreeBuilder
 
     /// <summary>The maximum total length of the attributes of the elements the parser creates (see <see cref="HtmlParserOptions.MaxTotalAttributeLength"/>), or null for no limit.</summary>
     public int? MaxTotalAttributeLength { get; set; }
+
+    /// <summary>
+    /// Whether only the parser changes the tree until it returns: the parsed document or fragment has no browsing context, and
+    /// the caller gets it once the whole input is parsed. The custom elements are the only ones whose code runs while parsing.
+    /// </summary>
+    public bool OwnsTree { get; set; }
+
+    // Whether the parser created an element that has a custom element definition, whose reactions can change the tree
+    private bool _hasCustomElements;
+
+    /// <summary>Whether <paramref name="element"/>, which has no parent, contains <paramref name="parent"/>: it cannot when only the parser changed the tree.</summary>
+    private bool WouldCreateCycle(Node element, Node parent) => (!OwnsTree || _hasCustomElements) && element.IsHostIncludingInclusiveAncestorOf(parent);
+
+    /// <summary>Whether the <c>selectedcontent</c> elements are updated while parsing (see <see cref="HtmlParserOptions.UpdatesSelectedContent"/>).</summary>
+    public bool UpdatesSelectedContent { get; set; } = true;
+
+    /// <summary>Called when the whole input is parsed: the next updates of the <c>selectedcontent</c> elements do not count toward the limits of the parser.</summary>
+    public void CompleteSelectedContentCopies() => _selectedContentCopyBudget?.Complete();
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#fragment-context-element</summary>
     public Element? ContextElement { get; private set; }
@@ -669,9 +690,7 @@ internal sealed partial class HtmlTreeBuilder
     private void PushOpenElement(Element element)
     {
         // The first element is the root element, which is not counted
-        if (MaxDepth is { } maxDepth && _openElements.Count > maxDepth)
-            throw new HtmlParserLimitExceededException($"The markup nests more than {maxDepth.ToString(CultureInfo.InvariantCulture)} elements") { LimitName = nameof(HtmlParserOptions.MaxDepth) };
-
+        CheckDepth(_openElements.Count);
         _openElements.Push(element);
         OnElementPushed(element);
     }
@@ -702,7 +721,7 @@ internal sealed partial class HtmlTreeBuilder
         }
         else if (element is HtmlSelectElement select)
         {
-            select.OnPushedOntoStackOfOpenElements();
+            select.OnPushedOntoStackOfOpenElements(_selectedContentCopyBudget ??= UpdatesSelectedContent ? new(this) : SelectedContentCopyBudget.Disabled);
         }
     }
 
@@ -971,21 +990,48 @@ internal sealed partial class HtmlTreeBuilder
         return location;
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#create-an-element-for-the-token</summary>
-    private Element CreateElementForToken(HtmlTagToken token, string @namespace, Node intendedParent)
+    private void CountCreatedElement()
     {
         if (MaxElementCount is { } maxElementCount && ++_createdElementCount > maxElementCount)
             throw new HtmlParserLimitExceededException($"The markup creates more than {maxElementCount.ToString(CultureInfo.InvariantCulture)} elements") { LimitName = nameof(HtmlParserOptions.MaxElementCount) };
+    }
 
-        if (MaxTotalAttributeLength is { } maxTotalAttributeLength)
+    private void CountCreatedAttributes(long length)
+    {
+        _createdAttributeLength += length;
+        if (MaxTotalAttributeLength is { } maxTotalAttributeLength && _createdAttributeLength > maxTotalAttributeLength)
+            throw new HtmlParserLimitExceededException($"The markup creates elements whose attributes are longer than {maxTotalAttributeLength.ToString(CultureInfo.InvariantCulture)} characters") { LimitName = nameof(HtmlParserOptions.MaxTotalAttributeLength) };
+    }
+
+    private void CheckDepth(int depth)
+    {
+        if (MaxDepth is { } maxDepth && depth > maxDepth)
+            throw new HtmlParserLimitExceededException($"The markup nests more than {maxDepth.ToString(CultureInfo.InvariantCulture)} elements") { LimitName = nameof(HtmlParserOptions.MaxDepth) };
+    }
+
+    /// <summary>Counts an element that is about to be copied in a <c>selectedcontent</c> element: the limits apply to it as to the elements of the markup.</summary>
+    /// <param name="attributeLength">The length of the names and values of the attributes of the element.</param>
+    /// <param name="depth">The number of elements that contain the copy, and the copy, without the root html element.</param>
+    public void OnElementCopied(long attributeLength, int depth)
+    {
+        CountCreatedElement();
+        CountCreatedAttributes(attributeLength);
+        CheckDepth(depth);
+    }
+
+    /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#create-an-element-for-the-token</summary>
+    private Element CreateElementForToken(HtmlTagToken token, string @namespace, Node intendedParent)
+    {
+        CountCreatedElement();
+        if (MaxTotalAttributeLength is not null)
         {
+            var attributeLength = 0L;
             foreach (ref var attribute in token.Attributes)
             {
-                _createdAttributeLength += attribute.Name.Length + attribute.Value.Length;
+                attributeLength += attribute.Name.Length + attribute.Value.Length;
             }
 
-            if (_createdAttributeLength > maxTotalAttributeLength)
-                throw new HtmlParserLimitExceededException($"The markup creates elements whose attributes are longer than {maxTotalAttributeLength.ToString(CultureInfo.InvariantCulture)} characters") { LimitName = nameof(HtmlParserOptions.MaxTotalAttributeLength) };
+            CountCreatedAttributes(attributeLength);
         }
 
         // When streaming, an element that will not be inserted (the reference child is no longer a child of the target, or the
@@ -1058,7 +1104,9 @@ internal sealed partial class HtmlTreeBuilder
 
 
         // Custom element constructors run synchronously, except for the fragment parsing algorithm (but when streaming)
-        var willExecuteScript = (ContextElement is null || IsStreaming) && registry is { HasAnyDefinition: true } && CustomElementRegistry.LookUpDefinition(registry, @namespace, token.Name, isValue) is not null;
+        var isCustomElement = registry is { HasAnyDefinition: true } && CustomElementRegistry.LookUpDefinition(registry, @namespace, token.Name, isValue) is not null;
+        _hasCustomElements |= isCustomElement;
+        var willExecuteScript = (ContextElement is null || IsStreaming) && isCustomElement;
         var scope = default(CEReactionsScope);
         // The parser's Document differs from the document of the element when the intended parent was moved to another document
         var otherParserDocument = ReferenceEquals(_document, document) ? null : _document;
@@ -1248,7 +1296,7 @@ internal sealed partial class HtmlTreeBuilder
         }
 
         var (targetParent, referenceChild) = GetAdjustedInsertionLocation(insertionLocationParent);
-        if (element.ParentNode is not null || element.IsHostIncludingInclusiveAncestorOf(targetParent) || (targetParent is Document document && document.DocumentElement is not null) || IsDisplaced(targetParent, referenceChild))
+        if (element.ParentNode is not null || WouldCreateCycle(element, targetParent) || (targetParent is Document document && document.DocumentElement is not null) || IsDisplaced(targetParent, referenceChild))
             return;
 
         // https://html.spec.whatwg.org/multipage/parsing.html#insert-an-element-at-the-adjusted-insertion-location: the parser

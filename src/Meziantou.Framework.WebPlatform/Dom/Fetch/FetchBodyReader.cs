@@ -138,9 +138,7 @@ internal sealed class FetchBodyReader
         {
             await enumerator.DisposeAsync().ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // The rest of the body is not needed
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
     }

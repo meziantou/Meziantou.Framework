@@ -58,9 +58,7 @@ internal sealed class DomXsltContext : XsltContext
         {
             ns = _resolver?.LookupNamespaceUri(prefix);
         }
-#pragma warning disable CA1031 // The exceptions of the resolver are reported, and the prefix is not resolved
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             Scripting.ScriptErrors.Report(ex);
             ns = null;

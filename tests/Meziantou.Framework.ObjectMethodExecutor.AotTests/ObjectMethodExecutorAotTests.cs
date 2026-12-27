@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.AotTests;

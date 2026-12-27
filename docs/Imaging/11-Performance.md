@@ -121,7 +121,7 @@ public static void ResizeWithAllCores(string inputPath, string outputPath)
 <!-- endref -->
 
 - The configuration is set when the image is loaded or created; every operation on the image uses it.
-- `-1` uses as many threads as there are processors ([Environment.ProcessorCount](https://learn.microsoft.com/dotnet/api/system.environment.processorcount)); a positive value sets the limit yourself.
+- `-1` uses as many threads as there are processors ([Environment.ProcessorCount](https://learn.microsoft.com/dotnet/api/system.environment.processorcount)); a positive value sets the limit yourself. The value is ignored on the browser (WebAssembly), where the operations stay on the calling thread.
 - Resizing, transformations, convolutions, blurs, sharpening, edge detection, color matrices, the conversions of floating-point pixels to other formats and the conversion of colors to another profile ([ConvertColorProfile](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ConvertColorProfile)) split large frames into bands.
 - The HEIC and AVIF decoders decode the tiles of large grid images (the photos of phones) concurrently, and the HEIC and AVIF encoders encode the tiles concurrently when `GridTileSize` is set.
 - The codecs split the independent parts of images of at least 65,536 pixels between threads:

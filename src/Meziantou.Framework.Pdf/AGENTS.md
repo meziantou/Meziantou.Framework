@@ -101,8 +101,12 @@ the XML documentation and `readme.md` consistent in the same change.
   before the damage. A reference to an object that does not exist is the null object (7.3.10).
 - **Bounded work.** Everything a file can make expand is bounded: the decoded length of a stream
   (`MaxDecodedStreamLength`, checked as the output grows), the nesting of objects (`MaxNestingDepth`), the page tree and
-  the outline (depth and visited sets), chains of references and of `/Prev` sections, the objects of a repaired file (parsed up to the next object or trailer the scan found, `PdfRecoveryScanner.GetBoundary`), the decoded object streams kept (`ObjectStreamCache`), the names shared by a reader (`PdfNameCache`), the `/W` arrays of CID fonts (a
-  budget of assignments). A hostile file must take time and memory in proportion to its size.
+  the outline (depth and visited sets), chains of references and of `/Prev` sections, the objects of a repaired file (parsed up to the next object or trailer the scan found, `PdfRecoveryScanner.GetBoundary`), the decoded object streams kept (`ObjectStreamCache`), the names shared by a reader (`PdfNameCache`), the `/W` arrays of CID fonts (an
+  entry per range, whatever its length), the filters of a stream (`PdfFilterPipeline.MaxFilters`). A malformed file must take time and memory in proportion to its size.
+- **Shared objects are read once.** Any array, dictionary or stream can be referenced by many objects, so reading it for
+  each of them multiplies the work. A walk of a tree also marks the arrays of children (`/Kids`, `/K`) as visited, not only
+  the nodes. What is derived from an object (a CMap, widths, an encoding, a color table) is immutable and kept by the
+  reference of the object in a `DerivedObjectCache`, or in the `RenderCache` of a session.
 - **Objects are loaded lazily** (`PdfIndirectObjectCollection`): an object of the file is parsed when a reference to it
   is first resolved, and from a seekable stream (`PdfDocument.OpenSeekable`, `StreamPdfInput`) the data of a stream is
   read when it is first used. When an object is loaded, its fingerprint (`PdfObjectFingerprint`) records the instance and

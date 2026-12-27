@@ -5,7 +5,6 @@ namespace Meziantou.Framework.WasmEngine;
 
 internal sealed unsafe partial class Machine
 {
-#pragma warning disable MA0051 // Method is too long: the loop of the interpreter
     // The temporaries of the instructions make a large frame: zeroing it at each call of the interpreter (from .NET, from a
     // host function or from compiled code) cost more than running a short function
     [SkipLocalsInit]
@@ -1544,7 +1543,6 @@ internal sealed unsafe partial class Machine
             }
         }
     }
-#pragma warning restore MA0051
 
     /// <summary>Compiles a function that is called: whether it is compiled (it is called as .NET code).</summary>
     private static bool CompileForCall(CodeFunction function)

@@ -88,7 +88,7 @@ The tool also reports an error for a path of the command line that does not exis
 
 ## Files on GitHub
 
-The tool authenticates the HTTPS downloads from `github.com` and `raw.githubusercontent.com`, so it can read private repositories. It uses the token of the `GH_TOKEN` environment variable, or the one of the GitHub CLI (`gh auth token`) when the variable is not set. It downloads public files without a token.
+The tool authenticates the HTTPS downloads from `github.com` and `raw.githubusercontent.com`, so it can read private repositories. It uses the token of the `GH_TOKEN` environment variable, or the one of the GitHub CLI (`gh auth token`) when the variable is not set. It searches `gh` only in the absolute folders of the `PATH` environment variable. It downloads public files without a token.
 
 ## Next steps
 

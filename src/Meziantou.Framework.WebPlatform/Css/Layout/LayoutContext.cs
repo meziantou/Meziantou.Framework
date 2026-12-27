@@ -1,8 +1,10 @@
 using Meziantou.Framework.WebPlatform.Infra;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -27,6 +29,41 @@ internal sealed class LayoutContext
         ViewportSize = new PhysicalSize(environment.Width, environment.Height);
         InitialContainingBlockSize = ViewportSize;
         ScrollbarThickness = document.BrowsingContext is { } browsingContext ? browsingContext.Top.Viewport.EffectiveScrollbarThickness : 0;
+    }
+
+    /// <summary>
+    /// The number of units of work (see <see cref="CountWork"/>) between two checks of the limits of the running script: the
+    /// layout of so many characters takes less than a millisecond and a few megabytes.
+    /// </summary>
+    private const int WorkPerInterruptCheck = 4096;
+
+    /// <summary>The check of the limits of the script that forces the layout, or null when the host lays out the document.</summary>
+    private readonly Action? _interruptCheck = RunningScript.InterruptCheck;
+    private int _workBeforeInterruptCheck = WorkPerInterruptCheck;
+
+    /// <summary>
+    /// Counts the work of the layout, in characters of text (a line box counts as <see cref="LineWork"/> characters), and checks the
+    /// limits of the running script periodically: one operation of a script can lay out a text of any length. The layout that
+    /// throws is discarded by <see cref="LayoutEngine"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void CountWork(int count)
+    {
+        _workBeforeInterruptCheck -= count;
+        if (_workBeforeInterruptCheck < 0)
+        {
+            CheckInterrupt();
+        }
+    }
+
+    /// <summary>The work of a line box or of an inline formatting context, without its text (see <see cref="CountWork"/>).</summary>
+    internal const int LineWork = 32;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CheckInterrupt()
+    {
+        _workBeforeInterruptCheck = WorkPerInterruptCheck;
+        _interruptCheck?.Invoke();
     }
 
     public LayoutEngine Engine { get; }
@@ -102,6 +139,11 @@ internal sealed class LayoutContext
         Engine.ShapeReadCount += readCount;
         return opportunity;
     }
+
+    private GeneratedTextBudget _marginBoxText;
+
+    /// <summary>The length of the texts generated in the margin boxes of the pages of the pass (see <see cref="GeneratedTextBudget"/>).</summary>
+    internal ref GeneratedTextBudget MarginBoxText => ref _marginBoxText;
 
     /// <summary>The number of lines laid out in the current layout of the viewport to balance the lines next to floats (<c>text-wrap-style: balance</c>).</summary>
     internal int BalancedLineLayoutCount { get; set; }

@@ -117,7 +117,7 @@ internal sealed class Type1FontProgram
         {
             var length = data[position + 2] | (data[position + 3] << 8) | (data[position + 4] << 16) | (data[position + 5] << 24);
             position += 6;
-            if (length < 0 || position + length > data.Length)
+            if (length < 0 || length > data.Length - position)
             {
                 length = data.Length - position;
             }
@@ -294,7 +294,9 @@ internal sealed class Type1FontProgram
                     _subroutines.Add([]);
                 }
 
-                if (index >= 0 && index < _subroutines.Count)
+                // A font for two resolutions has its subroutines twice, and the first ones have the outlines: the other
+                // readers ignore the second ones too
+                if (index >= 0 && index < _subroutines.Count && _subroutines[index].Length == 0)
                 {
                     _subroutines[index] = DecryptCharstring(binary, lenIV);
                 }
@@ -387,7 +389,7 @@ internal sealed class Type1FontProgram
         }
 
         position++;
-        if (length < 0 || position + length > data.Length)
+        if (length < 0 || length > data.Length - position)
             return false;
 
         binary = data.AsSpan(position, length);

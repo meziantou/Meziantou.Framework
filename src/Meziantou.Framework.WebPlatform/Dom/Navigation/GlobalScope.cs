@@ -382,9 +382,7 @@ public abstract partial class GlobalScope : EventTarget
             {
                 callback();
             }
-#pragma warning disable CA1031 // Exceptions thrown by the callback are reported
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 ScriptErrors.Report(ex, this);
             }

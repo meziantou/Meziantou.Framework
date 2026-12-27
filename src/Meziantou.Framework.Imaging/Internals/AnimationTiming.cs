@@ -8,7 +8,6 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// and the encoded fields of animated formats. Shared by every codec so that import is always
 /// exact and export follows <see cref="FrameDurationRounding"/> uniformly.
 /// </summary>
-[SuppressMessage("Design", "MA0182:Unused internal type", Justification = "Shared codec infrastructure; consumed by the codecs and covered by unit tests.")]
 internal static class AnimationTiming
 {
     /// <summary>The largest value of a 16-bit timing field (GIF delay, APNG <c>delay_num</c>/<c>delay_den</c>).</summary>

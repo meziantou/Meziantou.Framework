@@ -1,10 +1,8 @@
 namespace Meziantou.Framework.Geo.Internals;
 
-/// <summary>Reads a stream and throws once it gives more bytes than a limit, whatever the length it announces.</summary>
-internal sealed class MaxLengthStream(Stream stream, long maxLength, string errorMessage) : Stream
+/// <summary>Reads a stream and throws once it gives more bytes than a limit, whatever the length it announces. The streams that have the same budget share the limit.</summary>
+internal sealed class MaxLengthStream(Stream stream, LengthBudget budget) : Stream
 {
-    private long _length;
-
     public override bool CanRead => true;
 
     public override bool CanSeek => false;
@@ -24,10 +22,16 @@ internal sealed class MaxLengthStream(Stream stream, long maxLength, string erro
     public override int Read(Span<byte> buffer)
     {
         var count = stream.Read(buffer);
-        _length += count;
-        if (_length > maxLength)
-            throw new FormatException(errorMessage);
+        budget.Add(count);
+        return count;
+    }
 
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        var count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        budget.Add(count);
         return count;
     }
 

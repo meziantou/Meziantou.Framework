@@ -56,12 +56,10 @@ public sealed class DnsClientIntegrationTests
             var response = client.QueryAsync("example.com", DnsQueryType.A).GetAwaiter().GetResult();
             return response.Header.ResponseCode is DnsResponseCode.NoError;
         }
-#pragma warning disable CA1031 // Any failure means this endpoint is unavailable; the reason does not change the outcome.
         catch (Exception)
         {
             return false;
         }
-#pragma warning restore CA1031
     }
 
     /// <summary>Skips unless at least one of the DNS over HTTPS resolvers the tests fall back over is reachable.</summary>

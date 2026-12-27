@@ -543,6 +543,75 @@ public sealed class HardeningTests
         Assert.Equal("div", element.FirstElementChild!.LocalName);
     }
 
+    [Theory(DisableParallelization = true)]
+    [InlineData("<li><nobr><dd>", 10_000)]
+    [InlineData("<b><a href=x><h1>", 10_000)]
+    [InlineData("<div>", 100_000)]
+    [InlineData("<table><tr><td>", 20_000)]
+    public void Html_FragmentOfDeepElements_IsParsedInLinearTime(string repeated, int count)
+    {
+        // The insertion of an element does not walk its ancestors
+        var html = string.Concat(Enumerable.Repeat(repeated, count));
+        var element = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><div>").QuerySelector("div")!;
+        CpuTimeBudget.Run("Setting deep elements", TimeSpan.FromSeconds(4), () =>
+        {
+            element.InnerHtml = html;
+            return true;
+        });
+        Assert.NotNull(element.FirstElementChild);
+        CpuTimeBudget.Run("Setting deep elements that are sanitized", TimeSpan.FromSeconds(4), () =>
+        {
+            element.SetHtml(html);
+            return true;
+        });
+        Assert.NotNull(element.FirstElementChild);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Dom_NormalizeDeepElements_InLinearTime()
+    {
+        const int Count = 100_000;
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><div></div>");
+        var root = document.QuerySelector("div")!;
+        var parent = root;
+        for (var i = 0; i < Count; i++)
+        {
+            var child = document.CreateElement("p");
+            child.AppendChild(document.CreateTextNode("a"));
+            child.AppendChild(document.CreateTextNode(""));
+            child.AppendChild(document.CreateTextNode("b"));
+            parent.AppendChild(child);
+            parent = child;
+        }
+
+        CpuTimeBudget.Run("Normalizing deep elements", TimeSpan.FromSeconds(4), () =>
+        {
+            root.Normalize();
+            return true;
+        });
+        Assert.Equal("ab", parent.TextContent);
+        Assert.Equal("ab", Assert.Single(parent.ChildNodes).TextContent);
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("<b></b>", ":has(i) b", 0)]
+    [InlineData("<b></b>", "body:not(:has(i)) b", 1)]
+    [InlineData("<b></b>", ":has(> i) b", 0)]
+    [InlineData("<b></b>", ":has(b i) b", 0)]
+    [InlineData("<b></b>", ":has(+ b i)", 0)]
+    [InlineData("<b></b>", ":has(> p i) b", 0)]
+    [InlineData("<div>", ":has(b)", 0)]
+    [InlineData("<div>", "div:not(:has(b))", 1)]
+    [InlineData("<div>", ":has(div b)", 0)]
+    [InlineData("<div>", ":has(> p b)", 0)]
+    public void Selectors_HasInLargeDocuments_IsMatchedInLinearTime(string repeated, string selector, int ratio)
+    {
+        const int Count = 40_000;
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><body>" + string.Concat(Enumerable.Repeat(repeated, Count)));
+        var matches = CpuTimeBudget.Run("Matching " + selector, TimeSpan.FromSeconds(2), () => document.QuerySelectorAll(selector).Count);
+        Assert.Equal(ratio * Count, matches);
+    }
+
     [Fact(DisableParallelization = true)]
     public void Html_MinifyManyListItemsInDeepElements_InLinearTime()
     {
@@ -742,9 +811,7 @@ public sealed class HardeningTests
                 Assert.Same(body, range.StartContainer);
                 Assert.Equal(1u, range.StartOffset);
             }
-#pragma warning disable CA1031 // The exception is rethrown by the test thread
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 exception = ex;
             }

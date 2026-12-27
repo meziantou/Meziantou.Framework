@@ -143,6 +143,7 @@ public sealed class RoslynHelperTests
                     value = 42;
                     object fromLocal = value;
                     object fromField = _field;
+                    double converted = value;
                 }
             }
             """);
@@ -159,6 +160,10 @@ public sealed class RoslynHelperTests
         // "_field" is a readonly field initialized to 3
         Assert.True(initializers["fromField"].TryGetConstantValue(out var fieldValue, CancellationToken.None));
         Assert.Equal(3, fieldValue);
+
+        // The conversion from int to double is applied to the value of the local
+        Assert.True(initializers["converted"].TryGetConstantValue(out var convertedValue, CancellationToken.None));
+        Assert.Equal(42d, convertedValue);
         #endregion
     }
 
@@ -1192,6 +1197,44 @@ public sealed class RoslynHelperTests
     [InlineData("object o = \"a\"; while (P(o) is string) { o = 3; }", null)]
     [InlineData("object x = \"a\"; x = 1; P(x);", 1)]
     [InlineData("string x = (\"a\"); P(x);", "a")]
+    // The implicit numeric conversions of a value that is not a constant expression
+    [InlineData("int x = 3; P<long>(x);", 3L)]
+    [InlineData("int x = 3; P<double>(x);", 3d)]
+    [InlineData("int x = 16777217; P<float>(x);", 16777216f)]
+    [InlineData("int x = 3; long y = x; P(y);", 3L)]
+    [InlineData("int x = 3; long y = x; object z = y; P(z);", 3L)]
+    [InlineData("int x = 3; long y = x; long? z = y; P(z);", 3L)]
+    [InlineData("int x = 16777217; float y = x; double z = y; P(z);", 16777216d)]
+    [InlineData("int x = 16777217; double y = x; P(y);", 16777217d)]
+    [InlineData("long x = 9007199254740993; P<double>(x);", 9007199254740992d)]
+    [InlineData("long x = long.MinValue; P<float>(x);", -9223372036854775808f)]
+    [InlineData("ulong x = ulong.MaxValue; P<double>(x);", 18446744073709551616d)]
+    [InlineData("float x = 0.1f; P<double>(x);", (double)0.1f)]
+    [InlineData("float x = float.NaN; P<double>(x);", double.NaN)]
+    [InlineData("sbyte x = -1; P<short>(x);", (short)-1)]
+    [InlineData("sbyte x = -1; short y = x; int z = y; P<long>(z);", -1L)]
+    [InlineData("byte x = 255; P<short>(x);", (short)255)]
+    [InlineData("byte x = 255; P<ushort>(x);", (ushort)255)]
+    [InlineData("char x = 'a'; P<ushort>(x);", (ushort)97)]
+    [InlineData("char x = 'a'; P<int>(x);", 97)]
+    [InlineData("ushort x = 65535; P<uint>(x);", 65535u)]
+    [InlineData("uint x = uint.MaxValue; P<long>(x);", 4294967295L)]
+    [InlineData("uint x = uint.MaxValue; P<ulong>(x);", 4294967295ul)]
+    [InlineData("checked { int x = 3; P<long>(x); }", 3L)]
+    [InlineData("int x = 3; x++; P<long>(x);", null)]
+    // The other conversions of a value that is not a constant expression
+    [InlineData("int x = 3; P((long)x);", null)]
+    [InlineData("long x = 3; P((int)x);", null)]
+    [InlineData("int x = 3; P<long>((short)x);", null)]
+    [InlineData("int x = 3; P<long?>(x);", null)]
+    [InlineData("int? x = 3; P<long?>(x);", null)]
+    [InlineData("int x = 3; P<nint>(x);", null)]
+    [InlineData("nint x = 3; P<long>(x);", null)]
+    [InlineData("nuint x = 3; P<double>(x);", null)]
+    [InlineData("int x = 3; P((System.DayOfWeek)x);", null)]
+    [InlineData("System.DayOfWeek x = System.DayOfWeek.Monday; P((int)x);", null)]
+    [InlineData("int x = 3; P<Wrapper>(x);", null)]
+    [InlineData("short x = 3; P<Wrapper>(x);", null)]
     public void TryGetConstantValue_ReturnsTheValuesOfTheExecution(string body, object? expectedValue)
     {
         var compilation = CreateCompilation($$"""
@@ -1328,6 +1371,52 @@ public sealed class RoslynHelperTests
         Assert.Equal(SpecialType.System_Decimal, read.GetActualType(default)?.SpecialType);
         Assert.True(read.TryGetConstantValue(out var value, default));
         Assert.Equal(3m, value);
+    }
+
+    [Theory]
+    [InlineData("int x = 3;", "3")]
+    [InlineData("ulong x = ulong.MaxValue;", "18446744073709551615")]
+    [InlineData("int y = -3; long x = y;", "-3")]
+    public void TryGetConstantValue_AppliesTheImplicitNumericConversionsToDecimal(string body, string expectedValue)
+    {
+        var compilation = CreateCompilation($$"""
+            public class Sample
+            {
+                private static void P(decimal value) { }
+
+                public void M()
+                {
+                    {{body}}
+                    P(x);
+                }
+            }
+            """);
+        var read = GetArgumentOperation(GetSemanticModel(compilation), "P");
+
+        Assert.Equal(SpecialType.System_Decimal, read.GetActualType(default)?.SpecialType);
+        Assert.True(read.TryGetConstantValue(out var value, default));
+        Assert.Equal(decimal.Parse(expectedValue, CultureInfo.InvariantCulture), value);
+    }
+
+    [Fact]
+    public void TryGetConstantValue_WithoutDataFlowAnalysis_DoesNotApplyTheNumericConversionsToTheValueOfALocal()
+    {
+        var compilation = CreateCompilation("""
+            public class Sample
+            {
+                private static void P(long value) { }
+
+                public void M()
+                {
+                    int x = 3;
+                    P(x);
+                }
+            }
+            """);
+        var read = GetArgumentOperation(GetSemanticModel(compilation), "P");
+
+        Assert.False(read.TryGetConstantValue(useDataFlowAnalysis: false, out var value, default));
+        Assert.Null(value);
     }
 
     [Theory]
@@ -3683,15 +3772,21 @@ public sealed class RoslynHelperTests
     private static IEnumerable<ExpressionSyntax> GetArguments(SemanticModel semanticModel, string methodName)
     {
         return semanticModel.SyntaxTree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
-            .Where(invocation => invocation.Expression is IdentifierNameSyntax name && name.Identifier.ValueText == methodName)
+            .Where(invocation => invocation.Expression is SimpleNameSyntax name && name.Identifier.ValueText == methodName)
             .Select(invocation => invocation.ArgumentList.Arguments.Single().Expression);
     }
 
-    /// <summary>Gets the operation of the argument of the only call of a method.</summary>
+    /// <summary>Gets the operation of the argument of the only call of a method, with its conversion to the type of the parameter.</summary>
     private static IOperation GetArgumentOperation(SemanticModel semanticModel, string methodName)
     {
         var operation = semanticModel.GetOperation(GetArguments(semanticModel, methodName).Single());
         Assert.NotNull(operation);
+
+        // GetOperation never returns an implicit operation
+        while (operation.Parent is IConversionOperation { IsImplicit: true } conversion)
+        {
+            operation = conversion;
+        }
 
         return operation;
     }

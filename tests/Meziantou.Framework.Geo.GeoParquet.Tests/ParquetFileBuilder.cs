@@ -67,6 +67,7 @@ internal sealed class ParquetFileBuilder
         yield return ("missing-rows", MissingRows(int.MaxValue));
         yield return ("wide-byte-stream-split-nulls", WideByteStreamSplitNulls());
         yield return ("large-dictionary-value", LargeDictionaryValue(valueLength: 200_000, rowCount: 20_000));
+        yield return ("large-dictionary-geometry", LargeDictionaryGeometry(pointCount: 1_000, rowCount: 20_000));
         yield return ("boolean-dictionary", BooleanDictionary(length: 100));
         yield return ("large-delta-prefix", LargeDeltaPrefix(valueLength: 100_000, rowCount: 4_000));
         yield return ("overlapping-column-chunks", OverlappingColumnChunks());
@@ -236,6 +237,22 @@ internal sealed class ParquetFileBuilder
             .AddRowGroup(rowCount,
                 Geometry() with { Page = indexes, Dictionary = Geometry(Point(1, 2)).Page, DictionaryCount = 1, Encoding = 8 },
                 new Column("value", ByteArray, indexes) { Dictionary = [.. Int32Bytes(valueLength), .. new byte[valueLength]], DictionaryCount = 1, Encoding = 8 })
+            .Build();
+    }
+
+    /// <summary>A column of lines, whose rows are all the same value of a dictionary: its points go from (0, 0) to (1, 1).</summary>
+    public static byte[] LargeDictionaryGeometry(int pointCount, int rowCount)
+    {
+        var line = new List<byte>([1, 2, 0, 0, 0, .. Int32Bytes(pointCount)]);
+        for (var i = 0; i < pointCount; i++)
+        {
+            var value = DoubleBytes((double)i / (pointCount - 1));
+            line.AddRange(value);
+            line.AddRange(value);
+        }
+
+        return new ParquetFileBuilder(Geo)
+            .AddRowGroup(rowCount, Geometry() with { Page = [1, .. Varint((ulong)rowCount << 1), 0], Dictionary = Geometry([.. line]).Page, DictionaryCount = 1, Encoding = 8 })
             .Build();
     }
 

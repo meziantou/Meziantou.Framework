@@ -471,10 +471,8 @@ public class NewApiReflectionPocoTests
 
     private sealed class MemberSelectionModel
     {
-#pragma warning disable CA1051 // The test needs public fields
         public int Field = 1;
         public readonly int ReadOnlyField = 2;
-#pragma warning restore CA1051
 
         public int GetOnly { get; } = 3;
 

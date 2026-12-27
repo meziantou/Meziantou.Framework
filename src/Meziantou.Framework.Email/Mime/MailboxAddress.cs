@@ -21,7 +21,7 @@ public sealed class MailboxAddress : IEquatable<MailboxAddress>
     /// <summary>Gets the address, without angle brackets, comments and spaces between its tokens. A local part that is a quoted string keeps its quotes, such as <c>"john doe"@example.com</c>, as they are part of the address.</summary>
     public string Address { get; }
 
-    /// <summary>Parses a list of addresses, such as the value of a To header. The groups are flattened, and invalid entries are skipped.</summary>
+    /// <summary>Parses a list of addresses, such as the value of a To header. The groups are flattened, and the entries that have no address, or several words after the <c>@</c>, are skipped.</summary>
     /// <param name="value">The value, with its encoded words.</param>
     /// <returns>The addresses.</returns>
     public static IReadOnlyList<MailboxAddress> ParseList(string? value)
@@ -58,9 +58,11 @@ public sealed class MailboxAddress : IEquatable<MailboxAddress>
             var phrase = tokenizer.ReadPhrase("<,:;");
             if (tokenizer.IsAtEnd || tokenizer.Current is ',' or ';')
             {
-                // An invalid bare address, possibly with spaces in it
+                // An invalid bare address, possibly with spaces in its local part. The words after the @ are not joined: the
+                // domain would be one that the header does not have.
+                var at = phrase.IndexOf('@', StringComparison.Ordinal);
                 var address = phrase.Replace(" ", "", StringComparison.Ordinal);
-                if (address.Length > 0)
+                if (address.Length > 0 && (at < 0 || !phrase.AsSpan(at).Contains(' ')))
                 {
                     result.Add(new MailboxAddress(GetLastComment(value.AsSpan(start, tokenizer.Position - start)), address));
                 }

@@ -60,6 +60,7 @@ Assert.Equal(14, request.Content.Headers.ContentLength);
 - `Content-Length` and `Content-Encoding` are not copied: they describe the bytes as they were sent, and the content holds the decoded body. The recorded values stay available in the archive.
 - When the archive has no `Content-Type` header, the MIME type of the body is used.
 - When the archive lists cookies but has no `Cookie` header, a `Cookie` header is built from the list.
+- A header, a cookie or a MIME type that contains a carriage return, a line feed or a NUL character is skipped, as a header whose name is not valid: HTTP cannot send it as one header. The recorded values stay available in the archive. Bodies can contain any character.
 
 ### Bodies
 

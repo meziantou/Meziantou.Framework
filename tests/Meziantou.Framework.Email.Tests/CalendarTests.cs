@@ -873,6 +873,81 @@ public sealed class CalendarTests
         Assert.Equal(written, copy.ToString());
     }
 
+    [Theory]
+    [InlineData("A;B=\r\n =\r\n :b=\r\nc", "A;B==:b=")]
+    [InlineData("A;ENCODING=QUOTED-\r\n PRINTABLE:b=\r\nc", "A:bc")]
+    [InlineData("A;X=\":=\r\n =\";ENCODING=QUOTED-PRINTABLE:b=\r\nc", "A;X=\":==\":bc")]
+    [InlineData("A;X=\":\r\n \";QUOTED-PRINTABLE:=\r\n:=\r\n:", "A;X=\":\":::")]
+    public void ICalendar_ValueThatStartsAfterFoldedLines(string text, string expected)
+    {
+        var calendar = VCalendar.Parse("BEGIN:VCALENDAR\r\n" + text + "\r\nEND:VCALENDAR\r\n").Single();
+        Assert.Equal(expected, calendar.Properties.FirstOrDefault(property => property.Name == "A")?.ToString() ?? "");
+    }
+
+    [Theory]
+    [InlineData("VCARD")]
+    [InlineData("VCALENDAR")]
+    public void ContentLine_ManyFoldedLinesWithoutValue(string name)
+    {
+        // Each part of the line ends with "=", which is a soft line break only in a value: its start is searched once
+        var text = "BEGIN:" + name + "\r\nA=\r\n" + string.Concat(Enumerable.Repeat(" =\r\n", 50_000)) + "END:" + name + "\r\n";
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(1, name == "VCARD" ? VCard.Parse(text).Count : VCalendar.Parse(text).Count);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
+    }
+
+    [Fact]
+    public void ToMapiAppointmentBuilder_SeriesWithTheSameUid()
+    {
+        const string Occurrences = "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260102T080000Z\r\nDTSTART:20260102T100000Z\r\nSUMMARY:Utc\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=T:20260103T090000\r\nDTSTART:20260103T100000Z\r\nSUMMARY:Local\r\nSEQUENCE:2\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;VALUE=DATE:20260103\r\nDTSTART:20260103T110000Z\r\nSUMMARY:Date\r\nSEQUENCE:1\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;VALUE=DATE:20260104\r\nDTSTART:20260104T110000Z\r\nSUMMARY:Date\r\nEND:VEVENT\r\n";
+        string[] series =
+        [
+            "DTSTART;TZID=T:20260101T090000", "DTSTART:20260101T080000Z", "DTSTART;TZID=U:20260101T080000", "DTSTART;TZID=T:20260101T100000",
+            "DTSTART;VALUE=DATE:20260101", "DTSTART:20260101T090000", "DTSTART;TZID=T:20260101T090000",
+        ];
+        var timeZones = CreateFixedTimeZone("T", "+0100") + CreateFixedTimeZone("U", "+0000");
+        var calendar = CreateCalendar(timeZones + string.Concat(series.Select(CreateSeries)) + Occurrences);
+        for (var i = 0; i < 2; i++)
+        {
+            var actual = calendar.Events.Take(series.Length).Select(Describe).ToList();
+
+            // Each series gives the same result as when it is alone in its calendar
+            Assert.Equal(series.Select(start => Describe(CreateCalendar(timeZones + CreateSeries(start) + Occurrences).Events.First())), actual);
+        }
+
+        Assert.Equal("20260102:Utc 20260103:Local 20260104:Date", Describe(calendar.Events.First()));
+
+        // The occurrences and the time zones can change after they are read
+        calendar.Events.Last().Status = "CANCELLED";
+        Assert.Equal("20260102:Utc 20260103:Local 20260104:-", Describe(calendar.Events.First()));
+        calendar.Events.Last(ev => ev.Summary == "Date" && ev.Sequence == 1).SetValue("SEQUENCE", "3");
+        Assert.Equal("20260102:Utc 20260103:Date 20260104:-", Describe(calendar.Events.First()));
+        calendar.FindTimeZone("T")!.Components[0].GetProperty("TZOFFSETTO")!.Value = "+0200";
+        Assert.Equal("20260103:Date 20260104:-", Describe(calendar.Events.First()));
+
+        static string CreateSeries(string start) => "BEGIN:VEVENT\r\nUID:a\r\n" + start + "\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\n";
+
+        static string Describe(VEvent ev)
+        {
+            var pattern = ev.ToMapiAppointmentBuilder().Recurrence!;
+            return string.Join(' ', pattern.DeletedInstanceDates.Select(date => date.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + ":" + (pattern.Exceptions.FirstOrDefault(exception => exception.OriginalStartDate.Date == date)?.Subject ?? "-")));
+        }
+    }
+
+    [Fact]
+    public void ToMapiAppointmentBuilder_ManySeriesWithTheSameUid()
+    {
+        // The occurrences are read once for the 1,000 series
+        var calendar = CreateCalendar(string.Concat(Enumerable.Repeat("BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20260101T080000Z\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\n", 1000))
+            + string.Concat(Enumerable.Repeat("BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260102T080000Z\r\nDTSTART:20260102T100000Z\r\nEND:VEVENT\r\n", 1000)));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.All(calendar.Events.Take(1000), ev => Assert.Single(ev.ToMapiAppointmentBuilder().Recurrence!.Exceptions));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
+    }
+
     private static string CreateDailyTimeZone(int observances) => "BEGIN:VTIMEZONE\r\nTZID:T\r\n"
         + string.Concat(Enumerable.Repeat("BEGIN:STANDARD\r\nDTSTART:19990101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=DAILY\r\nEND:STANDARD\r\n", observances))
         + "END:VTIMEZONE\r\n";

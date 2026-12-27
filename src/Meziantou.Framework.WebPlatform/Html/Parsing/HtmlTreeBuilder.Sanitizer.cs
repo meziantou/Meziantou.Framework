@@ -96,7 +96,7 @@ internal sealed partial class HtmlTreeBuilder
 
                 // A custom element reaction may have inserted the element in the tree (e.g. in one of its descendants): the
                 // element is not inserted in one of its descendants, which would create a cycle
-                if (element.ParentNode is null && !element.IsHostIncludingInclusiveAncestorOf(parent) &&
+                if (element.ParentNode is null && !WouldCreateCycle(element, parent) &&
                     !(parent is Document document && document.DocumentElement is not null) && !IsDisplaced(parent, referenceChild))
                 {
                     parent.InsertBeforeCore(element, referenceChild);

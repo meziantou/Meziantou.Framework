@@ -56,6 +56,10 @@ public sealed class HtmlParserOptions
     // before the parser runs so that the element tasks queued while parsing run in the event loop of its window
     internal Document? OriginDocument { get; init; }
 
+    // Whether the parser fills the selectedcontent elements with a copy of the selected options. A library that only reads the
+    // markup does not need the copies, which the browser makes again when it parses the output.
+    internal bool UpdatesSelectedContent { get; init; } = true;
+
     /// <summary>
     /// Gets or sets the custom element registry of the parsed document, which defines the custom elements the parser creates
     /// (see <see cref="Dom.CustomElementRegistry"/>). The default is null: the document has no registry, and custom elements are
@@ -69,7 +73,8 @@ public sealed class HtmlParserOptions
     /// browsers). When the parser would create more elements, it throws an <see cref="HtmlParserLimitExceededException"/>.
     /// The number of elements is not bounded by the length of the markup: the parser recreates the open formatting
     /// elements (<c>b</c>, <c>i</c>, <c>a</c>, …) in each new block, so a few kilobytes of markup can create millions
-    /// of elements. Set a limit when the markup comes from an untrusted source.
+    /// of elements. The copies of the selected options in the <c>selectedcontent</c> elements are counted too. Set a limit
+    /// when the markup comes from an untrusted source.
     /// </summary>
     public int? MaxElementCount
     {
@@ -88,9 +93,9 @@ public sealed class HtmlParserOptions
     /// <summary>
     /// Gets or sets the maximum number of elements that are open at the same time, or null for no limit (the default). When
     /// the markup nests more elements, the parser throws an <see cref="HtmlParserLimitExceededException"/>. The root
-    /// <c>html</c> element is not counted. Many tags make the parser search the open elements, so the time it takes grows
-    /// with the number of elements multiplied by the depth: a few hundred kilobytes of deeply nested markup can take more
-    /// than 20 seconds. Set a limit when the markup comes from an untrusted source.
+    /// <c>html</c> element is not counted. The elements that are not closed are nested in one another, so a short markup can
+    /// create a very deep tree, in which the operations that visit the ancestors of a node are slow. Set a limit when the
+    /// markup comes from an untrusted source.
     /// </summary>
     public int? MaxDepth
     {
@@ -575,9 +580,7 @@ public sealed class HtmlDocumentParser
         {
             next = chunks.MoveNextAsync();
         }
-#pragma warning disable CA1031 // An exception of the response ends the input
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             next = ValueTask.FromException<bool>(ex);
         }
@@ -702,7 +705,10 @@ public sealed class HtmlDocumentParser
         builder.MaxElementCount = limits?.MaxElementCount;
         builder.MaxDepth = limits?.MaxDepth;
         builder.MaxTotalAttributeLength = limits?.MaxTotalAttributeLength;
+        builder.UpdatesSelectedContent = limits?.UpdatesSelectedContent ?? true;
+        builder.OwnsTree = true;
         builder.Run();
+        builder.CompleteSelectedContentCopies();
         return fragment;
     }
 
@@ -805,6 +811,8 @@ public sealed class HtmlDocumentParser
             MaxElementCount = _options.MaxElementCount,
             MaxDepth = _options.MaxDepth,
             MaxTotalAttributeLength = _options.MaxTotalAttributeLength,
+            UpdatesSelectedContent = _options.UpdatesSelectedContent,
+            OwnsTree = endOfFile && document.BrowsingContext is null,
         };
 
         // https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inhead: the meta element found by the prescan after
@@ -853,6 +861,11 @@ public sealed class HtmlDocumentParser
         {
             WebPlatformTelemetry.StopParse(measure, WebPlatformTelemetry.HtmlDocumentType, ex);
             throw;
+        }
+
+        if (builder.OwnsTree)
+        {
+            builder.CompleteSelectedContentCopies();
         }
 
         WebPlatformTelemetry.StopParse(measure, WebPlatformTelemetry.HtmlDocumentType, exception: null);

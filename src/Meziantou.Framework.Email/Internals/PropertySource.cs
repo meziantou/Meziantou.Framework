@@ -17,6 +17,9 @@ internal abstract class PropertySource
 
     public abstract long GetSize(RawProperty property);
 
+    /// <summary>Gets an object that identifies the data of a property in the file, or <see langword="null"/> when no other property can have the same data. Two properties whose keys are equal have the same value.</summary>
+    public virtual object? GetContentKey(RawProperty property) => null;
+
     public virtual Stream OpenRead(RawProperty property) => new MemoryStream(ReadBytes(property), writable: false);
 
     public object? Decode(RawProperty property, Encoding string8Encoding)

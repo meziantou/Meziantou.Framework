@@ -49,43 +49,43 @@ public static partial class PdfFuzzTargets
             var bounds = program.GetPath(i)?.GetTightBounds();
             FuzzAssert.True(bounds is { } value && Math.Abs(value.Width - (sizes[i] + 1)) < 1e-6 && Math.Abs(value.Height - (sizes[i] + 1)) < 1e-6, $"The glyph {i} has the bounds {bounds}, not a side of {sizes[i] + 1}");
         }
+    }
 
-        static byte[] Shorts(params int[] values)
+    private static byte[] Shorts(params int[] values)
+    {
+        var result = new byte[values.Length * 2];
+        for (var i = 0; i < values.Length; i++)
         {
-            var result = new byte[values.Length * 2];
-            for (var i = 0; i < values.Length; i++)
-            {
-                BinaryPrimitives.WriteInt16BigEndian(result.AsSpan(i * 2), (short)values[i]);
-            }
-
-            return result;
+            BinaryPrimitives.WriteInt16BigEndian(result.AsSpan(i * 2), (short)values[i]);
         }
 
-        static byte[] CreateSquareGlyph(int side) => [.. Shorts(1, 0, 0, side, side, 3, 0), 1, 1, 1, 1, .. Shorts(0, side, 0, -side, 0, 0, side, 0), 0, 0];
+        return result;
+    }
 
-        static byte[] CreateProgram(byte[][] glyphs, int[] order)
+    private static byte[] CreateSquareGlyph(int side) => [.. Shorts(1, 0, 0, side, side, 3, 0), 1, 1, 1, 1, .. Shorts(0, side, 0, -side, 0, 0, side, 0), 0, 0];
+
+    private static byte[] CreateProgram(byte[][] glyphs, int[] order, params (string Tag, byte[] Data)[] metrics)
+    {
+        var locations = new int[glyphs.Length + 1];
+        var glyf = new List<byte>();
+        foreach (var glyph in order)
         {
-            var locations = new int[glyphs.Length + 1];
-            var glyf = new List<byte>();
-            foreach (var glyph in order)
-            {
-                locations[glyph] = glyf.Count / 2;
-                glyf.AddRange(glyphs[glyph]);
-            }
-
-            locations[^1] = glyf.Count / 2;
-            (string Tag, byte[] Data)[] tables = [("glyf", [.. glyf]), ("head", [.. new byte[18], .. Shorts(1000), .. new byte[34]]), ("loca", Shorts(locations)), ("maxp", Shorts(0, 1, glyphs.Length))];
-            var directory = new List<byte>(Shorts(0, 1, tables.Length, 0, 0, 0));
-            var data = new List<byte>();
-            foreach (var (tag, table) in tables)
-            {
-                directory.AddRange(Encoding.Latin1.GetBytes(tag));
-                directory.AddRange(Shorts(0, 0, 0, 12 + (tables.Length * 16) + data.Count, 0, table.Length));
-                data.AddRange(table);
-            }
-
-            return [.. directory, .. data];
+            locations[glyph] = glyf.Count / 2;
+            glyf.AddRange(glyphs[glyph]);
         }
+
+        locations[^1] = glyf.Count / 2;
+        (string Tag, byte[] Data)[] tables = [("glyf", [.. glyf]), ("head", [.. new byte[18], .. Shorts(1000), .. new byte[34]]), ("loca", Shorts(locations)), ("maxp", Shorts(0, 1, glyphs.Length)), .. metrics];
+        var directory = new List<byte>(Shorts(0, 1, tables.Length, 0, 0, 0));
+        var data = new List<byte>();
+        foreach (var (tag, table) in tables)
+        {
+            directory.AddRange(Encoding.Latin1.GetBytes(tag));
+            directory.AddRange(Shorts(0, 0, 0, 12 + (tables.Length * 16) + data.Count, 0, table.Length));
+            data.AddRange(table);
+        }
+
+        return [.. directory, .. data];
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetGlyphOrderSeeds()
@@ -94,6 +94,81 @@ public static partial class PdfFuzzTargets
         yield return ("reversed", [1, 99, 199, 49, 49]);
         yield return ("rotated", [6, 10, 20, 30, 40, 50, 60]);
         yield return ("rotated-reversed", [7, 10, 20, 30, 40, 50, 60]);
+    }
+
+    /// <summary>
+    /// The horizontal metrics of a TrueType program. The first byte is the number of glyphs with an advance width, the second
+    /// one the number of bytes that the table lacks, and each
+    /// other byte the side bearing of a glyph, whose outline starts at 0: the bearing places the outline, and a glyph whose
+    /// bearing is not in the table keeps its coordinates. The size of the glyphs does not change.
+    /// </summary>
+    [FuzzTarget("pdf-truetype-side-bearings", MaxLength = 256)]
+    [FuzzSeedSource(nameof(GetSideBearingSeeds))]
+    internal static void TrueTypeSideBearings(byte metricCount, byte missing, ReadOnlySpan<byte> bearings)
+    {
+        if (bearings.IsEmpty)
+            return;
+
+        var glyphs = new byte[bearings.Length][];
+        var hmtx = new List<byte>();
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            glyphs[i] = CreateSquareGlyph(100);
+            hmtx.AddRange(i < metricCount ? Shorts(100, (sbyte)bearings[i]) : Shorts((sbyte)bearings[i]));
+        }
+
+        var length = Math.Max(0, hmtx.Count - missing);
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var program = TrueTypeFontProgram.Read(CreateProgram(glyphs, [.. Enumerable.Range(0, glyphs.Length)], ("hhea", [.. new byte[34], .. Shorts(metricCount)]), ("hmtx", [.. hmtx.Take(length)])), cache);
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            var end = i < metricCount ? (i + 1) * 4 : (metricCount * 4) + ((i - metricCount + 1) * 2);
+            var expected = metricCount > 0 && end <= length ? (sbyte)bearings[i] : 0;
+            var bounds = program.GetPath(i)?.GetTightBounds();
+            FuzzAssert.True(bounds is { } value && Math.Abs(value.Left - expected) < 1e-6 && Math.Abs(value.Width - 100) < 1e-6, $"The glyph {i} has the bounds {bounds}, not the left {expected}");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetSideBearingSeeds()
+    {
+        yield return ("all", [3, 0, 80, 0, 246]);
+        yield return ("shared-width", [1, 0, 80, 10, 20, 30]);
+        yield return ("truncated", [2, 3, 80, 10, 20, 30]);
+        yield return ("no-metrics", [0, 0, 80, 10]);
+    }
+
+    /// <summary>
+    /// The keys of an inline image. Each byte writes a key, abbreviated or not, with its position as the value: the last
+    /// abbreviated key wins over the full keys, wherever they are.
+    /// </summary>
+    [FuzzTarget("pdf-inline-image-keys", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetInlineImageKeySeeds))]
+    internal static void InlineImageKeys(ReadOnlySpan<byte> data)
+    {
+        (string Abbreviation, string Name)[] keys = [("W", "Width"), ("H", "Height"), ("BPC", "BitsPerComponent"), ("CS", "ColorSpace"), ("D", "Decode"), ("DP", "DecodeParms"), ("F", "Filter"), ("IM", "ImageMask"), ("I", "Interpolate")];
+        var inline = new PdfDictionary();
+        for (var i = 0; i < data.Length; i++)
+        {
+            var (abbreviation, name) = keys[(data[i] >> 1) % keys.Length];
+            inline[PdfName.Create((data[i] & 1) == 0 ? abbreviation : name)] = PdfInteger.Get(i);
+        }
+
+        foreach (var expanded in (PdfDictionary[])[PdfImageOccurrence.ExpandInlineKeys(inline), PdfImageOccurrence.ExpandInlineDictionary(inline)])
+        {
+            foreach (var (abbreviation, name) in keys)
+            {
+                var expected = inline[PdfName.Create(abbreviation)] ?? inline[PdfName.Create(name)];
+                FuzzAssert.Equal((expected as PdfInteger)?.Value, (expanded[PdfName.Create(name)] as PdfInteger)?.Value, $"The value of {name}");
+                FuzzAssert.True(expanded[PdfName.Create(abbreviation)] is null, $"The key {abbreviation} is not expanded");
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetInlineImageKeySeeds()
+    {
+        yield return ("abbreviated-first", [0, 2, 4, 1, 3, 5]);
+        yield return ("full-first", [1, 3, 5, 0, 2, 4]);
+        yield return ("full-only", [1, 3, 5, 7, 9, 11, 13, 15, 17]);
     }
 
     /// <summary>
@@ -150,6 +225,7 @@ public static partial class PdfFuzzTargets
         yield return ("notdef-last", Create("first", "last", ".notdef"));
         yield return ("duplicate", Create(".notdef", "A", "A"));
         yield return ("empty", []);
+        yield return ("two-subroutine-arrays", [.. "dup /Private 2 dict dup begin\n/lenIV -1 def\n/Subrs 1 array\ndup 0 1 RD \u000B NP\n/Subrs 1 array\ndup 0 1 RD \u000B NP\n"u8, .. Create(".notdef", "A")]);
 
         byte[] Create(params string[] names)
         {
@@ -171,10 +247,11 @@ public static partial class PdfFuzzTargets
     [FuzzSeedSource(nameof(GetGbkSeeds))]
     internal static void GbkTrueTypeFont(ReadOnlySpan<byte> text)
     {
-        var simple = PdfFontDecoder.Create(new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfNames.TrueType, [PdfNames.BaseFont] = PdfName.Create("\u00CB\u00CE\u00CC\u00E5") });
+        var cache = new DerivedObjectCache();
+        var simple = PdfFontDecoder.Create(new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfNames.TrueType, [PdfNames.BaseFont] = PdfName.Create("\u00CB\u00CE\u00CC\u00E5") }, cache);
         var collection = new PdfDictionary { [PdfName.Create("Registry")] = PdfString.FromText("Adobe"), [PdfName.Create("Ordering")] = PdfString.FromText("GB1"), [PdfName.Create("Supplement")] = PdfInteger.Get(2) };
         var descendant = new PdfDictionary { [PdfNames.Subtype] = PdfName.Create("CIDFontType2"), [PdfName.Create("CIDSystemInfo")] = collection };
-        var composite = PdfFontDecoder.Create(new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfName.Create("Type0"), [PdfNames.Encoding] = PdfName.Create("GBK-EUC-H"), [PdfNames.DescendantFonts] = new PdfArray(descendant) });
+        var composite = PdfFontDecoder.Create(new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfName.Create("Type0"), [PdfNames.Encoding] = PdfName.Create("GBK-EUC-H"), [PdfNames.DescendantFonts] = new PdfArray(descendant) }, cache);
         FuzzAssert.True(simple is GbkFontDecoder, "The font is not recognized by its name");
 
         while (!text.IsEmpty)

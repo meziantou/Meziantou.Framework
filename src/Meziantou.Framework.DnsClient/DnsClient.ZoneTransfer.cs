@@ -167,7 +167,6 @@ public sealed partial class DnsClient
 
         public int MessageCount { get; private set; }
 
-        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The session owns the connection, the verifier and the token source")]
         public static async Task<ZoneTransferSession> StartAsync(DnsClient client, IDnsStreamTransport transport, DnsQueryMessage message, uint? currentSerial, CancellationToken cancellationToken)
         {
             // Encoded for each connection: the TSIG signature and the cookie are those of the attempt

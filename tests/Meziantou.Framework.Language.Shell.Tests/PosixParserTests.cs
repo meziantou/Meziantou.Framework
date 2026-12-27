@@ -1546,4 +1546,45 @@ public sealed class PosixParserTests
         thread.Start();
         thread.Join();
     }
+
+    [Theory]
+    [InlineData("ls *\\\n*", "bash")]
+    [InlineData("ls *\\\n*", "zsh")]
+    [InlineData("ls *\\\r\n*", "sh")]
+    [InlineData("ls a*\\\n\\\n*b", "bash")]
+    public void LineContinuationInARecursiveGlob_DoesNotEndTheWord(string text, string dialect)
+    {
+        var root = ParseDialect(text, dialect).GetRoot();
+
+        var command = Assert.Single(root.DescendantNodes().OfType<ShellCommandSyntax>());
+        Assert.Single(command.Arguments);
+        var glob = Assert.Single(root.DescendantNodes().OfType<ShellGlobSyntax>());
+        Assert.Equal(SyntaxKind.AsteriskAsteriskToken, glob.GlobToken.Kind());
+    }
+
+    // Four times the input takes about four times the time when linear, and sixteen times when quadratic.
+    [Theory]
+    [InlineData("\\\n*", "bash")]
+    [InlineData("\\\n*", "zsh")]
+    [InlineData("\\\n*", "sh")]
+    [InlineData("a[)", "bash")]
+    [InlineData("a[)", "zsh")]
+    [InlineData("*(", "zsh")]
+    public void RepeatedText_IsParsedInLinearTime(string unit, string dialect)
+    {
+        Measure(1_000);
+        var small = Measure(5_000);
+        var large = Measure(20_000);
+        Assert.True(large < (8 * small) + TimeSpan.FromMilliseconds(200), $"5,000 repetitions took {small}, 20,000 repetitions took {large}");
+
+        TimeSpan Measure(int count)
+        {
+            var text = string.Concat(Enumerable.Repeat(unit, count));
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            var tree = ParseDialect(text, dialect);
+            var elapsed = stopwatch.Elapsed;
+            Assert.Equal(text, tree.GetRoot().ToFullString());
+            return elapsed;
+        }
+    }
 }

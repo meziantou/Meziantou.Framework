@@ -1,9 +1,7 @@
 namespace Meziantou.Framework.WasmEngine.Wasi;
 
 /// <summary>The error codes of WASI Preview 1 (<c>errno</c>), returned by its functions.</summary>
-#pragma warning disable CA1028 // The values are the 16-bit codes of WASI
 public enum WasiErrno : ushort
-#pragma warning restore CA1028
 {
     /// <summary>No error occurred.</summary>
     Success = 0,

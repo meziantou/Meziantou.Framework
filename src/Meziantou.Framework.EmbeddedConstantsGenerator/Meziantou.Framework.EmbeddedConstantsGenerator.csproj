@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFramework);netstandard2.0</TargetFrameworks>
     <IsTrimmable>false</IsTrimmable>
-    <Version>1.0.7</Version>
+    <Version>1.0.8</Version>
     <Description>MSBuild task for embedding text and binary files as C# constants</Description>
     <PackageTags>msbuild, source-generator, constants, embedded-resources, codegen</PackageTags>
 
@@ -29,6 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/CSharpByteLiteral.cs" Link="CSharpByteLiteral.cs" />
     <Compile Include="../../common/MSBuildMultiThreadableTaskAttribute.cs" Link="MSBuildMultiThreadableTaskAttribute.cs" />
   </ItemGroup>
 

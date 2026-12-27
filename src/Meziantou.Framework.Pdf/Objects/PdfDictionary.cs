@@ -63,6 +63,15 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
         _isFieldTracked = true;
     }
 
+    /// <summary>Reports a change that is not one of the entries of the dictionary: its stream has other data, or another object replaces it.</summary>
+    internal void ReportChange()
+    {
+        if (_isTracked)
+        {
+            PdfObjectChangeTracker.ReportChange(_changeScope);
+        }
+    }
+
     private void SetChangeScope(byte scope) => _changeScope = PdfObjectChangeTracker.Combine(scope, _isTracked || _isFieldTracked ? _changeScope : null);
 
     /// <summary>Gets or sets the value of an entry, as it is stored: it may be a <see cref="PdfReference"/>.</summary>

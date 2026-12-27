@@ -294,6 +294,7 @@ dotCover.Output.xml
 
 artifacts/
 **/__snapshots__/*.actual.*
+**/__snapshots__/*.diff.*
 *.lscache
 .DS_Store
 

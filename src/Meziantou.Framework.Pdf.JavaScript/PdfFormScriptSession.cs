@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.Pdf.Objects;
@@ -12,11 +13,12 @@ namespace Meziantou.Framework.Pdf.JavaScript;
 /// <remarks>
 /// <para>
 /// The scripts never run implicitly: opening a document and setting <see cref="PdfFormField.Value"/> run none. The
-/// document-level scripts (<see cref="PdfDocument.JavaScripts"/>) run once, when the session is created; the open action
-/// never runs.
+/// document-level scripts (<see cref="PdfDocument.JavaScripts"/>) run once, when the session is created, and a script that
+/// has several names runs under the first one only; the open action never runs.
 /// </para>
 /// <para>
-/// The scripts run in a realm of their own, with the limits of the options. They see the <c>event</c> object, the fields
+/// The scripts run in a realm of their own, with the limits of the options, for each script and for all the scripts of an
+/// operation (the creation of the session, a call that sets values or calculates). They see the <c>event</c> object, the fields
 /// (<c>this.getField</c>), the AF functions of the viewers (<c>AFSimple_Calculate</c>, <c>AFNumber_Format</c>...),
 /// <c>util.printf</c>, <c>util.printd</c>, <c>util.scand</c> and <c>app.alert</c>. The functions that reach outside of
 /// the form (submit, mail, print, open a URL or a document, menu items) do nothing, and are reported in the diagnostics.
@@ -30,10 +32,13 @@ public sealed class PdfFormScriptSession : IDisposable
     private static readonly Lazy<JsPreparedScript> Prelude = new(() => JsPreparedScript.Parse(ReadResource("Prelude.js")));
     private static readonly Lazy<JsPreparedScript> FormApi = new(() => JsPreparedScript.Parse(ReadResource("FormApi.js")));
 
+    // The diagnostics of an operation, and the characters of the message of a diagnostic: what a script writes is not kept beyond
+    private const int MaxDiagnostics = 1000;
+    private const int MaxDiagnosticMessageLength = 4096;
+
     private readonly PdfInteractiveForm _form;
     private readonly PdfFormScriptOptions _options;
     private readonly JsEngine _engine;
-    private readonly JsExecutionLimits _limits;
     private readonly JsRealm _realm;
     private readonly JsValue _document;
     private readonly JsValue _makeEvent;
@@ -42,6 +47,11 @@ public sealed class PdfFormScriptSession : IDisposable
     // By field dictionary: each read of the fields of the form creates other PdfFormField instances
     private Dictionary<PdfDictionary, PdfFormFieldChange>? _changes;
     private List<PdfFormFieldChange>? _changeOrder;
+    // What the scripts of the running operation may still use
+    private TimeSpan _remainingTime;
+    private long _remainingStatements;
+    private long _remainingMemory;
+    private bool _isOperationStopped;
     private PdfFormScriptEvent _currentEvent;
     private string? _currentField;
     private bool _isRunning;
@@ -51,15 +61,6 @@ public sealed class PdfFormScriptSession : IDisposable
     {
         _form = form;
         _options = options;
-        // The limits apply to each script of the form (an execution scope), not to the functions of the viewers the
-        // session defines first
-        _limits = new JsExecutionLimits
-        {
-            Timeout = options.Timeout,
-            MaxStatements = options.MaxStatements,
-            MemoryLimit = options.MemoryLimit,
-            CancellationToken = options.CancellationToken,
-        };
         _engine = new JsEngine(new JsEngineOptions
         {
             RecursionLimit = options.RecursionLimit,
@@ -110,10 +111,19 @@ public sealed class PdfFormScriptSession : IDisposable
             _makeEvent = apiObject.GetProperty("makeEvent");
         }
 
-        // The document-level scripts, once (12.6.4.17): they declare the functions the field scripts call
+        // The document-level scripts, once (12.6.4.17): they declare the functions the field scripts call. The names that
+        // refer to the same script object have the same string
+        StartOperation();
+        var executed = new HashSet<string>(ReferenceEqualityComparer.Instance);
         _currentEvent = PdfFormScriptEvent.Document;
         foreach (var (name, script) in form.Document.JavaScripts)
         {
+            if (_isOperationStopped)
+                break;
+
+            if (!executed.Add(script))
+                continue;
+
             _currentField = null;
             Run(() => _realm.Execute(script), name);
         }
@@ -251,7 +261,7 @@ public sealed class PdfFormScriptSession : IDisposable
     private PdfFormScriptResult RunOperation(Func<bool> operation)
     {
         _isRunning = true;
-        _diagnostics = [];
+        StartOperation();
         _changes = new(ReferenceEqualityComparer.Instance);
         _changeOrder = [];
         try
@@ -273,6 +283,9 @@ public sealed class PdfFormScriptSession : IDisposable
         // The format scripts of the fields that changed give the text their appearances show
         foreach (var change in _changeOrder!.ToList())
         {
+            if (_isOperationStopped)
+                break;
+
             if (change.Field.Actions.Format is { } format)
             {
                 var (rc, text) = RunEvent(PdfFormScriptEvent.Format, change.Field, format.Script, GetValue(change.Field) ?? "", source: null);
@@ -293,6 +306,9 @@ public sealed class PdfFormScriptSession : IDisposable
     {
         foreach (var field in _form.CalculationOrder)
         {
+            if (_isOperationStopped)
+                break;
+
             if (field.Actions.Calculate is not { } calculate)
                 continue;
 
@@ -345,15 +361,66 @@ public sealed class PdfFormScriptSession : IDisposable
         return function;
     }
 
+    /// <summary>Starts an operation: its scripts share a budget, and its diagnostics are a new list.</summary>
+    private void StartOperation()
+    {
+        _diagnostics = [];
+        _isOperationStopped = false;
+        _remainingTime = _options.OperationTimeout ?? TimeSpan.FromTicks(Multiply(_options.Timeout.Ticks, 10));
+        _remainingStatements = _options.MaxOperationStatements ?? Multiply(_options.MaxStatements, 10);
+        _remainingMemory = _options.OperationMemoryLimit ?? Multiply(_options.MemoryLimit, 4);
+
+        static long Multiply(long value, int factor) => value > long.MaxValue / factor ? long.MaxValue : value * factor;
+    }
+
+    /// <summary>Runs a script with the limits of a script and what is left of the budget of the operation.</summary>
     private void Run(Func<JsValue> action, string? context)
     {
+        if (_isOperationStopped)
+            return;
+
+        if (_remainingTime <= TimeSpan.Zero || _remainingStatements <= 0 || _remainingMemory <= 0)
+        {
+            _isOperationStopped = true;
+            var limit = _remainingTime <= TimeSpan.Zero ? "time" : _remainingStatements <= 0 ? "statement" : "memory";
+            ReportFailure(PdfFormScriptDiagnosticKind.LimitExceeded, $"The scripts of the operation exceeded their {limit} limit: the next ones do not run", exception: null);
+            return;
+        }
+
+        var limits = new JsExecutionLimits
+        {
+            Timeout = _remainingTime < _options.Timeout ? _remainingTime : _options.Timeout,
+            MaxStatements = Math.Min(_remainingStatements, _options.MaxStatements),
+            MemoryLimit = Math.Min(_remainingMemory, _options.MemoryLimit),
+            CancellationToken = _options.CancellationToken,
+        };
+        var start = Stopwatch.GetTimestamp();
+        JsExecutionScope? scope = null;
         try
         {
-            using var scope = _engine.EnterExecutionScope(_limits);
-            action();
+            try
+            {
+                scope = _engine.EnterExecutionScope(limits);
+                action();
+            }
+            finally
+            {
+                scope?.Dispose();
+                _remainingTime -= Stopwatch.GetElapsedTime(start);
+                _remainingStatements -= scope?.StatementCount ?? 0;
+                _remainingMemory -= scope?.AllocatedBytes ?? 0;
+            }
         }
         catch (JsTerminationException ex)
         {
+            // An allocation is refused before it is made: the script that asks for more than what is left ends the budget
+            if (ex.Reason == JsTerminationReason.MemoryLimit && limits.MemoryLimit < _options.MemoryLimit)
+            {
+                _remainingMemory = 0;
+            }
+
+            // No other script can run once the operation is canceled
+            _isOperationStopped = ex.Reason == JsTerminationReason.Canceled;
             ReportFailure(PdfFormScriptDiagnosticKind.LimitExceeded, ex.Message, ex);
         }
         catch (Exception ex) when (ex is JsException or JsSyntaxErrorException or PdfException)
@@ -362,7 +429,7 @@ public sealed class PdfFormScriptSession : IDisposable
             ReportFailure(PdfFormScriptDiagnosticKind.Error, ex.Message, ex);
         }
 
-        void ReportFailure(PdfFormScriptDiagnosticKind kind, string message, Exception exception)
+        void ReportFailure(PdfFormScriptDiagnosticKind kind, string message, Exception? exception)
         {
             Report(kind, message);
             if (_options.ThrowOnScriptError)
@@ -372,6 +439,20 @@ public sealed class PdfFormScriptSession : IDisposable
 
     private void Report(PdfFormScriptDiagnosticKind kind, string message, string? fieldName = null)
     {
+        if (_diagnostics.Count > MaxDiagnostics)
+            return;
+
+        if (_diagnostics.Count == MaxDiagnostics)
+        {
+            kind = PdfFormScriptDiagnosticKind.LimitExceeded;
+            message = "The operation has too many diagnostics: the next ones are not listed";
+        }
+        else if (message.Length > MaxDiagnosticMessageLength)
+        {
+            // Without the first half of a surrogate pair at the end
+            message = string.Concat(message.AsSpan(0, char.IsHighSurrogate(message[MaxDiagnosticMessageLength - 1]) ? MaxDiagnosticMessageLength - 1 : MaxDiagnosticMessageLength), "…");
+        }
+
         _diagnostics.Add(new PdfFormScriptDiagnostic(kind, _currentEvent, fieldName ?? _currentField, message));
     }
 
@@ -478,6 +559,7 @@ public sealed class PdfFormScriptSession : IDisposable
     {
         var result = new List<JsValue>();
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var visitedKids = new HashSet<PdfArray>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<PdfFormField>();
         if (FindField(name) is { } root)
         {
@@ -495,6 +577,10 @@ public sealed class PdfFormScriptSession : IDisposable
                 result.Add(JsValue.FromString(field.FullName));
                 continue;
             }
+
+            // Several fields can refer to the same array of kids, whose fields are those of the first one
+            if (field.Dictionary.Get<PdfArray>("Kids") is { } kids && !visitedKids.Add(kids))
+                continue;
 
             foreach (var child in field.Children.Reverse())
             {

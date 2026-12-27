@@ -32,7 +32,6 @@ public sealed class ScopedActivityListenerTests
         #endregion
     }
 
-#pragma warning disable xUnit1051
     [Fact]
     public async Task Documentation_GetActivitiesAsync()
     {
@@ -55,7 +54,6 @@ public sealed class ScopedActivityListenerTests
         Assert.Equal(["First", "Second"], names);
         #endregion
     }
-#pragma warning restore xUnit1051
 
     // Every test uses its own ActivitySource, and the listener is restricted to it, so the tests of this class can run in parallel
     private static ActivitySource CreateSource() => new("test-" + Guid.NewGuid().ToString("N"));

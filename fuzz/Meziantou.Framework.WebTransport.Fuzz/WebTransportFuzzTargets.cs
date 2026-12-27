@@ -407,6 +407,43 @@ public static partial class WebTransportFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The first byte gives the capacity of the queue (1 to 16 datagrams). Then a byte 0 reads a datagram, and any other one
+    /// adds a datagram whose size grows with it, up to 65025 bytes. The queue keeps the last datagrams that fit in its
+    /// capacity and in its size, and at least the last one.
+    /// </summary>
+    [FuzzTarget("webtransport-datagram-queue")]
+    [FuzzSeedSource(nameof(GetDatagramQueueSeeds))]
+    internal static void DatagramQueueTarget(byte capacityByte, ReadOnlySpan<byte> data)
+    {
+        var capacity = (capacityByte & 0x0F) + 1;
+        var queue = new DatagramQueue(capacity);
+        var expected = new List<ReadOnlyMemory<byte>>();
+        foreach (var value in data)
+        {
+            if (value is not 0)
+            {
+                ReadOnlyMemory<byte> datagram = new byte[value * value];
+                queue.Add(datagram);
+                expected.Add(datagram);
+                while (expected.Count > 1 && (expected.Count > capacity || expected.Sum(item => (long)item.Length) > capacity * DatagramQueue.PacketSize))
+                {
+                    expected.RemoveAt(0);
+                }
+            }
+            else if (expected.Count > 0)
+            {
+                var read = queue.ReadAsync(CancellationToken.None).AsTask();
+                FuzzAssert.True(read.IsCompletedSuccessfully, "A datagram is available");
+                FuzzAssert.True(read.GetAwaiter().GetResult().Equals(expected[0]), "The oldest datagram must be read first");
+                expected.RemoveAt(0);
+            }
+
+            FuzzAssert.Equal(expected.Count, queue.Count, "The queue does not have the expected number of datagrams");
+            FuzzAssert.Equal(expected.Sum(item => (long)item.Length), queue.Size, "The queue does not have the expected size");
+        }
+    }
+
     private static (WebTransportCloseInfo? CloseInfo, bool HasMoreData, int DrainCount, List<string> Datagrams, long? Error) ReadConnectStream(byte[] content, int chunkSize)
     {
         var drainCount = 0;
@@ -615,6 +652,15 @@ public static partial class WebTransportFuzzTargets
         yield return ("invalid-capsule-after-datagram", [0, .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, [.. datagram, .. oversized])]);
         yield return ("truncated-capsule", [15, .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, close.AsSpan(0, 6))]);
         yield return ("settings", [0, .. Http3FrameReader.EncodeFrame(Http3FrameType.Settings, [])]);
+    }
+
+    // The first byte is the capacity, minus 1
+    private static IEnumerable<(string Name, byte[] Data)> GetDatagramQueueSeeds()
+    {
+        yield return ("small-datagrams", [2, 1, 2, 3, 4, 5, 0, 0, 0, 0]);
+        yield return ("large-datagrams", [3, 0xFE, 0xFD, 0xFE, 0, 0xFF, 0xFF, 0, 0]);
+        yield return ("mixed", [1, 1, 0xFF, 1, 2, 0, 0x80, 0x90, 3, 0, 0]);
+        yield return ("one-packet", [0, 0x91, 0x92, 0x93, 0x94, 0, 0]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetSettingsSeeds()

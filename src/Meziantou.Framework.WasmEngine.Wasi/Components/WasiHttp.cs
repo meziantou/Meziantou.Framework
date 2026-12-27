@@ -189,7 +189,6 @@ internal sealed class WasiHttp
         }
 
         /// <summary>Closes the response that a client returns after the cancellation of the request.</summary>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Nothing waits for the request")]
         private static async Task CloseAsync(Task<HttpResponseMessage> pending, HttpRequestMessage request, WasiLimiter.Lease lease)
         {
             try
@@ -942,7 +941,6 @@ internal sealed class WasiHttp
     // ------------------------------------------------------------------------------------------------------------
 
     /// <summary>Calls the export <c>handle</c> of a component with a request of the host, and returns the response with its body.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The component consumes the body of the request, which disposes its content; the caller disposes the response")]
     public async Task<HttpResponseMessage> HandleAsync(ComponentFunction handle, HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var uri = request.RequestUri ?? throw new ArgumentException("The request has no URI", nameof(request));

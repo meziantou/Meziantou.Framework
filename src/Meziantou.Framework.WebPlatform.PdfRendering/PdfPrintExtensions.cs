@@ -1,6 +1,7 @@
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
+using Meziantou.Framework.WebPlatform.Scripting;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering;
 
@@ -38,6 +39,20 @@ public static class PdfPrintExtensions
         return PrintToPdf(browsingContext.Document, printOptions, options);
     }
 
+    /// <summary>Prints the active document of a browsing context into a PDF document, until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="browsingContext">The browsing context.</param>
+    /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
+    /// <param name="options">The options of the PDF document, or null for <see cref="PdfPrintOptions.Default"/>.</param>
+    /// <inheritdoc cref="PrintToPdf(BrowsingContext, PrintOptions?, PdfPrintOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the pages. The document can be used and printed again.</param>
+    /// <returns>The PDF document, with one page per printed page. Save it with <see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static PdfDocument PrintToPdf(this BrowsingContext browsingContext, PrintOptions? printOptions, PdfPrintOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return PrintToPdf(browsingContext, printOptions, options);
+    }
+
     /// <summary>Prints a document into a PDF document.</summary>
     /// <param name="document">The document, which must be the active document of a browsing context.</param>
     /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
@@ -71,6 +86,20 @@ public static class PdfPrintExtensions
         }
     }
 
+    /// <summary>Prints a document into a PDF document, until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="document">The document, which must be the active document of a browsing context.</param>
+    /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
+    /// <param name="options">The options of the PDF document, or null for <see cref="PdfPrintOptions.Default"/>.</param>
+    /// <inheritdoc cref="PrintToPdf(Document, PrintOptions?, PdfPrintOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the pages. The document can be used and printed again.</param>
+    /// <returns>The PDF document, with one page per printed page. Save it with <see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static PdfDocument PrintToPdf(this Document document, PrintOptions? printOptions, PdfPrintOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        return PrintToPdf(document, printOptions, options);
+    }
+
     private static PdfDocument Print(Document document, PrintOptions? printOptions, PdfPrintOptions options)
     {
         return document.RunPrintingSteps(() =>
@@ -94,6 +123,20 @@ public static class PdfPrintExtensions
         PrintToPdf(browsingContext.Document, destination, printOptions, options);
     }
 
+    /// <summary>Prints the active document of a browsing context into a PDF file, until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="browsingContext">The browsing context.</param>
+    /// <param name="destination">The stream the PDF file is written to.</param>
+    /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
+    /// <param name="options">The options of the PDF document, or null for <see cref="PdfPrintOptions.Default"/>.</param>
+    /// <inheritdoc cref="PrintToPdf(BrowsingContext, Stream, PrintOptions?, PdfPrintOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the pages. The document can be used and printed again.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static void PrintToPdf(this BrowsingContext browsingContext, Stream destination, PrintOptions? printOptions, PdfPrintOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        PrintToPdf(browsingContext, destination, printOptions, options);
+    }
+
     /// <summary>Prints a document into a PDF file.</summary>
     /// <param name="document">The document, which must be the active document of a browsing context.</param>
     /// <param name="destination">The stream the PDF file is written to.</param>
@@ -104,5 +147,19 @@ public static class PdfPrintExtensions
     {
         ArgumentNullException.ThrowIfNull(destination);
         PrintToPdf(document, printOptions, options).Save(destination);
+    }
+
+    /// <summary>Prints a document into a PDF file, until <paramref name="cancellationToken"/> is canceled.</summary>
+    /// <param name="document">The document, which must be the active document of a browsing context.</param>
+    /// <param name="destination">The stream the PDF file is written to.</param>
+    /// <param name="printOptions">The page size and the default margins, or null for <see cref="PrintOptions.Default"/>.</param>
+    /// <param name="options">The options of the PDF document, or null for <see cref="PdfPrintOptions.Default"/>.</param>
+    /// <inheritdoc cref="PrintToPdf(Document, Stream, PrintOptions?, PdfPrintOptions?)" path="/exception"/>
+    /// <param name="cancellationToken">The token that stops the layout, the painting and the drawing of the pages. The document can be used and printed again.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static void PrintToPdf(this Document document, Stream destination, PrintOptions? printOptions, PdfPrintOptions? options, CancellationToken cancellationToken)
+    {
+        using var operation = RunningScript.EnterHostOperation(cancellationToken);
+        PrintToPdf(document, destination, printOptions, options);
     }
 }

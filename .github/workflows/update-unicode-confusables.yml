@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - 'tools/Meziantou.Framework.Unicode.Generator/**'
+      - 'common/CSharpByteLiteral.cs'
 
 env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1

@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security;
 using System.Xml;
 using System.Xml.Linq;
@@ -30,6 +31,7 @@ internal sealed partial class TdsQueryEngineExecutor
             QueryContext = queryContext;
             QueryRoots = queryRoots;
             CancellationToken = cancellationToken;
+            XmlMethodContext = new XmlMethodContext(cancellationToken);
             ResolvedQueryRoots = new Dictionary<string, IQueryable>(StringComparer.OrdinalIgnoreCase);
         }
 
@@ -37,9 +39,25 @@ internal sealed partial class TdsQueryEngineExecutor
 
         public CancellationToken CancellationToken { get; }
 
+        public XmlMethodContext XmlMethodContext { get; }
+
         public IReadOnlyDictionary<string, TdsQueryRoot> QueryRoots { get; }
 
         public IDictionary<string, IQueryable> ResolvedQueryRoots { get; }
+
+        private int _depth;
+
+        /// <summary>Enters a level of the statement. The translation is recursive, so its depth is limited.</summary>
+        public void EnterLevel()
+        {
+            if (++_depth > MaxStatementDepth || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            {
+                throw TooComplexError.Create();
+            }
+        }
+
+        /// <summary>Exits a level. It is not called when the translation fails, as the statement is then rejected.</summary>
+        public void ExitLevel() => _depth--;
     }
 
     private static readonly XmlReaderSettings XmlReaderSettings = new()
@@ -363,14 +381,7 @@ internal sealed partial class TdsQueryEngineExecutor
             }
         }
 
-        return RenameQueryParameters(query);
-    }
-
-    private static IQueryable RenameQueryParameters(IQueryable query)
-    {
-        var visitor = new ParameterNameVisitor();
-        var expression = visitor.Visit(query.Expression);
-        return expression is null ? query : query.Provider.CreateQuery(expression);
+        return PrepareQuery(query, queryExecutionContext.CancellationToken);
     }
 
     private IReadOnlyDictionary<string, TdsQueryRoot> BuildCteRoots(SqlQueryWithClause? withClause, int maxRecursion, IReadOnlyDictionary<string, TdsQueryParameter> parameters, QueryExecutionContext queryExecutionContext)
@@ -452,12 +463,15 @@ internal sealed partial class TdsQueryEngineExecutor
 
     private IQueryable TranslateQueryExpression(SqlQueryExpression queryExpression, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, PositionalColumnNames? columnNames = null)
     {
-        return queryExpression switch
+        queryExecutionContext.EnterLevel();
+        var query = queryExpression switch
         {
             SqlQuerySpecification querySpecification => TranslateQuerySpecification(querySpecification, orderByOverride: null, parameters, cteRoots, queryExecutionContext, columnNames),
             SqlBinaryQueryExpression binaryQueryExpression => TranslateBinaryQueryExpression(binaryQueryExpression, parameters, cteRoots, queryExecutionContext, columnNames),
             _ => throw new TdsQueryEngineException("Only query specifications and UNION query expressions are supported."),
         };
+        queryExecutionContext.ExitLevel();
+        return query;
     }
 
     private IQueryable TranslateBinaryQueryExpression(SqlBinaryQueryExpression queryExpression, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, PositionalColumnNames? columnNames)
@@ -577,27 +591,17 @@ internal sealed partial class TdsQueryEngineExecutor
 
     private QuerySource BuildSource(SqlTableExpression tableExpression, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, IReadOnlyDictionary<string, TdsQueryParameter> parameters, QueryExecutionContext queryExecutionContext)
     {
-        if (tableExpression is SqlTableRefExpression tableRefExpression)
+        queryExecutionContext.EnterLevel();
+        var source = tableExpression switch
         {
-            return BuildTableSource(tableRefExpression, cteRoots, queryExecutionContext);
-        }
-
-        if (tableExpression is SqlDerivedTableExpression derivedTableExpression)
-        {
-            return BuildDerivedTableSource(derivedTableExpression, cteRoots, parameters, queryExecutionContext);
-        }
-
-        if (tableExpression is SqlQualifiedJoinTableExpression joinExpression)
-        {
-            return BuildJoinSource(joinExpression, cteRoots, parameters, queryExecutionContext);
-        }
-
-        if (tableExpression is SqlUnqualifiedJoinTableExpression unqualifiedJoinExpression)
-        {
-            return BuildUnqualifiedJoinSource(unqualifiedJoinExpression, cteRoots, parameters, queryExecutionContext);
-        }
-
-        throw new TdsQueryEngineException("Only table references, derived tables, INNER JOIN/LEFT JOIN/RIGHT JOIN table expressions, and CROSS APPLY table expressions are supported.");
+            SqlTableRefExpression tableRefExpression => BuildTableSource(tableRefExpression, cteRoots, queryExecutionContext),
+            SqlDerivedTableExpression derivedTableExpression => BuildDerivedTableSource(derivedTableExpression, cteRoots, parameters, queryExecutionContext),
+            SqlQualifiedJoinTableExpression joinExpression => BuildJoinSource(joinExpression, cteRoots, parameters, queryExecutionContext),
+            SqlUnqualifiedJoinTableExpression unqualifiedJoinExpression => BuildUnqualifiedJoinSource(unqualifiedJoinExpression, cteRoots, parameters, queryExecutionContext),
+            _ => throw new TdsQueryEngineException("Only table references, derived tables, INNER JOIN/LEFT JOIN/RIGHT JOIN table expressions, and CROSS APPLY table expressions are supported."),
+        };
+        queryExecutionContext.ExitLevel();
+        return source;
     }
 
     private QuerySource BuildTableSource(SqlTableRefExpression tableExpression, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
@@ -687,6 +691,12 @@ internal sealed partial class TdsQueryEngineExecutor
 
         var left = BuildSource(joinExpression.Left, cteRoots, parameters, queryExecutionContext);
         var right = BuildSource(joinExpression.Right, cteRoots, parameters, queryExecutionContext);
+
+        // The rows of a join have a member for each alias, so the cost of a chain of joins grows faster than its length
+        if (left.Aliases.Count + right.Aliases.Count > MaxTablesPerQuery)
+        {
+            throw new TdsQueryEngineException($"Too many table names in the query. The maximum allowable is {MaxTablesPerQuery}.", errorNumber: 106);
+        }
 
         // A repeated alias is a semantic error, so it parses, as a repeated CTE name does. Each alias becomes a
         // property of the carrier type, which cannot hold two of them.
@@ -924,7 +934,8 @@ internal sealed partial class TdsQueryEngineExecutor
         var nodesCall = Expression.Call(
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(XmlNodesCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             Expression.Convert(xmlExpression, typeof(object)),
-            xqueryExpression);
+            xqueryExpression,
+            queryExecutionContext.XmlMethodContext.Capture());
 
         var xmlNodeParameter = Expression.Parameter(typeof(SqlXmlValue), "xmlNode");
         var rightProjection = Expression.MemberInit(
@@ -1270,25 +1281,46 @@ internal sealed partial class TdsQueryEngineExecutor
     /// </remarks>
     private Expression BuildBoolean(SqlBooleanExpression expression, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, bool negated = false)
     {
-        return expression switch
+        while (expression is SqlNotBooleanExpression notExpression)
+        {
+            expression = notExpression.Expression;
+            negated = !negated;
+        }
+
+        queryExecutionContext.EnterLevel();
+        var result = expression switch
         {
             SqlComparisonBooleanExpression comparison => BuildComparison(comparison, aliases, parameter, parameters, cteRoots, queryExecutionContext, negated),
             SqlInBooleanExpression inExpression => BuildInBoolean(inExpression, aliases, parameter, parameters, cteRoots, queryExecutionContext, negated),
             SqlIsNullBooleanExpression isNullExpression => BuildIsNullBoolean(isNullExpression, aliases, parameter, parameters, cteRoots, queryExecutionContext, negated),
             SqlExistsBooleanExpression existsExpression => BuildExistsBoolean(existsExpression, aliases, parameter, parameters, cteRoots, queryExecutionContext, negated),
             SqlLikeBooleanExpression likeExpression => BuildLikeBoolean(likeExpression, aliases, parameter, parameters, cteRoots, queryExecutionContext, negated),
-            SqlNotBooleanExpression notExpression => BuildBoolean(notExpression.Expression, aliases, parameter, parameters, cteRoots, queryExecutionContext, !negated),
-            SqlBinaryBooleanExpression { Operator: SqlBooleanOperatorType.And } binary => BuildBinaryBoolean(binary, aliases, parameter, parameters, cteRoots, queryExecutionContext, negated, isAnd: true),
-            SqlBinaryBooleanExpression { Operator: SqlBooleanOperatorType.Or } orBinary => BuildBinaryBoolean(orBinary, aliases, parameter, parameters, cteRoots, queryExecutionContext, negated, isAnd: false),
+            SqlBinaryBooleanExpression { Operator: SqlBooleanOperatorType.And or SqlBooleanOperatorType.Or } binary => BuildBinaryBoolean(binary, operand => BuildBoolean(operand, aliases, parameter, parameters, cteRoots, queryExecutionContext, negated), negated),
             _ => throw new TdsQueryEngineException("Only comparison, IN, EXISTS, LIKE, and IS NULL predicates combined with AND/OR/NOT are supported."),
         };
+        queryExecutionContext.ExitLevel();
+        return result;
     }
 
-    private Expression BuildBinaryBoolean(SqlBinaryBooleanExpression expression, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, bool negated, bool isAnd)
+    private static Expression BuildBinaryBoolean(SqlBinaryBooleanExpression expression, Func<SqlBooleanExpression, Expression> buildOperand, bool negated = false)
     {
-        var left = BuildBoolean(expression.Left, aliases, parameter, parameters, cteRoots, queryExecutionContext, negated);
-        var right = BuildBoolean(expression.Right, aliases, parameter, parameters, cteRoots, queryExecutionContext, negated);
-        return isAnd ^ negated ? Expression.AndAlso(left, right) : Expression.OrElse(left, right);
+        // The operators are left-associative, so a long condition is a chain of left operands: it is not walked recursively
+        var operatorType = expression.Operator;
+        var rightOperands = new Stack<SqlBooleanExpression>();
+        SqlBooleanExpression left = expression;
+        while (left is SqlBinaryBooleanExpression binary && binary.Operator == operatorType)
+        {
+            rightOperands.Push(binary.Right);
+            left = binary.Left;
+        }
+
+        var operands = new List<Expression>(rightOperands.Count + 1) { buildOperand(left) };
+        while (rightOperands.TryPop(out var right))
+        {
+            operands.Add(buildOperand(right));
+        }
+
+        return CombineBooleans(operands, isAnd: operatorType is SqlBooleanOperatorType.And ^ negated);
     }
 
     private Expression BuildComparison(SqlComparisonBooleanExpression comparison, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, bool negated)
@@ -1924,18 +1956,16 @@ internal sealed partial class TdsQueryEngineExecutor
 
     private Expression BuildGroupBoolean(SqlBooleanExpression expression, GroupedQuerySource source, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
     {
-        return expression switch
+        queryExecutionContext.EnterLevel();
+        var result = expression switch
         {
             SqlComparisonBooleanExpression comparison => BuildGroupComparison(comparison, source, parameter, parameters, cteRoots, queryExecutionContext),
             SqlIsNullBooleanExpression isNullExpression => BuildGroupIsNullBoolean(isNullExpression, source, parameter, parameters, cteRoots, queryExecutionContext),
-            SqlBinaryBooleanExpression { Operator: SqlBooleanOperatorType.And } binary => Expression.AndAlso(
-                BuildGroupBoolean(binary.Left, source, parameter, parameters, cteRoots, queryExecutionContext),
-                BuildGroupBoolean(binary.Right, source, parameter, parameters, cteRoots, queryExecutionContext)),
-            SqlBinaryBooleanExpression { Operator: SqlBooleanOperatorType.Or } orBinary => Expression.OrElse(
-                BuildGroupBoolean(orBinary.Left, source, parameter, parameters, cteRoots, queryExecutionContext),
-                BuildGroupBoolean(orBinary.Right, source, parameter, parameters, cteRoots, queryExecutionContext)),
+            SqlBinaryBooleanExpression { Operator: SqlBooleanOperatorType.And or SqlBooleanOperatorType.Or } binary => BuildBinaryBoolean(binary, operand => BuildGroupBoolean(operand, source, parameter, parameters, cteRoots, queryExecutionContext)),
             _ => throw new TdsQueryEngineException("Only GROUP BY comparison and IS NULL predicates combined with AND/OR are supported."),
         };
+        queryExecutionContext.ExitLevel();
+        return result;
     }
 
     private Expression BuildGroupIsNullBoolean(SqlIsNullBooleanExpression expression, GroupedQuerySource source, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
@@ -2068,8 +2098,10 @@ internal sealed partial class TdsQueryEngineExecutor
 
     private Expression BuildScalar(SqlScalarExpression expression, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, Type? targetType = null)
     {
+        queryExecutionContext.EnterLevel();
         if (TryBuildScalar(expression, aliases, parameter, parameters, cteRoots, queryExecutionContext, out var result, targetType))
         {
+            queryExecutionContext.ExitLevel();
             return result;
         }
 
@@ -2235,7 +2267,8 @@ internal sealed partial class TdsQueryEngineExecutor
         return Expression.Call(
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(XmlQueryCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             Expression.Convert(xmlExpression, typeof(object)),
-            xqueryExpression);
+            xqueryExpression,
+            queryExecutionContext.XmlMethodContext.Capture());
     }
 
     private Expression BuildXmlValueMethod(SqlUserDefinedScalarFunctionCallExpression function, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, Expression xmlExpression)
@@ -2256,7 +2289,8 @@ internal sealed partial class TdsQueryEngineExecutor
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(XmlValueCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             Expression.Convert(xmlExpression, typeof(object)),
             xqueryExpression,
-            Expression.Constant(targetType, typeof(Type)));
+            Expression.Constant(targetType, typeof(Type)),
+            queryExecutionContext.XmlMethodContext.Capture());
 
         return targetType == typeof(SqlXmlValue) ? Expression.Convert(call, typeof(SqlXmlValue)) : Expression.Convert(call, targetType);
     }
@@ -2272,7 +2306,8 @@ internal sealed partial class TdsQueryEngineExecutor
         return Expression.Call(
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(XmlExistCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             Expression.Convert(xmlExpression, typeof(object)),
-            xqueryExpression);
+            xqueryExpression,
+            queryExecutionContext.XmlMethodContext.Capture());
     }
 
     private Expression BuildBuiltinScalarFunction(SqlBuiltinScalarFunctionCallExpression function, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
@@ -2923,40 +2958,32 @@ internal sealed partial class TdsQueryEngineExecutor
         }
     }
 
-    private static SqlXmlValue? XmlQueryCore(object? value, string xquery)
+    private static SqlXmlValue? XmlQueryCore(object? value, string xquery, XmlMethodContext context)
     {
         if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             return null;
         }
 
-        var navigator = CreateXmlContextNavigator(document);
+        var navigator = CreateXmlContextNavigator(document, context.CancellationToken);
         var evaluation = EvaluateXPath(navigator, xquery);
         if (evaluation is XPathNodeIterator iterator)
         {
-            var fragments = new List<string>();
-            while (iterator.MoveNext())
-            {
-                var current = iterator.Current
-                    ?? throw new TdsQueryEngineException("xml.query returned an invalid sequence.");
-                fragments.Add(current.OuterXml);
-            }
-
-            return new SqlXmlValue(string.Concat(fragments), xmlValue.SchemaCollection);
+            return new SqlXmlValue(string.Concat(context.GetXml(iterator, xmlValue.Value.Length)), xmlValue.SchemaCollection);
         }
 
         var scalar = Convert.ToString(evaluation, CultureInfo.InvariantCulture) ?? string.Empty;
         return new SqlXmlValue(SecurityElement.Escape(scalar) ?? string.Empty, xmlValue.SchemaCollection);
     }
 
-    private static object XmlValueCore(object? value, string xquery, Type targetType)
+    private static object XmlValueCore(object? value, string xquery, Type targetType, XmlMethodContext context)
     {
         if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             throw new TdsQueryEngineException("xml.value cannot be evaluated on NULL.");
         }
 
-        var navigator = CreateXmlContextNavigator(document);
+        var navigator = CreateXmlContextNavigator(document, context.CancellationToken);
         var evaluation = EvaluateXPath(navigator, xquery);
         if (evaluation is XPathNodeIterator iterator)
         {
@@ -2970,7 +2997,7 @@ internal sealed partial class TdsQueryEngineExecutor
             var rawNodeValue = current.Value;
             if (targetType == typeof(SqlXmlValue))
             {
-                return new SqlXmlValue(current.OuterXml, xmlValue.SchemaCollection);
+                return new SqlXmlValue(XmlMethodContext.GetXml(current), xmlValue.SchemaCollection);
             }
 
             return ConvertValue(rawNodeValue, targetType)
@@ -2987,14 +3014,14 @@ internal sealed partial class TdsQueryEngineExecutor
             ?? throw new TdsQueryEngineException($"xml.value returned NULL for target type '{targetType.Name}'.");
     }
 
-    private static int? XmlExistCore(object? value, string xquery)
+    private static int? XmlExistCore(object? value, string xquery, XmlMethodContext context)
     {
         if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             return null;
         }
 
-        var navigator = CreateXmlContextNavigator(document);
+        var navigator = CreateXmlContextNavigator(document, context.CancellationToken);
         var evaluation = EvaluateXPath(navigator, xquery);
         if (evaluation is XPathNodeIterator iterator)
         {
@@ -3009,33 +3036,21 @@ internal sealed partial class TdsQueryEngineExecutor
         };
     }
 
-    private static IEnumerable<SqlXmlValue> XmlNodesCore(object? value, string xquery)
+    private static IEnumerable<SqlXmlValue> XmlNodesCore(object? value, string xquery, XmlMethodContext context)
     {
         if (!TryConvertToSqlXmlValue(value, schemaCollectionName: null, out var xmlValue, out var document) || xmlValue is null || document is null)
         {
             return [];
         }
 
-        var navigator = CreateXmlContextNavigator(document);
+        var navigator = CreateXmlContextNavigator(document, context.CancellationToken);
         var evaluation = EvaluateXPath(navigator, xquery);
         if (evaluation is not XPathNodeIterator iterator)
         {
             return [];
         }
 
-        var result = new List<SqlXmlValue>();
-        while (iterator.MoveNext())
-        {
-            var current = iterator.Current;
-            if (current is null)
-            {
-                continue;
-            }
-
-            result.Add(new SqlXmlValue(current.OuterXml, xmlValue.SchemaCollection));
-        }
-
-        return result;
+        return [.. context.GetXml(iterator, xmlValue.Value.Length).Select(xml => new SqlXmlValue(xml, xmlValue.SchemaCollection))];
     }
 
     private static bool TryConvertToSqlXmlValue(object? value, string? schemaCollectionName, out SqlXmlValue? xmlValue, out XDocument? document)
@@ -3112,7 +3127,15 @@ internal sealed partial class TdsQueryEngineExecutor
         try
         {
             using var reader = XmlReader.Create(new StringReader(xml), XmlReaderSettings);
-            return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+            var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+
+            // As SQL Server, a CDATA section is a text like another one
+            foreach (var parent in document.DescendantNodes().OfType<XCData>().Select(node => node.Parent!).Distinct().ToList())
+            {
+                parent.ReplaceNodes(parent.Nodes().Select(node => node is XCData cdata ? new XText(cdata.Value) : node));
+            }
+
+            return document;
         }
         catch (XmlException ex)
         {
@@ -3120,10 +3143,11 @@ internal sealed partial class TdsQueryEngineExecutor
         }
     }
 
-    private static XPathNavigator CreateXmlContextNavigator(XDocument document)
+    private static CancelableXPathNavigator CreateXmlContextNavigator(XDocument document, CancellationToken cancellationToken)
     {
-        return document.Root?.CreateNavigator()
+        var navigator = document.Root?.CreateNavigator()
             ?? throw new TdsQueryEngineException("Cannot evaluate XML query on an empty document.");
+        return new CancelableXPathNavigator(navigator, cancellationToken);
     }
 
     private static Type GetClrType(SqlDataTypeSpecification dataTypeSpec)

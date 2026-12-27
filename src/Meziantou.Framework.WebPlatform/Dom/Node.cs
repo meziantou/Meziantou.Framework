@@ -446,15 +446,25 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
             }
         }
 
+        // The nodes are still descendants of this node while the only changes of the tree are the removals made here. A change of
+        // the text of a script element can run a script that moves nodes: the ancestors of the next nodes are then searched.
+        var nodeDocument = NodeDocument;
+        var treeVersion = nodeDocument.TreeVersion;
+        var isTreeUnchanged = true;
         foreach (var node in textNodes)
         {
             // The node may have been removed as a contiguous Text node of a previous node
-            if (node._parent is null || !IsAncestorOf(node))
+            if (node._parent is null)
+                continue;
+
+            isTreeUnchanged = isTreeUnchanged && nodeDocument.TreeVersion == treeVersion && ReferenceEquals(node.NodeDocument, nodeDocument);
+            if (!isTreeUnchanged && !IsAncestorOf(node))
                 continue;
 
             var length = node.Length;
             if (length == 0)
             {
+                treeVersion++;
                 node.RemoveFromParent();
                 continue;
             }
@@ -485,6 +495,7 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
                 var currentLength = currentNode.Length;
                 if (currentLength == 0)
                 {
+                    treeVersion++;
                     currentNode.RemoveFromParent();
                     continue;
                 }
@@ -505,6 +516,7 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
                 }
 
                 length += currentLength;
+                treeVersion++;
                 currentNode.RemoveFromParent();
             }
         }

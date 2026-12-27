@@ -25,6 +25,7 @@ namespace Meziantou.Framework.SnapshotTesting
 
     public interface ISnapshotComparer
     {
+        public Meziantou.Framework.SnapshotTesting.SnapshotData? CreateDiff(Meziantou.Framework.SnapshotTesting.SnapshotData expected, Meziantou.Framework.SnapshotTesting.SnapshotData actual) => throw null;
         bool Equals(Meziantou.Framework.SnapshotTesting.SnapshotData expected, Meziantou.Framework.SnapshotTesting.SnapshotData actual);
         public bool Equals(Meziantou.Framework.SnapshotTesting.SnapshotData expected, Meziantou.Framework.SnapshotTesting.SnapshotData actual, out string? mismatchReason) => throw null;
     }

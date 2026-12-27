@@ -16,7 +16,6 @@ namespace Meziantou.Framework.Imaging;
 /// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct Bgr565 : IEquatable<Bgr565>
 {
     private const int MaxRedBlue = 31;

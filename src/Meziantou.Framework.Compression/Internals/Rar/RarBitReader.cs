@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Compression.Internals.Rar;
@@ -27,7 +26,6 @@ internal sealed class RarBitReader
     private const int Reserve = 4096;
 
     private readonly byte[] _buffer = new byte[BufferSize + Padding];
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The reader does not own the stream")]
     private Stream _stream = Stream.Null;
     private int _length;
     private int _position;

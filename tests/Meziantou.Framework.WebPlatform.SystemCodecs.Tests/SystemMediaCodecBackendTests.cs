@@ -479,6 +479,39 @@ public sealed class SystemMediaCodecBackendTests
     }
 
     [Fact]
+    public void DecodeAudio_FlacChunkLargerThanTheMaximumDecodedSize_Throws()
+    {
+        // A STREAMINFO block of 8 channels of 16 bits at 48 kHz, and frames of 34 bytes that hold 65536 samples of 8 channels:
+        // each one is 2 MB of 32-bit samples
+        var streamInfo = new byte[34];
+        BinaryPrimitives.WriteUInt64BigEndian(streamInfo.AsSpan(10), (48000UL << 44) | (7UL << 41) | (15UL << 36));
+        byte[] frame = [0xFF, 0xF8, 0x70, 0x70, 0, 0xFF, 0xFF, 0, .. new byte[8 * 3], 0, 0];
+        using var decoder = FlacAudioDecoder.Create([.. "fLaC"u8, 0x80, 0, 0, 34, .. streamInfo]);
+        Assert.NotNull(decoder);
+        decoder.MaxDecodedSize = 4 * 1024 * 1024;
+        var output = Assert.Single(decoder.Decode(CreateChunk(2)));
+        Assert.Equal((2u * 65536, 8u), (output.NumberOfFrames, output.NumberOfChannels));
+        output.Close();
+        Assert.Throws<InvalidDataException>(() => decoder.Decode(CreateChunk(3)));
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<InvalidDataException>(() => decoder.Decode(CreateChunk(100)));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 32 * 1024 * 1024);
+
+        EncodedAudioChunk CreateChunk(int frameCount) => new(new EncodedAudioChunkInit { Type = EncodedAudioChunkType.Key, Timestamp = 0, Data = Enumerable.Repeat(frame, frameCount).SelectMany(bytes => bytes).ToArray() });
+    }
+
+    [Fact]
+    public void DecodeAudio_PcmChunkLargerThanTheMaximumDecodedSize_Throws()
+    {
+        using var decoder = new PcmAudioDecoder(MediaCodec.Ulaw, sampleRate: 8000, channels: 2) { MaxDecodedSize = 800 };
+        Assert.Equal(100u, Assert.Single(decoder.Decode(CreateChunk(200))).NumberOfFrames);
+        Assert.Throws<InvalidDataException>(() => decoder.Decode(CreateChunk(202)));
+
+        static EncodedAudioChunk CreateChunk(int length) => new(new EncodedAudioChunkInit { Type = EncodedAudioChunkType.Key, Timestamp = 0, Data = new byte[length] });
+    }
+
+    [Fact]
     public void IsConfigSupported_RejectsInvalidCodecStrings()
     {
         var backend = CreateBackend(new SystemMediaCodecOptions());

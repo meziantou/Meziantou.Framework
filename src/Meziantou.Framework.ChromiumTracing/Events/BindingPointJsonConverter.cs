@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace Meziantou.Framework.ChromiumTracing;
 
-[SuppressMessage("Usage", "CA1812:Avoid uninstantiated internal classes", Justification = "Instantiated dynamically")]
 internal sealed class BindingPointJsonConverter : JsonConverter<BindingPoint>
 {
     public override BindingPoint Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

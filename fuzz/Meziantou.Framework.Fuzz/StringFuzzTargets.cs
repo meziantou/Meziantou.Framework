@@ -34,12 +34,18 @@ public static class StringFuzzTargets
     private static readonly string[] DiacriticsExamples =
     [
         "été", "aé", "e\u0301a\u0300", "Ångström", "ﬁn", "각", "\u1112\u1161\u11AB", "\u0301", "a\u0301\u0327", "é\uD83D", "\uDE00é", "é\uFFFEé", "\U0001D167", "a\U0001E8D0b", "ở", "\u0BC6\u0BBE", "\u0344",
+        "a" + string.Concat(Enumerable.Repeat("\u0301\u0327", 60)) + "b", "e" + string.Concat(Enumerable.Repeat("\u0344\u0323\u0F73\u09BE", 40)),
     ];
 
     private static readonly string[] Tokens =
     [
         "GUI", "GUE", "GA", "GO", "GU", "CA", "CO", "CU", "Q", "CC", "CK", "MAC", "ASA", "KN", "PF", "SCH", "PH", "H", "Y", "TH", "TCH", "SH", "GH", "DGE", "MB", "WR", "X",
         "é", "\u0301", "\u0327", "\uFFFE", "\uD83D", "\uDE00", "\U0001D167", "각", " ",
+    ];
+
+    private static readonly string[] MarkTokens =
+    [
+        "\u0301", "\u0327", "\u0323", "\u0334", "\u0345", "\u0344", "\u0F73", "\u0F75", "\u0F81", "\u05B0", "\u064B", "\u3099", "\u20DD", "\u09C7", "\u09BE", "\u1161", "\u0378", "\U0001D165", "\U0001E8D0", "\U0001E944", "\u1EBF",
     ];
 
     private static readonly string[] LineTokens = ["\r", "\n", "\r\n", "\u0085", "\u2028", "\u2029", "\v", "\f", "a"];
@@ -122,6 +128,25 @@ public static class StringFuzzTargets
         foreach (var rune in actual.EnumerateRunes())
         {
             FuzzAssert.True(Rune.GetUnicodeCategory(rune) is not UnicodeCategory.NonSpacingMark, $"{FuzzAssert.Format(actual)} has a non-spacing mark");
+        }
+    }
+
+    /// <summary>The input is a number of repetitions, then the text to repeat between two characters that compose with a mark.</summary>
+    [FuzzTarget("framework-linear-normalization")]
+    [FuzzSeedSource(nameof(GetDiacriticsSeeds))]
+    [FuzzDictionary(nameof(MarkTokens))]
+    internal static void Normalize(byte count, string text)
+    {
+        // The noncharacters and the unpaired surrogates throw, as with string.Normalize
+        if (!IsWellFormed(text) || text.Contains('\uFFFE', StringComparison.Ordinal))
+            return;
+
+        // The reference takes quadratic time
+        const int MaximumLength = 4096;
+        text = "e" + string.Concat(Enumerable.Repeat(text, Math.Min(count, MaximumLength / Math.Max(text.Length, 1)))) + "\u00E9" + text;
+        foreach (var form in new[] { NormalizationForm.FormC, NormalizationForm.FormD, NormalizationForm.FormKC, NormalizationForm.FormKD })
+        {
+            FuzzAssert.Equal(FuzzText.Escape(text.Normalize(form)), FuzzText.Escape(LinearNormalization.Normalize(text, form)), $"{form} is not the one of the runtime");
         }
     }
 

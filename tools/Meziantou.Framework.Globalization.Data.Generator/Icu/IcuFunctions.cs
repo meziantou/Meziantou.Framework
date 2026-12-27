@@ -1,5 +1,4 @@
 #pragma warning disable IDE1006 // Naming Styles: the names are the ones of the functions of ICU
-#pragma warning disable CA1711 // Identifiers should not have incorrect suffix
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Globalization.Data.Generator.Icu;

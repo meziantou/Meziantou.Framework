@@ -729,6 +729,76 @@ public sealed class WebTransportSessionTests
         await session.ReceiveDatagramAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
     }
 
+    [Theory]
+    [InlineData(1024, 1200, 3000, 1024)]
+    [InlineData(1024, 0, 3000, 1024)]
+    [InlineData(1024, 65535, 3000, 23)]
+    [InlineData(10, 1500, 100, 10)]
+    [InlineData(10, 1501, 100, 9)]
+    [InlineData(1, 65535, 100, 1)]
+    [InlineData(0, 65535, 100, 1)]
+    public async Task DatagramQueue_BoundsTheNumberAndTheSizeOfTheDatagrams(int capacity, int size, int count, int expectedCount)
+    {
+        var queue = new DatagramQueue(capacity);
+        var datagrams = Enumerable.Range(0, count).Select(_ => new byte[size]).ToArray();
+        foreach (var datagram in datagrams)
+        {
+            queue.Add(datagram);
+            Assert.True(queue.Size <= Math.Max(size, (long)capacity * DatagramQueue.PacketSize));
+        }
+
+        Assert.Equal(expectedCount, queue.Count);
+        queue.Complete();
+        queue.Add(new byte[size]);
+        foreach (var datagram in datagrams[^expectedCount..])
+        {
+            var received = await queue.ReadAsync(CancellationToken.None);
+            Assert.True(received.Span == datagram.AsSpan());
+        }
+
+        Assert.Equal(0, queue.Size);
+        await Assert.ThrowsAsync<System.Threading.Channels.ChannelClosedException>(async () => await queue.ReadAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Datagrams_LargeCapsulesThatAreNotRead()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        await using var quic = await server.ConnectQuicAsync();
+        await using var connectStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/");
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await using var session = await request.AcceptAsync();
+
+        const int Count = 100;
+        const int Size = 60_000;
+        for (var i = 0; i < Count; i++)
+        {
+            var payload = new byte[Size];
+            payload[0] = (byte)i;
+            await connectStream.WriteAsync(Http3FrameReader.EncodeFrame(Http3FrameType.Data, Capsule.Encode(Capsule.Datagram, payload)));
+        }
+
+        // The capsules are received in order, and the session ends after them
+        await connectStream.WriteAsync(Http3FrameReader.EncodeFrame(Http3FrameType.Data, Capsule.EncodeClose(0, "")), completeWrites: true);
+        await session.Closed.WaitAsync(TimeSpan.FromSeconds(30));
+
+        var received = new List<int>();
+        while (received.Count < Count)
+        {
+            try
+            {
+                received.Add((await session.ReceiveDatagramAsync()).Span[0]);
+            }
+            catch (WebTransportException)
+            {
+                break;
+            }
+        }
+
+        const int ExpectedCount = 1024 * 1500 / Size;
+        Assert.Equal(Enumerable.Range(Count - ExpectedCount, ExpectedCount), received);
+    }
+
     [Fact]
     public async Task Accept_AbandonedRequest()
     {

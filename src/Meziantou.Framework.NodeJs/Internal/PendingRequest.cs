@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Meziantou.Framework.NodeJs.Internal;
 
 /// <summary>A call waiting for its response.</summary>
@@ -23,7 +21,6 @@ internal sealed class PendingRequest<T>(ResultReader<T> readResult, bool hasResu
     public Task<T> Task => _completion.Task;
 
     // The reader can run user code (JSON converters). Its failure is the failure of this call, not of the connection.
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to the caller")]
     public override void SetResult(ReadOnlySpan<byte> utf8Json)
     {
         T result;

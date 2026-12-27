@@ -107,6 +107,7 @@ internal sealed partial class DisplayListPdfWriter
         var items = _list.Items;
         while (_index < items.Length)
         {
+            _owner.InterruptCheck?.Invoke();
             var item = items[_index++];
             switch (item)
             {

@@ -46,7 +46,7 @@ internal static class CvarTable
         if ((countField & SharedPointNumbers) != 0)
         {
             sharedPoints = serialized;
-            serialized = PackedPointNumbers.Skip(table, serialized);
+            serialized = PackedPointNumbers.Skip(table, serialized, ref budget);
         }
 
         for (var tuple = 0; tuple < tupleCount; tuple++)
@@ -75,7 +75,7 @@ internal static class CvarTable
 
             if ((index & PrivatePointNumbers) != 0)
             {
-                AddTuple(data[PackedPointNumbers.Skip(data, 0)..], new PackedPointNumbers(data, 0), scalar, sums, ref budget);
+                AddTuple(data[PackedPointNumbers.Skip(data, 0, ref budget)..], new PackedPointNumbers(data, 0), scalar, sums, ref budget);
             }
             else if (sharedPoints >= 0)
             {

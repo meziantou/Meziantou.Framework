@@ -7238,4 +7238,25 @@ public sealed class MarkdownSyntaxTreeTests
             Parallel.For(0, 4, _ => Assert.Equal(expected, MarkdownHtmlRenderer.ToHtml(tree)));
         }
     }
+
+    [Fact]
+    public void TheIdentifierOfAHeadingWithALongRunOfMarksIsLinear()
+    {
+        // Four times the input takes about four times the time when linear, and sixteen times when quadratic
+        Measure(1_000);
+        var small = Measure(25_000);
+        var large = Measure(100_000);
+        Assert.True(large < (8 * small) + TimeSpan.FromMilliseconds(100), $"25,000 marks took {small}, 100,000 marks took {large}");
+
+        static TimeSpan Measure(int count)
+        {
+            // The marks are in the opposite of the canonical order
+            var text = "a" + string.Concat(Enumerable.Repeat("\u0301\u0327", count / 2));
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("# " + text, new MarkdownParseOptions { Extensions = MarkdownExtensions.AutoIdentifiers }));
+            var elapsed = stopwatch.Elapsed;
+            Assert.StartsWith("<h1 id=\"a\">", html, StringComparison.Ordinal);
+            return elapsed;
+        }
+    }
 }

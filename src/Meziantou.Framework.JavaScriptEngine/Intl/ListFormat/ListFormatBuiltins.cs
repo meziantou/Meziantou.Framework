@@ -18,6 +18,14 @@ internal sealed class JsListFormatObject(JsObject prototype) : JsObject(prototyp
 /// <summary>Intl.ListFormat (https://tc39.es/ecma402/#listformat-objects).</summary>
 internal static class ListFormatBuiltins
 {
+    // The least memory allocated for an element of a list (its part and the one of its separator, in a list that grows, and the
+    // text of the separator), and for the object of a part
+    private const int PartBytesPerElement = 96;
+    private const int PartObjectBytes = 64;
+
+    // The units of work of the creation of the object of a part
+    private const int PartObjectWork = 8;
+
     private static readonly BuiltinMethodTable PrototypeMethods =
     [
         new("format", 1, Format),
@@ -77,7 +85,7 @@ internal static class ListFormatBuiltins
         var listFormat = ThisListFormat(thisValue, "format");
         var list = StringListFromIterable(arguments.Length > 0 ? arguments[0] : default);
         var builder = new StringBuilder();
-        foreach (var part in ListFormatting.CreatePartsFromList(listFormat.Templates, list))
+        foreach (var part in CreateParts(listFormat, list))
         {
             StringOperations.Append(builder, part.Value);
         }
@@ -90,11 +98,13 @@ internal static class ListFormatBuiltins
     {
         var listFormat = ThisListFormat(thisValue, "formatToParts");
         var list = StringListFromIterable(arguments.Length > 0 ? arguments[0] : default);
-        var parts = ListFormatting.CreatePartsFromList(listFormat.Templates, list);
+        var parts = CreateParts(listFormat, list);
         var realm = function.Realm;
+        JsEngine.EnsureCurrentCanAllocate(parts.Count * (long)PartObjectBytes);
         var items = new JsValue[parts.Count];
         for (var i = 0; i < parts.Count; i++)
         {
+            JsEngine.CountCurrentWork(PartObjectWork);
             var o = new JsObject(realm.Intrinsics.ObjectPrototype);
             o.CreateDataPropertyOrThrow("type", parts[i].Type);
             o.CreateDataPropertyOrThrow("value", parts[i].Value);
@@ -102,6 +112,14 @@ internal static class ListFormatBuiltins
         }
 
         return JsArray.Create(realm, items);
+    }
+
+    /// <summary>CreatePartsFromList(listFormat, list): the parts are created at once, so their work and their memory are counted before.</summary>
+    private static List<CldrListPart> CreateParts(JsListFormatObject listFormat, List<string> list)
+    {
+        JsEngine.EnsureCurrentCanAllocate(list.Count * (long)PartBytesPerElement);
+        JsEngine.CountCurrentWork(list.Count * 2L);
+        return ListFormatting.CreatePartsFromList(listFormat.Templates, list);
     }
 
     /// <summary>Intl.ListFormat.prototype.resolvedOptions()</summary>

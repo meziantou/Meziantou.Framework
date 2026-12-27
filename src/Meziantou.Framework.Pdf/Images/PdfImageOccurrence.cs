@@ -170,8 +170,11 @@ public sealed class PdfImageOccurrence
         };
     }
 
-    /// <summary>Expands the abbreviated keys and values of the dictionary of an inline image (8.9.7, table 91 and 92).</summary>
-    internal static PdfDictionary ExpandInlineDictionary(PdfDictionary inline)
+    /// <summary>
+    /// Expands the abbreviated keys of the dictionary of an inline image (8.9.7, table 91), without changing the values. The
+    /// value of an abbreviated key replaces the one of the full key, whatever their order.
+    /// </summary>
+    internal static PdfDictionary ExpandInlineKeys(PdfDictionary inline)
     {
         var dictionary = new PdfDictionary();
         foreach (var (key, value) in inline)
@@ -190,12 +193,31 @@ public sealed class PdfImageOccurrence
                 "I" => "Interpolate",
                 _ => null,
             };
-            var expanded = PdfReference.ResolveIfReference(value) switch
+            if (name is not null)
+            {
+                dictionary[PdfName.Create(name)] = value;
+            }
+            else if (!dictionary.ContainsKey(key))
+            {
+                dictionary[key] = value;
+            }
+        }
+
+        return dictionary;
+    }
+
+    /// <summary>Expands the abbreviated keys and values of the dictionary of an inline image (8.9.7, table 91 and 92).</summary>
+    internal static PdfDictionary ExpandInlineDictionary(PdfDictionary inline)
+    {
+        var dictionary = new PdfDictionary();
+        foreach (var (key, value) in ExpandInlineKeys(inline))
+        {
+            dictionary[key] = PdfReference.ResolveIfReference(value) switch
             {
                 PdfName { Value: "G" } => PdfNames.DeviceGray,
                 PdfName { Value: "RGB" } => PdfNames.DeviceRGB,
                 PdfName { Value: "CMYK" } => PdfNames.DeviceCMYK,
-                PdfName { Value: "I" } when name == "ColorSpace" => PdfName.Create("Indexed"),
+                PdfName { Value: "I" } when key.Value == "ColorSpace" => PdfName.Create("Indexed"),
                 PdfName { Value: "AHx" } => PdfName.Create("ASCIIHexDecode"),
                 PdfName { Value: "A85" } => PdfName.Create("ASCII85Decode"),
                 PdfName { Value: "LZW" } => PdfName.Create("LZWDecode"),
@@ -205,7 +227,6 @@ public sealed class PdfImageOccurrence
                 PdfName { Value: "DCT" } => PdfName.Create("DCTDecode"),
                 var other => other,
             };
-            dictionary[name is null ? key : PdfName.Create(name)] = expanded;
         }
 
         return dictionary;

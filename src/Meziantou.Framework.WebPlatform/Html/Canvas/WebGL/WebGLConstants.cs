@@ -1,7 +1,6 @@
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>The constants of WebGL 1, WebGL 2 and of the extensions the implementation supports (https://registry.khronos.org/webgl/specs/latest/2.0/#3.7).</summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1707:Identifiers should not contain underscores", Justification = "The names of the GL constants")]
 internal static class WebGLConstants
 {
     public const uint DEPTH_BUFFER_BIT = 0x100;

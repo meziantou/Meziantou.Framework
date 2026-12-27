@@ -9,6 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- An internal class of the library, which other libraries also compile -->
+    <Compile Include="..\..\common\LinearNormalization.cs" Link="LinearNormalization.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework\Meziantou.Framework.csproj" />
   </ItemGroup>

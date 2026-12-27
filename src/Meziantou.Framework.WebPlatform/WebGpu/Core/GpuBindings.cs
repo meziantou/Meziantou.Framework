@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the resolved entries of the bind group layouts and of the bind groups
 namespace Meziantou.Framework.WebPlatform.WebGpu;
 
 /// <summary>The type of a binding (https://gpuweb.github.io/gpuweb/#binding-type).</summary>

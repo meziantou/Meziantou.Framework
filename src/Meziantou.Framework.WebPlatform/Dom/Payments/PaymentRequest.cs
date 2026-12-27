@@ -257,9 +257,7 @@ public sealed partial class PaymentRequest : EventTarget
         State = PaymentRequestState.Interactive;
         var acceptPromise = new TaskCompletionSource<PaymentResponse>();
         _acceptPromise = acceptPromise;
-#pragma warning disable CA2000 // Disposed when the user interface is closed
         _ui = new CancellationTokenSource();
-#pragma warning restore CA2000
         var token = _ui.Token;
 
         // The payment handlers of the payment methods (the queries are created on the event loop of the window), once the
@@ -464,9 +462,7 @@ public sealed partial class PaymentRequest : EventTarget
             {
                 answers[i] = backend.HasPaymentHandlerAsync(queries[i], cancellationToken).AsTask();
             }
-#pragma warning disable CA1031 // A failure of the backend is an unsupported method
             catch (Exception)
-#pragma warning restore CA1031
             {
                 answers[i] = Task.FromResult(false);
             }
@@ -482,9 +478,7 @@ public sealed partial class PaymentRequest : EventTarget
                     result.Add(queries[i].Method);
                 }
             }
-#pragma warning disable CA1031 // A failure of the backend is an unsupported method
             catch (Exception) when (!cancellationToken.IsCancellationRequested)
-#pragma warning restore CA1031
             {
             }
         }
@@ -616,9 +610,7 @@ public sealed partial class PaymentRequest : EventTarget
         {
             task = backend.IngestPaymentMethodManifestAsync(request, cancellationToken).AsTask();
         }
-#pragma warning disable CA1031 // A failure of the backend is ignored
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             task = Task.FromException(ex);
         }
@@ -674,9 +666,7 @@ public sealed partial class PaymentRequest : EventTarget
     internal void Retry(PaymentSheetErrors? errors)
     {
         State = PaymentRequestState.Interactive;
-#pragma warning disable CA2000 // Disposed when the user interface is closed
         _ui = new CancellationTokenSource();
-#pragma warning restore CA2000
         var token = _ui.Token;
         if (_prompt is not { } prompt)
             return;
@@ -710,9 +700,7 @@ public sealed partial class PaymentRequest : EventTarget
             return;
         }
 
-#pragma warning disable CA2000 // Disposed when the user interface is closed
         var cancellation = new CancellationTokenSource();
-#pragma warning restore CA2000
         _ui = cancellation;
         UserAgentUI.Show(
             _window,
@@ -761,9 +749,7 @@ public sealed partial class PaymentRequest : EventTarget
         {
             details = ParseJson(_window, answer.Details);
         }
-#pragma warning disable CA1031 // Details that are not JSON are an internal error of the payment handler
         catch (Exception)
-#pragma warning restore CA1031
         {
             PaymentHandlerIndicatesInternalError();
             return;
@@ -909,9 +895,7 @@ public sealed partial class PaymentRequest : EventTarget
             updated = _details.With(total, displayItems, shippingOptions, modifiers);
             errors = new PaymentSheetErrors { Error = details.Error, ShippingAddress = details.ShippingAddressErrors, Payer = details.PayerErrors, PaymentMethod = paymentMethodErrors };
         }
-#pragma warning disable CA1031 // The exceptions abort the update (including the exceptions of JSON.stringify())
         catch (Exception ex) when (ex is not OutOfMemoryException)
-#pragma warning restore CA1031
         {
             AbortUpdate(ex);
             return;
@@ -1048,9 +1032,7 @@ public sealed partial class PaymentRequest : EventTarget
             {
                 details = methodDetails is null ? null : ParseJson(_window, methodDetails);
             }
-#pragma warning disable CA1031 // Details that are not JSON are a bug of the backend
             catch (Exception)
-#pragma warning restore CA1031
             {
                 return "The details of the payment method are not JSON";
             }

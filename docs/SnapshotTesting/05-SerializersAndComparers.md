@@ -123,6 +123,8 @@ Snapshot.Validate(rows, settings); // __snapshots__/SnapshotTests_DocumentationE
 
 With this comparer, the verified CSV file may list the rows in any order.
 
+Implement [CreateDiff](cref:Meziantou.Framework.SnapshotTesting.ISnapshotComparer.CreateDiff) to also write a file that shows the differences, such as an image or an HTML page. It is called when the snapshots do not match, and returns the content of the file and its extension, or `null` when there is nothing to show. See [Diff files](03-WritingTests/03-SnapshotFiles.md#diff-files).
+
 A comparer is chosen for each file. When a serializer stores another format than the requested one (an animated GIF stored as PNG frames, a source generator result stored as C# files):
 
 1. the comparer registered for the stored format wins;

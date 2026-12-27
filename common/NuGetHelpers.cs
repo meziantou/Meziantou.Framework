@@ -17,7 +17,6 @@ public static class NuGetHelpers
     /// Returns the same <see cref="MetadataReference"/> instances for the same package, so Roslyn reuses the metadata and
     /// the assembly symbols across the compilations that use them.
     /// </summary>
-    [SuppressMessage("Performance", "MA0106:Avoid closure by using an overload with the 'factoryArgument' parameter", Justification = "Not important in tests")]
     public static async Task<MetadataReference[]> GetNuGetMetadataReferences(string packageName, string version, params string[] paths)
     {
         var key = GetCacheKey(packageName, version, paths);
@@ -31,7 +30,6 @@ public static class NuGetHelpers
         }
     }
 
-    [SuppressMessage("Performance", "MA0106:Avoid closure by using an overload with the 'factoryArgument' parameter", Justification = "Not important in tests")]
     public static async Task<string[]> GetNuGetReferences(string packageName, string version, params string[] paths)
     {
         var key = GetCacheKey(packageName, version, paths);

@@ -728,7 +728,6 @@ namespace Meziantou.Framework.Csv.Serialization.Metadata
         public ReflectionCsvTypeInfoResolver() { }
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The constructor of the resolver requires dynamic code.")]
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The constructor of the resolver requires unreferenced code.")]
-        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "The constructor of the resolver requires unreferenced code.")]
         public Meziantou.Framework.Csv.Serialization.Metadata.CsvTypeInfo? GetTypeInfo(System.Type type, Meziantou.Framework.Csv.Serialization.CsvSerializerOptions options) => throw null;
     }
 

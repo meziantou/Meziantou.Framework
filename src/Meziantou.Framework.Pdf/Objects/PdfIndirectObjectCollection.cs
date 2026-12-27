@@ -87,9 +87,9 @@ public sealed class PdfIndirectObjectCollection
             entry.OriginalFingerprint = null;
         }
 
+        ReportReplacement(entry.Value);
         entry.Value = value;
         entry.State = IndirectObjectState.Loaded;
-        PdfObjectChangeTracker.ReportChange(ChangeScope);
     }
 
     /// <summary>Removes an indirect object: the references to it then point to the null object (7.3.10).</summary>
@@ -110,7 +110,7 @@ public sealed class PdfIndirectObjectCollection
         if (entry is null)
             return false;
 
-        PdfObjectChangeTracker.ReportChange(ChangeScope);
+        ReportReplacement(entry.Value);
         if (entry.IsNew)
         {
             // An object added since the document was read is not in the file: it is forgotten
@@ -227,10 +227,28 @@ public sealed class PdfIndirectObjectCollection
     {
         if (entry.State == IndirectObjectState.Loaded && !entry.IsNew)
         {
+            ReportReplacement(entry.Value);
             entry.Value = null;
             entry.OriginalFingerprint = null;
             entry.State = IndirectObjectState.Unloaded;
-            PdfObjectChangeTracker.ReportChange(ChangeScope);
+        }
+    }
+
+    /// <summary>Reports that an object of the document is replaced or removed: to the caches of the document, and to those that depend on the object only.</summary>
+    private void ReportReplacement(PdfObject? value)
+    {
+        PdfObjectChangeTracker.ReportChange(ChangeScope);
+        switch (value)
+        {
+            case PdfDictionary dictionary:
+                dictionary.ReportChange();
+                break;
+            case PdfArray array:
+                array.ReportChange();
+                break;
+            case PdfStream stream:
+                stream.Dictionary.ReportChange();
+                break;
         }
     }
 

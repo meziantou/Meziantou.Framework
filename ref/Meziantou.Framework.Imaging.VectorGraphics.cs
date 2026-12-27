@@ -35,6 +35,7 @@ namespace Meziantou.Framework.Imaging.VectorGraphics
         public Meziantou.Framework.VectorGraphics.SceneFontCollection? Fonts { get => throw null; set { } }
         public System.Action<Meziantou.Framework.VectorGraphics.SceneImage, Meziantou.Framework.Imaging.ImageException>? ImageDecodingFailed { get => throw null; set { } }
         public Meziantou.Framework.Imaging.Typography.Font? ItalicFont { get => throw null; set { } }
+        public int MaxDegreeOfParallelism { get => throw null; set { } }
         public double Scale { get => throw null; set { } }
     }
 

@@ -89,7 +89,7 @@ By default, the parser accepts any markup, as a browser. When the markup comes f
 
 ### Number of elements
 
-The number of elements of a document is not bounded by the length of its markup: as a browser, the parser recreates the open formatting elements (`b`, `i`, `a`, ...) in each new paragraph, so a few kilobytes of markup can create millions of elements. [MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount) limits the number of elements the parser creates; the root `html` element of a document is not counted.
+The number of elements of a document is not bounded by the length of its markup: as a browser, the parser recreates the open formatting elements (`b`, `i`, `a`, ...) in each new paragraph, so a few kilobytes of markup can create millions of elements. It also copies the selected option of a `select` element into its `selectedcontent` elements. [MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount) limits the number of elements the parser creates; the copies are counted, and the root `html` element of a document is not. Without limit, the parser copies at most 100,000 nodes and 10 million characters into the `selectedcontent` elements of a document; it leaves the ones that would exceed it empty.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/ParseErrorTests.cs;region=WebPlatform_MaxElementCount;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -106,7 +106,7 @@ Assert.Throws<HtmlParserLimitExceededException>(() => new HtmlDocumentParser(opt
 
 ### Depth
 
-Many tags make the parser search the open elements, so deeply nested markup is slow to parse: 224 KB of `<li><nobr><dd>` can take more than 20 seconds. [MaxDepth](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxDepth) limits the number of elements that are open at the same time. The root `html` element is not counted, and the `body` element of a document is:
+The elements that are not closed are nested in one another, so a short markup can create a very deep tree. Many operations on a node visit its ancestors (a descendant selector, the style, the layout), so they are slow in such a tree. [MaxDepth](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxDepth) limits the number of elements that are open at the same time. The root `html` element is not counted, and the `body` element of a document is:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/ParseErrorTests.cs;region=WebPlatform_MaxDepth;format=md-fenced-code-block;dedent=true -->
 ```csharp

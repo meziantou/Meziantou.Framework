@@ -1,5 +1,6 @@
 using System.Text;
 using Meziantou.Framework.Fonts;
+using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Parsing;
 
@@ -16,7 +17,7 @@ namespace Meziantou.Framework.Pdf.Text;
 /// </remarks>
 internal sealed class CMap
 {
-    // The entries of a CMap and of the CMaps it uses, together: code space ranges, mappings of single codes, ranges and
+    // The entries of a CMap, without the mappings of the CMap it uses: code space ranges, mappings of single codes, ranges and
     // the items of their arrays. The code space ranges are tried for each code: they have a smaller limit of their own.
     private const int MaxEntries = 65536;
     private const int MaxCodeSpaceRanges = 256;
@@ -30,15 +31,15 @@ internal sealed class CMap
     // destination, so a longer one in a small file would take the memory of the count of codes times its length
     private const int MaxRangeTextLength = 256;
 
-    // The mappings of a used CMap rank below those of the CMap that uses it: their order is shifted by this
-    private const long UsedCMapOrderShift = 1L << 40;
+    // The decoded length of a CMap: the ones that map all the codes of two bytes have about 2 MiB
+    private const int MaxDataLength = 16 * 1024 * 1024;
 
     private readonly List<(int Length, uint Low, uint High)> _codeSpaces = [];
     private readonly Mappings<string> _unicode = new();
     private readonly Mappings<int> _cids = new();
     private readonly Dictionary<ulong, string?> _texts = [];
     private int _entryCount;
-    private long _order;
+    private CMap? _parent;
     private int _shortestCodeLength = 1;
     private int _codeSpaceLengths;
     private bool _usesIdentity;
@@ -62,14 +63,41 @@ internal sealed class CMap
         return cmap;
     }
 
-    public static CMap Parse(PdfStream stream, int depth = 0)
+    /// <summary>Gets the memory the CMap takes, measured roughly in entries.</summary>
+    public int Weight { get; private set; } = 1;
+
+    /// <summary>Gets the CMap of a stream, which the fonts that refer to it and the CMaps that use it share.</summary>
+    /// <returns>The CMap, or <see langword="null"/> when it is damaged or uses itself.</returns>
+    public static CMap? Get(PdfStream stream, DerivedObjectCache cache, int depth = 0)
+    {
+        return cache.GetOrCreate(stream, TryParse, static cmap => cmap.Weight);
+
+        CMap? TryParse()
+        {
+            try
+            {
+                return Parse(stream, cache, depth);
+            }
+            catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
+            {
+                return null;
+            }
+        }
+    }
+
+    private static CMap Parse(PdfStream stream, DerivedObjectCache cache, int depth)
     {
         var cmap = new CMap();
-        cmap.ParseInto(stream.GetDecodedData(), depth);
+        var data = Decode(stream);
+        cmap.ParseInto(data, depth);
+        cmap.Weight = 1 + cmap._entryCount + (data.Length / 16);
         switch (stream.Dictionary.GetResolved(PdfName.Create("UseCMap")))
         {
-            case PdfStream parent when depth < MaxUseCMapDepth:
-                cmap.Merge(Parse(parent, depth + 1));
+            case PdfStream parentStream when depth < MaxUseCMapDepth && Get(parentStream, cache, depth + 1) is { } parent:
+                cmap.Merge(parent);
+
+                // The mappings of the CMap it uses are not copied: many CMaps can use a large one
+                cmap._parent = parent;
                 break;
             case PdfName name when TryGetPredefined(name.Value) is { } predefined:
                 cmap.Merge(predefined);
@@ -83,6 +111,18 @@ internal sealed class CMap
 
         cmap.Finish();
         return cmap;
+    }
+
+    private static byte[] Decode(PdfStream stream)
+    {
+        try
+        {
+            return PdfFilterPipeline.Decode(stream, MaxDataLength);
+        }
+        catch (PdfResourceLimitException ex) when (stream.DecodeLimits.MaxDecodedStreamLength > MaxDataLength)
+        {
+            throw new InvalidPdfContentException("A CMap is too long: " + ex.Message, ex);
+        }
     }
 
     /// <summary>Gets a predefined CMap (9.7.5.2, Table 116): its code space ranges, its writing mode and the character encoding of its codes.</summary>
@@ -139,16 +179,22 @@ internal sealed class CMap
     public IEnumerable<(uint Code, int Length)> EnumerateUnicodeCodes(int maxCount)
     {
         var count = 0;
-        foreach (var (length, low, high, _, _) in _unicode.Entries)
+        for (var length = 1; length <= 4; length++)
         {
-            for (var code = low; ; code++)
+            for (var cmap = this; cmap is not null; cmap = cmap._parent)
             {
-                if (count++ >= maxCount)
-                    yield break;
+                foreach (var (low, high) in cmap._unicode.GetRanges(length))
+                {
+                    for (var code = low; ; code++)
+                    {
+                        if (count++ >= maxCount)
+                            yield break;
 
-                yield return (code, length);
-                if (code == high)
-                    break;
+                        yield return (code, length);
+                        if (code == high)
+                            break;
+                    }
+                }
             }
         }
     }
@@ -215,10 +261,13 @@ internal sealed class CMap
 
     private int? TryGetCid(uint code, int length)
     {
-        if (!_cids.TryFind(length, code, out var start, out var low))
-            return null;
+        for (var cmap = this; cmap is not null; cmap = cmap._parent)
+        {
+            if (cmap._cids.TryFind(length, code, out var start, out var low))
+                return (int)Math.Min(start + (long)(code - low), int.MaxValue);
+        }
 
-        return (int)Math.Min(start + (long)(code - low), int.MaxValue);
+        return null;
     }
 
     private bool TryGetUnicode(uint code, int length, out string? text)
@@ -226,7 +275,7 @@ internal sealed class CMap
         if (!_unicode.TryFind(length, code, out var start, out var low))
         {
             text = null;
-            return false;
+            return _parent is not null && _parent.TryGetUnicode(code, length, out text);
         }
 
         if (code == low)
@@ -333,6 +382,7 @@ internal sealed class CMap
         return true;
     }
 
+    /// <summary>Adds the code space ranges and the properties of a CMap this one uses.</summary>
     private void Merge(CMap parent)
     {
         foreach (var range in parent._codeSpaces)
@@ -340,22 +390,6 @@ internal sealed class CMap
             if (_codeSpaces.Count < MaxCodeSpaceRanges && TryCharge())
             {
                 _codeSpaces.Add(range);
-            }
-        }
-
-        foreach (var (length, low, high, start, order) in parent._unicode.Entries)
-        {
-            if (TryCharge())
-            {
-                _unicode.Add(length, low, high, start, order - UsedCMapOrderShift);
-            }
-        }
-
-        foreach (var (length, low, high, start, order) in parent._cids.Entries)
-        {
-            if (TryCharge())
-            {
-                _cids.Add(length, low, high, start, order - UsedCMapOrderShift);
             }
         }
 
@@ -443,7 +477,7 @@ internal sealed class CMap
                                     : destination.Value is PdfName name ? AdobeGlyphList.ToUnicode(name.Value) : null;
                                 if (text is not null)
                                 {
-                                    _unicode.Add(length, value, value, text, _order++);
+                                    _unicode.Add(length, value, value, text);
                                 }
                             }
                         }
@@ -470,7 +504,7 @@ internal sealed class CMap
                         var start = operands[i + 2];
                         if (start.IsString)
                         {
-                            _unicode.Add(length, low, high, DecodeUtf16(GetString(lexer, start, ref buffer)), _order++);
+                            _unicode.Add(length, low, high, DecodeUtf16(GetString(lexer, start, ref buffer)));
                         }
                         else if (start.Value is PdfArray array)
                         {
@@ -478,7 +512,7 @@ internal sealed class CMap
                             {
                                 if (array[j] is PdfString item)
                                 {
-                                    _unicode.Add(length, low + (uint)j, low + (uint)j, DecodeUtf16(item.Span), _order++);
+                                    _unicode.Add(length, low + (uint)j, low + (uint)j, DecodeUtf16(item.Span));
                                 }
                             }
                         }
@@ -495,7 +529,7 @@ internal sealed class CMap
                             if (code.Length is >= 1 and <= 4)
                             {
                                 var value = ToCode(code);
-                                _cids.Add(code.Length, value, value, (int)Math.Clamp(cid.Value, 0, ushort.MaxValue), _order++);
+                                _cids.Add(code.Length, value, value, (int)Math.Clamp(cid.Value, 0, ushort.MaxValue));
                             }
                         }
                     }
@@ -514,7 +548,7 @@ internal sealed class CMap
                                 var highCode = ToCode(GetString(lexer, operands[i + 1], ref buffer));
                                 if (highCode >= lowCode)
                                 {
-                                    _cids.Add(length, lowCode, highCode, (int)Math.Clamp(start.Value, 0, ushort.MaxValue), _order++);
+                                    _cids.Add(length, lowCode, highCode, (int)Math.Clamp(start.Value, 0, ushort.MaxValue));
                                 }
                             }
                         }
@@ -566,126 +600,30 @@ internal sealed class CMap
         return Encoding.BigEndianUnicode.GetString(bytes[..(bytes.Length & ~1)]);
     }
 
-    /// <summary>
-    /// The mappings of a CMap of one kind (to texts or to CIDs): ranges of codes of each length, a single code being a
-    /// range of one code. Overlapping ranges are resolved when the CMap is built: the codes are split into disjoint
-    /// segments, each of the range of the highest order that contains it, so that a lookup is a binary search.
-    /// </summary>
+    /// <summary>The mappings of a CMap of one kind (to texts or to CIDs): ranges of codes of each length, a single code being a range of one code.</summary>
     private sealed class Mappings<T>
     {
-        private readonly List<(uint Low, uint High, T Start, long Order)>[] _ranges = [[], [], [], [], []];
-        private readonly (uint Low, uint High, int Range)[][] _segments = [[], [], [], [], []];
+        private readonly RangeMap<T>?[] _ranges = new RangeMap<T>?[5];
 
-        public IEnumerable<(int Length, uint Low, uint High, T Start, long Order)> Entries
-        {
-            get
-            {
-                for (var length = 1; length <= 4; length++)
-                {
-                    foreach (var (low, high, start, order) in _ranges[length])
-                    {
-                        yield return (length, low, high, start, order);
-                    }
-                }
-            }
-        }
+        public void Add(int length, uint low, uint high, T start) => (_ranges[length] ??= new RangeMap<T>()).Add(low, high, start);
 
-        public void Add(int length, uint low, uint high, T start, long order) => _ranges[length].Add((low, high, start, order));
+        public IEnumerable<(uint Low, uint High)> GetRanges(int length) => _ranges[length]?.Ranges ?? [];
 
         public bool TryFind(int length, uint code, out T start, out uint low)
         {
-            if ((uint)length < (uint)_segments.Length)
-            {
-                var segments = _segments[length];
-                var lower = 0;
-                var upper = segments.Length - 1;
-                while (lower <= upper)
-                {
-                    var middle = lower + ((upper - lower) / 2);
-                    var segment = segments[middle];
-                    if (code < segment.Low)
-                    {
-                        upper = middle - 1;
-                    }
-                    else if (code > segment.High)
-                    {
-                        lower = middle + 1;
-                    }
-                    else
-                    {
-                        (low, _, start, _) = _ranges[length][segment.Range];
-                        return true;
-                    }
-                }
-            }
+            if ((uint)length < (uint)_ranges.Length && _ranges[length] is { } ranges)
+                return ranges.TryFind(code, out start, out low);
 
             start = default!;
             low = 0;
             return false;
         }
 
-        /// <summary>Splits the ranges into disjoint segments: a sweep over their bounds, with the active ranges in a queue by order.</summary>
         public void Build()
         {
-            for (var length = 1; length <= 4; length++)
+            foreach (var ranges in _ranges)
             {
-                var ranges = _ranges[length];
-                if (ranges.Count == 0)
-                {
-                    _segments[length] = [];
-                    continue;
-                }
-
-                var events = new (ulong Position, int Range, bool IsStart)[ranges.Count * 2];
-                for (var i = 0; i < ranges.Count; i++)
-                {
-                    events[2 * i] = (ranges[i].Low, i, true);
-                    events[(2 * i) + 1] = ((ulong)ranges[i].High + 1, i, false);
-                }
-
-                Array.Sort(events, (a, b) => a.Position.CompareTo(b.Position));
-                var active = new bool[ranges.Count];
-                var queue = new PriorityQueue<int, long>();
-                var segments = new List<(uint Low, uint High, int Range)>();
-                ulong previous = 0;
-                var index = 0;
-                while (index < events.Length)
-                {
-                    var position = events[index].Position;
-                    while (queue.TryPeek(out var ended, out _) && !active[ended])
-                    {
-                        queue.Dequeue();
-                    }
-
-                    if (position > previous && queue.TryPeek(out var top, out _))
-                    {
-                        var low = (uint)previous;
-                        var high = (uint)(position - 1);
-                        if (segments.Count > 0 && segments[^1].Range == top && (ulong)segments[^1].High + 1 == low)
-                        {
-                            segments[^1] = (segments[^1].Low, high, top);
-                        }
-                        else
-                        {
-                            segments.Add((low, high, top));
-                        }
-                    }
-
-                    for (; index < events.Length && events[index].Position == position; index++)
-                    {
-                        var range = events[index].Range;
-                        active[range] = events[index].IsStart;
-                        if (events[index].IsStart)
-                        {
-                            // The queue gives the smallest priority first: the highest order first
-                            queue.Enqueue(range, -ranges[range].Order);
-                        }
-                    }
-
-                    previous = position;
-                }
-
-                _segments[length] = [.. segments];
+                ranges?.Build();
             }
         }
     }

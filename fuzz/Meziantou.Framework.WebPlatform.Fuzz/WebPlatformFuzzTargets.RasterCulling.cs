@@ -1,6 +1,7 @@
 using System.Text;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Imaging;
 using Meziantou.Framework.WebPlatform.Rendering;
@@ -10,6 +11,7 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 public static partial class WebPlatformFuzzTargets
 {
     private static readonly ImagingRenderingBackend RasterCullingBackend = new();
+    private static readonly ImagingRenderingBackend RasterThreadsBackend = new(new ImagingRenderingBackendOptions { MaxDegreeOfParallelism = 3 });
 
     private static string[] RasterCullingTokens =>
     [
@@ -23,7 +25,7 @@ public static partial class WebPlatformFuzzTargets
 
     /// <summary>
     /// Takes a screenshot of the viewport of a document scrolled to a position, with the drawings outside of the bitmap culled and
-    /// without culling, and drawn in bands of rows: the pixels are the same. The first byte of the input selects the device pixel
+    /// without culling, drawn in bands of rows, and with several threads for the effects: the pixels are the same. The first byte of the input selects the device pixel
     /// ratio and the height of the bands, the next two the scroll position; the rest is the document.
     /// </summary>
     [FuzzTarget("webplatform-raster-culling")]
@@ -67,6 +69,21 @@ public static partial class WebPlatformFuzzTargets
             actual.Frames[0].CopyPixelDataTo(actualPixels);
             var index = expectedPixels.AsSpan().CommonPrefixLength(actualPixels);
             FuzzAssert.True(index == expectedPixels.Length, $"the culling changes the pixel ({index % width}, {index / width}) of the viewport scrolled to ({left}, {top})");
+
+            // The bitmap is small: the effects use the threads whatever their size. One band gives the bitmap the threads of the backend
+            var threadPixels = new Rgba64[width * height];
+            EffectWorkers.TestIgnoreMinimumSize = true;
+            try
+            {
+                DisplayListRasterizer.RasterizeInBands<Rgba64>(RasterThreadsBackend, source: null, width, height, displayList, RenderingColorSpace.Srgb, (frame, _, _, _) => frame.CopyPixelDataTo(threadPixels));
+            }
+            finally
+            {
+                EffectWorkers.TestIgnoreMinimumSize = false;
+            }
+
+            index = expectedPixels.AsSpan().CommonPrefixLength(threadPixels);
+            FuzzAssert.True(index == expectedPixels.Length, $"the threads change the pixel ({index % width}, {index / width}) of the viewport scrolled to ({left}, {top})");
 
             var bandPixels = new Rgba64[width * height];
             var nextRow = 0;

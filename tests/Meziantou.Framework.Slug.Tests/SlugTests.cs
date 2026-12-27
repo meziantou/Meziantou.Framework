@@ -934,4 +934,44 @@ public class SlugTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Create_LongRunOfMarks_IsLinear(bool allowsMarks)
+    {
+        // Four times the input takes about four times the time when linear, and sixteen times when quadratic
+        Measure(1_000);
+        var small = Measure(25_000);
+        var large = Measure(100_000);
+        Assert.True(large < (8 * small) + TimeSpan.FromMilliseconds(100), $"25,000 marks took {small}, 100,000 marks took {large}");
+
+        TimeSpan Measure(int count)
+        {
+            // The marks are in the opposite of the canonical order
+            var text = "a" + string.Concat(Enumerable.Repeat("\u0301\u0327", count / 2));
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            var options = new SlugOptions { MaximumLength = allowsMarks ? 0 : 80 };
+            if (allowsMarks)
+            {
+                options.AllowedRanges.Clear();
+            }
+
+            var slug = Slug.Create(text, options);
+            var elapsed = stopwatch.Elapsed;
+            Assert.HasCountGreaterThanOrEqual(allowsMarks ? count - 1 : 1, slug);
+            return elapsed;
+        }
+    }
+
+    [Fact]
+    public void Create_LongRunOfMarks_IsNormalized()
+    {
+        var options = new SlugOptions { MaximumLength = 0 };
+        options.AllowedRanges.Clear();
+        foreach (var marks in new[] { "\u0301\u0327", "\u0344\u0F73\u0323", "\U0001E8D0\u0345\u0334\u20DD\u0301", "\u0301\u05B0\u3099" })
+        {
+            var text = "e" + string.Concat(Enumerable.Repeat(marks, 100)) + "e\u0301";
+            Assert.Equal(text.Normalize(NormalizationForm.FormD).Normalize(NormalizationForm.FormC), Slug.Create(text, options));
+        }
+    }
 }

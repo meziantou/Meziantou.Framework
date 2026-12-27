@@ -36,7 +36,7 @@ Give an [ImagingRenderingBackend](cref:Meziantou.Framework.WebPlatform.Imaging.I
 - the decoding of the images of the pages: PNG (and animated PNG), JPEG, GIF, WebP, AVIF, JPEG XL, BMP and ICO, with their EXIF orientation and their color profile, also for the `ImageDecoder` of WebCodecs;
 - the encoding of the canvases as JPEG and WebP (`toDataURL()`, `toBlob()`).
 
-Without a backend, the layout and the geometry work the same, but the images are not decoded (only their size is read), `getContext("2d")` returns null, and the documents do not keep the bytes of their images. A backend can be shared by several browsing contexts.
+Without a backend, the layout and the geometry work the same, but the images are not decoded (only their size is read), `getContext("2d")` returns null, and the documents do not keep the bytes of their images. A backend can be shared by several browsing contexts. It draws on the calling thread by default: see [Draw large pages on several threads](02-Screenshots.md#draw-large-pages-on-several-threads).
 
 ## In this section
 

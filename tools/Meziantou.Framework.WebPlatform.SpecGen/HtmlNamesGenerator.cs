@@ -198,7 +198,8 @@ internal static class HtmlNamesGenerator
             WriteArray(writer, "NodeFirstChild", "ushort", nodeFirstChild);
             WriteArray(writer, "NodeChildCount", "byte", nodeChildCount);
             writer.Line("/// <summary>Character of each node (index 0, the root, has no character).</summary>");
-            WriteArray(writer, "NodeCharacter", "byte", nodeChar);
+            writer.Line("public static ReadOnlySpan<byte> NodeCharacter =>");
+            writer.Bytes([.. nodeChar.Select(c => checked((byte)c))], bytesPerLine: 32).Line();
             WriteArray(writer, "NodeValueOffset", "ushort", nodeValueOffset);
             writer.Line("/// <summary>Length of the replacement in UTF-16 code units; 0 when the node is not the end of a name.</summary>");
             WriteArray(writer, "NodeValueLength", "byte", nodeValueLength);

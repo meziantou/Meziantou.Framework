@@ -5,8 +5,6 @@
 using Meziantou.Framework.Language.InternalSyntax;
 using GreenNode = Meziantou.Framework.Language.InternalSyntax.GreenNode;
 
-#pragma warning disable MA0048 // File name must match type name
-
 namespace Meziantou.Framework.Language.Regex.Syntax.InternalSyntax
 {
 internal sealed partial class RegexAlternationSyntax : RegexSyntaxNode

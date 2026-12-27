@@ -19,11 +19,12 @@ internal static class GeoBuffer
 
     private const double DegreesToRadians = Math.PI / 180;
 
-    public static GeoGeometry? Buffer(GeoGeometry geometry, double distance, GeoBufferOptions options)
+    public static GeoGeometry? Buffer(GeoGeometry geometry, double distance, GeoBufferOptions options, CancellationToken cancellationToken)
     {
         if (double.IsNaN(distance) || double.IsInfinity(distance))
             throw new ArgumentOutOfRangeException(nameof(distance), distance, "The distance must be a finite number.");
 
+        cancellationToken.ThrowIfCancellationRequested();
         ValidatePositions(geometry);
 
         var radius = Math.Abs(distance);
@@ -31,7 +32,7 @@ internal static class GeoBuffer
         var pieces = new List<IReadOnlyList<GeoPosition>>();
         if (radius > 0)
         {
-            var builder = new Builder(radius, options, pieces);
+            var builder = new Builder(radius, options, pieces, cancellationToken);
             foreach (var simple in geometry.GetSimpleGeometries())
             {
                 switch (simple)
@@ -60,12 +61,12 @@ internal static class GeoBuffer
         if (distance <= 0 && polygons.Count == 0)
             return null;
 
-        pieces = UniteBlocks(pieces);
+        pieces = UniteBlocks(pieces, cancellationToken);
         List<(long X, long Y)[]> contours = distance > 0
-            ? Unite(polygons.Concat(pieces))
-            : PolygonCombiner.Combine(polygons, pieces, PolygonCombineMode.Exclude, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise);
+            ? Unite(polygons.Concat(pieces), cancellationToken)
+            : PolygonCombiner.Combine(polygons, pieces, PolygonCombineMode.Exclude, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise, cancellationToken);
 
-        return contours.Count == 0 ? null : GeoOperations.ToGeometry(contours, asMultiPolygon: false);
+        return contours.Count == 0 ? null : GeoOperations.ToGeometry(contours, asMultiPolygon: false, cancellationToken);
     }
 
     /// <summary>
@@ -79,15 +80,15 @@ internal static class GeoBuffer
             throw new InvalidOperationException("The longitudes must be numbers between -100,000 and 100,000 and the latitudes between -90 and 90: the operations work on longitudes and latitudes, in degrees.");
     }
 
-    private static List<(long X, long Y)[]> Unite(IEnumerable<IReadOnlyList<GeoPosition>> rings) =>
-        PolygonCombiner.Combine(rings, second: null, PolygonCombineMode.Union, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise);
+    private static List<(long X, long Y)[]> Unite(IEnumerable<IReadOnlyList<GeoPosition>> rings, CancellationToken cancellationToken) =>
+        PolygonCombiner.Combine(rings, second: null, PolygonCombineMode.Union, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise, cancellationToken);
 
     /// <summary>
     /// Unites the pieces by blocks, then the blocks two by two. When the distance is much larger than the edges, a piece
     /// overlaps many others: uniting them all at once would compute all their crossings, although nearly all of them are
     /// inside the result.
     /// </summary>
-    private static List<IReadOnlyList<GeoPosition>> UniteBlocks(List<IReadOnlyList<GeoPosition>> pieces)
+    private static List<IReadOnlyList<GeoPosition>> UniteBlocks(List<IReadOnlyList<GeoPosition>> pieces, CancellationToken cancellationToken)
     {
         if (pieces.Count <= BlockLength)
             return pieces;
@@ -107,7 +108,7 @@ internal static class GeoBuffer
 
         return [.. blocks.SelectMany(block => block)];
 
-        static IReadOnlyList<GeoPosition>[] UniteBlock(IReadOnlyList<GeoPosition>[] rings) => [.. Unite(rings).Select(contour => Array.ConvertAll(contour, PolygonCombiner.ToPosition))];
+        IReadOnlyList<GeoPosition>[] UniteBlock(IReadOnlyList<GeoPosition>[] rings) => [.. Unite(rings, cancellationToken).Select(contour => Array.ConvertAll(contour, PolygonCombiner.ToPosition))];
 
         static int CountPositions(List<IReadOnlyList<GeoPosition>[]> blocks) => blocks.Sum(block => block.Sum(ring => ring.Count));
     }
@@ -126,12 +127,13 @@ internal static class GeoBuffer
         }
     }
 
-    private sealed class Builder(double radius, GeoBufferOptions options, List<IReadOnlyList<GeoPosition>> pieces)
+    private sealed class Builder(double radius, GeoBufferOptions options, List<IReadOnlyList<GeoPosition>> pieces, CancellationToken cancellationToken)
     {
         private readonly double _step = 90.0 / options.SegmentsPerQuarterCircle;
 
         public void AddCircle(GeoPosition center)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var count = 4 * options.SegmentsPerQuarterCircle;
             var ring = new GeoPosition[count];
             for (var i = 0; i < count; i++)
@@ -188,6 +190,7 @@ internal static class GeoBuffer
             var azimuths = new double[segmentCount];
             for (var i = 0; i < segmentCount; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var start = vertices[i].Position;
                 var end = vertices[(i + 1) % vertices.Count].Position;
                 azimuths[i] = GetAzimuth(start, end);

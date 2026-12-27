@@ -1157,4 +1157,25 @@ public class AvatarGeneratorTests
 
         return directory?.FullName ?? throw new InvalidOperationException("The Git repository root cannot be found.");
     }
+
+    [Fact]
+    public void CreateSvg_LongRunOfMarks_IsLinear()
+    {
+        // Four times the input takes about four times the time when linear, and sixteen times when quadratic
+        Measure(1_000);
+        var small = Measure(25_000);
+        var large = Measure(100_000);
+        Assert.True(large < (8 * small) + TimeSpan.FromMilliseconds(100), $"25,000 marks took {small}, 100,000 marks took {large}");
+
+        static TimeSpan Measure(int count)
+        {
+            // The marks are in the opposite of the canonical order
+            var text = "a" + string.Concat(Enumerable.Repeat("\u0301\u0327", count / 2));
+            var stopwatch = ThreadCpuStopwatch.StartNew();
+            var svg = AvatarGenerator.CreateSvg(text);
+            var elapsed = stopwatch.Elapsed;
+            Assert.StartsWith("<svg", svg, StringComparison.Ordinal);
+            return elapsed;
+        }
+    }
 }

@@ -9,7 +9,10 @@ internal static class ShapefileRings
     /// in no exterior ring becomes a polygon. When no ring is clockwise, the orientation is ignored: a ring is a hole when
     /// it is in an odd number of rings.
     /// </summary>
-    public static GeoGeometry? Assemble(List<GeoPosition[]> rings)
+    /// <param name="rings">The rings.</param>
+    /// <param name="budget">The limit of the work, or <see langword="null"/> for the one of the number of positions.</param>
+    /// <exception cref="FormatException">The rings overlap too much (<see cref="ShapefileRingBudget"/>).</exception>
+    public static GeoGeometry? Assemble(List<GeoPosition[]> rings, ShapefileRingBudget? budget = null)
     {
         if (rings.Count is 0)
             return null;
@@ -19,8 +22,10 @@ internal static class ShapefileRings
 
         var infos = rings.ConvertAll(ring => new ShapefileRing(ring));
 
+        budget ??= ShapefileRingBudget.Create(rings.Sum(ring => (long)ring.Length));
+
         // A ring whose orientation cannot be computed (NaN, when the coordinates overflow) is an exterior ring, so it is never dropped
-        var polygons = infos.Exists(info => !IsHole(info)) ? AssembleByOrientation(infos) : AssembleByNesting(infos);
+        var polygons = infos.Exists(info => !IsHole(info)) ? AssembleByOrientation(infos, budget) : AssembleByNesting(infos, budget);
         if (polygons.Count is 1)
             return GeoPolygon.FromOwnedArrays([.. polygons[0]]);
 
@@ -87,7 +92,7 @@ internal static class ShapefileRings
         return ((a.Longitude - originX) * (b.Latitude - originY)) - ((b.Longitude - originX) * (a.Latitude - originY));
     }
 
-    private static List<List<GeoPosition[]>> AssembleByOrientation(List<ShapefileRing> rings)
+    private static List<List<GeoPosition[]>> AssembleByOrientation(List<ShapefileRing> rings, ShapefileRingBudget budget)
     {
         var polygons = new List<List<GeoPosition[]>>();
         var exteriors = new List<(ShapefileRing Ring, List<GeoPosition[]> Polygon)>();
@@ -108,7 +113,7 @@ internal static class ShapefileRings
 
         // From the smallest one: the first exterior ring that contains a hole is its own
         exteriors = [.. exteriors.OrderBy(exterior => Math.Abs(exterior.Ring.SignedArea))];
-        var index = new ShapefileRingIndex(exteriors.ConvertAll(exterior => exterior.Ring));
+        var index = new ShapefileRingIndex(exteriors.ConvertAll(exterior => exterior.Ring), budget);
         foreach (var ring in rings)
         {
             if (IsHole(ring))
@@ -128,12 +133,12 @@ internal static class ShapefileRings
         return polygons;
     }
 
-    private static List<List<GeoPosition[]>> AssembleByNesting(List<ShapefileRing> rings)
+    private static List<List<GeoPosition[]>> AssembleByNesting(List<ShapefileRing> rings, ShapefileRingBudget budget)
     {
         // From the smallest one: the first larger ring that contains a ring is its parent. The loop goes from the largest
         // one, so that the parent of a ring is placed before it.
         List<ShapefileRing> sorted = [.. rings.OrderByDescending(ring => Math.Abs(ring.SignedArea)).Reverse()];
-        var index = new ShapefileRingIndex(sorted);
+        var index = new ShapefileRingIndex(sorted, budget);
         var polygons = new List<List<GeoPosition[]>>();
         var placed = new (int Depth, List<GeoPosition[]> Polygon)[sorted.Count];
         for (var i = sorted.Count - 1; i >= 0; i--)

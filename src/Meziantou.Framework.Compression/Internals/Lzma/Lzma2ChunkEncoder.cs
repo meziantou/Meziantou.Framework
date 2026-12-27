@@ -1,5 +1,4 @@
 // A port of the LZMA2 encoder of the LZMA SDK (Lzma2Enc.c) by Igor Pavlov, which is in the public domain.
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
@@ -39,7 +38,6 @@ internal sealed class Lzma2ChunkEncoder : WriteOnlyStreamBase
     }
 
     /// <summary>Gets or sets the stream that receives the chunks.</summary>
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The encoder does not own it")]
     public Stream Output { get; set; }
 
     /// <summary>Gets the approximate number of bytes that an encoder allocates to encode a block (see <see cref="EncodeBlock"/>).</summary>

@@ -10,7 +10,6 @@ namespace Meziantou.Framework.Imaging;
 /// without any loss.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct Argb32 : IEquatable<Argb32>
 {
     /// <summary>The straight alpha component (byte offset 0).</summary>

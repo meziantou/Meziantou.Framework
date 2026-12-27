@@ -1190,6 +1190,189 @@ public sealed class ImageSnapshotTests
     }
 
     [Fact]
+    public void ReadmeExample_GenerateDiffImage()
+    {
+        #region SnapshotTestingImaging_GenerateDiffImage
+        var settings = new SnapshotSettings(); // SnapshotSettings.Default in the module initializer
+        settings.AddImaging(new ImageComparisonSettings { GenerateDiffImage = true });
+        #endregion
+
+        Assert.NotNull(settings.Comparers.Get(SnapshotType.Png).CreateDiff(CreatePng(2, 2, White), CreatePng(2, 2, Black)));
+    }
+
+    [Fact]
+    public void ReadmeExample_DiffImageOptions()
+    {
+        #region SnapshotTestingImaging_DiffImageOptions
+        var settings = new SnapshotSettings(); // SnapshotSettings.Default in the module initializer
+        settings.AddImaging(new ImageComparisonSettings
+        {
+            GenerateDiffImage = true,
+            DiffImageOptions = new DifferenceMapOptions
+            {
+                Kind = DifferenceMapKind.Absolute, // Subtract the images: identical pixels are black
+                Gain = 10,                         // A difference of 10% is white
+            },
+        });
+        #endregion
+
+        var diff = settings.Comparers.Get(SnapshotType.Png).CreateDiff(CreatePng(1, 1, new Rgba32(100, 100, 100)), CreatePng(1, 1, new Rgba32(100, 103, 100)));
+        AssertPixels(diff, [new Rgba32(30, 30, 30)]);
+    }
+
+    [Fact]
+    public void ImageComparer_CreateDiff_SubtractsImagesOfDifferentSizes()
+    {
+        var settings = new ImageComparisonSettings { GenerateDiffImage = true, DiffImageOptions = new DifferenceMapOptions { Kind = DifferenceMapKind.Absolute } };
+        var transparent = new Rgba32(0, 0, 0, 0);
+        var expected = CreatePng(1, 2, [new Rgba32(10, 20, 30), transparent]);
+        var actual = CreatePng(2, 1, [new Rgba32(10, 60, 35), transparent]);
+
+        // The bottom right corner, which no image covers, has no difference
+        AssertPixels(CreateDiff(expected, actual, settings), [new Rgba32(40, 40, 40), White, White, Black]);
+        AssertPixels(CreateDiff(actual, expected, settings), [new Rgba32(40, 40, 40), White, White, Black]);
+    }
+
+    [Fact]
+    public void ImageComparer_CreateDiff_UsesTheColorsAndTheThresholdOfTheOptions()
+    {
+        var settings = new ImageComparisonSettings { GenerateDiffImage = true, DiffImageOptions = new DifferenceMapOptions { HighlightColor = new Rgba32(0, 0, 255, 128), LowlightColor = Black, Threshold = 0.1 } };
+
+        AssertPixels(CreateDiff(CreatePng(1, 1, new Rgba32(100, 0, 0)), CreatePng(2, 1, new Rgba32(110, 0, 0)), settings), [Black, new Rgba32(0, 0, 255)]);
+    }
+
+    private static void AssertPixels(SnapshotData? diff, Rgba32[] expected)
+    {
+        Assert.NotNull(diff);
+        using var image = Image.Load<Rgba32>(diff.Data);
+        var pixels = new Rgba32[image.Width * image.Height];
+        image.Frames[0].CopyPixelDataTo(pixels);
+        Assert.Equal(expected, pixels);
+    }
+
+    [Theory]
+    [InlineData("png", "snapshot_0.diff.png")]
+    [InlineData("bmp", "snapshot_0.diff.bmp.png")]
+    public void Validate_WritesTheDiffImage(string extension, string diffFileName)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var settings = CreateSettings(directory, extension, SnapshotUpdateStrategy.Disallow);
+        settings.Comparers.AddImageComparer(new ImageComparisonSettings { GenerateDiffImage = true });
+        ImageEncoder encoder = extension is "png" ? new PngEncoder() : new BmpEncoder();
+        using var image = new Image<Rgba32>(4, 4, White);
+        var expected = Encode(image, encoder);
+        image.Frames[0][2, 1] = Black;
+        var actual = Encode(image, encoder);
+        File.WriteAllBytes(directory.GetFullPath("snapshot_0.verified." + extension), expected);
+
+        var exception = Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate(actual, SnapshotType.Create(extension), settings));
+
+        var diffPath = directory.GetFullPath(diffFileName);
+        Assert.Contains("    Diff:     " + diffPath.Value, exception.Message);
+        AssertHighlighted(new SnapshotData("png", File.ReadAllBytes(diffPath)), "....", "..#.", "....", "....");
+
+        Snapshot.Validate(expected, SnapshotType.Create(extension), settings);
+        Assert.False(File.Exists(diffPath));
+    }
+
+    [Fact]
+    public void ImageComparer_CreateDiff_IsDisabledByDefault()
+    {
+        Assert.Null(CreateDiff(CreatePng(2, 2, White), CreatePng(2, 2, Black), settings: null));
+        Assert.Null(CreateDiff(CreatePng(2, 2, White), CreatePng(2, 2, Black), new ImageComparisonSettings()));
+    }
+
+    [Fact]
+    public void ImageComparer_CreateDiff_AlignsImagesOfDifferentSizesAtTheTopLeft()
+    {
+        // The transparent pixels that only one image has are highlighted too
+        var transparent = new Rgba32(0, 0, 0, 0);
+        var expected = CreatePng(2, 3, [White, White, White, Black, transparent, transparent]);
+        var actual = CreatePng(4, 2, [White, White, White, transparent, White, White, White, White]);
+
+        AssertHighlighted(CreateDiff(expected, actual), "..##", ".###", "##..");
+        AssertHighlighted(CreateDiff(actual, expected), "..##", ".###", "##..");
+
+        // No image covers the bottom right corner
+        using var image = Image.Load<Rgba32>(CreateDiff(expected, actual)!.Data);
+        Assert.Equal(transparent, image.Frames[0][3, 2]);
+        Assert.Equal(new Rgba32(0xF1, 0x00, 0x1E), image.Frames[0][0, 2]);
+    }
+
+    [Fact]
+    public void ImageComparer_CreateDiff_ShowsTheFirstFrameThatDoesNotMatch()
+    {
+        using var expectedAnimation = CreateAnimation(White, Black);
+        using var actualAnimation = CreateAnimation(White, Black);
+        ((ImageFrame<Rgba32>)actualAnimation.Frames[1])[3, 0] = White;
+        var expected = new SnapshotData("png", Encode(expectedAnimation, new PngEncoder()));
+        var actual = new SnapshotData("png", Encode(actualAnimation, new PngEncoder()));
+
+        AssertHighlighted(CreateDiff(expected, actual), "...#", "....", "....", "....");
+        AssertHighlighted(CreateDiff(expected, actual, new ImageComparisonSettings { GenerateDiffImage = true, SimilarityThreshold = 1 }), "...#", "....", "....", "....");
+    }
+
+    [Fact]
+    public void ImageComparer_CreateDiff_ComparesTheCommonFrames_WhenTheNumberOfFramesDiffers()
+    {
+        using var animation = CreateAnimation(White, Black);
+        var expected = new SnapshotData("png", Encode(animation, new PngEncoder()));
+
+        Assert.Null(CreateDiff(expected, CreatePng(4, 4, White)));
+        Assert.Null(CreateDiff(CreatePng(4, 4, White), expected));
+        AssertHighlighted(CreateDiff(expected, CreatePng(4, 4, Black)), "####", "####", "####", "####");
+        AssertHighlighted(CreateDiff(CreatePng(4, 4, Black), expected), "####", "####", "####", "####");
+    }
+
+    [Fact]
+    public void ImageComparer_CreateDiff_ReturnsNullWhenThereIsNothingToShow()
+    {
+        using var animation = CreateAnimation(White, Black);
+        var expected = new SnapshotData("png", Encode(animation, new PngEncoder()));
+        animation.Frames[1].Metadata.Duration = FrameDuration.FromMilliseconds(200);
+        var otherTiming = new SnapshotData("png", Encode(animation, new PngEncoder()));
+        Assert.Null(CreateDiff(expected, otherTiming));
+
+        var invalid = new SnapshotData("png", [1, 2, 3]);
+        Assert.Null(CreateDiff(expected, invalid));
+        Assert.Null(CreateDiff(invalid, expected));
+
+        Assert.Null(CreateDiff(CreateExr(float.NaN), CreateExr(1)));
+    }
+
+    [Fact]
+    public void ImageComparer_CreateDiff_KeepsThePrecisionOfTheSamples()
+    {
+        AssertHighlighted(CreateDiff(CreatePng(new Rgba64(0x1234, 0, 0, 0xFFFF)), CreatePng(new Rgba64(0x1235, 0, 0, 0xFFFF))), "#");
+
+        using var large = new Image<RgbaFloat>(2, 1, new RgbaFloat(4.5f, 0.25f, 0.5f, 1));
+        using var small = new Image<RgbaFloat>(1, 1, new RgbaFloat(4.25f, 0.25f, 0.5f, 1));
+        var largeData = new SnapshotData("exr", Encode(large, new OpenExrEncoder()));
+        var smallData = new SnapshotData("exr", Encode(small, new OpenExrEncoder()));
+        AssertHighlighted(CreateDiff(largeData, smallData), "##");
+    }
+
+    private static SnapshotData? CreateDiff(SnapshotData expected, SnapshotData actual) => CreateDiff(expected, actual, new ImageComparisonSettings { GenerateDiffImage = true });
+
+    private static SnapshotData? CreateDiff(SnapshotData expected, SnapshotData actual, ImageComparisonSettings? settings) => new ImageComparer(settings).CreateDiff(expected, actual);
+
+    /// <summary>Checks the pixels of a diff image: <c>#</c> for the highlighted ones, and <c>.</c> for the other ones.</summary>
+    private static void AssertHighlighted(SnapshotData? diff, params string[] rows)
+    {
+        Assert.NotNull(diff);
+        Assert.Equal("png", diff.Extension);
+        using var image = Image.Load<Rgba32>(diff.Data);
+        var actualRows = new string[image.Height];
+        for (var y = 0; y < actualRows.Length; y++)
+        {
+            // The highlight color is red, and the other pixels are faded toward white
+            actualRows[y] = string.Concat(Enumerable.Range(0, image.Width).Select(x => image.Frames[0][x, y] is { R: > 128, G: < 128 } ? '#' : '.'));
+        }
+
+        Assert.Equal(rows, actualRows);
+    }
+
+    [Fact]
     public void Validate_MatchesABmpSnapshotWhoseMetadataDiffers_WhenTheImageComparerIsEnabled()
     {
         using var directory = TemporaryDirectory.Create();

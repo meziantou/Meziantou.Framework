@@ -90,6 +90,35 @@ public sealed class MutationObserverTests
     }
 
     [Fact]
+    public void Normalize_NestedElements()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div></div>");
+        var root = document.QuerySelector("div")!;
+        var parent = root;
+        for (var i = 0; i < 10; i++)
+        {
+            foreach (var data in (string[])["", "a", "", "b"])
+            {
+                parent.AppendChild(document.CreateTextNode(data));
+            }
+
+            var child = document.CreateElement("p");
+            parent.AppendChild(child);
+            parent.AppendChild(document.CreateTextNode("c"));
+            parent.AppendChild(document.CreateTextNode(""));
+            parent = child;
+        }
+
+        root.Normalize();
+        for (var element = root; element.FirstElementChild is { } child; element = child)
+        {
+            Assert.Equal(["ab", "P", "c"], element.ChildNodes.Select(node => node is Element ? node.NodeName : node.TextContent));
+        }
+
+        Assert.Null(parent.FirstChild);
+    }
+
+    [Fact]
     public void Disconnect_ForgetsTheObservedNodes()
     {
         var document = HtmlDocumentParser.ParseDocument("<div></div>");

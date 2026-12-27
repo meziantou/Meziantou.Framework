@@ -1,5 +1,3 @@
-#pragma warning disable CS8717 // A member returning a [MaybeNull] value introduces a null value for a type parameter.
-
 namespace Meziantou.Framework;
 
 /// <summary>Provides extension methods for retrieving and converting dictionary values.</summary>

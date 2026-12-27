@@ -2,7 +2,6 @@ namespace Meziantou.Framework.Yaml;
 
 /// <summary>Describes the token read by <see cref="Utf8YamlReader"/>.</summary>
 [Flags]
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1069:Enums values should not be duplicated", Justification = "The style values share the low bits of the flags")]
 public enum Utf8YamlTokenFlags : ushort
 {
     None = 0,

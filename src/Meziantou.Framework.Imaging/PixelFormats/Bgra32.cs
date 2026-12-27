@@ -8,7 +8,6 @@ namespace Meziantou.Framework.Imaging;
 /// but the constructor takes components in logical red, green, blue, alpha order, like every other pixel type.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct Bgra32 : IEquatable<Bgra32>
 {
     /// <summary>The blue component (byte offset 0).</summary>

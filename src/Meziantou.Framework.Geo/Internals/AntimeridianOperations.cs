@@ -18,8 +18,9 @@ internal static class AntimeridianOperations
         _ => false,
     });
 
-    public static GeoGeometry Split(GeoGeometry geometry)
+    public static GeoGeometry Split(GeoGeometry geometry, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         switch (geometry)
         {
             case GeoPoint point:
@@ -45,17 +46,17 @@ internal static class AntimeridianOperations
                 if (!NeedsSplit(polygon))
                     return polygon;
 
-                var polygons = SplitPolygon(polygon);
+                var polygons = SplitPolygon(polygon, cancellationToken);
                 return polygons.Count == 1 ? polygons[0] : new GeoMultiPolygon(polygons);
 
             case GeoMultiPolygon multiPolygon:
                 if (!multiPolygon.Polygons.Any(NeedsSplit))
                     return multiPolygon;
 
-                return new GeoMultiPolygon(multiPolygon.Polygons.SelectMany(polygon => NeedsSplit(polygon) ? SplitPolygon(polygon) : (IEnumerable<GeoPolygon>)[polygon]));
+                return new GeoMultiPolygon(multiPolygon.Polygons.SelectMany(polygon => NeedsSplit(polygon) ? SplitPolygon(polygon, cancellationToken) : (IEnumerable<GeoPolygon>)[polygon]));
 
             case GeoGeometryCollection collection:
-                var parts = collection.Geometries.Select(Split).ToArray();
+                var parts = collection.Geometries.Select(part => Split(part, cancellationToken)).ToArray();
                 return parts.SequenceEqual(collection.Geometries) ? collection : new GeoGeometryCollection(parts);
 
             default:
@@ -64,10 +65,10 @@ internal static class AntimeridianOperations
     }
 
     /// <summary>Cuts a geometry to a box that crosses the 180th meridian: the part east of its west side, and the part west of its east side.</summary>
-    public static GeoGeometry? ClipWrapped(GeoGeometry geometry, GeoBounds bounds)
+    public static GeoGeometry? ClipWrapped(GeoGeometry geometry, GeoBounds bounds, CancellationToken cancellationToken)
     {
-        var east = GeoOperations.Clip(geometry, bounds with { East = 180 });
-        var west = GeoOperations.Clip(geometry, bounds with { West = -180 });
+        var east = GeoOperations.Clip(geometry, bounds with { East = 180 }, cancellationToken);
+        var west = GeoOperations.Clip(geometry, bounds with { West = -180 }, cancellationToken);
         if (east is null)
             return west;
 
@@ -106,9 +107,13 @@ internal static class AntimeridianOperations
     /// Gets the area of a ring in square degrees and its centroid, as on an equirectangular map. The ring can cross the 180th
     /// meridian, and is closed through the pole it goes around, if any. When it crosses itself, its parts can cancel each
     /// other and the centroid be anywhere: the mean of its positions is used instead when the centroid is out of its bounds.
+    /// The result does not depend on the first position of the ring.
     /// </summary>
     public static (double Area, GeoPosition Centroid) GetAreaAndCentroid(IReadOnlyList<GeoPosition> ring)
     {
+        // The centroid can be exactly on a side of the bounds, such as a pole: the rounding of the sums, which depends on
+        // their order, would tell whether it is out of them
+        ring = GetCanonicalRing(ring);
         var unwrapped = GetUnwrappedPositions(ring);
         if (GetTurnAroundPole(unwrapped) != 0)
             return GetPolarAreaAndCentroid(ring, unwrapped);
@@ -118,13 +123,62 @@ internal static class AntimeridianOperations
         var bounds = GeoBounds.FromPositions(positions)!.Value;
         if (!(centroid.Longitude >= bounds.West && centroid.Longitude <= bounds.East && centroid.Latitude >= bounds.South && centroid.Latitude <= bounds.North))
         {
-            centroid = GetMean([.. ring]);
+            centroid = GetMean(ring);
         }
 
         return (Math.Abs(area), centroid with { Longitude = NormalizeLongitude(centroid.Longitude) });
     }
 
-    // The sum of the areas between each edge and the pole, on a map from -180 to 180: it does not depend on the first position
+    /// <summary>
+    /// Gets the positions of a ring from a position that only depends on their cyclic order: the one that starts the smallest
+    /// sequence of positions. A repeated position, as the one that closes the ring, is there once.
+    /// </summary>
+    private static GeoPosition[] GetCanonicalRing(IReadOnlyList<GeoPosition> ring)
+    {
+        GeoPosition[] vertices = [.. ring.Where((position, i) => Compare(position, ring[i == 0 ? ring.Count - 1 : i - 1]) != 0)];
+        if (vertices.Length == 0)
+            return [ring[0]];
+
+        // The smallest rotation of a sequence, in linear time: two candidates, and the length of their common start
+        var (first, second, length) = (0, 1, 0);
+        while (first < vertices.Length && second < vertices.Length && length < vertices.Length)
+        {
+            var comparison = Compare(vertices[(first + length) % vertices.Length], vertices[(second + length) % vertices.Length]);
+            if (comparison == 0)
+            {
+                length++;
+                continue;
+            }
+
+            // No position of the common start of the larger candidate starts a smaller sequence
+            if (comparison > 0)
+            {
+                first += length + 1;
+            }
+            else
+            {
+                second += length + 1;
+            }
+
+            if (first == second)
+            {
+                second++;
+            }
+
+            length = 0;
+        }
+
+        var start = Math.Min(first, second);
+        return [.. vertices.AsSpan(start), .. vertices.AsSpan(0, start)];
+
+        static int Compare(GeoPosition a, GeoPosition b)
+        {
+            var comparison = a.Longitude.CompareTo(b.Longitude);
+            return comparison != 0 ? comparison : a.Latitude.CompareTo(b.Latitude);
+        }
+    }
+
+    // The sum of the areas between each edge and the pole, on a map from -180 to 180: only its rounding depends on the first position
     private static (double Area, GeoPosition Centroid) GetPolarAreaAndCentroid(IReadOnlyList<GeoPosition> ring, UnwrappedPosition[] unwrapped)
     {
         var pole = GetNearestPole(ring);
@@ -159,9 +213,7 @@ internal static class AntimeridianOperations
         var centroid = new GeoPosition(momentX / area, pole + (momentY / area));
         if (!(Math.Abs(centroid.Longitude) <= 180 && centroid.Latitude >= minLatitude && centroid.Latitude <= maxLatitude))
         {
-            // A repeated position, as the one that closes the ring, is counted once
-            var vertices = ring.Where((position, i) => ring[i == 0 ? ring.Count - 1 : i - 1] is var previous && (previous.Longitude != position.Longitude || previous.Latitude != position.Latitude)).ToArray();
-            centroid = new GeoPosition(vertices.Average(position => NormalizeLongitude(position.Longitude)), vertices.Average(position => position.Latitude));
+            centroid = new GeoPosition(ring.Average(position => NormalizeLongitude(position.Longitude)), ring.Average(position => position.Latitude));
         }
 
         return (Math.Abs(area), centroid);
@@ -179,7 +231,7 @@ internal static class AntimeridianOperations
     }
 
     /// <summary>Gets the mean of positions, each one taken on the shortest way from the previous one, so that positions on both sides of the 180th meridian do not average to the other side of the world.</summary>
-    public static GeoPosition GetMean(List<GeoPosition> positions)
+    public static GeoPosition GetMean(IReadOnlyList<GeoPosition> positions)
     {
         var offset = 0.0;
         var longitudes = 0.0;
@@ -385,14 +437,14 @@ internal static class AntimeridianOperations
         static bool IsOnWindowSide(double longitude) => Math.IEEERemainder(longitude - 180, 360) == 0;
     }
 
-    private static List<GeoPolygon> SplitPolygon(GeoPolygon polygon)
+    private static List<GeoPolygon> SplitPolygon(GeoPolygon polygon, CancellationToken cancellationToken)
     {
         if (polygon.Rings.Count == 0 || polygon.Rings[0].Count == 0)
             return [polygon];
 
         var exteriorPositions = GetUnwrappedPositions(polygon.Rings[0]);
         if (GetTurnAroundPole(exteriorPositions) != 0)
-            return SplitPolarPolygon(polygon);
+            return SplitPolarPolygon(polygon, cancellationToken);
 
         // Unwrap the rings: their longitudes may go past ±180. Each hole moves by turns of 360° next to the exterior ring.
         var exterior = ToPositions(exteriorPositions);
@@ -417,7 +469,7 @@ internal static class AntimeridianOperations
         var result = new List<GeoPolygon>();
         for (var window = GetWindow(bounds.West); window <= (int)Math.Ceiling((bounds.East - 180) / 360); window++)
         {
-            var part = GeoOperations.Clip(unwrappedPolygon, new GeoBounds((360.0 * window) - 180, south, (360.0 * window) + 180, north));
+            var part = GeoOperations.Clip(unwrappedPolygon, new GeoBounds((360.0 * window) - 180, south, (360.0 * window) + 180, north), cancellationToken);
             if (part is null)
                 continue;
 
@@ -440,7 +492,7 @@ internal static class AntimeridianOperations
     /// Cuts a polygon that goes around a pole along the 180th meridian: the result goes from -180 to 180, and is closed
     /// through the pole there.
     /// </summary>
-    private static List<GeoPolygon> SplitPolarPolygon(GeoPolygon polygon)
+    private static List<GeoPolygon> SplitPolarPolygon(GeoPolygon polygon, CancellationToken cancellationToken)
     {
         GeoOperations.ValidateCoordinates(polygon, paramName: null);
         var pole = GetNearestPole(polygon.Rings[0]);
@@ -450,15 +502,15 @@ internal static class AntimeridianOperations
 
         // Each ring is cut on its own: it can be there several times, and a position in an even number of them is outside
         var parts = polygon.Rings.Where(ring => ring.Count > 0)
-            .Select(ring => PolygonCombiner.Combine(GetRingsAcrossMap(ring), [map], PolygonCombineMode.Intersect, PolygonFillRule.EvenOdd, PolygonFillRule.CounterClockwise))
+            .Select(ring => PolygonCombiner.Combine(GetRingsAcrossMap(ring), [map], PolygonCombineMode.Intersect, PolygonFillRule.EvenOdd, PolygonFillRule.CounterClockwise, cancellationToken))
             .ToList();
         var contours = parts[0];
         if (contours.Count > 0 && parts.Count > 1)
         {
-            contours = PolygonCombiner.Combine(ToRings(contours), parts.Skip(1).SelectMany(ToRings), PolygonCombineMode.Exclude, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise);
+            contours = PolygonCombiner.Combine(ToRings(contours), parts.Skip(1).SelectMany(ToRings), PolygonCombineMode.Exclude, PolygonFillRule.CounterClockwise, PolygonFillRule.CounterClockwise, cancellationToken);
         }
 
-        return contours.Count == 0 ? [NormalizePolygon(polygon)] : [.. GeoOperations.ToGeometry(contours, asMultiPolygon: false).GetSimpleGeometries().Cast<GeoPolygon>().Select(CutLongEdges)];
+        return contours.Count == 0 ? [NormalizePolygon(polygon)] : [.. GeoOperations.ToGeometry(contours, asMultiPolygon: false, cancellationToken).GetSimpleGeometries().Cast<GeoPolygon>().Select(CutLongEdges)];
 
         static IEnumerable<IReadOnlyList<GeoPosition>> ToRings(List<(long X, long Y)[]> contours) => contours.Select(contour => Array.ConvertAll(contour, PolygonCombiner.ToPosition));
 

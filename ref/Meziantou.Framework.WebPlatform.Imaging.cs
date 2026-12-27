@@ -29,6 +29,7 @@ namespace Meziantou.Framework.WebPlatform.Imaging
     public sealed class ImagingRenderingBackendOptions
     {
         public bool AntiAlias { get => throw null; init { } }
+        public int MaxDegreeOfParallelism { get => throw null; init { } }
     }
 
     public static class ImagingScreenshotExtensions
@@ -36,12 +37,21 @@ namespace Meziantou.Framework.WebPlatform.Imaging
         public static Meziantou.Framework.Imaging.Image<Meziantou.Framework.Imaging.Rgba32> TakeScreenshot(this Meziantou.Framework.WebPlatform.Dom.BrowsingContext browsingContext, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options = null) => throw null;
         public static Meziantou.Framework.Imaging.Image<Meziantou.Framework.Imaging.Rgba32> TakeScreenshot(this Meziantou.Framework.WebPlatform.Dom.Document document, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options = null) => throw null;
         public static Meziantou.Framework.Imaging.Image<Meziantou.Framework.Imaging.Rgba32> TakeScreenshot(this Meziantou.Framework.WebPlatform.Dom.Element element, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options = null) => throw null;
+        public static Meziantou.Framework.Imaging.Image<Meziantou.Framework.Imaging.Rgba32> TakeScreenshot(this Meziantou.Framework.WebPlatform.Dom.BrowsingContext browsingContext, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static Meziantou.Framework.Imaging.Image<Meziantou.Framework.Imaging.Rgba32> TakeScreenshot(this Meziantou.Framework.WebPlatform.Dom.Document document, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static Meziantou.Framework.Imaging.Image<Meziantou.Framework.Imaging.Rgba32> TakeScreenshot(this Meziantou.Framework.WebPlatform.Dom.Element element, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
         public static byte[] TakeScreenshotAsJpeg(this Meziantou.Framework.WebPlatform.Dom.BrowsingContext browsingContext, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options = null) => throw null;
         public static byte[] TakeScreenshotAsJpeg(this Meziantou.Framework.WebPlatform.Dom.Document document, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options = null) => throw null;
         public static byte[] TakeScreenshotAsJpeg(this Meziantou.Framework.WebPlatform.Dom.Element element, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options = null) => throw null;
+        public static byte[] TakeScreenshotAsJpeg(this Meziantou.Framework.WebPlatform.Dom.BrowsingContext browsingContext, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static byte[] TakeScreenshotAsJpeg(this Meziantou.Framework.WebPlatform.Dom.Document document, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static byte[] TakeScreenshotAsJpeg(this Meziantou.Framework.WebPlatform.Dom.Element element, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
         public static byte[] TakeScreenshotAsPng(this Meziantou.Framework.WebPlatform.Dom.BrowsingContext browsingContext, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options = null) => throw null;
         public static byte[] TakeScreenshotAsPng(this Meziantou.Framework.WebPlatform.Dom.Document document, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options = null) => throw null;
         public static byte[] TakeScreenshotAsPng(this Meziantou.Framework.WebPlatform.Dom.Element element, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options = null) => throw null;
+        public static byte[] TakeScreenshotAsPng(this Meziantou.Framework.WebPlatform.Dom.BrowsingContext browsingContext, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static byte[] TakeScreenshotAsPng(this Meziantou.Framework.WebPlatform.Dom.Document document, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static byte[] TakeScreenshotAsPng(this Meziantou.Framework.WebPlatform.Dom.Element element, Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions? options, System.Threading.CancellationToken cancellationToken) => throw null;
     }
 
     public readonly struct ScreenshotClip : System.IEquatable<Meziantou.Framework.WebPlatform.Imaging.ScreenshotClip>

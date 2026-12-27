@@ -1993,6 +1993,74 @@ public sealed class FetchTests : IDisposable
         Assert.Single(_loader.Requests, request => request.Url == "https://example.com/fresh");
     }
 
+    private const string FetchPrivateScript = "<!DOCTYPE html><script>fetch('private').then(r => r.text()).then(text => document.title = text)</script>";
+
+    [Fact]
+    public void HttpCache_IsNotSharedByDifferentCookieJars()
+    {
+        var alice = new CookieJar();
+        var bob = new CookieJar();
+        alice.SetCookie("https://example.com/", "user=alice; Secure; SameSite=None");
+        bob.SetCookie("https://example.com/", "user=bob; Secure; SameSite=None");
+        _loader.Handler = request => request.Url == "https://example.com/private" ? new DocumentResource(request.GetCookieHeader() ?? "none") { Headers = [new("Cache-Control", "private, max-age=3600")] } : null;
+
+        Assert.Equal("user=alice", Load(FetchPrivateScript, alice).Title);
+        Assert.Equal("user=bob", Load(FetchPrivateScript, bob).Title);
+        Assert.Equal("none", Load(FetchPrivateScript).Title);
+        Assert.Equal(3, _loader.Requests.Count(request => request.Url == "https://example.com/private"));
+
+        // The contexts that have the same cookie jar share the stored responses
+        Assert.Equal("user=alice", Load(FetchPrivateScript, alice).Title);
+        Assert.Equal("user=bob", Load(FetchPrivateScript, bob).Title);
+        Assert.Equal("none", Load(FetchPrivateScript).Title);
+        Assert.Equal(3, _loader.Requests.Count(request => request.Url == "https://example.com/private"));
+    }
+
+    [Fact]
+    public void HttpCache_WithoutCookieJar_IsNotSharedByDifferentAuthorizations()
+    {
+        _loader.Handler = request => request.Url == "https://example.com/private" ? new DocumentResource(request.Headers.FirstOrDefault(header => header.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)).Value) { Headers = [new("Cache-Control", "max-age=3600")] } : null;
+        foreach (var user in (string[])["alice", "bob", "alice"])
+        {
+            var document = Load("<!DOCTYPE html><script>fetch('private', { headers: { Authorization: '" + user + "' } }).then(r => r.text()).then(text => document.title = text)</script>");
+            Assert.Equal(user, document.Title);
+        }
+
+        Assert.Equal(2, _loader.Requests.Count(request => request.Url == "https://example.com/private"));
+    }
+
+    [Fact]
+    public void UserAgentStores_AreNotSharedByDifferentCookieJars()
+    {
+        var alice = new CookieJar();
+        var bob = new CookieJar();
+        Assert.Same(HttpCache.Get(_loader, alice), HttpCache.Get(_loader, alice));
+        Assert.NotSame(HttpCache.Get(_loader, alice), HttpCache.Get(_loader, bob));
+        Assert.NotSame(HttpCache.Get(_loader, alice), HttpCache.Get(_loader, cookieJar: null));
+        Assert.NotSame(HttpCache.Get(_loader, alice), HttpCache.Get(new StubLoader(), alice));
+        Assert.Same(CompressionDictionaries.Get(_loader, alice), CompressionDictionaries.Get(_loader, alice));
+        Assert.NotSame(CompressionDictionaries.Get(_loader, alice), CompressionDictionaries.Get(_loader, bob));
+
+        // The cache of the loader does not keep the cookie jar
+        var reference = UseTemporaryCookieJar(_loader);
+        for (var i = 0; i < 10 && reference.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(reference.IsAlive);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference UseTemporaryCookieJar(DocumentLoader loader)
+        {
+            var cookieJar = new CookieJar();
+            _ = HttpCache.Get(loader, cookieJar);
+            _ = CompressionDictionaries.Get(loader, cookieJar);
+            return new WeakReference(cookieJar);
+        }
+    }
+
     [Fact]
     public void HttpCache_EvictsTheLeastRecentlyUsedResponses()
     {

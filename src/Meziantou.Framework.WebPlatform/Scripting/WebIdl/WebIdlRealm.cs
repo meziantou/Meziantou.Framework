@@ -50,7 +50,6 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// alive with the table. A frozen array has no expando, so a script can only compare it with a reference it holds, which keeps
     /// it alive.
     /// </summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = WebIdlAgent<TAdapter, TValue>.CachesNeverCreateValues)]
     private readonly ConditionalWeakTable<object, WeakReference<TValue>> _frozenArrays = [];
 
     /// <summary>The objects of the JSON texts and the ArrayBuffer objects of the byte arrays converted by this realm (see <see cref="_frozenArrays"/>).</summary>

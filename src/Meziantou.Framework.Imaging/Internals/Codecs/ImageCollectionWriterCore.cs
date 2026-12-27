@@ -442,7 +442,6 @@ internal static class ImageCollectionWriterCore
     /// the encoder does not store (<see cref="ImageEncoder.FloatingPointConversion"/>), or the lossless widening of the other
     /// pixel formats the encoder does not store (<see cref="PixelFormatWidening"/>).
     /// </summary>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The converted image is owned by the returned entry, which the caller disposes.")]
     private static MaterializedEntry Materialize(ImageCollectionEntry entry, ImageConfiguration configuration, ImageEncoder encoder, CancellationToken cancellationToken)
     {
         if (entry.OwnedOrNull is { } owned)

@@ -28,7 +28,7 @@ Assert.Null(response2.Headers.Age); // The cache adds the Age header only to the
 
 - A stored response is only served for a request whose listed headers have the same values, in the same order. A header absent from the request is a value of its own: a response stored for a request without `Accept-Language` is only served to requests without it.
 - Header names are case-insensitive, and a response can list several headers (`Vary: Accept-Language, Accept-Encoding`).
-- A response with `Vary: *` can never be selected, so it is not stored.
+- A response with `Vary: *` can never be selected, so it is not stored. Neither is a response whose `Vary` header has a member that is not a header name, such as `Vary: Cookie; q=1` or `Vary: Accept Language`: what it depends on is unknown.
 - When several stored responses match a request, the most recent one, by its `Date` header, is served.
 
 ### Credentials the cache does not see

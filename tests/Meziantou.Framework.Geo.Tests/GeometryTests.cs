@@ -1,3 +1,5 @@
+using Meziantou.Framework.Geo.Internals;
+
 namespace Meziantou.Framework.Geo.Tests;
 
 public sealed class GeometryTests
@@ -1272,6 +1274,36 @@ public sealed class GeometryTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void LabelPosition_Polygon_DoesNotDependOnTheFirstPosition()
+    {
+        // Edges go through the poles, and the centroid is exactly on the South Pole, a side of the bounds of the ring
+        AssertSameLabel([new(12.65, 90), new(-92.35, -90), new(88.25, -90), new(-69.95, 0)]);
+
+        // A flat ring and a ring that crosses itself: their label is the mean of their positions
+        AssertSameLabel([new(0, 0), new(2, 1), new(6, 3)]);
+        AssertSameLabel([new(0, 0), new(2, 2), new(2, 0), new(0, 2.0001)]);
+
+        // Few different positions, so that the rings repeat some of them, and their parts often cancel each other
+        var random = new Random(7);
+        for (var i = 0; i < 2_000; i++)
+        {
+            AssertSameLabel([.. Enumerable.Range(0, random.Next(1, 9)).Select(_ => new GeoPosition((random.Next(8) * 45.3) - 170, (random.Next(5) * 45) - 90))]);
+        }
+
+        static void AssertSameLabel(GeoPosition[] ring)
+        {
+            var label = new GeoPolygon([ring]).LabelPosition;
+            for (var i = 0; i < ring.Length; i++)
+            {
+                GeoPosition[] rotated = [.. ring[i..], .. ring[..i]];
+                Assert.Equal(label, new GeoPolygon([rotated]).LabelPosition);
+                Assert.Equal(label, new GeoPolygon([[.. rotated, rotated[0]]]).LabelPosition);
+            }
+        }
+    }
+
+    [Fact]
     public void LabelPosition_MultiPoint_DoesNotDependOnTheOrder()
     {
         GeoPosition[] positions = [new(170, 0.1), new(-170, 0.2), new(0, 0.3), new(133.3, 0.7)];
@@ -1845,6 +1877,265 @@ public sealed class GeometryTests
         {
             Assert.Equal(isInside, polygon.Contains(new GeoPosition(longitude, latitude), GeoEdgeType.Geodesic));
             Assert.Equal(isInside, ContainsPosition(expected, new GeoPosition(longitude, latitude)));
+        }
+    }
+
+    [Fact]
+    public void Operations_CanceledToken()
+    {
+        var token = new CancellationToken(canceled: true);
+        var polygon = new GeoPolygon([[new(0, 0), new(10, 0), new(10, 10), new(0, 10), new(0, 0)]]);
+        var other = new GeoPolygon([[new(5, 5), new(15, 5), new(15, 15), new(5, 15), new(5, 5)]]);
+        Action[] operations =
+        [
+            () => polygon.MakeValid(token),
+            () => polygon.Clip(new GeoBounds(5, 5, 15, 15), token),
+            () => polygon.Clip(new GeoBounds(5, 5, -15, 15), token),
+            () => polygon.Simplify(0.1, token),
+            () => polygon.Union(other, token),
+            () => polygon.Intersection(other, token),
+            () => polygon.Difference(other, token),
+            () => polygon.SplitAtAntimeridian(token),
+            () => polygon.Distance(other, token),
+            () => polygon.Buffer(100, options: null, token),
+        ];
+        foreach (var operation in operations)
+        {
+            Assert.ThrowsAny<OperationCanceledException>(operation);
+        }
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Operations_CancelWhileRunning()
+    {
+        #region GeoGeometry_Cancel
+        // The edges of this ring cross each other tens of millions of times: repairing it would take minutes
+        var random = new Random(1);
+        var ring = Enumerable.Range(0, 20_000).Select(_ => new GeoPosition(random.NextDouble() * 40, random.NextDouble() * 40));
+        var polygon = new GeoPolygon([ring]);
+
+        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        Assert.Throws<OperationCanceledException>(() => polygon.MakeValid(cancellationTokenSource.Token));
+        #endregion
+    }
+
+    // Comparing the edges two by two would take many minutes for the largest geometries of these tests
+    [Theory]
+    [InlineData(0, 10_000)]
+    [InlineData(45, 70_000)]
+    [InlineData(90, 10_000)]
+    [InlineData(200, 10_000)]
+    public void MakeValid_ManyLongEdges(double angle, int count)
+    {
+        var comb = CreateComb(count, angle);
+        var valid = Assert.IsType<GeoPolygon>(comb.MakeValid(TestContext.Current.CancellationToken));
+        Assert.Single(valid.Rings);
+        Assert.InRange(valid.Rings[0].Count, 4 * count, (4 * count) + 10);
+        Assert.Equal(Math.Abs(GetSignedArea(comb.Rings[0])), Math.Abs(GetSignedArea(valid.Rings[0])), 0.01);
+    }
+
+    [Fact]
+    public void Simplify_LongZigzag()
+    {
+        // The furthest position is always near an end of the line: the whole line would be compared for each position
+        const int Count = 700_000;
+        var line = new GeoLineString(Enumerable.Range(0, Count).Select(i => new GeoPosition(i * 1e-4, i % 2)).ToArray());
+        Assert.HasCount(Count, Assert.IsType<GeoLineString>(line.Simplify(1e-9, TestContext.Current.CancellationToken)).Positions);
+        Assert.HasCount(2, Assert.IsType<GeoLineString>(line.Simplify(1, TestContext.Current.CancellationToken)).Positions);
+    }
+
+    [Fact]
+    public void Distance_ManyLongParallelEdges()
+    {
+        const int Count = 5_000;
+        var first = CreateLines(0);
+        var second = CreateLines(5e-7);
+        Assert.Equal(0.0389, first.Distance(second, TestContext.Current.CancellationToken)!.Value, 0.0001);
+
+        static GeoMultiLineString CreateLines(double offset) => new(Enumerable.Range(0, Count).Select(i => new GeoLineString([new(offset + (i * 1e-6), 0), new(offset + 10 + (i * 1e-6), 10)])));
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Distance_TreesOfLongEdges_SameResult()
+    {
+        var random = new Random(5);
+        for (var i = 0; i < 300; i++)
+        {
+            var gap = Math.Pow(10, (random.NextDouble() * 4) - 3);
+            var first = CreateGeometry(random, 0, gap);
+            var second = CreateGeometry(random, 5 * gap, gap);
+            var expected = first.Distance(second)!.Value;
+            Assert.Equal(expected, GeoDistance.GetDistance(first, second, maxOperationsPerItem: 0, TestContext.Current.CancellationToken)!.Value, 1e-6);
+        }
+
+        // Nearly parallel edges, from much shorter to much longer than the distance between them, or points
+        static GeoGeometry CreateGeometry(Random random, double x, double gap)
+        {
+            var count = random.Next(1, 60);
+            var length = Math.Pow(10, (random.NextDouble() * 3) - 2);
+            if (random.Next(4) == 0)
+                return new GeoMultiPoint(Enumerable.Range(0, count).Select(i => new GeoPosition(x + (i * gap / 10), random.NextDouble())));
+
+            return new GeoMultiLineString(Enumerable.Range(0, count).Select(i => new GeoLineString(
+                [new(x + (i * gap / 10), 45), new(x + (i * gap / 10) + (random.NextDouble() * gap / 50), 45 + length)])));
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(45)]
+    [InlineData(90)]
+    [InlineData(123)]
+    public void SegmentPairFinder_LongParallelSegments_VisitsFewPairs(double angle)
+    {
+        // The bounds of most pairs overlap when the segments are not along an axis: there are 8 million pairs
+        var ring = CreateComb(1_000, angle).Rings[0];
+        var items = new SegmentPairFinder<CountingVisitor>.Item[ring.Count - 1];
+        for (var i = 0; i < items.Length; i++)
+        {
+            items[i] = new(ring[i].Longitude, ring[i].Latitude, ring[i + 1].Longitude, ring[i + 1].Latitude);
+        }
+
+        var visits = new List<(int First, int Second)>();
+        Assert.True(new SegmentPairFinder<CountingVisitor>(items, 1e-7, new CountingVisitor(visits), TestContext.Current.CancellationToken).Run());
+
+        // Each edge and the next one, in one or a few slabs
+        Assert.All(Enumerable.Range(0, items.Length - 1), i => Assert.Contains((i, i + 1), visits));
+        Assert.InRange(visits.Count, items.Length, 4 * items.Length);
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void PolygonCombiner_SegmentsInSlabs_SameContours()
+    {
+        // Edges that cross, overlap and share their ends, from a few units of the grid to degrees
+        var random = new Random(4);
+        for (var i = 0; i < 300; i++)
+        {
+            var size = Math.Pow(10, random.Next(-6, 2));
+            var steps = random.Next(2, 200);
+            GeoPosition[] first = [.. Enumerable.Range(0, random.Next(3, 60)).Select(_ => CreatePosition())];
+            GeoPosition[] second = [.. Enumerable.Range(0, random.Next(3, 60)).Select(_ => CreatePosition())];
+            foreach (var mode in Enum.GetValues<PolygonCombineMode>())
+            {
+                var expected = PolygonCombiner.Combine([first], [second], mode, PolygonFillRule.EvenOdd, PolygonFillRule.EvenOdd, TestContext.Current.CancellationToken);
+                var actual = PolygonCombiner.Combine([first], [second], mode, PolygonFillRule.EvenOdd, PolygonFillRule.EvenOdd, maxComparisonsPerSegment: 0, TestContext.Current.CancellationToken);
+                Assert.Equal(expected.SelectMany(contour => contour), actual.SelectMany(contour => contour));
+                Assert.Equal(expected.Select(contour => contour.Length), actual.Select(contour => contour.Length));
+            }
+
+            GeoPosition CreatePosition() => new(random.Next(steps) * size / steps, random.Next(steps) * size / steps);
+        }
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void FurthestPositionFinder_MatchesTheComparisonOfAllThePositions()
+    {
+        var random = new Random(8);
+        for (var i = 0; i < 200; i++)
+        {
+            // Random walks, positions on a grid, and zigzags, whose positions are as far as each other
+            var kind = random.Next(3);
+            var positions = new GeoPosition[random.Next(3, 600)];
+            var (x, y) = (0.0, 0.0);
+            for (var j = 0; j < positions.Length; j++)
+            {
+                (x, y) = kind switch
+                {
+                    0 => (x + random.NextDouble() - 0.4, y + random.NextDouble() - 0.5),
+                    1 => (random.Next(10), random.Next(10)),
+                    _ => (j * 0.5, j % 2),
+                };
+                positions[j] = new(x, y);
+            }
+
+            var finder = new FurthestPositionFinder(positions);
+            for (var j = 0; j < 20; j++)
+            {
+                var start = random.Next(positions.Length - 1);
+                var end = random.Next(start + 1, positions.Length);
+                var tolerance = random.Next(3);
+                var expected = -1;
+                double max = tolerance;
+                for (var k = start + 1; k < end; k++)
+                {
+                    var distance = GeoOperations.SquaredDistanceToSegment(positions[k], positions[start], positions[end]);
+                    if (distance > max)
+                    {
+                        (expected, max) = (k, distance);
+                    }
+                }
+
+                Assert.Equal(expected, finder.Find(start, end, tolerance));
+            }
+        }
+    }
+
+    [Fact]
+    public void MakeValid_HolesInNestedPolygons()
+    {
+        // Squares in each other, which are exterior rings and holes in turn, next to a ring with many positions and many holes
+        const int Count = 60;
+        var rings = new List<IReadOnlyList<GeoPosition>>();
+        for (var i = 0; i < Count; i++)
+        {
+            rings.Add(CreateSquare(-100 + (i * 0.1), -10 + (i * 0.1), 20 - (i * 0.2)));
+        }
+
+        rings.Add([.. Enumerable.Range(0, 200).Select(i => new GeoPosition(30 + (20 * Math.Cos(i * Math.Tau / 200)), 20 * Math.Sin(i * Math.Tau / 200)))]);
+        for (var i = 0; i < 100; i++)
+        {
+            rings.Add(CreateSquare(20 + (i % 10), i / 10, 0.5));
+        }
+
+        var valid = Assert.IsType<GeoMultiPolygon>(new GeoPolygon(rings).MakeValid());
+        Assert.HasCount((Count / 2) + 1, valid.Polygons);
+        foreach (var polygon in valid.Polygons)
+        {
+            // The hole of a square is the next one
+            var west = polygon.GetBounds()!.Value.West;
+            Assert.HasCount(west < 0 ? 2 : 101, polygon.Rings);
+            Assert.True(west > 0 || Math.Abs(polygon.Rings[1].Min(position => position.Longitude) - west - 0.1) < 1e-9);
+        }
+
+        static GeoPosition[] CreateSquare(double x, double y, double size) => [new(x, y), new(x + size, y), new(x + size, y + size), new(x, y + size), new(x, y)];
+    }
+
+    // A polygon with long teeth, whose edges do not cross: 4 positions for each tooth
+    private static GeoPolygon CreateComb(int count, double angle)
+    {
+        const double Size = 40;
+        var (sin, cos) = Math.SinCos(angle * Math.PI / 180);
+        var ring = new List<GeoPosition>((count * 4) + 4);
+        for (var i = 0; i < count; i++)
+        {
+            var x = i * Size / count;
+            var width = 0.4 * Size / count;
+            Add(x, 0);
+            Add(x, Size);
+            Add(x + width, Size);
+            Add(x + width, 0);
+        }
+
+        Add(Size, 0);
+        Add(Size, -1);
+        Add(0, -1);
+        ring.Add(ring[0]);
+        return new GeoPolygon([ring]);
+
+        void Add(double x, double y) => ring.Add(new((x * cos) - (y * sin), (x * sin) + (y * cos)));
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly struct CountingVisitor(List<(int First, int Second)> visits) : ISegmentPairVisitor
+    {
+        public bool Visit(int first, int second, double left, double right)
+        {
+            visits.Add((first, second));
+            return true;
         }
     }
 }

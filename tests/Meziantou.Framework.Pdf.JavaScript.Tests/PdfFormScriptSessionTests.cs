@@ -293,6 +293,162 @@ public sealed class PdfFormScriptSessionTests
         Assert.Throws<PdfFormScriptException>(() => strict.Recalculate());
     }
 
+    /// <summary>A form of calculated fields, <c>Total0</c>, <c>Total1</c>..., and a field <c>A</c>.</summary>
+    private static PdfDocument CreateCalculatedForm(int count, string script, string? format = null)
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        document.Form.AddTextField(page, "A", new PdfRectangle(50, 780, 200, 800)).Value = "1";
+        var order = new PdfArray();
+        for (var i = 0; i < count; i++)
+        {
+            var field = document.Form.AddTextField(page, "Total" + i.ToString(CultureInfo.InvariantCulture), new PdfRectangle(50, 720, 200, 740));
+            SetActions(field, calculate: script, format: format);
+            order.Add(field.Reference!);
+        }
+
+        document.Form.Dictionary![PdfName.Create("CO")] = order;
+        return document;
+    }
+
+    private static void SetDocumentScripts(PdfDocument document, IEnumerable<PdfObject> actions)
+    {
+        var names = new PdfArray();
+        foreach (var action in actions)
+        {
+            names.Add(PdfString.FromText("script" + (names.Count / 2).ToString("D4", CultureInfo.InvariantCulture)));
+            names.Add(action);
+        }
+
+        document.Catalog[PdfName.Create("Names")] = new PdfDictionary { [PdfName.Create("JavaScript")] = new PdfDictionary { [PdfName.Create("Names")] = names } };
+    }
+
+    [Theory]
+    [InlineData("statement")]
+    [InlineData("memory")]
+    [InlineData("time")]
+    public void TheScriptsOfAnOperationShareABudget(string limit)
+    {
+        // Each script is far below the limits of a script
+        var document = CreateCalculatedForm(20, limit == "memory" ? "event.value = new Uint8Array(4000000).length;" : "for (var i = 0; i < 1000; i++) { } event.value = i;");
+        var options = limit switch
+        {
+            "statement" => new PdfFormScriptOptions { Timeout = TimeSpan.FromMinutes(1), MaxOperationStatements = 5500 },
+            "memory" => new PdfFormScriptOptions { Timeout = TimeSpan.FromMinutes(1), OperationMemoryLimit = 20_000_000 },
+            _ => new PdfFormScriptOptions { Timeout = TimeSpan.FromMinutes(1), OperationTimeout = TimeSpan.FromTicks(1) },
+        };
+        using var scripts = document.Form.CreateScriptSession(options);
+        Assert.Empty(scripts.InitializationDiagnostics);
+
+        var result = scripts.Recalculate();
+
+        // The script that ends the budget may be stopped too; the next ones do not run, and are one diagnostic
+        Assert.InRange(result.Changes.Count, limit == "time" ? 0 : 2, 6);
+        Assert.InRange(result.Diagnostics.Count, 1, 2);
+        Assert.All(result.Diagnostics, diagnostic => Assert.Equal(PdfFormScriptDiagnosticKind.LimitExceeded, diagnostic.Kind));
+        Assert.Contains($"exceeded their {limit} limit", result.Diagnostics[^1].Message, StringComparison.Ordinal);
+
+        // Each operation has its own budget
+        if (limit != "time")
+        {
+            document.Form.FindField("Total0")!.Value = null;
+            Assert.Contains("Total0", scripts.SetValue("A", "2").Changes.Select(change => change.Field.FullName));
+        }
+
+        using var strict = document.Form.CreateScriptSession(new PdfFormScriptOptions { Timeout = options.Timeout, OperationTimeout = options.OperationTimeout, MaxOperationStatements = options.MaxOperationStatements, OperationMemoryLimit = options.OperationMemoryLimit, ThrowOnScriptError = true });
+        Assert.Throws<PdfFormScriptException>(() => strict.Recalculate());
+    }
+
+    [Fact]
+    public void TheDocumentScriptsShareABudget()
+    {
+        // Each script keeps 8 MB
+        var document = CreateOrderForm();
+        SetDocumentScripts(document, Enumerable.Range(0, 100).Select(_ => JavaScriptAction("(this.kept = this.kept || []).push(new Uint8Array(8000000));")));
+
+        // The default limit of an operation is 4 times the one of a script
+        using var scripts = document.Form.CreateScriptSession(new PdfFormScriptOptions { Timeout = TimeSpan.FromMinutes(1), MemoryLimit = 10_000_000 });
+
+        Assert.Equal("4", scripts.Evaluate("String(this.kept.length)"));
+        Assert.Contains("exceeded their memory limit", scripts.InitializationDiagnostics[^1].Message, StringComparison.Ordinal);
+        Assert.InRange(scripts.InitializationDiagnostics.Count, 1, 2);
+        Assert.True(scripts.SetValue("Notes", "a").IsAccepted);
+    }
+
+    [Fact]
+    public void ADocumentScriptWithSeveralNamesRunsOnce()
+    {
+        // 50 names refer to the same action, 50 actions refer to the same script, and two actions have the same text
+        const string Script = "this.count = (this.count || 0) + 1;";
+        var document = CreateOrderForm();
+        var action = document.Objects.Add(JavaScriptAction(Script));
+        var text = document.Objects.Add(PdfString.FromText(Script));
+        SetDocumentScripts(document,
+        [
+            .. Enumerable.Repeat(action, 50),
+            .. Enumerable.Range(0, 50).Select(_ => new PdfDictionary { [PdfName.Create("S")] = PdfName.Create("JavaScript"), [PdfName.Create("JS")] = text }),
+            JavaScriptAction(Script),
+            JavaScriptAction(Script),
+        ]);
+        document = PdfDocument.Open(document.ToByteArray());
+        Assert.HasCount(102, document.JavaScripts);
+
+        using var scripts = document.Form.CreateScriptSession();
+
+        Assert.Empty(scripts.InitializationDiagnostics);
+        Assert.Equal("4", scripts.Evaluate("String(this.count)"));
+    }
+
+    [Fact]
+    public void TheNumberAndTheLengthOfTheDiagnosticsAreLimited()
+    {
+        var document = CreateOrderForm();
+        SetActions(document.Form.FindField("Notes")!, validate: "app.alert('\ud83d\ude00'.repeat(3000)); app.alert('x' + '\ud83d\ude00'.repeat(3000)); for (var i = 0; i < 1500; i++) app.alert('a');");
+        var alerts = new List<string>();
+        using var scripts = document.Form.CreateScriptSession(new PdfFormScriptOptions { Timeout = TimeSpan.FromMinutes(1), Alert = alerts.Add });
+
+        var diagnostics = scripts.SetValue("Notes", "a").Diagnostics;
+
+        // The callback receives every alert, in full
+        Assert.HasCount(1502, alerts);
+        Assert.HasCount(6000, alerts[0]);
+        Assert.HasCount(1001, diagnostics);
+        Assert.Equal(string.Concat(Enumerable.Repeat("\ud83d\ude00", 2048)) + "…", diagnostics[0].Message);
+        Assert.Equal("x" + string.Concat(Enumerable.Repeat("\ud83d\ude00", 2047)) + "…", diagnostics[1].Message);
+        Assert.Equal(PdfFormScriptDiagnosticKind.Alert, diagnostics[999].Kind);
+        Assert.Equal(PdfFormScriptDiagnosticKind.LimitExceeded, diagnostics[1000].Kind);
+
+        // Each operation has its own list
+        Assert.Empty(scripts.SetValue("Price", "1").Diagnostics);
+    }
+
+    [Fact]
+    public void ACanceledOperationIsOneDiagnostic()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var scripts = CreateCalculatedForm(5, "event.value = 1;").Form.CreateScriptSession(new PdfFormScriptOptions { CancellationToken = cancellation.Token });
+        cancellation.Cancel();
+
+        var result = scripts.Recalculate();
+
+        Assert.Empty(result.Changes);
+        Assert.Equal(PdfFormScriptDiagnosticKind.LimitExceeded, Assert.Single(result.Diagnostics).Kind);
+    }
+
+    [Fact]
+    public void AFormWithManyCalculatedFieldsStaysBelowTheLimitsOfAnOperation()
+    {
+        // The limits of the memory and of the statements are the default ones; a busy machine can need more time
+        var document = CreateCalculatedForm(1000, "AFSimple_Calculate('SUM', new Array('A', 'A', 'A', 'A', 'A'));", "AFNumber_Format(2, 0, 0, 0, '$', true);");
+        using var scripts = document.Form.CreateScriptSession(new PdfFormScriptOptions { Timeout = TimeSpan.FromMinutes(1) });
+
+        var result = scripts.SetValue("A", "1234");
+
+        Assert.Empty(result.Diagnostics);
+        Assert.HasCount(1001, result.Changes);
+        Assert.Equal("$6,170.00", result.Changes[^1].DisplayText);
+    }
+
     [Fact]
     public void TheTotalOfALargeFormIsCalculated()
     {
@@ -450,6 +606,29 @@ public sealed class PdfFormScriptSessionTests
 
         Assert.Empty(result.Diagnostics);
         Assert.Equal(expected, total.Value);
+    }
+
+    [Fact]
+    public void TheKidsThatManyFieldsShareAreReadOnce()
+    {
+        // 2,000 fields under "p" have the same array of 2,000 kids
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        var total = document.Form.AddTextField(page, "total", new PdfRectangle(50, 720, 200, 740));
+        SetActions(total, calculate: "AFSimple_Calculate('SUM', 'p');");
+        var kid = document.Objects.Add(new PdfDictionary { [PdfName.Create("T")] = PdfString.FromText("x"), [PdfName.Create("FT")] = PdfName.Create("Tx"), [PdfName.Create("V")] = PdfString.FromText("2") });
+        var kids = document.Objects.Add(new PdfArray(Enumerable.Repeat<PdfObject>(kid, 2000)));
+        var parents = new PdfArray(Enumerable.Range(0, 2000).Select(i => (PdfObject)new PdfDictionary { [PdfName.Create("T")] = PdfString.FromText("f" + i.ToString(CultureInfo.InvariantCulture)), [PdfName.Create("Kids")] = kids }));
+        document.Form.Dictionary!.Get<PdfArray>("Fields")!.Add(document.Objects.Add(new PdfDictionary { [PdfName.Create("T")] = PdfString.FromText("p"), [PdfName.Create("Kids")] = parents }));
+        document.Form.Dictionary![PdfName.Create("CO")] = new PdfArray(total.Reference!);
+        using var scripts = document.Form.CreateScriptSession();
+
+        var before = GC.GetTotalAllocatedBytes();
+        var result = scripts.Recalculate();
+
+        Assert.InRange(GC.GetTotalAllocatedBytes() - before, 0, 150_000_000);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal("2", total.Value);
     }
 
     [Theory]

@@ -19,7 +19,6 @@ internal sealed class CallbackHandler(Func<HttpRequestMessage, int, Cancellation
         return callback(request, Interlocked.Increment(ref _requestCount), cancellationToken);
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership is transferred to the caller")]
     public static HttpResponseMessage CreateResponse(HttpStatusCode statusCode, string? content, params (string Name, string Value)[] headers)
     {
         var response = new HttpResponseMessage(statusCode);

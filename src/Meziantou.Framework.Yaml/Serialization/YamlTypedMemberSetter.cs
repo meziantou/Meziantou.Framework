@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
@@ -19,8 +18,6 @@ internal abstract class YamlTypedMemberSetter
     public abstract void ReadAndSet(YamlReader reader, object instance, in YamlLocation keyLocation);
 
     /// <summary>Compiles the setter of a member whose converter is typed for its exact type, or returns <see langword="null"/>.</summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "The generic argument is the type of a member of a type the reflection-based contract already keeps.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported.")]
     public static YamlTypedMemberSetter? Create(YamlConverter converter, MemberInfo member, Type memberType, Type declaringType, string memberName, bool disallowNull)
     {
         if (!RuntimeFeature.IsDynamicCodeSupported || member.DeclaringType is not { IsValueType: false, IsInterface: false } memberDeclaringType || memberDeclaringType.ContainsGenericParameters)

@@ -11,6 +11,9 @@ namespace Meziantou.Framework.Pdf.Signing;
 /// </summary>
 internal sealed class SignatureTrustEvaluator : IDisposable
 {
+    private const string ServerAuthenticationOid = "1.3.6.1.5.5.7.3.1";
+    private const string ClientAuthenticationOid = "1.3.6.1.5.5.7.3.2";
+    private const string TimestampingOid = "1.3.6.1.5.5.7.3.8";
     private const string OcspSigningOid = "1.3.6.1.5.5.7.3.9";
     private const string TimestampAuthorityServiceType = "http://uri.etsi.org/TrstSvc/Svctype/TSA";
 
@@ -73,6 +76,14 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         }
 
         var (status, trusted, revocation, trustService) = Check(signer, validationTime, evidence, isTimestampAuthority: info.IsDocumentTimestamp);
+
+        // The certificate of a time stamp authority has the time stamping purpose: its tokens are not valid otherwise
+        if (!info.IsDocumentTimestamp && !CanSignDocuments(signer))
+        {
+            status |= X509ChainStatusFlags.NotValidForUsage;
+            trusted = false;
+        }
+
         info.TrustService = trustService;
         info.ChainStatus = status;
         info.RevocationStatus = revocation;
@@ -345,6 +356,51 @@ internal sealed class SignatureTrustEvaluator : IDisposable
 
         return X509Signature.Verify(ocsp.SignatureAlgorithm, ocsp.SignatureParameters, candidate, ocsp.SignedData.Span, ocsp.Signature)
             && (isIssuer || X509Signature.IsSignedBy(candidate, issuer));
+    }
+
+    /// <summary>
+    /// Whether the usages of a certificate allow the signature of a document (RFC 5280, 4.2.1.3 and 4.2.1.12): its key usage
+    /// has digitalSignature or nonRepudiation, and its extended key usage has a purpose that is not only for the servers, the
+    /// time stamps or the OCSP responses. No purpose is reserved to the documents: most authorities give the one of the emails,
+    /// of the clients or one of their own. Without these extensions, a certificate has every usage.
+    /// </summary>
+    private static bool CanSignDocuments(X509Certificate2 certificate)
+    {
+        try
+        {
+            foreach (var extension in certificate.Extensions)
+            {
+                // .NET decodes the extensions when their usages are read
+                switch (extension)
+                {
+                    case X509KeyUsageExtension keyUsage when (keyUsage.KeyUsages & (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation)) == X509KeyUsageFlags.None:
+                    case X509EnhancedKeyUsageExtension enhancedKeyUsage when !HasSigningPurpose(enhancedKeyUsage.EnhancedKeyUsages):
+                        return false;
+                }
+            }
+        }
+        catch (CryptographicException)
+        {
+            // An extension that cannot be read does not give the usage
+            return false;
+        }
+
+        return true;
+
+        static bool HasSigningPurpose(OidCollection purposes)
+        {
+            // The certificates of some identity cards have the purpose of the clients only
+            var isOnlyForClients = purposes.Count > 0;
+            foreach (var purpose in purposes)
+            {
+                if (purpose.Value is not (ServerAuthenticationOid or ClientAuthenticationOid or TimestampingOid or OcspSigningOid))
+                    return true;
+
+                isOnlyForClients &= purpose.Value == ClientAuthenticationOid;
+            }
+
+            return isOnlyForClients;
+        }
     }
 
     private static bool HasOcspSigningUsage(X509Certificate2 certificate)

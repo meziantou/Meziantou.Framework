@@ -13,7 +13,6 @@ internal sealed class NullableConverterFactory : HumanReadableConverterFactory
         return (HumanReadableConverter)Activator.CreateInstance(typeof(NullableConverter<>).MakeGenericType(underlyingType))!;
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class NullableConverter<T> : HumanReadableConverter<T?>
         where T : struct
     {

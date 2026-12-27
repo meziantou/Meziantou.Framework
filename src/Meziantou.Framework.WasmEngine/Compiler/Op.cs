@@ -2,8 +2,6 @@ using System.Globalization;
 
 namespace Meziantou.Framework.WasmEngine;
 
-#pragma warning disable CA1707 // The names mirror the instructions (e.g. I32_TruncSatF32S)
-
 /// <summary>
 /// The operations of the compiled code: the single-byte opcodes keep their value; the opcodes of the prefixes 0xFB, 0xFC,
 /// 0xFD and 0xFE are offset by 0x100, 0x200, 0x400 and 0x600; the operations of the compiler start at 0x700.
@@ -398,8 +396,6 @@ internal static class Op
 
     public static bool IsSimd(int op) => op is >= SimdPrefix and < AtomicPrefix;
 }
-
-#pragma warning restore CA1707
 
 internal static class OpNames
 {

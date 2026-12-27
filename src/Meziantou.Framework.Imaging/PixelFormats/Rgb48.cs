@@ -5,7 +5,6 @@ namespace Meziantou.Framework.Imaging;
 /// <summary>An opaque pixel with 16-bit red, green and blue components, stored in native endianness.</summary>
 /// <remarks>It holds a 16-bit color image without transparency in three quarters of the memory of <see cref="Rgba64"/>.</remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct Rgb48 : IEquatable<Rgb48>
 {
     /// <summary>The red component.</summary>

@@ -37,7 +37,7 @@ internal sealed class FlacAudioDecoder : MediaAudioDecoder
         if (data.IsEmpty)
             throw new InvalidDataException("The chunk is empty");
 
-        var channels = FlacDecoder.DecodeFrames(_streamInfo, data);
+        var channels = FlacDecoder.DecodeFrames(_streamInfo, data, MaxDecodedSize);
         var frames = channels[0].Length;
         var interleaved = new float[frames * _channels];
         for (var c = 0; c < _channels; c++)

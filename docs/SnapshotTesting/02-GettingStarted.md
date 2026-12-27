@@ -49,7 +49,7 @@ Run the test again: it passes. From now on, it fails whenever the serialized val
 
 ## Commit the snapshots
 
-Commit the `__snapshots__` folder with the test. Do not commit the `.actual` files: they are the output of a failed run, and the library deletes them once they are no longer relevant.
+Commit the `__snapshots__` folder with the test. Do not commit the `.actual` and `.diff` files: they are the output of a failed run, and the library deletes them once they are no longer relevant.
 
 Snapshots are often binary (images, PDF pages, `.bin` files). Add the line `**/__snapshots__/** -text` to your `.gitattributes` file so that git never converts their line endings. Without it, a repository that uses `core.autocrlf=true` on Windows rewrites the binary snapshots on checkout, and the snapshots pass for whoever approved them but fail for everyone else. See [Snapshot files](03-WritingTests/03-SnapshotFiles.md#storing-snapshots-in-git).
 

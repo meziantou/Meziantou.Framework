@@ -33,9 +33,7 @@ internal abstract class CdpSession(CdpConnection connection, string? id)
         {
             result = await InvokeAsync(message.Method, message.Parameters).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // The errors of the commands are reported to the client
         catch (Exception ex)
-#pragma warning restore CA1031
         {
             Connection.Fail(message, ex);
             return;

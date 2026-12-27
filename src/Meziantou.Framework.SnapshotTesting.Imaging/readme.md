@@ -132,3 +132,14 @@ Every configured check must pass for every frame, and the assertion message repo
 - **dHash and pHash.** The distance between the 64-bit difference hashes or perceptual hashes must be lower than or equal to the threshold. The distance is the Hamming distance between the hashes, plus the difference between the mean luminances (a solid black and a solid white image are 64 apart; each unit is about 4 luminance levels out of 255), capped at 64. Differences smaller than a luminance level never set a bit, so invisible noise in flat areas does not change the hashes. Images that are not fully opaque are compared over a black and over a white background, and the larger distance is used.
 
 When images do not match, the assertion message says why under the changed file: a snapshot cannot be decoded, the images have a different number of frames, different sizes, different pixels or a different timing, or a score is beyond its threshold. For images with several frames, the message names the first frame that does not match.
+
+Set `GenerateDiffImage` to also write an image that shows where the snapshots differ:
+
+<!-- ref:../../tests/Meziantou.Framework.SnapshotTesting.Imaging.Tests/ImageSnapshotTests.cs;region=SnapshotTestingImaging_GenerateDiffImage;format=md-fenced-code-block;dedent=true -->
+```csharp
+var settings = new SnapshotSettings(); // SnapshotSettings.Default in the module initializer
+settings.AddImaging(new ImageComparisonSettings { GenerateDiffImage = true });
+```
+<!-- endref -->
+
+The file is named `Name.diff.png` and is next to the actual file. It shows the verified image, faded, with the pixels that differ in red. When the images have different sizes, the area that only one of them covers is red. Set `DiffImageOptions` to subtract the images instead (`DifferenceMapKind.Absolute`), or to change the colors. Do not commit the file: add `**/__snapshots__/*.diff.*` to your `.gitignore` file.

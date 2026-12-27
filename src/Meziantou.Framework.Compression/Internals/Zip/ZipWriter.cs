@@ -41,7 +41,6 @@ internal sealed class ZipWriter
     private readonly long _initialLength;
 
     // The headers of the directories, which are written with the next data: a directory is created without any I/O
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "A memory buffer, which has nothing to release")]
     private readonly PendingWriteStream _directories = new();
     private ExceptionDispatchInfo? _failure;
 

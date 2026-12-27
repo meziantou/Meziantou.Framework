@@ -234,7 +234,6 @@ public sealed class TaskExtensionsTests
     }
 
     [Fact]
-    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "For testing purpose")]
     public async Task WhenAll_ValueTask_AllFailuresAreReported()
     {
         var task = Meziantou.Framework.Threading.Tasks.TaskExtensions.WhenAll(ValueTask.FromException<int>(new InvalidOperationException("first")), ValueTask.FromException<string>(new InvalidOperationException("second"))).AsTask();
@@ -246,7 +245,6 @@ public sealed class TaskExtensionsTests
     }
 
     [Fact]
-    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "For testing purpose")]
     public async Task WhenAll_ValueTask_FaultedTaskCarryingAnOperationCanceledExceptionIsAFailure()
     {
         var task = Meziantou.Framework.Threading.Tasks.TaskExtensions.WhenAll(ValueTask.FromResult(0), ValueTask.FromException<string>(new OperationCanceledException("test"))).AsTask();
@@ -257,7 +255,6 @@ public sealed class TaskExtensionsTests
     }
 
     [Fact]
-    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "For testing purpose")]
     public async Task WhenAll_ValueTask_AllExceptionsOfAFaultedTaskAreReported()
     {
         var taskCompletionSource = new TaskCompletionSource<string>();
@@ -271,7 +268,6 @@ public sealed class TaskExtensionsTests
     }
 
     [Fact]
-    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "For testing purpose")]
     public async Task WhenAll_ValueTask_CompletesSynchronouslyWhenAllTasksAreAlreadyCompleted()
     {
         var task = Meziantou.Framework.Threading.Tasks.TaskExtensions.WhenAll(ValueTask.FromResult(0), ValueTask.FromResult("test"));
@@ -281,7 +277,6 @@ public sealed class TaskExtensionsTests
     }
 
     [Fact]
-    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "For testing purpose")]
     public async Task WhenAll_ValueTask_Canceled()
     {
         using var cts = new CancellationTokenSource();
@@ -294,7 +289,6 @@ public sealed class TaskExtensionsTests
     }
 
     [Fact]
-    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "For testing purpose")]
     public async Task WhenAll_ValueTask_ExceptionTakesPrecedenceOverCancellation()
     {
         using var cts = new CancellationTokenSource();
@@ -307,7 +301,6 @@ public sealed class TaskExtensionsTests
     }
 
     [Fact]
-    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "For testing purpose")]
     public async Task WhenAll_ValueTask_AllTasksAreObservedWhenCanceled()
     {
         using var cts = new CancellationTokenSource();
@@ -348,7 +341,6 @@ public sealed class TaskExtensionsTests
     }
 
     [Fact]
-    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "For testing purpose")]
     public async Task WhenAll_ValueTask_ConsumesEachPendingTaskOnceWhenOneFails()
     {
         var source1 = new TrackingValueTaskSource<int>();
@@ -367,7 +359,6 @@ public sealed class TaskExtensionsTests
     }
 
     [Fact]
-    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "For testing purpose")]
     public async Task WhenAll_ValueTask_ConsumesEachPendingTaskOnceWhenOneIsCanceled()
     {
         using var cts = new CancellationTokenSource();
@@ -465,7 +456,6 @@ public sealed class TaskExtensionsTests
     }
 
     [Fact]
-    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "For testing purpose")]
     public async Task WhenAll_NonGenericValueTask_ConfigureAwait_AllArities()
     {
         var completed = ValueTask.CompletedTask;

@@ -23,19 +23,20 @@ internal sealed class TestPages : IDisposable
     /// Loads a no-quirks document whose body has no margin and the 10px/1 Ahem font (the glyphs of Ahem are squares: the text is
     /// rendered the same way on every platform). The scripts run when a script engine is given.
     /// </summary>
-    public BrowsingContext Load(string html, double width = 200, double height = 100, double devicePixelRatio = 1, RenderingBackendKind backend = RenderingBackendKind.Imaging, bool scriptingEnabled = false, Scripting.ScriptEngine? scriptEngine = null, Action<string>? consoleMessage = null, string url = "https://example.com/", Media.MediaBackend? mediaBackend = null, VisitedLinkStore? visitedLinks = null)
+    public BrowsingContext Load(string html, double width = 200, double height = 100, double devicePixelRatio = 1, RenderingBackendKind backend = RenderingBackendKind.Imaging, bool scriptingEnabled = false, Scripting.ScriptEngine? scriptEngine = null, Action<string>? consoleMessage = null, string url = "https://example.com/", Media.MediaBackend? mediaBackend = null, VisitedLinkStore? visitedLinks = null, Action<Scripting.ScriptError>? unhandledScriptError = null, int maxDegreeOfParallelism = 1)
     {
         var context = new BrowsingContext(new BrowsingContextOptions
         {
             TimeProvider = _clock,
             Viewport = new ViewportOptions { Width = width, Height = height, DevicePixelRatio = devicePixelRatio },
             DocumentLoader = new Loader(this),
-            RenderingBackend = backend == RenderingBackendKind.Imaging ? new ImagingRenderingBackend() : null,
+            RenderingBackend = backend == RenderingBackendKind.Imaging ? new ImagingRenderingBackend(new ImagingRenderingBackendOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism }) : null,
             ScriptingEnabled = scriptingEnabled || scriptEngine is not null,
             ScriptEngine = scriptEngine,
             ConsoleMessage = consoleMessage is null ? null : (_, message) => consoleMessage(message.Text),
             MediaBackend = mediaBackend,
             VisitedLinks = visitedLinks,
+            UnhandledScriptError = unhandledScriptError is null ? null : (_, error) => unhandledScriptError(error),
         });
 
         _contexts.Add(context);

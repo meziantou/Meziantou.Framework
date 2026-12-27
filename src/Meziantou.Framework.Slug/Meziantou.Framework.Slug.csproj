@@ -5,13 +5,14 @@
     <GlobalizationSensitive>true</GlobalizationSensitive>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework</RootNamespace>
-    <Version>2.0.8</Version>
+    <Version>2.0.9</Version>
     <Description>Compute a slug from any string value</Description>
     <PackageTags>slug, slugify, url, text, normalization</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="../Meziantou.Framework.ValueStringBuilder/ValueStringBuilder.cs" Link="Internals/ValueStringBuilder/ValueStringBuilder.cs" />
+    <Compile Include="../../common/LinearNormalization.cs" Link="Internals/LinearNormalization.cs" />
   </ItemGroup>
 
 </Project>

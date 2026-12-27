@@ -3,10 +3,14 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IsTrimmable>false</IsTrimmable>
-    <Version>3.0.46</Version>
+    <Version>3.0.47</Version>
     <Description>Find dependencies in source files. Support multiple package managers such as NuGet, npm, Docker, PyPi, and so on</Description>
     <PackageTags>dependencies, scanner, nuget, npm, docker, pypi, dependency-update</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../Meziantou.Framework/ExecutableFinder.cs" Link="Utils/ExecutableFinder.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../Meziantou.Framework.Globbing/Meziantou.Framework.Globbing.csproj" />

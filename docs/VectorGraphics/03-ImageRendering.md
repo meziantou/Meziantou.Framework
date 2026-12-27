@@ -35,6 +35,8 @@ poster.Draw(canvas => canvas.DrawScene(scene, new PointD(50, 50)));
 
 [Scale](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageOptions.Scale) multiplies the pixels, for high-density screens. The image ignores hyperlinks, tooltips, CSS classes and `data-*` attributes.
 
+The image is drawn on the calling thread. For a very large image, such as a poster with gradients or blurs, set [MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageOptions.MaxDegreeOfParallelism) to share the shapes that cover at least 131,072 pixels between threads (`-1` uses one thread per processor): the pixels are the same. A usual chart or diagram gains nothing, as its shapes are smaller. The image keeps the value in its [Configuration](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism), so the operations on it use the threads too. [DrawScene](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageRenderer.DrawScene) ignores the option and draws with the threads of the image of the canvas.
+
 ## Images of a scene
 
 A photo is turned according to its EXIF orientation before it is placed, as in a browser, and the inks of a CMYK image are converted to colors with its profile. An image that cannot be decoded is not drawn; set [ImageDecodingFailed](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageOptions.ImageDecodingFailed) to know about it:

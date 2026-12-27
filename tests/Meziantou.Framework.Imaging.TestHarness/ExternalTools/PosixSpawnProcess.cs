@@ -44,10 +44,8 @@ internal static class PosixSpawnProcess
         Task<string> errorTask;
         using (cancellationToken.UnsafeRegister(state => ((ChildProcess)state!).Kill(), child))
         {
-#pragma warning disable CA2025 // False positive: both tasks are awaited below, before the pipes are disposed
             outputTask = outputPipe.CopyToAsync(output, cancellationToken);
             errorTask = errorReader.ReadToEndAsync(cancellationToken);
-#pragma warning restore CA2025
 
             // Never dispose the pipes while they are being read, and always reap the child
             await Task.WhenAll(outputTask, errorTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);

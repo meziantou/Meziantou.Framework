@@ -693,10 +693,10 @@ internal static partial class ConformanceWriter
     private static List<PdfDictionary> EnumerateFields(PdfDocument document)
     {
         var result = new List<PdfDictionary>();
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
         void Visit(PdfArray? fields, int depth)
         {
-            if (fields is null || depth > MaxDepth)
+            if (fields is null || depth > MaxDepth || !visited.Add(fields))
                 return;
 
             foreach (var item in fields)
@@ -744,13 +744,13 @@ internal static partial class ConformanceWriter
     private static List<PdfObject> EnumerateNameTreeValues(PdfDictionary root)
     {
         var result = new List<PdfObject>();
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
         void Visit(PdfDictionary node, int depth)
         {
             if (depth > MaxDepth || !visited.Add(node))
                 return;
 
-            if (node.GetResolved(PdfNames.Names) is PdfArray names)
+            if (node.GetResolved(PdfNames.Names) is PdfArray names && visited.Add(names))
             {
                 for (var i = 1; i < names.Count; i += 2)
                 {
@@ -758,7 +758,7 @@ internal static partial class ConformanceWriter
                 }
             }
 
-            if (node.GetResolved(PdfNames.Kids) is PdfArray kids)
+            if (node.GetResolved(PdfNames.Kids) is PdfArray kids && visited.Add(kids))
             {
                 foreach (var kid in kids)
                 {

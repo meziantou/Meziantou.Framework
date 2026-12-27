@@ -177,7 +177,6 @@ public static partial class StringBuilderExtensions
         return sb;
     }
 
-    [SuppressMessage("Performance", "MA0028:Optimize StringBuilder usage", Justification = "Performance")]
     public static StringBuilder AppendInvariant<T>(this StringBuilder sb, T? value)
         where T : IFormattable
     {

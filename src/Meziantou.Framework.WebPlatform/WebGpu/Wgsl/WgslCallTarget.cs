@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the call targets
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 /// <summary>What a call expression calls: a function, a built-in function or a value constructor.</summary>

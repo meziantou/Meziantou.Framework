@@ -5,6 +5,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The package does not use all of it: the generators of tools/ share it, and have no tests -->
+    <Compile Include="../../common/CSharpByteLiteral.cs" Link="CSharpByteLiteral.cs" />
     <Compile Include="../../common/NuGetPackageFixture.cs" Link="NuGetPackageFixture.cs" />
   </ItemGroup>
 

@@ -1238,7 +1238,6 @@ internal sealed partial class IlCompiler
         return true;
     }
 
-#pragma warning disable MA0051 // Method is too long: one case per instruction
     private bool EmitInstruction(int pc)
     {
         ref readonly var ins = ref _instrs[pc];
@@ -1600,7 +1599,6 @@ internal sealed partial class IlCompiler
                 return EmitFallback(pc, h) && EmitReloadMemories();
         }
     }
-#pragma warning restore MA0051
 
     /// <summary>The atomic accesses: the methods of the machine select the operation with their first argument, a constant.</summary>
     private void EmitAtomic(in Instr ins, int h)

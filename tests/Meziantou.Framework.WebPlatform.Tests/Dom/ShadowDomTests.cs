@@ -120,9 +120,7 @@ public sealed class ShadowDomTests : IDisposable
             {
                 nodes = slot.AssignedNodes(new AssignedNodesOptions { Flatten = true });
             }
-#pragma warning disable CA1031 // The exception is rethrown by the test thread
             catch (Exception ex)
-#pragma warning restore CA1031
             {
                 exception = ex;
             }

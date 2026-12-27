@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the commands recorded by the encoders
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;

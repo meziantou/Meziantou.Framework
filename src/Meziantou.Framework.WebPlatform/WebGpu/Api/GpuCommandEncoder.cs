@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the command encoders and the command buffers
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;

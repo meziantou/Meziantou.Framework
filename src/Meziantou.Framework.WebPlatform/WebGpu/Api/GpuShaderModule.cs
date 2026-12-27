@@ -1,4 +1,3 @@
-#pragma warning disable MA0048 // File name must match type name: the shader modules and their compilation messages
 using Meziantou.Framework.WebPlatform.Wgsl;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;

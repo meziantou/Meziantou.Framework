@@ -750,9 +750,7 @@ public sealed class MediaRecorder : EventTarget
                 {
                     RecordAudio(RecordingTime);
                 }
-#pragma warning disable CA1031 // A failure of the codecs stops the recording with an error
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     _recorder.OnEncodingError(this, ex);
                 }
@@ -824,9 +822,7 @@ public sealed class MediaRecorder : EventTarget
                         RecordAudio(time);
                     }
                 }
-#pragma warning disable CA1031 // A failure of the codecs stops the recording with an error
                 catch (Exception ex)
-#pragma warning restore CA1031
                 {
                     _recorder.OnEncodingError(this, ex);
                     return;
@@ -946,9 +942,7 @@ public sealed class MediaRecorder : EventTarget
                     WriteChunk(AudioTrackNumber, output.Chunk.Timestamp, isKeyFrame: true, output.Chunk.Data.Span);
                 }
             }
-#pragma warning disable CA1031 // A failure of the codecs ends the recording with the data recorded so far
             catch (Exception)
-#pragma warning restore CA1031
             {
             }
         }

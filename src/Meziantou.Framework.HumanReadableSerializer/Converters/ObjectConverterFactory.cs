@@ -11,7 +11,6 @@ internal sealed class ObjectConverterFactory : HumanReadableConverterFactory
         return (HumanReadableConverter?)Activator.CreateInstance(typeof(ObjectConverter<>).MakeGenericType(typeToConvert));
     }
 
-    [SuppressMessage("Performance", "CA1812", Justification = "The class is instantiated using Activator.CreateInstance")]
     private sealed class ObjectConverter<T> : HumanReadableConverter<T>
     {
         private static readonly TypeConverter? TypeConverter = GetTypeConverter();

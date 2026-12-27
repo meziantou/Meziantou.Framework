@@ -55,11 +55,15 @@ internal ref struct PackedPointNumbers
     }
 
     /// <summary>Gets the position that follows packed point numbers.</summary>
-    public static int Skip(ReadOnlySpan<byte> data, int position)
+    /// <param name="data">The data of the tuple variations.</param>
+    /// <param name="position">The position of the packed point numbers.</param>
+    /// <param name="budget">The complexity budget: each run is charged, as several glyphs can share the same numbers.</param>
+    public static int Skip(ReadOnlySpan<byte> data, int position, ref GlyphBudget budget)
     {
         var count = ReadCount(data, ref position);
         while (count > 0)
         {
+            budget.Charge(1);
             var control = FontBinary.UInt8(data, position++);
             var run = (control & RunCountMask) + 1;
             position += (control & PointsAreWords) != 0 ? run * 2 : run;

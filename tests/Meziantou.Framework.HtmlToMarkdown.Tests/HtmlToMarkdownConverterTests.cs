@@ -6192,6 +6192,18 @@ public sealed class HtmlToMarkdownConverterTests
     }
 
     [Fact]
+    public void SelectedContentIsNotFilled()
+    {
+        // The selected option is converted once
+        var markdown = HtmlToMarkdown.Convert("<select><button><selectedcontent></selectedcontent></button><option>abc</option></select>");
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(markdown, "abc", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(10)));
+
+        // Each template starts a new select, whose option contains the next one
+        var nested = string.Concat(Enumerable.Repeat("<select><button><selectedcontent></selectedcontent><selectedcontent></selectedcontent></button><option selected><template>", 40)) + "<i>a</i>";
+        Assert.HasCountLessThan(2 * nested.Length, HtmlToMarkdown.Convert(nested));
+    }
+
+    [Fact]
     public void Limits_MaxElementCount()
     {
         Assert.Equal("abc", HtmlToMarkdown.Convert("abc", new() { MaxElementCount = 0 }));

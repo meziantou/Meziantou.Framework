@@ -842,7 +842,6 @@ public sealed class AdvancedCachingTests
 
     private sealed class ContentReadCountingHandler(Action onRead) : HttpMessageHandler
     {
-        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership is transferred to the caller")]
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var response = new HttpResponseMessage(HttpStatusCode.OK);
@@ -1253,6 +1252,56 @@ public sealed class AdvancedCachingTests
     {
         await AssertCachedAsync(cacheControl, new HttpCachingOptions { IsSharedCache = true }, isCached: false);
         await AssertCachedAsync(cacheControl, new HttpCachingOptions(), isCached: true);
+    }
+
+    [Theory]
+    [InlineData("public, max-age=60, no-store;")]
+    [InlineData("public, max-age=60; no-store")]
+    [InlineData("max-age=60 no-store")]
+    [InlineData("max-age=60, \"NO-STORE\"")]
+    [InlineData("max-age=60, no-store: true")]
+    [InlineData("no-store;, max-age=60")]
+    [InlineData("max-age=60, x=\"a no-store")]
+    [InlineData("max-age=60, no-cache;")]
+    public async Task WhenARestrictionIsMalformedThenItApplies(string cacheControl)
+    {
+        await AssertCachedAsync(cacheControl, new HttpCachingOptions(), isCached: false);
+        await AssertCachedAsync(cacheControl, new HttpCachingOptions { IsSharedCache = true }, isCached: false);
+    }
+
+    [Theory]
+    [InlineData("max-age=60, private;")]
+    [InlineData("max-age=60, private; no-transform")]
+    [InlineData("max-age=60, x private")]
+    public async Task WhenPrivateIsMalformedThenItAppliesToASharedCache(string cacheControl)
+    {
+        await AssertCachedAsync(cacheControl, new HttpCachingOptions { IsSharedCache = true }, isCached: false);
+        await AssertCachedAsync(cacheControl, new HttpCachingOptions(), isCached: true);
+    }
+
+    [Theory]
+    [InlineData("max-age=60, x-no-store")]
+    [InlineData("max-age=60, x=\"no-store, no-cache; private\"")]
+    [InlineData("max-age=60, x=no-store")]
+    [InlineData("max-age=60, public;")]
+    public async Task WhenAnotherDirectiveContainsTheNameOfARestrictionThenItDoesNotApply(string cacheControl)
+    {
+        await AssertCachedAsync(cacheControl, new HttpCachingOptions(), isCached: true);
+    }
+
+    [Theory]
+    [InlineData("max-age=60, must-revalidate", true)]
+    [InlineData("max-age=60, must-revalidate;", false)]
+    [InlineData("max-age=60, public;", false)]
+    public async Task WhenAPermissionIsMalformedThenASharedCacheDoesNotStoreTheResponseToAnAuthorizedRequest(string cacheControl, bool isCached)
+    {
+        using var origin = new CallbackHandler((_, count) => CallbackHandler.CreateResponse(HttpStatusCode.OK, "content", ("Cache-Control", cacheControl)));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore(), new HttpCachingOptions { IsSharedCache = true });
+        using var client = new HttpClient(handler);
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bearer a");
+        Assert.Equal("content", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal("content", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal(isCached ? 1 : 2, origin.RequestCount);
     }
 
     [Theory]

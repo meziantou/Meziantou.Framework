@@ -527,9 +527,7 @@ internal sealed class TdsSmpConnection : IDisposable
     {
         try
         {
-#pragma warning disable MA0042 // The call does not block
             return _writeLock.Wait(TimeSpan.Zero, CancellationToken.None);
-#pragma warning restore MA0042
         }
         catch (ObjectDisposedException)
         {

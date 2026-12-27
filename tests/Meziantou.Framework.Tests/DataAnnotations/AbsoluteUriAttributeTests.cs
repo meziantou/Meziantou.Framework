@@ -78,11 +78,9 @@ public sealed class AbsoluteUriAttributeTests
         Assert.Equal([nameof(MyModel.Url)], result.MemberNames);
     }
 
-#pragma warning disable CA1056 // URI-like properties should not be strings: the attribute validates a string property
     private sealed class CustomMessageModel
     {
         [AbsoluteUri("{0} must be absolute")]
         public string? Url { get; set; }
     }
-#pragma warning restore CA1056
 }

@@ -364,9 +364,7 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             Fail(info, "net::ERR_ABORTED");
             throw;
         }
-#pragma warning disable CA1031 // A failure of the loader is a network error of the page
         catch (Exception)
-#pragma warning restore CA1031
         {
             return Fail(info, "net::ERR_FAILED");
         }

@@ -43,4 +43,5 @@ Meziantou.DnsProxy --DnsProxy:DnsOverTlsPort=853 --DnsProxy:DnsOverQuicPort=853 
 - The DNS over HTTPS listener is bound to the loopback address, even when `BindAddresses` lists other addresses: to serve it to the network, put a reverse proxy in front of it.
 - When `DnsOverHttpsPort` is 0, the DNS over HTTPS path is still served over plain HTTP on `HttpPort`, the port of the diagnostics page, on the loopback address, for tests.
 - DNS over QUIC needs QUIC support from the operating system; without it, the proxy logs a warning and the other listeners run normally.
+- Each DNS over QUIC listener accepts up to 10,000 connections in progress, such as unfinished handshakes, and refuses the other ones.
 - Secret values such as `CertificatePassword` are better set through environment variables or a protected configuration file than on the command line, where other users of the machine can see them.

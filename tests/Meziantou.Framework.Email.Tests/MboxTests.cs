@@ -499,6 +499,22 @@ public sealed class MboxTests
     }
 
     [Fact]
+    public void Mork_CellsWithTheSameValue()
+    {
+        // The value has 100,000 characters, and 10,000 cells refer to it: they share its text
+        var value = new string('x', 100_000);
+        var rows = string.Concat(Enumerable.Range(1, 5000).Select(i => $"[{i:X}:m(a^80)(b^80)]"));
+        var data = Encoding.ASCII.GetBytes("// <!-- <mdb:mork:z v=\"1.4\"/> -->\n<(80=" + value + ")>\n" + rows + "<(80=other)>[1:m(a^80)]");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var document = MorkDocument.Load(data);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 50_000_000);
+        Assert.HasCount(5000, document.Rows);
+        Assert.Equal("other", document.Rows[0]["a"]);
+        Assert.All(document.Rows.Skip(1), row => Assert.Same(document.Rows[0]["b"], row["a"]));
+        Assert.Equal(value, document.Rows[0]["b"]);
+    }
+
+    [Fact]
     public void Mork_Invalid()
     {
         Assert.Throws<InvalidEmailDataException>(() => MorkDocument.Load("not mork"u8));

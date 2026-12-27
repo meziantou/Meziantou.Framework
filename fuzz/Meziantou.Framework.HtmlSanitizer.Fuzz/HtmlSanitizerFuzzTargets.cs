@@ -318,7 +318,11 @@ public static class HtmlSanitizerFuzzTargets
                         }
                     }
 
-                    pending.Push(child);
+                    // The sanitizer does not copy the selected options into the selectedcontent elements, as this parser does
+                    if (child is not HtmlSelectedContentElement)
+                    {
+                        pending.Push(child);
+                    }
                 }
             }
 
@@ -924,6 +928,8 @@ public static class HtmlSanitizerFuzzTargets
             "<a href='https://example.com' target='_blank' rel='opener'>x</a>", "<a href=x target=_blank>x</a>", "<a href=x rel='nofollow OPENER ugc' target=w>x</a>",
             "<a href=x rel='opener&#9;opener noopener&#12;' target=''>x</a>", "<a href=x target=_blank rel='&#111;pener'>x</a>", "<a target=_blank rel=noopener rel=opener>x</a>",
             "<a href=x rel='NoOpener  NOREFERRER' target=_blank>x</a>", "<a href=x rel='opener'>x</a>", "<map><area href=x target=_blank rel=opener></map>", "<p rel=opener target=_blank>x</p>",
+            "<select><button><selectedcontent></selectedcontent></button><option selected><i>a</i></option></select>",
+            string.Concat(Enumerable.Repeat("<select><button><selectedcontent></selectedcontent></button><option selected><template>", 16)) + "<i>a</i>",
         ];
 
         return fragments;

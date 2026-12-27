@@ -858,12 +858,14 @@ internal static partial class Accessibility
 
         private string GetContentText(ComputedStyle style, Element element, string pseudoElement, string content)
         {
+            // (the length of the rendered text is bounded too)
+            const int MaxLength = Css.Layout.GeneratedTextBudget.MaxLength;
             var builder = new StringBuilder();
             foreach (var value in Css.Values.ValueMatcher.RemoveWhitespace(Css.Syntax.CssParser.ParseListOfComponentValues(content)))
             {
                 if (value is Css.Syntax.CssPreservedToken { Type: Css.Syntax.CssTokenType.String } stringToken)
                 {
-                    builder.Append(stringToken.Value);
+                    Css.Layout.GeneratedTextBudget.TryAppend(builder, stringToken.Value, MaxLength);
                 }
                 else if (value is Css.Syntax.CssPreservedToken slash && slash.IsDelim('/'))
                 {
@@ -873,7 +875,7 @@ internal static partial class Accessibility
                 else if (value is Css.Syntax.CssFunction function && GetCounterText(style, element, pseudoElement, function) is { } counter)
                 {
                     // The browsers expose the value of a counter as a separate text, joined with spaces
-                    builder.Append(' ').Append(counter).Append(' ');
+                    Css.Layout.GeneratedTextBudget.TryAppend(builder, $" {counter} ", MaxLength);
                 }
             }
 
@@ -898,9 +900,12 @@ internal static partial class Accessibility
             var counters = cache.Counters;
             var styleIndex = isCounters ? 2 : 1;
             var counterStyle = (arguments.Count > styleIndex ? counters.ResolveCounterStyle(arguments[styleIndex], style, "content") : null) ?? CounterStyle.Decimal;
-            return isCounters
-                ? counters.GetCounters(element, pseudoElement, name.Value, separator!, counterStyle, style)
-                : counters.GetCounter(element, pseudoElement, name.Value, counterStyle, style);
+            if (!isCounters)
+                return counters.GetCounter(element, pseudoElement, name.Value, counterStyle, style);
+
+            var text = new StringBuilder();
+            counters.TryAppendCounters(text, element, pseudoElement, name.Value, separator!, counterStyle, style, Css.Layout.GeneratedTextBudget.MaxLength);
+            return text.ToString();
         }
 
         /// <summary>

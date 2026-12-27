@@ -306,6 +306,8 @@ internal sealed class SvgTextLayout
                 }
             }
 
+            // (with the rotations and the four attributes of the characters)
+            Scripting.RunningScript.EnsureCanAllocateArray<(SvgTextCharacter Character, double? Rotation, double Attribute1, double Attribute2, double Attribute3, double Attribute4)>(_items.Count);
             var characters = new SvgTextCharacter[_items.Count];
             _pathRotations = new double?[_items.Count];
             var layout = rootStyle.Layout;
@@ -525,6 +527,11 @@ internal sealed class SvgTextLayout
 
             void Add(char character, bool isCollapsibleSpace, int offset)
             {
+                if (_items.Count == _items.Capacity)
+                {
+                    Scripting.RunningScript.EnsureCanAllocateArray<Item>(_items.Count * 2L);
+                }
+
                 _items.Add(new Item(character, element, style, textPath, isCollapsibleSpace, text, offset));
                 _previousIsCollapsibleSpace = isCollapsibleSpace;
             }

@@ -8,7 +8,6 @@ namespace Meziantou.Framework.Imaging;
 /// format, and a conversion to <see cref="A8"/> keeps the alpha of the source and discards its color.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-[SuppressMessage("Design", "CA1051:Do not declare visible instance fields", Justification = "Pixel structs expose their exact storage layout as fields.")]
 public struct A8 : IEquatable<A8>
 {
     /// <summary>The alpha component (0 is fully transparent, 255 is fully opaque).</summary>

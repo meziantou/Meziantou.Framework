@@ -113,7 +113,7 @@ internal sealed partial class ContentRenderer
 
             // The text rendering matrix: text space to device space; a vertical font places the glyph by its position vector
             var rendering = new PdfMatrix(_state.FontSize * _state.HorizontalScaling, 0, 0, _state.FontSize, 0, _state.TextRise) * _textMatrix;
-            var (verticalDisplacement, vx, vy) = font.IsVertical ? font.GetVerticalMetrics(code, width) : default;
+            var (verticalDisplacement, vx, vy) = font.IsVertical ? font.Decoder.GetVerticalMetrics(code) : default;
             if (font.IsVertical)
             {
                 rendering = PdfMatrix.CreateTranslation(-vx, -vy) * rendering;

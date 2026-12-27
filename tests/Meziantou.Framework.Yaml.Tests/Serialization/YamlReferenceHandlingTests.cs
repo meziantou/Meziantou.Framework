@@ -574,6 +574,32 @@ public class YamlReferenceHandlingTests
         Assert.Throws<YamlException>(() => Deserialize<ReferenceUnmappedAnchors>("x: &a {Timeout: 1}\nFirst: *a\n", useSourceGeneration, new YamlSerializerOptions()));
     }
 
+    [Fact]
+    public void DeserializeAliasesToALongScalarIsLimited()
+    {
+        // An alias to a scalar converts its text again: 1 for each 256 characters
+        var digits = new string('1', 1024);
+        var yaml = $"- &a {digits}\n" + string.Concat(Enumerable.Repeat("- *a\n", 10));
+        var expected = System.Numerics.BigInteger.Parse(digits, CultureInfo.InvariantCulture);
+
+        Assert.Equal(Enumerable.Repeat((object)expected, 11), YamlSerializer.Deserialize<List<object>>(yaml, PreserveOptions with { MaxAliasExpansionNodeCount = 40 })!);
+        Assert.HasCount(11, YamlSerializer.Deserialize<List<double>>(yaml, PreserveOptions with { MaxAliasExpansionNodeCount = 40 })!);
+        var exception = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<List<object>>(yaml, PreserveOptions with { MaxAliasExpansionNodeCount = 39 }));
+        Assert.Contains(nameof(YamlSerializerOptions.MaxAliasExpansionNodeCount), exception.Message, StringComparison.Ordinal);
+
+        // 306 million characters to convert
+        yaml = $"- &a {new string('1', 35_000)}\n- [{string.Concat(Enumerable.Repeat("*a,", 8_750))}]\n";
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<object>(yaml, PreserveOptions));
+    }
+
+    [Fact]
+    public void DeserializeAliasesToAShortScalarIsNotLimited()
+    {
+        var yaml = $"- &a {new string('1', 255)}\n" + string.Concat(Enumerable.Repeat("- *a\n", 100));
+
+        Assert.HasCount(101, YamlSerializer.Deserialize<List<object>>(yaml, PreserveOptions with { MaxAliasExpansionNodeCount = 1 })!);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

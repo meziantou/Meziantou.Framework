@@ -34,7 +34,8 @@ public sealed partial record BrowsingContextOptions
     /// Store API (<c>window.cookieStore</c>), given to <see cref="DocumentLoader"/> with each request (see
     /// <see cref="DocumentRequest.GetCookieHeader"/> and <see cref="DocumentRequest.StoreCookies"/>). The default is null:
     /// the documents have no cookies. The jar can be shared by several browsing contexts; create it with the
-    /// <see cref="TimeProvider"/> of the browsing contexts to measure the expiry times with their clock.
+    /// <see cref="TimeProvider"/> of the browsing contexts to measure the expiry times with their clock. The browsing contexts
+    /// that have the same <see cref="DocumentLoader"/> share their HTTP cache only when they have the same jar.
     /// </summary>
     public CookieJar? CookieJar { get; init; }
 
@@ -221,7 +222,9 @@ public sealed partial record BrowsingContextOptions
     /// Gets or sets the maximum size, in bytes, of the audio that <c>decodeAudioData()</c> decodes: the samples of all the
     /// channels, of 4 bytes each, before and after their resampling to the sample rate of the audio context. A small compressed
     /// file can describe hours of audio. The promise of a larger file is rejected with an <c>EncodingError</c>, before the memory
-    /// is allocated. The default is the largest size of a channel of an <c>AudioBuffer</c>, about 2 GB.
+    /// is allocated. It is also the maximum size of the audio that the FLAC and PCM decoders of the library
+    /// (<c>Meziantou.Framework.WebPlatform.SystemCodecs</c>) decode from one chunk of an <c>AudioDecoder</c>, which is closed with
+    /// an <c>EncodingError</c>, or from one packet of a media element, which fails with <c>MEDIA_ERR_DECODE</c>. The default is the largest size of a channel of an <c>AudioBuffer</c>, about 2 GB.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative or 0.</exception>
     public long MaxDecodedAudioSize

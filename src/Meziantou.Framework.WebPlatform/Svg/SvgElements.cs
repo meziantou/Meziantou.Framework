@@ -1368,9 +1368,7 @@ internal sealed class SvgResourceDocumentCache
             var document = XmlDocumentParser.ParseDocument(text, new XmlParserOptions { Url = url, ContentType = contentType });
             return document.DocumentElement is null ? null : document;
         }
-#pragma warning disable CA1031 // A document that cannot be parsed is not a resource document
         catch (Exception)
-#pragma warning restore CA1031
         {
             return null;
         }

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Toml.Helpers;
 
 namespace Meziantou.Framework.Toml;
@@ -223,7 +222,6 @@ public ref partial struct Utf8TomlReader
         }
     }
 
-    [SuppressMessage("Design", "CA1065:Do not raise exceptions in unexpected locations", Justification = "Not a property")]
     private readonly InvalidOperationException CreateInvalidTokenTypeException(string expected)
     {
         return new InvalidOperationException($"Cannot get the value of a token of type '{_token.Type}' as {expected}.");

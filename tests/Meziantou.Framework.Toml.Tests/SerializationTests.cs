@@ -768,9 +768,7 @@ public class SerializationTests
 
     private sealed class FieldHidingDerived : FieldHidingBase
     {
-#pragma warning disable CA1051 // The test needs public fields
         public new int Value = -1;
-#pragma warning restore CA1051
     }
 
     private class HidingBase
@@ -779,18 +777,14 @@ public class SerializationTests
 
         public int Other { get; set; } = 2;
 
-#pragma warning disable CA1051 // The test needs public fields
         public int Field = 3;
-#pragma warning restore CA1051
     }
 
     private sealed class HidingDerived : HidingBase
     {
         public new string Id { get; set; } = "d";
 
-#pragma warning disable CA1051 // The test needs public fields
         public new string? Field = "f";
-#pragma warning restore CA1051
     }
 
     private sealed class WithTable
@@ -816,9 +810,7 @@ public class SerializationTests
         public int A { get; set; } = 1;
 
         [TomlPropertyName("A")]
-#pragma warning disable CA1051 // The test needs a public field
         public int B = 2;
-#pragma warning restore CA1051
     }
 
     private sealed class NestedX

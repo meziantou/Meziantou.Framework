@@ -733,6 +733,23 @@ public class HtmlSanitizerTests
     }
 
     [Fact]
+    public void Sanitize_SelectedContentIsNotFilled()
+    {
+        // The browser copies the selected option when it parses the sanitized fragment
+        var sanitizer = new HtmlSanitizer();
+        foreach (var name in (string[])["select", "button", "selectedcontent", "option", "template", "i"])
+        {
+            sanitizer.ValidElements.Add(name);
+        }
+
+        Assert.Equal("<select><button><selectedcontent></selectedcontent></button><option><i>a</i></option></select>", sanitizer.SanitizeHtmlFragment("<select><button><selectedcontent></selectedcontent></button><option><i>a</i></option></select>"));
+
+        // Each template starts a new select, whose option contains the next one
+        var nested = string.Concat(Enumerable.Repeat("<select><button><selectedcontent></selectedcontent><selectedcontent></selectedcontent></button><option selected><template>", 40)) + "<i>a</i>";
+        Assert.HasCountLessThan(2 * nested.Length, sanitizer.SanitizeHtmlFragment(nested));
+    }
+
+    [Fact]
     public void Sanitize_FragmentAtTheLimits()
     {
         var sanitizer = new HtmlSanitizer { MaxInputLength = 12, MaxElementCount = 2 };

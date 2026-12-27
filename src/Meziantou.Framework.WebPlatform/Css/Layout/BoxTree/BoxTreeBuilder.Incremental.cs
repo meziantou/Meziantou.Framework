@@ -79,8 +79,9 @@ internal sealed partial class BoxTreeBuilder
         }
     }
 
+    // (what a text cut because of the total length of the texts shows depends on the texts before it)
     private bool IsPatchable()
-        => !_usesRunIns && !_hasUntrackedCounterOperations && _firstLetterContainers.Count == 0 && _scrollControls is null && _reachedTopLayer is null
+        => !_generatedText.IsExceeded && !_usesRunIns && !_hasUntrackedCounterOperations && _firstLetterContainers.Count == 0 && _scrollControls is null && _reachedTopLayer is null
             && _reachedPickers is null && !_hasScopedViewTransitions && _counters is not { HasPseudoElementOperations: true };
 
     /// <summary>
@@ -188,10 +189,10 @@ internal sealed partial class BoxTreeBuilder
                 if (++attempts > MaxPatchAttempts)
                     return false;
 
-                if (BuildPatchedSubtree(tree, engine, changed, root, documentElement, out var needsQuoteDepth) is not { } subtree)
+                if (BuildPatchedSubtree(tree, engine, changed, root, documentElement, out var needsFullBuild) is not { } subtree)
                 {
-                    // (the boxes of the ancestors contain the ones that need it)
-                    if (needsQuoteDepth)
+                    // (the quotes or the length of the generated texts: the boxes of the ancestors contain the ones that need it)
+                    if (needsFullBuild)
                         return false;
 
                     failed = root;
@@ -215,13 +216,19 @@ internal sealed partial class BoxTreeBuilder
         }
 
         var contentVisibilityChanged = false;
+        var generatedTextLength = 0L;
         foreach (var subtree in subtrees.Values)
         {
             ReplaceSubtree(tree, subtree);
             var builder = subtree.Builder;
             contentVisibilityChanged |= builder._contentVisibilityAutoBoxes.Count > 0 || builder._containIntrinsicSizeAutoBoxes.Count > 0;
             tree.Counters ??= builder._counters;
+
+            // (the subtrees are built before the tree is changed: each one started from the length of the tree)
+            generatedTextLength += builder._generatedText.Used - tree.GeneratedTextLength;
         }
+
+        tree.GeneratedTextLength = (int)Math.Min(int.MaxValue, tree.GeneratedTextLength + generatedTextLength);
 
         // The sizes of the kept orthogonal flows depend on the nearest scroll container, which can be one of the new boxes
         if (tree.Viewport is { } viewportBox)
@@ -499,16 +506,17 @@ internal sealed partial class BoxTreeBuilder
     }
 
     /// <summary>Builds the boxes of an element in a temporary parent, or returns null when they cannot replace its principal box (see <see cref="TryPatch"/>).</summary>
-    private static PatchedSubtree? BuildPatchedSubtree(BoxTree tree, StyleEngine engine, HashSet<Element> changed, Element root, Element documentElement, out bool needsQuoteDepth)
+    private static PatchedSubtree? BuildPatchedSubtree(BoxTree tree, StyleEngine engine, HashSet<Element> changed, Element root, Element documentElement, out bool needsFullBuild)
     {
         var previous = tree.GetPrincipalBox(root)!;
         var patch = new PatchState(tree, engine, changed);
         var builder = new BoxTreeBuilder(documentElement) { _counters = tree.Counters, _patch = patch };
+        builder._generatedText.Used = tree.GeneratedTextLength;
         var parent = new ContainerBox(ContainerBoxKind.Anonymous, previous.Parent!.Style, Display.Block, element: null);
         patch.Parent = (parent, previous.Parent);
         builder.BuildElement(root, parent);
-        needsQuoteDepth = patch.NeedsQuoteDepth || builder._quoteElements is not null;
-        if (needsQuoteDepth || patch.Failed || !builder.IsPatchable())
+        needsFullBuild = patch.NeedsQuoteDepth || builder._quoteElements is not null || builder._generatedText.IsExceeded;
+        if (needsFullBuild || patch.Failed || !builder.IsPatchable())
             return null;
 
         if (parent.FirstChild is not ContainerBox box || !ReferenceEquals(box, parent.LastChild) || !ReferenceEquals(builder._boxes.GetValueOrDefault((root, null)), box))

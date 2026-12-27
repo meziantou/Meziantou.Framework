@@ -2,7 +2,6 @@ using System.ComponentModel;
 
 namespace Meziantou.Framework;
 
-[SuppressMessage("Usage", "CA1812:Avoid uninstantiated internal classes", Justification = "Instantiated dynamically")]
 internal sealed class SensitiveDataTypeConverter : TypeConverter
 {
     private readonly Type? _type;

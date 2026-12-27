@@ -127,7 +127,7 @@ internal static class ClearSiteData
         {
             if (options.DocumentLoader is { } loader && cachePartition is not null)
             {
-                CompressionDictionaries.Get(loader).ClearOrigin(serializedOrigin, cachePartition);
+                CompressionDictionaries.Get(loader, Fetching.GetCookieJar(request)).ClearOrigin(serializedOrigin, cachePartition);
             }
         }
 
@@ -138,7 +138,7 @@ internal static class ClearSiteData
             Fetching.ClearAuthenticationEntry(request, serializedOrigin);
         }
 
-        if (types.HasFlag(DataTypes.Cookies) && (request.CookieContext is null ? request.Client?.CookieJar : request.CookieContext.CookieJar) is { } cookieJar)
+        if (types.HasFlag(DataTypes.Cookies) && Fetching.GetCookieJar(request) is { } cookieJar)
         {
             var domain = PublicSuffixList.GetRegistrableDomain(origin.Host) ?? origin.Host.Serialized;
             cookieJar.RemoveForDomain(domain, includeUnpartitioned: firstParty, partitionSite);
@@ -198,7 +198,7 @@ internal static class ClearSiteData
     {
         if (options.DocumentLoader is { } loader && cachePartition is not null)
         {
-            HttpCache.Get(loader).ClearOrigin(serializedOrigin, cachePartition);
+            HttpCache.Get(loader, Fetching.GetCookieJar(request)).ClearOrigin(serializedOrigin, cachePartition);
         }
 
         if (partitionSite is null || browsingContext is null)

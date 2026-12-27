@@ -67,7 +67,7 @@ public abstract class Map
     /// <summary>Reads the features of a layer whose bounds intersect a box, such as the cities of the part of the region a map shows.</summary>
     /// <param name="layer">The layer.</param>
     /// <param name="bounds">The box. It can cross the 180th meridian (see <see cref="GeoBounds.CrossesAntimeridian()"/>).</param>
-    /// <returns>The features, in a collection named after the layer. They are not cut to the box: use <see cref="GeoGeometry.Clip"/> to cut them.</returns>
+    /// <returns>The features, in a collection named after the layer. They are not cut to the box: use <see cref="GeoGeometry.Clip(GeoBounds)"/> to cut them.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="layer"/> is not a layer.</exception>
     /// <exception cref="KeyNotFoundException">The map does not have the layer.</exception>
     /// <exception cref="FormatException">The layer is not valid.</exception>

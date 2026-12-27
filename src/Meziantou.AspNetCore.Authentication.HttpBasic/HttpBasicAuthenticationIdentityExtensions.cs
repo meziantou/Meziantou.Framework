@@ -144,9 +144,7 @@ public static class HttpBasicAuthenticationIdentityExtensions
             // An unknown username has no user: the default PasswordHasher<TUser> does not use the argument.
             _ = passwordHasher.HashPassword(user!, password);
         }
-#pragma warning disable CA1031 // The request is rejected anyway: an error here must not turn the 401 into a 500 that reveals the account state
         catch (Exception)
-#pragma warning restore CA1031
         {
         }
     }

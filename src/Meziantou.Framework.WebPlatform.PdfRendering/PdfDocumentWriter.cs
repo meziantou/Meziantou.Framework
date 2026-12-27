@@ -8,6 +8,7 @@ using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Imaging;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Scripting;
 using ImagingImage = Meziantou.Framework.Imaging.Image;
 using Rgba32 = Meziantou.Framework.Imaging.Rgba32;
 
@@ -39,6 +40,12 @@ internal sealed class PdfDocumentWriter
 
     /// <summary>The backend whose surfaces rasterize what PDF cannot draw: the one of the browsing context, else a backend of Meziantou.Framework.WebPlatform.Imaging.</summary>
     public RenderingBackend RasterizationBackend => Document.BrowsingContext?.Options.RenderingBackend ?? (_rasterizationBackend ??= new ImagingRenderingBackend());
+
+    /// <summary>The images of the items that PDF cannot draw (null when they are transparent), for the ones that are drawn again on the same page or on another one.</summary>
+    public Dictionary<RasterizedItems, RasterizedImage?> RasterizedImages { get; } = [];
+
+    /// <summary>The check of the cancellation of the printing, called for each item, or null.</summary>
+    public Action? InterruptCheck { get; } = RunningScript.InterruptCheck;
 
     public PdfDocument Write(IReadOnlyList<PrintedPage> pages)
     {

@@ -815,6 +815,65 @@ public sealed class MimeMessageTests
         Assert.Equal(expected, MimeContentType.Parse(contentType.ToString()).Parameters.Select(parameter => parameter.Key + "=" + parameter.Value));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("a b")]
+    [InlineData("a\r\nb")]
+    [InlineData("a;b")]
+    [InlineData("a=b")]
+    [InlineData("a*0")]
+    [InlineData("a(b)")]
+    [InlineData("a\u2028b")]
+    public void ContentType_NameThatIsNotReadBackIsRejected(string name)
+    {
+        var contentType = new MimeContentType("text", "plain");
+        Assert.ThrowsAny<ArgumentException>(() => contentType.Parameters[name] = "value");
+        Assert.ThrowsAny<ArgumentException>(() => contentType.Parameters.Add(name, "value"));
+        Assert.ThrowsAny<ArgumentException>(() => new MimeContentDisposition("attachment").Parameters[name] = "value");
+        Assert.Empty(contentType.Parameters);
+        if (!name.Contains('=', StringComparison.Ordinal) && !name.Contains('*', StringComparison.Ordinal))
+        {
+            Assert.ThrowsAny<ArgumentException>(() => new MimeContentType(name, "plain"));
+            Assert.ThrowsAny<ArgumentException>(() => contentType.MediaSubtype = name);
+            Assert.ThrowsAny<ArgumentException>(() => new MimeContentDisposition(name));
+        }
+    }
+
+    [Theory]
+    [InlineData("text/pl\"ain; na\"me=a; n,b=c")]
+    [InlineData("te=xt/plain; :=a; \u00E9=c")]
+    public void ContentType_NamesThatAreReadCanBeWritten(string value)
+    {
+        var contentType = MimeContentType.Parse(value);
+        Assert.HasCount(2, contentType.Parameters);
+        Assert.Equal(contentType.ToString(), MimeContentType.Parse(contentType.ToString()).ToString());
+        Assert.Equal(value, contentType.ToString());
+    }
+
+    [Theory]
+    [InlineData("a>\r\nQ: 1", "aQ: 1")]
+    [InlineData("<a@b>", "a@b")]
+    [InlineData("a b", "a b")]
+    [InlineData("<>", null)]
+    [InlineData(null, null)]
+    public void ContentId_CharactersThatEndItAreNotWritten(string? contentId, string? expected)
+    {
+        var part = new MimePart { ContentId = contentId };
+        Assert.Equal(expected, part.ContentId);
+        Assert.Equal(expected is null ? null : "<" + expected + ">", part.Headers["Content-ID"]);
+    }
+
+    [Fact]
+    public void ContentType_OfAnAttachmentIsNotATypeWithOtherParameters()
+    {
+        // The type of an attachment comes from the file
+        var message = new EmailMessage();
+        message.Attachments.Add(new EmailAttachment { FileName = "a.txt", ContentType = "text/pl ain; x=y; name=other", Content = "a"u8.ToArray() });
+        var attachment = Assert.Single(EmailMessage.FromMime(MimeMessage.Load(message.ToMime().ToByteArray())).Attachments);
+        Assert.Equal("a.txt", attachment.FileName);
+        Assert.Equal("text/pl", attachment.ContentType);
+    }
+
     [Fact]
     public void ContentType_ParameterWithoutNameIsIgnored()
     {
@@ -893,6 +952,12 @@ public sealed class MimeMessageTests
     [InlineData("\"(Boss)\"@example.com", "|\"(Boss)\"@example.com")]
     [InlineData("alice@example.com <bob@example.com>", "alice@example.com|bob@example.com")]
     [InlineData("john doe@example.com", "|johndoe@example.com")]
+    [InlineData("a@good.example evil.example", "")]
+    [InlineData("a@good.example evil.example, b@example.com", "|b@example.com")]
+    [InlineData("a@example.co \"\" m.evil.example", "")]
+    [InlineData("a@example.co (comment) m", "")]
+    [InlineData("a@good.example \"x\"", "")]
+    [InlineData("a@good.example b@evil.example", "")]
     [InlineData("a..b.@example.com", "|a..b.@example.com")]
     [InlineData("<@a,@b:\"x:y\"@example.com>, c@example.com", "|\"x:y\"@example.com;|c@example.com")]
     [InlineData("<alice@example.com", "|alice@example.com")]
